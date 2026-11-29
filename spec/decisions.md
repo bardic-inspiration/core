@@ -2,18 +2,33 @@
 
 Plan: [#19](https://github.com/bardic-inspiration/core/issues/19).
 
-The decision model not yet built: explaining a choice, scoring by agents
-from their awareness, memory, and predictions, decisions with large ranges,
-declared selection, and path distance. An area of [`SPEC.md`](../SPEC.md).
-How decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
+The v2.0.0 decision foundation: per-agent awareness, bounded separable memory,
+opponent prediction, named considerations with response curves and profiles,
+declared selection, decisions with large ranges, ruleset-declared path
+distance, explaining a choice, and exposed diagnostic measures. An area of
+[`SPEC.md`](../SPEC.md). How decisions work today is in
+[`docs/decisions.md`](../docs/decisions.md).
+
+Advanced capabilities beyond v2.0.0 — multi-step lookahead (self-prediction),
+statistical inference about hidden values, in-match reflection and
+calibration, and cross-match campaign memory — live as a brief in
+[`spec/decisions-brief.md`](decisions-brief.md) (`Plan: #28`).
 
 ## Explaining a choice
 
-- **A choice can be explained.** For a pending decision and a behavior:
-  each option's score, the value of each consideration that made it, and
-  each goal that scaled it. Like the rest of explaining
-  ([`docs/decisions.md`](../docs/decisions.md) "Explaining"), it changes
-  nothing in the match.
+- **`match.explainChoice(behavior: BehaviorSpec): ChoiceExplanation`** (and
+  its types, exported from `src/index.ts`) returns, for the pending decision
+  and `behavior`:
+  - `seat`, `agent`, and `selectionMode`;
+  - for each legal option (`index`, `intent`, `params`, `ranges?`):
+    - `score`: final numeric score;
+    - `combine`: `'sum' | 'product' | 'scalar'`;
+    - `terms`: `[{ name, input, curved, weight, contribution }]`;
+    - `goals`: `[{ name, active, factor }]`;
+    - `chosenValues?`: computed ranged parameter values for this behavior;
+  - `predictions`: opponent intent distributions queried while scoring.
+- Like [`docs/decisions.md`](../docs/decisions.md) "Explaining", it changes
+  nothing in the match and never advances any random stream.
 
 ## Scoring
 
@@ -21,37 +36,23 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 
 | Level | Supplies |
 |---|---|
-| Core | The mechanics of consideration and selection, and the outer bounds on awareness, memory, and prediction. |
-| Ruleset | The sources of input available, the calculations, and the outputs: how awareness, memory, and prediction are worked out for this game. |
-| Behavior | Configuration: **profiles**, preset or derived. |
-| Scenario and the current turn | The inputs themselves. |
+| Core | The mechanics of awareness, memory, prediction, considerations, curves, selection, ranged parameters, pathfinding, and hard bounds. |
+| Ruleset | Visibility rules, checkpoints, path cost rules, and optional agent archetypes. |
+| Behavior set | Helpers, considerations, response curves, profiles (preset or derived), prediction priors, ranged-value formulas, and selection modes. |
+| Scenario and the current state | Agents, seat bindings, and live inputs. |
 
-- **An agent owns its awareness, its memory, and its profile.** An agent
-  is an entity that decides; a prop never does, and knows nothing. A seat
-  owns any number of agents and an agent has exactly one seat, so a seat
-  that plays several creatures decides for each from what that one knows.
-  Why: knowledge held by the seat made every creature of a seat know what
-  any of them perceived, and left a ruleset to split seats to prevent it.
-- A ruleset whose seats decide has an agent for each: in hold 'em a player
-  is the agent under each seat, and the cards and chips are props.
-- **v2.0.0 builds a foundation**, not the whole of this section: a
-  first layer that puts awareness, memory, and prediction to work together
-  at their simplest. Which statements below that layer holds is an open
-  question, and the rest stays a brief for a later version.
-- An agent's awareness, memory, and predictions are worked out again only
+- **An agent owns its awareness, its memory, and its profile.** An agent is an
+  entity of a kind marked `agent`; a prop never decides and holds no knowledge.
+  A seat owns any number of agents and an agent has exactly one seat, so a
+  seat playing several entities decides for each from what that one knows
+  ([`SPEC.md`](../SPEC.md) "Agents and props").
+  Why: knowledge held by the seat made every creature of a seat know what any
+  of them perceived, and left a ruleset to split seats to prevent it.
+- An agent's awareness, memory, and predictions are updated incrementally only
   for what has changed since they were last worked out
   ([`SPEC.md`](../SPEC.md) "Work in proportion to change").
 - An agent's **considerations** are assembled from three sources: its
   awareness, its memory, and its predictions.
-- Scoring reads the three and derives a selection set by applying sets of
-  weights that the ruleset and the behavior define. A weight reads only
-  what the agent is aware of or remembers; an agent's own fields can bear
-  on its scoring.
-- A consideration is a named, typed term, mapped through a **response
-  curve**, and shared by name between the scores, goals, and behaviors of a
-  set and of the sets merged over it.
-  Why: a consideration is small enough to read, reuse, and inspect one at a
-  time, where a nested expression is not.
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
@@ -59,235 +60,345 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 
 - Awareness is the part of the current state an agent can perceive. It is
   present tense: what is visible to the agent now.
-- **Awareness is what `visible` gives, worked out for an agent.** There is
-  one mechanism, not two: it bounds the options of a decision the agent
-  makes, and it is what the agent's scoring reads.
+- **Awareness is per-agent `visible`.** One mechanism governs both legality
+  (domains and gates) and scoring ([`SPEC.md`](../SPEC.md) "Per-agent
+  visibility and whole-entity hiding").
 - An agent is not aware of anything hidden from it. What it knew of a thing
   before that thing was hidden is memory, not awareness.
-- The ruleset says how it is worked out. In hold 'em it is whether a card is
-  hidden or revealed; in the 5e ruleset it turns on checks such as
-  Perception and Insight.
-- By default an agent is aware of everything of its own. A ruleset may make
-  an agent unaware of some of its own values.
-- A seat's view is everything any of its agents is aware of.
+- By default an agent is aware of everything of its own. A ruleset may hide an
+  agent's own field with an explicit `fields.<f>.visible` expression.
+- A seat's view is the union of what its live agents are aware of.
 
 ### Memory
 
-- Memory is past tense: what an agent was aware of, and the events of the
-  log it perceived as each occurred. An event is perceived or not, and a
-  perceived event is remembered.
-- An agent that loses sight of a hiding goblin is no longer aware of it,
-  and remembers it: that it exists, and where it last perceived it.
-- An agent may act on what it remembers: shoot at where the goblin was, or
-  weigh the hiding places within reach of that square.
-- Memory has a **length**, a whole number of events, and a **decay**: a
-  weight on each remembered event that falls with time or with other
-  parameters the ruleset names.
-- In its simplest form an event is remembered or not. A ruleset may weight
-  it instead, by proximity or by another mechanism it defines.
+Memory is past tense: what an agent was aware of, and the intents chosen by
+other agents that it perceived as each occurred.
+
+Each live agent owns two bounded memory structures:
+
+1. **Last-perceived snapshots (`memory.last`):** For each entity an agent was
+   previously aware of and is no longer aware of, the last field values the
+   agent perceived on that entity plus `at` (the checkpoint number when it was
+   last seen). When the agent becomes aware of the entity again, the stale
+   snapshot is cleared in favor of current awareness.
+2. **Perceived action buffer (`memory.actions`):** A bounded FIFO list (up to
+   the agent's configured memory length, capped by `MAX_MEMORY_LENGTH`) of
+   intents chosen by other agents while the acting agent was visible to this
+   agent, each holding `{ actor, archetype, intent, at }`.
+
+- **Age:** `age = state.checkpoints - entry.at` (checkpoints elapsed since
+  perception, or events elapsed when the ruleset declares no checkpoints).
+- **Length and decay:** Configured in the behavior profile (or derived from
+  the deciding agent's fields, clamped to core's bounds):
+  - `memory.length`: integer expression over `self`, clamped to
+    `[0, MAX_MEMORY_LENGTH]`;
+  - `memory.decay`: closed decay mode (`none`, `linear(halfLife)`,
+    `exponential(halfLife)`) or numeric expression over `(self, age)` clamped
+    to `[0, 1]`.
+- **Behaviors only:** Only behavior expressions (helpers, considerations,
+  prediction, ranged-value formulas) may read `memory`. Rules, gates, domains,
+  derived values, and end conditions cannot reference `memory` (`CompileError`,
+  `INV-2`).
+  Why: keeping rules independent of memory guarantees that stripping
+  perception entries leaves a log whose rules replay identically.
 
 ### Where memory lives
 
-- An agent that is deciding does not read the log: it decides from its
-  memory.
+- An agent that is deciding does not read the log: it decides from its memory.
   Why: the log holds every event of the match, and an agent remembers only
   what it perceived.
-- **What an agent perceived is in the log**, in a form that can be told
-  apart from the rest and left out, so a log of the rules alone does not
-  grow with it. Replaying or folding a log gives every agent's memory as it
-  was (`INV-3`, `INV-4`).
+- **Perception is recorded in the log as separable delta entries**
+  (`t: 'perceive'`):
+  ```ts
+  | { t: 'perceive'; seq: number; agent: string; kind: 'seen' | 'lost'; target: string; fields?: Record<string, Value>; at: number; cause?: number }
+  | { t: 'perceive'; seq: number; agent: string; kind: 'action'; actor: string; archetype: string; intent: string; at: number; cause?: number }
+  ```
+- Entries are emitted only on awareness transitions and perceived intents, so
+  the log grows with changes in perception rather than events times agents.
+- `apply(state, entry)` folds `perceive` entries into `state.memory[agent]`,
+  so `fold(log)` and `Snapshot` reproduce every agent's exact memory (`INV-4`).
+- `stripPerception(log)` removes all `t: 'perceive'` entries, and
+  `replay(registry, scenario, strippedLog, { ignorePerception: true })`
+  replays all rule writes, rolls, decisions, and signals entry for entry
+  (`INV-3`, `INV-4`).
 
 ### Prediction
 
-- Prediction extrapolates from an agent's awareness, and has the same four
-  levels as the rest of scoring: core's mechanics, the ruleset's definition,
-  the behavior's profile, and the agent's own filtering of its memory, which
-  a ruleset may tie to the agent's fields.
-- An agent predicts the actions of another agent. For one it has not
-  encountered, it applies its own profile to what its awareness shows of
-  the other at that moment.
-- As events caused by the other agent enter its memory, they weight the
-  prediction.
-- A **prediction** of another agent is a weighted list of the intents it
-  may choose next, from the state as it stands. Nothing of the other
-  agent's is played forward.
-- The intents a predictor may consider are filtered. The ruleset holds the
-  conditions under which information about another agent is discovered and
-  may be used. In hold 'em every player knows every intent, and only the
-  cards are hidden. In the 5e ruleset what a character knows of another's
-  options depends on its situation.
-- Where the predictor does not know the other's options, the list is a
-  guess from two sources: the assumptions in its profile about what
-  entities of a type typically do, and its memory of what like entities
-  have done.
-- The more precedent memory holds, and the more consistent it is, the more
-  memory weighs against the profile's assumptions.
-- A prediction draws only on what the agent itself perceived and still
-  remembers.
+- A **prediction** of another agent is a probability distribution over the
+  intents it may choose next, worked out from what the deciding agent is aware
+  of and remembers. Nothing of the other agent's is played forward.
+- **No peeking:** Prediction reads only the deciding agent's awareness,
+  memory, and profile — never another agent's hidden fields, behavior, or
+  gates over hidden values.
+- **Dirichlet-smoothed frequency model:**
+  - A profile declares `priors`: default pseudo-counts per intent (optionally
+    specialized by the other agent's `archetype` or `kind`), `precedentWeight`
+    (`w_mem`), and `archetypeShare` in `[0, 1]`.
+  - For a target agent `T`, core sums decayed counts of remembered `action`
+    entries for `T` plus `archetypeShare` times decayed counts for other
+    remembered agents sharing `T`'s `archetype` (defaulting to entity `kind`
+    when the ruleset declares no `agent.archetype`).
+  - For each candidate intent `i` among the intents visible/discoverable for
+    `T` (up to `MAX_PREDICTED_INTENTS`):
+    ```
+    P(i | T) = (prior(i) + w_mem * decayedCount(T, i))
+               / sum_j (prior(j) + w_mem * decayedCount(T, j))
+    ```
+  - More precedent and more consistent precedent shift probability away from
+    the prior toward observed behavior. With no precedent, `P` reduces to the
+    normalized profile prior (allowing optimistic, pessimistic, or neutral
+    defaults under uncertainty).
+- **Expression functions in behaviors:**
+  - `predict(target, intentName): number` — predicted probability in `[0, 1]`
+    that `target` chooses `intentName` next;
+  - `predictTop(target): string` — highest-probability predicted intent name
+    (ties broken in declaration order).
+- Predictions are cached per `(decidingAgent, target)` and invalidated only
+  when awareness of `target` or `memory.actions` changes.
 
-### Predicting itself
+### Helpers, considerations, curves, and profiles
 
-- An agent may predict its own actions. This is lookahead: it weighs a
-  path of its own decisions, not only the next one.
-- By default an agent is fully aware of its own capabilities and fully
-  confident in them.
-- A path that passes through an outcome of chance outside the agent's
-  control, such as a leap that calls for an Athletics check, carries less
-  confidence, by a blind assessment of the probability.
+```yaml
+format: 3
+behaviorSet: { id: default }
+ruleset: { id: holdem, version: 0.3.0 }
 
-### What an agent does not know
+helpers:
+  handStrength:
+    params: { player: player }
+    type: number
+    value: "..."
 
-- **An agent's knowledge and its prediction model are separate.** A
-  prediction never reads another agent's data. It is compiled from
-  precedent in the agent's memory, and falls back on its profile where there is none.
-- Where a path reaches something the agent cannot know (a roll, another
-  agent's decision, a hidden value), the weight comes from the same two
-  sources: a default in its profile, and what its memory has taught it.
-- A profile's assumption is conditioned on what the agent is aware of, not
-  on the other agent's state. A worg assumes a hostile creature that has
-  not yet used its reaction will make an opportunity attack; it does not
-  read the scout's attack bonus or its intent.
-- Memory supports inference about what is hidden. A creature that has hit
-  often against its Armor Class is taken to have a high attack
-  bonus; a caster seen to cast Shield is taken to have it prepared, and to
-  be likely to hold its reaction for it.
-- Where there is no information at all, the profile says what that is
-  worth: nothing, or a greater threat. A profile may be optimistic,
-  pessimistic, or neutral under uncertainty.
+considerations:
+  targetHurt:
+    params: { target: creature }
+    input: "1.0 - double(target.hp) / double(target.hpMax)"
+    curve: { kind: linear, slope: 1.0, offset: 0.0 }
+  closeThreat:
+    params: { actor: creature, to: cell }
+    input: "double(pathCost('walk', actor.pos, to)) / double(max(1, actor.speed))"
+    curve: { kind: logistic, k: -6.0, mid: 0.5 }
+
+behaviors:
+  reckless:
+    extends: hunter                       # optional inheritance
+    memory:
+      length: "clamp(16 + self.mod['int'] * 4, 4, 64)"
+      decay: { kind: exponential, halfLife: 6 }
+    priors:
+      default: { attack: 2.0, opportunityAttack: 1.5, move: 1.0 }
+      precedentWeight: 1.0
+      archetypeShare: 0.25
+    select: { mode: weighted, top: 3, temperature: 0.25 }
+    intents:
+      attack:
+        combine: sum                      # `sum` (default) or `product`
+        terms:
+          - { use: targetHurt, weight: 2.5 }
+          - { use: expectedDamage, weight: 4.0 }
+      endTurn: 1                          # scalar shorthand remains valid
+    goals:
+      - { name: bloodied, when: "actor.hp * 2 <= actor.hpMax", scale: { attack: 1.4, move: 0.5 } }
+```
+
+- **Behavior-local helpers (`helpers`):** Named, typed expressions compiled
+  against the registry and evaluated through the deciding agent's view, so a
+  ruleset never has to carry AI-only derived fields (such as hold 'em's
+  `strength`).
+- **Considerations (`considerations`):** Named, reusable terms shared across
+  behaviors and merged behavior sets (replaced by name on merge). Each maps
+  its numeric `input` expression into `[0, 1]` through a closed set of four
+  deterministic response curves (clamped to `[0, 1]`):
+  Why: a consideration is small enough to read, reuse, and inspect one at a
+  time, where a nested expression is not.
+
+  | Curve | Parameters | Output (clamped to `[0, 1]`) |
+  |---|---|---|
+  | `linear` | `slope`, `offset` | `slope * x + offset` |
+  | `polynomial` | `exponent` (≥ 0), `slope?`, `offset?`, `invert?` | `(invert ? 1 - x : x)^exponent * slope + offset` |
+  | `logistic` | `k`, `mid` | `1 / (1 + exp(-k * (x - mid)))`, rounded to `1e-6` so Node and Chromium match bit-for-bit (`INV-3`, `INV-5`) |
+  | `step` | `threshold`, `low?` (0), `high?` (1) | `x >= threshold ? high : low` |
+
+- **Combination:**
+  - `combine: sum` (default): `sum(weight_i * curved_i)`.
+  - `combine: product`: compensated geometric mean
+    `(prod(curved_i ^ weight_i)) ^ (1 / sum(weight_i))`, so scores with more
+    considerations are not penalized by extra factors.
+- **Weights:** A term's `weight` is a literal number or a numeric expression
+  reading only what the deciding agent is aware of or remembers (including its
+  own fields).
+- **Goals:** Applied after combination in declaration order, multiplying the
+  score when `when` holds ([`docs/decisions.md`](../docs/decisions.md)).
+- **Scalar shorthand:** Bare `scores: { intent: expr }` and scalar
+  `intents: { intent: expr }` remain valid alongside structured `terms`.
+- **Profiles and inheritance:** A behavior may specify `extends: <parent>` to
+  inherit and selectively override terms (by `use` name), goals (by `name`),
+  priors (by intent name), memory settings, and selection mode. Circular
+  `extends` is refused (`CompileError`, `INV-2`).
 
 ### Bounds
 
-- The parameters of awareness, memory, and prediction are bounded by core,
-  for performance and to prevent failure; defined within those bounds by the
-  ruleset; and set within the ruleset's definition per agent, from the state.
-  In the 5e ruleset an agent's memory length may follow its Intelligence, its awareness of some types of event its Perception, and the
-  weight it gives remembered actions of other creatures its Insight.
+Enforced by core for performance and safety (`INV-2` / `RuleError`):
+
+| Bound | Value |
+|---|---|
+| `MAX_MEMORY_LENGTH` | `256` perceived events per agent |
+| `MAX_CONSIDERATIONS` | `32` terms per intent per behavior |
+| `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision |
+| `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target |
+| `MAX_PATH_NODES` | `4096` expanded nodes per path query |
+| `MAX_STEPS` | `1_000_000` flow steps between decisions |
 
 ## What scoring is held to
 
-- **The aim is a decision model that responds to its configuration**, not
-  the one that wins most. A dull goblin plays like a dull goblin, a
-  brilliant wizard like a brilliant wizard, a reckless barbarian like a
-  reckless barbarian.
-- The mechanics compile and run under a variety of configurations, in more
-  rulesets than the 5e one (`INV-1`).
-- Test fixtures show the pipeline works, as properties over the logs of many
-  matches:
-  - an outcome an agent holds less probable is chosen less often;
-  - profiles configured differently play differently, in the way each
-    profile's description says;
-  - an agent more aware of what another may do predicts it more accurately.
-- Two failures are looked for by name: information that consistently
-  outweighs everything else in a decision, and information that is ignored.
-- Core exposes measures of the pipeline for analysis, so a configuration
-  can be refined against them.
+- **The aim is a decision model that responds to its configuration**, not the
+  one that wins most. A dull goblin plays like a dull goblin, a brilliant
+  wizard like a brilliant wizard, a reckless barbarian like a reckless
+  barbarian.
+- The mechanics compile and run under a variety of configurations in more
+  rulesets than the 5e one (`INV-1`), including at least one non-tactical
+  ruleset (such as seven-card stud, hold 'em, or gin rummy).
+- **Exposed measures:** `analyzeMatch(registry, scenario, log, behaviors)`
+  (and `analyzeMatches` over a suite of matches, exported from `src/index.ts`)
+  reports:
+  - `dominance`: per `(behavior, intent, term)`, the fraction of decisions
+    where removing that term flips the top choice and its share of score
+    variance;
+  - `ignored`: declared terms on exercised intents whose removal flips 0% of
+    decisions and whose score variance share is `< 0.01`;
+  - `optionEntropy`: mean Shannon entropy of chosen option distributions;
+  - `prediction`: Brier score and top-1 accuracy of each agent's opponent
+    predictions against the opponent's actual next intent.
+- **Property test thresholds** (over ≥ 40 seeded matches per fixture):
+  - **Probability response:** under `weighted` selection, a strictly
+    lower-scored option is chosen strictly less often (paired frequency gap
+    ≥ 10 percentage points);
+  - **Profile differentiation:** distinct profiles produce distinct
+    intent-frequency vectors (L1 distance ≥ 0.25) matching each profile's
+    description;
+  - **Awareness improves prediction:** a more-aware agent achieves strictly
+    lower opponent-prediction Brier score (by ≥ 0.05) than a less-aware agent
+    in the same fixture;
+  - **No dominance or ignored-info failure:** no single consideration in a
+    multi-term intent holds `> 0.90` score variance share across all
+    decisions, and no declared term on an exercised intent holds `0%` variance
+    share across the fixture suite.
 
 ## Decisions with large ranges
 
-- **A decision is hierarchical.** An intent whose params have a very large
-  range is not listed once per binding. In hold 'em the decision's list is
-  `raise`, `call`, `fold`.
+- **A decision is hierarchical.** An intent with a wide scalar parameter is
+  not listed once per binding; discrete parameters form the decision's option
+  list, and ranged scalar parameters are supplied when submitting the choice.
   Why: listing every binding of a wide param is inefficient at best and
-  impossible at worst, and cutting the range to a few values changes the
-  game.
-- **A scalar param with a range is a parameter of the decision**, not an
-  entry in its list. The amount of a raise is given by the seat that chooses
-  `raise`.
-- A scripted seat derives such a value from the deciding agent's profile,
-  awareness, memory, and predictions.
-- **The decision a person or an agent filling a seat is shown is specified
-  with it**: what is listed, what is left for the seat to give, and how
-  the choice is submitted.
-  Why: a hierarchical decision changes what any seat is handed, so the
-  surface is designed once, for scripted seats and the others together.
-- **The legal values of such a param are worked out before the intent is
-  offered.** An intent with no legal value is not offered, so a seat is
-  never offered what it cannot choose, and a prompt still knows when
-  nothing is legal.
-- A value outside the legal ones is refused as an index that is not an
-  option is: an error that records nothing.
-- **Several of many are chosen one at a time**, as a sequence of single
-  decisions: six spells of thirty are six decisions.
+  impossible at worst, and cutting the range to a few values changes the game.
+
+```yaml
+intents:
+  raise:
+    params:
+      player: player
+      to:
+        type: int
+        range:
+          min: "game.bet + game.minRaise"
+          max: "player.staked + player.chips"
+          step: 1                         # optional; default 1 for int (must be > 0)
+    gate:
+      - "!player.acted"
+```
+
+- A scalar param of type `int` or `number` may declare
+  `range: { min: Expr, max: Expr, step?: Expr }` instead of `in: Expr` (giving
+  both is a `CompileError`).
+- **Pre-offer legality:** Core evaluates `min`, `max`, and `step` in the
+  deciding agent's view while enumerating options. When `min > max`,
+  `step <= 0`, or (for `int`) no integer `min + k * step <= max` exists, that
+  binding is not offered.
+- A gate on an intent with a ranged param may not read that ranged param
+  (`CompileError`, `INV-2`), so legality is settled before offering without
+  enumerating the range.
+- **Unified seat surface:**
+  ```ts
+  export interface RangeSpec {
+    type: 'int' | 'number';
+    min: number;
+    max: number;
+    step?: number;
+  }
+  export interface Option {
+    intent: string;
+    params: Record<string, Value>;
+    ranges?: Record<string, RangeSpec>;
+  }
+  ```
+  - `match.submit(index: number, values?: Record<string, number>, rng?: number)`:
+    when `options[index].ranges` is present, `values` must supply every key in
+    `ranges`, each finite, within `[min, max]`, integer for `int`, and aligned
+    to `step` (`(v - min) % step === 0` for `int`). Any invalid value throws
+    `RuleError` and records nothing. Passing `values` when `ranges` is absent
+    also throws `RuleError`.
+  - `Seat.choose(request)` returns `number | { index: number; values?: Record<string, number> }`.
+  - A scripted behavior declares `chooseParam: { <param>: <expr> }` on the
+    intent (evaluated over the discrete params, agent view, memory, and
+    predictions, clamped and snapped to `[min, max]` by `step`; defaults to
+    `min` when omitted).
+- **Log and explaining:** The `intent` log entry records the complete concrete
+  `params` (discrete and submitted ranged values), `of: decision.options.length`
+  (count of discrete options), and `ranged: true` when any ranged param was
+  supplied. `match.explain()` includes `ranges` on each legal candidate.
+- **Several of many are chosen one at a time**, as a repeating prompt of
+  single decisions: six spells of thirty are six decisions.
 
 ## Selection
 
-- A behavior declares how it selects: the highest score, or a pick among the
-  highest weighted by score, drawn from the seat's stream.
+- A behavior declares `select`:
+  - `{ mode: best }` (default): picks the highest-scoring option, breaking
+    ties uniformly from the seat's stream;
+  - `{ mode: weighted, top?: number, temperature?: number }`: sorts options
+    deterministically by score descending then index ascending, keeps the top
+    `top` (default all), computes fixed-precision weights
+    `round(exp((score_i - score_max) / temperature) * 1e6)` (default
+    `temperature: 1.0`, must be `> 0`), and draws one index from the seat's
+    stream (`INV-3`, `INV-5`).
   Why: weighted selection gives varied play from one behavior and stays
-  deterministic.
+  deterministic across Node and browsers.
 
 ## Path distance
 
-- Path distance between two cells is the least cost of a route between
-  them, and the ruleset says what a route costs. Core finds the route; it
-  holds no rule of its own about steps, terrain, or diagonals.
-  Why: a grid is itself a rule of the ruleset. The 5e ruleset counts steps
-  on a 5-foot grid and charges more for difficult terrain; another ruleset
-  has other rules, and may have no grid.
-- The rules and the behaviors work a path's cost out from the same
-  declaration.
+- Path distance between two cells is the least cost of a route between them,
+  and the ruleset says what a route costs. Core runs bounded Dijkstra search
+  and holds no rule of its own about steps, terrain, or diagonals.
+  Why: a grid's movement rules belong to the ruleset, not the runtime.
+- Rules and behaviors evaluate path cost from the same declaration:
 
-## Open questions
+```yaml
+space:
+  grid: square
+  paths:
+    walk:
+      step: "neighbors(from)"             # optional on a grid (default: neighbors(from)); required without grid
+      cost: "tables.squareCost[cellAt(to).terrain]"
+      passable: "!all.creature.exists(c, !c.defeated && c.pos == to && c.side != mover.side)"
+      params: { mover: creature }
+    alternating:
+      state: { type: int, init: 0 }       # optional small route state (int or enum, ≤ 8 states/cell)
+      cost: "from.x != to.x && from.y != to.y ? (route == 1 ? 10 : 5) : 5"
+      nextState: "from.x != to.x && from.y != to.y ? 1 - route : route"
+```
 
-Not contract. Resolve one by editing this file, then delete it here.
-
-- **Which measures does core expose, and what do the properties require as
-  numbers?** How often is "less often", and over how many matches.
-- **What does lookahead run?** Whether a seat's own intents are applied
-  through the rules' effects on a copy of what it is aware of, or the path
-  is weighed without running any rule; and where a path ends.
-- **How are a profile's assumptions and memory's inferences written?** What
-  an assumption is conditioned on, what it yields, and how a pattern of
-  remembered events becomes a weight.
-- **How far does lookahead reach**, in what unit, and how many paths may it
-  weigh? Core has no notion of a turn; the flow is the ruleset's.
-- **How is "like" decided** between a remembered entity and the one being
-  predicted, and how are the amount and consistency of precedent measured?
-- **How is a memory's age counted**, when core has no notion of a turn? A
-  checkpoint in the flow ([`SPEC.md`](../SPEC.md) "Open questions") is
-  one unit a ruleset could give it.
-- **Which statements of "Scoring" does v2.0.0's foundation hold?** A
-  candidate: awareness as above; memory as the last value an agent
-  perceived of each thing and its age; prediction as the agent's own
-  behavior scoring what it can see of another's options, weighted by how
-  often it remembers that agent choosing each intent. Considerations and
-  response curves, lookahead, and inference about hidden values would stay
-  in the brief. And where the brief lives once the foundation is built.
-- **How does a kind say it is an agent**, and name the seat that owns it?
-  Whether a prompt names the deciding agent, with the seat following from
-  it.
-- **Is a whole entity hidden, or only its fields?** For an agent to be
-  unaware that a hidden creature exists, the creature has to be absent
-  from `all.<kind>` in that agent's view, where reading a hidden field is
-  an error today.
-- **Do only behaviors read memory**, or may a rule or a gate?
-- **How is what an agent perceived written to the log?** A candidate: one
-  entry when an agent becomes aware or unaware of something, so that who
-  perceived any event is whoever was aware at that entry, and the log
-  grows with changes in awareness, not with events times agents. Listing
-  the perceiving agents on every entry is the alternative. Whether the
-  entries sit in the log or in a file beside it, keyed by `seq`.
-- **What is a profile**, and what does a derived one derive from?
-- **What are core's bounds**, as numbers?
-- **Is rule data that exists only for behaviors acceptable**, or does a
-  behavior set get somewhere of its own to derive such values?
-- **How are considerations combined?** A product, a sum, or declared per
-  score; and whether a score with more considerations is compensated.
-- **Which response curves exist**, and are they a closed set like the
-  effects?
-- **How does a ruleset declare what a route costs?** A candidate: a named
-  path rule giving the cells one step reaches, the cost of the step, and a
-  small state carried along the route, which a cost that depends on the
-  route so far needs (a diagonal that alternates between 5 and 10 feet).
-  Whether the function a rule calls gives one distance, or every cell
-  within a budget with its cost; and what stands for `neighbors` in a
-  ruleset with no grid.
-- **How are a ranged param's legal values declared**, so that they are
-  worked out without listing each: as bounds given by expressions, and
-  whether a gate may still read the param.
-- **How far does the hierarchy go?** Whether every param is chosen level by
-  level after the intent.
-- **How is a decision with a given value recorded, explained, and counted**
-  (`of`) in the log?
-- **Do the old score expressions remain** beside considerations, or is
-  every shipped behavior set rewritten and the old form refused?
+- Each entry under `space.paths` (or top-level `paths` for spaces without a
+  grid) declares `cost` (must return `> 0` at runtime, else `RuleError`),
+  optional `params`, optional `step` (`list<cell>` over `(from, params...)`),
+  optional `passable` (`bool` over `(from, to, route?, params...)`), and
+  optional `state` + `nextState` carried as variable `route` (at most 8
+  distinct values per cell).
+- **Expression functions (available in rules, gates, and behaviors):**
+  - `pathCost(ruleName, from, to, ...params): int` — minimum cost from `from`
+    to `to`, or `-1` if unreachable;
+  - `reachable(ruleName, from, budget, ...params): list<cell>` — every cell
+    reachable with total cost `<= budget` (`from` included at cost 0), ordered
+    by ascending cost then row order;
+  - `pathCells(ruleName, from, to, ...params): list<cell>` — shortest path
+    from `from` to `to` (excluding `from`, including `to`), ties broken in row
+    order; empty list if unreachable.
+- Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
