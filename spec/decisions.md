@@ -229,6 +229,8 @@ intents:
     records nothing. Passing `values` when `ranges` is absent also throws
     `RuleError`.
   - `Seat.choose(request)` returns `number | { index: number; values?: Record<string, number> }`.
+  - `match.choose(query, values?)` ([`spec/package.md`](package.md)
+    "Choosing by intent") passes `values` on as `submit` does.
   - A scripted behavior declares `chooseParam: { <param>: <expr> }` on the
     intent, a numeric expression in the behavior's scope over the option's
     discrete params. Its value is clamped to `[min, max]` and, with a
