@@ -1,9 +1,9 @@
-# Brief: decisions beyond v2.0.0
+# Brief: decisions beyond v2.1.0
 
 Plan: [#28](https://github.com/bardic-inspiration/core/issues/28).
 
-Design directions for the decision system that sit outside v2.0.0's contract
-in [`spec/decisions.md`](decisions.md). **Not contract**: each item here
+Design directions for the decision system that sit outside the contract of
+v2.0.0 and v2.1.0 in [`spec/decisions.md`](decisions.md). **Not contract**: each item here
 requires spikes and its own spec PR before anything builds against it.
 
 ## Self-prediction (lookahead)
