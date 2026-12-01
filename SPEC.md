@@ -7,18 +7,38 @@ leaves here only what it did not build
 ([`AGENTS.md`](AGENTS.md) "Docs and the spec"). How to write and use it:
 [`docs/spec-driven-development.md`](docs/spec-driven-development.md).
 
-The spec covers two releases, v2.0.0 and v2.1.0, and every section names the
-release that builds it on its first line. The rules the design must keep are
+The spec covers three releases, v1.1.0, v2.0.0, and v2.1.0, and every
+section names the release that builds it on its first line. The rules the design must keep are
 [`docs/architecture.md`](docs/architecture.md) "Invariants", and the nouns it
 uses are defined in its "Concepts".
 
 | Read | For |
 |---|---|
+| [`spec/package.md`](spec/package.md) | Core as a package (v1.1.0): publishing to npm, entry points, validators without `new Function`, batch simulation, choosing by intent, error codes, and reading a project from disk. |
 | [`spec/decisions.md`](spec/decisions.md) | How agents decide: awareness, memory, and ranged decisions (v2.0.0); remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures (v2.1.0). |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
 
 ## Objectives
+
+### v1.1.0 — core as a package
+
+v1.1.0 makes core something a game in another repository installs and tests
+with, adding to v1.0.0's API without changing it. It builds the whole of
+[`spec/package.md`](spec/package.md).
+
+It is reached when:
+
+- a game installs `@bardic-inspiration/core` from npm by version range, and
+  imports every entry point with plain `node`, with no build step of its
+  own;
+- a page with a strict content security policy runs core with every
+  document validated;
+- `simulate` plays a matrix of scenarios, drivers, and seeds, verifies each
+  match, and hands back records and logs, serially or across worker
+  threads with the same results;
+- a test chooses an option by intent and params, and asserts on an error's
+  code rather than its message.
 
 ### v2.0.0 — the contract
 
