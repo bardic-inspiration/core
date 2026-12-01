@@ -4,7 +4,7 @@ The rules of D&D 5e (SRD 5.2) as a modular ruleset (`dnd-5e-2024`), the
 document levels it uses, its coverage ledger, and the five-layer testing that
 proves it. An area of [`SPEC.md`](../SPEC.md).
 
-Plan: [#19](https://github.com/bardic-inspiration/core/issues/19). What `main`
+Release: v2.1.0. What `main`
 has today is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
 initiative, turns, grid movement, weapon attacks, opportunity attacks, saving
 throws, damage types, four conditions, and spellcasting with slots, reactions,
@@ -35,7 +35,7 @@ a gate-checked measure of how much of the SRD it covers.
   in the ledger.
 - **The rules are the success condition; exhaustive content is not.** Content
   ships enough monsters, spells, weapons, armor, and items to exercise every
-  modelled rule unit and part; full catalogs follow v2.0.0.
+  modelled rule unit and part; full catalogs follow v2.1.0.
 - **All twelve classes are in**, levels 1 to 20, each with its SRD 5.2
   subclass, along with SRD feats and species traits, and a character is built
   by play ([Characters](#characters)).
@@ -46,6 +46,9 @@ a gate-checked measure of how much of the SRD it covers.
   effect, and listed as `stubbed` in the ledger.
 - **The ruleset is the format's proof.** A rule the format cannot express is a
   gap in the format, never code in the ruleset (`INV-1`).
+- **Its completeness is its own.** How much of the SRD it models is measured
+  by its ledger and carried by its `version`; core's quality bars do not
+  depend on it ([`SPEC.md`](../SPEC.md) "Objectives").
 - **Only the SRD 5.2.** A rule from outside it is not in the base ruleset.
 - **The 5e slice grows into `dnd-5e-2024`.** There is one 5e ruleset, not a
   slice and a full one side by side.
@@ -86,11 +89,11 @@ listed in `ruleset.yaml`, subject to core's direct-dependency rules
 | Module | `requires` | Owns |
 |---|---|---|
 | `core` | `[]` | Abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures. |
-| `equipment` | `[core]` | Armor and shields (AC calculation, proficiency), weapons, weapon properties and mastery, attunement, carrying capacity, item parts. |
+| `equipment` | `[core]` | Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), weapons, weapon properties and mastery, attunement, carrying capacity, item parts. |
 | `combat` | `[core, equipment]` | `creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (on per-agent `visible`), opportunity attacks, death saves, combat flow, checkpoints (`action`, `turn`, `round`), encounter seams. |
 | `magic` | `[core, combat]` | `spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, single- and multiclass slot tables, pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds). |
 | `characters` | `[core, equipment, combat, magic]` | Play-based character creation and level-up intents (levels 1–20), species traits, backgrounds, feats, ability score improvements, spell-preparation and class-configuration presets. |
-| 12 class modules (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) | `[core, combat, characters]` (+ `magic` / `equipment` as needed) | Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, and kind fields. |
+| 12 class modules (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) | `[core, combat, characters]` (+ `magic` / `equipment` as needed) | Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`SPEC.md`](../SPEC.md) "Composed derived values"). |
 | `monsters` | `[core, equipment, combat, magic]` | Reusable monster trait and action parts. |
 
 Why: twelve classes to level 20 in one file cannot be read, tested, or changed
@@ -100,8 +103,8 @@ isolated from each other and from lower-layer procedure bodies.
 ## Characters
 
 - **Building a character is play.** Creating one and levelling it up from 1 to
-  20 are gated intents in character-building scenarios, so a legal character
-  is one the rules allowed to be built.
+  20 are gated intents in character-building scenarios, which declare
+  `build: true`, so a legal character is one the rules allowed to be built.
 - **A choice of several is made one at a time**
   ([`spec/decisions.md`](decisions.md) "Decisions with large ranges"). The
   ruleset also offers preset intents, for configuring a class and for
@@ -117,10 +120,14 @@ isolated from each other and from lower-layer procedure bodies.
     required `ref` fields outside it are refused;
   - a scenario declares character `slots` whose `fields` (position, seat,
     side) override the exported values;
+  - play state that travels without being rebuilt — hit points, temporary
+    hit points, spent slots and uses, exhaustion, experience — is declared
+    `carry: true` on its fields; everything else a character holds is
+    rebuilt by replay and must match;
   - import works across compatible ruleset versions (`versionSatisfies`) when
-    every named extension is loaded, replays the character's build choices
-    through the rules, overlays mutable play state, and refuses any choice
-    the rules do not allow (`INV-2`).
+    every named extension is loaded, replays the character's build steps
+    (creation and each level-up) through the rules, overlays its `carry`
+    fields, and refuses any choice the rules do not allow (`INV-2`).
   Why: a kind's checks alone cannot tell every character the intents could not
   have built, because legality depended on the order of choices.
 
@@ -188,6 +195,8 @@ isolated from each other and from lower-layer procedure bodies.
   lists no test or names a test that does not exist, an `excluded` unit has no
   `reason`, or a `module` does not exist in `ruleset.yaml`.
 - Coverage is the share of units modelled, reported per chapter and per mode.
+  It is the ruleset's measure, checked by `check` as above; it is not one of
+  core's quality bars.
 
 ## Testing
 
@@ -195,7 +204,7 @@ Five layers, each catching what the others cannot:
 
 | Layer | Holds |
 |---|---|
-| Rule tests | One or more per `modelled` unit: scripted decisions and known `rolls` overrides (no seed-searching), asserting on the log and the state. |
+| Rule tests | One or more per `modelled` unit: scripted decisions and known `rolls` overrides ([`SPEC.md`](../SPEC.md) "The roll override"; no seed-searching), asserting on the log and the state. |
 | Content conformance | Every shipped stat block's derived numbers (HP, AC, PB, saves, attack bonuses, spell DCs, passive Perception) equal the published SRD 5.2 values in self-contained conformance fixtures inside this repo (no cross-repo CI dependency on `ttrpg-library`, while preserving field compatibility). |
 | State properties | Every `kind.checks` holds at every checkpoint and after every simulated match, character-building matches included. |
 | Rule coverage | Core's `CoverageTracker` ([`SPEC.md`](../SPEC.md) "Rule coverage") runs across the test suite and reports any unexercised intent, procedure, reaction, or branch. |
@@ -205,9 +214,9 @@ Five layers, each catching what the others cannot:
 
 Not contract. Resolve one by editing this file, then delete it here.
 
-- **Which additional format changes do Phase 3's hard cases need?** Beyond the
+- **Which additional format changes do the hard cases need?** Beyond the
   primitives already specified in [`SPEC.md`](../SPEC.md) (agents, returned
-  values, checkpoints, modules, content, path costs, ranged parameters),
-  spikes for multi-square footprints, changing form / Wild Shape, and
+  values, checkpoints, modules, composed derived values, content, path costs,
+  ranged parameters), spikes for multi-square footprints, changing form / Wild Shape, and
   multiclass slot aggregation may surface format gaps; each is specified in
   `SPEC.md` before building the rules that depend on it.
