@@ -141,11 +141,13 @@ Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
 | Run one test file, or a few | `npx vitest run tests/<name>.test.ts` |
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
+| Regenerate the standalone document validators | `npm run validators` |
 | Time core in a browser worker against Node | `npm run browser` |
 
-`check` runs everything the gate requires — the typecheck, every ruleset,
-behavior set, map, and scenario compiled, loaded, and played, play compared
-with the recorded matches, and the tests — and never modifies files. CI runs
+`check` runs everything the gate requires — the typecheck, the generated
+document validators check, every ruleset, behavior set, map, and scenario
+compiled, loaded, and played, play compared with the recorded matches, and the
+tests — and never modifies files. CI runs
 this one command ([`docs/ci.md`](docs/ci.md)), so green locally means green
 in CI. One test plays matches in headless Chromium; cloud sessions have it,
 and elsewhere `npx playwright install chromium` installs it once.

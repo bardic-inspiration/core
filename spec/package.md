@@ -53,19 +53,6 @@ is a minor version.
   contract.
 - Nothing reachable from the main entry or `./kit` imports Node (`INV-5`).
 
-### Validators without `new Function`
-
-- Core's document validators are generated ahead of time from the schemas
-  (Ajv's standalone code), into a module under `src/` that is committed.
-  Core never compiles a validator at runtime.
-- `check` fails when the committed validators differ from what the schemas
-  generate, as it fails when recorded matches are stale.
-- Neither the main entry nor anything it imports calls `new Function` or
-  `eval`, so a page with a strict content security policy (no
-  `unsafe-eval`) runs core with every document validated.
-  Why: a consumer otherwise ships a build with validation stubbed out for
-  the browser (semantic-dungeon-crawler's `core.browser.mjs`).
-
 ### Releases publish
 
 - When the owner publishes the GitHub release for a tag, a workflow runs

@@ -1,10 +1,11 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
 // that the typecheck and the tests leave out:
-//   1. every ruleset under rulesets/ compiles, alone and with each of its extensions,
+//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts;
+//   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
-//   2. every map and every scenario loads against its ruleset;
-//   3. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
-//   4. data/matches.jsonl still matches how the rules play.
+//   3. every map and every scenario loads against its ruleset;
+//   4. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
+//   5. data/matches.jsonl still matches how the rules play.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { CompileError, loadMap } from '../src/index.ts';
 import type { BehaviorSetDoc } from '../src/index.ts';
 import { loadBehaviors, loadRuleset, readMaps, readYaml } from '../src/load.ts';
 import { behaviorSetsOf, extensionsOf, measure, shipped, type MatchRecord } from './measure.ts';
+import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
 const SEEDS = 3;
@@ -33,6 +35,11 @@ if (existsSync(file)) {
     recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
   }
 }
+
+console.log('Validators');
+const validatorProblem = checkValidatorsFresh();
+if (validatorProblem) fail(validatorProblem);
+else ok('src/validators.ts matches src/schemas.ts');
 
 try {
   const scenarios = shipped();

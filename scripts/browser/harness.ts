@@ -52,7 +52,7 @@ export function runInBareRealm(bundle: string, job: Job): JobResult {
   const realm = vm.createContext({
     TextEncoder, TextDecoder, performance: { now: () => performance.now() }, console,
     postMessage: (message: JobResult | { error: string }) => { reply = message; },
-  });
+  }, { codeGeneration: { strings: false } });
   // Node's own structuredClone would hand back objects of Node's realm. Core clones only plain data, so this stands in.
   vm.runInContext(`globalThis.structuredClone = function clone(value) {
     if (Array.isArray(value)) return value.map(clone);
@@ -82,9 +82,10 @@ export async function openBrowser(bundle: string): Promise<Browser> {
     throw new Error(`Chromium did not start; install it with \`npx playwright install chromium\`.\n${(error as Error).message}`);
   }
   const page = await browser.newPage();
+  const csp = { 'content-security-policy': "default-src 'none'; script-src 'self'" };
   await page.route('http://core.test/**', (route) => (route.request().url().endsWith('/worker.js')
-    ? route.fulfill({ contentType: 'text/javascript', body: bundle })
-    : route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>core</title>' })));
+    ? route.fulfill({ contentType: 'text/javascript', headers: csp, body: bundle })
+    : route.fulfill({ contentType: 'text/html', headers: csp, body: '<!doctype html><title>core</title>' })));
   await page.goto('http://core.test/');
   return {
     version: browser.version(),
