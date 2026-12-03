@@ -4,6 +4,7 @@ data/logs/
 
 # Build / test output
 dist/
+schemas/
 build/
 coverage/
 

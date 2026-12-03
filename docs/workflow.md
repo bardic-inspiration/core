@@ -237,8 +237,8 @@ the PR's own comments are the report. How a session watches is tool-specific
 
 ## Releases
 
-A release is a tagged point on `main`. Core isn't published to a package
-registry; a release is its tag and its GitHub release.
+A release is a tagged point on `main`, published as `@bardic-inspiration/core`
+on npm (public, one version per release tag) with a GitHub release.
 
 - **Version numbers** take [Semantic Versioning](https://semver.org)'s
   `MAJOR.MINOR.PATCH` form, for core's host contract and exported API
@@ -267,7 +267,11 @@ registry; a release is its tag and its GitHub release.
   spec holds only what it didn't
   ([`spec-driven-development.md`](spec-driven-development.md) "Releases").
 - **After the merge,** the owner tags the squash commit and publishes the
-  GitHub release.
+  GitHub release. Publishing the GitHub release triggers
+  [`release.yml`](../.github/workflows/release.yml) ([`ci.md`](ci.md) "Release
+  publishing"), which refuses mismatched versions, runs `check`, builds the
+  package, and publishes `@bardic-inspiration/core` to npm with provenance via
+  npm trusted publishing (no stored token).
 - **Version names.** Versions are named by their tags, written in full.
   Before v1.0.0, plan #19's version was called v1.1; it is v2.0.0, because it
   breaks the host contract. Issue and PR titles from before then keep the old

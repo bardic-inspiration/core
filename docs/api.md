@@ -1,13 +1,42 @@
 # The API
 
-How an engine drives core: compile documents, run a match, read and explain
-it, replay and fork it, and record it. Everything named here is exported from
-[`src/index.ts`](../src/index.ts), and [Every export](#every-export) lists
-all of it. What an engine implements for space is in [`host.md`](host.md).
+How an engine drives core: install the package, compile documents, run a match,
+read and explain it, replay and fork it, and record it. Everything in the main
+entry is exported from `@bardic-inspiration/core` ([`src/index.ts`](../src/index.ts)),
+and [Every export](#every-export) lists all of it. What an engine implements
+for space is in [`host.md`](host.md).
 
 Documents are passed in parsed, as plain data; core reads no file. Nothing
-reachable from the entry touches Node, so all of this runs as it is in a
-browser or a Web Worker ([Running in a browser](#running-in-a-browser)).
+reachable from the main entry or `./kit` touches Node, so all of this runs as
+it is in a browser or a Web Worker ([Running in a browser](#running-in-a-browser)).
+
+## Package and entry points
+
+Core is published to npm as **`@bardic-inspiration/core`** (public, `engines: node >= 22`).
+The published package contains:
+
+- `dist/`: unbundled ES2022 `.js` modules with a `.d.ts` declaration beside each
+  and `.js` relative import specifiers, so a consumer runs it with plain `node`
+  (no type stripping, no build step) and a bundler can tree-shake unused modules;
+- `schemas/`: one JSON Schema per document type;
+- `docs/`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+
+It excludes TypeScript source, tests, scripts, shipped rulesets, and recorded
+matches. Inside this repository, development runs TypeScript directly;
+`npm run build` emits `dist/` and `schemas/` (uncommitted).
+
+`package.json` declares a closed `exports` map; nothing outside these entry
+points can be imported:
+
+| Entry | Holds | Runs in |
+|---|---|---|
+| `@bardic-inspiration/core` | Everything [Every export](#every-export) lists. | Node, a browser, a Web Worker |
+| `@bardic-inspiration/core/kit` | `standardKit` ([Standard kit](#standard-kit)). | Anywhere |
+| `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([Node helpers](#node-helpers)). | Node |
+| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. An editor's YAML support can validate a game's documents with them. | Data |
+
+Nothing reachable from `@bardic-inspiration/core` or `@bardic-inspiration/core/kit`
+imports Node (`INV-5`).
 
 ## Driving a match
 

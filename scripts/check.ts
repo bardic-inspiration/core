@@ -1,12 +1,15 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
-// that the typecheck and the tests leave out:
+// and packaging that the typecheck and the tests leave out:
 //   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
 //   3. every map and every scenario loads against its ruleset;
 //   4. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
-//   5. data/matches.jsonl still matches how the rules play.
+//   5. data/matches.jsonl still matches how the rules play;
+//   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
+//      plays a shipped scenario through its entry points in plain `node`, and
+//      bundles for the browser with neither `new Function` nor `eval`.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,6 +20,7 @@ import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
+import { verifyPackage } from './package-check.ts';
 import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
@@ -125,6 +129,14 @@ try {
 } catch (error) {
   if (!(error instanceof CompileError)) throw error;
   fail(error.message);
+}
+
+console.log('Package');
+try {
+  const pkgReport = await verifyPackage();
+  ok(`@bardic-inspiration/core (${pkgReport.tarballFiles.length} files, ${pkgReport.scenarioPlayed} ${pkgReport.logHash}, CSP-safe, types ok)`);
+} catch (error) {
+  fail(`@bardic-inspiration/core: ${(error as Error).message}`);
 }
 
 console.log(failures.length === 0 ? '\nValid.' : `\n${failures.length} failed.`);

@@ -7,8 +7,8 @@ and one generic runtime that plays any ruleset written in it. Tabletop RPGs,
 board games, card games, and open-ended simulations are all written in the
 same format and played by the same runtime, with no game-specific code.
 
-**Status:** internal pre-release, not published to a package registry. What
-each release changed is in [`CHANGELOG.md`](CHANGELOG.md).
+**Package:** `@bardic-inspiration/core` on npm (Node 22+, browser, or Web
+Worker). What each release changed is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Features
 
@@ -26,8 +26,9 @@ each release changed is in [`CHANGELOG.md`](CHANGELOG.md).
   decision can be explained, gate by gate.
 - **Engine-agnostic space.** Core holds the rules of space and asks the
   engine's host for geometry. A reference grid host is included.
-- **Runs anywhere.** Core's entry imports nothing from Node, so it runs
-  unchanged in a browser or a Web Worker, and writes the same logs there.
+- **Runs anywhere.** Core's main entry and `./kit` import nothing from Node
+  and call neither `new Function` nor `eval`, so they run unchanged in a
+  strict-CSP browser or Web Worker, writing the same logs as Node.
 
 ## Example rulesets
 
@@ -38,16 +39,41 @@ each release changed is in [`CHANGELOG.md`](CHANGELOG.md).
 | [D&D 5e combat slice](rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, reactions, spells, and conditions on a grid. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
 
-## Getting started
+## Usage
 
-Requires Node 22.6 or later. TypeScript runs directly; there is no build
-step.
+Install `@bardic-inspiration/core` (requires Node 22 or later):
+
+```bash
+npm install @bardic-inspiration/core
+```
+
+An engine passes parsed documents to core and drives the match (runs in plain
+`node`, a browser, or a Web Worker):
+
+```ts
+import { compile, compileBehaviors, loadScenario, Match, bindSeats } from '@bardic-inspiration/core';
+import { standardKit } from '@bardic-inspiration/core/kit';
+
+const registry = compile({ kit: standardKit, base: ruleset, extensions: [] });
+const behaviors = compileBehaviors(registry, [behaviorSet]);
+const scenario = loadScenario(registry, scenarioDoc, { maps });
+const match = new Match(registry, scenario, 'seed-1');
+
+const { outcome, log } = match.run(bindSeats(scenario, behaviors));
+```
+
+Node helpers (`readYaml`, `readProject`, `loadProject`, `simulateInWorkers`)
+live at `@bardic-inspiration/core/node`, and the document JSON Schemas live at
+`@bardic-inspiration/core/schemas/<type>.json`. The full API is in
+[`docs/api.md`](docs/api.md).
+
+## Developing in this repository
+
+Requires Node 22.6 or later. TypeScript runs directly in development; there is
+no build step until packaging.
 
 ```bash
 git clone https://github.com/bardic-inspiration/core
-```
-
-```bash
 cd core && npm install
 ```
 
@@ -58,7 +84,8 @@ npm run play -- dnd-5e-2024-slice mage-duel 3
 ```
 
 Run the full check: the typecheck, every ruleset compiled and played against
-its recorded matches, and the tests.
+its recorded matches, the packaged tarball verified in plain `node`, and the
+tests:
 
 ```bash
 npm run check
@@ -67,30 +94,13 @@ npm run check
 One test plays matches in headless Chromium. Install it once with
 `npx playwright install chromium`.
 
-## Usage
-
-An engine passes parsed documents to core and drives the match:
-
-```ts
-import { compile, compileBehaviors, loadScenario, Match, bindSeats } from './core/src/index.ts';
-
-const registry = compile({ kit, base: ruleset, extensions: [] });
-const behaviors = compileBehaviors(registry, [behaviorSet]);
-const scenario = loadScenario(registry, scenarioDoc, { maps });
-const match = new Match(registry, scenario, 'seed-1');
-
-const { outcome, log } = match.run(bindSeats(scenario, behaviors));
-```
-
-Core is consumed as TypeScript source, through a bundler or runtime that
-compiles TypeScript. The full API is in [`docs/api.md`](docs/api.md).
-
 | Command | Does |
 |---|---|
+| `npm run check` | The gate CI runs. |
+| `npm run build` | Builds `dist/` and `schemas/` for publishing. |
 | `npm run play -- <ruleset> <scenario> <seed>` | Plays one match and prints its log. |
 | `npm run sim` | Regenerates the recorded matches in `data/`. |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
-| `npm run check` | The gate CI runs. |
 
 ## Project layout
 

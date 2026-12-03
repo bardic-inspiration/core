@@ -90,8 +90,8 @@ is wrong even if CI is green.
 ```
 
 Core itself (everything reachable from `src/index.ts` or `src/kit.ts`) never
-imports Node or touches the file system; `src/node.ts`, `src/load.ts`, and
-`scripts/` do that.
+imports Node or touches the file system; `src/node.ts`, `src/worker.ts`,
+`src/load.ts`, and `scripts/` do that.
 
 ## Working loop
 
@@ -133,12 +133,14 @@ This loop doesn't apply at all ([`docs/workflow.md`](docs/workflow.md)
 
 ## Commands
 
-Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
+Node 22.6 or later (`.nvmrc`); TypeScript runs directly in development, with no
+build step. The published npm package runs on Node 22 or later with plain `node`.
 
 | Task | Command |
 |---|---|
 | Install | `npm install` |
 | **Check — the gate** | `npm run check` |
+| Build the published package (`dist/` and `schemas/`) | `npm run build` |
 | Run one test file, or a few | `npx vitest run tests/<name>.test.ts` |
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
@@ -149,7 +151,8 @@ Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
 `check` runs everything the gate requires — the typecheck, the generated
 document validators and standard kit checks, every ruleset, behavior set, map,
 and scenario compiled, loaded, and played, play compared with the recorded
-matches, and the tests — and never modifies files. CI runs
+matches, building, packing, and verifying the installed npm package in plain
+`node` outside the repository, and the tests — and never modifies files. CI runs
 this one command ([`docs/ci.md`](docs/ci.md)), so green locally means green
 in CI. One test plays matches in headless Chromium; cloud sessions ship a
 preinstalled build that [`scripts/browser/harness.ts`](scripts/browser/harness.ts)
@@ -206,9 +209,10 @@ latest release's: only a release PR changes it.
 A release is a tagged point on `main`, made by a release PR titled
 `release: v<version>`: it sets core's version, and writes the release's
 section of [`CHANGELOG.md`](CHANGELOG.md) from the PRs merged since the last
-tag. After it merges, the owner tags it and publishes the GitHub release.
-Other PRs never edit the changelog. The process:
-[`docs/workflow.md`](docs/workflow.md) "Releases".
+tag. After it merges, the owner tags it and publishes the GitHub release, which
+triggers the release workflow to run `check`, build, and publish
+`@bardic-inspiration/core` to npm with provenance. Other PRs never edit the
+changelog. The process: [`docs/workflow.md`](docs/workflow.md) "Releases".
 
 ## When in doubt
 
