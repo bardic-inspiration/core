@@ -4,7 +4,7 @@
 // behavior, so a set can be swapped or varied without recompiling them.
 
 import { FORMAT_VERSION, type BehaviorDoc, type BehaviorSetDoc } from '../format.ts';
-import { schemaIssues, validators, type Issue } from '../schemas.ts';
+import { schemaIssues, validators, type Issue } from '../validate.ts';
 import type { ValueType } from '../types.ts';
 import { versionSatisfies } from './layers.ts';
 import { CompileError, type BehaviorSpec, type Compiled, type Registry } from './program.ts';

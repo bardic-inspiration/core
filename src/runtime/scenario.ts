@@ -7,7 +7,7 @@ import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Reg
 import { FORMAT_VERSION, type ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { schemaIssues, validators, type Issue } from '../schemas.ts';
+import { schemaIssues, validators, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
 import { buildMap, fitsRuleset, listedCells, loadMap, patchMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';

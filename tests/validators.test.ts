@@ -2,14 +2,16 @@
 // with identical refusal behavior to runtime Ajv and zero `new Function` / `eval`
 // in anything reachable from src/index.ts.
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Ajv } from 'ajv';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { schemas, schemaIssues, validators, type DocumentType } from '../src/schemas.ts';
+import { schemas, type DocumentType } from '../src/schemas.ts';
+import { schemaIssues, validators } from '../src/validate.ts';
 import { checkValidatorsFresh, generateValidators, VALIDATORS_FILE } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
@@ -198,6 +200,66 @@ describe('standalone document validators', () => {
           for (const issue of sIssues) expect(issue.code).toBe('schema');
         }
       }
+    }
+  });
+
+  it('regenerates src/validators.ts when the file is missing or incomplete', () => {
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'core-validators-regen-'));
+    try {
+      mkdirSync(join(dir, 'src'));
+      mkdirSync(join(dir, 'scripts'));
+      copyFileSync(join(repoRoot, 'package.json'), join(dir, 'package.json'));
+      copyFileSync(join(repoRoot, 'src/schemas.ts'), join(dir, 'src/schemas.ts'));
+      copyFileSync(join(repoRoot, 'scripts/validators.ts'), join(dir, 'scripts/validators.ts'));
+      symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'));
+
+      const outFile = join(dir, 'src/validators.ts');
+      const expected = readFileSync(VALIDATORS_FILE, 'utf8');
+
+      // Case 1: src/validators.ts is missing.
+      execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(dir, 'scripts/validators.ts')], {
+        cwd: dir,
+        stdio: 'pipe',
+      });
+      expect(readFileSync(outFile, 'utf8')).toBe(expected);
+
+      // Case 2: src/validators.ts exists but lacks exports.
+      writeFileSync(outFile, '// empty\n', 'utf8');
+      execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(dir, 'scripts/validators.ts')], {
+        cwd: dir,
+        stdio: 'pipe',
+      });
+      expect(readFileSync(outFile, 'utf8')).toBe(expected);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('generates a working validator in one step when a new document type is added', async () => {
+    const extraSchemas: Record<string, Record<string, unknown>> = {
+      ...schemas,
+      content: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['format', 'id'],
+        properties: {
+          format: { type: 'integer' },
+          id: { type: 'string', minLength: 1 },
+        },
+      },
+    };
+    const generated = generateValidators(extraSchemas);
+    const dir = mkdtempSync(join(tmpdir(), 'core-validators-extra-'));
+    try {
+      const modFile = join(dir, 'validators.mjs');
+      writeFileSync(modFile, generated, 'utf8');
+      const mod = await import(pathToFileURL(modFile).href) as Record<string, (data: unknown) => boolean>;
+      expect(typeof mod.content).toBe('function');
+      expect(mod.content({ format: 2, id: 'goblin' })).toBe(true);
+      expect(mod.content({ format: 2, id: '', unknown: true })).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
