@@ -4,7 +4,7 @@
 
 import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
 import { FORMAT_VERSION } from '../format.ts';
-import { schemaIssues, validators, type Issue } from '../schemas.ts';
+import { schemaIssues, validators, type Issue } from '../validate.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>

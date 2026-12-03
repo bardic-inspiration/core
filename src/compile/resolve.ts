@@ -9,7 +9,7 @@ import type { EffectDoc, Expr, FieldDoc, RulesetDoc } from '../format.ts';
 import { plain, registerFunctions, tracedHost, type Cell } from '../lib/functions.ts';
 import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
-import type { Issue } from '../schemas.ts';
+import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {

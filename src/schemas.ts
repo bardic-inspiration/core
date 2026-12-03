@@ -2,8 +2,6 @@
 // any name is resolved or expression parsed: unknown keys fail, so a typo can
 // never be silently ignored (fail closed).
 
-import { ruleset, extension, kit, behaviorSet, map, scenario } from './validators.ts';
-
 const NAME = '^[a-z][A-Za-z0-9_]*$';
 const DOTTED = '^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$';
 
@@ -204,52 +202,3 @@ export const schemas: Record<DocumentType, Record<string, unknown>> = {
   map: mapSchema,
   scenario: scenarioSchema,
 };
-
-export interface ValidationError {
-  keyword: string;
-  instancePath: string;
-  schemaPath: string;
-  params: Record<string, unknown>;
-  propertyName?: string;
-  message?: string;
-}
-
-export interface Validator {
-  (data: unknown): boolean;
-  errors?: ValidationError[] | null;
-}
-
-export const validators: Record<DocumentType, Validator> = {
-  ruleset: ruleset as Validator,
-  extension: extension as Validator,
-  kit: kit as Validator,
-  behaviorSet: behaviorSet as Validator,
-  map: map as Validator,
-  scenario: scenario as Validator,
-};
-
-export type { CompileIssue as Issue } from './compile/program.ts';
-import type { CompileIssue as Issue } from './compile/program.ts';
-
-/**
- * Turns Ajv's errors into issues. A failed `oneOf` reports every branch; the
- * deepest errors are the ones about the branch the author meant, so only
- * those are kept.
- */
-export function schemaIssues(prefix: string, errors: ValidationError[] | null | undefined): Issue[] {
-  const all = (errors ?? []).filter((e) => e.keyword !== 'oneOf' && e.keyword !== 'anyOf');
-  const byParent = new Map<string, ValidationError[]>();
-  for (const error of all) {
-    const key = error.instancePath;
-    byParent.set(key, [...(byParent.get(key) ?? []), error]);
-  }
-  const paths = [...byParent.keys()];
-  const issues: Issue[] = [];
-  for (const [path, list] of byParent) {
-    if (paths.some((other) => other !== path && other.startsWith(`${path}/`))) continue;
-    const messages = new Set(list.map((e) =>
-      e.keyword === 'additionalProperties' ? `unknown key "${e.params.additionalProperty}"` : e.message ?? e.keyword));
-    issues.push({ code: 'schema', path: `${prefix}${path.replace(/\//g, '.')}`, message: [...messages].join('; ') });
-  }
-  return issues;
-}
