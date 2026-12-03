@@ -2,11 +2,14 @@
 // record itself is core's (`src/record.ts`).
 
 import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindSeats, fold, playMatch, type Behaviors, type GameEvent, type MatchRecord, type Registry, type Scenario } from '../src/index.ts';
-import { loadBehaviors, loadRuleset, loadScenarioFile } from '../src/load.ts';
+import { loadProject, readProject } from '../src/node.ts';
 
 export type { MatchRecord };
+
+export const RULESETS_DIR = fileURLToPath(new URL('../rulesets', import.meta.url));
 
 export function measure(
   registry: Registry, scenario: Scenario, behaviors: Behaviors, seed: number,
@@ -27,29 +30,20 @@ export interface Shipped {
   loaded: Scenario;
 }
 
-const names = (dir: string): string[] => {
-  try {
-    return readdirSync(fileURLToPath(new URL(`../rulesets/${dir}`, import.meta.url))).sort().map((file) => file.replace(/\.yaml$/, ''));
-  } catch {
-    return [];
-  }
-};
-
 /** Every scenario under `rulesets/`, compiled and loaded. Throws a CompileError if any is refused. */
 export function shipped(): Shipped[] {
   const out: Shipped[] = [];
-  for (const ruleset of names('')) {
-    const registry = loadRuleset(ruleset);
-    const behaviors = loadBehaviors(registry, ruleset);
-    for (const scenario of names(`${ruleset}/scenarios`)) {
-      out.push({ ruleset, scenario, registry, behaviors, loaded: loadScenarioFile(registry, ruleset, scenario) });
+  for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
+    const project = loadProject(join(RULESETS_DIR, ruleset), { behaviorSets: ['default'] });
+    for (const [scenario, loaded] of Object.entries(project.scenarios)) {
+      out.push({ ruleset, scenario, registry: project.registry, behaviors: project.behaviors, loaded });
     }
   }
   return out;
 }
 
 /** The extension files of a ruleset, by name. */
-export const extensionsOf = (ruleset: string): string[] => names(`${ruleset}/extensions`);
+export const extensionsOf = (ruleset: string): string[] => Object.keys(readProject(join(RULESETS_DIR, ruleset)).extensions);
 
 /** The behavior sets of a ruleset, by name. */
-export const behaviorSetsOf = (ruleset: string): string[] => names(`${ruleset}/behaviors`);
+export const behaviorSetsOf = (ruleset: string): string[] => Object.keys(readProject(join(RULESETS_DIR, ruleset)).behaviors);

@@ -80,6 +80,9 @@ generated artifacts match their sources without modifying files:
   match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
   [`src/schemas.ts`](../src/schemas.ts); run `npm run validators` and commit it
   after changing a schema.
+- **Generated standard kit:** [`src/kit.ts`](../src/kit.ts) must match
+  [`kit/patterns.yaml`](../kit/patterns.yaml); run `npm run kit` and commit it
+  after changing the kit.
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
   match current play; run `npm run sim` and commit it after an intended change
   in play.

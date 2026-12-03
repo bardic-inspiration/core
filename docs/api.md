@@ -143,6 +143,98 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 What a record holds is in [`data/README.md`](../data/README.md) "A record".
 
+## Batch simulation
+
+`simulate` and `aggregate` are exported from [`src/index.ts`](../src/index.ts),
+import nothing from Node (`INV-5`), and read no clock (`INV-3`).
+
+```ts
+for (const result of simulate({
+  registry,
+  scenarios: [expedition, vault],
+  drivers: { scholar: 'scholar', random: 'random', duel: { p1: 'scholar', p2: myDriver } },
+  behaviors,
+  seeds: 40,
+})) {
+  // result: { scenario, driver, seed, record?, log, match?, failures, error? }
+}
+```
+
+- `simulate(options: SimulateOptions): Generator<SimResult>` plays every
+  scenario, with every driver, on every seed: scenarios in the order given,
+  then drivers in key order, then seeds in order.
+- `seeds` is a count `n` (seeds `1` to `n`) or an explicit list of seeds.
+- A **driver** (`DriverSpec`) is one of:
+  - `'random'`, a `RandomSeat` for every seat that is not a referee;
+  - a behavior's name, a `UtilitySeat` with that behavior (looked up in
+    `behaviors`) for every seat that is not a referee;
+  - a `Seat`, for every seat that is not a referee;
+  - a `SeatBinding` object binding seats by name, as `bindSeats`'s `bind`
+    does, with omitted seats bound as `bindSeats` binds them;
+  - a function from the `Scenario` to a `SeatBinding`.
+  An unknown behavior name, a seat a binding names that the scenario lacks, or
+  an invalid `seeds` count throws `CompileError` before any match is played.
+- Each match is played as `playMatch` plays it, and yields a `SimResult`:
+  - `scenario` (its id), `driver` (its key), `seed`;
+  - `record`: the `MatchRecord`, when the match ended;
+  - `log`: the event log, always;
+  - `match`: the `Match`, only with `keepMatch: true`;
+  - `failures`: with `verify` (default `true`), a string for each kind check
+    `match.violations()` reports at the end, and `'fold'` when folding the
+    log does not give the final state; empty otherwise;
+  - `error`: `{ code, message }` (`SimError`) when play threw a `RuleError`
+    ([Error codes](#error-codes)), and then no `record`.
+- A match's failure or `RuleError` never stops the batch: the next match is
+  played.
+- `aggregate(results: Iterable<SimResult>): BatchSummary[]` gives one
+  summary per scenario and driver, in the order they were played:
+  - `scenario`, `driver`, `matches`, `failed` (matches with failures or an
+    error);
+  - `outcomes`: count per outcome label — the outcome's `result` and
+    `winner`, where present, joined by `': '`, else `'unknown'`;
+  - `decisions` (mean), `options` (`{ mean, max }`), `intents` (count of
+    each intent over every seat);
+  - `outcomeMeans`: the mean of each numeric outcome field other than
+    `result` and `winner`, over the matches that report it.
+
+## Standard kit
+
+[`src/kit.ts`](../src/kit.ts) exports `standardKit: KitDoc`: the parsed pattern
+kit of [`kit/patterns.yaml`](../kit/patterns.yaml), ready to pass to
+`compile({ kit: standardKit, ... })`. Like `src/index.ts`, it imports nothing
+from Node (`INV-5`).
+
+## Node helpers
+
+[`src/node.ts`](../src/node.ts) holds the Node-only utilities (never imported
+by `src/index.ts` or `src/kit.ts`):
+
+- `readYaml(path: string): unknown` parses one YAML file from disk.
+- `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
+  like `rulesets/<name>/` — `ruleset.yaml`, and optional `extensions/`,
+  `behaviors/`, `maps/`, and `scenarios/` — from any path. Each directory's
+  `.yaml` files are returned as parsed data keyed by file name without `.yaml`,
+  in name order.
+- `loadProject(dir: string, options?: LoadProjectOptions): Project` compiles
+  what `readProject` reads:
+  - `options.kit` (default `standardKit`), `options.extensions` (extension file
+    names to compile with; default none), `options.host` (passed to
+    `loadScenario`);
+  - `options.behaviorSets` (default: `default` first if present, then the
+    remaining sets in name order whose required `extensions` are loaded),
+    merged in that order;
+  - returns `{ registry, behaviors, maps, scenarios }`, with `maps` the
+    loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
+    scenario id.
+- `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
+  plays the same matrix as `simulate` across Node worker threads:
+  - `setup` is a module URL or file path whose default export (`WorkerSetup`)
+    returns (or resolves to) `SimulateOptions` without `seeds`; each worker
+    imports it so hosts and custom `Seat`s are constructed where they run;
+  - `workers` defaults to `Math.max(1, os.availableParallelism() - 1)`;
+  - results arrive in exact `simulate` order, equal to serial `simulate`
+    without `match`.
+
 ## State and randomness
 
 - `fold(log)` is the state a log, or any prefix of one, gives (`INV-4`).
@@ -165,11 +257,11 @@ on which two hosts differ. `loadMap(registry, mapDoc)` gives a map document's
 
 ## Running in a browser
 
-Core's entry imports nothing from Node, and reading files is left to
-[`src/load.ts`](../src/load.ts), which is not part of it. A page parses the
-YAML itself and passes plain data to a worker;
-[`scripts/browser/worker.ts`](../scripts/browser/worker.ts) is a complete
-example. `npm run check` bundles it for the browser and runs it in
+Core's main entry and [`src/kit.ts`](../src/kit.ts) import nothing from Node;
+reading files and running worker threads live in [`src/node.ts`](../src/node.ts),
+which is not part of either. A page parses YAML itself and passes plain data
+to a worker; [`scripts/browser/worker.ts`](../scripts/browser/worker.ts) is a
+complete example. `npm run check` bundles it for the browser and runs it in
 headless Chromium, and `npm run browser` plays every scenario there and in
 Node and prints the timings.
 
@@ -238,6 +330,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `playMatch`, `summarize`, `hashLog` | function | [Records](#records). |
+| `simulate`, `aggregate` | function | [Batch simulation](#batch-simulation). |
 | `fold`, `apply`, `emptyState` | function | [State and randomness](#state-and-randomness). |
 | `hashSeed`, `nextRandom`, `rollDice` | function | [State and randomness](#state-and-randomness). |
 | `createGridHost`, `compareHosts` | function | [Hosts](#hosts). |
@@ -252,5 +345,6 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `SeatRecord` | type | [Records](#records). |
+| `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
 | `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

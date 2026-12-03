@@ -1,8 +1,9 @@
 // Plays a scenario headless with AI seats and prints the log.
 //   npm run play -- <ruleset> <scenario> [seed] [--quiet]
 
+import { fileURLToPath } from 'node:url';
 import { Match, bindSeats, CompileError, type GameEvent } from '../src/index.ts';
-import { loadBehaviors, loadRuleset, loadScenarioFile } from '../src/load.ts';
+import { loadProject } from '../src/node.ts';
 
 const [ruleset = 'checkers', scenarioName = 'standard', seed = '1', ...flags] = process.argv.slice(2);
 const quiet = flags.includes('--quiet');
@@ -13,10 +14,14 @@ const show = (event: GameEvent): string => {
 };
 
 try {
-  const registry = loadRuleset(ruleset);
-  const scenario = loadScenarioFile(registry, ruleset, scenarioName);
+  const { registry, behaviors, scenarios } = loadProject(fileURLToPath(new URL(`../rulesets/${ruleset}`, import.meta.url)));
+  const scenario = scenarios[scenarioName];
+  if (!scenario) {
+    console.error(`Unknown scenario "${scenarioName}" in ruleset "${ruleset}". Available: ${Object.keys(scenarios).join(', ')}`);
+    process.exit(1);
+  }
   const match = new Match(registry, scenario, seed);
-  const seats = bindSeats(scenario, loadBehaviors(registry, ruleset));
+  const seats = bindSeats(scenario, behaviors);
   const started = Date.now();
   const { outcome, log } = match.run(seats);
   if (!quiet) for (const event of log) console.log(show(event));

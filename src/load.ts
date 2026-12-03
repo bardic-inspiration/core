@@ -1,40 +1,40 @@
-// Node-side loading: reads YAML from disk and hands plain data to `compile`.
-// Core itself never touches the file system, so the engine can bundle it.
+// Repo-local helpers for loading shipped rulesets under `rulesets/`.
+// Delegates file reading and compilation to `src/node.ts` and `src/kit.ts`.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
-import { compileBehaviors, type Behaviors } from './compile/behaviors.ts';
-import { compile } from './compile/resolve.ts';
-import type { Registry } from './compile/program.ts';
-import { loadScenario, type Scenario } from './runtime/scenario.ts';
+import { compile, loadScenario, type Registry, type Scenario } from './index.ts';
+import { standardKit } from './kit.ts';
+import { readProject, readYaml as readYamlFile } from './node.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const rulesetDir = (name: string): string => join(root, 'rulesets', name);
 
-export const readYaml = (path: string): unknown => parse(readFileSync(path.startsWith('/') ? path : `${root}${path}`, 'utf8'));
+export const readYaml = (path: string): unknown => readYamlFile(path.startsWith('/') ? path : join(root, path));
 
 /** The standard pattern kit that ships with core. */
-export const loadKit = (): unknown => readYaml('kit/patterns.yaml');
+export const loadKit = (): unknown => standardKit;
 
 /** Compiles `rulesets/<name>/ruleset.yaml` with the standard kit and any extension files. */
 export function loadRuleset(name: string, extensions: string[] = []): Registry {
+  const docs = readProject(rulesetDir(name));
   return compile({
-    kit: loadKit(),
-    base: readYaml(`rulesets/${name}/ruleset.yaml`),
-    extensions: extensions.map((file) => readYaml(`rulesets/${name}/extensions/${file}.yaml`)),
+    kit: standardKit,
+    base: docs.ruleset,
+    extensions: extensions.map((file) => docs.extensions[file]),
   });
 }
 
-/** Compiles behavior sets from `rulesets/<name>/behaviors/` against a registry, merged in the order given. */
-export const loadBehaviors = (registry: Registry, name: string, sets: string[] = ['default']): Behaviors =>
-  compileBehaviors(registry, sets.map((file) => readYaml(`rulesets/${name}/behaviors/${file}.yaml`)));
-
 /** Every map document under `rulesets/<name>/maps/`, as parsed, by its id. */
 export function readMaps(name: string): Record<string, unknown> {
-  const dir = `${root}rulesets/${name}/maps`;
-  const docs = existsSync(dir) ? readdirSync(dir).sort().map((file) => readYaml(`${dir}/${file}`)) : [];
-  return Object.fromEntries(docs.map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]));
+  const dir = rulesetDir(name);
+  if (!existsSync(join(dir, 'ruleset.yaml'))) return {};
+  const docs = readProject(dir);
+  return Object.fromEntries(
+    Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
+  );
 }
 
 export const loadScenarioFile = (registry: Registry, name: string, scenario: string): Scenario =>
-  loadScenario(registry, readYaml(`rulesets/${name}/scenarios/${scenario}.yaml`), { maps: readMaps(name) });
+  loadScenario(registry, readProject(rulesetDir(name)).scenarios[scenario], { maps: readMaps(name) });

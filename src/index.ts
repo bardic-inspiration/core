@@ -29,5 +29,7 @@ export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
 export { hashSeed, nextRandom, rollDice } from './runtime/rng.ts';
 export { hashLog, playMatch, summarize } from './record.ts';
 export type { MatchRecord, SeatRecord } from './record.ts';
+export { aggregate, simulate } from './simulate.ts';
+export type { BatchSummary, DriverSpec, SeatBinding, SimError, SimResult, SimulateOptions } from './simulate.ts';
 export { createGridHost, compareHosts } from './host/grid.ts';
 export type { CellValues, HostCall, Place, Point, SpaceHost, SpaceMap } from './lib/functions.ts';
