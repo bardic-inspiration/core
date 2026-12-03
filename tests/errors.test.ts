@@ -190,11 +190,21 @@ describe('RuleError codes', () => {
     expectRuleError(() => doneMatch.advance(), 'not-allowed');
   });
 
-  it('uses no-option when submitting an out-of-range option index', () => {
+  it('uses no-option when submitting an out-of-range option index or choosing with no match', () => {
     const registry = compileWith(tiny());
     const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
     match.advance();
     expectRuleError(() => match.submit(99), 'no-option');
+    expectRuleError(() => match.choose({ intent: 'nope' }), 'no-option');
+  });
+
+  it('uses ambiguous-option when choosing by intent matches more than one option', () => {
+    const registry = compileWith(tiny());
+    const sDoc = tinyScenario();
+    sDoc.entities.push({ id: 't3', kind: 'token', fields: { owner: 'a', color: 'blue' } });
+    const match = new Match(registry, loadScenario(registry, sDoc), 1);
+    match.advance();
+    expectRuleError(() => match.choose({ intent: 'bump' }), 'ambiguous-option');
   });
 
   it('uses no-decision when no decision is pending or the match has ended', () => {
@@ -205,11 +215,13 @@ describe('RuleError codes', () => {
     const match = new Match(registry, scenario, 1);
 
     expectRuleError(() => match.submit(0), 'no-decision');
+    expectRuleError(() => match.choose({ intent: 'bump' }), 'no-decision');
     expectRuleError(() => match.pick(2), 'no-decision');
     expectRuleError(() => match.request(), 'no-decision');
     expectRuleError(() => match.explain(), 'no-decision');
 
     match.run(bindSeats(scenario, compileBehaviors(registry, tinyBehaviors())));
+    expectRuleError(() => match.choose({ intent: 'bump' }), 'no-decision');
     expectRuleError(() => match.author('ref', [{ destroy: 't1' }]), 'no-decision');
     expectRuleError(() => match.adjudicate('ref', 'a', 'bump', { token: 't1' }), 'no-decision');
   });

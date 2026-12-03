@@ -31,7 +31,7 @@ const rowOrder = (a: Point, b: Point) => a.y - b.y || a.x - b.x;
 
 /** Whether one of the ruleset's two space rules holds for a cell with these values. */
 const blocks = (registry: Registry, rule: 'blocksMove' | 'blocksSight', values: CellValues): boolean =>
-  registry[rule]?.run({ cell: registry.cellData(values), tables: registry.tables }) === true;
+  registry[rule]?.run({ cell: registry.cellData(values) }) === true;
 
 /** What a map is given, beyond its size: the cells' values and the named places. */
 export interface MapContent {

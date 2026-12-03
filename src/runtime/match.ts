@@ -44,6 +44,42 @@ export interface Decision {
   options: Option[];
 }
 
+/** A filter over a decision's options: an intent name and any params that must match. */
+export interface OptionQuery {
+  intent: string;
+  params?: Record<string, Value>;
+}
+
+function valueEquals(a: Value, b: Value): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => valueEquals(item, b[i]));
+  }
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => Object.hasOwn(b, key) && valueEquals(a[key], b[key]));
+}
+
+/**
+ * Returns the indexes (in option order) of every option whose `intent` equals
+ * `query.intent` and whose `params` deeply equal every key supplied in
+ * `query.params` (ignoring keys `query.params` omits).
+ */
+export function findOptions(decision: Decision, query: OptionQuery): number[] {
+  const wanted = query.params ? Object.entries(query.params) : [];
+  const matches: number[] = [];
+  for (let i = 0; i < decision.options.length; i++) {
+    const option = decision.options[i];
+    if (option.intent !== query.intent) continue;
+    if (wanted.every(([key, value]) => Object.hasOwn(option.params, key) && valueEquals(option.params[key], value))) {
+      matches.push(i);
+    }
+  }
+  return matches;
+}
+
 /** One gate of one candidate: whether it held, and what it asked the host. */
 export interface GateResult {
   source: string;
@@ -275,6 +311,21 @@ export class Match {
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
     this.enter(this.registry.intents.get(option.intent)!, decision.seat, option.params, seq);
+  }
+
+  /**
+   * Submits the unique option of the pending decision matching `query`.
+   * Throws `RuleError` with `no-decision` when no decision is pending,
+   * `no-option` when none matches, and `ambiguous-option` when more than one
+   * does, recording nothing on failure.
+   */
+  choose(query: OptionQuery): void {
+    const decision = this.pending;
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
+    const matches = findOptions(decision, query);
+    if (matches.length === 0) throw new RuleError('no-option', `no offered option matches intent "${query.intent}"`);
+    if (matches.length > 1) throw new RuleError('ambiguous-option', `${matches.length} offered options match intent "${query.intent}"`);
+    this.submit(matches[0]);
   }
 
   /**

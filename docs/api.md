@@ -21,13 +21,14 @@ match.run(bindSeats(scenario, behaviors));                   // to the end, head
 ```
 
 Or one decision at a time: `advance()` runs to the next decision and returns
-it (the seat and its legal options), and `submit(index)` takes it. A human
-seat is driven the same way. `step(seats)` does both with a driver.
+it (the seat and its legal options), and `submit(index)` or `choose(query)`
+takes it. A human seat is driven the same way. `step(seats)` does both with a
+driver.
 
 | Call | Gives |
 |---|---|
 | `match.run(seats)` | Plays to the end: `{ outcome, state, log }`. |
-| `match.advance()`, `match.submit(index)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one, or both with a driver. |
+| `match.advance()`, `match.submit(index)`, `match.choose(query)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query, or both with a driver. |
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state as a seat may know it. |
@@ -39,12 +40,27 @@ seat is driven the same way. `step(seats)` does both with a driver.
 | `match.author(seat, changes)`, `match.adjudicate(seat, actor, intent, params)` | A referee seat's changes and rulings. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
-`compile` takes `{ kit?, base, extensions? }`. `compile`, `compileBehaviors`,
-`loadScenario`, `loadMap`, `compileExpression`, and `bindSeats` refuse with a
-`CompileError` whose `issues` list every reason, each with its `code`, `path`,
-and `message`. A rule that cannot be carried out in play throws a `RuleError`
-with a `code` ([Error codes](#error-codes), [`matches.md`](matches.md)
-"Playing").
+`compile` takes `{ kit?, base, extensions? }`. `registry.tables` holds the
+ruleset's tables after extensions, by name, as plain `Value`s, so a caller
+can read a table without compiling an expression. `compile`,
+`compileBehaviors`, `loadScenario`, `loadMap`, `compileExpression`, and
+`bindSeats` refuse with a `CompileError` whose `issues` list every reason,
+each with its `code`, `path`, and `message`. A rule that cannot be carried
+out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
+[`matches.md`](matches.md) "Playing").
+
+### Choosing by intent
+
+- `findOptions(decision: Decision, query: OptionQuery): number[]` returns the
+  indexes (in option order) of every option whose `intent` equals
+  `query.intent` and whose `params` deeply equal every key supplied in
+  `query.params`, ignoring keys `query.params` omits. `OptionQuery` is
+  `{ intent: string; params?: Record<string, Value> }`.
+- `match.choose(query: OptionQuery)` submits the unique option of the pending
+  decision matching `query`. It throws a `RuleError` with code `no-decision`
+  when no decision is pending, `no-option` when zero options match, and
+  `ambiguous-option` when more than one matches, recording nothing to state
+  or the log on failure.
 
 ### Explaining a decision
 
@@ -217,6 +233,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `Match` | class | A match: [Driving a match](#driving-a-match). |
+| `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `playMatch`, `summarize`, `hashLog` | function | [Records](#records). |
@@ -226,11 +243,11 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 2. |
-| `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, and a `BehaviorSpec` is one compiled behavior. |
+| `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
-| `Decision`, `Option`, `Seat`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, drivers, snapshots, and referee changes. |
+| `Decision`, `Option`, `OptionQuery`, `Seat`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, drivers, snapshots, and referee changes. |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `SeatRecord` | type | [Records](#records). |
