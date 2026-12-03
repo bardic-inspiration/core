@@ -3,7 +3,10 @@
 // language and the few web globals core uses), and in a real Web Worker in
 // headless Chromium.
 
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { build } from 'esbuild';
@@ -72,22 +75,135 @@ export function runInBareRealm(bundle: string, job: Job): JobResult {
   return settle(reply!);
 }
 
+const HEADLESS_SHELL_BINS: readonly (readonly string[])[] = [
+  ['chrome-headless-shell-linux64', 'chrome-headless-shell'],
+  ['chrome-headless-shell-linux-arm64', 'chrome-headless-shell'],
+  ['chrome-linux', 'headless_shell'],
+];
+
+const CHROMIUM_BINS: readonly (readonly string[])[] = [
+  ['chrome-linux64', 'chrome'],
+  ['chrome-linux-arm64', 'chrome'],
+  ['chrome-linux', 'chrome'],
+];
+
+const isFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** Default directories where Playwright or cloud containers store Chromium builds. */
+export function defaultBrowserDirs(env: NodeJS.ProcessEnv = process.env): string[] {
+  const dirs: string[] = [];
+  if (env.PLAYWRIGHT_BROWSERS_PATH && env.PLAYWRIGHT_BROWSERS_PATH !== '0') {
+    dirs.push(env.PLAYWRIGHT_BROWSERS_PATH);
+  }
+  dirs.push(
+    '/opt/pw-browsers',
+    '/opt/ms-playwright',
+    join(homedir(), '.cache', 'ms-playwright'),
+  );
+  return [...new Set(dirs)];
+}
+
+/**
+ * Finds preinstalled Playwright Chromium binaries across `dirs`, preferring
+ * `chromium_headless_shell-*` over `chromium-*` and newer revisions first within
+ * each directory.
+ */
+export function findFallbackChromium(dirs: readonly string[] = defaultBrowserDirs()): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const add = (candidate: string) => {
+    if (!seen.has(candidate) && isFile(candidate)) {
+      seen.add(candidate);
+      found.push(candidate);
+    }
+  };
+  const groups: [RegExp, readonly (readonly string[])[]][] = [
+    [/^chromium_headless_shell-(\d+)$/, HEADLESS_SHELL_BINS],
+    [/^chromium-(\d+)$/, CHROMIUM_BINS],
+  ];
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue;
+    let entries: string[];
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const [pattern, binaries] of groups) {
+      const matched = entries
+        .map((name) => {
+          const match = pattern.exec(name);
+          return match ? { name, rev: Number(match[1]) } : null;
+        })
+        .filter((entry): entry is { name: string; rev: number } => entry !== null)
+        .sort((a, b) => b.rev - a.rev);
+      for (const { name } of matched) {
+        for (const parts of binaries) {
+          add(join(dir, name, ...parts));
+        }
+      }
+    }
+  }
+  return found;
+}
+
 export interface Browser {
   version: string;
   run(job: Job): Promise<JobResult>;
   close(): Promise<void>;
 }
 
-/** Headless Chromium with the bundle loaded as a Web Worker. Each job gets a fresh worker. */
-export async function openBrowser(bundle: string): Promise<Browser> {
+export interface OpenBrowserOptions {
+  /** Override the directories searched when Playwright's pinned Chromium build is missing. */
+  fallbackDirs?: readonly string[];
+}
+
+const isMissingExecutable = (error: Error): boolean => /Executable doesn't exist|ENOENT/i.test(error.message);
+
+async function launchChromium(options?: OpenBrowserOptions): Promise<import('playwright').Browser> {
   // Playwright is resolved as CommonJS so that an install outside this package is found too.
   const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
-  let browser;
-  try {
-    browser = await chromium.launch();
-  } catch (error) {
-    throw new Error(`Chromium did not start; install it with \`npx playwright install chromium\`.\n${(error as Error).message}`);
+  const explicit = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (explicit) {
+    try {
+      return await chromium.launch({ executablePath: explicit });
+    } catch (error) {
+      throw new Error(`Chromium at PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH (${explicit}) did not start.\n${(error as Error).message}`);
+    }
   }
+  let primaryError: Error;
+  try {
+    return await chromium.launch();
+  } catch (error) {
+    primaryError = error as Error;
+  }
+  // Cloud containers often ship a preinstalled Chromium build from an earlier
+  // Playwright release without network access to download the bumped revision.
+  if (isMissingExecutable(primaryError)) {
+    for (const executablePath of findFallbackChromium(options?.fallbackDirs)) {
+      try {
+        const browser = await chromium.launch({ executablePath });
+        console.error(`Chromium fallback: using ${executablePath}`);
+        return browser;
+      } catch {
+        // Try the next preinstalled Chromium build.
+      }
+    }
+  }
+  throw new Error(
+    `Chromium did not start; install it with \`npx playwright install chromium\` or set \`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH\`.\n${primaryError.message}`,
+  );
+}
+
+/** Headless Chromium with the bundle loaded as a Web Worker. Each job gets a fresh worker. */
+export async function openBrowser(bundle: string, options?: OpenBrowserOptions): Promise<Browser> {
+  const browser = await launchChromium(options);
   const page = await browser.newPage();
   const csp = { 'content-security-policy': "default-src 'none'; script-src 'self'" };
   await page.route('http://core.test/**', (route) => (route.request().url().endsWith('/worker.js')

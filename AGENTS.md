@@ -151,8 +151,11 @@ document validators and standard kit checks, every ruleset, behavior set, map,
 and scenario compiled, loaded, and played, play compared with the recorded
 matches, and the tests — and never modifies files. CI runs
 this one command ([`docs/ci.md`](docs/ci.md)), so green locally means green
-in CI. One test plays matches in headless Chromium; cloud sessions have it,
-and elsewhere `npx playwright install chromium` installs it once.
+in CI. One test plays matches in headless Chromium; cloud sessions ship a
+preinstalled build that [`scripts/browser/harness.ts`](scripts/browser/harness.ts)
+falls back to when Playwright's pinned build is absent (or set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`), and elsewhere
+`npx playwright install chromium` installs it once.
 
 There is no linter or formatter yet; match the style of the code around you.
 
