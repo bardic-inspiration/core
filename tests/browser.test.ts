@@ -4,8 +4,8 @@
 // the logs Node writes. `npm run browser` does the same for every scenario
 // and prints timings.
 
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -19,18 +19,30 @@ const jobs = [
   shippedJob('holdem', 'four-handed', [1]),
 ];
 
-function installedChromiumExecutable(): string {
+function existingChromiumExecutable(): string {
+  const explicit = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (explicit && existsSync(explicit)) return explicit;
   const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
-  return chromium.executablePath();
+  const pinned = chromium.executablePath();
+  if (existsSync(pinned)) return pinned;
+  const [fallback] = findFallbackChromium();
+  if (fallback) return fallback;
+  throw new Error('no installed Chromium binary found');
 }
 
-function installedChromiumDir(): string {
-  let dir = dirname(installedChromiumExecutable());
-  while (dir !== dirname(dir)) {
-    if (/^chromium-\d+$/.test(basename(dir))) return dir;
-    dir = dirname(dir);
+function existingChromiumBuild(): { prefix: 'chromium_headless_shell' | 'chromium'; dir: string } {
+  const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
+  const candidates = [chromium.executablePath(), ...findFallbackChromium()].filter((path) => existsSync(path));
+  for (const executable of candidates) {
+    let dir = dirname(executable);
+    while (dir !== dirname(dir)) {
+      const name = basename(dir);
+      if (/^chromium_headless_shell-\d+$/.test(name)) return { prefix: 'chromium_headless_shell', dir };
+      if (/^chromium-\d+$/.test(name)) return { prefix: 'chromium', dir };
+      dir = dirname(dir);
+    }
   }
-  throw new Error(`could not locate chromium revision directory from ${installedChromiumExecutable()}`);
+  throw new Error('no installed Playwright Chromium revision directory found');
 }
 
 describe('core in the browser', () => {
@@ -93,7 +105,8 @@ describe('core in the browser', () => {
   it('falls back to a preinstalled Chromium build when Playwright\'s expected revision is missing', () => {
     const dir = mkdtempSync(join(tmpdir(), 'core-pw-fallback-'));
     try {
-      symlinkSync(installedChromiumDir(), join(dir, 'chromium-1243'));
+      const build = existingChromiumBuild();
+      symlinkSync(build.dir, join(dir, `${build.prefix}-1`));
       const repoRoot = fileURLToPath(new URL('..', import.meta.url));
       const script = [
         "import { bundleWorker, openBrowser, shippedJob } from './scripts/browser/harness.ts';",
@@ -106,7 +119,7 @@ describe('core in the browser', () => {
         '  await browser.close();',
         '}',
       ].join('\n');
-      const output = execFileSync(
+      const run = spawnSync(
         process.execPath,
         ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
         {
@@ -117,10 +130,11 @@ describe('core in the browser', () => {
             PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '',
           },
           encoding: 'utf8',
-          stdio: 'pipe',
         },
       );
-      expect(JSON.parse(output.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stderr).toContain(`Chromium fallback: using ${join(dir, `${build.prefix}-1`)}`);
+      expect(JSON.parse(run.stdout.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -141,7 +155,7 @@ describe('core in the browser', () => {
         '  await browser.close();',
         '}',
       ].join('\n');
-      const output = execFileSync(
+      const run = spawnSync(
         process.execPath,
         ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
         {
@@ -149,13 +163,13 @@ describe('core in the browser', () => {
           env: {
             ...process.env,
             PLAYWRIGHT_BROWSERS_PATH: emptyDir,
-            PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: installedChromiumExecutable(),
+            PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: existingChromiumExecutable(),
           },
           encoding: 'utf8',
-          stdio: 'pipe',
         },
       );
-      expect(JSON.parse(output.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
+      expect(run.status, run.stderr).toBe(0);
+      expect(JSON.parse(run.stdout.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
     } finally {
       rmSync(emptyDir, { recursive: true, force: true });
     }

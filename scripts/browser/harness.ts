@@ -79,22 +79,12 @@ const HEADLESS_SHELL_BINS: readonly (readonly string[])[] = [
   ['chrome-headless-shell-linux64', 'chrome-headless-shell'],
   ['chrome-headless-shell-linux-arm64', 'chrome-headless-shell'],
   ['chrome-linux', 'headless_shell'],
-  ['chrome-headless-shell-mac-arm64', 'chrome-headless-shell'],
-  ['chrome-headless-shell-mac-x64', 'chrome-headless-shell'],
-  ['chrome-mac', 'headless_shell'],
-  ['chrome-headless-shell-win64', 'chrome-headless-shell.exe'],
-  ['chrome-win', 'headless_shell.exe'],
 ];
 
 const CHROMIUM_BINS: readonly (readonly string[])[] = [
   ['chrome-linux64', 'chrome'],
   ['chrome-linux-arm64', 'chrome'],
   ['chrome-linux', 'chrome'],
-  ['chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'],
-  ['chrome-mac-x64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'],
-  ['chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'],
-  ['chrome-win64', 'chrome.exe'],
-  ['chrome-win', 'chrome.exe'],
 ];
 
 const isFile = (path: string): boolean => {
@@ -115,7 +105,6 @@ export function defaultBrowserDirs(env: NodeJS.ProcessEnv = process.env): string
     '/opt/pw-browsers',
     '/opt/ms-playwright',
     join(homedir(), '.cache', 'ms-playwright'),
-    join(homedir(), 'Library', 'Caches', 'ms-playwright'),
   );
   return [...new Set(dirs)];
 }
@@ -175,6 +164,8 @@ export interface OpenBrowserOptions {
   fallbackDirs?: readonly string[];
 }
 
+const isMissingExecutable = (error: Error): boolean => /Executable doesn't exist|ENOENT/i.test(error.message);
+
 async function launchChromium(options?: OpenBrowserOptions): Promise<import('playwright').Browser> {
   // Playwright is resolved as CommonJS so that an install outside this package is found too.
   const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
@@ -194,11 +185,15 @@ async function launchChromium(options?: OpenBrowserOptions): Promise<import('pla
   }
   // Cloud containers often ship a preinstalled Chromium build from an earlier
   // Playwright release without network access to download the bumped revision.
-  for (const executablePath of findFallbackChromium(options?.fallbackDirs)) {
-    try {
-      return await chromium.launch({ executablePath });
-    } catch {
-      // Try the next preinstalled Chromium build.
+  if (isMissingExecutable(primaryError)) {
+    for (const executablePath of findFallbackChromium(options?.fallbackDirs)) {
+      try {
+        const browser = await chromium.launch({ executablePath });
+        console.error(`Chromium fallback: using ${executablePath}`);
+        return browser;
+      } catch {
+        // Try the next preinstalled Chromium build.
+      }
     }
   }
   throw new Error(
