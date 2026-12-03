@@ -2,7 +2,7 @@
 // any name is resolved or expression parsed: unknown keys fail, so a typo can
 // never be silently ignored (fail closed).
 
-import { Ajv, type ErrorObject, type ValidateFunction } from 'ajv';
+import { ruleset, extension, kit, behaviorSet, map, scenario } from './validators.ts';
 
 const NAME = '^[a-z][A-Za-z0-9_]*$';
 const DOTTED = '^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$';
@@ -194,15 +194,38 @@ const scenarioSchema = closed({
   limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
 }, ['format', 'scenario', 'ruleset', 'seats']);
 
-const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
+export type DocumentType = 'ruleset' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';
 
-export const validators: Record<'ruleset' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario', ValidateFunction> = {
-  ruleset: ajv.compile(rulesetSchema),
-  extension: ajv.compile(extensionSchema),
-  kit: ajv.compile(kitSchema),
-  behaviorSet: ajv.compile(behaviorSetSchema),
-  map: ajv.compile(mapSchema),
-  scenario: ajv.compile(scenarioSchema),
+export const schemas: Record<DocumentType, Record<string, unknown>> = {
+  ruleset: rulesetSchema,
+  extension: extensionSchema,
+  kit: kitSchema,
+  behaviorSet: behaviorSetSchema,
+  map: mapSchema,
+  scenario: scenarioSchema,
+};
+
+export interface ValidationError {
+  keyword: string;
+  instancePath: string;
+  schemaPath: string;
+  params: Record<string, unknown>;
+  propertyName?: string;
+  message?: string;
+}
+
+export interface Validator {
+  (data: unknown): boolean;
+  errors?: ValidationError[] | null;
+}
+
+export const validators: Record<DocumentType, Validator> = {
+  ruleset: ruleset as Validator,
+  extension: extension as Validator,
+  kit: kit as Validator,
+  behaviorSet: behaviorSet as Validator,
+  map: map as Validator,
+  scenario: scenario as Validator,
 };
 
 export type { CompileIssue as Issue } from './compile/program.ts';
@@ -213,9 +236,9 @@ import type { CompileIssue as Issue } from './compile/program.ts';
  * deepest errors are the ones about the branch the author meant, so only
  * those are kept.
  */
-export function schemaIssues(prefix: string, errors: ErrorObject[] | null | undefined): Issue[] {
+export function schemaIssues(prefix: string, errors: ValidationError[] | null | undefined): Issue[] {
   const all = (errors ?? []).filter((e) => e.keyword !== 'oneOf' && e.keyword !== 'anyOf');
-  const byParent = new Map<string, ErrorObject[]>();
+  const byParent = new Map<string, ValidationError[]>();
   for (const error of all) {
     const key = error.instancePath;
     byParent.set(key, [...(byParent.get(key) ?? []), error]);

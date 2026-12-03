@@ -73,6 +73,17 @@ have worked:
 Each names the invariant ID it enforces, so `grep INV-n` finds every check for
 a rule ([`testing.md`](testing.md)).
 
+[`scripts/check.ts`](../scripts/check.ts) also verifies that committed
+generated artifacts match their sources without modifying files:
+
+- **Generated validators:** [`src/validators.ts`](../src/validators.ts) must
+  match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
+  [`src/schemas.ts`](../src/schemas.ts); run `npm run validators` and commit it
+  after changing a schema.
+- **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
+  match current play; run `npm run sim` and commit it after an intended change
+  in play.
+
 ## Runtime matrix
 
 If the project supports more than one runtime version, test each — typically

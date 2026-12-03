@@ -122,17 +122,19 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Platforms.** Node 22.6 or later, and a Web Worker in current Chromium.
   A scenario writes the same log in both, held by the gate for the scenarios
   its browser test plays.
-- **The gate.** `npm run check` typechecks; compiles every shipped ruleset
-  alone and with each of its extensions; compiles every behavior set; loads
-  every map and scenario; plays seeds 1 to 3 of every scenario to an end
-  other than `limit`, and compares each with its recorded match; and runs
-  the tests. It modifies no file.
+- **The gate.** `npm run check` typechecks; verifies the generated document
+  validators match [`src/schemas.ts`](../src/schemas.ts); compiles every
+  shipped ruleset alone and with each of its extensions; compiles every
+  behavior set; loads every map and scenario; plays seeds 1 to 3 of every
+  scenario to an end other than `limit`, and compares each with its recorded
+  match; and runs the tests. It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
   seeds 1 to 40 in `data/matches.jsonl`.
-- **Dependencies of core's entry.** Three: a CEL evaluator, a JSON Schema
-  checker, and Immer. None touches Node. The YAML parser is the loader's.
-- **Content security policy.** The schema checker builds its validators with
-  `new Function`, so a page with a strict policy must allow `unsafe-eval`
-  for the worker that runs core.
+- **Dependencies of core's entry.** Two at runtime: a CEL evaluator and
+  Immer. Neither touches Node. Document validators are pre-generated ahead
+  of time with Ajv, and the YAML parser is the loader's.
+- **Content security policy.** Core calls neither `new Function` nor `eval`,
+  so a page with a strict policy (no `unsafe-eval`) runs core with every
+  document validated.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions.

@@ -1,0 +1,203 @@
+// Standalone document validators: generated ahead of time from src/schemas.ts,
+// with identical refusal behavior to runtime Ajv and zero `new Function` / `eval`
+// in anything reachable from src/index.ts.
+
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Ajv } from 'ajv';
+import { build } from 'esbuild';
+import { describe, expect, it } from 'vitest';
+import { schemas, schemaIssues, validators, type DocumentType } from '../src/schemas.ts';
+import { checkValidatorsFresh, generateValidators, VALIDATORS_FILE } from '../scripts/validators.ts';
+import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
+
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...sourceFiles(full));
+    else if (entry.name.endsWith('.ts')) out.push(full);
+  }
+  return out;
+}
+
+describe('standalone document validators', () => {
+  it('bundles src/index.ts for the browser with neither new Function nor eval (INV-5)', async () => {
+    const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+    const result = await build({
+      entryPoints: [entry],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      write: false,
+      logLevel: 'silent',
+    });
+    const code = result.outputFiles[0].text;
+    expect(code.length).toBeGreaterThan(10_000);
+    expect(code).not.toMatch(/\bnew\s+Function\b/);
+    expect(code).not.toMatch(/(?<![.\w$])Function\s*\(/);
+    expect(code).not.toMatch(/\b(?:globalThis|window|self)\s*\.\s*eval\b/);
+    // Any `\beval\b` in the bundle must be a non-global property access (like `session.eval`)
+    // or a class method definition (`eval(...) {`), never a global or indirect JS `eval`.
+    for (const match of code.matchAll(/\beval\b/g)) {
+      const i = match.index!;
+      const before = code.slice(Math.max(0, i - 30), i);
+      const after = code.slice(i + 4, i + 60);
+      const isMethodCall = /\.\s*$/.test(before);
+      const isMethodDecl = /^\s*\([^)]*\)\s*\{/.test(after);
+      expect(isMethodCall || isMethodDecl, `unexpected eval in bundle: ${before}eval${after}`).toBe(true);
+    }
+    expect(code).not.toMatch(/\brequire\s*\(/);
+  });
+
+  it('never imports Ajv at runtime or calls ajv.compile in src/', () => {
+    const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+    for (const file of sourceFiles(srcRoot)) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `unexpected runtime Ajv import in ${file}`).not.toMatch(/import\s+(?!type\b)[^;\n]*from\s+['"]ajv/);
+      expect(content, `unexpected new Ajv in ${file}`).not.toMatch(/\bnew\s+Ajv\b/);
+    }
+  });
+
+  it('commits fresh standalone validators matching src/schemas.ts', () => {
+    expect(existsSync(VALIDATORS_FILE)).toBe(true);
+    expect(checkValidatorsFresh()).toBeNull();
+    expect(readFileSync(VALIDATORS_FILE, 'utf8')).toBe(generateValidators());
+  });
+
+  it('fails the freshness check when committed validators drift or are missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'core-validators-'));
+    try {
+      const missing = join(dir, 'missing.ts');
+      expect(checkValidatorsFresh(missing)).toMatch(/missing/);
+
+      const stale = join(dir, 'stale.ts');
+      writeFileSync(stale, '// stale validators\n', 'utf8');
+      expect(checkValidatorsFresh(stale)).toMatch(/out of date/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    const modified = {
+      ...schemas,
+      map: {
+        ...schemas.map,
+        properties: {
+          ...(schemas.map.properties as Record<string, unknown>),
+          extraFlag: { type: 'boolean' },
+        },
+      },
+    };
+    expect(checkValidatorsFresh(VALIDATORS_FILE, modified)).toMatch(/out of date/);
+  });
+
+  it('rewrites ajv runtime helpers (ucs2length and equal) without emitting require()', () => {
+    const generated = generateValidators({
+      ...schemas,
+      map: {
+        type: 'object',
+        properties: {
+          label: { type: 'string', minLength: 2 },
+          items: { type: 'array', items: { type: 'object' }, uniqueItems: true },
+        },
+      },
+    });
+    expect(generated).not.toMatch(/\brequire\s*\(/);
+    expect(generated).not.toMatch(/\bnew\s+Function\b/);
+    expect(generated).not.toMatch(/\beval\s*\(/);
+  });
+
+  it('matches runtime Ajv validation and schemaIssues for all six document types', () => {
+    const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
+    const runtime = Object.fromEntries(
+      DOCUMENT_TYPES.map((type) => [type, ajv.compile(schemas[type])]),
+    );
+
+    const validDocs: Record<DocumentType, unknown> = {
+      ruleset: tiny(),
+      extension: {
+        format: 2,
+        extension: { id: 'extra', version: '0.1.0' },
+        extends: { id: 'tiny', version: '1.0.0' },
+        enums: { mood: ['calm', 'bold'] },
+      },
+      kit: {
+        format: 2,
+        kit: { id: 'sample-kit', version: '0.1.0' },
+        patterns: {
+          counter: {
+            params: { name: { doc: 'counter name' } },
+            emits: { globals: {} },
+          },
+        },
+      },
+      behaviorSet: tinyBehaviors({ greedy: { scores: { bump: '1' } } }),
+      map: {
+        format: 2,
+        map: { id: 'arena', title: 'Arena' },
+        ruleset: { id: 'tiny', version: '1.0.0' },
+        legend: { '.': {} },
+        rows: ['..', '..'],
+      },
+      scenario: tinyScenario(),
+    };
+
+    const invalidDocs: Record<DocumentType, unknown[]> = {
+      ruleset: [
+        { ...tiny(), unknownTopLevel: 1 },
+        { ...tiny(), seats: ['a', 'a'] },
+        { ...tiny(), flow: [{ teleport: 'token' }] },
+        { format: 2 },
+      ],
+      extension: [
+        { format: 2, extension: { id: 'BAD_ID', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
+        { format: 2, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: {} },
+      ],
+      kit: [
+        { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: { bad: { params: {} } } },
+        { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: {}, extra: true },
+      ],
+      behaviorSet: [
+        { format: 2, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['a', 'a'], behaviors: {} },
+        { format: 2, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors: { bad: { nope: 1 } } },
+      ],
+      map: [
+        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: [''] },
+        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: ['😀'], legend: { '😀': {} } },
+        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, extraKey: true },
+      ],
+      scenario: [
+        { ...tinyScenario(), board: {} },
+        { ...tinyScenario(), limits: { maxDecisions: 0 } },
+        { format: 2, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
+      ],
+    };
+
+    for (const type of DOCUMENT_TYPES) {
+      const standalone = validators[type];
+      const expected = runtime[type];
+
+      expect(standalone(validDocs[type]), `${type} valid doc`).toBe(true);
+      expect(expected(validDocs[type]), `${type} runtime valid doc`).toBe(true);
+      expect(schemaIssues(type, standalone.errors)).toEqual(schemaIssues(type, expected.errors));
+
+      for (const doc of invalidDocs[type]) {
+        const sOk = standalone(doc);
+        const rOk = expected(doc);
+        expect(sOk, `${type} invalid doc match`).toBe(rOk);
+        const sIssues = schemaIssues(type, standalone.errors);
+        const rIssues = schemaIssues(type, expected.errors);
+        expect(sIssues).toEqual(rIssues);
+        if (!sOk) {
+          expect(sIssues.length).toBeGreaterThan(0);
+          for (const issue of sIssues) expect(issue.code).toBe('schema');
+        }
+      }
+    }
+  });
+});

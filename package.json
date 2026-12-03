@@ -15,7 +15,8 @@
     "check": "tsc --noEmit && node --experimental-strip-types --no-warnings scripts/check.ts && vitest run",
     "play": "node --experimental-strip-types --no-warnings scripts/play.ts",
     "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
-    "browser": "node --experimental-strip-types --no-warnings scripts/browser.ts"
+    "browser": "node --experimental-strip-types --no-warnings scripts/browser.ts",
+    "validators": "node --experimental-strip-types --no-warnings scripts/validators.ts"
   },
   "dependencies": {
     "@marcbachmann/cel-js": "^8.0.0",
