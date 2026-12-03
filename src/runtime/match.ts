@@ -185,7 +185,7 @@ export class Match {
   advance(): Decision | null {
     if (this.pending) return this.pending;
     for (let steps = 0; !this.state.ended; steps++) {
-      if (steps > MAX_STEPS) throw new RuleError('the flow ran a million steps without reaching a decision');
+      if (steps > MAX_STEPS) throw new RuleError('limit', 'the flow ran a million steps without reaching a decision');
       const top = this.stack[this.stack.length - 1];
       if (!top) {
         this.record({ t: 'end', outcome: { result: 'complete' } });
@@ -260,8 +260,9 @@ export class Match {
    */
   submit(index: number, rng?: number): void {
     const decision = this.pending;
-    const option = decision?.options[index];
-    if (!decision || !option) throw new RuleError(`there is no option ${index} to choose`);
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
+    const option = decision.options[index];
+    if (!option) throw new RuleError('no-option', `there is no option ${index} to choose`);
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const position = rng ?? this.drawn;
     this.pending = null;
@@ -284,7 +285,7 @@ export class Match {
    */
   pick(count: number): number {
     const decision = this.pending;
-    if (!decision) throw new RuleError('a seat draws only while it has a decision to make');
+    if (!decision) throw new RuleError('no-decision', 'a seat draws only while it has a decision to make');
     const step = nextRandom(this.drawn ?? this.state.streams[decision.seat] ?? hashSeed(`${this.seed}|seat|${decision.seat}`));
     this.drawn = step.position;
     return Math.floor(step.value * count);
@@ -293,7 +294,7 @@ export class Match {
   /** What a seat driver is shown for the pending decision. */
   request(): SeatRequest {
     const decision = this.pending;
-    if (!decision) throw new RuleError('there is no pending decision');
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     return {
       seat: decision.seat, options: decision.options, state: this.view(decision.seat),
       scores: (behavior) => this.scores(behavior, decision.seat, decision.options),
@@ -306,7 +307,7 @@ export class Match {
     const decision = this.advance();
     if (!decision) return null;
     const seat = seats[decision.seat];
-    if (!seat) throw new RuleError(`no driver for seat "${decision.seat}"`);
+    if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
     this.submit(seat.choose(this.request()));
     return decision;
   }
@@ -319,7 +320,7 @@ export class Match {
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: Option[]): number[] {
-    if (behavior.registry !== this.registry) throw new RuleError(`behavior "${behavior.name}" was compiled against another ruleset`);
+    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     const session = this.sessionFor(seat);
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
@@ -342,7 +343,7 @@ export class Match {
    */
   explain(): Explanation {
     const decision = this.pending;
-    if (!decision) throw new RuleError('there is no pending decision to explain');
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const intents: IntentExplanation[] = [];
     this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, intents);
@@ -373,35 +374,35 @@ export class Match {
         const { id, field, key, value } = change.set;
         const entity = scratch.entities[id];
         const spec = entity && registry.kinds.get(entity.kind)!.fields.get(field);
-        if (!spec) throw new RuleError(`no such address "${id}.${field}"`);
+        if (!spec) throw new RuleError('missing', `no such address "${id}.${field}"`);
         const type = key === undefined ? spec.type : spec.type.k === 'map' ? spec.type.val : undefined;
         if (!type || (key !== undefined && invalid(registry, world, scratch, (spec.type as { key: ValueType }).key, key))) {
-          throw new RuleError(`no such address "${id}.${field}.${key}"`);
+          throw new RuleError('missing', `no such address "${id}.${field}.${key}"`);
         }
         const reason = invalid(registry, world, scratch, type, value);
-        if (reason) throw new RuleError(`${id}.${field}: ${reason}`);
+        if (reason) throw new RuleError('invalid-value', `${id}.${field}: ${reason}`);
         stage({ t: 'set', id, field, ...(key === undefined ? {} : { key }), value: value as Value });
         touched.add(id);
       } else if ('ground' in change) {
         const { at, layer, value } = change.ground;
         const spec = registry.cellLayers.get(layer);
-        if (!spec) throw new RuleError(`the ruleset declares no cell layer "${layer}"`);
-        if (!spec.mutable) throw new RuleError(`the layer "${layer}" is not mutable, so nothing can write it`);
+        if (!spec) throw new RuleError('missing', `the ruleset declares no cell layer "${layer}"`);
+        if (!spec.mutable) throw new RuleError('not-allowed', `the layer "${layer}" is not mutable, so nothing can write it`);
         const reason = invalid(registry, world, scratch, spec.type, value);
-        if (reason) throw new RuleError(`${layer}: ${reason}`);
+        if (reason) throw new RuleError('invalid-value', `${layer}: ${reason}`);
         const event = this.groundWrite(scratch, Array.isArray(at) ? { x: at[0], y: at[1] } : at, layer, value as Value);
         if (event) stage(event);
       } else if ('destroy' in change) {
-        if (!scratch.entities[change.destroy]) throw new RuleError(`no entity "${change.destroy}"`);
+        if (!scratch.entities[change.destroy]) throw new RuleError('missing', `no entity "${change.destroy}"`);
         stage({ t: 'destroy', id: change.destroy });
         touched.delete(change.destroy);
       } else {
         const op = 'link' in change ? 'link' : 'unlink';
         const link = 'link' in change ? change.link : change.unlink;
         const relation = registry.relations.get(link.rel);
-        if (!relation) throw new RuleError(`the ruleset declares no relation "${link.rel}"`);
+        if (!relation) throw new RuleError('missing', `the ruleset declares no relation "${link.rel}"`);
         if (scratch.entities[link.from]?.kind !== relation.from || scratch.entities[link.to]?.kind !== relation.to) {
-          throw new RuleError(`${link.rel} joins a ${relation.from} to a ${relation.to}`);
+          throw new RuleError('invalid-value', `${link.rel} joins a ${relation.from} to a ${relation.to}`);
         }
         stage({ t: op, ...link });
         touched.add(link.from).add(link.to);
@@ -410,7 +411,7 @@ export class Match {
     const session = new Session(registry, scratch, world);
     for (const id of touched) {
       const failed = scratch.entities[id] ? session.failedChecks(id) : [];
-      if (failed.length > 0) throw new RuleError(`${id}: ${failed.join('; ')}`);
+      if (failed.length > 0) throw new RuleError('invalid-value', `${id}: ${failed.join('; ')}`);
     }
     this.pending = null;
     this.drawn = null;
@@ -426,11 +427,11 @@ export class Match {
   adjudicate(seat: string, actor: string, intentName: string, params: Record<string, unknown>): void {
     this.requireReferee(seat);
     const intent = this.registry.intents.get(intentName);
-    if (!intent) throw new RuleError(`the ruleset declares no intent "${intentName}"`);
-    if (!this.scenario.world.seats.includes(actor)) throw new RuleError(`"${actor}" is not a seat in this match`);
+    if (!intent) throw new RuleError('missing', `the ruleset declares no intent "${intentName}"`);
+    if (!this.scenario.world.seats.includes(actor)) throw new RuleError('missing', `"${actor}" is not a seat in this match`);
     for (const param of intent.params) {
       const reason = invalid(this.registry, this.scenario.world, this.state, param.type, params[param.name]);
-      if (reason) throw new RuleError(`${intentName}.${param.name}: ${reason}`);
+      if (reason) throw new RuleError('invalid-value', `${intentName}.${param.name}: ${reason}`);
     }
     this.pending = null;
     this.drawn = null;
@@ -439,8 +440,8 @@ export class Match {
   }
 
   private requireReferee(seat: string): void {
-    if (!this.scenario.doc.seats[seat]?.referee) throw new RuleError(`seat "${seat}" is not a referee`);
-    if (this.state.ended) throw new RuleError('the match has ended');
+    if (!this.scenario.doc.seats[seat]?.referee) throw new RuleError('not-allowed', `seat "${seat}" is not a referee`);
+    if (this.state.ended) throw new RuleError('no-decision', 'the match has ended');
   }
 
   // ── The machine ─────────────────────────────────────────────────────────
@@ -622,20 +623,20 @@ export class Match {
    */
   private groundWrite(state: State, at: { x: number; y: number }, layer: string, value: Value): Write | null {
     const { ground, space } = this.scenario.world;
-    if (!ground) throw new RuleError('this match has no grid to write to');
+    if (!ground) throw new RuleError('no-space', 'this match has no grid to write to');
     if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x < 0 || at.y < 0 || at.x >= space.width || at.y >= space.height) {
-      throw new RuleError(`(${at.x}, ${at.y}) is off the map`);
+      throw new RuleError('no-space', `(${at.x}, ${at.y}) is off the map`);
     }
     const held = ground(state.ground ?? {}).host.cellAt(at);
     if (JSON.stringify(held[layer]) === JSON.stringify(value)) return null;
     const failed = this.registry.cellFails({ ...held, [layer]: value });
-    if (failed.length > 0) throw new RuleError(`(${at.x}, ${at.y}): ${failed.join('; ')}`);
+    if (failed.length > 0) throw new RuleError('invalid-value', `(${at.x}, ${at.y}): ${failed.join('; ')}`);
     return { t: 'ground', at: { x: at.x, y: at.y }, layer, value };
   }
 
   private checked(type: ValueType, value: Value, where: string): Value {
     const reason = invalid(this.registry, this.scenario.world, this.state, type, value);
-    if (reason) throw new RuleError(`${where}: ${reason}`);
+    if (reason) throw new RuleError('invalid-value', `${where}: ${reason}`);
     return value;
   }
 
@@ -662,7 +663,7 @@ export class Match {
       case 'roll': {
         const n = fx.n ? Number(this.evaluate(fx.n)) : 1;
         const d = Number(this.evaluate(fx.d));
-        if (n < 0 || d < 1) throw new RuleError(`${fx.d.path}: cannot roll ${n}d${d}`);
+        if (n < 0 || d < 1) throw new RuleError('invalid-value', `${fx.d.path}: cannot roll ${n}d${d}`);
         const { position, values } = rollDice(this.state.rng, n, d);
         frame.vars[fx.as] = { t: { k: 'int' }, v: values.reduce((sum, value) => sum + value, 0) };
         this.write({ t: 'roll', n, d, values, rng: position });
@@ -684,7 +685,7 @@ export class Match {
           } else {
             const id = this.scope()[target.owner].v as string;
             const entity = this.state.entities[id];
-            if (!entity) throw new RuleError(`${value.path}: "${id}" no longer exists`);
+            if (!entity) throw new RuleError('missing', `${value.path}: "${id}" no longer exists`);
             if (same(entity.fields[target.field])) continue;
             this.write({ t: 'set', id, field: target.field, ...(key === undefined ? {} : { key }), value: next });
           }
@@ -705,7 +706,7 @@ export class Match {
         const id = `${fx.kind}#${this.state.nextId}`;
         const event: Write = { t: 'create', id, kind: fx.kind, fields: instantiate(this.registry, this.scenario.world, this.state, fx.kind, id, given) };
         const failed = new Session(this.registry, apply(this.state, event), this.scenario.world).failedChecks(id);
-        if (failed.length > 0) throw new RuleError(`cannot create ${fx.kind}: ${failed.join('; ')}`);
+        if (failed.length > 0) throw new RuleError('invalid-value', `cannot create ${fx.kind}: ${failed.join('; ')}`);
         if (fx.as) frame.vars[fx.as] = { t: { k: 'ref', kind: fx.kind }, v: id };
         this.write(event);
         break;
@@ -741,7 +742,7 @@ export class Match {
       }
       case 'done': {
         const prompt = this.stack.findLast((candidate) => candidate.f === 'prompt') as Extract<Frame, { f: 'prompt' }> | undefined;
-        if (!prompt) throw new RuleError(`${frame.block}: done outside any prompt`);
+        if (!prompt) throw new RuleError('not-allowed', `${frame.block}: done outside any prompt`);
         prompt.finished = true;
         break;
       }

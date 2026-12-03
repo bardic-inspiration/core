@@ -11,21 +11,21 @@ export function instantiate(
   registry: Registry, world: World, state: State, kindName: string, id: string, given: Record<string, unknown>,
 ): Record<string, Value> {
   const kind = registry.kinds.get(kindName);
-  if (!kind) throw new RuleError(`the ruleset declares no kind "${kindName}"`);
-  if (state.entities[id]) throw new RuleError(`an entity "${id}" already exists`);
+  if (!kind) throw new RuleError('missing', `the ruleset declares no kind "${kindName}"`);
+  if (state.entities[id]) throw new RuleError('not-allowed', `an entity "${id}" already exists`);
   for (const name of Object.keys(given)) {
-    if (!kind.fields.has(name)) throw new RuleError(`${kindName} has no field "${name}"`);
+    if (!kind.fields.has(name)) throw new RuleError('missing', `${kindName} has no field "${name}"`);
   }
   const fields: Record<string, Value> = {};
   const check = (name: string, value: unknown, against: State) => {
     const reason = invalid(registry, world, against, kind.fields.get(name)!.type, value);
-    if (reason) throw new RuleError(`${kindName}.${name}: ${reason}`);
+    if (reason) throw new RuleError('invalid-value', `${kindName}.${name}: ${reason}`);
     fields[name] = value as Value;
   };
   for (const spec of kind.fields.values()) {
     if (spec.name in given) check(spec.name, normalize(spec.type, given[spec.name]), state);
     else if (spec.default !== undefined) fields[spec.name] = spec.default;
-    else if (!spec.init) throw new RuleError(`${kindName} needs "${spec.name}"`);
+    else if (!spec.init) throw new RuleError('invalid-value', `${kindName} needs "${spec.name}"`);
   }
   for (const spec of kind.fields.values()) {
     if (spec.name in fields || !spec.init) continue;

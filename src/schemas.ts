@@ -205,11 +205,8 @@ export const validators: Record<'ruleset' | 'extension' | 'kit' | 'behaviorSet' 
   scenario: ajv.compile(scenarioSchema),
 };
 
-/** One refused thing: where in the document, and why. */
-export interface Issue {
-  path: string;
-  message: string;
-}
+export type { CompileIssue as Issue } from './compile/program.ts';
+import type { CompileIssue as Issue } from './compile/program.ts';
 
 /**
  * Turns Ajv's errors into issues. A failed `oneOf` reports every branch; the
@@ -229,7 +226,7 @@ export function schemaIssues(prefix: string, errors: ErrorObject[] | null | unde
     if (paths.some((other) => other !== path && other.startsWith(`${path}/`))) continue;
     const messages = new Set(list.map((e) =>
       e.keyword === 'additionalProperties' ? `unknown key "${e.params.additionalProperty}"` : e.message ?? e.keyword));
-    issues.push({ path: `${prefix}${path.replace(/\//g, '.')}`, message: [...messages].join('; ') });
+    issues.push({ code: 'schema', path: `${prefix}${path.replace(/\//g, '.')}`, message: [...messages].join('; ') });
   }
   return issues;
 }

@@ -41,9 +41,10 @@ seat is driven the same way. `step(seats)` does both with a driver.
 
 `compile` takes `{ kit?, base, extensions? }`. `compile`, `compileBehaviors`,
 `loadScenario`, `loadMap`, `compileExpression`, and `bindSeats` refuse with a
-`CompileError` whose `issues` list every reason, each with its `path`. A rule
-that cannot be carried out in play throws a `RuleError`
-([`matches.md`](matches.md) "Playing").
+`CompileError` whose `issues` list every reason, each with its `code`, `path`,
+and `message`. A rule that cannot be carried out in play throws a `RuleError`
+with a `code` ([Error codes](#error-codes), [`matches.md`](matches.md)
+"Playing").
 
 ### Explaining a decision
 
@@ -164,6 +165,45 @@ Two things to know when embedding:
 - A match is not transferable while it runs, but `snapshot()` and the log are
   plain data and cross `postMessage` as they are.
 
+## Error codes
+
+Every `RuleError` carries `code: RuleErrorCode`, and every entry of
+`CompileError.issues` is a `CompileIssue` (`{ code, path, message }`).
+Messages are free to change; codes are part of the API, and tests assert on
+them. Both tables are closed and guarded by tests.
+
+`RuleError` codes (`RuleErrorCode`):
+
+| Code | When |
+|---|---|
+| `hidden` | Reading something hidden from the viewer. |
+| `missing` | An entity, address, seat, declaration, or driver that does not exist. |
+| `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
+| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt. |
+| `no-option` | Choosing an option that is not offered. |
+| `ambiguous-option` | Choosing by intent when more than one option matches. |
+| `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
+| `cycle` | A derived value that depends on itself. |
+| `limit` | A bound reached, such as the flow's step bound. |
+| `diverged` | `replay` or `fork` found the rules and the log disagree, or the log is malformed. |
+| `expression` | An expression failed while being evaluated. |
+| `no-space` | A space function where the ruleset or match has no space, or a cell off the map. |
+| `wrong-registry` | A behavior or expression compiled against another registry. |
+
+`CompileError` issue codes (`CompileErrorCode`):
+
+| Code | When |
+|---|---|
+| `schema` | The document does not match its JSON Schema. |
+| `format` | The `format` is not one core reads. |
+| `version` | A ruleset or extension id or version does not match. |
+| `unknown` | A name that is not declared. |
+| `duplicate` | A name or cell declared twice. |
+| `type` | An expression or value of the wrong type. |
+| `closed` | A change to what the base ruleset keeps closed. |
+| `cycle` | A cycle the compiler refuses. |
+| `invalid` | Any other rule the compiler checks. |
+
 ## Every export
 
 The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
@@ -183,7 +223,8 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `fold`, `apply`, `emptyState` | function | [State and randomness](#state-and-randomness). |
 | `hashSeed`, `nextRandom`, `rollDice` | function | [State and randomness](#state-and-randomness). |
 | `createGridHost`, `compareHosts` | function | [Hosts](#hosts). |
-| `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play. |
+| `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
+| `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 2. |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |

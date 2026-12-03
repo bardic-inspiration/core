@@ -14,7 +14,7 @@ const isObject = (value: Json): value is Record<string, Json> =>
 function substitute(node: Json, args: Record<string, Json>, where: string, issues: Issue[]): Json {
   const lookup = (key: string): Json => {
     if (!(key in args)) {
-      issues.push({ path: where, message: `pattern body uses \${${key}}, which is not one of its params` });
+      issues.push({ code: 'unknown', path: where, message: `pattern body uses \${${key}}, which is not one of its params` });
       return '';
     }
     return args[key];
@@ -52,7 +52,7 @@ function mergeInto(target: Record<string, Json>, source: Record<string, Json>, p
         if (isObject(item) || !existing.some((have) => equal(have, item))) existing.push(structuredClone(item));
       }
     } else if (!equal(existing, value)) {
-      issues.push({ path: at, message: 'declared twice with different values' });
+      issues.push({ code: 'duplicate', path: at, message: 'declared twice with different values' });
     }
   }
 }
@@ -65,17 +65,17 @@ export function expandPatterns(layer: RulesBody, kit: KitDoc | undefined, prefix
     const where = `${prefix}.uses.${index}`;
     const pattern = kit?.patterns[use.pattern];
     if (!pattern) {
-      issues.push({ path: where, message: `unknown pattern "${use.pattern}"` });
+      issues.push({ code: 'unknown', path: where, message: `unknown pattern "${use.pattern}"` });
       return;
     }
     const args: Record<string, Json> = {};
     for (const [name, spec] of Object.entries(pattern.params)) {
       if (use.with && name in use.with) args[name] = use.with[name];
       else if ('default' in spec) args[name] = spec.default;
-      else issues.push({ path: where, message: `pattern "${use.pattern}" needs "${name}"` });
+      else issues.push({ code: 'invalid', path: where, message: `pattern "${use.pattern}" needs "${name}"` });
     }
     for (const name of Object.keys(use.with ?? {})) {
-      if (!(name in pattern.params)) issues.push({ path: `${where}.with.${name}`, message: `pattern "${use.pattern}" has no param "${name}"` });
+      if (!(name in pattern.params)) issues.push({ code: 'unknown', path: `${where}.with.${name}`, message: `pattern "${use.pattern}" has no param "${name}"` });
     }
     mergeInto(out, substitute(pattern.emits, args, where, issues) as Record<string, Json>, '', issues);
   });
@@ -112,7 +112,7 @@ function mergeExtension(
     const at = path ? `${path}.${key}` : key;
     const existing = target[key];
     const refuse = (what: string) =>
-      issues.push({ path: `${prefix}.${at}`, message: `${what}, but the base ruleset does not mark "${at}" open` });
+      issues.push({ code: 'closed', path: `${prefix}.${at}`, message: `${what}, but the base ruleset does not mark "${at}" open` });
     if (existing === undefined) {
       if (isOpen(open, at, 'add')) target[key] = structuredClone(value);
       else refuse('adds this');
@@ -165,7 +165,7 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
       return false;
     }
     if ((doc as { format: number }).format !== FORMAT_VERSION) {
-      issues.push({ path: `${prefix}.format`, message: `format ${(doc as { format: number }).format} is not supported; this core reads format ${FORMAT_VERSION}` });
+      issues.push({ code: 'format', path: `${prefix}.format`, message: `format ${(doc as { format: number }).format} is not supported; this core reads format ${FORMAT_VERSION}` });
       return false;
     }
     return true;
@@ -184,7 +184,7 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
     if (!structure('extension', raw, prefix)) return;
     const { format: _format, extension, extends: wants, ...body } = raw as ExtensionDoc;
     if (wants.id !== ruleset.id || !versionSatisfies(ruleset.version, wants.version)) {
-      issues.push({ path: `${prefix}.extends`, message: `extends ${wants.id}@${wants.version}, but the base is ${ruleset.id}@${ruleset.version}` });
+      issues.push({ code: 'version', path: `${prefix}.extends`, message: `extends ${wants.id}@${wants.version}, but the base is ${ruleset.id}@${ruleset.version}` });
       return;
     }
     const expanded = expandPatterns(body, kit, prefix, issues) as Record<string, Json>;

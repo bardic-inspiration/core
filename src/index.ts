@@ -9,7 +9,9 @@ export { compile } from './compile/resolve.ts';
 export { compileBehaviors } from './compile/behaviors.ts';
 export type { Behaviors } from './compile/behaviors.ts';
 export { CompileError, RuleError } from './compile/program.ts';
-export type { Registry, AddressInfo, BehaviorSpec, CellLayerSpec } from './compile/program.ts';
+export type {
+  Registry, AddressInfo, BehaviorSpec, CellLayerSpec, CompileErrorCode, CompileIssue, RuleErrorCode,
+} from './compile/program.ts';
 export { compileExpression } from './expression.ts';
 export type { Expression, ExpressionOptions, EvaluateOptions } from './expression.ts';
 export { loadScenario } from './runtime/scenario.ts';

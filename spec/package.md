@@ -127,7 +127,7 @@ for (const result of simulate({
     `match.violations()` reports at the end, and `'fold'` when folding the
     log does not give the final state; empty otherwise;
   - `error`: `{ code, message }` when play threw a `RuleError`
-    ([Error codes](#error-codes)), and then no `record`.
+    ([`docs/api.md`](../docs/api.md) "Error codes"), and then no `record`.
 - A match's failure or error never stops the batch: the next match is
   played. The game decides what a failure means.
 - `aggregate(results: Iterable<SimResult>): BatchSummary[]` gives one
@@ -178,48 +178,6 @@ Tests name what to do, not where it sits in the options.
   `ambiguous-option` when more than one does, and then records nothing.
   Why: semantic-dungeon-crawler's `act(intent, params)` and `play(slot)`
   each search the options this way.
-
-## Error codes
-
-- Every `RuleError` carries `code: string`, and every issue of a
-  `CompileError` carries `code` beside `path` and `message`. Messages stay
-  free to change; codes are part of the API, and a test asserts on them.
-  Why: tests otherwise match on wording (`/does not mark "flow" open/`).
-- `RuleError` codes:
-
-  | Code | When |
-  |---|---|
-  | `hidden` | Reading something hidden from the viewer. |
-  | `missing` | An entity, address, or driver that does not exist. |
-  | `invalid-value` | A value of the wrong type, out of range, or failing a kind check. |
-  | `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a `done` outside a prompt. |
-  | `no-option` | Choosing an option that is not offered. |
-  | `ambiguous-option` | `match.choose` matched more than one option. |
-  | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
-  | `cycle` | A derived value that depends on itself. |
-  | `limit` | A bound reached, such as the flow's step bound. |
-  | `diverged` | `replay` or `fork` found the rules and the log disagree, or the log is malformed. |
-  | `expression` | An expression failed while being evaluated. |
-  | `no-space` | A space function where the ruleset or match has no space, or a cell off the map. |
-  | `wrong-registry` | A behavior or expression compiled against another registry. |
-
-- `CompileError` issue codes:
-
-  | Code | When |
-  |---|---|
-  | `schema` | The document does not match its JSON Schema. |
-  | `format` | The `format` is not one core reads. |
-  | `version` | A ruleset or extension id or version does not match. |
-  | `unknown` | A name that is not declared. |
-  | `duplicate` | A name declared twice. |
-  | `type` | An expression or value of the wrong type. |
-  | `closed` | A change to what the base ruleset keeps closed. |
-  | `cycle` | A cycle the compiler refuses. |
-  | `invalid` | Any other rule the compiler checks. |
-
-- The tables are closed: a test asserts that every `RuleError` and every
-  issue core produces has one of these codes. A new code is added to the
-  table in [`docs/api.md`](../docs/api.md) in the PR that adds it.
 
 ## Tables as data
 
