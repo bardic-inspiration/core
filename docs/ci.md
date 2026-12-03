@@ -87,6 +87,20 @@ generated artifacts match their sources without modifying files:
   match current play; run `npm run sim` and commit it after an intended change
   in play.
 
+## Headless Chromium
+
+[`tests/browser.test.ts`](../tests/browser.test.ts) launches Playwright's
+pinned Chromium by default (which CI installs and caches per Playwright
+version). When that pinned build is absent — for example in a cloud container
+whose preinstalled Chromium is older than the bumped Playwright package and
+cannot reach `cdn.playwright.dev` — [`openBrowser`](../scripts/browser/harness.ts)
+falls back to any preinstalled Playwright Chromium build in
+`PLAYWRIGHT_BROWSERS_PATH`, `/opt/pw-browsers`, `/opt/ms-playwright`, or the
+standard user cache. If a Playwright update is ever incompatible with the
+preinstalled build, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to a compatible
+Chromium binary or run `npx playwright install chromium` where network access
+allows.
+
 ## Runtime matrix
 
 If the project supports more than one runtime version, test each — typically

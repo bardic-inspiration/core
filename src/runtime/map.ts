@@ -9,7 +9,7 @@ import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, type CompileErrorCode, type Registry } from '../compile/program.ts';
 import { FORMAT_VERSION, type MapDoc, type MapPlaces } from '../format.ts';
 import type { CellValues, Point, SpaceMap } from '../lib/functions.ts';
-import { schemaIssues, validators, type Issue } from '../schemas.ts';
+import { schemaIssues, validators, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
 import { emptyState } from './state.ts';
 

@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
-import { schemas, type DocumentType } from '../src/schemas.ts';
+import { schemas } from '../src/schemas.ts';
 
 export const VALIDATORS_FILE = fileURLToPath(new URL('../src/validators.ts', import.meta.url));
 
@@ -63,7 +63,7 @@ const RUNTIME_HELPERS: [pattern: RegExp, name: string, source: string][] = [
 ];
 
 /** Compiles every document schema into one self-contained ESM validators module. */
-export function generateValidators(documentSchemas: Record<DocumentType, Record<string, unknown>> = schemas): string {
+export function generateValidators(documentSchemas: Record<string, Record<string, unknown>> = schemas): string {
   const ajv = new Ajv({
     allErrors: true,
     allowUnionTypes: true,
@@ -98,7 +98,7 @@ export function generateValidators(documentSchemas: Record<DocumentType, Record<
 /** Returns null when `file` matches the generated validators, or a reason when missing or stale. */
 export function checkValidatorsFresh(
   file: string = VALIDATORS_FILE,
-  documentSchemas: Record<DocumentType, Record<string, unknown>> = schemas,
+  documentSchemas: Record<string, Record<string, unknown>> = schemas,
 ): string | null {
   if (!existsSync(file)) return 'src/validators.ts is missing — run `npm run validators`';
   const actual = readFileSync(file, 'utf8');
