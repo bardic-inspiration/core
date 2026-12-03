@@ -5,7 +5,7 @@
 // match, and a match resumed from a snapshot or forked from a log plays on
 // with the streams where they stood.
 
-import { CompileError, type BehaviorSpec } from '../compile/program.ts';
+import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
 import type { Seat, SeatRequest } from './match.ts';
 import type { Scenario } from './scenario.ts';
@@ -41,16 +41,16 @@ export class UtilitySeat implements Seat {
  * without editing it. An unknown behavior is refused.
  */
 export function bindSeats(scenario: Scenario, behaviors: Behaviors, bind: Record<string, string | Seat> = {}): Record<string, Seat> {
-  const issues: { path: string; message: string }[] = [];
+  const issues: CompileIssue[] = [];
   for (const seat of Object.keys(bind)) {
-    if (!(seat in scenario.doc.seats)) issues.push({ path: `bind.${seat}`, message: `"${seat}" is not a seat in this scenario` });
+    if (!(seat in scenario.doc.seats)) issues.push({ code: 'unknown', path: `bind.${seat}`, message: `"${seat}" is not a seat in this scenario` });
   }
   const seats = Object.fromEntries(Object.entries(scenario.doc.seats).map(([id, spec]): [string, Seat] => {
     const chosen = bind[id] ?? spec.behavior;
     if (chosen === undefined) return [id, new RandomSeat()];
     if (typeof chosen !== 'string') return [id, chosen];
     const behavior = behaviors.byName.get(chosen);
-    if (!behavior) issues.push({ path: id in bind ? `bind.${id}` : `scenario.seats.${id}.behavior`, message: `unknown behavior "${chosen}"` });
+    if (!behavior) issues.push({ code: 'unknown', path: id in bind ? `bind.${id}` : `scenario.seats.${id}.behavior`, message: `unknown behavior "${chosen}"` });
     return [id, behavior ? new UtilitySeat(behavior) : new RandomSeat()];
   }));
   if (issues.length > 0) throw new CompileError(issues);

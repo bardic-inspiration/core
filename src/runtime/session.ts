@@ -130,7 +130,7 @@ export class Session {
     } catch (error) {
       if (error instanceof RuleError) throw error;
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
-      throw new RuleError(`${compiled.path}: ${reason} (in \`${compiled.source}\`)`);
+      throw new RuleError('expression', `${compiled.path}: ${reason} (in \`${compiled.source}\`)`);
     } finally {
       this.registry.active = previous;
     }
@@ -170,17 +170,17 @@ export class Session {
   readGlobal(name: string): unknown {
     const spec = this.registry.globals.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec)) {
-      throw new RuleError(`game.${name} is hidden from seat "${this.viewer}"`);
+      throw new RuleError('hidden', `game.${name} is hidden from seat "${this.viewer}"`);
     }
     return this.hydrate(this.state.game[name], spec.type);
   }
 
   readField(id: string, kind: KindSpec, name: string): unknown {
     const entity = this.state.entities[id];
-    if (!entity) throw new RuleError(`${kind.name} "${id}" no longer exists`);
+    if (!entity) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
     const spec = kind.fields.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec, id, kind.name)) {
-      throw new RuleError(`${kind.name}.${name} of "${id}" is hidden from seat "${this.viewer}"`);
+      throw new RuleError('hidden', `${kind.name}.${name} of "${id}" is hidden from seat "${this.viewer}"`);
     }
     return this.hydrate(entity.fields[name], spec.type);
   }
@@ -193,8 +193,8 @@ export class Session {
       outer?.push(...(this.derivedCalls.get(key) ?? []));
       return this.derived.get(key);
     }
-    if (this.computing.has(key)) throw new RuleError(`derived value ${kind.name}.${name} depends on itself`);
-    if (!this.state.entities[id]) throw new RuleError(`${kind.name} "${id}" no longer exists`);
+    if (this.computing.has(key)) throw new RuleError('cycle', `derived value ${kind.name}.${name} depends on itself`);
+    if (!this.state.entities[id]) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
     this.computing.add(key);
     const calls: HostCall[] = [];
     if (outer) this.registry.trace = calls;

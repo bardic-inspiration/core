@@ -4,7 +4,7 @@
 // anything to the ruleset.
 
 import { fromCelType } from './compile/resolve.ts';
-import { CompileError, RuleError, type Compiled, type Registry } from './compile/program.ts';
+import { CompileError, RuleError, type Compiled, type CompileIssue, type Registry } from './compile/program.ts';
 import type { Scenario } from './runtime/scenario.ts';
 import { Session, dehydrate, invalid, normalize } from './runtime/session.ts';
 import type { State, Value } from './runtime/state.ts';
@@ -38,13 +38,14 @@ export interface Expression {
  * and the variables declared in `options.vars`. Refused with a CompileError.
  */
 export function compileExpression(registry: Registry, source: string | number | boolean, options: ExpressionOptions = {}): Expression {
-  const issues: { path: string; message: string }[] = [];
+  const issues: CompileIssue[] = [];
   const names = { enums: new Set(registry.enums.keys()), kinds: new Set(registry.kinds.keys()) };
   const type = (text: string, path: string): ValueType | undefined => {
     try {
       return parseType(text, names);
     } catch (error) {
-      issues.push({ path, message: (error as Error).message });
+      const message = (error as Error).message;
+      issues.push({ code: message.startsWith('unknown type') ? 'unknown' : 'type', path, message });
       return undefined;
     }
   };
@@ -60,7 +61,7 @@ export function compileExpression(registry: Registry, source: string | number | 
     compiled = registry.compileExpr(source, vars, 'expression', issues);
   } catch (error) {
     // A variable named like a global (`game`, `all`) is refused by the expression library itself.
-    throw new CompileError([{ path: 'expression.vars', message: (error as Error).message.split('\n')[0] }]);
+    throw new CompileError([{ code: 'invalid', path: 'expression.vars', message: (error as Error).message.split('\n')[0] }]);
   }
   const actual = fromCelType(compiled.type);
   const shown = actual ? showType(actual) : compiled.type;
@@ -73,7 +74,7 @@ export function compileExpression(registry: Registry, source: string | number | 
     return want.k === got.k && (want.k !== 'ref' || want.kind === (got as { kind: string }).kind);
   };
   if (issues.length === 0 && expected && !fits(expected, actual)) {
-    issues.push({ path: 'expression', message: `is ${shown}, but ${options.expect} is needed (in \`${compiled.source}\`)` });
+    issues.push({ code: 'type', path: 'expression', message: `is ${shown}, but ${options.expect} is needed (in \`${compiled.source}\`)` });
   }
   if (issues.length > 0) throw new CompileError(issues);
 
@@ -82,13 +83,15 @@ export function compileExpression(registry: Registry, source: string | number | 
     type: shown,
     evaluate(state, scenario, given = {}) {
       const referee = given.viewer !== undefined && scenario.doc.seats[given.viewer]?.referee;
-      if (given.viewer !== undefined && !scenario.world.seats.includes(given.viewer)) throw new RuleError(`"${given.viewer}" is not a seat in this match`);
+      if (given.viewer !== undefined && !scenario.world.seats.includes(given.viewer)) {
+        throw new RuleError('missing', `"${given.viewer}" is not a seat in this match`);
+      }
       const session = new Session(registry, state, scenario.world, referee ? undefined : given.viewer);
       const hydrated: Record<string, unknown> = {};
       for (const [name, varType] of vars) {
         const value = normalize(varType, given.vars?.[name]);
         const reason = invalid(registry, scenario.world, state, varType, value);
-        if (reason) throw new RuleError(`expression.vars.${name}: ${reason}`);
+        if (reason) throw new RuleError('invalid-value', `expression.vars.${name}: ${reason}`);
         hydrated[name] = session.hydrate(value as Value, varType);
       }
       return dehydrate(session.eval(compiled, hydrated));

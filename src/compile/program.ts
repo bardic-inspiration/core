@@ -169,7 +169,7 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: { path: string; message: string }[], expected?: string[],
+    issues: CompileIssue[], expected?: string[],
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
@@ -183,10 +183,51 @@ export interface Registry {
   trace: HostCall[] | null;
 }
 
+/** Closed set of `RuleError` codes. */
+export const RULE_ERROR_CODES = [
+  'hidden',
+  'missing',
+  'invalid-value',
+  'not-allowed',
+  'no-option',
+  'ambiguous-option',
+  'no-decision',
+  'cycle',
+  'limit',
+  'diverged',
+  'expression',
+  'no-space',
+  'wrong-registry',
+] as const;
+
+export type RuleErrorCode = (typeof RULE_ERROR_CODES)[number];
+
+/** Closed set of `CompileError` issue codes. */
+export const COMPILE_ERROR_CODES = [
+  'schema',
+  'format',
+  'version',
+  'unknown',
+  'duplicate',
+  'type',
+  'closed',
+  'cycle',
+  'invalid',
+] as const;
+
+export type CompileErrorCode = (typeof COMPILE_ERROR_CODES)[number];
+
+/** One refused thing: its code, where in the document, and why. */
+export interface CompileIssue {
+  code: CompileErrorCode;
+  path: string;
+  message: string;
+}
+
 /** A refusal: the ruleset or scenario is invalid, with every reason found. */
 export class CompileError extends Error {
-  readonly issues: { path: string; message: string }[];
-  constructor(issues: { path: string; message: string }[]) {
+  readonly issues: CompileIssue[];
+  constructor(issues: CompileIssue[]) {
     super(`refused:\n${issues.map((issue) => `  ${issue.path}: ${issue.message}`).join('\n')}`);
     this.issues = issues;
     this.name = 'CompileError';
@@ -195,8 +236,10 @@ export class CompileError extends Error {
 
 /** A rule failed while running: a bad write, a missing entity, an expression error. */
 export class RuleError extends Error {
-  constructor(message: string) {
+  readonly code: RuleErrorCode;
+  constructor(code: RuleErrorCode, message: string) {
     super(message);
+    this.code = code;
     this.name = 'RuleError';
   }
 }

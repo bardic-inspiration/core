@@ -33,14 +33,14 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     if (!validate(raw)) return issues.push(...schemaIssues(prefix, validate.errors));
     const doc = raw as BehaviorSetDoc;
     if (doc.format !== FORMAT_VERSION) {
-      return issues.push({ path: `${prefix}.format`, message: `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}` });
+      return issues.push({ code: 'format', path: `${prefix}.format`, message: `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}` });
     }
     if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
-      issues.push({ path: `${prefix}.ruleset`, message: `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}` });
+      issues.push({ code: 'version', path: `${prefix}.ruleset`, message: `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}` });
     }
     for (const extension of doc.extensions ?? []) {
       if (!registry.layers.some((layer) => layer.id === extension)) {
-        issues.push({ path: `${prefix}.extensions`, message: `needs the extension "${extension}", which is not loaded` });
+        issues.push({ code: 'version', path: `${prefix}.extensions`, message: `needs the extension "${extension}", which is not loaded` });
       }
     }
     ids.push(doc.behaviorSet.id);
@@ -62,7 +62,7 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     /** What a score sees: the deciding seat and the intent's params. */
     const scopeOf = (intent: string, path: string): Map<string, ValueType> | undefined => {
       const found = registry.intents.get(intent);
-      if (!found) issues.push({ path, message: `unknown intent "${intent}"` });
+      if (!found) issues.push({ code: 'unknown', path, message: `unknown intent "${intent}"` });
       return found && new Map<string, ValueType>([['seat', { k: 'seat' }], ...found.params.map((param): [string, ValueType] => [param.name, param.type])]);
     };
     for (const [intent, source] of Object.entries(behavior.scores)) {

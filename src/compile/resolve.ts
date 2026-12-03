@@ -14,7 +14,7 @@ import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type 
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
-  type Binding, type CellLayerSpec, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
+  type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
   type ProcedureSpec, type Registry, type SetTarget, type SignalSpec,
 } from './program.ts';
 
@@ -67,7 +67,11 @@ function inferTable(value: unknown, path: string, issues: Issue[]): { type: stri
     if (types.size === 2 && types.has('int') && types.has('double')) {
       parts = parts.map((part) => ({ type: 'double', value: Number(part.value) }));
     } else if (types.size !== 1) {
-      issues.push({ path, message: items.length === 0 ? 'a table may not be empty' : `table entries must share one type; found ${[...types].join(', ')}` });
+      issues.push({
+        code: items.length === 0 ? 'invalid' : 'type',
+        path,
+        message: items.length === 0 ? 'a table may not be empty' : `table entries must share one type; found ${[...types].join(', ')}`,
+      });
     }
     return parts;
   };
@@ -85,7 +89,7 @@ function inferTable(value: unknown, path: string, issues: Issue[]): { type: stri
     const parts = container(Object.values(value), keys.map((key) => `${path}.${key}`));
     return { type: `map<string, ${parts[0]?.type ?? 'dyn'}>`, value: new Map(keys.map((key, index) => [key, parts[index].value])) };
   }
-  issues.push({ path, message: 'tables hold numbers, strings, booleans, lists, and maps' });
+  issues.push({ code: 'type', path, message: 'tables hold numbers, strings, booleans, lists, and maps' });
   return { type: 'dyn', value: null };
 }
 
@@ -100,7 +104,7 @@ export function compile(input: LayerInput): Registry {
 }
 
 function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
-  const issue = (path: string, message: string) => issues.push({ path: `ruleset.${path}`, message });
+  const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
 
   // ── Names and types ──────────────────────────────────────────────────────
   const enums = new Map(Object.entries(doc.enums ?? {}));
@@ -108,20 +112,21 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const names = { enums: new Set(enums.keys()), kinds: new Set(Object.keys(kindDocs)) };
   for (const name of [...names.enums, ...names.kinds]) {
     const where = names.kinds.has(name) ? `kinds.${name}` : `enums.${name}`;
-    if (RESERVED_TYPE_NAMES.has(name)) issue(where, `"${name}" is a reserved type name`);
-    if (names.kinds.has(name) && names.enums.has(name)) issue(where, `"${name}" is both a kind and an enum`);
+    if (RESERVED_TYPE_NAMES.has(name)) issue('invalid', where, `"${name}" is a reserved type name`);
+    if (names.kinds.has(name) && names.enums.has(name)) issue('duplicate', where, `"${name}" is both a kind and an enum`);
   }
   const type = (text: string, path: string): ValueType => {
     try {
       return parseType(text, names);
     } catch (error) {
-      issue(path, (error as Error).message);
+      const message = (error as Error).message;
+      issue(message.startsWith('unknown type') ? 'unknown' : 'type', path, message);
       return STRING;
     }
   };
   const types = (map: Record<string, string> | undefined, path: string): Vars =>
     new Map(Object.entries(map ?? {}).map(([name, text]) => {
-      if (RESERVED_VARS.has(name)) issue(`${path}.${name}`, `"${name}" is a reserved name`);
+      if (RESERVED_VARS.has(name)) issue('invalid', `${path}.${name}`, `"${name}" is a reserved name`);
       return [name, type(text, `${path}.${name}`)];
     }));
 
@@ -132,10 +137,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (fieldDoc.default !== undefined) {
       const value = normalize(spec.type, fieldDoc.default);
       const reason = invalid(registry, staticWorld, emptyState(), spec.type, value);
-      if (reason) issue(`${path}.default`, reason);
+      if (reason) issue('type', `${path}.default`, reason);
       spec.default = value as Value;
     }
-    if (fieldDoc.default !== undefined && fieldDoc.init !== undefined) issue(path, 'give a default or an init, not both');
+    if (fieldDoc.default !== undefined && fieldDoc.init !== undefined) issue('invalid', path, 'give a default or an init, not both');
     return spec;
   };
 
@@ -151,45 +156,45 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     blocks: new Map<string, Fx[]>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
-  if (registry.space.vertical) issue('space.vertical', 'vertical movement is not supported by this core yet');
+  if (registry.space.vertical) issue('invalid', 'space.vertical', 'vertical movement is not supported by this core yet');
   // Without a grid a space is a plane: it has a unit, a size, places, and a standard map, and nothing about cells.
   const gridless = ['grid', 'unit', 'size', 'places', 'map'];
   for (const key of Object.keys(doc.space ?? {})) {
     if (registry.space.grid === 'none' && !gridless.includes(key)) {
-      issue(`space.${key}`, 'a ruleset with no grid declares nothing else about space than its unit, size, places, and standard map');
+      issue('invalid', `space.${key}`, 'a ruleset with no grid declares nothing else about space than its unit, size, places, and standard map');
     }
   }
   const { size } = registry.space;
   if (size) {
     const [least, most] = [size.min ?? [1, 1], size.max ?? [Infinity, Infinity]];
-    if (least[0] > most[0] || least[1] > most[1]) issue('space.size', 'the smallest map is larger than the largest');
+    if (least[0] > most[0] || least[1] > most[1]) issue('invalid', 'space.size', 'the smallest map is larger than the largest');
     const fixed = [registry.space.width, registry.space.height];
-    if (fixed.some((side, i) => side !== undefined && (side < least[i] || side > most[i]))) issue('space.size', 'the fixed width and height are outside these bounds');
+    if (fixed.some((side, i) => side !== undefined && (side < least[i] || side > most[i]))) issue('invalid', 'space.size', 'the fixed width and height are outside these bounds');
   }
 
   for (const [name, layerDoc] of Object.entries(registry.space.layers ?? {})) {
     const path = `space.layers.${name}`;
     const layerType = type(layerDoc.type, `${path}.type`);
-    if (name === 'at') issue(path, '"at" is where a scenario says which cell it means; name the layer something else');
+    if (name === 'at') issue('invalid', path, '"at" is where a scenario says which cell it means; name the layer something else');
     if (!['int', 'number', 'bool', 'string', 'enum'].includes(layerType.k)) {
-      issue(`${path}.type`, `a cell layer holds an int, number, bool, string, or enum, not a ${showType(layerType)}`);
+      issue('type', `${path}.type`, `a cell layer holds an int, number, bool, string, or enum, not a ${showType(layerType)}`);
       continue;
     }
     const reason = invalid(registry, staticWorld, emptyState(), layerType, layerDoc.default);
-    if (reason) issue(`${path}.default`, reason);
+    if (reason) issue('type', `${path}.default`, reason);
     registry.cellLayers.set(name, { name, type: layerType, default: layerDoc.default as Value, mutable: layerDoc.mutable === true });
   }
 
   for (const [name, raw] of Object.entries(doc.globals ?? {})) {
     globals.set(name, fieldSpec(name, raw, `globals.${name}`));
-    if (typeof raw !== 'string' && raw.init !== undefined) issue(`globals.${name}.init`, 'a global takes a default, not an init');
+    if (typeof raw !== 'string' && raw.init !== undefined) issue('invalid', `globals.${name}.init`, 'a global takes a default, not an init');
   }
 
   const memberNames = new Map<string, Set<string>>();
   const claim = (kind: string, member: string, path: string) => {
     const taken = memberNames.get(kind) ?? new Set(['id']);
     memberNames.set(kind, taken);
-    if (taken.has(member)) issue(path, `"${member}" is already a member of ${kind}`);
+    if (taken.has(member)) issue('duplicate', path, `"${member}" is already a member of ${kind}`);
     taken.add(member);
   };
 
@@ -210,7 +215,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (derivedDoc.each !== undefined) {
         if (derivedType.k === 'map' && derivedType.key.k === 'enum') {
           each = { variable: derivedDoc.each, keys: enums.get(derivedType.key.name)! };
-        } else issue(`${path}.each`, 'each needs a map type keyed by an enum');
+        } else issue('type', `${path}.each`, 'each needs a map type keyed by an enum');
       }
       spec.derived.set(derived, { name: derived, type: derivedType, each, value: undefined as never });
     }
@@ -221,8 +226,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const path = `relations.${name}`;
     const from = kinds.get(relation.from);
     const to = kinds.get(relation.to);
-    if (!from) issue(`${path}.from`, `unknown kind "${relation.from}"`);
-    if (!to) issue(`${path}.to`, `unknown kind "${relation.to}"`);
+    if (!from) issue('unknown', `${path}.from`, `unknown kind "${relation.from}"`);
+    if (!to) issue('unknown', `${path}.to`, `unknown kind "${relation.to}"`);
     if (!from || !to) continue;
     relations.set(name, { from: relation.from, to: relation.to });
     claim(from.name, name, path);
@@ -237,8 +242,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const env = new Environment();
   const hostNow = () => {
     const session = registry.active;
-    if (!session) throw new RuleError('spatial functions need a running match');
-    if (registry.space.grid === 'none') throw new RuleError(registry.hasSpace ? "this ruleset's space has no grid" : 'this ruleset declares no space');
+    if (!session) throw new RuleError('no-space', 'spatial functions need a running match');
+    if (registry.space.grid === 'none') throw new RuleError('no-space', registry.hasSpace ? "this ruleset's space has no grid" : 'this ruleset declares no space');
     return registry.trace ? tracedHost(session.host, registry.trace) : session.host;
   };
   registerFunctions(env, hostNow);
@@ -258,7 +263,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const host = hostNow();
     const at = plain(cell);
     const { width, height } = registry.active!.world.space;
-    if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) throw new RuleError(`cellAt: (${at.x}, ${at.y}) is off the map`);
+    if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
     return registry.cellData(host.cellAt(at));
   }) as never);
 
@@ -344,7 +349,15 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return scoped;
   };
 
-  const FAILED: Compiled = { source: '', path: '', type: 'dyn', run: () => { throw new RuleError('expression did not compile'); } };
+  const FAILED: Compiled = { source: '', path: '', type: 'dyn', run: () => { throw new RuleError('expression', 'expression did not compile'); } };
+
+  const celCode = (error: unknown, message: string): CompileErrorCode => {
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'ParseError') return 'invalid';
+    if (/^(Unknown variable|No such key):/.test(message)) return 'unknown';
+    if (name === 'TypeError') return 'type';
+    return 'invalid';
+  };
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
@@ -352,27 +365,31 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     report = issue, prefix = 'ruleset.', root = full,
   ): Compiled => {
     const text = String(source);
-    const fail = (message: string) => {
-      report(path, `${message} (in \`${text}\`)`);
+    const fail = (code: CompileErrorCode, message: string) => {
+      report(code, path, `${message} (in \`${text}\`)`);
       return FAILED;
     };
     try {
       const scoped = envFor(vars, root);
       const checked = scoped.check(text);
-      if (!checked.valid) return fail(String(checked.error?.message ?? 'invalid expression').split('\n')[0]);
+      if (!checked.valid) {
+        const message = String(checked.error?.message ?? 'invalid expression').split('\n')[0];
+        return fail(celCode(checked.error, message), message);
+      }
       const actual = String(checked.type);
-      if (actual.includes('dyn')) return fail('its type cannot be determined');
+      if (actual.includes('dyn')) return fail('type', 'its type cannot be determined');
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
-        return fail(`is ${actual}, but ${expected.join(' or ')} is needed`);
+        return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       const parsed = scoped.parse(text);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
-      return fail((error as Error).message.split('\n')[0]);
+      const message = (error as Error).message.split('\n')[0];
+      return fail(celCode(error, message), message);
     }
   };
   registry.compileExpr = (source, vars, path, into, expected) =>
-    expr(source, vars, path, expected, (at, message) => into.push({ path: at, message }), '');
+    expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
     const source = registry.space[rule];
@@ -390,9 +407,9 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   if (issues.length === 0 && cellChecks.length > 0) {
     try {
       const defaults = Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, layer.default]));
-      for (const message of registry.cellFails(defaults)) issue('space.layers', `a cell with every layer at its default fails a check: ${message}`);
+      for (const message of registry.cellFails(defaults)) issue('invalid', 'space.layers', `a cell with every layer at its default fails a check: ${message}`);
     } catch (error) {
-      issue('space.checks', (error as Error).message.split('\n')[0]);
+      issue('invalid', 'space.checks', (error as Error).message.split('\n')[0]);
     }
   }
 
@@ -421,7 +438,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       const vars = new Map(self);
       let want = derivedSpec.type;
       if (derivedSpec.each) {
-        if (RESERVED_VARS.has(derivedSpec.each.variable)) issue(`kinds.${name}.derived.${derived}.each`, `"${derivedSpec.each.variable}" is a reserved name`);
+        if (RESERVED_VARS.has(derivedSpec.each.variable)) issue('invalid', `kinds.${name}.derived.${derived}.each`, `"${derivedSpec.each.variable}" is a reserved name`);
         vars.set(derivedSpec.each.variable, STRING);
         want = (derivedSpec.type as { val: ValueType }).val;
       }
@@ -445,7 +462,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const intentScopes = new Map<string, Vars>();
   for (const [name, intent] of Object.entries(doc.intents ?? {})) {
     const params = Object.entries(intent.params ?? {}).map(([param, raw]) => {
-      if (RESERVED_VARS.has(param)) issue(`intents.${name}.params.${param}`, `"${param}" is a reserved name`);
+      if (RESERVED_VARS.has(param)) issue('invalid', `intents.${name}.params.${param}`, `"${param}" is a reserved name`);
       const paramDoc = typeof raw === 'string' ? { type: raw } : raw;
       return { name: param, type: type(paramDoc.type, `intents.${name}.params.${param}.type`), source: paramDoc.in };
     });
@@ -467,9 +484,9 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
 
   for (const [name, entries] of Object.entries(doc.menus ?? {})) {
-    if (registry.intents.has(name)) issue(`menus.${name}`, `"${name}" is already an intent`);
+    if (registry.intents.has(name)) issue('duplicate', `menus.${name}`, `"${name}" is already an intent`);
     for (const entry of entries) {
-      if (!registry.intents.has(entry)) issue(`menus.${name}`, `unknown intent "${entry}"`);
+      if (!registry.intents.has(entry)) issue('unknown', `menus.${name}`, `unknown intent "${entry}"`);
     }
   }
 
@@ -479,11 +496,11 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   ): (Binding & { type: ValueType })[] => {
     const out: (Binding & { type: ValueType })[] = [];
     for (const [name, wantedType] of wanted) {
-      if (given?.[name] === undefined) issue(path, `${what} needs "${name}"`);
+      if (given?.[name] === undefined) issue('invalid', path, `${what} needs "${name}"`);
       else out.push({ name, type: wantedType, value: expr(given[name], visible(scope), `${path}.with.${name}`, [celType(wantedType)]) });
     }
     for (const name of Object.keys(given ?? {})) {
-      if (!wanted.has(name)) issue(`${path}.with.${name}`, `${what} takes no "${name}"`);
+      if (!wanted.has(name)) issue('unknown', `${path}.with.${name}`, `${what} takes no "${name}"`);
     }
     return out;
   };
@@ -493,19 +510,19 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const out: Fx[] = [];
     registry.blocks.set(id, out);
     const declare = (name: string, varType: ValueType, path: string) => {
-      if (RESERVED_VARS.has(name)) issue(path, `"${name}" is a reserved name`);
-      else if (visible(scope).has(name)) issue(path, `"${name}" is already bound here`);
+      if (RESERVED_VARS.has(name)) issue('invalid', path, `"${name}" is a reserved name`);
+      else if (visible(scope).has(name)) issue('duplicate', path, `"${name}" is already bound here`);
       scope.vars.set(name, varType);
     };
     /** Binds `name` to a value of CEL type `actual`: assigns when it is visible, declares otherwise. */
     const bind = (name: string, actual: string, path: string): ValueType => {
       const existing = visible(scope).get(name);
       if (existing) {
-        if (actual !== 'dyn' && !celAssignable(actual, celType(existing))) issue(path, `"${name}" is ${showType(existing)}; it cannot take a ${actual}`);
+        if (actual !== 'dyn' && !celAssignable(actual, celType(existing))) issue('type', path, `"${name}" is ${showType(existing)}; it cannot take a ${actual}`);
         return existing;
       }
       const inferred = fromCelType(actual);
-      if (!inferred && actual !== 'dyn') issue(path, `cannot bind "${name}" to a value of type ${actual}`);
+      if (!inferred && actual !== 'dyn') issue('type', path, `cannot bind "${name}" to a value of type ${actual}`);
       declare(name, inferred ?? STRING, path);
       return inferred ?? STRING;
     };
@@ -530,8 +547,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const at = expr(fx.at, here(), `${path}.at`, ['Cell']);
         const writes = Object.entries(fx.set as Record<string, Expr>).flatMap(([name, source]) => {
           const layer = registry.cellLayers.get(name);
-          if (!layer) issue(`${path}.set.${name}`, 'the ruleset declares no such cell layer');
-          else if (!layer.mutable) issue(`${path}.set.${name}`, `the layer "${name}" is not mutable, so play cannot write it`);
+          if (!layer) issue('unknown', `${path}.set.${name}`, 'the ruleset declares no such cell layer');
+          else if (!layer.mutable) issue('invalid', `${path}.set.${name}`, `the layer "${name}" is not mutable, so play cannot write it`);
           else return [{ layer: name, type: layer.type, value: expr(source, here(), `${path}.set.${name}`, [celType(layer.type)]) }];
           return [];
         });
@@ -547,23 +564,23 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           else {
             const ownerType = here().get(owner);
             if (!ownerType || ownerType.k !== 'ref') {
-              issue(at, `"${owner}" is not an entity in scope`);
+              issue(ownerType ? 'type' : 'unknown', at, `"${owner}" is not an entity in scope`);
               return [];
             }
             spec = kinds.get(ownerType.kind)!.fields.get(field);
             if (!spec && kinds.get(ownerType.kind)!.derived.has(field)) {
-              issue(at, `"${field}" is derived; write its inputs instead`);
+              issue('invalid', at, `"${field}" is derived; write its inputs instead`);
               return [];
             }
           }
           if (!spec || rest.length > 0) {
-            issue(at, `no such address "${address}"`);
+            issue('unknown', at, `no such address "${address}"`);
             return [];
           }
           let target = spec.type;
           if (indexed) {
             if (spec.type.k !== 'map') {
-              issue(at, `"${field}" has no keys`);
+              issue('type', at, `"${field}" has no keys`);
               return [];
             }
             const index = expr(indexed[3], here(), `${at}.key`, ['string']);
@@ -571,11 +588,11 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           }
           if (key !== undefined) {
             if (spec.type.k !== 'map') {
-              issue(at, `"${field}" has no keys`);
+              issue('type', at, `"${field}" has no keys`);
               return [];
             }
             if (spec.type.key.k === 'enum' && !enums.get(spec.type.key.name)!.includes(key)) {
-              issue(at, `"${key}" is not a ${spec.type.key.name}`);
+              issue('type', at, `"${key}" is not a ${spec.type.key.name}`);
             }
             target = spec.type.val;
           }
@@ -585,33 +602,33 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       } else if ('create' in fx) {
         const kind = kinds.get(fx.create.kind);
         if (!kind) {
-          issue(`${path}.create.kind`, `unknown kind "${fx.create.kind}"`);
+          issue('unknown', `${path}.create.kind`, `unknown kind "${fx.create.kind}"`);
           return;
         }
         const given = (fx.create.fields ?? {}) as Record<string, Expr>;
         const fields: Binding[] = [];
         for (const [name, source] of Object.entries(given)) {
           const spec = kind.fields.get(name);
-          if (!spec) issue(`${path}.create.fields.${name}`, `${kind.name} has no field "${name}"`);
+          if (!spec) issue('unknown', `${path}.create.fields.${name}`, `${kind.name} has no field "${name}"`);
           else fields.push({ name, value: expr(source, here(), `${path}.create.fields.${name}`, [celType(spec.type)]) });
         }
         for (const spec of kind.fields.values()) {
           if (!(spec.name in given) && spec.default === undefined && !spec.init) {
-            issue(`${path}.create`, `${kind.name} needs "${spec.name}"`);
+            issue('invalid', `${path}.create`, `${kind.name} needs "${spec.name}"`);
           }
         }
         if (fx.create.as) declare(fx.create.as, { k: 'ref', kind: kind.name }, `${path}.create.as`);
         out.push({ op: 'create', kind: kind.name, as: fx.create.as, fields });
       } else if ('destroy' in fx) {
         const target = expr(fx.destroy, here(), `${path}.destroy`);
-        if (target !== FAILED && !target.type.startsWith('kind.')) issue(`${path}.destroy`, `destroy takes an entity, not a ${target.type}`);
+        if (target !== FAILED && !target.type.startsWith('kind.')) issue('type', `${path}.destroy`, `destroy takes an entity, not a ${target.type}`);
         out.push({ op: 'destroy', target });
       } else if ('link' in fx || 'unlink' in fx) {
         const op = 'link' in fx ? 'link' : 'unlink';
         const spec = fx[op];
         const relation = relations.get(spec.rel);
         if (!relation) {
-          issue(`${path}.${op}.rel`, `unknown relation "${spec.rel}"`);
+          issue('unknown', `${path}.${op}.rel`, `unknown relation "${spec.rel}"`);
           return;
         }
         out.push({
@@ -629,8 +646,9 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const listType = fromCelType(list.type);
         let item: ValueType = STRING;
         if (listType?.k === 'list') item = listType.of;
-        else if (list !== FAILED) issue(`${path}.in`, `each needs a list, not a ${list.type}`);
-        if (RESERVED_VARS.has(fx.each) || here().has(fx.each)) issue(`${path}.each`, `"${fx.each}" is reserved or already bound here`);
+        else if (list !== FAILED) issue('type', `${path}.in`, `each needs a list, not a ${list.type}`);
+        if (RESERVED_VARS.has(fx.each)) issue('invalid', `${path}.each`, `"${fx.each}" is reserved or already bound here`);
+        else if (here().has(fx.each)) issue('duplicate', `${path}.each`, `"${fx.each}" is reserved or already bound here`);
         block(fx.do, scope, `${path}.do`, new Map([[fx.each, item]]));
         out.push({ op: 'each', as: fx.each, type: item, in: list, do: `${path}.do` });
       } else if ('while' in fx) {
@@ -648,20 +666,20 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         for (const offered of offer) {
           const intent = registry.intents.get(offered);
           if (!intent) {
-            issue(`${path}.prompt.offer`, `unknown intent "${offered}"`);
+            issue('unknown', `${path}.prompt.offer`, `unknown intent "${offered}"`);
             continue;
           }
           for (const param of intent.params.filter((p) => !p.in)) {
             used.add(param.name);
             const known = withTypes.get(param.name);
-            if (!(param.name in given)) issue(`${path}.prompt`, `intent "${offered}" needs "${param.name}" given`);
-            else if (known && celType(known) !== celType(param.type)) issue(`${path}.prompt.with.${param.name}`, `offered intents disagree on the type of "${param.name}"`);
+            if (!(param.name in given)) issue('invalid', `${path}.prompt`, `intent "${offered}" needs "${param.name}" given`);
+            else if (known && celType(known) !== celType(param.type)) issue('type', `${path}.prompt.with.${param.name}`, `offered intents disagree on the type of "${param.name}"`);
             else withTypes.set(param.name, param.type);
           }
         }
         const withBindings = Object.entries(given).flatMap(([name, source]) => {
           if (!used.has(name)) {
-            issue(`${path}.prompt.with.${name}`, `no offered intent takes "${name}"`);
+            issue('unknown', `${path}.prompt.with.${name}`, `no offered intent takes "${name}"`);
             return [];
           }
           const wanted = withTypes.get(name)!;
@@ -677,21 +695,21 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       } else if ('emit' in fx) {
         const signal = registry.signals.get(fx.emit);
         if (!signal) {
-          issue(`${path}.emit`, `unknown signal "${fx.emit}"`);
+          issue('unknown', `${path}.emit`, `unknown signal "${fx.emit}"`);
           return;
         }
         out.push({ op: 'emit', signal: signal.name, args: bindings(fx.with, signal.params, scope, path, `signal "${signal.name}"`) });
       } else if ('call' in fx) {
         const procedure = registry.procedures.get(fx.call);
         if (!procedure) {
-          issue(`${path}.call`, `unknown procedure "${fx.call}"`);
+          issue('unknown', `${path}.call`, `unknown procedure "${fx.call}"`);
           return;
         }
         const args = bindings(fx.with, procedure.params, scope, path, `procedure "${procedure.name}"`);
         const as = Object.entries((fx.as ?? {}) as Record<string, string>).flatMap(([local, returned]) => {
           const returnedType = procedure.returns.get(returned);
           if (!returnedType) {
-            issue(`${path}.as.${local}`, `procedure "${procedure.name}" returns no "${returned}"`);
+            issue('unknown', `${path}.as.${local}`, `procedure "${procedure.name}" returns no "${returned}"`);
             return [];
           }
           return [{ local, returned, type: bind(local, celType(returnedType), `${path}.as.${local}`) }];
@@ -710,14 +728,14 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const scope = block(procedure.do, undefined, spec.do, spec.params);
     for (const [returned, returnedType] of spec.returns) {
       const bound = scope.vars.get(returned);
-      if (!bound) issue(`procedures.${name}.returns.${returned}`, 'is never bound at the top level of the procedure');
-      else if (celType(bound) !== celType(returnedType)) issue(`procedures.${name}.returns.${returned}`, `is bound as ${showType(bound)}, not ${showType(returnedType)}`);
+      if (!bound) issue('invalid', `procedures.${name}.returns.${returned}`, 'is never bound at the top level of the procedure');
+      else if (celType(bound) !== celType(returnedType)) issue('type', `procedures.${name}.returns.${returned}`, `is bound as ${showType(bound)}, not ${showType(returnedType)}`);
     }
   }
   (doc.reactions ?? []).forEach((reaction, index) => {
     const signal = registry.signals.get(reaction.on);
     if (!signal) {
-      issue(`reactions.${index}.on`, `unknown signal "${reaction.on}"`);
+      issue('unknown', `reactions.${index}.on`, `unknown signal "${reaction.on}"`);
       return;
     }
     const when = reaction.when === undefined ? undefined : expr(reaction.when, signal.params, `reactions.${index}.when`, ['bool']);

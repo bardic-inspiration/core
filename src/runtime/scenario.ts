@@ -3,7 +3,7 @@
 // is checked against the format, and refused with every reason found.
 
 import { versionSatisfies } from '../compile/layers.ts';
-import { CompileError, RuleError, type Compiled, type Registry } from '../compile/program.ts';
+import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Registry } from '../compile/program.ts';
 import { FORMAT_VERSION, type ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
@@ -35,18 +35,18 @@ export interface ScenarioOptions {
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
   const issues: Issue[] = [];
-  const issue = (path: string, message: string) => issues.push({ path: `scenario.${path}`, message });
+  const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
   const validate = validators.scenario;
   if (!validate(raw)) throw new CompileError(schemaIssues('scenario', validate.errors));
   const doc = raw as ScenarioDoc;
-  if (doc.format !== FORMAT_VERSION) issue('format', `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}`);
+  if (doc.format !== FORMAT_VERSION) issue('format', 'format', `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}`);
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
-    issue('ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
+    issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }
 
   const seats = Object.keys(doc.seats);
   if (registry.seats && (seats.length !== registry.seats.length || registry.seats.some((seat) => !seats.includes(seat)))) {
-    issue('seats', `the ruleset fixes the seats as ${registry.seats.join(', ')}`);
+    issue('invalid', 'seats', `the ruleset fixes the seats as ${registry.seats.join(', ')}`);
   }
 
   let map: SpaceMap | undefined;
@@ -74,16 +74,16 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   const standard = registry.space.map;
   const named = doc.map ?? (doc.space ? undefined : standard?.standard);
   if (standard?.only && (doc.space || named !== standard.standard)) {
-    issue(doc.space ? 'space' : 'map', `the ruleset is played on its standard map, "${standard.standard}", and no other`);
+    issue('invalid', doc.space ? 'space' : 'map', `the ruleset is played on its standard map, "${standard.standard}", and no other`);
   } else if (named !== undefined) {
     const raw = options.maps?.[named];
     const path = doc.map === undefined ? 'space' : 'map';
-    if (doc.space) issue('space', 'the scenario names a map, so it gives no space of its own');
-    else if (raw === undefined) issue(path, doc.map === undefined ? `the ruleset's standard map, "${named}", was not given` : `no map "${named}" was given`);
+    if (doc.space) issue('invalid', 'space', 'the scenario names a map, so it gives no space of its own');
+    else if (raw === undefined) issue('unknown', path, doc.map === undefined ? `the ruleset's standard map, "${named}", was not given` : `no map "${named}" was given`);
     else {
       try {
         const loaded = loadMap(registry, raw);
-        if (loaded.id !== named) issue(path, `the map given as "${named}" calls itself "${loaded.id}"`);
+        if (loaded.id !== named) issue('invalid', path, `the map given as "${named}" calls itself "${loaded.id}"`);
         else play(loaded);
       } catch (error) {
         if (!(error instanceof CompileError)) throw error;
@@ -93,8 +93,8 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   } else if (registry.hasSpace) {
     const width = doc.space?.width ?? registry.space.width;
     const height = doc.space?.height ?? registry.space.height;
-    if (width === undefined || height === undefined) issue('space', 'the ruleset has a space, so the scenario must name a map or give a width and height');
-    else if (registry.space.grid === 'none' && doc.space?.cells) issue('space.cells', 'the ruleset has no grid, so its maps have no cells');
+    if (width === undefined || height === undefined) issue('invalid', 'space', 'the ruleset has a space, so the scenario must name a map or give a width and height');
+    else if (registry.space.grid === 'none' && doc.space?.cells) issue('invalid', 'space.cells', 'the ruleset has no grid, so its maps have no cells');
     else if (fitsRuleset(registry, width, height, issue, 'space')) {
       const before = issues.length;
       const content = { cells: listedCells(doc.space?.cells, 'space.cells'), places: doc.space?.places, placesPath: 'space.places' };
@@ -103,7 +103,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
       if (issues.length === before) play(built);
       else world = { host: noSpace, space: { width, height, unit: built.unit }, seats };
     }
-  } else if (doc.space) issue('space', 'the ruleset declares no space');
+  } else if (doc.space) issue('invalid', 'space', 'the ruleset declares no space');
 
   const setup: Write[] = [];
   let state: State = emptyState();
@@ -113,14 +113,14 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   };
 
   for (const name of Object.keys(doc.game ?? {})) {
-    if (!registry.globals.has(name)) issue(`game.${name}`, 'the ruleset declares no such global');
+    if (!registry.globals.has(name)) issue('unknown', `game.${name}`, 'the ruleset declares no such global');
   }
   for (const spec of registry.globals.values()) {
     const value = doc.game && spec.name in doc.game ? normalize(spec.type, doc.game[spec.name]) : spec.default;
-    if (value === undefined) issue(`game.${spec.name}`, 'the ruleset gives no default, so the scenario must set it');
+    if (value === undefined) issue('invalid', `game.${spec.name}`, 'the ruleset gives no default, so the scenario must set it');
     else {
       const reason = invalid(registry, world, state, spec.type, value);
-      if (reason) issue(`game.${spec.name}`, reason);
+      if (reason) issue('type', `game.${spec.name}`, reason);
       else write({ t: 'global', field: spec.name, value: value as Value });
     }
   }
@@ -130,7 +130,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     Object.fromEntries(Object.entries(fields).map(([name, value]) => {
       if (typeof value !== 'string' || registry.kinds.get(kind)?.fields.get(name)?.type.k !== 'cell') return [name, value];
       const place = map?.places[value];
-      if (!place) issue(`${path}.fields.${name}`, `the map has no place called "${value}"`);
+      if (!place) issue('unknown', `${path}.fields.${name}`, `the map has no place called "${value}"`);
       return [name, place ? [place.x, place.y] : value];
     }));
 
@@ -141,15 +141,23 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
       write({ t: 'create', id, kind: entity.kind, fields: instantiate(registry, world, state, entity.kind, id, fields) });
     } catch (error) {
       if (!(error instanceof RuleError)) throw error;
-      issue(`entities.${index}`, error.message);
+      const code: CompileErrorCode = error.code === 'missing' ? 'unknown'
+        : error.code === 'not-allowed' ? 'duplicate'
+        : error.code === 'invalid-value' && !error.message.includes(' needs ') ? 'type'
+        : 'invalid';
+      issue(code, `entities.${index}`, error.message);
     }
   });
 
   (doc.links ?? []).forEach((link, index) => {
     const relation = registry.relations.get(link.rel);
-    if (!relation) return issue(`links.${index}.rel`, `unknown relation "${link.rel}"`);
-    if (state.entities[link.from]?.kind !== relation.from) return issue(`links.${index}.from`, `"${link.from}" is not an existing ${relation.from}`);
-    if (state.entities[link.to]?.kind !== relation.to) return issue(`links.${index}.to`, `"${link.to}" is not an existing ${relation.to}`);
+    if (!relation) return issue('unknown', `links.${index}.rel`, `unknown relation "${link.rel}"`);
+    if (state.entities[link.from]?.kind !== relation.from) {
+      return issue(state.entities[link.from] ? 'type' : 'unknown', `links.${index}.from`, `"${link.from}" is not an existing ${relation.from}`);
+    }
+    if (state.entities[link.to]?.kind !== relation.to) {
+      return issue(state.entities[link.to] ? 'type' : 'unknown', `links.${index}.to`, `"${link.to}" is not an existing ${relation.to}`);
+    }
     write({ t: 'link', rel: link.rel, from: link.from, to: link.to });
   });
 
@@ -157,9 +165,9 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     const session = new Session(registry, state, world);
     for (const id of Object.keys(state.entities)) {
       try {
-        for (const message of session.failedChecks(id)) issue(`entities.${id}`, message);
+        for (const message of session.failedChecks(id)) issue('invalid', `entities.${id}`, message);
       } catch (error) {
-        issue(`entities.${id}`, (error as Error).message);
+        issue('invalid', `entities.${id}`, (error as Error).message);
       }
     }
   }
