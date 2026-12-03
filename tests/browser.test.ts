@@ -4,14 +4,34 @@
 // the logs Node writes. `npm run browser` does the same for every scenario
 // and prints timings.
 
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runJob } from '../scripts/browser/job.ts';
-import { bundleWorker, openBrowser, runInBareRealm, shippedJob, type Browser } from '../scripts/browser/harness.ts';
+import { bundleWorker, findFallbackChromium, openBrowser, runInBareRealm, shippedJob, type Browser } from '../scripts/browser/harness.ts';
 
 const jobs = [
   shippedJob('dnd-5e-2024-slice', 'worg-vs-scout', [1, 2, 3]),
   shippedJob('holdem', 'four-handed', [1]),
 ];
+
+function installedChromiumExecutable(): string {
+  const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
+  return chromium.executablePath();
+}
+
+function installedChromiumDir(): string {
+  let dir = dirname(installedChromiumExecutable());
+  while (dir !== dirname(dir)) {
+    if (/^chromium-\d+$/.test(basename(dir))) return dir;
+    dir = dirname(dir);
+  }
+  throw new Error(`could not locate chromium revision directory from ${installedChromiumExecutable()}`);
+}
 
 describe('core in the browser', () => {
   let bundle = '';
@@ -44,5 +64,100 @@ describe('core in the browser', () => {
   it('reports a refusal from the worker as an error', async () => {
     browser ??= await openBrowser(bundle);
     await expect(browser.run({ ...jobs[0], ruleset: { format: 2 } })).rejects.toThrow(/CompileError/);
+  });
+
+  it('ranks fallback Chromium builds with headless shell first and newer revisions first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'core-pw-order-'));
+    const touch = (...parts: string[]) => {
+      const file = join(dir, ...parts);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '');
+      return file;
+    };
+    try {
+      const oldShell = touch('chromium_headless_shell-1180', 'chrome-linux', 'headless_shell');
+      const newShell = touch('chromium_headless_shell-1243', 'chrome-headless-shell-linux64', 'chrome-headless-shell');
+      const oldChrome = touch('chromium-1180', 'chrome-linux', 'chrome');
+      const newChrome = touch('chromium-1243', 'chrome-linux64', 'chrome');
+      expect(findFallbackChromium([join(dir, 'missing'), dir])).toEqual([
+        newShell,
+        oldShell,
+        newChrome,
+        oldChrome,
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to a preinstalled Chromium build when Playwright\'s expected revision is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'core-pw-fallback-'));
+    try {
+      symlinkSync(installedChromiumDir(), join(dir, 'chromium-1243'));
+      const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+      const script = [
+        "import { bundleWorker, openBrowser, shippedJob } from './scripts/browser/harness.ts';",
+        'const bundle = await bundleWorker();',
+        `const browser = await openBrowser(bundle, { fallbackDirs: [${JSON.stringify(dir)}] });`,
+        'try {',
+        "  const result = await browser.run(shippedJob('holdem', 'four-handed', [1]));",
+        '  console.log(JSON.stringify(result.matches.map((m) => m.logHash)));',
+        '} finally {',
+        '  await browser.close();',
+        '}',
+      ].join('\n');
+      const output = execFileSync(
+        process.execPath,
+        ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            PLAYWRIGHT_BROWSERS_PATH: dir,
+            PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '',
+          },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        },
+      );
+      expect(JSON.parse(output.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('honors PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH when Playwright\'s browser dir is empty', () => {
+    const emptyDir = mkdtempSync(join(tmpdir(), 'core-pw-empty-'));
+    try {
+      const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+      const script = [
+        "import { bundleWorker, openBrowser, shippedJob } from './scripts/browser/harness.ts';",
+        'const bundle = await bundleWorker();',
+        'const browser = await openBrowser(bundle, { fallbackDirs: [] });',
+        'try {',
+        "  const result = await browser.run(shippedJob('holdem', 'four-handed', [1]));",
+        '  console.log(JSON.stringify(result.matches.map((m) => m.logHash)));',
+        '} finally {',
+        '  await browser.close();',
+        '}',
+      ].join('\n');
+      const output = execFileSync(
+        process.execPath,
+        ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            PLAYWRIGHT_BROWSERS_PATH: emptyDir,
+            PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: installedChromiumExecutable(),
+          },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        },
+      );
+      expect(JSON.parse(output.trim())).toEqual(runJob(jobs[1]).matches.map((match) => match.logHash));
+    } finally {
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
   });
 });
