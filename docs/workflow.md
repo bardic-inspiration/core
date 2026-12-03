@@ -271,7 +271,9 @@ on npm (public, one version per release tag) with a GitHub release.
   [`release.yml`](../.github/workflows/release.yml) ([`ci.md`](ci.md) "Release
   publishing"), which refuses mismatched versions, runs `check`, builds the
   package, and publishes `@bardic-inspiration/core` to npm with provenance via
-  npm trusted publishing (no stored token).
+  npm trusted publishing (no stored token). Trusted publishing can only be
+  configured once the package exists on npm, so the very first publish is done
+  once by hand (tracked in #50).
 - **Version names.** Versions are named by their tags, written in full.
   Before v1.0.0, plan #19's version was called v1.1; it is v2.0.0, because it
   breaks the host contract. Issue and PR titles from before then keep the old

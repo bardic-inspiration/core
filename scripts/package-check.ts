@@ -1,6 +1,7 @@
 // Gate verification of the published `@bardic-inspiration/core` package:
-//   1. builds `dist/` and `schemas/` into a temp copy outside the repository;
-//   2. runs `npm pack` and verifies tarball contents match `package.json`;
+//   1. stages packaged files and forbidden-directory sentinels outside the repo,
+//      then builds `dist/` and `schemas/` into that staging directory;
+//   2. runs `npm pack --ignore-scripts` and verifies tarball contents match `package.json`;
 //   3. installs the tarball offline into a separate temp directory;
 //   4. imports every entry point in plain `node` (no type stripping, no bundler)
 //      to compile and play a shipped scenario and run `simulateInWorkers`;
@@ -10,9 +11,9 @@
 // Writes nothing inside the repository.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import { buildPackage } from './build.ts';
@@ -20,7 +21,21 @@ import { buildPackage } from './build.ts';
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TSC_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
 const DOCUMENT_TYPES = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'] as const;
-const EXCLUDED_STAGE_ENTRIES = new Set(['node_modules', '.git', 'dist', 'schemas']);
+const PACKAGED_ENTRIES = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs'] as const;
+// Representative tracked files from every excluded top-level area, so `npm pack`
+// genuinely tests `package.json`'s `files` allowlist without copying untracked
+// or gitignored files (such as `.env` or `data/logs/`).
+const EXCLUDED_SENTINELS = [
+  'src/index.ts',
+  'tests/core.test.ts',
+  'scripts/check.ts',
+  'rulesets/checkers/ruleset.yaml',
+  'data/matches.jsonl',
+  'kit/patterns.yaml',
+  'SPEC.md',
+  'spec/decisions.md',
+  'archive/brief.md',
+] as const;
 const FORBIDDEN_TARBALL_PREFIXES = ['src/', 'tests/', 'scripts/', 'rulesets/', 'data/', 'kit/', 'spec/', 'archive/'];
 
 export interface PackageCheckReport {
@@ -31,32 +46,97 @@ export interface PackageCheckReport {
   typecheckPassed: boolean;
 }
 
+export interface ResolvedRuntimeDep {
+  /** Override key in `package.json` (`dep` for top-level, `parent>dep` for nested distinct copies). */
+  overrideKey: string;
+  name: string;
+  dir: string;
+}
+
 interface PackEntry {
   filename: string;
   files: Array<{ path: string }>;
 }
 
-function collectRuntimeDeps(rootDeps: Record<string, string>, nodeModulesDir: string): string[] {
-  const seen = new Set<string>();
-  const queue = Object.keys(rootDeps);
-  while (queue.length > 0) {
-    const dep = queue.shift()!;
-    if (seen.has(dep)) continue;
-    seen.add(dep);
-    const depPkgPath = join(nodeModulesDir, ...dep.split('/'), 'package.json');
-    if (!existsSync(depPkgPath)) {
-      throw new Error(`declared runtime dependency "${dep}" is not installed in node_modules`);
-    }
-    const depPkg = JSON.parse(readFileSync(depPkgPath, 'utf8')) as { dependencies?: Record<string, string> };
-    for (const transitive of Object.keys(depPkg.dependencies ?? {})) {
-      if (!seen.has(transitive)) queue.push(transitive);
-    }
+interface PackageManifest {
+  name?: string;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+}
+
+/**
+ * Resolves a package's directory by walking `node_modules` upward from `fromDir`
+ * (the exact Node resolution order, without tripping closed `exports` maps).
+ */
+function resolvePackageDir(dep: string, fromDir: string): string | null {
+  let current = resolve(fromDir);
+  const parts = dep.split('/');
+  while (true) {
+    const candidate = join(current, 'node_modules', ...parts);
+    if (existsSync(join(candidate, 'package.json'))) return candidate;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
   }
-  return [...seen].sort();
+}
+
+/**
+ * Walks runtime dependencies (`dependencies`, installed `optionalDependencies`,
+ * and `peerDependencies`) starting from `rootPkgPath`, resolving nested
+ * `node_modules` relative to each parent package.
+ */
+export function collectRuntimeDeps(rootPkgPath: string): ResolvedRuntimeDep[] {
+  const rootDir = dirname(resolve(rootPkgPath));
+  const visitedDirs = new Set<string>();
+  const primaryDirByName = new Map<string, string>();
+  const resolved: ResolvedRuntimeDep[] = [];
+
+  const visit = (pkgPath: string, parentName: string | null) => {
+    const pkgDir = dirname(resolve(pkgPath));
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as PackageManifest;
+    const myName = pkg.name ?? parentName;
+
+    const edges: Array<{ dep: string; optional: boolean }> = [];
+    for (const dep of Object.keys(pkg.dependencies ?? {})) {
+      edges.push({ dep, optional: false });
+    }
+    for (const dep of Object.keys(pkg.optionalDependencies ?? {})) {
+      edges.push({ dep, optional: true });
+    }
+    for (const dep of Object.keys(pkg.peerDependencies ?? {})) {
+      const isOptional = pkg.peerDependenciesMeta?.[dep]?.optional === true;
+      edges.push({ dep, optional: isOptional });
+    }
+
+    for (const { dep, optional } of edges) {
+      const depDir = resolvePackageDir(dep, pkgDir);
+      if (!depDir) {
+        if (optional) continue;
+        throw new Error(`declared runtime dependency "${dep}" (from ${pkgPath}) is not installed in node_modules`);
+      }
+      if (visitedDirs.has(depDir)) continue;
+      visitedDirs.add(depDir);
+
+      const existingDir = primaryDirByName.get(dep);
+      let overrideKey = dep;
+      if (!existingDir) {
+        primaryDirByName.set(dep, depDir);
+      } else if (existingDir !== depDir && myName) {
+        overrideKey = `${myName}>${dep}`;
+      }
+      resolved.push({ overrideKey, name: dep, dir: depDir });
+      visit(join(depDir, 'package.json'), dep);
+    }
+  };
+
+  visit(join(rootDir, 'package.json'), null);
+  return resolved.sort((a, b) => (a.overrideKey < b.overrideKey ? -1 : a.overrideKey > b.overrideKey ? 1 : 0));
 }
 
 function packTarball(cwd: string, packDir: string): PackEntry {
-  const stdout = execFileSync('npm', ['pack', '--json', '--pack-destination', packDir], {
+  const stdout = execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', packDir], {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -70,7 +150,7 @@ function packTarball(cwd: string, packDir: string): PackEntry {
   return entries[0];
 }
 
-function assertBrowserBundleClean(code: string, label: string): void {
+export function assertBrowserBundleClean(code: string, label: string): void {
   if (code.length < 200) throw new Error(`${label} bundle is unexpectedly small (${code.length} bytes)`);
   if (/\bnew\s+Function\b/.test(code)) throw new Error(`${label} bundle contains new Function`);
   if (/(?<![.\w$])Function\s*\(/.test(code)) throw new Error(`${label} bundle contains Function(...)`);
@@ -89,7 +169,7 @@ function assertBrowserBundleClean(code: string, label: string): void {
   }
 }
 
-function validateTarballContents(files: string[]): void {
+export function validateTarballContents(files: string[]): void {
   const fileSet = new Set(files);
   const required = [
     'package.json',
@@ -126,15 +206,22 @@ function validateTarballContents(files: string[]): void {
   }
 }
 
-function expectedRecordedHash(ruleset: string, scenario: string, seed: number): string | null {
-  const matchesFile = join(REPO_ROOT, 'data', 'matches.jsonl');
-  if (!existsSync(matchesFile)) return null;
+export function expectedRecordedHash(
+  ruleset: string,
+  scenario: string,
+  seed: string | number,
+  matchesFile: string = join(REPO_ROOT, 'data', 'matches.jsonl'),
+): string {
+  if (!existsSync(matchesFile)) {
+    throw new Error(`recorded matches file is missing: ${matchesFile}`);
+  }
+  const seedKey = String(seed);
   for (const line of readFileSync(matchesFile, 'utf8').split('\n')) {
     if (!line) continue;
-    const rec = JSON.parse(line) as { ruleset: string; scenario: string; seed: number; logHash: string };
-    if (rec.ruleset === ruleset && rec.scenario === scenario && rec.seed === seed) return rec.logHash;
+    const rec = JSON.parse(line) as { ruleset: string; scenario: string; seed: string | number; logHash: string };
+    if (rec.ruleset === ruleset && rec.scenario === scenario && String(rec.seed) === seedKey) return rec.logHash;
   }
-  return null;
+  throw new Error(`no recorded match found for ${ruleset}/${scenario} seed ${seedKey} in ${matchesFile}`);
 }
 
 /**
@@ -154,12 +241,18 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     mkdirSync(installDir, { recursive: true });
     mkdirSync(cacheDir, { recursive: true });
 
-    // Copy the working tree (excluding node_modules, .git, dist, schemas) so
-    // `npm pack` genuinely validates `package.json`'s `files` allowlist without
-    // touching the repository.
-    for (const entry of readdirSync(REPO_ROOT)) {
-      if (EXCLUDED_STAGE_ENTRIES.has(entry)) continue;
+    // Copy only the packaged files plus representative sentinels from excluded
+    // areas so `npm pack` genuinely verifies `package.json`'s `files` allowlist
+    // without touching untracked or gitignored files (`.env`, `data/logs/`).
+    for (const entry of PACKAGED_ENTRIES) {
       cpSync(join(REPO_ROOT, entry), join(stageDir, entry), { recursive: true });
+    }
+    for (const sentinel of EXCLUDED_SENTINELS) {
+      const srcPath = join(REPO_ROOT, sentinel);
+      if (!existsSync(srcPath)) continue;
+      const dstPath = join(stageDir, sentinel);
+      mkdirSync(dirname(dstPath), { recursive: true });
+      cpSync(srcPath, dstPath);
     }
 
     buildPackage(stageDir);
@@ -169,19 +262,15 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     validateTarballContents(tarballFiles);
 
     const tarballPath = join(packDir, packed.filename);
-    const pkgJson = JSON.parse(readFileSync(join(stageDir, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-    };
 
-    // Pack only declared runtime dependencies from repo node_modules into
+    // Pack only declared runtime dependencies from installed node_modules into
     // overrides so `npm install --offline` needs zero network and still fails
     // if `dist/` imports any undeclared dependency or devDependency.
-    const nodeModulesDir = join(REPO_ROOT, 'node_modules');
-    const runtimeDeps = collectRuntimeDeps(pkgJson.dependencies ?? {}, nodeModulesDir);
+    const runtimeDeps = collectRuntimeDeps(join(REPO_ROOT, 'package.json'));
     const overrides: Record<string, string> = {};
     for (const dep of runtimeDeps) {
-      const depPack = packTarball(join(nodeModulesDir, ...dep.split('/')), packDir);
-      overrides[dep] = `file:${join(packDir, depPack.filename)}`;
+      const depPack = packTarball(dep.dir, packDir);
+      overrides[dep.overrideKey] = `file:${join(packDir, depPack.filename)}`;
     }
 
     writeFileSync(
@@ -274,7 +363,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     const runResult = JSON.parse(runOut) as { logHash: string; workerMatches: number };
 
     const expectedHash = expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1);
-    if (expectedHash && runResult.logHash !== expectedHash) {
+    if (runResult.logHash !== expectedHash) {
       throw new Error(`installed package logHash (${runResult.logHash}) differs from recorded (${expectedHash})`);
     }
 
@@ -349,4 +438,9 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const report = await verifyPackage();
+  console.log(`Package verified: ${report.tarballFiles.length} files, ${report.scenarioPlayed} ${report.logHash}.`);
 }

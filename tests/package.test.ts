@@ -1,10 +1,11 @@
 // Published npm package (`@bardic-inspiration/core`): package.json layout,
-// build output (`dist/` + `schemas/`), tarball verification in plain `node`
-// outside the repository, CSP-safe browser bundle check (INV-5), and release
-// workflow version-agreement checks.
+// build output (`dist/` + `schemas/`), package-check invariants (tarball
+// validation, CSP bundle scan, runtime dependency resolution, recorded hash
+// lookup), dev Node version guard, and release workflow version checks.
+// End-to-end tarball pack/install/play/typecheck runs once in `scripts/check.ts`.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,13 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { schemas, type DocumentType } from '../src/schemas.ts';
 import { buildPackage } from '../scripts/build.ts';
-import { verifyPackage } from '../scripts/package-check.ts';
+import { checkDevNodeVersion } from '../scripts/check.ts';
+import {
+  assertBrowserBundleClean,
+  collectRuntimeDeps,
+  expectedRecordedHash,
+  validateTarballContents,
+} from '../scripts/package-check.ts';
 import { verifyReleaseVersion } from '../scripts/release-check.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -120,43 +127,101 @@ describe('package build (dist/ and schemas/)', () => {
   });
 });
 
-describe('package verification (tarball, plain node, browser CSP, TypeScript consumer)', () => {
-  it('packs, installs outside the repo, plays through every entry point, checks CSP, and writes nothing in the repo (INV-5)', async () => {
-    const distBefore = existsSync(join(REPO_ROOT, 'dist'));
-    const schemasBefore = existsSync(join(REPO_ROOT, 'schemas'));
-    const tgzBefore = readdirSync(REPO_ROOT).filter((f) => f.endsWith('.tgz'));
+describe('package-check guards', () => {
+  const validTarball = [
+    'package.json',
+    'README.md',
+    'CHANGELOG.md',
+    'LICENSE',
+    'docs/api.md',
+    'dist/index.js',
+    'dist/index.d.ts',
+    'dist/kit.js',
+    'dist/kit.d.ts',
+    'dist/node.js',
+    'dist/node.d.ts',
+    'dist/worker.js',
+    'dist/worker.d.ts',
+    ...DOCUMENT_TYPES.map((t) => `schemas/${t}.json`),
+  ];
 
-    const report = await verifyPackage();
+  it('validates tarball contents and refuses missing, forbidden, or undeclared files', () => {
+    expect(() => validateTarballContents(validTarball)).not.toThrow();
+    expect(() => validateTarballContents(validTarball.filter((f) => f !== 'schemas/ruleset.json'))).toThrow(/missing required file/);
+    expect(() => validateTarballContents(validTarball.filter((f) => f !== 'docs/api.md'))).toThrow(/missing docs/);
+    expect(() => validateTarballContents([...validTarball, 'src/index.ts'])).toThrow(/must not contain/);
+    expect(() => validateTarballContents([...validTarball, 'rulesets/checkers/ruleset.yaml'])).toThrow(/must not contain/);
+    expect(() => validateTarballContents([...validTarball, 'data/matches.jsonl'])).toThrow(/must not contain/);
+    expect(() => validateTarballContents([...validTarball, 'dist/extra.js'])).toThrow(/missing declaration/);
+    expect(() => validateTarballContents([...validTarball, 'dist/extra.ts'])).toThrow(/TypeScript source/);
+  });
 
-    // Writes nothing inside the repository.
-    expect(existsSync(join(REPO_ROOT, 'dist'))).toBe(distBefore);
-    expect(existsSync(join(REPO_ROOT, 'schemas'))).toBe(schemasBefore);
-    expect(readdirSync(REPO_ROOT).filter((f) => f.endsWith('.tgz'))).toEqual(tgzBefore);
+  it('checks browser bundles for new Function, eval, require, and node: built-ins (INV-5)', () => {
+    const pad = '/* padding */'.repeat(30);
+    expect(() => assertBrowserBundleClean(`${pad}\nclass Env { eval(x) { return x; } }\nenv.eval(1);\n`, 'clean')).not.toThrow();
+    expect(() => assertBrowserBundleClean(`${pad}\nnew Function('return 1');`, 'bad')).toThrow(/new Function/);
+    expect(() => assertBrowserBundleClean(`${pad}\nFunction('return 1');`, 'bad')).toThrow(/Function/);
+    expect(() => assertBrowserBundleClean(`${pad}\nglobalThis.eval('1');`, 'bad')).toThrow(/global eval/);
+    expect(() => assertBrowserBundleClean(`${pad}\nconst x = eval('1');`, 'bad')).toThrow(/unexpected eval/);
+    expect(() => assertBrowserBundleClean(`${pad}\nrequire('fs');`, 'bad')).toThrow(/require/);
+    expect(() => assertBrowserBundleClean(`${pad}\nimport 'node:fs';`, 'bad')).toThrow(/node:/);
+  });
 
-    // Tarball contains required surfaces and excludes source/tests/scripts/rulesets/data.
-    expect(report.tarballFiles).toContain('dist/index.js');
-    expect(report.tarballFiles).toContain('dist/index.d.ts');
-    expect(report.tarballFiles).toContain('dist/kit.js');
-    expect(report.tarballFiles).toContain('dist/node.js');
-    expect(report.tarballFiles).toContain('dist/worker.js');
-    for (const type of DOCUMENT_TYPES) {
-      expect(report.tarballFiles).toContain(`schemas/${type}.json`);
+  it('resolves flat, nested, optional, and peer runtime dependencies from node_modules', () => {
+    const repoDeps = collectRuntimeDeps(join(REPO_ROOT, 'package.json'));
+    expect(repoDeps.map((d) => d.name)).toEqual(['@marcbachmann/cel-js', 'immer', 'yaml']);
+
+    const dir = mkdtempSync(join(tmpdir(), 'core-deps-test-'));
+    try {
+      const writePkg = (pkgDir: string, manifest: Record<string, unknown>) => {
+        mkdirSync(pkgDir, { recursive: true });
+        writeFileSync(join(pkgDir, 'package.json'), JSON.stringify(manifest), 'utf8');
+      };
+
+      writePkg(dir, {
+        name: 'app',
+        dependencies: { alpha: '1.0.0' },
+        optionalDependencies: { 'opt-present': '1.0.0', 'opt-absent': '1.0.0' },
+      });
+      writePkg(join(dir, 'node_modules', 'alpha'), {
+        name: 'alpha',
+        dependencies: { shared: '2.0.0' },
+        peerDependencies: { 'peer-req': '1.0.0', 'peer-opt': '1.0.0' },
+        peerDependenciesMeta: { 'peer-opt': { optional: true } },
+      });
+      // Nested copy of `shared` inside `alpha/node_modules/shared` plus a top-level copy.
+      writePkg(join(dir, 'node_modules', 'shared'), { name: 'shared', version: '1.0.0' });
+      writePkg(join(dir, 'node_modules', 'alpha', 'node_modules', 'shared'), { name: 'shared', version: '2.0.0' });
+      writePkg(join(dir, 'node_modules', 'opt-present'), { name: 'opt-present', dependencies: { shared: '1.0.0' } });
+      writePkg(join(dir, 'node_modules', 'peer-req'), { name: 'peer-req' });
+
+      const resolved = collectRuntimeDeps(join(dir, 'package.json'));
+      const byKey = Object.fromEntries(resolved.map((d) => [d.overrideKey, relative(dir, d.dir)]));
+      expect(byKey).toEqual({
+        alpha: 'node_modules/alpha',
+        'opt-present': 'node_modules/opt-present',
+        'opt-present>shared': 'node_modules/shared',
+        'peer-req': 'node_modules/peer-req',
+        shared: 'node_modules/alpha/node_modules/shared',
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    expect(report.tarballFiles.some((f) => f.startsWith('docs/'))).toBe(true);
-    expect(report.tarballFiles).toContain('README.md');
-    expect(report.tarballFiles).toContain('CHANGELOG.md');
-    expect(report.tarballFiles).toContain('LICENSE');
-    expect(report.tarballFiles).toContain('package.json');
+  });
 
-    for (const forbidden of ['src/', 'tests/', 'scripts/', 'rulesets/', 'data/', 'kit/', 'spec/', 'archive/']) {
-      expect(report.tarballFiles.some((f) => f.startsWith(forbidden)), `tarball must not include ${forbidden}`).toBe(false);
-    }
-    expect(report.tarballFiles.filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))).toEqual([]);
+  it('throws when expectedRecordedHash cannot find the matches file or scenario record', () => {
+    expect(expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1)).toMatch(/^[0-9a-f]{8}$/);
+    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'no-such-scenario', 1)).toThrow(/no recorded match/);
+    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1, '/nonexistent/matches.jsonl')).toThrow(/missing/);
+  });
 
-    expect(report.scenarioPlayed).toBe('dnd-5e-2024-slice/worg-vs-scout');
-    expect(report.logHash).toMatch(/^[0-9a-f]{8}$/);
-    expect(report.workerMatches).toBeGreaterThan(0);
-    expect(report.typecheckPassed).toBe(true);
+  it('enforces Node >=22.6 for repository scripts while allowing >=22 for consumers', () => {
+    expect(checkDevNodeVersion('22.6.0')).toBeNull();
+    expect(checkDevNodeVersion('v22.23.5')).toBeNull();
+    expect(checkDevNodeVersion('24.0.0')).toBeNull();
+    expect(checkDevNodeVersion('22.5.9')).toMatch(/Node >=22\.6/);
+    expect(checkDevNodeVersion('22.0.0')).toMatch(/Node >=22\.6/);
+    expect(checkDevNodeVersion('20.18.1')).toMatch(/Node >=22\.6/);
   });
 });
 
