@@ -43,7 +43,7 @@ const count = (into: Record<string, number>, key: string) => {
   into[key] = (into[key] ?? 0) + 1;
 };
 const sorted = <T>(record: Record<string, T>): Record<string, T> =>
-  Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+  Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 /** The hash a record carries for a log. */
 export const hashLog = (log: readonly GameEvent[]): string => hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');

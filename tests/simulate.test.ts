@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  aggregate, compile, compileBehaviors, CompileError, loadScenario, playMatch, RandomSeat, simulate, UtilitySeat,
+  aggregate, compile, compileBehaviors, CompileError, loadScenario, playMatch, RandomSeat, simulate, summarize, UtilitySeat,
   type Seat, type SimResult,
 } from '../src/index.ts';
 import { compileWith, loadScenario as loadShippedScenario, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
@@ -439,5 +439,50 @@ describe('aggregate', () => {
         outcomeMeans: {},
       },
     ]);
+  });
+
+  it('orders keys by UTF-16 code unit rather than locale in aggregate and summarize (INV-3)', () => {
+    // In UTF-16 code units, 'B' (66) < '_' (95) < 'b' (98), so 'aB' precedes 'a_b'.
+    // ICU locales such as en_US sort '_' before letters, placing 'a_b' first under localeCompare.
+    const makeResult = (resultLabel: string, intentName: string, metric: string): SimResult => ({
+      scenario: 'order',
+      driver: 'd',
+      seed: resultLabel,
+      log: [],
+      failures: [],
+      record: {
+        ruleset: 'r', version: '1.0.0', scenario: 'order', seed: resultLabel,
+        outcome: { result: resultLabel, [metric]: 1 },
+        decisions: 1, forced: 0, options: { mean: 1, max: 1 }, events: 1,
+        byType: {}, signals: {}, entities: { start: 0, end: 0, created: 0, destroyed: 0 },
+        seats: { a: { driver: 'd', decisions: 1, intents: { [intentName]: 1 } } },
+        logHash: '00000000',
+      },
+    });
+
+    const [summary] = aggregate([
+      makeResult('a_b', 'a_b', 'a_b'),
+      makeResult('aB', 'aB', 'aB'),
+      makeResult('ab', 'ab', 'ab'),
+    ]);
+    expect(Object.keys(summary.outcomes)).toEqual(['aB', 'a_b', 'ab']);
+    expect(Object.keys(summary.intents)).toEqual(['aB', 'a_b', 'ab']);
+    expect(Object.keys(summary.outcomeMeans)).toEqual(['aB', 'a_b', 'ab']);
+
+    const registry = compileWith(tiny());
+    const scenario = loadScenario(registry, tinyScenario());
+    const record = summarize(registry, scenario, [
+      { seq: 0, t: 'seed', seed: '1', rng: 0 },
+      { seq: 1, t: 'intent', seat: 'a', intent: 'a_b', params: {}, of: 3 },
+      { seq: 2, t: 'signal', name: 'a_b', args: {} },
+      { seq: 3, t: 'intent', seat: 'a', intent: 'aB', params: {}, of: 3 },
+      { seq: 4, t: 'signal', name: 'aB', args: {} },
+      { seq: 5, t: 'intent', seat: 'a', intent: 'ab', params: {}, of: 3 },
+      { seq: 6, t: 'signal', name: 'ab', args: {} },
+      { seq: 7, t: 'end', outcome: { result: 'done' } },
+    ]);
+    expect(Object.keys(record.signals)).toEqual(['aB', 'a_b', 'ab']);
+    expect(Object.keys(record.seats.a.intents)).toEqual(['aB', 'a_b', 'ab']);
+    expect(Object.keys(record.byType)).toEqual(['end', 'intent', 'seed', 'signal']);
   });
 });

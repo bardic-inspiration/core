@@ -73,7 +73,7 @@ const isSeat = (value: unknown): value is Seat =>
   typeof value === 'object' && value !== null && typeof (value as Seat).choose === 'function';
 
 const sorted = <T>(record: Record<string, T>): Record<string, T> =>
-  Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+  Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 /** Expands a seed count or seed list into a validated array of seeds. */
 export function normalizeSeeds(seeds: number | readonly (string | number)[]): (string | number)[] {
