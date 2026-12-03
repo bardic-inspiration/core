@@ -311,11 +311,11 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     unit: (self) => BigInt(self.$s.world.space.unit),
   });
   class Tables {}
-  const tables = new Tables() as Record<string, unknown>;
+  const celTables = new Tables() as Record<string, unknown>;
   const tableTypes: Record<string, string> = {};
   for (const [name, data] of Object.entries(doc.tables ?? {})) {
     const inferred = inferTable(data, `ruleset.tables.${name}`, issues);
-    tables[name] = inferred.value;
+    celTables[name] = inferred.value;
     tableTypes[name] = inferred.type;
   }
   env.registerType('Game', { ctor: Game, fields: Object.fromEntries([...globals].map(([name, spec]) => [name, celType(spec.type)])) } as never);
@@ -329,10 +329,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const full = env.clone();
   full.registerVariable('game', 'Game').registerVariable('all', 'All').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('seats', 'list<string>');
-  registry.tables = tables;
+  registry.tables = structuredClone(doc.tables ?? {}) as Record<string, Value>;
   registry.globalsFor = (session) => ({
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
-    tables, seats: session.world.seats,
+    tables: celTables, seats: session.world.seats,
   });
 
   const environments = new Map<string, Environment>();
@@ -393,7 +393,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
     const source = registry.space[rule];
-    if (source !== undefined) registry[rule] = expr(source, new Map([['cell', 'CellData']]), `space.${rule}`, ['bool'], issue, 'ruleset.', staticEnv);
+    if (source !== undefined) {
+      const compiled = expr(source, new Map([['cell', 'CellData']]), `space.${rule}`, ['bool'], issue, 'ruleset.', staticEnv);
+      registry[rule] = { ...compiled, run: (context) => compiled.run({ ...context, tables: celTables }) };
+    }
   }
 
   // What every cell must pass. The default cell is checked here, once; a map's cells when it loads; a written cell when it is written.
@@ -402,7 +405,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     message: check.message,
   }));
   registry.cellFails = (values) => cellChecks
-    .filter((check) => check.that.run({ cell: registry.cellData(values), tables: registry.tables }) !== true)
+    .filter((check) => check.that.run({ cell: registry.cellData(values), tables: celTables }) !== true)
     .map((check) => check.message);
   if (issues.length === 0 && cellChecks.length > 0) {
     try {

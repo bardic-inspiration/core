@@ -165,26 +165,6 @@ for await (const result of simulateInWorkers({ setup: new URL('./setup.mjs', imp
   change a result, and a consumer can compare a parallel run with a serial
   one.
 
-## Choosing by intent
-
-Tests name what to do, not where it sits in the options.
-
-- `findOptions(decision: Decision, query: OptionQuery): number[]` returns
-  the indexes of the options whose `intent` equals `query.intent` and whose
-  `params` equal every key `query.params` gives (deep equality on `Value`s),
-  in option order. `OptionQuery` is `{ intent: string; params?: Record<string, Value> }`.
-- `match.choose(query: OptionQuery)` submits the one option that matches.
-  It throws `RuleError` with code `no-option` when none matches, and
-  `ambiguous-option` when more than one does, and then records nothing.
-  Why: semantic-dungeon-crawler's `act(intent, params)` and `play(slot)`
-  each search the options this way.
-
-## Tables as data
-
-`registry.tables` is documented as part of the `Registry`: the ruleset's
-tables after extensions, by name, as plain `Value`s. A game reads a table
-without compiling an expression.
-
 ## Reading a project from disk
 
 In `@bardic-inspiration/core/node`:

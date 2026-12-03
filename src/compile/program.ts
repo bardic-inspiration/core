@@ -160,8 +160,8 @@ export interface Registry {
   blocks: Map<string, Fx[]>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
-  /** Table data, converted for expressions. */
-  tables: Record<string, unknown>;
+  /** The ruleset's tables after extensions, by name, as plain values. */
+  tables: Record<string, Value>;
   /**
    * Compiles one more expression against this registry, reporting into
    * `issues`. It sees the global scope and `vars`. `expected` lists the CEL
