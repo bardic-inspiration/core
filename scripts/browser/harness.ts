@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { build } from 'esbuild';
-import { readMaps, readYaml } from '../../src/load.ts';
+import { standardKit } from '../../src/kit.ts';
+import { readProject } from '../../src/node.ts';
 import type { Job, JobResult } from './job.ts';
 
 /** The page's side of a Web Worker, as far as this file uses it. Core is typed without the DOM. */
@@ -32,14 +33,20 @@ export async function bundleWorker(): Promise<string> {
 }
 
 /** A shipped scenario as a job: the plain data a page would hand its worker. */
-export const shippedJob = (ruleset: string, scenario: string, seeds: number[]): Job => ({
-  kit: readYaml('kit/patterns.yaml'),
-  ruleset: readYaml(`rulesets/${ruleset}/ruleset.yaml`),
-  behaviors: [readYaml(`rulesets/${ruleset}/behaviors/default.yaml`)],
-  scenario: readYaml(`rulesets/${ruleset}/scenarios/${scenario}.yaml`),
-  maps: readMaps(ruleset),
-  seeds,
-});
+export const shippedJob = (ruleset: string, scenario: string, seeds: number[]): Job => {
+  const docs = readProject(fileURLToPath(new URL(`../../rulesets/${ruleset}`, import.meta.url)));
+  const maps = Object.fromEntries(
+    Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
+  );
+  return {
+    kit: standardKit,
+    ruleset: docs.ruleset,
+    behaviors: [docs.behaviors.default],
+    scenario: docs.scenarios[scenario],
+    maps,
+    seeds,
+  };
+};
 
 const settle = (reply: JobResult | { error: string }): JobResult => {
   if ('error' in reply) throw new Error(reply.error);

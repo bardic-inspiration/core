@@ -39,9 +39,9 @@ green.
 - **`INV-4` — The log is the record.** Folding a match's log gives its final
   state, and replaying the log's decisions through the rules reproduces the
   log entry for entry.
-- **`INV-5` — Host-agnostic.** Nothing reachable from `src/index.ts` imports
-  Node or touches the file system; core runs unchanged in a browser or a Web
-  Worker, and writes the same logs there as in Node.
+- **`INV-5` — Host-agnostic.** Nothing reachable from `src/index.ts` or
+  `src/kit.ts` imports Node or touches the file system; core runs unchanged in
+  a browser or a Web Worker, and writes the same logs there as in Node.
 
 ## Concepts
 
@@ -92,7 +92,7 @@ registry + scenario + seed ──Match──▶ log ──fold──▶ state
 | Runtime (`src/runtime/`) | Loading maps and scenarios, running the flow, enumerating decisions, applying effects, the log, fold, replay, forks, snapshots, seat streams, the ground. | Knows a game (`INV-1`); keeps state outside the log and a snapshot. |
 | Function library (`src/lib/`) | The functions an expression may call, and the types of the host contract. | |
 | Reference host (`src/host/`) | The worked example of the host contract, used when an engine gives none. | Reads the ruleset or the match. |
-| Loader (`src/load.ts`), `scripts/` | Reading files, the gate, play, simulation, browser timing. | Is reachable from `src/index.ts` (`INV-5`). |
+| Node helpers (`src/node.ts`, `src/worker.ts`), `scripts/` | Reading YAML and projects from disk, worker-thread batch simulation, the gate, play, simulation, browser timing. | Is reachable from `src/index.ts` or `src/kit.ts` (`INV-5`). |
 | Data (`kit/`, `rulesets/`, `data/`) | The kit, the shipped rulesets with their behavior sets, maps, and scenarios, and the recorded matches. | Carries code (`INV-1`). |
 
 The rules never read a behavior, a driver, or a host's internals. A behavior
@@ -123,11 +123,12 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   A scenario writes the same log in both, held by the gate for the scenarios
   its browser test plays.
 - **The gate.** `npm run check` typechecks; verifies the generated document
-  validators match [`src/schemas.ts`](../src/schemas.ts); compiles every
-  shipped ruleset alone and with each of its extensions; compiles every
-  behavior set; loads every map and scenario; plays seeds 1 to 3 of every
-  scenario to an end other than `limit`, and compares each with its recorded
-  match; and runs the tests. It modifies no file.
+  validators match [`src/schemas.ts`](../src/schemas.ts) and
+  [`src/kit.ts`](../src/kit.ts) matches [`kit/patterns.yaml`](../kit/patterns.yaml);
+  compiles every shipped ruleset alone and with each of its extensions;
+  compiles every behavior set; loads every map and scenario; plays seeds 1 to
+  3 of every scenario to an end other than `limit`, and compares each with its
+  recorded match; and runs the tests. It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
   seeds 1 to 40 in `data/matches.jsonl`.
 - **Dependencies of core's entry.** Two at runtime: a CEL evaluator and

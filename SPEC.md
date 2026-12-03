@@ -14,7 +14,7 @@ uses are defined in its "Concepts".
 
 | Read | For |
 |---|---|
-| [`spec/package.md`](spec/package.md) | Core as a package (v1.1.0): publishing to npm, entry points, batch simulation, and reading a project from disk. |
+| [`spec/package.md`](spec/package.md) | Core as a package (v1.1.0): publishing to npm and package entry points. |
 | [`spec/decisions.md`](spec/decisions.md) | How agents decide: awareness, memory, and ranged decisions (v2.0.0); remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures (v2.1.0). |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |

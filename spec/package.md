@@ -2,15 +2,11 @@
 
 Release: v1.1.0.
 
-How a game in another repository installs core, imports it, and uses it to
-test its rulesets in batches: the published package, its entry points, the
-batch simulator, and what tests need from core's API. An area of
-[`SPEC.md`](../SPEC.md). What core exports today is in
-[`docs/api.md`](../docs/api.md).
-
-The testing goals — what counts as balanced, varied, or fun — are the
-game's. Core supplies the data and the capabilities: playing many matches,
-verifying them, and handing back records and logs as plain data.
+How a game in another repository installs core and imports its entry points:
+the published npm package, its `exports` map, the release publishing workflow,
+and the gate check on the packed tarball. An area of [`SPEC.md`](../SPEC.md).
+What core exports today — including batch simulation, `standardKit`, and the
+Node helpers — is in [`docs/api.md`](../docs/api.md).
 
 Everything here adds to v1.0.0's API and changes nothing it exports, so it
 is a minor version.
@@ -43,9 +39,9 @@ is a minor version.
 
 | Entry | Holds | Runs in |
 |---|---|---|
-| `@bardic-inspiration/core` | Everything [`docs/api.md`](../docs/api.md) "Every export" lists, plus what this file adds to it. | Node, a browser, a Web Worker |
-| `@bardic-inspiration/core/kit` | `standardKit`: the pattern kit of [`kit/patterns.yaml`](../kit/patterns.yaml), as parsed data, for `compile({ kit: standardKit, ... })`. | Anywhere |
-| `@bardic-inspiration/core/node` | Reading documents from disk, and simulation in worker threads ([Reading a project from disk](#reading-a-project-from-disk), [Simulating in parallel](#simulating-in-parallel)). | Node |
+| `@bardic-inspiration/core` | Everything [`docs/api.md`](../docs/api.md) "Every export" lists. | Node, a browser, a Web Worker |
+| `@bardic-inspiration/core/kit` | `standardKit` ([`docs/api.md`](../docs/api.md) "Standard kit"). | Anywhere |
+| `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([`docs/api.md`](../docs/api.md) "Node helpers"). | Node |
 | `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. An editor's YAML support can validate a game's documents with them. | Data |
 
 - Core's semver covers its exports ([`AGENTS.md`](../AGENTS.md)
@@ -74,104 +70,3 @@ a temporary directory outside the repository, and there, with plain `node`
   nor `eval`.
 
 It writes nothing inside the repository.
-
-## Simulating a batch
-
-In the main entry, so it runs anywhere core does:
-
-```ts
-for (const result of simulate({
-  registry,
-  scenarios: [expedition, vault],                       // loaded Scenarios
-  drivers: { scholar: 'scholar', random: 'random', duel: { p1: 'scholar', p2: myDriver } },
-  behaviors,
-  seeds: 40,                                            // 1..40, or a list
-})) {
-  // result: { scenario, driver, seed, record?, log, match?, failures, error? }
-}
-```
-
-- `simulate(options: SimulateOptions): Generator<SimResult>` plays every
-  scenario, with every driver, on every seed: scenarios in the order given,
-  then drivers in key order, then seeds in order.
-- `seeds` is a count `n` (seeds `1` to `n`) or a list of seeds.
-- A **driver** is one of:
-  - `'random'`, a `RandomSeat` for every seat that is not a referee;
-  - a behavior's name, a `UtilitySeat` with that behavior (looked up in
-    `behaviors`) for every seat that is not a referee;
-  - a `Seat`, for every seat that is not a referee;
-  - an object binding seats by name, as `bindSeats`'s `bind` does, with the
-    seats it leaves out bound as `bindSeats` binds them;
-  - a function from the `Scenario` to such an object.
-  An unknown behavior name, or a seat a binding names that the scenario
-  lacks, throws `CompileError` before any match is played.
-- Each match is played as `playMatch` plays it, and yields a `SimResult`:
-  - `scenario` (its id), `driver` (its key), `seed`;
-  - `record`: the `MatchRecord`, when the match ended;
-  - `log`: the event log, always;
-  - `match`: the `Match`, only with `keepMatch: true`;
-  - `failures`: with `verify` (default `true`), a string for each kind check
-    `match.violations()` reports at the end, and `'fold'` when folding the
-    log does not give the final state; empty otherwise;
-  - `error`: `{ code, message }` when play threw a `RuleError`
-    ([`docs/api.md`](../docs/api.md) "Error codes"), and then no `record`.
-- A match's failure or error never stops the batch: the next match is
-  played. The game decides what a failure means.
-- `aggregate(results: Iterable<SimResult>): BatchSummary[]` gives one
-  summary per scenario and driver, in the order they were played:
-  - `scenario`, `driver`, `matches`, `failed` (matches with failures or an
-    error);
-  - `outcomes`: count per outcome label — the outcome's `result` and
-    `winner`, where present, joined by `': '`, else `'unknown'`;
-  - `decisions` (mean), `options` (`{ mean, max }`), `intents` (count of
-    each intent over every seat);
-  - `outcomeMeans`: the mean of each numeric outcome field other than
-    `result` and `winner`, over the matches that report it.
-  Presentation — tables, percentages, rounding — is the game's.
-- `simulate` and `aggregate` read no clock; a `SimResult` holds nothing that
-  varies between runs (`INV-3`). Timing is the caller's to measure.
-
-### Simulating in parallel
-
-```ts
-import { simulateInWorkers } from '@bardic-inspiration/core/node';
-
-for await (const result of simulateInWorkers({ setup: new URL('./setup.mjs', import.meta.url), seeds: 400 })) { ... }
-```
-
-- `simulateInWorkers({ setup, seeds, workers? })` plays the same matrix as
-  `simulate` across Node worker threads. `setup` is a module whose default
-  export returns (or resolves to) the `SimulateOptions` without `seeds`;
-  each worker imports it, so engine code — a host, a custom `Seat` — is
-  built where it runs.
-- `workers` defaults to one less than `os.availableParallelism()`, and at
-  least 1.
-- Results arrive in the order `simulate` yields them, each equal to what
-  `simulate` gives for the same match except that it carries no `match`.
-  Why: the matches are deterministic, so the split between workers can't
-  change a result, and a consumer can compare a parallel run with a serial
-  one.
-
-## Reading a project from disk
-
-In `@bardic-inspiration/core/node`:
-
-- `readYaml(path: string): unknown` parses one YAML file.
-- `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
-  as core's own `rulesets/<name>/` are — `ruleset.yaml`, and the optional
-  `extensions/`, `behaviors/`, `maps/`, and `scenarios/` — from any path.
-  Each is parsed data, by file name without `.yaml`, files in name order.
-- `loadProject(dir: string, options?): Project` compiles what
-  `readProject` reads:
-  - `options.kit` (default `standardKit`), `options.extensions` (names of
-    extension files to compile with; default none), `options.host` (passed
-    to `loadScenario`);
-  - `options.behaviorSets` (default: `default` first if present, then the
-    rest in name order), merged in that order;
-  - returns `{ registry, behaviors, maps, scenarios }`, with `scenarios` the
-    loaded `Scenario`s by scenario id.
-- A game whose documents are laid out otherwise, or are written by code,
-  passes plain data to `compile` and `loadScenario` as before; `simulate`
-  takes loaded objects, not directories.
-- Core's own scripts read `rulesets/` through these functions, and
-  `src/load.ts` keeps nothing they don't cover.

@@ -89,8 +89,9 @@ is wrong even if CI is green.
 └── .github/           # CI, Dependabot, issue & PR templates
 ```
 
-Core itself (everything reachable from `src/index.ts`) never imports Node or
-touches the file system; `src/load.ts` and `scripts/` do that.
+Core itself (everything reachable from `src/index.ts` or `src/kit.ts`) never
+imports Node or touches the file system; `src/node.ts`, `src/load.ts`, and
+`scripts/` do that.
 
 ## Working loop
 
@@ -142,12 +143,13 @@ Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
 | Regenerate the standalone document validators | `npm run validators` |
+| Regenerate `src/kit.ts` from `kit/patterns.yaml` | `npm run kit` |
 | Time core in a browser worker against Node | `npm run browser` |
 
 `check` runs everything the gate requires — the typecheck, the generated
-document validators check, every ruleset, behavior set, map, and scenario
-compiled, loaded, and played, play compared with the recorded matches, and the
-tests — and never modifies files. CI runs
+document validators and standard kit checks, every ruleset, behavior set, map,
+and scenario compiled, loaded, and played, play compared with the recorded
+matches, and the tests — and never modifies files. CI runs
 this one command ([`docs/ci.md`](docs/ci.md)), so green locally means green
 in CI. One test plays matches in headless Chromium; cloud sessions have it,
 and elsewhere `npx playwright install chromium` installs it once.

@@ -1,6 +1,7 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
 // that the typecheck and the tests leave out:
-//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts;
+//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
+//      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
 //   3. every map and every scenario loads against its ruleset;
@@ -9,11 +10,13 @@
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CompileError, loadMap } from '../src/index.ts';
-import type { BehaviorSetDoc } from '../src/index.ts';
-import { loadBehaviors, loadRuleset, readMaps, readYaml } from '../src/load.ts';
-import { behaviorSetsOf, extensionsOf, measure, shipped, type MatchRecord } from './measure.ts';
+import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc } from '../src/index.ts';
+import { standardKit } from '../src/kit.ts';
+import { readProject } from '../src/node.ts';
+import { checkKitFresh } from './kit.ts';
+import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
@@ -41,15 +44,21 @@ const validatorProblem = checkValidatorsFresh();
 if (validatorProblem) fail(validatorProblem);
 else ok('src/validators.ts matches src/schemas.ts');
 
+console.log('Kit');
+const kitProblem = checkKitFresh();
+if (kitProblem) fail(kitProblem);
+else ok('src/kit.ts matches kit/patterns.yaml');
+
 try {
   const scenarios = shipped();
   console.log('Rulesets');
   for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
     const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
+    const docs = readProject(join(RULESETS_DIR, ruleset));
     ok(`${registry.id}@${registry.version}: ${registry.kinds.size} kinds, ${registry.intents.size} intents, ${registry.addresses.size} addresses`);
     for (const extension of extensionsOf(ruleset)) {
       try {
-        loadRuleset(ruleset, [extension]);
+        compile({ kit: standardKit, base: docs.ruleset, extensions: [docs.extensions[extension]] });
         ok(`${registry.id} + ${extension}`);
       } catch (error) {
         if (!(error instanceof CompileError)) throw error;
@@ -59,8 +68,9 @@ try {
     // A behavior set is compiled over the default set, against the ruleset with the extensions it names.
     for (const set of behaviorSetsOf(ruleset)) {
       try {
-        const needs = (readYaml(`rulesets/${ruleset}/behaviors/${set}.yaml`) as BehaviorSetDoc).extensions ?? [];
-        const compiled = loadBehaviors(loadRuleset(ruleset, needs), ruleset, set === 'default' ? ['default'] : ['default', set]);
+        const needs = (docs.behaviors[set] as BehaviorSetDoc).extensions ?? [];
+        const withExt = compile({ kit: standardKit, base: docs.ruleset, extensions: needs.map((ext) => docs.extensions[ext]) });
+        const compiled = compileBehaviors(withExt, set === 'default' ? [docs.behaviors.default] : [docs.behaviors.default, docs.behaviors[set]]);
         ok(`${registry.id} behaviors/${set}${needs.length > 0 ? ` (with ${needs.join(', ')})` : ''}: ${compiled.byName.size} behaviors`);
       } catch (error) {
         if (!(error instanceof CompileError)) throw error;
@@ -72,7 +82,10 @@ try {
   console.log('Maps');
   for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
     const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
-    const maps = readMaps(ruleset);
+    const docs = readProject(join(RULESETS_DIR, ruleset));
+    const maps = Object.fromEntries(
+      Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
+    );
     const standard = registry.space.map?.standard;
     if (standard !== undefined && !(standard in maps)) fail(`${registry.id}: its standard map, "${standard}", is not under maps/`);
     for (const [id, doc] of Object.entries(maps)) {
