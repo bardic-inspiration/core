@@ -1,131 +1,167 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
-// that the typecheck and the tests leave out:
+// and packaging that the typecheck and the tests leave out:
 //   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
 //   3. every map and every scenario loads against its ruleset;
 //   4. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
-//   5. data/matches.jsonl still matches how the rules play.
+//   5. data/matches.jsonl still matches how the rules play;
+//   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
+//      plays a shipped scenario through its entry points in plain `node`, and
+//      bundles for the browser with neither `new Function` nor `eval`.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
+import { verifyPackage } from './package-check.ts';
 import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
 const SEEDS = 3;
 
-const failures: string[] = [];
-const ok = (line: string) => console.log(`  ok    ${line}`);
-const fail = (line: string) => {
-  console.log(`  FAIL  ${line}`);
-  failures.push(line);
-};
-
-const file = fileURLToPath(new URL('../data/matches.jsonl', import.meta.url));
-const recorded = new Map<string, MatchRecord>();
-if (existsSync(file)) {
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line) continue;
-    const record = JSON.parse(line) as MatchRecord;
-    recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
+/**
+ * Verifies the local Node runtime meets this repo's development requirement
+ * (>=22.6 for native TypeScript stripping), distinct from the published
+ * package's `engines.node` (>=22).
+ */
+export function checkDevNodeVersion(version: string = process.versions.node): string | null {
+  const [major, minor] = version.replace(/^v/, '').split('.').map((n) => parseInt(n, 10));
+  if (Number.isFinite(major) && Number.isFinite(minor) && (major > 22 || (major === 22 && minor >= 6))) {
+    return null;
   }
+  return `Node >=22.6 is required to develop in this repository (running v${version.replace(/^v/, '')}); see CONTRIBUTING.md`;
 }
 
-console.log('Validators');
-const validatorProblem = checkValidatorsFresh();
-if (validatorProblem) fail(validatorProblem);
-else ok('src/validators.ts matches src/schemas.ts');
+async function runCheck(): Promise<number> {
+  const failures: string[] = [];
+  const ok = (line: string) => console.log(`  ok    ${line}`);
+  const fail = (line: string) => {
+    console.log(`  FAIL  ${line}`);
+    failures.push(line);
+  };
 
-console.log('Kit');
-const kitProblem = checkKitFresh();
-if (kitProblem) fail(kitProblem);
-else ok('src/kit.ts matches kit/patterns.yaml');
+  console.log('Runtime');
+  const nodeProblem = checkDevNodeVersion();
+  if (nodeProblem) fail(nodeProblem);
+  else ok(`Node v${process.versions.node} (>=22.6)`);
 
-try {
-  const scenarios = shipped();
-  console.log('Rulesets');
-  for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
-    const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
-    const docs = readProject(join(RULESETS_DIR, ruleset));
-    ok(`${registry.id}@${registry.version}: ${registry.kinds.size} kinds, ${registry.intents.size} intents, ${registry.addresses.size} addresses`);
-    for (const extension of extensionsOf(ruleset)) {
-      try {
-        compile({ kit: standardKit, base: docs.ruleset, extensions: [docs.extensions[extension]] });
-        ok(`${registry.id} + ${extension}`);
-      } catch (error) {
-        if (!(error instanceof CompileError)) throw error;
-        fail(`${registry.id} + ${extension}: ${error.message}`);
-      }
-    }
-    // A behavior set is compiled over the default set, against the ruleset with the extensions it names.
-    for (const set of behaviorSetsOf(ruleset)) {
-      try {
-        const needs = (docs.behaviors[set] as BehaviorSetDoc).extensions ?? [];
-        const withExt = compile({ kit: standardKit, base: docs.ruleset, extensions: needs.map((ext) => docs.extensions[ext]) });
-        const compiled = compileBehaviors(withExt, set === 'default' ? [docs.behaviors.default] : [docs.behaviors.default, docs.behaviors[set]]);
-        ok(`${registry.id} behaviors/${set}${needs.length > 0 ? ` (with ${needs.join(', ')})` : ''}: ${compiled.byName.size} behaviors`);
-      } catch (error) {
-        if (!(error instanceof CompileError)) throw error;
-        fail(`${registry.id} behaviors/${set}: ${error.message}`);
-      }
+  const file = fileURLToPath(new URL('../data/matches.jsonl', import.meta.url));
+  const recorded = new Map<string, MatchRecord>();
+  if (existsSync(file)) {
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!line) continue;
+      const record = JSON.parse(line) as MatchRecord;
+      recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
     }
   }
 
-  console.log('Maps');
-  for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
-    const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
-    const docs = readProject(join(RULESETS_DIR, ruleset));
-    const maps = Object.fromEntries(
-      Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
-    );
-    const standard = registry.space.map?.standard;
-    if (standard !== undefined && !(standard in maps)) fail(`${registry.id}: its standard map, "${standard}", is not under maps/`);
-    for (const [id, doc] of Object.entries(maps)) {
-      try {
-        const map = loadMap(registry, doc);
-        const holds = map.grid === 'none' ? `no grid, ${Object.keys(map.places).length} places` : `${map.cells.length} cells given`;
-        ok(`${registry.id} maps/${id}${id === standard ? ' (standard)' : ''}: ${map.width} by ${map.height}, ${holds}`);
-      } catch (error) {
-        if (!(error instanceof CompileError)) throw error;
-        fail(`${registry.id} maps/${id}: ${error.message}`);
+  console.log('Validators');
+  const validatorProblem = checkValidatorsFresh();
+  if (validatorProblem) fail(validatorProblem);
+  else ok('src/validators.ts matches src/schemas.ts');
+
+  console.log('Kit');
+  const kitProblem = checkKitFresh();
+  if (kitProblem) fail(kitProblem);
+  else ok('src/kit.ts matches kit/patterns.yaml');
+
+  try {
+    const scenarios = shipped();
+    console.log('Rulesets');
+    for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
+      const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
+      const docs = readProject(join(RULESETS_DIR, ruleset));
+      ok(`${registry.id}@${registry.version}: ${registry.kinds.size} kinds, ${registry.intents.size} intents, ${registry.addresses.size} addresses`);
+      for (const extension of extensionsOf(ruleset)) {
+        try {
+          compile({ kit: standardKit, base: docs.ruleset, extensions: [docs.extensions[extension]] });
+          ok(`${registry.id} + ${extension}`);
+        } catch (error) {
+          if (!(error instanceof CompileError)) throw error;
+          fail(`${registry.id} + ${extension}: ${error.message}`);
+        }
+      }
+      // A behavior set is compiled over the default set, against the ruleset with the extensions it names.
+      for (const set of behaviorSetsOf(ruleset)) {
+        try {
+          const needs = (docs.behaviors[set] as BehaviorSetDoc).extensions ?? [];
+          const withExt = compile({ kit: standardKit, base: docs.ruleset, extensions: needs.map((ext) => docs.extensions[ext]) });
+          const compiled = compileBehaviors(withExt, set === 'default' ? [docs.behaviors.default] : [docs.behaviors.default, docs.behaviors[set]]);
+          ok(`${registry.id} behaviors/${set}${needs.length > 0 ? ` (with ${needs.join(', ')})` : ''}: ${compiled.byName.size} behaviors`);
+        } catch (error) {
+          if (!(error instanceof CompileError)) throw error;
+          fail(`${registry.id} behaviors/${set}: ${error.message}`);
+        }
       }
     }
+
+    console.log('Maps');
+    for (const ruleset of new Set(scenarios.map((entry) => entry.ruleset))) {
+      const { registry } = scenarios.find((entry) => entry.ruleset === ruleset)!;
+      const docs = readProject(join(RULESETS_DIR, ruleset));
+      const maps = Object.fromEntries(
+        Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
+      );
+      const standard = registry.space.map?.standard;
+      if (standard !== undefined && !(standard in maps)) fail(`${registry.id}: its standard map, "${standard}", is not under maps/`);
+      for (const [id, doc] of Object.entries(maps)) {
+        try {
+          const map = loadMap(registry, doc);
+          const holds = map.grid === 'none' ? `no grid, ${Object.keys(map.places).length} places` : `${map.cells.length} cells given`;
+          ok(`${registry.id} maps/${id}${id === standard ? ' (standard)' : ''}: ${map.width} by ${map.height}, ${holds}`);
+        } catch (error) {
+          if (!(error instanceof CompileError)) throw error;
+          fail(`${registry.id} maps/${id}: ${error.message}`);
+        }
+      }
+    }
+
+    console.log('Scenarios');
+    let stale = false;
+    for (const { ruleset, scenario, registry, behaviors, loaded } of scenarios) {
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const name = `${ruleset}/${scenario} seed ${seed}`;
+        try {
+          const { record } = measure(registry, loaded, behaviors, seed);
+          const was = recorded.get(`${registry.id}/${record.scenario}/${seed}`);
+          if (record.outcome.result === 'limit') fail(`${name}: hit the decision limit without ending`);
+          else if (!was) {
+            stale = true;
+            fail(`${name}: no record in data/matches.jsonl`);
+          } else if (was.logHash !== record.logHash || was.version !== record.version) {
+            stale = true;
+            fail(`${name}: plays differently from its record in data/matches.jsonl`);
+          } else ok(`${name}: ${JSON.stringify(record.outcome)}`);
+        } catch (error) {
+          fail(`${name}: ${(error as Error).message}`);
+        }
+      }
+    }
+    if (stale) console.log('\nThe recorded matches are out of date. If the change in play is intended, run `npm run sim` and commit data/matches.jsonl.');
+  } catch (error) {
+    if (!(error instanceof CompileError)) throw error;
+    fail(error.message);
   }
 
-  console.log('Scenarios');
-  let stale = false;
-  for (const { ruleset, scenario, registry, behaviors, loaded } of scenarios) {
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const name = `${ruleset}/${scenario} seed ${seed}`;
-      try {
-        const { record } = measure(registry, loaded, behaviors, seed);
-        const was = recorded.get(`${registry.id}/${record.scenario}/${seed}`);
-        if (record.outcome.result === 'limit') fail(`${name}: hit the decision limit without ending`);
-        else if (!was) {
-          stale = true;
-          fail(`${name}: no record in data/matches.jsonl`);
-        } else if (was.logHash !== record.logHash || was.version !== record.version) {
-          stale = true;
-          fail(`${name}: plays differently from its record in data/matches.jsonl`);
-        } else ok(`${name}: ${JSON.stringify(record.outcome)}`);
-      } catch (error) {
-        fail(`${name}: ${(error as Error).message}`);
-      }
-    }
+  console.log('Package');
+  try {
+    const pkgReport = await verifyPackage();
+    ok(`@bardic-inspiration/core (${pkgReport.tarballFiles.length} files, ${pkgReport.scenarioPlayed} ${pkgReport.logHash}, CSP-safe, types ok)`);
+  } catch (error) {
+    fail(`@bardic-inspiration/core: ${(error as Error).message}`);
   }
-  if (stale) console.log('\nThe recorded matches are out of date. If the change in play is intended, run `npm run sim` and commit data/matches.jsonl.');
-} catch (error) {
-  if (!(error instanceof CompileError)) throw error;
-  fail(error.message);
+
+  console.log(failures.length === 0 ? '\nValid.' : `\n${failures.length} failed.`);
+  return failures.length === 0 ? 0 : 1;
 }
 
-console.log(failures.length === 0 ? '\nValid.' : `\n${failures.length} failed.`);
-process.exit(failures.length === 0 ? 0 : 1);
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  process.exit(await runCheck());
+}

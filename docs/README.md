@@ -15,7 +15,7 @@ What core is and does.
 | [`matches.md`](matches.md) | Compiling, playing, hidden information, referees, the log, replay, forks, the ground, and what core does not do | Changing how a match runs, or asking why it ran as it did |
 | [`format.md`](format.md) | How a ruleset, extension, behavior set, map, and scenario are written, and the log's entries | Writing or changing any document, the compiler, or the log |
 | [`decisions.md`](decisions.md) | How a decision is asked for, chosen, and recorded, and how behaviors score | Changing prompts, drivers, or behaviors |
-| [`api.md`](api.md) | Everything `src/index.ts` exports, and how an engine drives a match with it | Embedding core, or changing an export |
+| [`api.md`](api.md) | The published `@bardic-inspiration/core` package, its entry points and exports, and how an engine drives a match | Installing or embedding core, or changing an export |
 | [`host.md`](host.md) | The space host contract: what an engine implements for a map's geometry | Writing a host, or changing the contract |
 | [`data/README.md`](../data/README.md) | The recorded matches, and what a record holds | Regenerating matches, or reading a record |
 

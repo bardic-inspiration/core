@@ -1,7 +1,8 @@
 // core: rulesets as data, one generic runtime. See README.md.
 //
 // Nothing reachable from here touches Node: it runs as it is in a browser or
-// a Web Worker. Reading files is `load.ts`, which is not part of this entry.
+// a Web Worker. Reading files and running worker threads live in `node.ts`,
+// which is not part of this entry.
 
 export { FORMAT_VERSION } from './format.ts';
 export type * from './format.ts';

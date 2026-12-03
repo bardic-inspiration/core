@@ -3,6 +3,7 @@
 What CI does for this repo, whatever the language.
 [`ci.yml`](../.github/workflows/ci.yml) runs the gate,
 [`pr-title.yml`](../.github/workflows/pr-title.yml) guards the commit record,
+[`release.yml`](../.github/workflows/release.yml) publishes releases to npm,
 and [`dependabot.yml`](../.github/dependabot.yml) keeps the Actions they use
 up to date.
 
@@ -86,6 +87,28 @@ generated artifacts match their sources without modifying files:
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
   match current play; run `npm run sim` and commit it after an intended change
   in play.
+- **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
+  builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
+  temporary directory outside the repository without writing anything inside
+  the repo; verifies the tarball contents; imports every entry point in plain
+  `node` (no type stripping, no bundler) to play a shipped scenario and run
+  `simulateInWorkers`; bundles the installed main entry and `./kit` for the
+  browser to confirm neither `new Function` nor `eval` appears (`INV-5`); and
+  typechecks a downstream TypeScript consumer against the emitted declarations.
+
+## Release publishing
+
+[`release.yml`](../.github/workflows/release.yml) runs when a GitHub release is
+published (`on: release: types: [published]`), with `permissions: contents: read`
+and `id-token: write` (no stored npm token):
+
+1. [`scripts/release-check.ts`](../scripts/release-check.ts) refuses to publish
+   when the release tag, `package.json` `version`, and top
+   [`CHANGELOG.md`](../CHANGELOG.md) section do not name the same version.
+2. Runs `npm run check`.
+3. Builds the package (`npm run build`).
+4. Publishes `@bardic-inspiration/core` publicly to npm with provenance
+   (`npm publish --provenance --access public`) through npm trusted publishing.
 
 ## Headless Chromium
 
@@ -118,5 +141,4 @@ required checks to match.
 
 ## Not covered yet
 
-Candidates for later modules: release and deploy workflows, code and secret
-scanning, and coverage thresholds.
+Candidates for later modules: code and secret scanning, and coverage thresholds.

@@ -110,7 +110,7 @@ All but the commands are versioned
 | The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 2 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
-| The exported API: everything `src/index.ts` exports | [`api.md`](api.md) | `version` in `package.json` |
+| The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |
 | The log | [`format.md`](format.md) "The log" | Every recorded match's `logHash` |
 | The match record | [`data/README.md`](../data/README.md) "A record" | With the log |
 | The commands | [`AGENTS.md`](../AGENTS.md) "Commands" | Unversioned |
@@ -119,21 +119,26 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 
 ## Quality bars
 
-- **Platforms.** Node 22.6 or later, and a Web Worker in current Chromium.
-  A scenario writes the same log in both, held by the gate for the scenarios
-  its browser test plays.
+- **Platforms.** Node 22 or later for the published `@bardic-inspiration/core`
+  package (Node 22.6 or later when running TypeScript source directly in this
+  repository), and a Web Worker in current Chromium. A scenario writes the same
+  log in both, held by the gate for the scenarios its browser test plays.
 - **The gate.** `npm run check` typechecks; verifies the generated document
   validators match [`src/schemas.ts`](../src/schemas.ts) and
   [`src/kit.ts`](../src/kit.ts) matches [`kit/patterns.yaml`](../kit/patterns.yaml);
   compiles every shipped ruleset alone and with each of its extensions;
   compiles every behavior set; loads every map and scenario; plays seeds 1 to
   3 of every scenario to an end other than `limit`, and compares each with its
-  recorded match; and runs the tests. It modifies no file.
+  recorded match; builds, packs, installs, and verifies `@bardic-inspiration/core`
+  outside the repository in plain `node` (confirming every entry point works
+  and the browser bundle contains neither `new Function` nor `eval`); and runs
+  the tests. It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
   seeds 1 to 40 in `data/matches.jsonl`.
-- **Dependencies of core's entry.** Two at runtime: a CEL evaluator and
-  Immer. Neither touches Node. Document validators are pre-generated ahead
-  of time with Ajv, and the YAML parser is the loader's.
+- **Dependencies.** Two for the main entry at runtime: a CEL evaluator and
+  Immer; neither touches Node. The Node entry (`./node`) adds a YAML parser.
+  Document validators are pre-generated ahead of time with Ajv (a dev
+  dependency only).
 - **Content security policy.** Core calls neither `new Function` nor `eval`,
   so a page with a strict policy (no `unsafe-eval`) runs core with every
   document validated.
