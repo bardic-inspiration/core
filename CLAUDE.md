@@ -46,3 +46,5 @@ Project skills live in [`.claude/skills/`](.claude/skills/).
 |---|---|
 | [`ask-me`](.claude/skills/ask-me/SKILL.md) | The goal or scope is still fuzzy — interview to form intent before any plan exists. |
 | [`grill-me`](.claude/skills/grill-me/SKILL.md) | A plan exists — stress-test it for failure modes before building it. |
+| [`next-subissue`](.claude/skills/next-subissue/SKILL.md) | Build the next open task of a plan, in its listed order, as a PR into an integration branch, and watch it to green. |
+| [`sentinel`](.claude/skills/sentinel/SKILL.md) | Run a whole plan unattended (`/sentinel #<plan> /next-subissue`): one worker per task, each PR merged into an integration branch after `check`, an Opus review, then the final PR to `main` for the owner. |
