@@ -48,3 +48,4 @@ Project skills live in [`.claude/skills/`](.claude/skills/).
 | [`grill-me`](.claude/skills/grill-me/SKILL.md) | A plan exists — stress-test it for failure modes before building it. |
 | [`next-subissue`](.claude/skills/next-subissue/SKILL.md) | Build the next open task of a plan, in its listed order, as a PR into an integration branch, and watch it to green. |
 | [`sentinel`](.claude/skills/sentinel/SKILL.md) | Run a whole plan unattended (`/sentinel #<plan> /next-subissue`): one worker per task, each PR merged into an integration branch after `check`, an Opus review, then the final PR to `main` for the owner. |
+| [`evaluate`](.claude/skills/evaluate/SKILL.md) | Score a spike, ruleset, or feature against criteria with fixtures and measurements, recording each round as a baseline with checkable goals. |
