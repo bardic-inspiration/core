@@ -15,8 +15,63 @@ import { instantiate } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
-import { Session, agentViewOf, dehydrate, invalid, viewOf } from './session.ts';
+import { Session, agentViewOf, dehydrate, invalid, viewOf, type DerivedCache } from './session.ts';
 import { apply, emptyState, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+
+function affectedDeps(prevState: State, event: Write | Marker): string[] {
+  switch (event.t) {
+    case 'global':
+      return [`g:${event.field}`];
+    case 'set':
+      return [`f:${event.id}\u0000${event.field}`];
+    case 'create':
+      return [`k:${event.kind}`, `e:${event.id}`];
+    case 'destroy': {
+      const dead = prevState.entities[event.id];
+      const keys = [`e:${event.id}`];
+      if (dead) {
+        keys.push(`k:${dead.kind}`);
+        for (const f of Object.keys(dead.fields)) keys.push(`f:${event.id}\u0000${f}`);
+      }
+      for (const [rel, pairs] of Object.entries(prevState.links)) {
+        for (const [from, to] of pairs) {
+          if (from === event.id || to === event.id) {
+            keys.push(`r:${rel}\u0000from\u0000${from}`, `r:${rel}\u0000to\u0000${to}`);
+          }
+        }
+      }
+      return keys;
+    }
+    case 'link':
+    case 'unlink':
+      return [`r:${event.rel}\u0000from\u0000${event.from}`, `r:${event.rel}\u0000to\u0000${event.to}`];
+    case 'ground':
+      return [`m:${event.at.x},${event.at.y}`];
+    default:
+      return [];
+  }
+}
+
+function indexDeps<K>(byDep: Map<string, Set<K>>, key: K, deps: Iterable<string>): void {
+  for (const dep of deps) {
+    let set = byDep.get(dep);
+    if (!set) {
+      set = new Set();
+      byDep.set(dep, set);
+    }
+    set.add(key);
+  }
+}
+
+function unindexDeps<K>(byDep: Map<string, Set<K>>, key: K, deps: Iterable<string>): void {
+  for (const dep of deps) {
+    const set = byDep.get(dep);
+    if (set) {
+      set.delete(key);
+      if (set.size === 0) byDep.delete(dep);
+    }
+  }
+}
 
 interface Var {
   t: ValueType;
@@ -184,6 +239,14 @@ export class Match {
   private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
   private readonly coverage: CoverageSink | null = null;
   private readonly enteredFrames = new WeakSet<Frame>();
+  private readonly derivedCache: DerivedCache = { entries: new Map(), byDep: new Map() };
+  private readonly endCache = new Map<number, { result: boolean; deps: Set<string>; dirty: boolean }>();
+  private readonly endByDep = new Map<string, Set<number>>();
+  private readonly checkDeps = new Map<string, Set<string>>();
+  private readonly checkByDep = new Map<string, Set<string>>();
+  private readonly dirtyChecks = new Set<string>();
+  private readonly visCache = new Map<string, { result: boolean; deps: Set<string>; dirty: boolean }>();
+  private readonly visByDep = new Map<string, Set<string>>();
   readonly seed: string;
   readonly registry: Registry;
   readonly scenario: Scenario;
@@ -202,6 +265,10 @@ export class Match {
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
       for (const e of snapshot.log) if (e.t === 'create') this.entityKinds.set(e.id, e.kind);
+      for (const [id, entity] of Object.entries(this.state.entities)) {
+        const checks = registry.kinds.get(entity.kind)?.checks;
+        if (checks) for (let i = 0; i < checks.length; i++) this.dirtyChecks.add(`${id}\u0000${i}`);
+      }
       return;
     }
     if (options?.rolls) this.rolls = [...options.rolls];
@@ -697,13 +764,69 @@ export class Match {
 
   // ── The machine ─────────────────────────────────────────────────────────
 
+  /** Invalidates only cached derived values, end conditions, kind checks, and visibility entries affected by `event`. */
+  private invalidate(prevState: State, event: Write | Marker): void {
+    if (event.t === 'create') {
+      const checks = this.registry.kinds.get(event.kind)?.checks;
+      if (checks) for (let i = 0; i < checks.length; i++) this.dirtyChecks.add(`${event.id}\u0000${i}`);
+    } else if (event.t === 'destroy') {
+      const dead = prevState.entities[event.id];
+      const checks = dead ? this.registry.kinds.get(dead.kind)?.checks : undefined;
+      if (checks) {
+        for (let i = 0; i < checks.length; i++) {
+          const checkKey = `${event.id}\u0000${i}`;
+          this.dirtyChecks.delete(checkKey);
+          const prevDeps = this.checkDeps.get(checkKey);
+          if (prevDeps) {
+            unindexDeps(this.checkByDep, checkKey, prevDeps);
+            this.checkDeps.delete(checkKey);
+          }
+        }
+      }
+    }
+    const changed = affectedDeps(prevState, event);
+    if (changed.length === 0) return;
+    for (const dep of changed) {
+      const derivedKeys = this.derivedCache.byDep.get(dep);
+      if (derivedKeys) {
+        for (const key of [...derivedKeys]) {
+          const entry = this.derivedCache.entries.get(key);
+          if (entry) {
+            unindexDeps(this.derivedCache.byDep, key, entry.deps);
+            this.derivedCache.entries.delete(key);
+          }
+        }
+      }
+      const endIdxs = this.endByDep.get(dep);
+      if (endIdxs) {
+        for (const idx of endIdxs) {
+          const entry = this.endCache.get(idx);
+          if (entry) entry.dirty = true;
+        }
+      }
+      const checkKeys = this.checkByDep.get(dep);
+      if (checkKeys) {
+        for (const key of checkKeys) this.dirtyChecks.add(key);
+      }
+      const visKeys = this.visByDep.get(dep);
+      if (visKeys) {
+        for (const key of visKeys) {
+          const entry = this.visCache.get(key);
+          if (entry) entry.dirty = true;
+        }
+      }
+    }
+  }
+
   /** Appends one entry to the log and applies it. Returns its `seq`. */
   private record(event: Write | Marker, by?: string, cause?: number): number {
     const entry = { ...event, seq: this.log.length, ...(cause === undefined ? {} : { cause }), ...(by ? { by } : {}) } as GameEvent;
     if (event.t === 'create') this.entityKinds.set(event.id, event.kind);
     if (event.t === 'intent') this.intents += 1;
+    const prevState = this.state;
     this.state = apply(this.state, entry);
     this.log.push(entry);
+    this.invalidate(prevState, event);
     this.session = null;
     this.views.clear();
     return entry.seq;
@@ -734,7 +857,8 @@ export class Match {
     if (this.state.ended) return;
     const hasCheckpoints = this.registry.checkpoints.size > 0;
     const session = this.sessionNow();
-    for (const condition of this.scenario.end) {
+    for (let i = 0; i < this.scenario.end.length; i++) {
+      const condition = this.scenario.end[i];
       if (mode === 'setup') {
         if (condition.at !== undefined) continue;
       } else if (mode === 'write') {
@@ -742,7 +866,18 @@ export class Match {
       } else if (mode === 'checkpoint') {
         if (condition.at !== undefined && condition.at !== label) continue;
       }
-      if (session.eval(condition.when) !== true) continue;
+      const cached = this.endCache.get(i);
+      let ok: boolean;
+      if (cached && !cached.dirty) {
+        ok = cached.result;
+      } else {
+        const deps = new Set<string>();
+        ok = session.evalTracked(condition.when, {}, deps) === true;
+        if (cached) unindexDeps(this.endByDep, i, cached.deps);
+        this.endCache.set(i, { result: ok, deps, dirty: false });
+        indexDeps(this.endByDep, i, deps);
+      }
+      if (!ok) continue;
       const outcome = Object.fromEntries(condition.outcome.map(({ name, value }) => [name, dehydrate(session.eval(value))]));
       this.record({ t: 'end', outcome }, undefined, cause);
       return;
@@ -752,6 +887,27 @@ export class Match {
   /** Memory clock: `state.checkpoints` when the ruleset declares any checkpoint, else the count of `intent` entries so far. */
   private memoryClock(): number {
     return this.registry.checkpoints.size > 0 ? this.state.checkpoints : this.intents;
+  }
+
+  /** Evaluates a visibility check with dependency caching across perception settles. */
+  private cachedVisible(
+    session: Session,
+    cacheKey: string,
+    spec: import('../compile/program.ts').VisibleSpec | undefined,
+    agentId: string,
+    targetId: string,
+    targetKind: string,
+  ): boolean {
+    if (!spec) return true;
+    if (spec.constant !== undefined) return spec.constant;
+    const cached = this.visCache.get(cacheKey);
+    if (cached && !cached.dirty) return cached.result;
+    const deps = new Set<string>([`e:${agentId}`, `e:${targetId}`]);
+    const result = session.evalVisible(spec, agentId, targetId, targetKind, deps);
+    if (cached) unindexDeps(this.visByDep, cacheKey, cached.deps);
+    this.visCache.set(cacheKey, { result, deps, dirty: false });
+    indexDeps(this.visByDep, cacheKey, deps);
+    return result;
   }
 
   /** Settles every live agent's awareness against what it was last aware of, emitting `perceive` entries ordered by agent id then target id. */
@@ -769,11 +925,14 @@ export class Match {
     for (const agentId of liveAgents) {
       const current: Record<string, Record<string, Value>> = {};
       for (const [targetId, entity] of liveEntities) {
-        if (!session.entityVisible(agentId, targetId)) continue;
         const kind = this.registry.kinds.get(entity.kind)!;
+        const entityVis = agentId === targetId
+          ? true
+          : this.cachedVisible(session, `e:${agentId}\u0000${targetId}`, kind.visible, agentId, targetId, entity.kind);
+        if (!entityVis) continue;
         const fields: Record<string, Value> = {};
         for (const fspec of kind.fields.values()) {
-          if (session.visibleTo(agentId, fspec, targetId, entity.kind)) {
+          if (this.cachedVisible(session, `f:${agentId}\u0000${targetId}\u0000${fspec.name}`, fspec.visible, agentId, targetId, entity.kind)) {
             fields[fspec.name] = entity.fields[fspec.name];
           }
         }
@@ -846,7 +1005,7 @@ export class Match {
   }
 
   private sessionNow(): Session {
-    this.session ??= new Session(this.registry, this.state, this.scenario.world);
+    this.session ??= new Session(this.registry, this.state, this.scenario.world, undefined, this.derivedCache);
     return this.session;
   }
 
@@ -1119,9 +1278,7 @@ export class Match {
             JSON.stringify(key === undefined ? held : (held as Record<string, Value>)[key]) === JSON.stringify(next);
           if (target.owner === 'game') {
             if (same(this.state.game[target.field])) continue;
-            // A global is logged whole, so a keyed write records the map with that entry changed.
-            const whole = key === undefined ? next : { ...(this.state.game[target.field] as Record<string, Value>), [key]: next };
-            this.write({ t: 'global', field: target.field, value: whole });
+            this.write({ t: 'global', field: target.field, ...(key === undefined ? {} : { key }), value: next });
           } else {
             const id = this.scope()[target.owner].v as string;
             const entity = this.state.entities[id];
@@ -1212,14 +1369,29 @@ export class Match {
         const cause = this.cause();
         // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel
         this.record({ t: 'checkpoint', label: fx.label, count: this.state.checkpoints + 1 }, undefined, cause);
-        // 2. Kind checks on live entities
+        // 2. Kind checks on created or affected live entities since the last checkpoint
         const session = this.sessionNow();
-        const failed = Object.keys(this.state.entities).flatMap((id) =>
-          session.failedChecks(id).map((message) => `${id}: ${message}`),
-        );
+        const failed: string[] = [];
+        for (const checkKey of this.dirtyChecks) {
+          const sep = checkKey.lastIndexOf('\u0000');
+          const id = checkKey.slice(0, sep);
+          const idx = Number(checkKey.slice(sep + 1));
+          const entity = this.state.entities[id];
+          if (!entity) continue;
+          const kind = this.registry.kinds.get(entity.kind)!;
+          const check = kind.checks[idx];
+          const deps = new Set<string>([`e:${id}`]);
+          const ok = session.evalTracked(check.that, { self: session.handle(id, kind.name) }, deps) === true;
+          const prevDeps = this.checkDeps.get(checkKey);
+          if (prevDeps) unindexDeps(this.checkByDep, checkKey, prevDeps);
+          this.checkDeps.set(checkKey, deps);
+          indexDeps(this.checkByDep, checkKey, deps);
+          if (!ok) failed.push(`${id}: ${check.message}`);
+        }
         if (failed.length > 0) {
           throw new RuleError('invalid-value', `checkpoint "${fx.label}" failed kind checks: ${failed.join('; ')}`);
         }
+        this.dirtyChecks.clear();
         // 3. Perception settle hook
         this.settlePerception(cause);
         // 4. Scenario end conditions matching this checkpoint

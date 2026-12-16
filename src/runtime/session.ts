@@ -86,12 +86,32 @@ export function invalid(registry: Registry, world: World, state: State, type: Va
   }
 }
 
+export interface DerivedEntry {
+  value: unknown;
+  deps: Set<string>;
+  calls?: HostCall[];
+  rebind: boolean;
+}
+
+export interface DerivedCache {
+  entries: Map<string, DerivedEntry>;
+  byDep: Map<string, Set<string>>;
+}
+
+function containsRef(type: ValueType): boolean {
+  if (type.k === 'ref') return true;
+  if (type.k === 'list') return containsRef(type.of);
+  if (type.k === 'map') return containsRef(type.val);
+  return false;
+}
+
 export class Session {
-  private readonly derived = new Map<string, unknown>();
-  private readonly derivedCalls = new Map<string, HostCall[]>();
+  private readonly derived: Map<string, DerivedEntry>;
+  private readonly derivedByDep: Map<string, Set<string>> | null;
   private readonly computing = new Set<string>();
   private readonly handles = new Map<string, Handle>();
   private readonly globals: Record<string, unknown>;
+  private depTracker: Set<string> | null = null;
   readonly registry: Registry;
   readonly state: State;
   readonly world: World;
@@ -99,12 +119,31 @@ export class Session {
   readonly viewer?: string;
   private unfiltered: Session | null = null;
 
-  constructor(registry: Registry, state: State, world: World, viewer?: string) {
+  constructor(registry: Registry, state: State, world: World, viewer?: string, derivedCache?: DerivedCache) {
     this.registry = registry;
     this.state = state;
     this.world = world;
     this.viewer = viewer;
+    this.derived = derivedCache ? derivedCache.entries : new Map();
+    this.derivedByDep = derivedCache ? derivedCache.byDep : null;
     this.globals = registry.globalsFor(this);
+  }
+
+  /** Records a state read dependency when an evaluation is being tracked. */
+  noteDep(dep: string): void {
+    this.depTracker?.add(dep);
+  }
+
+  /** Evaluates an expression while recording all state read dependencies into `deps`. */
+  evalTracked(compiled: Compiled, vars: Record<string, unknown>, deps: Set<string>): unknown {
+    const prev = this.depTracker;
+    this.depTracker = deps;
+    try {
+      return this.eval(compiled, vars);
+    } finally {
+      this.depTracker = prev;
+      if (prev) for (const d of deps) prev.add(d);
+    }
   }
 
   /** The geometry host of the map, built once per map. */
@@ -116,14 +155,15 @@ export class Session {
    * Evaluates a `VisibleSpec` against the unfiltered state.
    * When `viewerId` is absent, only viewer-independent specs can return `true`.
    */
-  evalVisible(spec: VisibleSpec | undefined, viewerId?: string, selfId?: string, selfKind?: string): boolean {
+  evalVisible(spec: VisibleSpec | undefined, viewerId?: string, selfId?: string, selfKind?: string, deps?: Set<string>): boolean {
     if (!spec) return true;
     if (spec.constant !== undefined) return spec.constant;
     if (this.viewer !== undefined) {
-      return (this.unfiltered ??= new Session(this.registry, this.state, this.world)).evalVisible(spec, viewerId, selfId, selfKind);
+      return (this.unfiltered ??= new Session(this.registry, this.state, this.world)).evalVisible(spec, viewerId, selfId, selfKind, deps);
     }
     const vars: Record<string, unknown> = {};
     if (selfId !== undefined) vars.self = this.handle(selfId, selfKind!);
+    const run = (compiled: Compiled) => (deps ? this.evalTracked(compiled, vars, deps) : this.eval(compiled, vars)) === true;
     if (spec.expr) {
       if (spec.usesViewer) {
         if (viewerId === undefined) return false;
@@ -131,7 +171,7 @@ export class Session {
         if (!viewerEntity) return false;
         vars.viewer = this.handle(viewerId, viewerEntity.kind);
       }
-      return this.eval(spec.expr, vars) === true;
+      return run(spec.expr);
     }
     if (spec.byKind) {
       if (viewerId === undefined) return spec.default ?? false;
@@ -140,7 +180,7 @@ export class Session {
       const compiled = spec.byKind.get(viewerEntity.kind);
       if (!compiled) return spec.default ?? false;
       vars.viewer = this.handle(viewerId, viewerEntity.kind);
-      return this.eval(compiled, vars) === true;
+      return run(compiled);
     }
     return true;
   }
@@ -229,12 +269,14 @@ export class Session {
   }
 
   entitiesOf(kind: string): Handle[] {
+    this.noteDep(`k:${kind}`);
     return Object.entries(this.state.entities)
       .filter(([id, entity]) => entity.kind === kind && (this.viewer === undefined || this.entityVisible(this.viewer, id)))
       .map(([id]) => this.handle(id, kind));
   }
 
   readGlobal(name: string): unknown {
+    this.noteDep(`g:${name}`);
     const spec = this.registry.globals.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec)) {
       throw new RuleError('hidden', `game.${name} is hidden from agent "${this.viewer}"`);
@@ -243,6 +285,7 @@ export class Session {
   }
 
   readField(id: string, kind: KindSpec, name: string): unknown {
+    this.noteDep(`f:${id}\u0000${name}`);
     const entity = this.state.entities[id];
     if (!entity) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
     if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
@@ -258,10 +301,13 @@ export class Session {
   readDerived(id: string, kind: KindSpec, name: string): unknown {
     const key = `${id}\u0000${name}`;
     const outer = this.registry.trace;
-    if (this.derived.has(key)) {
+    const spec = kind.derived.get(name)!;
+    const cached = this.derived.get(key);
+    if (cached) {
+      if (this.depTracker) for (const d of cached.deps) this.depTracker.add(d);
       // A traced reader is shown the host calls the value was computed from, cached or not.
-      outer?.push(...(this.derivedCalls.get(key) ?? []));
-      return this.derived.get(key);
+      if (outer && cached.calls) outer.push(...cached.calls);
+      return cached.rebind ? this.hydrate(cached.value as Value, spec.type) : cached.value;
     }
     if (this.computing.has(key)) throw new RuleError('cycle', `derived value ${kind.name}.${name} depends on itself`);
     if (!this.state.entities[id]) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
@@ -271,16 +317,36 @@ export class Session {
     this.computing.add(key);
     const calls: HostCall[] = [];
     if (outer) this.registry.trace = calls;
+    const deps = new Set<string>([`e:${id}`]);
+    const prevTracker = this.depTracker;
+    this.depTracker = deps;
     try {
-      const spec = kind.derived.get(name)!;
       const self = this.handle(id, kind.name);
       const value = spec.each
         ? new Map(spec.each.keys.map((item) => [item, this.eval(spec.value, { self, [spec.each!.variable]: item })]))
         : this.eval(spec.value, { self });
-      this.derived.set(key, value);
-      if (outer) this.derivedCalls.set(key, calls);
+      const rebind = containsRef(spec.type);
+      const entry: DerivedEntry = {
+        value: rebind ? dehydrate(value) : value,
+        deps,
+        ...(outer ? { calls } : {}),
+        rebind,
+      };
+      this.derived.set(key, entry);
+      if (this.derivedByDep) {
+        for (const dep of deps) {
+          let set = this.derivedByDep.get(dep);
+          if (!set) {
+            set = new Set();
+            this.derivedByDep.set(dep, set);
+          }
+          set.add(key);
+        }
+      }
       return value;
     } finally {
+      this.depTracker = prevTracker;
+      if (prevTracker) for (const d of deps) prevTracker.add(d);
       this.computing.delete(key);
       if (outer) {
         this.registry.trace = outer;
@@ -294,6 +360,7 @@ export class Session {
       throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
     }
     const { rel, side, other } = kind.traversals.get(name)!;
+    this.noteDep(`r:${rel}\u0000${side}\u0000${id}`);
     const links = this.state.links[rel] ?? [];
     const ids = side === 'from'
       ? links.filter(([from]) => from === id).map(([, to]) => to)

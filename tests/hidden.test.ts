@@ -197,9 +197,10 @@ describe('a write to a computed map key', () => {
     }
     match.advance();
     expect(match.state.game.tally).toEqual({ a: 2, b: 1 });
-    // A global is logged whole: the scenario's starting value, then one entry per write.
-    expect(match.log.filter((event) => event.t === 'global' && event.field === 'tally').map((event) => (event as any).value))
-      .toEqual([{}, { a: 1 }, { a: 1, b: 1 }, { a: 2, b: 1 }]);
+    // Setup logs the starting map whole; each keyed write logs only { key, value }.
+    expect(match.log.filter((event) => event.t === 'global' && event.field === 'tally').map((event) =>
+      event.t === 'global' ? (event.key === undefined ? { value: event.value } : { key: event.key, value: event.value }) : null,
+    )).toEqual([{ value: {} }, { key: 'a', value: 1 }, { key: 'b', value: 1 }, { key: 'a', value: 2 }]);
   });
 
   it('writes an entry of an entity\'s map, as a keyed event', () => {

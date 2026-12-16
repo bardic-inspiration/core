@@ -108,34 +108,6 @@ the change, and a gate on wall-clock time fails at random.
 
 Release: v2.0.0.
 
-When one thing changes, core aims to do work in proportion to that change, not
-to the size of what surrounds it. State that did not change, and anything
-derived from it, is not rebuilt, copied, or logged again. This is the goal
-optimization is held to, not an invariant: it binds the cases listed here,
-each of which a test counts.
-- **Globals.** A write to one key of a map-typed global logs
-  `{ t: 'global', field, key, value }`, as a write to an entity's field does,
-  not the whole map, and `apply` updates only `draft.game[field][key]`. A
-  write of the whole map still logs `{ t: 'global', field, value }`.
-- **Derived values.** Core tracks read dependencies for cached derived values
-  and carries unaffected entries across state transitions, recomputing a
-  derived value only when something it reads has changed.
-- **End conditions.** Each scenario end condition tracks its read
-  dependencies and is evaluated again only when something it reads has
-  changed.
-- **Kind checks.** At a checkpoint, only the checks of entities created, or
-  holding a value a check reads that changed, since the last checkpoint are
-  evaluated.
-- **Perception.** Settling awareness evaluates a `visible` expression again,
-  for an agent and an entity, field, or global, only when something it reads
-  has changed since the last settle
-  ([`spec/decisions.md`](spec/decisions.md) "Memory").
-- Each case above is held by a test that counts the work done (host builds,
-  cell evaluations, log payload size, derived evaluations, end-condition
-  evaluations, check evaluations, visibility evaluations) and names this
-  section. Counts are deterministic, so these tests never flake.
-- **Cost of a change** joins the quality bars: in proportion to what changed,
-  for the cases above, held by tests that count.
 - **Performance targets** join the quality bars as targets for an ordinary
   web game on mid-range hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 250 kB minified (≤ 80 kB gzip) —
