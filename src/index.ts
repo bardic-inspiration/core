@@ -20,7 +20,7 @@ export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
 export { Match, findOptions } from './runtime/match.ts';
 export type {
-  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, Seat, SeatRequest, Snapshot,
+  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, Seat, SeatChoice, SeatRequest, Snapshot,
 } from './runtime/match.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
 export { replay, fork, stripPerception } from './runtime/replay.ts';

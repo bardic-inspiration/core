@@ -75,9 +75,10 @@ describe('a hand', () => {
     const dealt = ['p-north', 'p-east', 'p-south', 'p-west'].flatMap((id) => fields(match, id).hole as number[]);
     expect(new Set(dealt).size).toBe(8);
     expect((match.state.game.deck as number[]).length).toBe(44);
-    expect(first.options.map((option) => option.intent)).toEqual(['fold', 'call', 'raise', 'raise', 'raise', 'raise']);
-    // The minimum raise, half the pot, the pot, and all in.
-    expect(first.options.filter((option) => option.intent === 'raise').map((option) => option.params.to)).toEqual([40, 45, 70, 1000]);
+    expect(first.options.map((option) => option.intent)).toEqual(['fold', 'call', 'raise']);
+    expect(first.options.find((option) => option.intent === 'raise')!.ranges).toEqual({
+      to: { type: 'int', min: 40, max: 1000, step: 1 },
+    });
   });
 
   it('gives the big blind the last word, and makes the next raise at least as big as the last', () => {
@@ -86,7 +87,7 @@ describe('a hand', () => {
     choose(match, 'north', 'raise', { to: 90 }); // the pot: a raise of 70
     const east = match.advance()!;
     expect(east.seat).toBe('east');
-    expect(Math.min(...east.options.filter((option) => option.intent === 'raise').map((option) => option.params.to as number))).toBe(160);
+    expect(east.options.find((option) => option.intent === 'raise')!.ranges!.to.min).toBe(160);
     choose(match, 'east', 'fold');
     choose(match, 'south', 'call');
     // West called before the raise, so west is asked again. That closes the betting.
@@ -153,7 +154,7 @@ describe('hidden cards', () => {
 
   it('will not score a behavior that reads another player\'s cards', () => {
     const cheat = {
-      format: 3, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.3.0' },
+      format: 3, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.4.0' },
       behaviors: { cheat: { scores: { call: 'all.player.map(p, p.strength).max()' } } },
     };
     const { byName } = compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat]);
@@ -212,7 +213,7 @@ describe('all-in and side pots', () => {
     choose(match, 'west', 'raise', { to: 40 }); // the minimum raise
     choose(match, 'north', 'call');
     // East shoves for 55: 15 more than the bet, less than a full raise of 20.
-    choose(match, 'east', 'raise', { to: 55 });
+    choose(match, 'east', 'allIn');
     choose(match, 'south', 'call');
     // West and north have acted since the last full raise: they may call or fold, but not raise again.
     const west = match.advance()!;

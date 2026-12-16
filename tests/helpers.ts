@@ -103,9 +103,16 @@ export function choose(match: Match, seat: string, intent: string, want: Record<
   if (!decision) throw new Error(`the match ended before ${seat} could ${intent}`);
   if (decision.seat !== seat) throw new Error(`expected ${seat} to decide, but it is ${decision.seat}'s decision`);
   const index = decision.options.findIndex((option) =>
-    option.intent === intent && Object.entries(want).every(([name, value]) => JSON.stringify(option.params[name]) === JSON.stringify(value)));
+    option.intent === intent && Object.entries(want).every(([name, value]) =>
+      (option.ranges && name in option.ranges) || JSON.stringify(option.params[name]) === JSON.stringify(value)));
   if (index < 0) throw new Error(`${seat} cannot ${intent} ${JSON.stringify(want)}; legal: ${JSON.stringify(decision.options)}`);
-  match.submit(index);
+  const option = decision.options[index];
+  if (option.ranges) {
+    const values = Object.fromEntries(Object.keys(option.ranges).map((name) => [name, want[name] as number]));
+    match.submit(index, values);
+  } else {
+    match.submit(index);
+  }
 }
 
 /** Evaluates a global-scope expression over a state, as a stored value. */

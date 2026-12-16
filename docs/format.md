@@ -195,9 +195,14 @@ intents:
 ```
 
 A param with `in` is enumerated over that list; later params may depend on
-earlier ones. A param without `in` is given by the prompt. `seat`, the
-deciding seat, is always bound. The legal intents are every binding for which
-all gates hold.
+earlier ones. A scalar param of type `int` or `number` may instead declare
+`range: { min, max, step? }` (declaring both `in` and `range` is refused):
+`min`, `max`, and `step` read only discrete params, `seat`, and state; for
+`int`, `step` defaults to `1` and must be a whole number; for `number`, an
+omitted `step` allows any finite value in `[min, max]`. Gates may not read
+ranged params. A param with neither `in` nor `range` is given by the prompt.
+`seat`, the deciding seat, is always bound. The legal intents are every
+discrete binding for which all gates hold and all ranges are valid.
 
 ## Effects
 
@@ -325,10 +330,15 @@ score is an expression in the scope of the intent it weighs (its params, and
 set can be changed, swapped, or varied without recompiling the rules.
 
 A utility seat takes the highest-scoring legal intent and breaks ties with its
-own seeded stream. An intent the behavior does not score counts as 0. A goal
-multiplies the scores it names while its condition holds; its condition sees
-the same params as the scores it scales, and a negative factor turns a score
-around (`move: -1` makes "towards the prey" into "away from it").
+own seeded stream. An intent the behavior does not score counts as 0. For
+intents with ranged parameters, a behavior may declare
+`chooseParam: { <intent>: { <param>: <expr> } }` over the intent's discrete
+params, `seat`, and `memory`; the result is clamped to `[min, max]` and snapped
+to the nearest aligned step (ties toward `min`, never above `max`), defaulting
+to `min` when omitted. A goal multiplies the scores it names while its
+condition holds; its condition sees the same discrete params as the scores it
+scales, and a negative factor turns a score around (`move: -1` makes "towards
+the prey" into "away from it").
 
 Several sets given together merge in order. A later set adds behaviors, and
 adds to or replaces the scores and goals of earlier ones (a goal is replaced

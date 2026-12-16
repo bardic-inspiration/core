@@ -37,10 +37,19 @@ type Frame =
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number }
   | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean };
 
-/** One legal intent a seat may choose: every param bound, every gate passed. */
+/** Bounds for a ranged scalar parameter, evaluated in the deciding agent's view. */
+export interface RangeSpec {
+  type: 'int' | 'number';
+  min: number;
+  max: number;
+  step?: number;
+}
+
+/** One legal intent a seat may choose: every discrete param bound, every gate passed. */
 export interface Option {
   intent: string;
   params: Record<string, Value>;
+  ranges?: Record<string, RangeSpec>;
 }
 
 export interface Decision {
@@ -97,6 +106,7 @@ export interface GateResult {
 /** One way to bind an offered intent's params, legal or not. */
 export interface Candidate {
   params: Record<string, Value>;
+  ranges?: Record<string, RangeSpec>;
   legal: boolean;
   /** Its index among the decision's options, when legal. */
   option?: number;
@@ -390,28 +400,61 @@ export class Match {
 
   /**
    * Takes the pending decision: option `index` of the ones `advance` returned.
-   * `rng` is for a replay, which restores the seat's stream to where the log
-   * says the original decision left it.
+   * `values` supplies the chosen scalar for every ranged param when the option
+   * has `ranges`. `rng` is for a replay, which restores the seat's stream to
+   * where the log says the original decision left it.
    */
-  submit(index: number, rng?: number): void {
+  submit(index: number, values?: Record<string, number>, rng?: number): void {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const option = decision.options[index];
     if (!option) throw new RuleError('no-option', `there is no option ${index} to choose`);
+    if (!option.ranges) {
+      if (values !== undefined) throw new RuleError('invalid-value', `option "${option.intent}" has no ranged parameters`);
+    } else {
+      if (values === undefined || values === null || typeof values !== 'object' || Array.isArray(values)) {
+        throw new RuleError('invalid-value', `option "${option.intent}" requires ranged parameter values`);
+      }
+      for (const key of Object.keys(values)) {
+        if (!Object.hasOwn(option.ranges, key)) {
+          throw new RuleError('invalid-value', `unknown ranged parameter "${key}" for intent "${option.intent}"`);
+        }
+      }
+      for (const [key, spec] of Object.entries(option.ranges)) {
+        if (!Object.hasOwn(values, key)) {
+          throw new RuleError('invalid-value', `missing ranged parameter "${key}" for intent "${option.intent}"`);
+        }
+        const v = values[key];
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          throw new RuleError('invalid-value', `ranged parameter "${key}" must be a finite number`);
+        }
+        if (v < spec.min || v > spec.max) {
+          throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) is outside [${spec.min}, ${spec.max}]`);
+        }
+        if (spec.type === 'int' && !Number.isInteger(v)) {
+          throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) must be a whole number`);
+        }
+        if (spec.step !== undefined && v !== spec.min + Math.round((v - spec.min) / spec.step) * spec.step) {
+          throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) is not aligned to step ${spec.step} from ${spec.min}`);
+        }
+      }
+    }
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const position = rng ?? this.drawn;
     this.pending = null;
     this.drawn = null;
     this.decisions += 1;
     frame.asked = true;
+    const params = option.ranges ? { ...option.params, ...values } : option.params;
     // The decision is logged under whatever asked for it: an intent or a signal, or nothing when the flow did.
     const seq = this.record({
-      t: 'intent', seat: decision.seat, agent: decision.agent, intent: option.intent, params: option.params, of: decision.options.length,
+      t: 'intent', seat: decision.seat, agent: decision.agent, intent: option.intent, params, of: decision.options.length,
+      ...(option.ranges ? { ranged: true as const } : {}),
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
     this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
-    this.enter(this.registry.intents.get(option.intent)!, decision.seat, option.params, seq);
+    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq);
   }
 
   /**
@@ -420,13 +463,13 @@ export class Match {
    * `no-option` when none matches, and `ambiguous-option` when more than one
    * does, recording nothing on failure.
    */
-  choose(query: OptionQuery): void {
+  choose(query: OptionQuery, values?: Record<string, number>): void {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const matches = findOptions(decision, query);
     if (matches.length === 0) throw new RuleError('no-option', `no offered option matches intent "${query.intent}"`);
     if (matches.length > 1) throw new RuleError('ambiguous-option', `${matches.length} offered options match intent "${query.intent}"`);
-    this.submit(matches[0]);
+    this.submit(matches[0], values);
   }
 
   /**
@@ -450,6 +493,7 @@ export class Match {
     return {
       seat: decision.seat, agent: decision.agent, options: decision.options, state: this.agentView(decision.agent),
       scores: (behavior) => this.scores(behavior, decision.seat, decision.options, decision.agent),
+      chooseParams: (behavior, index) => this.chooseParams(behavior, decision.seat, decision.options[index], decision.agent),
       pick: (count) => this.pick(count),
     };
   }
@@ -460,7 +504,9 @@ export class Match {
     if (!decision) return null;
     const seat = seats[decision.seat];
     if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
-    this.submit(seat.choose(this.request()));
+    const choice = seat.choose(this.request());
+    if (typeof choice === 'number') this.submit(choice);
+    else this.submit(choice.index, choice.values);
     return decision;
   }
 
@@ -490,6 +536,40 @@ export class Match {
       }
       return value;
     });
+  }
+
+  /** A behavior's chosen ranged parameter values for one option, clamped and snapped to step (ties toward min, never above max). */
+  chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
+    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
+    if (!option?.ranges) return {};
+    const agentId = agent ?? (this.pending?.seat === seat ? this.pending.agent : undefined);
+    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
+    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
+    const exprs = behavior.chooseParam.get(option.intent);
+    const vars = exprs
+      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session), memory }
+      : undefined;
+    const out: Record<string, number> = {};
+    for (const [key, spec] of Object.entries(option.ranges)) {
+      const expr = exprs?.get(key);
+      if (!expr) {
+        out[key] = spec.min;
+        continue;
+      }
+      const raw = Number(session.eval(expr, vars!));
+      const clamped = Number.isNaN(raw) ? spec.min : Math.min(spec.max, Math.max(spec.min, raw));
+      if (spec.step === undefined) {
+        out[key] = clamped;
+      } else {
+        const k = (clamped - spec.min) / spec.step;
+        const lo = Math.floor(k);
+        const hi = lo + 1;
+        const vLo = spec.min + lo * spec.step;
+        const vHi = spec.min + hi * spec.step;
+        out[key] = vHi > spec.max || clamped - vLo <= vHi - clamped ? vLo : vHi;
+      }
+    }
+    return out;
   }
 
   /**
@@ -818,7 +898,9 @@ export class Match {
 
   private intentVars(intent: IntentSpec, seat: string, params: Record<string, Value>): Vars {
     const vars: Vars = { seat: { t: SEAT, v: seat } };
-    for (const param of intent.params) vars[param.name] = { t: param.type, v: params[param.name] };
+    for (const param of intent.params) {
+      if (param.name in params) vars[param.name] = { t: param.type, v: params[param.name] };
+    }
     return vars;
   }
 
@@ -853,14 +935,44 @@ export class Match {
       if (report) explain!.push(report);
       const context: Record<string, unknown> = { seat };
       for (const param of intent.params) {
-        if (!param.in) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
+        if (!param.in && !param.range) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
       }
       const bound = () => Object.fromEntries(intent.params.filter((param) => param.name in context).map((param) => [param.name, dehydrate(context[param.name])]));
       const open = intent.params.filter((param) => param.in);
+      const ranged = intent.params.filter((param) => param.range);
+      const evalRanges = (): Record<string, RangeSpec> | null => {
+        if (ranged.length === 0) return {};
+        const out: Record<string, RangeSpec> = {};
+        for (const param of ranged) {
+          const r = param.range!;
+          try {
+            const min = Number(session.eval(r.min, context));
+            const max = Number(session.eval(r.max, context));
+            if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
+            if (param.type.k === 'int') {
+              const step = r.step !== undefined ? Number(session.eval(r.step, context)) : 1;
+              if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
+              out[param.name] = { type: 'int', min, max, step };
+            } else {
+              if (r.step !== undefined) {
+                const step = Number(session.eval(r.step, context));
+                if (!Number.isFinite(step) || step <= 0) return null;
+                out[param.name] = { type: 'number', min, max, step };
+              } else {
+                out[param.name] = { type: 'number', min, max };
+              }
+            }
+          } catch (error) {
+            if (error instanceof RuleError && error.code === 'hidden') return null;
+            throw error;
+          }
+        }
+        return out;
+      };
       const fill = (index: number) => {
         if (index === open.length) {
           if (!report) {
-            const legal = intent.gates.every((gate) => {
+            const gatesPass = intent.gates.every((gate) => {
               try {
                 return session.eval(gate, context) === true;
               } catch (error) {
@@ -868,7 +980,10 @@ export class Match {
                 throw error;
               }
             });
-            if (legal) options.push({ intent: name, params: bound() });
+            if (!gatesPass) return;
+            const ranges = evalRanges();
+            if (ranges === null) return;
+            options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges } : {}) });
             return;
           }
           const gates = intent.gates.map((gate): GateResult => {
@@ -882,9 +997,17 @@ export class Match {
               return { source: gate.source, result: 'error', error: (error as Error).message, calls: [] };
             }
           });
-          const legal = gates.every((gate) => gate.result === 'pass');
-          if (legal) options.push({ intent: name, params: bound() });
-          report.candidates.push({ params: bound(), legal, ...(legal ? { option: options.length - 1 } : {}), gates });
+          const gatesPass = gates.every((gate) => gate.result === 'pass');
+          const ranges = gatesPass ? evalRanges() : null;
+          const legal = gatesPass && ranges !== null;
+          if (legal) options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges: ranges! } : {}) });
+          report.candidates.push({
+            params: bound(),
+            ...(legal && ranged.length > 0 ? { ranges: ranges! } : {}),
+            legal,
+            ...(legal ? { option: options.length - 1 } : {}),
+            gates,
+          });
           return;
         }
         const param = open[index];
@@ -1125,13 +1248,17 @@ export interface SeatRequest {
   state: State;
   /** The utility a behavior gives each option. */
   scores(behavior: BehaviorSpec): number[];
+  /** The ranged parameter values a behavior chooses for option `index`. */
+  chooseParams(behavior: BehaviorSpec, index: number): Record<string, number>;
   /** A draw from the seat's own random stream: an integer in [0, count). */
   pick(count: number): number;
 }
+
+export type SeatChoice = number | { index: number; values?: Record<string, number> };
 
 /** Anything that can fill a seat: a player, a scripted AI, an agent. It takes the legal intents and returns one. */
 export interface Seat {
   /** What drives the seat, for a match record: a behavior's name, `random`, a player. */
   readonly name?: string;
-  choose(request: SeatRequest): number;
+  choose(request: SeatRequest): SeatChoice;
 }

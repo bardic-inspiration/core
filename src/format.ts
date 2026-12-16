@@ -65,10 +65,18 @@ export interface RelationDoc {
   doc?: string;
 }
 
+export interface RangeDoc {
+  min: Expr;
+  max: Expr;
+  step?: Expr;
+}
+
 export interface ParamDoc {
   type: string;
   /** Domain to enumerate, an expression yielding a list. Absent: the prompt must give the value. */
   in?: Expr;
+  /** Numeric bounds for a ranged scalar param (`int` or `number`). */
+  range?: RangeDoc;
 }
 
 export interface IntentDoc {
@@ -135,6 +143,7 @@ export interface GoalDoc {
 export interface BehaviorDoc {
   doc?: string;
   scores?: Record<string, Expr>;
+  chooseParam?: Record<string, Record<string, Expr>>;
   goals?: GoalDoc[];
 }
 

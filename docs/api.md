@@ -50,14 +50,14 @@ match.run(bindSeats(scenario, behaviors));                   // to the end, head
 ```
 
 Or one decision at a time: `advance()` runs to the next decision and returns
-it (the seat and its legal options), and `submit(index)` or `choose(query)`
-takes it. A human seat is driven the same way. `step(seats)` does both with a
-driver.
+it (the seat and its legal options), and `submit(index, values?)` or
+`choose(query, values?)` takes it. A human seat is driven the same way.
+`step(seats)` does both with a driver.
 
 | Call | Gives |
 |---|---|
 | `match.run(seats)` | Plays to the end: `{ outcome, state, log }`. |
-| `match.advance()`, `match.submit(index)`, `match.choose(query)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query, or both with a driver. |
+| `match.advance()`, `match.submit(index, values?)`, `match.choose(query, values?)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query (with `values` when the option has `ranges`), or both with a driver. |
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state as a seat may know it (union of its live agents' awareness plus viewer-independent items; unfiltered for a referee). |
@@ -86,10 +86,12 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
   `query.intent` and whose `params` deeply equal every key supplied in
   `query.params`, ignoring keys `query.params` omits. `OptionQuery` is
   `{ intent: string; params?: Record<string, Value> }`.
-- `match.choose(query: OptionQuery)` submits the unique option of the pending
-  decision matching `query`. It throws a `RuleError` with code `no-decision`
-  when no decision is pending, `no-option` when zero options match, and
-  `ambiguous-option` when more than one matches, recording nothing to state
+- `match.choose(query: OptionQuery, values?: Record<string, number>)` submits
+  the unique option of the pending decision matching `query`, forwarding
+  `values` as `submit` does. It throws a `RuleError` with code `no-decision`
+  when no decision is pending, `no-option` when zero options match,
+  `ambiguous-option` when more than one matches, and `invalid-value` when
+  `values` is missing, unexpected, or out of range, recording nothing to state
   or the log on failure.
 
 ### Explaining a decision
@@ -173,14 +175,16 @@ Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
 ## Drivers
 
 A driver is a `Seat`: `{ name?, choose(request) }`, where `choose` returns
-the index of one option and `name` is what a match record calls it. Its
-request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
+either the index of one option or `{ index, values? }` (`SeatChoice`) when the
+option has `ranges`, and `name` is what a match record calls it. Its request is
+a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 | Field | Holds |
 |---|---|
 | `seat`, `agent`, `options` | The deciding seat, the deciding agent's entity id, and the decision's options. |
 | `state` | The state through the seat's view. |
 | `scores(behavior)` | A behavior's score for each option. |
+| `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 - `new RandomSeat()` picks uniformly.
@@ -445,7 +449,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
-| `Decision`, `Option`, `OptionQuery`, `Seat`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, drivers, snapshots, and referee changes. |
+| `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |

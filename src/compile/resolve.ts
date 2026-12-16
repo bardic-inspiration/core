@@ -751,23 +751,56 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const params = Object.entries(intent.params ?? {}).map(([param, raw]) => {
       if (RESERVED_VARS.has(param)) issue('invalid', `intents.${name}.params.${param}`, `"${param}" is a reserved name`);
       const paramDoc = typeof raw === 'string' ? { type: raw } : raw;
-      return { name: param, type: type(paramDoc.type, `intents.${name}.params.${param}.type`), source: paramDoc.in };
+      return {
+        name: param,
+        type: type(paramDoc.type, `intents.${name}.params.${param}.type`),
+        source: paramDoc.in,
+        range: paramDoc.range,
+      };
     });
-    const vars: Vars = new Map([['seat', { k: 'seat' }]]);
-    for (const param of params) if (param.source === undefined) vars.set(param.name, param.type);
-    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    const discreteVars: Vars = new Map([['seat', { k: 'seat' }]]);
     for (const param of params) {
-      if (param.source === undefined) spec.params.push({ name: param.name, type: param.type });
-      else {
-        const domain = expr(param.source, vars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
-        spec.params.push({ name: param.name, type: param.type, in: domain });
-        vars.set(param.name, param.type);
+      if (param.source !== undefined && param.range !== undefined) {
+        issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
+      }
+      if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
+    }
+    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    // Compile discrete `in` params first so `discreteVars` holds all discrete params (no ranged params).
+    const compiledByName = new Map<string, IntentSpec['params'][number]>();
+    for (const param of params) {
+      if (param.source === undefined && param.range === undefined) {
+        compiledByName.set(param.name, { name: param.name, type: param.type });
+      } else if (param.source !== undefined && param.range === undefined) {
+        const domain = expr(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
+        compiledByName.set(param.name, { name: param.name, type: param.type, in: domain });
+        discreteVars.set(param.name, param.type);
       }
     }
+    // Compile ranged params against `discreteVars` (so min/max/step cannot read any ranged param).
+    const effectVars: Vars = new Map(discreteVars);
+    for (const param of params) {
+      if (param.range === undefined) continue;
+      if (param.type.k !== 'int' && param.type.k !== 'number') {
+        issue('type', `intents.${name}.params.${param.name}.range`, 'range is only allowed on int or number parameters');
+        compiledByName.set(param.name, { name: param.name, type: param.type });
+        continue;
+      }
+      const pPath = `intents.${name}.params.${param.name}.range`;
+      const min = expr(param.range.min, discreteVars, `${pPath}.min`, ['int', 'double']);
+      const max = expr(param.range.max, discreteVars, `${pPath}.max`, ['int', 'double']);
+      const step = param.range.step !== undefined
+        ? expr(param.range.step, discreteVars, `${pPath}.step`, ['int', 'double'])
+        : undefined;
+      compiledByName.set(param.name, { name: param.name, type: param.type, range: { min, max, ...(step ? { step } : {}) } });
+      effectVars.set(param.name, param.type);
+    }
+    for (const param of params) spec.params.push(compiledByName.get(param.name)!);
+    // Gates are compiled against `discreteVars`, so reading any ranged param in a gate is a CompileError.
     const gates = intent.gate === undefined ? [] : Array.isArray(intent.gate) ? intent.gate : [intent.gate];
-    gates.forEach((gate, index) => spec.gates.push(expr(gate, vars, `intents.${name}.gate.${index}`, ['bool'])));
+    gates.forEach((gate, index) => spec.gates.push(expr(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
     registry.intents.set(name, spec);
-    intentScopes.set(name, vars);
+    intentScopes.set(name, effectVars);
   }
 
   for (const [name, entries] of Object.entries(doc.menus ?? {})) {
@@ -965,7 +998,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             issue('unknown', `${path}.prompt.offer`, `unknown intent "${offered}"`);
             continue;
           }
-          for (const param of intent.params.filter((p) => !p.in)) {
+          for (const param of intent.params.filter((p) => !p.in && !p.range)) {
             used.add(param.name);
             const known = withTypes.get(param.name);
             if (!(param.name in given)) issue('invalid', `${path}.prompt`, `intent "${offered}" needs "${param.name}" given`);

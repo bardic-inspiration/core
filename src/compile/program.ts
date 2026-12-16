@@ -106,11 +106,19 @@ export type Fx =
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'checkpoint'; label: string };
 
+export interface ParamRangeSpec {
+  min: Compiled;
+  max: Compiled;
+  step?: Compiled;
+}
+
 export interface ParamSpec {
   name: string;
   type: ValueType;
-  /** Absent for a param the prompt gives. */
+  /** Absent for a param the prompt gives or a ranged param. */
   in?: Compiled;
+  /** Numeric range for a ranged scalar param (`int` or `number`). */
+  range?: ParamRangeSpec;
 }
 
 export interface IntentSpec {
@@ -138,6 +146,7 @@ export interface BehaviorSpec {
   /** The registry it was compiled against; it scores no other's matches. */
   registry: Registry;
   scores: Map<string, Compiled>;
+  chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
 }
 

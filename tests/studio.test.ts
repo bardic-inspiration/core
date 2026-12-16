@@ -280,9 +280,9 @@ describe('explained enumeration', () => {
         if (!decision) break;
         const candidates = match.explain().intents.flatMap((intent) => intent.candidates.map((candidate) => ({ intent: intent.intent, ...candidate })));
         const legal = candidates.filter((candidate) => candidate.legal);
-        expect(legal.map(({ intent, params }) => ({ intent, params }))).toEqual(decision.options);
+        expect(legal.map(({ intent, params, ranges }) => ({ intent, params, ...(ranges ? { ranges } : {}) }))).toEqual(decision.options);
         expect(legal.map((candidate) => candidate.option)).toEqual(decision.options.map((_, index) => index));
-        for (const candidate of candidates) expect(candidate.gates.every((gate) => gate.result === 'pass')).toBe(candidate.legal);
+        for (const candidate of candidates) if (candidate.legal) expect(candidate.gates.every((gate) => gate.result === 'pass')).toBe(true);
         match.step(seats);
       }
     }
