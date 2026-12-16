@@ -114,71 +114,11 @@ Release: v2.0.0.
 | Prop | An entity of any other kind: it never decides and holds no awareness or memory (a card, a chip, a weapon, a boulder). |
 | Seat | As in [`docs/architecture.md`](docs/architecture.md) "Concepts", owning any number of agents (including zero, as a referee seat does). |
 
-### Declaring agents
-
-```yaml
-kinds:
-  creature:
-    agent:
-      seat: seat                  # required: a declared field of type `seat` on this kind
-      archetype: "self.size"      # optional: string/enum expression over `self`, for prediction
-    visible: "!self.hidden || viewer.passivePerception >= self.stealth"
-    fields:
-      seat: seat
-```
-
-- A kind is an agent kind when it declares
-  `agent: { seat: <fieldName>, archetype?: <expr> }`.
-- Refused at compile time (`INV-2`):
-  - `agent.seat` does not name a declared field of that kind, or that field's
-    type is not `seat`;
-  - `agent.archetype`, when given, does not type-check as `string` or an enum
-    over `{ self }`, or reads a field, derived value, or relation that
-    declares a `visible` other than `true`;
-  - a ruleset contains a `prompt` effect but declares no agent kind.
-  Why: an agent's archetype is recorded once for every agent that perceives
-  it ([`spec/decisions.md`](spec/decisions.md) "Memory"), so it may read
-  only what every viewer sees.
-- An agent's archetype is the value of `agent.archetype`, or its kind's name
-  when the kind declares none.
-- The seat field is an ordinary field and may be written. The deciding seat
-  is read from it when a decision is asked; a write afterwards takes effect
-  at the next decision.
-  Why: control can change hands during play (a charmed creature, a traded
-  piece) without the agent's memory being lost.
-- Every shipped ruleset whose seats decide declares at least one agent kind
-  (`player` in hold 'em and checkers, `creature` in 5e, `machine` in
-  junkyard).
-
-### Prompts and adjudication
-
-```yaml
-- prompt:
-    agent: actor                  # expression whose static type is an agent kind
-    with: { actor: actor }
-    offer: [turn]
-    repeat: true
-    ifNone: [...]
-```
-
-- `prompt` replaces `seat:` with `agent:`. The compiler verifies that `agent`
-  evaluates to a declared agent kind; `prompt.seat` is refused (`INV-2`).
-- At runtime, the deciding agent is that live entity (`RuleError` if missing
-  or destroyed), and the deciding seat is read from its declared `agent.seat`
-  field (`RuleError` if not a seat in the scenario).
-- `Decision` and `SeatRequest` carry both `seat: string` and `agent: string`
-  (the deciding agent's entity id). `SeatRequest.state` is
-  `match.agentView(agent)`, not the seat's view. The `intent` log entry
-  records both `seat` and `agent`.
-  Why: a seat playing several agents would otherwise be shown, for each
-  decision, what all of them perceive.
-- `match.adjudicate(refereeSeat, agentId, intentName, params)` takes the
-  acting agent's entity id (`RuleError` if missing or not of an agent kind);
-  the deciding seat follows from its declared seat field.
-- Inside an intent's `in`, `gate`, `effects`, and a behavior's expressions,
-  `seat` remains in scope (type `seat`).
-
 ### Per-agent visibility and whole-entity hiding
+
+- `SeatRequest.state` becomes `match.agentView(agent)` instead of the seat's
+  view (a seat playing several agents would otherwise be shown, for each
+  decision, what all of them perceive).
 
 - `visible` may be declared on a **kind**, a **field**, or a **global**.
 - **Typing `viewer`:**

@@ -44,9 +44,9 @@ const effect = {
     closed({ while: expr, do: effects }, ['while', 'do']),
     closed({
       prompt: closed({
-        seat: expr, with: exprMap, offer: { type: 'array', items: name, minItems: 1 },
+        agent: expr, with: exprMap, offer: { type: 'array', items: name, minItems: 1 },
         repeat: { type: 'boolean' }, ifNone: effects,
-      }, ['seat', 'offer']),
+      }, ['agent', 'offer']),
     }, ['prompt']),
     closed({ done: { const: true } }, ['done']),
     closed({ emit: { type: 'string', pattern: DOTTED }, with: exprMap }, ['emit']),
@@ -78,6 +78,7 @@ const body = {
   globals: named(field),
   kinds: named(closed({
     doc: { type: 'string' },
+    agent: closed({ seat: name, archetype: expr }, ['seat']),
     fields: named(field),
     derived: named(closed({ type: { type: 'string' }, value: expr, each: name, doc: { type: 'string' } }, ['type', 'value'])),
     checks: { type: 'array', items: closed({ that: expr, message: { type: 'string' } }, ['that', 'message']) },

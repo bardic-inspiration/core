@@ -19,6 +19,12 @@ function rollerRuleset() {
         last: { type: 'int', default: 0 },
         count: { type: 'int', default: 0 },
       },
+      kinds: {
+        player: {
+          agent: { seat: 'seat' },
+          fields: { seat: 'seat' },
+        },
+      },
       intents: {
         rollOne: {
           effects: [
@@ -36,7 +42,7 @@ function rollerRuleset() {
           effects: [{ set: { 'game.count': '99' } }],
         },
       },
-      flow: [{ while: 'game.count < 99', do: [{ prompt: { seat: "'player'", offer: ['rollOne', 'rollTwo', 'finish'] } }] }],
+      flow: [{ while: 'game.count < 99', do: [{ prompt: { agent: 'all.player.first()', offer: ['rollOne', 'rollTwo', 'finish'] } }] }],
     },
   });
 }
@@ -47,6 +53,7 @@ function rollerScenario(registry: ReturnType<typeof rollerRuleset>) {
     scenario: { id: 'test' },
     ruleset: { id: 'roller', version: '1.0.0' },
     seats: { player: {} },
+    entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
     end: [{ when: 'game.count >= 99', outcome: { done: true } }],
   });
 }

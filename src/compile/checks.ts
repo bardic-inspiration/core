@@ -6,11 +6,11 @@ import type { CompileErrorCode, Fx, Registry } from './program.ts';
 
 type Report = (code: CompileErrorCode, path: string, message: string) => void;
 
-/** Collects every `self.<name>` property access in a parsed CEL AST. */
-export function collectSelfReads(node: unknown, into: Set<string>): void {
+/** Collects every `<root>.<name>` property access in a parsed CEL AST. */
+function collectRootReads(node: unknown, root: string, into: Set<string>): void {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
-    for (const item of node) collectSelfReads(item, into);
+    for (const item of node) collectRootReads(item, root, into);
     return;
   }
   const ast = node as { op?: unknown; args?: unknown };
@@ -22,11 +22,21 @@ export function collectSelfReads(node: unknown, into: Set<string>): void {
     ast.args[0] &&
     typeof ast.args[0] === 'object' &&
     (ast.args[0] as { op?: unknown; args?: unknown }).op === 'id' &&
-    (ast.args[0] as { op?: unknown; args?: unknown }).args === 'self'
+    (ast.args[0] as { op?: unknown; args?: unknown }).args === root
   ) {
     into.add(ast.args[1]);
   }
-  if (ast.args !== undefined) collectSelfReads(ast.args, into);
+  if (ast.args !== undefined) collectRootReads(ast.args, root, into);
+}
+
+/** Collects every `self.<name>` property access in a parsed CEL AST. */
+export function collectSelfReads(node: unknown, into: Set<string>): void {
+  collectRootReads(node, 'self', into);
+}
+
+/** Collects every `game.<name>` property access in a parsed CEL AST. */
+export function collectGameReads(node: unknown, into: Set<string>): void {
+  collectRootReads(node, 'game', into);
 }
 
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
@@ -64,6 +74,24 @@ export function checkStatic(
   derivedReads: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
   issue: Report,
 ): void {
+  // 0. A ruleset with a `prompt` effect must declare at least one agent kind.
+  const hasAgentKind = [...registry.kinds.values()].some((kind) => kind.agent !== undefined);
+  if (!hasAgentKind) {
+    let promptPath: string | null = null;
+    for (const [blockId, list] of registry.blocks) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].op === 'prompt') {
+          promptPath = `${blockId}.${i}.prompt`;
+          break;
+        }
+      }
+      if (promptPath) break;
+    }
+    if (promptPath) {
+      issue('invalid', promptPath, 'a ruleset with a prompt effect must declare at least one agent kind');
+    }
+  }
+
   // 1. Static derived-value cycles (same-kind `self.<derived>` reads).
   for (const [kindName, readsByDerived] of derivedReads) {
     const kind = registry.kinds.get(kindName);

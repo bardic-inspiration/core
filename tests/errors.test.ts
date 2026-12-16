@@ -141,7 +141,7 @@ describe('RuleError codes', () => {
     expectRuleError(() => match.author('ref', [{ destroy: 'ghost' }]), 'missing');
     expectRuleError(() => match.author('ref', [{ ground: { at: [0, 0], layer: 'lava', value: 1 } }]), 'missing');
     expectRuleError(() => match.author('ref', [{ link: { rel: 'holds', from: 't1', to: 't2' } }]), 'missing');
-    expectRuleError(() => match.adjudicate('ref', 'a', 'fly', {}), 'missing');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'fly', {}), 'missing');
     expectRuleError(() => match.adjudicate('ref', 'nobody', 'bump', { token: 't1' }), 'missing');
     const expr = compileExpression(registry, 'game.turns');
     expectRuleError(() => expr.evaluate(match.state, scenario, { viewer: 'nobody' }), 'missing');
@@ -161,11 +161,11 @@ describe('RuleError codes', () => {
 
     expectRuleError(() => match.author('ref', [{ set: { id: 't1', field: 'value', value: 'bad' } }]), 'invalid-value');
     expectRuleError(() => match.author('ref', [{ set: { id: 't1', field: 'value', value: -5 } }]), 'invalid-value');
-    expectRuleError(() => match.adjudicate('ref', 'a', 'bump', { token: 'nope' }), 'invalid-value');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { token: 'nope' }), 'invalid-value');
     const expr = compileExpression(registry, 'n + 1', { vars: { n: 'int' } });
     expectRuleError(() => expr.evaluate(match.state, scenario, { vars: { n: 'x' } }), 'invalid-value');
 
-    match.adjudicate('ref', 'a', 'badRoll', {});
+    match.adjudicate('ref', 't1', 'badRoll', {});
     expectRuleError(() => match.advance(), 'invalid-value');
   });
 
@@ -179,18 +179,18 @@ describe('RuleError codes', () => {
     const match = new Match(registry, scenario, 1);
 
     expectRuleError(() => match.author('a', [{ destroy: 't1' }]), 'not-allowed');
-    expectRuleError(() => match.adjudicate('a', 'a', 'bump', { token: 't1' }), 'not-allowed');
+    expectRuleError(() => match.adjudicate('a', 't1', 'bump', { token: 't1' }), 'not-allowed');
     expectRuleError(() => match.author('ref', [{ ground: { at: [0, 0], layer: 'rock', value: 1 } }]), 'not-allowed');
     expectRuleError(() => match.author('ref', [{ create: { id: 't1', kind: 'token', fields: { owner: 'a', color: 'red' } } }]), 'not-allowed');
 
     const badDone = tiny();
     badDone.intents.bump.effects.push({ done: true });
-    badDone.flow = [{ prompt: { seat: 'seats.first()', offer: ['bump'], repeat: true } }];
+    badDone.flow = [{ prompt: { agent: 'all.token.first()', offer: ['bump'], repeat: true } }];
     const doneReg = compileWith(badDone);
     const doneScen = tinyScenario();
     doneScen.seats.ref = { referee: true };
     const doneMatch = new Match(doneReg, loadScenario(doneReg, doneScen), 1);
-    doneMatch.adjudicate('ref', 'a', 'bump', { token: 't1' });
+    doneMatch.adjudicate('ref', 't1', 'bump', { token: 't1' });
     expectRuleError(() => doneMatch.advance(), 'not-allowed');
   });
 
@@ -227,7 +227,7 @@ describe('RuleError codes', () => {
     match.run(bindSeats(scenario, compileBehaviors(registry, tinyBehaviors())));
     expectRuleError(() => match.choose({ intent: 'bump' }), 'no-decision');
     expectRuleError(() => match.author('ref', [{ destroy: 't1' }]), 'no-decision');
-    expectRuleError(() => match.adjudicate('ref', 'a', 'bump', { token: 't1' }), 'no-decision');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { token: 't1' }), 'no-decision');
   });
 
   it('uses cycle when a derived value depends on itself across entities', () => {

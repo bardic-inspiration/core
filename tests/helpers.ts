@@ -17,6 +17,7 @@ export const tiny = (): any => ({
   globals: { turns: { type: 'int', default: 0 } },
   kinds: {
     token: {
+      agent: { seat: 'owner' },
       fields: { owner: 'seat', color: 'color', value: { type: 'int', default: 1 } },
       derived: { double: { type: 'int', value: 'self.value * 2' } },
       checks: [{ that: 'self.value >= 0', message: 'value cannot be negative' }],
@@ -31,7 +32,7 @@ export const tiny = (): any => ({
       effects: [{ set: { 'token.value': 'token.value + 1' } }, { emit: 'bumped', with: { token: 'token' } }],
     },
   },
-  flow: [{ while: 'true', do: [{ each: 'player', in: 'seats', do: [{ prompt: { seat: 'player', offer: ['bump'] } }] }] }],
+  flow: [{ while: 'true', do: [{ each: 't', in: 'all.token', do: [{ prompt: { agent: 't', offer: ['bump'] } }] }] }],
 });
 
 /** A behavior set for the tiny ruleset. */

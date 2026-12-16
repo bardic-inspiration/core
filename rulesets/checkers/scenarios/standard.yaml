@@ -2,7 +2,7 @@
 # ruleset: a player who cannot move loses, and forty quiet king moves draw.
 format: 3
 scenario: { id: standard, title: Standard game }
-ruleset: { id: checkers, version: 0.2.0 }
+ruleset: { id: checkers, version: 0.3.0 }
 
 seats:
   red: { behavior: simple }

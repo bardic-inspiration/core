@@ -59,9 +59,11 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 
 Every decision in a match is asked, chosen, and recorded the same way,
 whether the flow asks for a turn or an intent's effects ask for a reaction:
-the runtime enumerates the deciding seat's options, a driver returns the
-index of one, and the choice is one `intent` entry in the log. The contract,
-and how scripted seats choose, is in [`decisions.md`](decisions.md).
+a prompt names a live agent, its owning seat is read from its declared
+`agent.seat` field, the runtime enumerates the options, a driver returns the
+index of one, and the choice is one `intent` entry in the log carrying both
+`seat` and `agent`. The contract, and how scripted seats choose, is in
+[`decisions.md`](decisions.md).
 
 ## Hidden information
 
@@ -81,8 +83,9 @@ and how scripted seats choose, is in [`decisions.md`](decisions.md).
   write to a mutable cell layer. Each must be something the ruleset
   declares, typed as it declares it. The changes of one call are applied
   together or not at all.
-- A ruling makes an intent happen for a seat, whatever is on offer. Its
-  params are type-checked; its gates are not evaluated.
+- A ruling makes an intent happen for an acting agent, whatever is on offer;
+  the deciding seat is derived from that agent's declared `agent.seat` field.
+  Its params are type-checked; its gates are not evaluated.
 - A change or a ruling made while a decision is pending sets that decision
   aside; the prompt asks again afterwards.
 - Every entry a referee authors carries `by`, the referee's seat.

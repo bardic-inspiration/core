@@ -51,7 +51,7 @@ describe('compile', () => {
     ['an extra signal argument', (d) => { d.intents.bump.effects[1].with.force = 2; }, /takes no "force"/],
     ['a reaction to an unknown signal', (d) => { d.reactions[0].on = 'bounced'; }, /unknown signal "bounced"/],
     ['a prompt offering an unknown intent', (d) => { d.flow[0].do[0].do[0].prompt.offer = ['pass']; }, /unknown intent "pass"/],
-    ['a prompt seat that is not a seat', (d) => { d.flow[0].do[0].do[0].prompt.seat = 'game.turns'; }, /is int, but string is needed/],
+    ['a prompt agent that is not an agent kind', (d) => { d.flow[0].do[0].do[0].prompt.agent = 'game.turns'; }, /must evaluate to a declared agent kind/],
     ['a prompt that does not give a needed param', (d) => { delete d.intents.bump.params.token.in; }, /needs "token" given/],
     ['a create that leaves out a required field', (d) => { d.reactions[0].do.push({ create: { kind: 'token', fields: { owner: 'token.owner' } } }); }, /token needs "color"/],
     ['a create of an unknown kind', (d) => { d.reactions[0].do.push({ create: { kind: 'coin' } }); }, /unknown kind "coin"/],
@@ -184,7 +184,7 @@ describe('compile-time static checks', () => {
       };
       doc.intents.pass = { params: {}, effects: [{ call: 'finish' }] };
       doc.intents.bump.effects.push({ done: true });
-      doc.flow = [{ prompt: { seat: 'seats.first()', offer: ['bump', 'pass'], repeat: true } }];
+      doc.flow = [{ prompt: { agent: 'all.token.first()', offer: ['bump', 'pass'], repeat: true } }];
       expect(() => compileWith(doc)).not.toThrow();
     });
   });
@@ -304,7 +304,7 @@ describe('scenario', () => {
 
   it('holds a ruleset with fixed seats to exactly those seats', () => {
     const checkers = loadRuleset('checkers');
-    const doc = { format: 3, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.2.0' }, seats: { red: {}, green: {} } };
+    const doc = { format: 3, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.3.0' }, seats: { red: {}, green: {} } };
     expect(refusal(() => loadScenario(checkers, doc))).toMatch(/fixes the seats as red, black/);
   });
 });

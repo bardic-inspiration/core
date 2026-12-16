@@ -97,7 +97,11 @@ is in [`host.md`](host.md).
 ```yaml
 kinds:
   creature:
+    agent:
+      seat: seat                          # required: a declared field of type `seat` on this kind
+      archetype: "self.size"              # optional: string/enum expression over `self`
     fields:
+      seat: seat
       speed: int                          # required
       defeated: { type: bool, default: false }
       hp: { type: int, init: self.hpMax } # computed once, at creation
@@ -106,6 +110,13 @@ kinds:
     checks:
       - { that: "self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
 ```
+
+A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
+instances can be prompted to decide, and its `seat` field (which must be a
+declared field of type `seat`) names the owning seat. `archetype`, when given,
+must type-check as `string` or an enum over `{ self }` and may not read any
+field, derived value, or global with `visible` other than `true`. A ruleset
+with a `prompt` effect must declare at least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -185,7 +196,7 @@ The closed set. Each effect is one of these.
 | `if: expr`, `then`, `else` | Branches. |
 | `each: name`, `in`, `do` | Runs once per item. An entity destroyed meanwhile is skipped. |
 | `while: expr`, `do` | Loops. |
-| `prompt: { seat, with, offer, repeat, ifNone }` | Asks a seat to choose among the offered intents. |
+| `prompt: { agent, with, offer, repeat, ifNone }` | Asks an agent (and its owning seat) to choose among the offered intents. |
 | `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
 | `emit: signal`, `with` | Emits a signal; its reactions run in declaration order. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
@@ -195,8 +206,11 @@ a `roll`. The rest only steer.
 
 ### Prompts and the flow
 
-A prompt is how any seat decides anything. The flow uses it for turns; an
-intent's effects use it for a choice during resolution, such as a reaction.
+A prompt is how any agent decides anything. `agent` is an expression whose
+static type is a declared agent kind; at runtime it must evaluate to a live
+entity whose declared `agent.seat` field names a seat in the scenario. The
+flow uses prompts for turns; an intent's effects use them for a choice during
+resolution, such as a reaction.
 
 ```yaml
 flow:
@@ -207,7 +221,7 @@ flow:
         do:
           - emit: turn.start
             with: { actor: actor }
-          - prompt: { seat: actor.seat, with: { actor: actor }, offer: [turn], repeat: true }
+          - prompt: { agent: actor, with: { actor: actor }, offer: [turn], repeat: true }
 ```
 
 `offer` lists intents or menus. With `repeat`, the seat is asked again after

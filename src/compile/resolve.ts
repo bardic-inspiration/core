@@ -11,7 +11,7 @@ import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectSelfReads } from './checks.ts';
+import { checkStatic, collectGameReads, collectSelfReads } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
@@ -220,6 +220,15 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       spec.derived.set(derived, { name: derived, type: derivedType, each, value: undefined as never });
     }
+    if (kindDoc.agent) {
+      const seatField = spec.fields.get(kindDoc.agent.seat);
+      if (!seatField) {
+        issue('unknown', `kinds.${name}.agent.seat`, `unknown field "${kindDoc.agent.seat}" on kind "${name}"`);
+      } else if (seatField.type.k !== 'seat') {
+        issue('type', `kinds.${name}.agent.seat`, `agent seat field "${kindDoc.agent.seat}" must have type seat, got ${showType(seatField.type)}`);
+      }
+      spec.agent = { seat: kindDoc.agent.seat };
+    }
     kinds.set(name, spec);
   }
 
@@ -420,18 +429,26 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   // ── Visibility, then kinds: inits, derived values, checks ────────────────
   const SEAT: ValueType = { k: 'seat' };
+  const isRestrictedVisible = (visible: Expr | undefined): boolean =>
+    visible !== undefined && visible !== true && String(visible).trim() !== 'true';
+  const restrictedGlobals = new Set<string>();
   for (const [name, raw] of Object.entries(doc.globals ?? {})) {
     if (typeof raw === 'string' || raw.visible === undefined) continue;
     globals.get(name)!.visible = expr(raw.visible, new Map([['viewer', SEAT]]), `globals.${name}.visible`, ['bool']);
+    if (isRestrictedVisible(raw.visible)) restrictedGlobals.add(name);
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const restrictedFields = new Map<string, Set<string>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
+    const hiddenFields = new Set<string>();
+    restrictedFields.set(name, hiddenFields);
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
       if (typeof raw !== 'string' && raw.visible !== undefined) {
         spec.fields.get(field)!.visible = expr(raw.visible, new Map([...self, ['viewer', SEAT]]), `kinds.${name}.fields.${field}.visible`, ['bool']);
+        if (isRestrictedVisible(raw.visible)) hiddenFields.add(field);
         registry.secrets = true;
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
@@ -456,6 +473,38 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
         issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
       );
+    }
+    if (kindDoc.agent?.archetype !== undefined && spec.agent) {
+      const selfReads = new Set<string>();
+      const gameReads = new Set<string>();
+      const archPath = `kinds.${name}.agent.archetype`;
+      spec.agent.archetype = expr(
+        kindDoc.agent.archetype, self, archPath, ['string'],
+        issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, selfReads);
+          collectGameReads(ast, gameReads);
+        },
+      );
+      for (const g of gameReads) {
+        if (restrictedGlobals.has(g)) {
+          issue('invalid', archPath, `agent.archetype may not read global "${g}" with restricted visibility`);
+        }
+      }
+      const visits = [...selfReads];
+      const seen = new Set(visits);
+      while (visits.length > 0) {
+        const member = visits.pop()!;
+        if (hiddenFields.has(member)) {
+          issue('invalid', archPath, `agent.archetype may not read field "${member}" with restricted visibility`);
+        } else if (kindReads.has(member)) {
+          for (const next of kindReads.get(member)!) {
+            if (!seen.has(next)) {
+              seen.add(next);
+              visits.push(next);
+            }
+          }
+        }
+      }
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
@@ -670,7 +719,16 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'while', when, do: `${path}.do` });
       } else if ('prompt' in fx) {
         const spec = fx.prompt;
-        const seat = expr(spec.seat, here(), `${path}.prompt.seat`, ['string']);
+        if ('seat' in (spec as unknown as Record<string, unknown>)) {
+          issue('invalid', `${path}.prompt.seat`, 'prompt.seat is not supported; use prompt.agent');
+        }
+        const agent = expr(spec.agent, here(), `${path}.prompt.agent`);
+        if (agent.type) {
+          const agentKind = agent.type.startsWith('kind.') ? kinds.get(agent.type.slice(5)) : undefined;
+          if (!agentKind?.agent) {
+            issue('type', `${path}.prompt.agent`, `prompt.agent must evaluate to a declared agent kind, got ${agent.type}`);
+          }
+        }
         const given = (spec.with ?? {}) as Record<string, Expr>;
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
@@ -700,7 +758,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
         out.push({
-          op: 'prompt', seat, with: withBindings, offer, repeat: spec.repeat === true,
+          op: 'prompt', agent, with: withBindings, offer, repeat: spec.repeat === true,
           ifNone: spec.ifNone ? `${path}.ifNone` : undefined,
         });
       } else if ('done' in fx) {

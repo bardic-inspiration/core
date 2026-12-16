@@ -137,7 +137,7 @@ describe('runtime failures', () => {
 
   it('ends as complete when the flow runs out', () => {
     const doc = tiny();
-    doc.flow = [{ prompt: { seat: "'a'", offer: ['bump'] } }];
+    doc.flow = [{ prompt: { agent: 'all.token.first()', offer: ['bump'] } }];
     const registry = compileWith(doc);
     const scenario = tinyScenario();
     scenario.end = [];

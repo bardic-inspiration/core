@@ -35,7 +35,7 @@ type Frame =
   | { f: 'each'; at: At; items: Value[]; i: number }
   | { f: 'while'; at: At }
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number }
-  | { f: 'prompt'; at: At; seat: string; given: Vars; asked: boolean; finished: boolean };
+  | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean };
 
 /** One legal intent a seat may choose: every param bound, every gate passed. */
 export interface Option {
@@ -45,6 +45,7 @@ export interface Option {
 
 export interface Decision {
   seat: string;
+  agent: string;
   options: Option[];
 }
 
@@ -333,7 +334,8 @@ export class Match {
             this.stack.pop();
             break;
           }
-          const options = this.enumerate(top, fx);
+          const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
+          const options = this.enumerate(top, fx, seat);
           if (options.length === 0) {
             this.stack.pop();
             if (!top.asked) {
@@ -353,7 +355,7 @@ export class Match {
             for (const name of offered) this.coverage.intentOffered(name);
           }
           this.drawn = null;
-          this.pending = { seat: top.seat, options };
+          this.pending = { seat, agent, options };
           return this.pending;
         }
       }
@@ -380,7 +382,7 @@ export class Match {
     frame.asked = true;
     // The decision is logged under whatever asked for it: an intent or a signal, or nothing when the flow did.
     const seq = this.record({
-      t: 'intent', seat: decision.seat, intent: option.intent, params: option.params, of: decision.options.length,
+      t: 'intent', seat: decision.seat, agent: decision.agent, intent: option.intent, params: option.params, of: decision.options.length,
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
     this.coverage?.intentChosen(option.intent);
@@ -421,7 +423,7 @@ export class Match {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     return {
-      seat: decision.seat, options: decision.options, state: this.view(decision.seat),
+      seat: decision.seat, agent: decision.agent, options: decision.options, state: this.view(decision.seat),
       scores: (behavior) => this.scores(behavior, decision.seat, decision.options),
       pick: (count) => this.pick(count),
     };
@@ -471,7 +473,7 @@ export class Match {
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const intents: IntentExplanation[] = [];
-    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, intents);
+    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, intents);
     return { seat: decision.seat, intents };
   }
 
@@ -549,20 +551,32 @@ export class Match {
    * the prompt on offer: how an unplanned action is mapped onto the ruleset.
    * Params are type-checked; gates are the referee's to waive.
    */
-  adjudicate(seat: string, actor: string, intentName: string, params: Record<string, unknown>): void {
+  adjudicate(seat: string, agentId: string, intentName: string, params: Record<string, unknown>): void {
     this.requireReferee(seat);
     const intent = this.registry.intents.get(intentName);
     if (!intent) throw new RuleError('missing', `the ruleset declares no intent "${intentName}"`);
-    if (!this.scenario.world.seats.includes(actor)) throw new RuleError('missing', `"${actor}" is not a seat in this match`);
+    const { agent, seat: actorSeat } = this.resolveAgent(agentId, `adjudicate.${intentName}`);
     for (const param of intent.params) {
       const reason = invalid(this.registry, this.scenario.world, this.state, param.type, params[param.name]);
       if (reason) throw new RuleError('invalid-value', `${intentName}.${param.name}: ${reason}`);
     }
     this.pending = null;
     this.drawn = null;
-    const seq = this.record({ t: 'intent', seat: actor, intent: intentName, params: params as Record<string, Value> }, seat);
+    const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: params as Record<string, Value> }, seat);
     this.coverage?.intentChosen(intentName);
-    this.enter(intent, actor, params as Record<string, Value>, seq);
+    this.enter(intent, actorSeat, params as Record<string, Value>, seq);
+  }
+
+  private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
+    const entity = this.state.entities[agentId];
+    if (!entity) throw new RuleError('missing', `${where}: agent "${agentId}" does not exist`);
+    const kind = this.registry.kinds.get(entity.kind);
+    if (!kind?.agent) throw new RuleError('not-allowed', `${where}: entity "${agentId}" of kind "${entity.kind}" is not an agent`);
+    const seat = entity.fields[kind.agent.seat];
+    if (typeof seat !== 'string' || !this.scenario.world.seats.includes(seat)) {
+      throw new RuleError('invalid-value', `${where}: agent "${agentId}" seat field "${kind.agent.seat}" is not a seat in this match`);
+    }
+    return { agent: agentId, seat };
   }
 
   private requireReferee(seat: string): void {
@@ -680,11 +694,11 @@ export class Match {
    * With `explain`, every binding is reported there, legal or not, in a
    * session of its own with the host's answers traced.
    */
-  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, explain?: IntentExplanation[]): Option[] {
-    const hidden = this.registry.secrets && !this.scenario.doc.seats[frame.seat]?.referee;
+  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, explain?: IntentExplanation[]): Option[] {
+    const hidden = this.registry.secrets && !this.scenario.doc.seats[seat]?.referee;
     const session = explain
-      ? new Session(this.registry, this.state, this.scenario.world, hidden ? frame.seat : undefined)
-      : this.sessionFor(frame.seat);
+      ? new Session(this.registry, this.state, this.scenario.world, hidden ? seat : undefined)
+      : this.sessionFor(seat);
     const traced = <T>(run: () => T): { value: T; calls: HostCall[] } => {
       const calls: HostCall[] = [];
       const outer = this.registry.trace;
@@ -700,7 +714,7 @@ export class Match {
       const intent = this.registry.intents.get(name)!;
       const report: IntentExplanation | undefined = explain && { intent: name, domains: [], candidates: [] };
       if (report) explain!.push(report);
-      const context: Record<string, unknown> = { seat: frame.seat };
+      const context: Record<string, unknown> = { seat };
       for (const param of intent.params) {
         if (!param.in) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
       }
@@ -884,8 +898,10 @@ export class Match {
         this.stack.push({ f: 'while', at });
         break;
       case 'prompt': {
-        const seat = this.checked(SEAT, dehydrate(this.evaluate(fx.seat)), fx.seat.path) as string;
-        this.stack.push({ f: 'prompt', at, seat, given: this.bound(fx.with), asked: false, finished: false });
+        const raw = dehydrate(this.evaluate(fx.agent));
+        if (typeof raw !== 'string') throw new RuleError('invalid-value', `${fx.agent.path}: expected an agent entity`);
+        this.resolveAgent(raw, fx.agent.path);
+        this.stack.push({ f: 'prompt', at, agent: raw, given: this.bound(fx.with), asked: false, finished: false });
         break;
       }
       case 'done': {
@@ -919,6 +935,7 @@ export class Match {
 /** What a seat is shown when it must decide. */
 export interface SeatRequest {
   seat: string;
+  agent: string;
   options: Option[];
   state: State;
   /** The utility a behavior gives each option. */

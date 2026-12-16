@@ -83,7 +83,7 @@ describe('behaviors as their own layer', () => {
     const dnd = loadRuleset('dnd-5e-2024-slice');
     const fight = loadScenarioFile(dnd, 'dnd-5e-2024-slice', 'worg-vs-scout');
     const rooted = {
-      format: 3, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
+      format: 3, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.5.0' },
       behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
     };
     const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024-slice/behaviors/default.yaml'), rooted]);
@@ -125,7 +125,7 @@ describe('causes in the log', () => {
     const refereed = loadScenario(registry, { ...tinyScenario(), seats: { a: {}, b: {}, ref: { referee: true } } });
     const match = new Match(registry, refereed, 1);
     match.author('ref', [{ set: { id: 't1', field: 'value', value: 2 } }]);
-    match.adjudicate('ref', 'b', 'bump', { token: 't2' });
+    match.adjudicate('ref', 't2', 'bump', { token: 't2' });
     match.advance();
     const [authored, ruled, set] = match.log.slice(-5);
     expect(authored).toMatchObject({ t: 'set', by: 'ref' });
@@ -374,7 +374,7 @@ describe('replay and forking with a referee', () => {
     match.advance();
     match.author('ref', [{ set: { id: 't2', field: 'value', value: 0 } }, { create: { kind: 'token', fields: { owner: 'b', color: 'red' } } }]);
     match.step(drivers());
-    match.adjudicate('ref', 'b', 'bump', { token: 't2' });
+    match.adjudicate('ref', 't2', 'bump', { token: 't2' });
     match.step(drivers());
     match.author('ref', [{ destroy: 'gift' }]);
     match.run(drivers());

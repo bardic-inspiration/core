@@ -171,7 +171,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
       const at = match.log.length;
       const next = log[at];
       if (next.by && next.t === 'intent') {
-        match.adjudicate(next.by, next.seat, next.intent, next.params);
+        match.adjudicate(next.by, next.agent, next.intent, next.params);
         decision = null;
       } else if (next.by) {
         // One call to `author` is one run of entries by the same referee.
@@ -181,7 +181,9 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         decision = null;
       } else if (decision) {
         if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
-        const index = next.seat === decision.seat ? decision.options.findIndex((option) => sameOption(option, next)) : -1;
+        const index = next.seat === decision.seat && next.agent === decision.agent
+          ? decision.options.findIndex((option) => sameOption(option, next))
+          : -1;
         if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
         match.submit(index, next.rng);
         decision = null;
