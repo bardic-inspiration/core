@@ -365,7 +365,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `createGridHost`, `compareHosts` | function | [Hosts](#hosts). |
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
-| `FORMAT_VERSION` | constant | The `format:` this build reads: 2. |
+| `FORMAT_VERSION` | constant | The `format:` this build reads: 3. |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |

@@ -1,6 +1,6 @@
 # English draughts. A closed game written in the open-game format: nothing is
 # authored during play, and the scenario declares the end.
-format: 2
+format: 3
 ruleset: { id: checkers, version: 0.2.1, title: Checkers (English draughts) }
 
 seats: [red, black]

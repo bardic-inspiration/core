@@ -7,9 +7,9 @@
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, type CompileErrorCode, type Registry } from '../compile/program.ts';
-import { FORMAT_VERSION, type MapDoc, type MapPlaces } from '../format.ts';
+import type { MapDoc, MapPlaces } from '../format.ts';
 import type { CellValues, Point, SpaceMap } from '../lib/functions.ts';
-import { schemaIssues, validators, type Issue } from '../validate.ts';
+import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
 import { emptyState } from './state.ts';
 
@@ -165,12 +165,13 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
  * a host is given, or a `CompileError` with every reason it was refused.
  */
 export function loadMap(registry: Registry, raw: unknown): SpaceMap {
+  const formatIssue = checkFormat('map', raw);
+  if (formatIssue) throw new CompileError([formatIssue]);
   const validate = validators.map;
   if (!validate(raw)) throw new CompileError(schemaIssues('map', validate.errors));
   const doc = raw as MapDoc;
   const issues: Issue[] = [];
   const issue: Report = (code, path, message) => issues.push({ code, path: `map.${path}`, message });
-  if (doc.format !== FORMAT_VERSION) issue('format', 'format', `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}`);
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }

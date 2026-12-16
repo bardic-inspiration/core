@@ -8,7 +8,7 @@ import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny } from '.
 
 const base = () => readYaml('rulesets/dnd-5e-2024-slice/ruleset.yaml');
 const extension = (body: Record<string, unknown>, wants = '0.4.0') => ({
-  format: 2, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024-slice', version: wants }, ...body,
+  format: 3, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024-slice', version: wants }, ...body,
 });
 
 describe('extensions', () => {
@@ -94,7 +94,7 @@ describe('a tick-driven sandbox (fixture)', () => {
   const registry = compileWith(fixture('ticker'));
   const builder = () => new UtilitySeat(compileBehaviors(registry, fixture('ticker.behaviors')).byName.get('builder')!);
   const scenario = loadScenario(registry, {
-    format: 2,
+    format: 3,
     scenario: { id: 'yard' },
     ruleset: { id: 'ticker', version: '0.1.0' },
     seats: { yard: { behavior: 'builder' } },

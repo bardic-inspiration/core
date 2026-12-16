@@ -107,7 +107,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 2 |
+| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 3 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |

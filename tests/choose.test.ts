@@ -232,7 +232,7 @@ describe('registry.tables', () => {
       flags: { enabled: true, hidden: false },
     };
     const ext = {
-      format: 2,
+      format: 3,
       extension: { id: 'extra-tables', version: '1.0.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       tables: {
@@ -291,7 +291,7 @@ describe('registry.tables', () => {
     });
 
     const map = loadMap(registry, {
-      format: 2,
+      format: 3,
       map: { id: 'room' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       width: 2,

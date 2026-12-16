@@ -3,8 +3,7 @@
 // the input to `resolve.ts`.
 
 import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
-import { FORMAT_VERSION } from '../format.ts';
-import { schemaIssues, validators, type Issue } from '../validate.ts';
+import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>
@@ -159,13 +158,14 @@ export interface Layered {
 /** Validates each document's structure and merges them. Issues are collected, never thrown. */
 export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   const structure = (which: 'ruleset' | 'extension' | 'kit', doc: unknown, prefix: string): boolean => {
+    const formatIssue = checkFormat(prefix, doc);
+    if (formatIssue) {
+      issues.push(formatIssue);
+      return false;
+    }
     const validate = validators[which];
     if (!validate(doc)) {
       issues.push(...schemaIssues(prefix, validate.errors));
-      return false;
-    }
-    if ((doc as { format: number }).format !== FORMAT_VERSION) {
-      issues.push({ code: 'format', path: `${prefix}.format`, message: `format ${(doc as { format: number }).format} is not supported; this core reads format ${FORMAT_VERSION}` });
       return false;
     }
     return true;

@@ -2,8 +2,11 @@
 // any name is resolved or expression parsed: unknown keys fail, so a typo can
 // never be silently ignored (fail closed).
 
+import { FORMAT_VERSION } from './format.ts';
+
 const NAME = '^[a-z][A-Za-z0-9_]*$';
 const DOTTED = '^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$';
+const format = { const: FORMAT_VERSION };
 
 const expr = { type: ['string', 'number', 'boolean'] };
 const name = { type: 'string', pattern: NAME };
@@ -113,7 +116,7 @@ const $defs = { effect };
 const rulesetSchema = {
   $defs,
   ...closed({
-    format: { type: 'integer' }, ruleset: header(),
+    format, ruleset: header(),
     open: { type: 'array', items: { type: 'string' } }, ...body,
   }, ['format', 'ruleset']),
 };
@@ -122,7 +125,7 @@ const rulesetSchema = {
 // declares. Only its header and section names are checked here; its content
 // is checked as part of the merged ruleset.
 const extensionSchema = closed({
-  format: { type: 'integer' }, extension: header(),
+  format, extension: header(),
   extends: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   ...Object.fromEntries(Object.keys(body).map((section) => [section, { type: ['object', 'array'] }])),
 }, ['format', 'extension', 'extends']);
@@ -130,7 +133,7 @@ const extensionSchema = closed({
 const kitSchema = {
   $defs,
   ...closed({
-    format: { type: 'integer' }, kit: header(),
+    format, kit: header(),
     patterns: named(closed({
       doc: { type: 'string' },
       params: named(closed({ doc: { type: 'string' }, default: {} })),
@@ -141,7 +144,7 @@ const kitSchema = {
 };
 
 const behaviorSetSchema = closed({
-  format: { type: 'integer' },
+  format,
   behaviorSet: closed({ id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' }, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   extensions: { type: 'array', items: { type: 'string' }, uniqueItems: true },
@@ -162,7 +165,7 @@ const places = named(closed({
 }, ['at']));
 
 const mapSchema = closed({
-  format: { type: 'integer' },
+  format,
   map: closed({ id, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 },
@@ -173,7 +176,7 @@ const mapSchema = closed({
 }, ['format', 'map', 'ruleset']);
 
 const scenarioSchema = closed({
-  format: { type: 'integer' },
+  format,
   scenario: closed({ id: { type: 'string' }, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   seats: {

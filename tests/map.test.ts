@@ -22,7 +22,7 @@ const gridded = (change: (doc: any) => void = () => {}) => {
 };
 const yard = (change: (doc: any) => void = () => {}) => {
   const doc: any = {
-    format: 2, map: { id: 'yard', title: 'Yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
+    format: 3, map: { id: 'yard', title: 'Yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
     legend: { '.': {}, '#': { terrain: 'wall' }, '~': { terrain: 'mud', height: 2 } },
     rows: ['.#.', '~..', '...'],
     cells: [{ at: [2, 1], height: 1 }],
@@ -192,7 +192,7 @@ describe('the 5e square grid', () => {
       if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0], initiative: 1 });
     }
     const map = {
-      format: 2, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
+      format: 3, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
       legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [row, '............'],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
@@ -476,7 +476,7 @@ describe('a 5e spell that changes the ground', () => {
       if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1] });
     }
     const lane = {
-      format: 2, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
+      format: 3, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
       legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['.......#', '........', '......#.'],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });

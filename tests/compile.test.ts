@@ -109,7 +109,7 @@ describe('scenario', () => {
 
   it('holds a ruleset with fixed seats to exactly those seats', () => {
     const checkers = loadRuleset('checkers');
-    const doc = { format: 2, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.2.0' }, seats: { red: {}, green: {} } };
+    const doc = { format: 3, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.2.0' }, seats: { red: {}, green: {} } };
     expect(refusal(() => loadScenario(checkers, doc))).toMatch(/fixes the seats as red, black/);
   });
 });

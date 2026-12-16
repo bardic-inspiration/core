@@ -12,7 +12,7 @@ const standard = loadScenarioFile(registry, 'checkers', 'standard');
 /** A scenario with just these pieces: `[id, owner, x, y, king?]`. */
 const position = (pieces: [string, string, number, number, boolean?][]) =>
   loadScenario(registry, {
-    format: 2,
+    format: 3,
     scenario: { id: 'position' },
     ruleset: { id: 'checkers', version: '0.2.0' },
     seats: { red: {}, black: {} },

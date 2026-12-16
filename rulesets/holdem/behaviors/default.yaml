@@ -1,6 +1,6 @@
 # How the hold 'em AI seats play. Scores read `strength`, a derived value the
 # ruleset keeps for them, through the seat's own view of the table.
-format: 2
+format: 3
 behaviorSet: { id: default }
 ruleset: { id: holdem, version: 0.2.0 }
 
