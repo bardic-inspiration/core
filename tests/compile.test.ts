@@ -1,6 +1,7 @@
 // Sign of success 1: invalid rules data is refused at compile time.
 
 import { describe, expect, it } from 'vitest';
+import { CompileError } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile } from '../src/load.ts';
 import { compileWith, loadScenario, refusal, tiny, tinyScenario } from './helpers.ts';
 
@@ -78,6 +79,200 @@ describe('compile', () => {
     const message = refusal(() => compileWith(doc));
     expect(message).toMatch(/ruleset\.kinds\.token\.derived\.double\.value/);
     expect(message).toMatch(/ruleset\.intents\.bump\.gate\.0/);
+  });
+});
+
+describe('compile-time static checks', () => {
+  function compileIssues(doc: any) {
+    try {
+      compileWith(doc);
+    } catch (error) {
+      expect(error).toBeInstanceOf(CompileError);
+      return (error as CompileError).issues;
+    }
+    throw new Error('expected CompileError');
+  }
+
+  describe('static derived-value cycles', () => {
+    it('refuses a direct self-cycle on a derived value', () => {
+      const doc = tiny();
+      doc.kinds.token.derived.a = { type: 'int', value: 'self.a + 1' };
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/a\s*->\s*a/),
+      }));
+    });
+
+    it('refuses a multi-hop derived cycle on the same kind', () => {
+      const doc = tiny();
+      doc.kinds.token.derived.a = { type: 'int', value: 'self.b + 1' };
+      doc.kinds.token.derived.b = { type: 'int', value: 'self.c + 1' };
+      doc.kinds.token.derived.c = { type: 'int', value: 'self.a + 1' };
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/a\s*->\s*b\s*->\s*c\s*->\s*a/),
+      }));
+    });
+
+    it('allows acyclic derived chains and cross-entity reads of the same derived name', () => {
+      const doc = tiny();
+      doc.kinds.token.derived.a = { type: 'int', value: 'self.double + 1' };
+      doc.kinds.token.derived.b = { type: 'int', value: 'self.a + 1' };
+      doc.kinds.token.derived.cross = { type: 'int', value: 'all.token.filter(t, t != self).size() > 0 ? all.token.filter(t, t != self).first().cross : 0' };
+      expect(() => compileWith(doc)).not.toThrow();
+    });
+  });
+
+  describe('misplaced done', () => {
+    it('refuses done directly in flow', () => {
+      const doc = tiny();
+      doc.flow = [{ done: true }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done nested inside flow', () => {
+      const doc = tiny();
+      doc.flow = [{ if: 'true', then: [{ done: true }] }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done in a reaction', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, { ping: { params: {} } });
+      doc.reactions = [{ on: 'ping', do: [{ done: true }] }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done in an intent never offered by a repeat: true prompt', () => {
+      const doc = tiny();
+      doc.intents.bump.effects.push({ done: true });
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done in a procedure reachable from flow without passing through a repeat: true intent', () => {
+      const doc = tiny();
+      doc.procedures = {
+        stop: { params: {}, do: [{ done: true }] },
+        wrapper: { params: {}, do: [{ call: 'stop' }] },
+      };
+      doc.flow = [{ call: 'wrapper' }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done in a procedure reachable from a reaction without passing through a repeat: true intent', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, { ping: { params: {} } });
+      doc.procedures = {
+        stop: { params: {}, do: [{ done: true }] },
+      };
+      doc.reactions = [{ on: 'ping', do: [{ call: 'stop' }] }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('allows done in an intent offered by a repeat: true prompt and in procedures only called from it', () => {
+      const doc = tiny();
+      doc.procedures = {
+        finish: { params: {}, do: [{ done: true }] },
+      };
+      doc.intents.pass = { params: {}, effects: [{ call: 'finish' }] };
+      doc.intents.bump.effects.push({ done: true });
+      doc.flow = [{ prompt: { seat: 'seats.first()', offer: ['bump', 'pass'], repeat: true } }];
+      expect(() => compileWith(doc)).not.toThrow();
+    });
+  });
+
+  describe('unconditional recursion', () => {
+    it('refuses a direct unconditional procedure self-call', () => {
+      const doc = tiny();
+      doc.procedures = {
+        loop: { params: {}, do: [{ call: 'loop' }] },
+      };
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/loop\s*->\s*loop/),
+      }));
+    });
+
+    it('refuses a multi-hop unconditional procedure cycle', () => {
+      const doc = tiny();
+      doc.procedures = {
+        p1: { params: {}, do: [{ call: 'p2' }] },
+        p2: { params: {}, do: [{ call: 'p3' }] },
+        p3: { params: {}, do: [{ call: 'p1' }] },
+      };
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/p1\s*->\s*p2\s*->\s*p3\s*->\s*p1/),
+      }));
+    });
+
+    it('allows a procedure cycle guarded by if, while, or each', () => {
+      const doc = tiny();
+      doc.procedures = {
+        guardedIf: { params: {}, do: [{ if: 'true', then: [{ call: 'guardedIf' }] }] },
+        guardedWhile: { params: {}, do: [{ while: 'true', do: [{ call: 'guardedWhile' }] }] },
+        guardedEach: { params: {}, do: [{ each: 't', in: 'all.token', do: [{ call: 'guardedEach' }] }] },
+      };
+      expect(() => compileWith(doc)).not.toThrow();
+    });
+
+    it('refuses a direct unconditional signal reaction cycle', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, { ping: { params: {} } });
+      doc.reactions = [{ on: 'ping', do: [{ emit: 'ping' }] }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/ping\s*->\s*ping/),
+      }));
+    });
+
+    it('refuses a multi-hop unconditional signal reaction cycle', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, {
+        s1: { params: {} },
+        s2: { params: {} },
+        s3: { params: {} },
+      });
+      doc.reactions = [
+        { on: 's1', do: [{ emit: 's2' }] },
+        { on: 's2', do: [{ emit: 's3' }] },
+        { on: 's3', do: [{ emit: 's1' }] },
+      ];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/s1\s*->\s*s2\s*->\s*s3\s*->\s*s1/),
+      }));
+    });
+
+    it('allows a signal reaction cycle guarded by reaction when or if/while/each', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, {
+        a: { params: {} },
+        b: { params: {} },
+      });
+      doc.reactions = [
+        { on: 'a', when: 'true', do: [{ emit: 'b' }] },
+        { on: 'b', do: [{ emit: 'a' }] },
+      ];
+      expect(() => compileWith(doc)).not.toThrow();
+
+      const doc2 = tiny();
+      Object.assign(doc2.signals, { a: { params: {} } });
+      doc2.reactions = [{ on: 'a', do: [{ if: 'true', then: [{ emit: 'a' }] }] }];
+      expect(() => compileWith(doc2)).not.toThrow();
+    });
   });
 });
 

@@ -285,29 +285,6 @@ limits:
   `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
   declares.
 
-## Compile-time static checks
-
-Release: v2.0.0.
-
-The compiler refuses three failure classes (`INV-2`). Each check is
-syntactic: it reads the shape of the documents, not the values expressions
-take.
-
-- **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
-  reads on the same kind is refused with the cycle path. The runtime cycle
-  guard remains for cross-entity derived recursion.
-- **Misplaced `done`.** `done: true` is refused directly in `flow`, in
-  `reactions`, in an intent never offered by any `repeat: true` prompt, and in
-  a procedure reachable from `flow` or a reaction without passing through such
-  an intent.
-- **Unconditional recursion.** Any cycle in the `procedure -> call -> procedure`
-  or `signal -> reaction (without when) -> emit -> signal` graph with no
-  branching construct (`if`, `while`, `each`, or reaction `when`) on the
-  cycle is refused with the cycle path. A branching construct counts
-  whatever its condition (`if: true` passes); the flow's step bound
-  ([`docs/matches.md`](docs/matches.md)) still stops what this check lets
-  through.
-
 ## Log metadata
 
 Release: v2.0.0.
