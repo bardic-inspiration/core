@@ -104,62 +104,6 @@ the performance targets are measured and reported, never gated on time
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
 
-## Checkpoints, end conditions, and kind checks
-
-Release: v2.0.0.
-
-```yaml
-# In a ruleset's flow or procedure:
-- checkpoint: turn
-
-# In a scenario:
-end:
-  - at: hand
-    when: "all.player.filter(p, p.chips > 0).size() <= 1"
-    outcome: { result: "'win'", winner: "all.player.filter(p, p.chips > 0).first().seat" }
-limits:
-  maxCheckpoints: { hand: 200 }   # or a single integer bounding all checkpoints
-  maxDecisions: 10000
-```
-
-- `checkpoint: <label>` (a non-empty string, or `true` which labels it
-  `'default'`) is added to the closed set of effects.
-- When `checkpoint` executes, in this order:
-  1. **Log entry:** appends `{ t: 'checkpoint', seq, label, count, cause? }`
-     where `count` is the new total checkpoint count. `apply` increments
-     `state.checkpoints` (total) and `state.checkpointsByLabel[label]`.
-  2. **Kind checks:** evaluates the `checks` of every live entity created,
-     or holding a value a check reads that changed, since the last
-     checkpoint; any failure throws `RuleError` listing the entity id and
-     message.
-     Why: enforcing checks at checkpoints catches broken invariants without
-     breaking multi-write transitions inside a rule. Checking only what
-     changed gives the same result as checking everything
-     ([Work in proportion to change](#work-in-proportion-to-change)).
-  3. **Perception:** settles every agent's awareness
-     ([`spec/decisions.md`](spec/decisions.md) "Memory").
-  4. **End conditions:** evaluates scenario `end` conditions, in declaration
-     order, whose `at` is absent or equals `label`. The first that holds ends
-     the match with `{ t: 'end', outcome }`.
-  5. **Checkpoint limit:** if the match has not ended and `state.checkpoints`
-     reaches `limits.maxCheckpoints` (when a number) or
-     `state.checkpointsByLabel[label]` reaches `limits.maxCheckpoints[label]`
-     (when a map), ends the match with
-     `{ t: 'end', outcome: { result: 'limit', limit: 'checkpoints', label } }`.
-- Kind checks are still enforced where [`docs/matches.md`](docs/matches.md)
-  says (on creation and after a referee's changes); checkpoints add a point,
-  and a ruleset with no `checkpoint` keeps today's enforcement alone.
-- **When end conditions run:**
-  - When a ruleset declares at least one `checkpoint` effect, scenario end
-    conditions run after setup and at checkpoints (never mid-rule between
-    writes), except an end condition marked `immediate: true`, which also
-    runs after every write.
-  - When a ruleset declares no `checkpoint` effects, end conditions run after
-    setup and after every write, as today.
-- Refused at compile time (`INV-2`): a scenario `end[].at` or
-  `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
-  declares.
-
 ## Geometry-only grid host
 
 Release: v2.0.0. **Breaking change** to [`docs/host.md`](docs/host.md).

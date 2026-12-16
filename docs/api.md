@@ -339,7 +339,8 @@ by `src/index.ts` or `src/kit.ts`):
   `apply(state, entry)` is one step of it, from `emptyState()`.
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
   `links`, `game` (the globals), `rng` (the rules' dice), `nextId`,
-  `streams` (each seat's), `ground`, and `ended`. Every value in it is a
+  `streams` (each seat's), `ground`, `ended`, `checkpoints` (total count),
+  and `checkpointsByLabel` (count per label). Every value in it is a
   `Value`: plain JSON data.
 - A `GameEvent` is one log entry ([`format.md`](format.md) "The log").
 - `hashSeed(key)`, `nextRandom(position)`, and `rollDice(position, n, d)` are

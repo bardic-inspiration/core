@@ -40,8 +40,10 @@ export const hashScenario = (scenario: Scenario): string => hexHash({
   seats: scenario.doc.seats,
   setup: scenario.setup,
   end: scenario.end.map((condition) => ({
+    at: condition.at,
+    immediate: condition.immediate,
     when: condition.when.source,
     outcome: Object.fromEntries(condition.outcome.map((entry) => [entry.name, entry.value.source])),
   })),
-  limits: { maxDecisions: scenario.maxDecisions },
+  limits: { maxDecisions: scenario.maxDecisions, maxCheckpoints: scenario.maxCheckpoints },
 });

@@ -122,7 +122,8 @@ export type EffectDoc =
   | { prompt: PromptDoc }
   | { done: true }
   | { emit: string; with?: Record<string, Expr> }
-  | { call: string; with?: Record<string, Expr>; as?: Record<string, string> };
+  | { call: string; with?: Record<string, Expr>; as?: Record<string, string> }
+  | { checkpoint: string | true };
 
 export interface GoalDoc {
   name: string;
@@ -286,6 +287,6 @@ export interface ScenarioDoc {
   entities?: { id?: string; kind: string; fields?: Record<string, unknown> }[];
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */
-  end?: { when: Expr; outcome: Record<string, Expr> }[];
-  limits?: { maxDecisions?: number };
+  end?: { at?: string; immediate?: boolean; when: Expr; outcome: Record<string, Expr> }[];
+  limits?: { maxDecisions?: number; maxCheckpoints?: number | Record<string, number> };
 }

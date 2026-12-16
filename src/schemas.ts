@@ -53,6 +53,7 @@ const effect = {
     closed({ done: { const: true } }, ['done']),
     closed({ emit: { type: 'string', pattern: DOTTED }, with: exprMap }, ['emit']),
     closed({ call: name, with: exprMap, as: { type: 'object', propertyNames: { pattern: NAME }, additionalProperties: name } }, ['call']),
+    closed({ checkpoint: { anyOf: [{ type: 'string', minLength: 1 }, { const: true }] } }, ['checkpoint']),
   ],
 };
 
@@ -195,8 +196,19 @@ const scenarioSchema = closed({
     items: closed({ id: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]*$' }, kind: name, fields: { type: 'object' } }, ['kind']),
   },
   links: { type: 'array', items: closed({ rel: name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
-  end: { type: 'array', items: closed({ when: expr, outcome: exprMap }, ['when', 'outcome']) },
-  limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
+  end: {
+    type: 'array',
+    items: closed({ at: { type: 'string', minLength: 1 }, immediate: { type: 'boolean' }, when: expr, outcome: exprMap }, ['when', 'outcome']),
+  },
+  limits: closed({
+    maxDecisions: { type: 'integer', minimum: 1 },
+    maxCheckpoints: {
+      anyOf: [
+        { type: 'integer', minimum: 1 },
+        { type: 'object', minProperties: 1, propertyNames: { minLength: 1 }, additionalProperties: { type: 'integer', minimum: 1 } },
+      ],
+    },
+  }),
 }, ['format', 'scenario', 'ruleset', 'seats']);
 
 export type DocumentType = 'ruleset' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';

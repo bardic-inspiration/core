@@ -22,8 +22,9 @@ export interface Scenario {
   mapAt(state: State): SpaceMap | undefined;
   /** The writes that build the starting state, in order. */
   setup: Write[];
-  end: { when: Compiled; outcome: { name: string; value: Compiled }[] }[];
+  end: { at?: string; immediate?: boolean; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
+  maxCheckpoints?: number | Record<string, number>;
 }
 
 export interface ScenarioOptions {
@@ -174,17 +175,38 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   }
 
   const end = (doc.end ?? []).map((condition, index) => {
+    if (condition.at !== undefined && !registry.checkpoints.has(condition.at)) {
+      issue('unknown', `end.${index}.at`, `unknown checkpoint label "${condition.at}"`);
+    }
     const report: Issue[] = [];
     const when = registry.compileExpr(condition.when, new Map(), `scenario.end.${index}.when`, report, ['bool']);
     const outcome = Object.entries(condition.outcome).map(([name, source]) => ({
       name, value: registry.compileExpr(source, new Map(), `scenario.end.${index}.outcome.${name}`, report),
     }));
     issues.push(...report);
-    return { when, outcome };
+    return {
+      ...(condition.at === undefined ? {} : { at: condition.at }),
+      ...(condition.immediate === undefined ? {} : { immediate: condition.immediate }),
+      when,
+      outcome,
+    };
   });
+
+  const maxCheckpoints = doc.limits?.maxCheckpoints;
+  if (maxCheckpoints !== undefined && typeof maxCheckpoints === 'object') {
+    for (const label of Object.keys(maxCheckpoints)) {
+      if (!registry.checkpoints.has(label)) {
+        issue('unknown', `limits.maxCheckpoints.${label}`, `unknown checkpoint label "${label}"`);
+      }
+    }
+  }
 
   if (issues.length > 0) throw new CompileError(issues);
   const ground = world.ground;
   const mapAt = (at: State) => (ground ? ground(at.ground ?? {}).map : map);
-  return { doc, world, map, mapAt, end, setup, maxDecisions: doc.limits?.maxDecisions ?? 10000 };
+  return {
+    doc, world, map, mapAt, end, setup,
+    maxDecisions: doc.limits?.maxDecisions ?? 10000,
+    ...(maxCheckpoints === undefined ? {} : { maxCheckpoints }),
+  };
 }

@@ -219,9 +219,10 @@ The closed set. Each effect is one of these.
 | `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
 | `emit: signal`, `with` | Emits a signal; its reactions run in declaration order. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
+| `checkpoint: label` (or `true`) | Marks a boundary (`true` normalizes to `'default'`), logging a `checkpoint` entry, checking live entity invariants, evaluating matching end conditions, and enforcing `limits.maxCheckpoints`. |
 
-The first six are the writes, and each becomes one event in the log, as does
-a `roll`. The rest only steer.
+The first six are the writes, and each becomes one event in the log, as do
+`roll` and `checkpoint`. The rest only steer.
 
 ### Prompts and the flow
 
@@ -555,17 +556,19 @@ as in a map document, and is held to the same criteria. It gives one or the
 other. A scenario that gives neither is played on the ruleset's standard
 map, when it has one.
 
-End conditions belong to the scenario. They are checked after every write a
-rule makes; the first that holds ends the match with its outcome. A match
-also ends as `complete` when the flow runs out, or `limit` at
-`limits.maxDecisions`.
+End conditions belong to the scenario; the first that holds ends the match
+with its outcome. Each entry may also give `at: <label>` (only evaluated at
+checkpoints with that label) and `immediate: true` (also evaluated after
+every write, even when the ruleset declares checkpoints). When a ruleset
+declares no `checkpoint` effects, end conditions run after setup and after
+every write; when it declares at least one, they run after setup (for
+conditions without `at`) and at matching checkpoints. A match also ends as
+`complete` when the flow runs out, or `limit` at `limits.maxDecisions` or
+`limits.maxCheckpoints` (an integer bounding total checkpoints, or a map
+keyed by checkpoint label). Any `end[].at` or `limits.maxCheckpoints` key
+naming a label the ruleset never declares is refused at compile time.
 
-Because the check runs after every write, a condition can hold for a moment
-in the middle of a rule: in poker, one player holds every chip not in the pot
-whenever the others are all in. A ruleset with such moments gives the
-scenario something to wait for; hold 'em sets `game.street` to `done` between
-hands, and its scenarios test for that. An outcome need not name a winner:
-the junkyard's is a census.
+An outcome need not name a winner: the junkyard's is a census.
 
 ## The log
 
@@ -573,7 +576,7 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). |
 | `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 
