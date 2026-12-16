@@ -3,19 +3,20 @@
 // demand, and follows relations. State never changes under a session: every
 // write produces a new state and a new session.
 
-import { Cell, type HostCall, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
+import { Cell, type HostCall, type SpaceHost } from '../lib/functions.ts';
 import { RuleError, type Compiled, type FieldSpec, type KindSpec, type Registry, type VisibleSpec } from '../compile/program.ts';
 import type { ValueType } from '../types.ts';
 import { showType } from '../types.ts';
 import { produce } from 'immer';
+import type { Ground } from './map.ts';
 import type { State, Value } from './state.ts';
 
 /** What stays fixed for a whole match: the space, its host, and the seats. */
 export interface World {
-  /** The host of the map as the scenario gives it. */
+  /** The geometry host of the map, built once per map. */
   host: SpaceHost;
-  /** The map with what play has changed laid over it, and its host. Absent when the ruleset has no grid. */
-  ground?: (overlay: State['ground']) => { map: SpaceMap; host: SpaceHost };
+  /** Live ground lookups, blocking predicates, and lazy mapAt. Absent when the ruleset has no grid. */
+  ground?: Ground;
   space: { width: number; height: number; unit: number };
   seats: string[];
 }
@@ -106,9 +107,9 @@ export class Session {
     this.globals = registry.globalsFor(this);
   }
 
-  /** The host of the ground as it stands in this state. */
+  /** The geometry host of the map, built once per map. */
   get host(): SpaceHost {
-    return this.world.ground ? this.world.ground(this.state.ground ?? {}).host : this.world.host;
+    return this.world.host;
   }
 
   /**

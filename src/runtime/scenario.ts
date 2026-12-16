@@ -9,7 +9,7 @@ import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
-import { buildMap, fitsRuleset, listedCells, loadMap, patchMap } from './map.ts';
+import { buildMap, createGround, fitsRuleset, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
 
@@ -57,21 +57,9 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     map = on;
     world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit }, seats };
     if (on.grid !== 'square') return;
-    // The ground of a state is the map with the state's overlay on it. A host is built once per overlay.
-    const make = options.host ?? createGridHost;
-    const untouched = { map: on, host: make(on) };
-    const patched = new WeakMap<object, { map: SpaceMap; host: SpaceHost }>();
-    world.host = untouched.host;
-    world.ground = (overlay) => {
-      if (Object.keys(overlay).length === 0) return untouched;
-      let ground = patched.get(overlay);
-      if (!ground) {
-        const now = patchMap(registry, on, overlay);
-        ground = { map: now, host: make(now) };
-        patched.set(overlay, ground);
-      }
-      return ground;
-    };
+    // The geometry host is built once per map; live ground overlays cell values and blocking in O(1).
+    world.host = (options.host ?? createGridHost)(on);
+    world.ground = createGround(registry, on);
   };
   const standard = registry.space.map;
   const named = doc.map ?? (doc.space ? undefined : standard?.standard);
@@ -203,7 +191,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
 
   if (issues.length > 0) throw new CompileError(issues);
   const ground = world.ground;
-  const mapAt = (at: State) => (ground ? ground(at.ground ?? {}).map : map);
+  const mapAt = (at: State) => (ground ? ground.mapAt(at.ground) : map);
   return {
     doc, world, map, mapAt, end, setup,
     maxDecisions: doc.limits?.maxDecisions ?? 10000,

@@ -250,13 +250,23 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   // ── The CEL environment: one type per kind, generated from the declarations ──
   const env = new Environment();
-  const hostNow = () => {
+  const spaceNow = () => {
     const session = registry.active;
     if (!session) throw new RuleError('no-space', 'spatial functions need a running match');
     if (registry.space.grid === 'none') throw new RuleError('no-space', registry.hasSpace ? "this ruleset's space has no grid" : 'this ruleset declares no space');
-    return registry.trace ? tracedHost(session.host, registry.trace) : session.host;
+    const ground = session.world.ground!;
+    const overlay = session.state.ground;
+    return {
+      host: registry.trace ? tracedHost(session.host, registry.trace) : session.host,
+      width: session.world.space.width,
+      height: session.world.space.height,
+      corners: ground.corners,
+      blocksMove: (cell: { x: number; y: number }) => ground.blocksMove(overlay, cell),
+      blocksSight: (cell: { x: number; y: number }) => ground.blocksSight(overlay, cell),
+      cellAt: (cell: { x: number; y: number }) => ground.cellAt(overlay, cell),
+    };
   };
-  registerFunctions(env, hostNow);
+  registerFunctions(env, spaceNow);
 
   // A cell's layer values, typed from the declarations, so `cellAt(c).terain` fails the build.
   class CellData {
@@ -270,11 +280,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()].map((layer) =>
     [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
-    const host = hostNow();
+    const ctx = spaceNow();
     const at = plain(cell);
-    const { width, height } = registry.active!.world.space;
-    if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
-    return registry.cellData(host.cellAt(at));
+    if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
+    return registry.cellData(ctx.cellAt(at));
   }) as never);
 
   /** A class whose getters read through the session it was made for. */

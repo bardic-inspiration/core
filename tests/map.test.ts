@@ -78,8 +78,8 @@ describe('map documents', () => {
     const scenario = loadScenario(grid, onMap(), { maps: { yard: yard() } });
     expect(scenario.map).toEqual(expected);
     expect(scenario.world.space).toEqual({ width: 3, height: 3, unit: 5 });
-    expect(scenario.world.host.inBounds({ x: 1, y: 0 })).toBe(false);
-    expect(scenario.world.host.cellAt({ x: 0, y: 1 })).toEqual({ terrain: 'mud', height: 2 });
+    expect(scenario.world.ground!.blocksMove(undefined, { x: 1, y: 0 })).toBe(true);
+    expect(scenario.world.ground!.cellAt(undefined, { x: 0, y: 1 })).toEqual({ terrain: 'mud', height: 2 });
   });
 
   it('plays the same match as the same map written inline', () => {
@@ -141,28 +141,24 @@ describe('map documents', () => {
 
 describe('corners', () => {
   // The yard has a wall at (1, 0). The diagonal from (0, 0) to (1, 1) passes its corner.
-  const at = (corners: 'open' | 'closed') => createGridHost(loadMap(compileWith(gridded((d) => { d.space.corners = corners; })), yard()));
-  const origin = { x: 0, y: 0 };
+  const evalOn = (corners: 'open' | 'closed', source: string) => {
+    const registry = compileWith(gridded((d) => { d.space.corners = corners; }));
+    const scenario = loadScenario(registry, onMap(), { maps: { yard: yard() } });
+    const match = new Match(registry, scenario, 1);
+    return compileExpression(registry, source).evaluate(match.state, scenario);
+  };
 
   it('are open unless the ruleset closes them', () => {
     expect(loadMap(compileWith(gridded()), yard()).corners).toBe('open');
-    expect(at('open').neighbors(origin)).toEqual([{ x: 0, y: 1 }, { x: 1, y: 1 }]);
+    expect(evalOn('open', 'neighbors(cell(0, 0))')).toEqual([{ x: 0, y: 1 }, { x: 1, y: 1 }]);
   });
 
   it('when closed, cut off a diagonal step past a cell that blocks movement', () => {
-    const host = at('closed');
-    expect(host.neighbors(origin)).toEqual([{ x: 0, y: 1 }]);
-    expect(host.neighbors({ x: 1, y: 1 })).toEqual([{ x: 0, y: 1 }, { x: 2, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
+    expect(evalOn('closed', 'neighbors(cell(0, 0))')).toEqual([{ x: 0, y: 1 }]);
+    expect(evalOn('closed', 'neighbors(cell(1, 1))')).toEqual([{ x: 0, y: 1 }, { x: 2, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
     // Only steps change: distance and range still count squares by the shortest route.
-    expect(host.distance(origin, { x: 1, y: 1 })).toBe(5);
-    expect(host.cellsWithin(origin, 5)).toEqual([origin, { x: 0, y: 1 }, { x: 1, y: 1 }]);
-  });
-
-  it('are part of what a host is held to', () => {
-    const map = loadMap(compileWith(gridded((d) => { d.space.corners = 'closed'; })), yard());
-    const cutting = createGridHost({ ...map, corners: 'open' });
-    expect(compareHosts(createGridHost(map), createGridHost(map), map)).toEqual([]);
-    expect(compareHosts(cutting, createGridHost(map), map).some((line) => line.startsWith('neighbors('))).toBe(true);
+    expect(evalOn('closed', 'distance(cell(0, 0), cell(1, 1))')).toBe(5);
+    expect(evalOn('closed', 'cellsWithin(cell(0, 0), 5)')).toEqual([{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
   });
 });
 
@@ -494,7 +490,7 @@ describe('a 5e spell that changes the ground', () => {
     for (let decision = match.advance(); decision && decision.seat !== 'rime'; decision = match.advance()) {
       match.submit(decision.options.findIndex((option) => option.intent === 'holdReaction'));
     }
-    const terrain = (x: number, y: number) => on.world.ground!(match.state.ground).host.cellAt({ x, y }).terrain;
+    const terrain = (x: number, y: number) => on.world.ground!.cellAt(match.state.ground, { x, y }).terrain;
     expect([5, 6, 7].flatMap((x) => [0, 1, 2].map((y) => terrain(x, y)))).toEqual(
       ['difficult', 'difficult', 'difficult', 'difficult', 'difficult', 'rock', 'rock', 'difficult', 'difficult']);
     expect(terrain(4, 1)).toBe('open');
@@ -509,5 +505,64 @@ describe('a 5e spell that changes the ground', () => {
     expect(replay(registry, duel, log).log).toEqual(log);
     expect(fold(log)).toEqual(match.state);
     expect(Object.keys(match.state.ground).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Work in proportion to change', () => {
+  it('the ground: 0 host builds and O(1) cell evaluations per written cell, with lazy memoized mapAt', () => {
+    const registry = compileWith(gridded((d) => {
+      d.space.layers.terrain.mutable = true;
+      d.space.blocksSight = "cell.terrain == 'wall'";
+    }));
+    let hostBuilds = 0;
+    const scenario = loadScenario(registry, onMap((d) => {
+      delete d.map;
+      d.seats.ref = { referee: true };
+      d.space = { width: 10, height: 10, cells: [] };
+    }), {
+      host: (map) => {
+        hostBuilds++;
+        return createGridHost(map);
+      },
+    });
+    expect(hostBuilds).toBe(1);
+
+    let moveEvals = 0;
+    let sightEvals = 0;
+    const origMove = registry.blocksMove!.run;
+    const origSight = registry.blocksSight!.run;
+    registry.blocksMove = { ...registry.blocksMove!, run: (vars) => { moveEvals++; return origMove(vars); } };
+    registry.blocksSight = { ...registry.blocksSight!, run: (vars) => { sightEvals++; return origSight(vars); } };
+
+    const match = new Match(registry, scenario, 1);
+    const inBounds = compileExpression(registry, 'inBounds(cell(2, 2))');
+    const los = compileExpression(registry, 'lineOfSight(cell(0, 2), cell(4, 2))');
+
+    // First cell write: 0 host builds, 1 evaluation of each blocking rule for that cell alone.
+    match.author('ref', [{ ground: { at: { x: 2, y: 2 }, layer: 'terrain', value: 'wall' } }]);
+    expect(hostBuilds).toBe(1);
+    expect(moveEvals).toBe(0);
+    expect(sightEvals).toBe(0);
+    expect(inBounds.evaluate(match.state, scenario)).toBe(false);
+    expect(los.evaluate(match.state, scenario)).toBe(false);
+    expect(moveEvals).toBe(1);
+    expect(sightEvals).toBe(1);
+
+    const map1 = scenario.mapAt(match.state)!;
+    expect(scenario.mapAt(match.state)).toBe(map1);
+    expect(map1.blocksMove).toEqual([{ x: 2, y: 2 }]);
+    expect(map1.blocksSight).toEqual([{ x: 2, y: 2 }]);
+    expect(moveEvals).toBe(1);
+    expect(sightEvals).toBe(1);
+
+    // Second cell write: still 0 host builds and only 1 additional evaluation each (not 2, not 100).
+    match.author('ref', [{ ground: { at: { x: 5, y: 5 }, layer: 'terrain', value: 'wall' } }]);
+    expect(hostBuilds).toBe(1);
+    const map2 = scenario.mapAt(match.state)!;
+    expect(map2).not.toBe(map1);
+    expect(scenario.mapAt(match.state)).toBe(map2);
+    expect(map2.blocksMove).toEqual([{ x: 2, y: 2 }, { x: 5, y: 5 }]);
+    expect(moveEvals).toBe(2);
+    expect(sightEvals).toBe(2);
   });
 });

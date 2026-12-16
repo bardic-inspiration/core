@@ -357,10 +357,12 @@ by `src/index.ts` or `src/kit.ts`):
 
 ## Hosts
 
-`createGridHost(map)` is the reference host, used when `loadScenario` is given
-no `host`. `compareHosts(host, reference, map, ranges?)` lists every answer
-on which two hosts differ. `loadMap(registry, mapDoc)` gives a map document's
-`SpaceMap` without a scenario. The contract is [`host.md`](host.md).
+`createGridHost(map)` is the reference geometry-only host, built once per map
+when `loadScenario` is given no `host`. `compareHosts(host, reference, map,
+ranges?)` checks all four geometry-only methods (passing `map`'s `blocksSight`
+predicate to `lineOfSight`) and lists every answer on which two hosts differ.
+`loadMap(registry, mapDoc)` gives a map document's `SpaceMap` without a
+scenario. The contract is [`host.md`](host.md).
 
 ## Running in a browser
 

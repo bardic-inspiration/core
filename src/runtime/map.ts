@@ -118,26 +118,82 @@ export function buildMap(registry: Registry, width: number, height: number, cont
 }
 
 /**
- * A map with what play has changed laid over it: the overlay's layer values
- * replace the map's, cell by cell, and the two blocking rules are worked out
- * again for the cells that changed. The map given is left as it was.
+ * Live ground for one map: O(1) cell lookups and blocking checks over
+ * `state.ground`, recomputing `blocksMove` and `blocksSight` only for cells
+ * whose overlay entry changed, plus lazy memoized `mapAt(overlay)`.
  */
-export function patchMap(registry: Registry, map: SpaceMap, overlay: Record<string, Record<string, unknown>>): SpaceMap {
-  const cells = new Map(map.cells.map((cell) => [key(cell), cell]));
-  const moves = new Map(map.blocksMove.map((cell) => [key(cell), cell]));
-  const sights = new Map(map.blocksSight.map((cell) => [key(cell), cell]));
-  for (const [name, written] of Object.entries(overlay)) {
-    const [x, y] = name.split(',').map(Number);
-    const cell = { x, y, values: { ...(cells.get(name)?.values ?? map.defaults), ...written } as CellValues };
-    cells.set(name, cell);
-    for (const [rule, held] of [['blocksMove', moves], ['blocksSight', sights]] as const) {
-      if (blocks(registry, rule, cell.values)) held.set(name, { x, y });
-      else held.delete(name);
+export interface Ground {
+  readonly corners: 'open' | 'closed';
+  cellAt(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): CellValues;
+  blocksMove(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): boolean;
+  blocksSight(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): boolean;
+  mapAt(overlay: Record<string, Record<string, unknown>> | undefined): SpaceMap;
+}
+
+export function createGround(registry: Registry, map: SpaceMap): Ground {
+  const baseCells = new Map(map.cells.map((cell) => [key(cell), cell.values]));
+  const baseMove = new Set(map.blocksMove.map(key));
+  const baseSight = new Set(map.blocksSight.map(key));
+  const cellCache = new WeakMap<object, { values: CellValues; blocksMove: boolean; blocksSight: boolean }>();
+  const mapCache = new WeakMap<object, SpaceMap>();
+
+  const entry = (name: string, written: Record<string, unknown>) => {
+    let cached = cellCache.get(written);
+    if (!cached) {
+      const values = { ...(baseCells.get(name) ?? map.defaults), ...written } as CellValues;
+      cached = {
+        values,
+        blocksMove: blocks(registry, 'blocksMove', values),
+        blocksSight: blocks(registry, 'blocksSight', values),
+      };
+      cellCache.set(written, cached);
     }
-  }
+    return cached;
+  };
+
   return {
-    ...map, cells: [...cells.values()],
-    blocksMove: [...moves.values()].sort(rowOrder), blocksSight: [...sights.values()].sort(rowOrder),
+    corners: map.corners,
+    cellAt(overlay, cell) {
+      const name = key(cell);
+      const written = overlay?.[name];
+      return written ? entry(name, written).values : (baseCells.get(name) ?? map.defaults);
+    },
+    blocksMove(overlay, cell) {
+      const name = key(cell);
+      const written = overlay?.[name];
+      return written ? entry(name, written).blocksMove : baseMove.has(name);
+    },
+    blocksSight(overlay, cell) {
+      const name = key(cell);
+      const written = overlay?.[name];
+      return written ? entry(name, written).blocksSight : baseSight.has(name);
+    },
+    mapAt(overlay) {
+      if (!overlay || Object.keys(overlay).length === 0) return map;
+      let built = mapCache.get(overlay);
+      if (!built) {
+        const cells = new Map(map.cells.map((cell) => [key(cell), cell]));
+        const moves = new Map(map.blocksMove.map((cell) => [key(cell), cell]));
+        const sights = new Map(map.blocksSight.map((cell) => [key(cell), cell]));
+        for (const [name, written] of Object.entries(overlay)) {
+          const [x, y] = name.split(',').map(Number);
+          const resolved = entry(name, written);
+          cells.set(name, { x, y, values: resolved.values });
+          if (resolved.blocksMove) moves.set(name, { x, y });
+          else moves.delete(name);
+          if (resolved.blocksSight) sights.set(name, { x, y });
+          else sights.delete(name);
+        }
+        built = {
+          ...map,
+          cells: [...cells.values()],
+          blocksMove: [...moves.values()].sort(rowOrder),
+          blocksSight: [...sights.values()].sort(rowOrder),
+        };
+        mapCache.set(overlay, built);
+      }
+      return built;
+    },
   };
 }
 
