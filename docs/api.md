@@ -143,6 +143,9 @@ another major or newer than the one running. A log from an older compatible
 diverges, the `RuleError` also names the version fields that differ. The rules
 must answer entry for entry as the log says; the first entry that differs is an
 error naming it. `{ until: seq }` stops before the entry at `seq`.
+`stripPerception(log)` removes all `t: 'perceive'` entries from a log, and
+`replay(registry, scenario, strippedLog, { ignorePerception: true })` replays
+all rule writes, rolls, decisions, and signals entry for entry.
 
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose
@@ -340,7 +343,8 @@ by `src/index.ts` or `src/kit.ts`):
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
   `links`, `game` (the globals), `rng` (the rules' dice), `nextId`,
   `streams` (each seat's), `ground`, `ended`, `checkpoints` (total count),
-  and `checkpointsByLabel` (count per label). Every value in it is a
+  and `checkpointsByLabel` (count per label), and `memory` (per-agent
+  `{ last, actions }`, capped at `MAX_MEMORY_LENGTH`). Every value in it is a
   `Value`: plain JSON data.
 - A `GameEvent` is one log entry ([`format.md`](format.md) "The log").
 - `hashSeed(key)`, `nextRandom(position)`, and `rollDice(position, n, d)` are

@@ -134,6 +134,7 @@ export interface Snapshot {
   stack: Frame[];
   log: GameEvent[];
   decisions: number;
+  awareness?: Record<string, Record<string, Record<string, Value>>>;
 }
 
 /** A change a referee seat authors directly. Each must still be an instance of what the ruleset declares. */
@@ -166,6 +167,9 @@ export class Match {
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
   private decisions = 0;
+  private intents = 0;
+  private awareness: Record<string, Record<string, Record<string, Value>>> = {};
+  private readonly entityKinds = new Map<string, string>();
   private rolls: number[] = [];
   private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
   private readonly coverage: CoverageSink | null = null;
@@ -185,6 +189,9 @@ export class Match {
       this.log.push(...snapshot.log);
       this.stack = structuredClone(snapshot.stack);
       this.decisions = snapshot.decisions;
+      this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
+      this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
+      for (const e of snapshot.log) if (e.t === 'create') this.entityKinds.set(e.id, e.kind);
       return;
     }
     if (options?.rolls) this.rolls = [...options.rolls];
@@ -200,6 +207,7 @@ export class Match {
       scenarioHash: hashScenario(scenario),
     });
     for (const event of scenario.setup) this.record(event);
+    this.settlePerception();
     this.stack.push({ f: 'block', block: 'flow', pc: 0, vars: {}, boundary: true });
     this.checkEnd();
   }
@@ -220,7 +228,9 @@ export class Match {
    * a restored match plays on exactly as the original would have.
    */
   snapshot(): Snapshot {
-    return structuredClone({ seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions });
+    return structuredClone({
+      seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions, awareness: this.awareness,
+    });
   }
 
   static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot, options?: { coverage?: CoverageTracker }): Match {
@@ -348,6 +358,7 @@ export class Match {
             break;
           }
           const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
+          this.settlePerception(this.cause());
           const options = this.enumerate(top, fx, seat, agent);
           if (options.length === 0) {
             this.stack.pop();
@@ -398,6 +409,7 @@ export class Match {
       t: 'intent', seat: decision.seat, agent: decision.agent, intent: option.intent, params: option.params, of: decision.options.length,
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
+    this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
     this.enter(this.registry.intents.get(option.intent)!, decision.seat, option.params, seq);
   }
@@ -463,10 +475,14 @@ export class Match {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     const agentId = agent ?? (this.pending?.seat === seat ? this.pending.agent : undefined);
     const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
+    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
       if (!score) return 0;
-      const vars = this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session);
+      const vars = {
+        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session),
+        memory,
+      };
       let value = Number(session.eval(score, vars));
       for (const goal of behavior.goals) {
         const scale = goal.scale.get(option.intent);
@@ -577,6 +593,7 @@ export class Match {
     this.pending = null;
     this.drawn = null;
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: params as Record<string, Value> }, seat);
+    this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
     this.enter(intent, actorSeat, params as Record<string, Value>, seq);
   }
@@ -603,6 +620,8 @@ export class Match {
   /** Appends one entry to the log and applies it. Returns its `seq`. */
   private record(event: Write | Marker, by?: string, cause?: number): number {
     const entry = { ...event, seq: this.log.length, ...(cause === undefined ? {} : { cause }), ...(by ? { by } : {}) } as GameEvent;
+    if (event.t === 'create') this.entityKinds.set(event.id, event.kind);
+    if (event.t === 'intent') this.intents += 1;
     this.state = apply(this.state, entry);
     this.log.push(entry);
     this.session = null;
@@ -650,8 +669,101 @@ export class Match {
     }
   }
 
-  /** Hook point for settling every agent's awareness at a checkpoint (wired by the memory task). */
-  private settlePerception(): void {}
+  /** Memory clock: `state.checkpoints` when the ruleset declares any checkpoint, else the count of `intent` entries so far. */
+  private memoryClock(): number {
+    return this.registry.checkpoints.size > 0 ? this.state.checkpoints : this.intents;
+  }
+
+  /** Settles every live agent's awareness against what it was last aware of, emitting `perceive` entries ordered by agent id then target id. */
+  private settlePerception(cause?: number): void {
+    if (!this.registry.secrets) return;
+    const session = this.sessionNow();
+    const clock = this.memoryClock();
+    const liveEntities = Object.entries(this.state.entities);
+    const liveAgents = liveEntities
+      .filter(([, entity]) => this.registry.kinds.get(entity.kind)?.agent)
+      .map(([id]) => id)
+      .sort();
+    const nextAwareness: Record<string, Record<string, Record<string, Value>>> = {};
+    const events: Write[] = [];
+    for (const agentId of liveAgents) {
+      const current: Record<string, Record<string, Value>> = {};
+      for (const [targetId, entity] of liveEntities) {
+        if (!session.entityVisible(agentId, targetId)) continue;
+        const kind = this.registry.kinds.get(entity.kind)!;
+        const fields: Record<string, Value> = {};
+        for (const fspec of kind.fields.values()) {
+          if (session.visibleTo(agentId, fspec, targetId, entity.kind)) {
+            fields[fspec.name] = entity.fields[fspec.name];
+          }
+        }
+        current[targetId] = fields;
+      }
+      const prev = this.awareness[agentId] ?? {};
+      const memLast = this.state.memory[agentId]?.last ?? {};
+      const targetIds = [...new Set([...Object.keys(prev), ...Object.keys(memLast)])].sort();
+      for (const targetId of targetIds) {
+        if (targetId in prev) {
+          if (!(targetId in this.state.entities)) {
+            // Destroyed entity: aware agent keeps no record of it.
+          } else if (!(targetId in current)) {
+            events.push({
+              t: 'perceive', kind: 'lost', agent: agentId, target: targetId,
+              whole: true, fields: structuredClone(prev[targetId]), at: clock,
+            });
+          } else {
+            const lostFields: Record<string, Value> = {};
+            for (const [f, v] of Object.entries(prev[targetId])) {
+              if (!(f in current[targetId])) lostFields[f] = structuredClone(v);
+            }
+            if (Object.keys(lostFields).length > 0) {
+              events.push({
+                t: 'perceive', kind: 'lost', agent: agentId, target: targetId,
+                whole: false, fields: lostFields, at: clock,
+              });
+            }
+          }
+        }
+        if (targetId in memLast && targetId in current) {
+          const rec = memLast[targetId];
+          const seenWhole = rec.whole === true;
+          const seenFields = Object.keys(rec.fields).filter((f) => f in current[targetId]).sort();
+          if (seenWhole || seenFields.length > 0) {
+            events.push({
+              t: 'perceive', kind: 'seen', agent: agentId, target: targetId,
+              whole: seenWhole, fields: seenFields, at: clock,
+            });
+          }
+        }
+      }
+      nextAwareness[agentId] = current;
+    }
+    this.awareness = nextAwareness;
+    for (const event of events) this.record(event, undefined, cause);
+  }
+
+  /** Records one `perceive` (`kind: 'action'`) entry straight after an `intent`, for every other live agent aware of the actor. */
+  private recordPerceivedAction(actorId: string, intentName: string, intentSeq: number): void {
+    const session = this.sessionNow();
+    const by: string[] = [];
+    for (const [id, entity] of Object.entries(this.state.entities)) {
+      if (id === actorId) continue;
+      if (!this.registry.kinds.get(entity.kind)?.agent) continue;
+      if (!this.registry.secrets || session.entityVisible(id, actorId)) by.push(id);
+    }
+    if (by.length === 0) return;
+    by.sort();
+    const actorEntity = this.state.entities[actorId];
+    const actorKind = this.registry.kinds.get(actorEntity.kind)!;
+    const archetype = actorKind.agent?.archetype
+      ? String(session.eval(actorKind.agent.archetype, { self: session.handle(actorId, actorEntity.kind) }))
+      : '';
+    this.record(
+      { t: 'perceive', kind: 'action', by, actor: actorId, archetype, intent: intentName, at: this.memoryClock() },
+      undefined,
+      intentSeq,
+    );
+  }
 
   private sessionNow(): Session {
     this.session ??= new Session(this.registry, this.state, this.scenario.world);
@@ -986,7 +1098,7 @@ export class Match {
           throw new RuleError('invalid-value', `checkpoint "${fx.label}" failed kind checks: ${failed.join('; ')}`);
         }
         // 3. Perception settle hook
-        this.settlePerception();
+        this.settlePerception(cause);
         // 4. Scenario end conditions matching this checkpoint
         this.checkEnd(cause, 'checkpoint', fx.label);
         // 5. Checkpoint limit

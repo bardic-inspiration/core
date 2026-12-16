@@ -23,10 +23,10 @@ export type {
   Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, Seat, SeatRequest, Snapshot,
 } from './runtime/match.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
-export { replay, fork } from './runtime/replay.ts';
+export { replay, fork, stripPerception } from './runtime/replay.ts';
 export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';
-export { apply, emptyState, fold } from './runtime/state.ts';
-export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
+export { apply, emptyState, fold, MAX_MEMORY_LENGTH } from './runtime/state.ts';
+export type { AgentMemory, Entity, GameEvent, MemorySnapshot, PerceivedAction, State, Value } from './runtime/state.ts';
 export { hashSeed, nextRandom, rollDice } from './runtime/rng.ts';
 export { hashMap, hashScenario } from './hash.ts';
 export { createCoverage } from './runtime/coverage.ts';

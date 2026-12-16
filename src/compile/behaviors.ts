@@ -67,14 +67,14 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     for (const [intent, source] of Object.entries(behavior.scores)) {
       const path = `behaviors.${name}.scores.${intent}`;
       const vars = scopeOf(intent, path);
-      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double']));
+      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double'], { memory: true }));
     }
     behavior.goals.forEach((goal, index) => {
       const scale = new Map<string, { when: Compiled; factor: number }>();
       for (const [intent, factor] of Object.entries(goal.scale)) {
         const path = `behaviors.${name}.goals.${index}`;
         const vars = scopeOf(intent, `${path}.scale.${intent}`);
-        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool']), factor });
+        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool'], { memory: true }), factor });
       }
       spec.goals.push({ name: goal.name, scale });
     });

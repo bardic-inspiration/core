@@ -338,6 +338,9 @@ export function agentViewOf(registry: Registry, state: State, world: World, agen
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
     }
+    for (const id of Object.keys(draft.memory)) {
+      if (id !== agentId) delete draft.memory[id];
+    }
   });
 }
 
@@ -354,6 +357,7 @@ export function viewOf(registry: Registry, state: State, world: World, seat: str
       return agent !== undefined && entity.fields[agent.seat] === seat;
     })
     .map(([id]) => id);
+  const agentSet = new Set(agents);
   return (produce as (base: State, recipe: (draft: State) => void) => State)(state, (draft) => {
     for (const spec of registry.globals.values()) {
       const ok = !spec.visible
@@ -389,6 +393,9 @@ export function viewOf(registry: Registry, state: State, world: World, seat: str
       for (const [rel, pairs] of Object.entries(state.links)) {
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
+    }
+    for (const id of Object.keys(draft.memory)) {
+      if (!agentSet.has(id)) delete draft.memory[id];
     }
   });
 }

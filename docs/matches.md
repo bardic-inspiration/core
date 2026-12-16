@@ -52,9 +52,11 @@ A surface's own rules are in its file ([`README.md`](README.md)).
      `state.checkpoints` and `state.checkpointsByLabel[label]`;
   2. evaluates kind `checks` on live entities, throwing `RuleError`
      (`invalid-value`) listing entity id and message on failure;
-  3. evaluates scenario `end` conditions in declaration order whose `at` is
+  3. settles every live agent's perception against what it was last aware of,
+     logging `t: 'perceive'` entries (`lost` / `seen`);
+  4. evaluates scenario `end` conditions in declaration order whose `at` is
      absent or equals `label`, ending the match on the first that holds;
-  4. checks `limits.maxCheckpoints`, ending the match with
+  5. checks `limits.maxCheckpoints`, ending the match with
      `{ result: 'limit', limit: 'checkpoints', label }` when reached.
 - Nothing runs after a match has ended.
 - A rule that cannot be carried out stops the match with a `RuleError`

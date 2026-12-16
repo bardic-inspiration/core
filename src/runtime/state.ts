@@ -12,6 +12,27 @@ export interface Entity {
   fields: Record<string, Value>;
 }
 
+/** Maximum number of perceived actions retained per agent. */
+export const MAX_MEMORY_LENGTH = 256;
+
+export interface MemorySnapshot {
+  whole: boolean;
+  at: number;
+  fields: Record<string, Value>;
+}
+
+export interface PerceivedAction {
+  actor: string;
+  archetype: string;
+  intent: string;
+  at: number;
+}
+
+export interface AgentMemory {
+  last: Record<string, MemorySnapshot>;
+  actions: PerceivedAction[];
+}
+
 export interface State {
   /** Every live entity by id, in creation order. */
   entities: Record<string, Entity>;
@@ -37,6 +58,8 @@ export interface State {
   checkpoints: number;
   /** Number of checkpoints reached per label. */
   checkpointsByLabel: Record<string, number>;
+  /** Per-agent memory, keyed by live agent entity id. */
+  memory: Record<string, AgentMemory>;
 }
 
 export type Write =
@@ -60,6 +83,9 @@ export type Write =
   | { t: 'unlink'; rel: string; from: string; to: string }
   | { t: 'roll'; n: number; d: number; values: number[]; rng: number; override?: true }
   | { t: 'checkpoint'; label: string; count: number }
+  | { t: 'perceive'; kind: 'lost'; agent: string; target: string; whole: boolean; fields: Record<string, Value>; at: number }
+  | { t: 'perceive'; kind: 'seen'; agent: string; target: string; whole: boolean; fields: string[]; at: number }
+  | { t: 'perceive'; kind: 'action'; by: string[]; actor: string; archetype: string; intent: string; at: number }
   | { t: 'end'; outcome: Record<string, Value> };
 
 /**
@@ -75,12 +101,13 @@ export type Marker =
 /**
  * One log entry. `cause` is the `seq` of the intent or signal it ran under;
  * setup, the flow's own effects, and a referee's changes have none. `by`
- * marks an entry a referee seat authored rather than a rule.
+ * marks an entry a referee seat authored rather than a rule (except on
+ * `perceive` `action` entries, where `by` lists perceiving agents).
  */
-export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string };
+export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[] };
 
 export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {},
+  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {},
 });
 
 /** Applies one event. */
@@ -107,6 +134,12 @@ export function apply(state: State, event: Write | Marker): State {
       }
       case 'destroy':
         delete draft.entities[event.id];
+        delete draft.memory[event.id];
+        for (const mem of Object.values(draft.memory)) {
+          if (mem.last[event.id] && !mem.last[event.id].whole) {
+            delete mem.last[event.id];
+          }
+        }
         for (const rel of Object.keys(draft.links)) {
           draft.links[rel] = draft.links[rel].filter(([from, to]) => from !== event.id && to !== event.id);
         }
@@ -127,6 +160,45 @@ export function apply(state: State, event: Write | Marker): State {
         draft.checkpoints += 1;
         draft.checkpointsByLabel[event.label] = (draft.checkpointsByLabel[event.label] ?? 0) + 1;
         break;
+      case 'perceive': {
+        const ensure = (agentId: string): AgentMemory => (draft.memory[agentId] ??= { last: {}, actions: [] });
+        if (event.kind === 'lost') {
+          const mem = ensure(event.agent);
+          const rec = mem.last[event.target];
+          if (rec) {
+            rec.whole = rec.whole || event.whole;
+            rec.at = event.at;
+            for (const [k, v] of Object.entries(event.fields)) rec.fields[k] = v;
+          } else {
+            mem.last[event.target] = { whole: event.whole, at: event.at, fields: { ...event.fields } };
+          }
+        } else if (event.kind === 'seen') {
+          const mem = ensure(event.agent);
+          const rec = mem.last[event.target];
+          if (rec) {
+            if (event.whole) rec.whole = false;
+            for (const f of event.fields) delete rec.fields[f];
+            if (!rec.whole && Object.keys(rec.fields).length === 0) {
+              delete mem.last[event.target];
+            }
+          }
+        } else if (event.kind === 'action') {
+          const entry: PerceivedAction = {
+            actor: event.actor,
+            archetype: event.archetype,
+            intent: event.intent,
+            at: event.at,
+          };
+          for (const agentId of event.by) {
+            const mem = ensure(agentId);
+            mem.actions.push({ ...entry });
+            if (mem.actions.length > MAX_MEMORY_LENGTH) {
+              mem.actions.splice(0, mem.actions.length - MAX_MEMORY_LENGTH);
+            }
+          }
+        }
+        break;
+      }
       case 'end':
         draft.ended = event.outcome;
         break;
