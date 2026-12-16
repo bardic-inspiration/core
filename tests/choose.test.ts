@@ -23,6 +23,7 @@ function expectRuleError(fn: () => unknown, code: RuleErrorCode): RuleError {
 describe('findOptions', () => {
   const decision: Decision = {
     seat: 'a',
+    agent: 'u1',
     options: [
       { intent: 'move', params: { actor: 'u1', to: { x: 1, y: 2 }, tags: ['fast', 'stealth'] } },
       { intent: 'attack', params: { actor: 'u1', target: 'e1', power: 3, crit: false } },
@@ -33,7 +34,7 @@ describe('findOptions', () => {
   };
 
   it('returns an empty list when the decision has no options or no intent matches', () => {
-    expect(findOptions({ seat: 'a', options: [] }, { intent: 'move' })).toEqual([]);
+    expect(findOptions({ seat: 'a', agent: 'u1', options: [] }, { intent: 'move' })).toEqual([]);
     expect(findOptions(decision, { intent: 'flee' })).toEqual([]);
   });
 
@@ -73,6 +74,7 @@ describe('findOptions', () => {
   it('matches nested null, boolean, number, array, and object values accurately', () => {
     const nested: Decision = {
       seat: 'a',
+      agent: 'u1',
       options: [
         { intent: 'cast', params: { meta: { a: [1, { b: null, c: true }], d: 'ok' } } },
         { intent: 'cast', params: { meta: { a: [1, { b: false, c: true }], d: 'ok' } } },
@@ -126,7 +128,7 @@ describe('Match.choose', () => {
       },
       effects: [{ set: { 'token.pos': 'to' } }],
     };
-    doc.flow = [{ prompt: { seat: "'a'", offer: ['step'] } }];
+    doc.flow = [{ prompt: { agent: 'all.token.first()', offer: ['step'] } }];
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);

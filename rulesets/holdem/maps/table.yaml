@@ -2,7 +2,7 @@
 # chairs are numbered as `player.chair` is, clockwise from the top.
 format: 3
 map: { id: table, title: Table for four }
-ruleset: { id: holdem, version: 0.2.1 }
+ruleset: { id: holdem, version: 0.3.0 }
 width: 12
 height: 8
 places:

@@ -22,7 +22,7 @@
 # declares no winner, and time is ticks, not turns. A scenario may still
 # declare an end, such as a census after so many ticks.
 format: 3
-ruleset: { id: junkyard, version: 0.3.0, title: Junkyard }
+ruleset: { id: junkyard, version: 0.4.0, title: Junkyard }
 
 # A layer may give a job to a primitive that has none, add to what falls into
 # the yard, and add things to do.
@@ -110,6 +110,8 @@ globals:
 kinds:
   machine:
     doc: A frame standing in the yard, with whatever is bolted to it. Awake, it is a robot; asleep, a shell.
+    agent:
+      seat: seat
     fields:
       seat: { type: seat, doc: "Whose it is. A shell goes to whoever next bolts a part onto it or mends one on it." }
       pos: cell
@@ -464,6 +466,6 @@ flow:
           - if: "bot.awake"
             then:
               - prompt:
-                  seat: bot.seat
+                  agent: bot
                   with: { bot: bot }
                   offer: [act]

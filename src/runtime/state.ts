@@ -64,7 +64,7 @@ export type Write =
  * an intent a referee adjudicated has neither.
  */
 export type Marker =
-  | { t: 'intent'; seat: string; intent: string; params: Record<string, Value>; of?: number; rng?: number }
+  | { t: 'intent'; seat: string; agent: string; intent: string; params: Record<string, Value>; of?: number; rng?: number }
   | { t: 'signal'; name: string; args: Record<string, Value> };
 
 /**

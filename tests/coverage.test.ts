@@ -24,6 +24,12 @@ function kitchenSinkRuleset() {
         loops: { type: 'int', default: 0 },
         allowSecret: { type: 'bool', default: false },
       },
+      kinds: {
+        player: {
+          agent: { seat: 'seat' },
+          fields: { seat: 'seat' },
+        },
+      },
       signals: {
         ping: { params: { val: 'int' } },
       },
@@ -86,7 +92,7 @@ function kitchenSinkRuleset() {
       flow: [
         {
           prompt: {
-            seat: "'player'",
+            agent: 'all.player.first()',
             offer: ['secret'],
             ifNone: [{ set: { 'game.step': 'game.step + 0' } }],
           },
@@ -96,7 +102,7 @@ function kitchenSinkRuleset() {
           do: [
             {
               prompt: {
-                seat: "'player'",
+                agent: 'all.player.first()',
                 offer: ['runIf', 'runLoops', 'finish'],
               },
             },
@@ -116,6 +122,7 @@ function makeScenario(
     scenario: { id: 'test' },
     ruleset: { id: 'coverage-test', version: '1.0.0' },
     seats: { player: {}, ref: { referee: true } },
+    entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
     ...(globals ? { game: globals } : {}),
     end: [{ when: 'game.step >= 100', outcome: { done: true } }],
   });
@@ -198,7 +205,7 @@ describe('createCoverage', () => {
     m2.choose({ intent: 'runLoops' });
     expect(m2.advance()).not.toBeNull();
     // Adjudicate secret
-    m2.adjudicate('ref', 'player', 'secret', {});
+    m2.adjudicate('ref', 'p1', 'secret', {});
     expect(m2.advance()).not.toBeNull();
     m2.choose({ intent: 'finish' });
     expect(m2.advance()).toBeNull();

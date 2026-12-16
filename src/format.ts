@@ -36,8 +36,16 @@ export interface CheckDoc {
   message: string;
 }
 
+export interface AgentDoc {
+  /** A declared field of type `seat` on this kind. */
+  seat: string;
+  /** Optional string or enum expression over `self`, for prediction. */
+  archetype?: Expr;
+}
+
 export interface KindDoc {
   doc?: string;
+  agent?: AgentDoc;
   fields?: Record<string, string | FieldDoc>;
   derived?: Record<string, DerivedDoc>;
   checks?: CheckDoc[];
@@ -84,7 +92,7 @@ export interface ProcedureDoc {
 }
 
 export interface PromptDoc {
-  seat: Expr;
+  agent: Expr;
   with?: Record<string, Expr>;
   /** Intent names, menu names, or both. */
   offer: string[];

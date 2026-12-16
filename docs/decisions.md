@@ -17,20 +17,23 @@ Every decision in a match goes through the same three stages.
 
 ### Ask
 
-- A `prompt` effect names a seat, the params it gives (`with`), and the
-  intents or menus on `offer`. A menu stands for its intents, in place; an
-  intent offered twice is offered once.
+- A `prompt` effect names an `agent` (an expression of a declared agent kind),
+  the params it gives (`with`), and the intents or menus on `offer`. At
+  runtime the agent must be a live entity and its declared `agent.seat` field
+  must name a seat in the scenario; mutating that field takes effect at the
+  next decision. A menu stands for its intents, in place; an intent offered
+  twice is offered once.
 - The runtime enumerates every binding of the offered intents' remaining
   params: intents in the order offered, params in the order declared, each
   param's `in` list in its own order.
 - An **option** is a binding whose gates all hold. Domains and gates are
-  evaluated through the deciding seat's view.
-- The **decision** is the seat and its options, in enumeration order. The
-  order is contract: it reaches the log.
+  evaluated through the deciding seat's view, with `seat` in scope.
+- The **decision** is the seat, the deciding `agent` entity id, and its
+  options, in enumeration order. The order is contract: it reaches the log.
 - With no option, no decision is made: `ifNone` runs if this was the
   prompt's first asking, and the prompt ends. A decision with one option is
   still asked.
-- With `repeat`, the seat is asked again after each chosen intent resolves,
+- With `repeat`, the agent is asked again after each chosen intent resolves,
   until an intent runs `done` or there is no option.
 
 ### Choose
@@ -40,6 +43,7 @@ Every decision in a match goes through the same three stages.
   | Field | Holds |
   |---|---|
   | `seat` | The deciding seat. |
+  | `agent` | The deciding agent's entity id. |
   | `options` | The decision's options. |
   | `state` | The state through the seat's view. |
   | `scores(behavior)` | A behavior's score for each option. |

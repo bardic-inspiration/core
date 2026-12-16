@@ -66,7 +66,7 @@ driver.
 | `match.scores(behavior, seat, options)` | A behavior's utility for each option. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
-| `match.author(seat, changes)`, `match.adjudicate(seat, actor, intent, params)` | A referee seat's changes and rulings. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
+| `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
 `compile` takes `{ kit?, base, extensions? }`. `registry.tables` holds the
@@ -174,7 +174,7 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 | Field | Holds |
 |---|---|
-| `seat`, `options` | The deciding seat and the decision's options. |
+| `seat`, `agent`, `options` | The deciding seat, the deciding agent's entity id, and the decision's options. |
 | `state` | The state through the seat's view. |
 | `scores(behavior)` | A behavior's score for each option. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |

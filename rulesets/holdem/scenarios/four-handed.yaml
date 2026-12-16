@@ -3,7 +3,7 @@
 # freeze-out: it ends when one player holds every chip, or after 150 hands.
 format: 3
 scenario: { id: four-handed, title: Four-handed freeze-out }
-ruleset: { id: holdem, version: 0.2.0 }
+ruleset: { id: holdem, version: 0.3.0 }
 
 seats:
   north: { behavior: shark }

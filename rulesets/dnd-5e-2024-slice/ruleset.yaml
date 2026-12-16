@@ -15,7 +15,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 3
-ruleset: { id: dnd-5e-2024-slice, version: 0.4.0, title: D&D 5e (SRD 5.2) combat slice }
+ruleset: { id: dnd-5e-2024-slice, version: 0.5.0, title: D&D 5e (SRD 5.2) combat slice }
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -103,6 +103,8 @@ globals:
 
 kinds:
   creature:
+    agent:
+      seat: seat
     fields:
       name: string
       seat: seat
@@ -318,7 +320,7 @@ reactions:
           - if: "!casting.countered"
             then:
               - prompt:
-                  seat: foe.seat
+                  agent: foe
                   with: { actor: foe, casting: casting }
                   offer: [counter]
 
@@ -352,7 +354,7 @@ procedures:
       - if: "hit && natural != 20 && target.wardReady"
         then:
           - prompt:
-              seat: target.seat
+              agent: target
               with: { actor: target, total: total }
               offer: [ward]
           - let: { hit: "total >= target.armorClass" }
@@ -547,7 +549,7 @@ procedures:
           - if: "target.wardReady"
             then:
               - prompt:
-                  seat: target.seat
+                  agent: target
                   with: { actor: target, total: 0 }
                   offer: [ward]
           - if: "!target.shielded"
@@ -583,7 +585,7 @@ intents:
           - if: "!actor.defeated"
             then:
               - prompt:
-                  seat: foe.seat
+                  agent: foe
                   with: { actor: foe, target: actor }
                   offer: [reaction]
       - if: "!actor.defeated"
@@ -861,7 +863,7 @@ flow:
               - if: actor.able
                 then:
                   - prompt:
-                      seat: actor.seat
+                      agent: actor
                       with: { actor: actor }
                       offer: [turn]
                       repeat: true

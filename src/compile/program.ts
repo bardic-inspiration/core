@@ -41,8 +41,14 @@ export interface Traversal {
   other: string;
 }
 
+export interface AgentSpec {
+  seat: string;
+  archetype?: Compiled;
+}
+
 export interface KindSpec {
   name: string;
+  agent?: AgentSpec;
   fields: Map<string, FieldSpec>;
   derived: Map<string, DerivedSpec>;
   traversals: Map<string, Traversal>;
@@ -78,7 +84,7 @@ export type Fx =
   | { op: 'if'; when: Compiled; then: string; else?: string }
   | { op: 'each'; as: string; type: ValueType; in: Compiled; do: string }
   | { op: 'while'; when: Compiled; do: string }
-  | { op: 'prompt'; seat: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
+  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
   | { op: 'done' }
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] };

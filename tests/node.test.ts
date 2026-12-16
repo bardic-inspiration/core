@@ -217,7 +217,7 @@ describe('simulateInWorkers', () => {
       params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
       effects: [{ set: { 'token.value': '1 / 0' } }],
     };
-    badRuleset.flow = [{ prompt: { seat: "'a'", offer: ['crash'] } }];
+    badRuleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['crash'] } }];
 
     const goodScenarioDoc = {
       ...tinyScenario(),

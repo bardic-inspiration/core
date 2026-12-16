@@ -14,7 +14,7 @@ const position = (pieces: [string, string, number, number, boolean?][]) =>
   loadScenario(registry, {
     format: 3,
     scenario: { id: 'position' },
-    ruleset: { id: 'checkers', version: '0.2.0' },
+    ruleset: { id: 'checkers', version: '0.3.0' },
     seats: { red: {}, black: {} },
     entities: pieces.map(([id, owner, x, y, king = false]) => ({ id, kind: 'piece', fields: { owner, pos: [x, y], king } })),
     end: standard.doc.end,
@@ -56,7 +56,7 @@ describe('checkers', () => {
     expect(next.options).toEqual([{ intent: 'jump', params: { piece: 'r', to: at(4, 4) } }]);
     match.submit(0);
     expect(match.advance()!.seat).toBe('black');
-    expect(Object.keys(match.state.entities).sort()).toEqual(['b3', 'r', 'r2']);
+    expect(Object.entries(match.state.entities).filter(([, e]) => e.kind === 'piece').map(([id]) => id).sort()).toEqual(['b3', 'r', 'r2']);
   });
 
   it('crowns a man on the far row, and a king moves both ways', () => {

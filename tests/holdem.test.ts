@@ -153,7 +153,7 @@ describe('hidden cards', () => {
 
   it('will not score a behavior that reads another player\'s cards', () => {
     const cheat = {
-      format: 3, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.2.0' },
+      format: 3, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.3.0' },
       behaviors: { cheat: { scores: { call: 'all.player.map(p, p.strength).max()' } } },
     };
     const { byName } = compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat]);

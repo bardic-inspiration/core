@@ -28,7 +28,9 @@ const makeRuleset = (overrides: { id?: string; version?: string; withSpace?: boo
   },
   kinds: {
     unit: {
+      agent: { seat: 'seat' },
       fields: {
+        seat: 'seat',
         hp: { type: 'int', default: 10 },
       },
     },
@@ -39,8 +41,8 @@ const makeRuleset = (overrides: { id?: string; version?: string; withSpace?: boo
     },
   },
   flow: [
-    { prompt: { seat: '"a"', offer: ['tick'] } },
-    { prompt: { seat: '"a"', offer: ['tick'] } },
+    { prompt: { agent: 'all.unit.first()', offer: ['tick'] } },
+    { prompt: { agent: 'all.unit.first()', offer: ['tick'] } },
   ],
 });
 
@@ -68,7 +70,7 @@ const makeScenario = (overrides: {
   ruleset: { id: overrides.rulesetId ?? 'meta-test', version: overrides.rulesetVersion ?? '1.0.0' },
   seats: { a: {} },
   ...(overrides.withSpace ? { space: { width: overrides.width ?? 3, height: 3 } } : {}),
-  entities: [{ id: 'u1', kind: 'unit', fields: { hp: overrides.hp ?? 10 } }],
+  entities: [{ id: 'u1', kind: 'unit', fields: { seat: 'a', hp: overrides.hp ?? 10 } }],
   end: [{ when: 'game.turn >= 2', outcome: { winner: '"a"' } }],
   limits: { maxDecisions: overrides.maxDecisions ?? 100 },
 });
