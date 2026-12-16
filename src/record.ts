@@ -5,6 +5,7 @@
 // `logHash` changes.
 
 import type { Registry } from './compile/program.ts';
+import type { CoverageTracker } from './runtime/coverage.ts';
 import { Match, type Seat } from './runtime/match.ts';
 import { hashSeed } from './runtime/rng.ts';
 import type { Scenario } from './runtime/scenario.ts';
@@ -107,11 +108,17 @@ export function summarize(registry: Registry, scenario: Scenario, log: readonly 
   };
 }
 
+export interface PlayMatchOptions {
+  /** Passive rule coverage tracker; accumulates across matches without altering play. */
+  coverage?: CoverageTracker;
+}
+
 /** Plays one match to its end with the given drivers, and records it. */
 export function playMatch(
   registry: Registry, scenario: Scenario, seed: string | number, seats: Record<string, Seat>,
+  options?: PlayMatchOptions,
 ): { record: MatchRecord; log: GameEvent[]; match: Match } {
-  const match = new Match(registry, scenario, seed);
+  const match = new Match(registry, scenario, seed, options?.coverage ? { coverage: options.coverage } : undefined);
   const { log } = match.run(seats);
   const drivers = Object.fromEntries(Object.entries(seats).map(([id, seat]) => [id, seat.name ?? 'unknown']));
   return { record: summarize(registry, scenario, log, drivers), log, match };
