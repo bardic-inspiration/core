@@ -99,9 +99,10 @@ describe('causes in the log', () => {
     match.advance();
     match.submit(0);
     match.advance();
-    const [intent, set, signal, reaction] = match.log.slice(-4);
+    const [intent, perceive, set, signal, reaction] = match.log.slice(-5);
     expect(intent).toMatchObject({ t: 'intent', intent: 'bump', of: 1 });
     expect(intent.cause).toBeUndefined();
+    expect(perceive).toMatchObject({ t: 'perceive', kind: 'action', cause: intent.seq });
     expect(set).toMatchObject({ t: 'set', cause: intent.seq });
     expect(signal).toMatchObject({ t: 'signal', name: 'bumped', cause: intent.seq });
     expect(reaction).toMatchObject({ t: 'global', field: 'turns', cause: signal.seq });
@@ -127,7 +128,7 @@ describe('causes in the log', () => {
     match.author('ref', [{ set: { id: 't1', field: 'value', value: 2 } }]);
     match.adjudicate('ref', 't2', 'bump', { token: 't2' });
     match.advance();
-    const [authored, ruled, set] = match.log.slice(-5);
+    const [authored, ruled, _perceive, set] = match.log.slice(-6);
     expect(authored).toMatchObject({ t: 'set', by: 'ref' });
     expect(authored.cause).toBeUndefined();
     expect(ruled).toMatchObject({ t: 'intent', by: 'ref', seat: 'b' });
@@ -345,7 +346,7 @@ describe('seat streams', () => {
     });
     const match = new Match(registry, two, 9);
     match.step(random());
-    const first = match.log[match.log.length - 1] as Extract<GameEvent, { t: 'intent' }>;
+    const first = match.log.findLast((e) => e.t === 'intent') as Extract<GameEvent, { t: 'intent' }>;
     // Seat a chose between two tokens, so it drew; the position is in the entry and in the state.
     expect(first).toMatchObject({ t: 'intent', seat: 'a', of: 2 });
     expect(first.rng).toBeTypeOf('number');
@@ -446,7 +447,7 @@ describe('match records', () => {
       outcome: { result: 'done', turns: 3 },
       decisions: 4, forced: 4, options: { mean: 1, max: 1 },
       events: log.length,
-      byType: { create: 2, end: 1, global: 4, intent: 4, seed: 1, set: 4, signal: 3 },
+      byType: { create: 2, end: 1, global: 4, intent: 4, perceive: 4, seed: 1, set: 4, signal: 3 },
       signals: { bumped: 3 },
       entities: { start: 2, end: 2, created: 0, destroyed: 0 },
       seats: { a: { driver: 'eager', decisions: 2, intents: { bump: 2 } }, b: { driver: 'random', decisions: 2, intents: { bump: 2 } } },

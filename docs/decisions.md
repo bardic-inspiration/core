@@ -82,11 +82,49 @@ Every decision in a match goes through the same three stages.
 - A replay or a fork restores each seat's stream from the log, so a decision
   chosen again is chosen the same way (`INV-3`, `INV-4`).
 
+## Memory
+
+Memory is past tense: what an agent was aware of, and the intents chosen by
+other agents that it perceived as each occurred.
+
+- `state.memory[agentId]` holds, for each live agent:
+  - **Last-perceived snapshots (`last`):** for each entity the agent has lost
+    awareness of, wholly or a field at a time, `{ whole, at, fields }`:
+    `whole` when the agent is no longer aware of the entity at all, `fields`
+    the last values it perceived of each field it lost, and `at` the memory
+    clock when it last lost any. Regaining awareness of a field removes it
+    from `fields`; regaining awareness of the entity sets `whole` to `false`;
+    a record with `whole: false` and no fields is removed.
+  - **Perceived actions (`actions`):** intents chosen by other agents while
+    this agent was aware of the actor, oldest first, each
+    `{ actor, archetype, intent, at }`, capped at `MAX_MEMORY_LENGTH` (256),
+    dropping the oldest on overflow.
+- Links, globals, ground, and intent params are not remembered. Destroying an
+  entity clears records for aware agents only; unaware agents keep their
+  record. Destroying an agent removes its `state.memory` entry.
+- The **memory clock** is `state.checkpoints` when the ruleset declares any
+  `checkpoint`, else the count of `intent` entries in the log so far;
+  `age = clock - at`.
+- Awareness settles only after setup, before decision enumeration, and at
+  checkpoints (after kind checks and before end conditions), emitting
+  `t: 'perceive'` entries (`kind: 'lost'` and `kind: 'seen'`) ordered by
+  agent id then target id. Perceived actions emit one `t: 'perceive'`
+  (`kind: 'action'`, `by` in entity-id order) straight after `intent`, omitted
+  when no other live agent is aware of the actor.
+
 ## Behaviors
 
 - A behavior gives a **score** per intent: a numeric expression over that
-  intent's params and `seat`, evaluated through the seat's view. An intent
-  it does not score counts as 0.
+  intent's params, `seat`, and `memory`, evaluated through the deciding
+  agent's view. An intent it does not score counts as 0.
+- `memory` is exposed to behavior expressions only (referencing `memory` in
+  rules, gates, domains, derived values, or end conditions fails at compile
+  time with `CompileError`, `INV-2`):
+  - `memory.actions`: `list` of `{ actor, archetype, intent, at, age }`,
+    oldest first;
+  - `memory.last.<kind>`: for each declared kind, a `list` of
+    `{ id, whole, at, age, fields }`, in id order, where `has(r.fields.f)`
+    tests whether field `f` is present.
 - A **goal** has a name, a condition, and a factor per intent. While its
   condition holds for an option, that option's score is multiplied by the
   factor. Goals apply in the order declared. A negative factor reverses a

@@ -194,12 +194,14 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: CompileIssue[], expected?: string[],
+    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean },
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
   globalsFor(session: Session): Record<string, unknown>;
+  /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
+  memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
   /** True when any field or global declares `visible`, so seats need filtered views. */
   secrets: boolean;
   /** The session whose expression is being evaluated; host functions read it. */

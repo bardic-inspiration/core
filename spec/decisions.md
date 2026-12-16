@@ -42,115 +42,6 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
-## Memory
-
-Release: v2.0.0.
-
-Memory is past tense: what an agent was aware of, and the intents chosen by
-other agents that it perceived as each occurred.
-
-### What memory holds
-
-`state.memory[agentId]`, for each live agent:
-
-1. **Last-perceived snapshots (`last`):** for each entity the agent has lost
-   awareness of, wholly or a field at a time, a record
-   `{ whole: boolean, at: number, fields: Record<string, Value> }`: `whole`
-   when the agent is no longer aware of the entity at all, `fields` the last
-   values it perceived of each field it lost, and `at` the memory clock when
-   it last lost any. When the agent perceives a field again, that field
-   leaves `fields`; when it is aware of the entity again, `whole` becomes
-   `false`; a record with `whole: false` and no fields is removed.
-2. **Perceived actions (`actions`):** the intents chosen by other agents
-   while this agent was aware of the actor, oldest first, each
-   `{ actor, archetype, intent, at }`. When a perceived action would make
-   the list longer than `MAX_MEMORY_LENGTH`, the oldest is dropped.
-
-- Memory covers entities and their fields. Links, globals, and the ground
-  are not remembered.
-- Params of a perceived action are not recorded.
-  Why: params can name what a perceiver is not aware of, which would make
-  one action's record differ between perceivers; prediction works over
-  intent names ([Prediction](#prediction)).
-- When an entity is destroyed, the agents aware of it keep no record of it,
-  and an agent not aware of it keeps the record it has. When an agent is
-  destroyed, its memory is removed from `state.memory`.
-
-### The memory clock and age
-
-- The **memory clock** is `state.checkpoints` when the ruleset declares any
-  `checkpoint` ([`SPEC.md`](../SPEC.md) "Checkpoints, end conditions, and
-  kind checks"), else the number of `intent` entries in the log so far.
-- An entry's `at` is the clock when it was recorded, and its
-  `age = clock - at`.
-
-### When perception settles
-
-Awareness is compared with what each agent was last aware of at a **settle
-point**, and only there:
-
-- after setup;
-- when a decision is asked, before its options are enumerated;
-- at every checkpoint, after kind checks and before end conditions.
-
-Between settle points, a thing that comes into view and leaves it again is
-not perceived.
-Why: rules change state many writes at a time, and perceiving each write
-would record states no agent could have acted on.
-
-A perceived action is recorded when its `intent` entry is logged (chosen or
-adjudicated), for every live agent other than the actor that is aware of the
-actor at that moment.
-
-### Where memory lives
-
-- An agent that is deciding does not read the log: it decides from its memory.
-  Why: the log holds every event of the match, and an agent remembers only
-  what it perceived.
-- **Perception is recorded in the log as separable entries**
-  (`t: 'perceive'`):
-  ```ts
-  | { t: 'perceive'; seq: number; kind: 'lost'; agent: string; target: string; whole: boolean; fields: Record<string, Value>; at: number; cause?: number }
-  | { t: 'perceive'; seq: number; kind: 'seen'; agent: string; target: string; whole: boolean; fields: string[]; at: number; cause?: number }
-  | { t: 'perceive'; seq: number; kind: 'action'; by: string[]; actor: string; archetype: string; intent: string; at: number; cause?: number }
-  ```
-  - `lost`: at a settle point, `agent` lost awareness of `target` (`whole`)
-    or of the listed fields; `fields` holds the last values it perceived of
-    what it lost.
-  - `seen`: at a settle point, `agent` became aware again of `target`
-    (`whole`) or of the listed fields, which it remembered.
-  - `action`: one entry per perceived intent, listing every perceiving
-    agent in `by`, in entity-id order. It is written straight after the
-    `intent` entry it records, and not at all when no agent perceived it.
-- Within one settle point, entries are ordered by agent id, then target id.
-- `apply(state, entry)` folds `perceive` entries into `state.memory`, so
-  `fold(log)` and `Snapshot` reproduce every agent's exact memory (`INV-4`).
-- `stripPerception(log)` removes all `t: 'perceive'` entries, and
-  `replay(registry, scenario, strippedLog, { ignorePerception: true })`
-  replays all rule writes, rolls, decisions, and signals entry for entry
-  (`INV-3`, `INV-4`).
-- The log grows with changes in what agents perceive: a `seen` or `lost`
-  entry for each change of awareness, and one `action` entry per perceived
-  intent, however many agents perceived it.
-
-### Reading memory
-
-- **Behaviors only:** Only behavior expressions (scores, goals, and the
-  expressions v2.1.0 adds: helpers, considerations, priors, ranged-value
-  formulas) may read `memory`. Rules, gates, domains, derived values, and
-  end conditions cannot reference `memory` (`CompileError`, `INV-2`).
-  Why: keeping rules independent of memory guarantees that stripping
-  perception entries leaves a log whose rules replay identically.
-- In a behavior, `memory` is the deciding agent's:
-  - `memory.actions`: `list` of `{ actor: string, archetype: string,
-    intent: string, at: int, age: int }`, oldest first;
-  - `memory.last.<kind>`: for each declared kind, a `list` of
-    `{ id: string, whole: bool, at: int, age: int, fields: <the kind's
-    fields> }`, in id order. A field absent from the record is tested with
-    `has(r.fields.f)`.
-  Why: typing `last` by kind keeps each field's type known (CEL refuses
-  `dyn`).
-
 ## Decisions with large ranges
 
 Release: v2.0.0.
@@ -504,7 +395,6 @@ the bounds in [`docs/matches.md`](../docs/matches.md):
 
 | Bound | Value | Release |
 |---|---|---|
-| `MAX_MEMORY_LENGTH` | `256` perceived actions per agent | v2.0.0 |
 | `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | v2.1.0 |
 | `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | v2.1.0 |
 | `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | v2.1.0 |

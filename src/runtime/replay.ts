@@ -22,9 +22,21 @@ export interface ReplayOptions {
   from?: Snapshot;
   /** Passive rule coverage tracker; accumulates across replays without altering play. */
   coverage?: CoverageTracker;
+  /** Ignore `t: 'perceive'` entries when comparing against the log, so a stripped log replays entry for entry. */
+  ignorePerception?: boolean;
+}
+
+/** Returns a copy of `log` with all `t: 'perceive'` entries removed. */
+export function stripPerception(log: readonly GameEvent[]): GameEvent[] {
+  return log.filter((entry) => entry.t !== 'perceive');
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameIgnoringSeq = (a: GameEvent, b: GameEvent) => {
+  const { seq: _sa, cause: _ca, ...restA } = a;
+  const { seq: _sb, cause: _cb, ...restB } = b;
+  return same(restA, restB);
+};
 const sameOption = (option: Option, event: { intent: string; params: unknown }) =>
   option.intent === event.intent && same(option.params, event.params);
 
@@ -122,6 +134,7 @@ export interface ForkOptions {
 
 export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
   const until = options.until ?? log.length;
+  const ignorePerception = options.ignorePerception === true;
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
   const first = log[0];
   if (first?.t !== 'seed') throw new RuleError('diverged', 'a log starts with its seed');
@@ -135,31 +148,42 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   const match = options.from
     ? Match.restore(registry, scenario, options.from, matchOptions)
     : new Match(registry, scenario, first.seed, matchOptions);
-  if (match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
+  if (!ignorePerception && match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
   if (match.log[0]?.t !== 'seed' || match.log[0].rng !== first.rng) {
     throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
   }
 
   let checked = 1;
+  let logIndex = 1;
   /** Everything the match has logged so far must be what the log holds. */
   const check = () => {
     for (; checked < match.log.length; checked++) {
-      if (checked >= log.length || !same(match.log[checked], log[checked])) {
-        throw diverged(`the replay parts from the log at entry ${checked}: the rules wrote ${JSON.stringify(match.log[checked])}, the log has ${JSON.stringify(log[checked] ?? null)}`);
+      const produced = match.log[checked];
+      if (ignorePerception && produced.t === 'perceive') continue;
+      if (ignorePerception) {
+        while (logIndex < until && log[logIndex].t === 'perceive') logIndex++;
       }
+      if (logIndex >= until || !(ignorePerception ? sameIgnoringSeq(produced, log[logIndex]) : same(produced, log[logIndex]))) {
+        throw diverged(`the replay parts from the log at entry ${logIndex}: the rules wrote ${JSON.stringify(produced)}, the log has ${JSON.stringify(log[logIndex] ?? null)}`);
+      }
+      logIndex++;
     }
   };
   check();
 
-  match.setReplayRoll((at, n, d) => {
-    const entry = log[at];
+  match.setReplayRoll((_at, n, d) => {
+    let idx = logIndex;
+    if (ignorePerception) {
+      while (idx < until && log[idx].t === 'perceive') idx++;
+    }
+    const entry = log[idx];
     if (entry?.t !== 'roll' || !entry.override) return null;
     if (entry.n !== n || entry.d !== d || !Array.isArray(entry.values) || entry.values.length !== n) {
-      throw diverged(`override roll at entry ${at} expects ${n}d${d}, log has ${JSON.stringify(entry)}`);
+      throw diverged(`override roll at entry ${idx} expects ${n}d${d}, log has ${JSON.stringify(entry)}`);
     }
     for (const value of entry.values) {
       if (!Number.isInteger(value) || value < 1 || value > d) {
-        throw diverged(`override roll at entry ${at} has invalid value ${value} for d${d}`);
+        throw diverged(`override roll at entry ${idx} has invalid value ${value} for d${d}`);
       }
     }
     return [...entry.values];
@@ -167,13 +191,18 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
 
   try {
     let decision = null as ReturnType<Match['advance']>;
-    while (match.log.length < until) {
-      const at = match.log.length;
+    while (logIndex < until) {
+      if (ignorePerception && log[logIndex].t === 'perceive') {
+        logIndex++;
+        continue;
+      }
+      const at = logIndex;
+      const before = match.log.length;
       const next = log[at];
-      if (next.by && next.t === 'intent') {
+      if (typeof next.by === 'string' && next.t === 'intent') {
         match.adjudicate(next.by, next.agent, next.intent, next.params);
         decision = null;
-      } else if (next.by) {
+      } else if (typeof next.by === 'string') {
         // One call to `author` is one run of entries by the same referee.
         let end = at;
         while (end < until && log[end].by === next.by && log[end].t !== 'intent') end++;
@@ -189,7 +218,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         decision = null;
       } else {
         decision = match.advance();
-        if (!decision && match.log.length === at) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+        if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
       }
       check();
     }

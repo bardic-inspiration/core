@@ -340,6 +340,71 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerType('All', { ctor: All, fields: Object.fromEntries([...kinds.keys()].map((name) => [name, `list<kind.${name}>`])) } as never);
   env.registerType('Space', { ctor: Space, fields: { width: 'int', height: 'int', unit: 'int' } } as never);
   env.registerType('Tables', { ctor: Tables, fields: tableTypes } as never);
+
+  // Per-agent memory types (exposed to behavior expressions only, never to rules/gates/domains/derived/end).
+  class MemoryAction {
+    actor: string;
+    archetype: string;
+    intent: string;
+    at: bigint;
+    age: bigint;
+    constructor(actor: string, archetype: string, intent: string, at: bigint, age: bigint) {
+      this.actor = actor;
+      this.archetype = archetype;
+      this.intent = intent;
+      this.at = at;
+      this.age = age;
+    }
+  }
+  env.registerType('MemoryAction', {
+    ctor: MemoryAction,
+    fields: { actor: 'string', archetype: 'string', intent: 'string', at: 'int', age: 'int' },
+  } as never);
+  const memoryFieldsCtors = new Map<string, new (values: Record<string, unknown>) => object>();
+  const memoryRecordCtors = new Map<string, new (id: string, whole: boolean, at: bigint, age: bigint, fields: object) => object>();
+  const memoryLastFields: Record<string, string> = {};
+  for (const [kindName, spec] of kinds) {
+    class MemoryFields {
+      constructor(values: Record<string, unknown>) { Object.assign(this, values); }
+    }
+    class MemoryRecord {
+      id: string;
+      whole: boolean;
+      at: bigint;
+      age: bigint;
+      fields: object;
+      constructor(id: string, whole: boolean, at: bigint, age: bigint, fields: object) {
+        this.id = id;
+        this.whole = whole;
+        this.at = at;
+        this.age = age;
+        this.fields = fields;
+      }
+    }
+    memoryFieldsCtors.set(kindName, MemoryFields);
+    memoryRecordCtors.set(kindName, MemoryRecord);
+    const kindFieldTypes = Object.fromEntries([...spec.fields].map(([fname, fspec]) => [fname, celType(fspec.type)]));
+    env.registerType(`MemoryFields.${kindName}`, { ctor: MemoryFields, fields: kindFieldTypes } as never);
+    env.registerType(`MemoryRecord.${kindName}`, {
+      ctor: MemoryRecord,
+      fields: { id: 'string', whole: 'bool', at: 'int', age: 'int', fields: `MemoryFields.${kindName}` },
+    } as never);
+    memoryLastFields[kindName] = `list<MemoryRecord.${kindName}>`;
+  }
+  class MemoryLast {
+    constructor(byKind: Record<string, object[]>) { Object.assign(this, byKind); }
+  }
+  class Memory {
+    actions: MemoryAction[];
+    last: MemoryLast;
+    constructor(actions: MemoryAction[], last: MemoryLast) {
+      this.actions = actions;
+      this.last = last;
+    }
+  }
+  env.registerType('MemoryLast', { ctor: MemoryLast, fields: memoryLastFields } as never);
+  env.registerType('Memory', { ctor: Memory, fields: { actions: 'list<MemoryAction>', last: 'MemoryLast' } } as never);
+
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
   // Cloning closes an environment to new entries, so both scopes are clones of the bare one.
   const staticEnv = env.clone();
@@ -352,10 +417,39 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
     tables: celTables, seats: session.world.seats,
   });
+  registry.memoryFor = (session, agentId, clock, entityKinds) => {
+    const mem = session.state.memory?.[agentId];
+    const actions = (mem?.actions ?? []).map((a) => new MemoryAction(
+      a.actor, a.archetype, a.intent, BigInt(a.at), BigInt(clock - a.at),
+    ));
+    const byKind: Record<string, object[]> = {};
+    for (const kindName of kinds.keys()) byKind[kindName] = [];
+    if (mem) {
+      const targetIds = Object.keys(mem.last).sort();
+      for (const targetId of targetIds) {
+        const rec = mem.last[targetId];
+        const kindName = session.state.entities[targetId]?.kind ?? entityKinds?.get(targetId);
+        if (!kindName) continue;
+        const spec = kinds.get(kindName);
+        if (!spec) continue;
+        const hydratedFields: Record<string, unknown> = {};
+        for (const [fname, fval] of Object.entries(rec.fields)) {
+          const fspec = spec.fields.get(fname);
+          if (fspec) hydratedFields[fname] = session.hydrate(fval, fspec.type);
+        }
+        const FieldsCtor = memoryFieldsCtors.get(kindName)!;
+        const RecordCtor = memoryRecordCtors.get(kindName)!;
+        byKind[kindName].push(new RecordCtor(
+          targetId, rec.whole, BigInt(rec.at), BigInt(clock - rec.at), new FieldsCtor(hydratedFields),
+        ));
+      }
+    }
+    return new Memory(actions, new MemoryLast(byKind));
+  };
 
   const environments = new Map<string, Environment>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
-    const entries = [...vars].map(([name, varType]) => [name, varType === 'CellData' ? varType : celType(varType)] as const)
+  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, root: Environment): Environment => {
+    const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
     const key = `${root === full ? '' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
     let scoped = environments.get(key);
@@ -433,7 +527,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
-    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
+    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, path: string, expected?: string[],
     report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown) => void,
   ): Compiled => {
     const text = String(source);
@@ -462,8 +556,12 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       return fail(celCode(error, message), message);
     }
   };
-  registry.compileExpr = (source, vars, path, into, expected) =>
-    expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  registry.compileExpr = (source, vars, path, into, expected, options) => {
+    const scopedVars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'> = options?.memory
+      ? new Map<string, ValueType | 'CellData' | 'Memory'>([...vars, ['memory', 'Memory']])
+      : vars;
+    return expr(source, scopedVars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  };
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
     const source = registry.space[rule];
