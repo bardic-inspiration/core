@@ -110,6 +110,13 @@ function checkMetadata(
  * else, or a recorded decision is no longer legal, it is an error naming the
  * entry: the rules or the log changed.
  */
+export interface ForkOptions {
+  /** A snapshot taken earlier in this same log, to start from instead of the beginning. */
+  from?: Snapshot;
+  /** FIFO queue of individual die outcomes for the new branch after `seq`. */
+  rolls?: number[];
+}
+
 export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
   const until = options.until ?? log.length;
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
@@ -138,30 +145,48 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   };
   check();
 
-  let decision = null as ReturnType<Match['advance']>;
-  while (match.log.length < until) {
-    const at = match.log.length;
-    const next = log[at];
-    if (next.by && next.t === 'intent') {
-      match.adjudicate(next.by, next.seat, next.intent, next.params);
-      decision = null;
-    } else if (next.by) {
-      // One call to `author` is one run of entries by the same referee.
-      let end = at;
-      while (end < until && log[end].by === next.by && log[end].t !== 'intent') end++;
-      match.author(next.by, log.slice(at, end).map(authored));
-      decision = null;
-    } else if (decision) {
-      if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
-      const index = next.seat === decision.seat ? decision.options.findIndex((option) => sameOption(option, next)) : -1;
-      if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
-      match.submit(index, next.rng);
-      decision = null;
-    } else {
-      decision = match.advance();
-      if (!decision && match.log.length === at) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+  match.setReplayRoll((at, n, d) => {
+    const entry = log[at];
+    if (entry?.t !== 'roll' || !entry.override) return null;
+    if (entry.n !== n || entry.d !== d || !Array.isArray(entry.values) || entry.values.length !== n) {
+      throw diverged(`override roll at entry ${at} expects ${n}d${d}, log has ${JSON.stringify(entry)}`);
     }
-    check();
+    for (const value of entry.values) {
+      if (!Number.isInteger(value) || value < 1 || value > d) {
+        throw diverged(`override roll at entry ${at} has invalid value ${value} for d${d}`);
+      }
+    }
+    return [...entry.values];
+  });
+
+  try {
+    let decision = null as ReturnType<Match['advance']>;
+    while (match.log.length < until) {
+      const at = match.log.length;
+      const next = log[at];
+      if (next.by && next.t === 'intent') {
+        match.adjudicate(next.by, next.seat, next.intent, next.params);
+        decision = null;
+      } else if (next.by) {
+        // One call to `author` is one run of entries by the same referee.
+        let end = at;
+        while (end < until && log[end].by === next.by && log[end].t !== 'intent') end++;
+        match.author(next.by, log.slice(at, end).map(authored));
+        decision = null;
+      } else if (decision) {
+        if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
+        const index = next.seat === decision.seat ? decision.options.findIndex((option) => sameOption(option, next)) : -1;
+        if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
+        match.submit(index, next.rng);
+        decision = null;
+      } else {
+        decision = match.advance();
+        if (!decision && match.log.length === at) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+      }
+      check();
+    }
+  } finally {
+    match.setReplayRoll(null);
   }
   return match;
 }
@@ -172,7 +197,9 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
  * stream stands where it stood then, so choosing the same again plays out
  * the same match. `options.from` starts from a snapshot of the same log.
  */
-export function fork(registry: Registry, scenario: Scenario, log: readonly GameEvent[], seq: number, options: { from?: Snapshot } = {}): Match {
+export function fork(registry: Registry, scenario: Scenario, log: readonly GameEvent[], seq: number, options: ForkOptions = {}): Match {
   if (log[seq]?.t !== 'intent') throw new RuleError('diverged', `entry ${seq} is not a decision; a match forks only where a seat or a referee chose`);
-  return replay(registry, scenario, log, { until: seq, from: options.from });
+  const match = replay(registry, scenario, log, { until: seq, from: options.from });
+  if (options.rolls) match.setRollOverrides(options.rolls);
+  return match;
 }

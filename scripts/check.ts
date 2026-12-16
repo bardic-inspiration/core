@@ -59,6 +59,9 @@ async function runCheck(): Promise<number> {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       if (!line) continue;
       const record = JSON.parse(line) as MatchRecord;
+      if (record.overriddenRolls) {
+        fail(`${record.ruleset}/${record.scenario} seed ${record.seed}: data/matches.jsonl contains overridden rolls (${record.overriddenRolls})`);
+      }
       recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
     }
   }

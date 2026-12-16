@@ -122,16 +122,3 @@ export function until(match: Match, seat: string, intent?: string): void {
   }
   throw new Error(`the match ended before ${seat} was asked`);
 }
-
-/**
- * Dice are seeded, so a test that needs a particular roll looks for a seed
- * that gives it: runs `attempt` on seeds 1 to 60 and returns the first result
- * that is not undefined.
- */
-export function findSeed<T>(attempt: (seed: number) => T | undefined): T {
-  for (let seed = 1; seed <= 60; seed++) {
-    const found = attempt(seed);
-    if (found !== undefined) return found;
-  }
-  throw new Error('no seed from 1 to 60 gave the roll this test needs');
-}

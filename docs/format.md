@@ -540,7 +540,7 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
 | `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 

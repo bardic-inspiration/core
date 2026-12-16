@@ -129,24 +129,42 @@ what the seat cannot see is an error.
 ### Replay and forks
 
 `replay(registry, scenario, log)` puts a log back through the rules: every
-decision is chosen again, and every referee change and ruling is made again
-where the log has it. Before running setup or any rule, `replay` compares
-`log[0]` with the running environment and throws `RuleError` (`diverged`)
-naming every differing field when `format`, `ruleset.id`, `extensions` ids,
-`mapHash`, or `scenarioHash` differ, or when `core`, `ruleset.version`, or an
-extension `version` is of another major or newer than the one running. A log
-from an older compatible `core`, ruleset, or extension of the same major is
-replayed; if it later diverges, the `RuleError` also names the version fields
-that differ. The rules must answer entry for entry as the log says; the first
-entry that differs is an error naming it. `{ until: seq }` stops before the
-entry at `seq`.
+decision is chosen again, every referee change and ruling is made again where
+the log has it, and every `roll` entry marked `override: true` is verified
+(matching `n`, `d`, and integer values in `[1, d]`) and fed back without
+advancing `state.rng` so logs with overridden rolls replay standalone. Before
+running setup or any rule, `replay` compares `log[0]` with the running
+environment and throws `RuleError` (`diverged`) naming every differing field
+when `format`, `ruleset.id`, `extensions` ids, `mapHash`, or `scenarioHash`
+differ, or when `core`, `ruleset.version`, or an extension `version` is of
+another major or newer than the one running. A log from an older compatible
+`core`, ruleset, or extension of the same major is replayed; if it later
+diverges, the `RuleError` also names the version fields that differ. The rules
+must answer entry for entry as the log says; the first entry that differs is an
+error naming it. `{ until: seq }` stops before the entry at `seq`.
 
-`fork(registry, scenario, log, seq)` returns the match as it stood when the
-decision at `seq` was about to be made. Call `advance()` and choose
+`fork(registry, scenario, log, seq, options?)` returns the match as it stood
+when the decision at `seq` was about to be made. Call `advance()` and choose
 differently, bind another behavior, or author a change, and it is a new
 branch. Choosing the same again plays out the same match, because the seats'
-streams stand where they stood. Both take `{ from: snapshot }` to start from
-a snapshot of the same log instead of the beginning.
+streams stand where they stood. Both `replay` and `fork` take `{ from: snapshot }`
+to start from a snapshot of the same log instead of the beginning.
+
+### Roll overrides
+
+`new Match(registry, scenario, seed, { rolls })` and
+`fork(registry, scenario, log, seq, { rolls })` accept `rolls?: number[]`, a
+FIFO queue of individual die outcomes for debug and rule-testing use (for
+`fork`, applied on the new branch after `seq`). When a `roll` effect requests
+`n` dice of `d` sides and `rolls` has values remaining:
+
+- if fewer than `n` values remain, or any popped value is not an integer in
+  `[1, d]`, it throws `RuleError` (`invalid-value`);
+- otherwise it consumes `n` values without advancing `state.rng` and logs
+  `{ t: 'roll', seq, n, d, values, rng: state.rng, override: true, cause? }`.
+
+Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
+(unmarked).
 
 ## Drivers
 
@@ -174,7 +192,9 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 - `playMatch(registry, scenario, seed, seats)` plays a match to its end and
   returns `{ record, log, match }`.
 - `summarize(registry, scenario, log, drivers?)` works a `MatchRecord` out
-  from an ended match's log alone; `drivers` names what drove each seat.
+  from an ended match's log alone; `drivers` names what drove each seat. When
+  the log contains overridden rolls, `MatchRecord.overriddenRolls` records
+  their count (omitted when zero).
 - `hashLog(log)` is the record's `logHash`; it leaves out `log[0].core` so a
   core release that changes no play changes no recorded match.
 - `hashMap(map)` and `hashScenario(scenario)` return 8-hex-digit `hashSeed`
@@ -367,9 +387,9 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
 | `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
-| `Match` | class | A match: [Driving a match](#driving-a-match). |
+| `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
-| `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`. |
+| `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records). |
 | `simulate`, `aggregate` | function | [Batch simulation](#batch-simulation). |

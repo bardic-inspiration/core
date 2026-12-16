@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { bindSeats, Match, RuleError, type Decision } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
-import { behaviorsFor, compileWith, findSeed, loadScenario, play, read as readState, refusal } from './helpers.ts';
+import { behaviorsFor, compileWith, loadScenario, play, read as readState, refusal } from './helpers.ts';
 
 const registry = loadRuleset('junkyard');
 const yard = loadScenarioFile(registry, 'junkyard', 'yard');
@@ -183,15 +183,15 @@ describe('machines make and unmake machines', () => {
       robot('a', 'chrome', [1, 1], [part('ram', 'striker', { rate: 2 })]),
       machine('z', 'rust', [2, 1], [part('lamp', 'eye')], 1),
     ]);
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, scenario, seed);
-      for (let i = 0; i < 40 && attempt.state.entities.z; i++) {
-        const turn = turnOf(attempt, 'a');
-        attempt.submit(turn.options.findIndex((option) => option.intent === (turn.options.some((other) => other.intent === 'strike') ? 'strike' : 'idle')));
-        attempt.advance();
-      }
-      return attempt.state.entities.z ? undefined : attempt;
-    });
+    // Strike 1: swing d6 = 6 (hits), target working part d1 = 1 (breaks lamp).
+    // Strike 2: swing d6 = 6 (hits), nothing left to break -> collapses z.
+    const match = new Match(registry, scenario, 1, { rolls: [6, 1, 6] });
+    for (let i = 0; i < 10 && match.state.entities.z; i++) {
+      const turn = turnOf(match, 'a');
+      match.submit(turn.options.findIndex((option) => option.intent === (turn.options.some((other) => other.intent === 'strike') ? 'strike' : 'idle')));
+      match.advance();
+    }
+    expect(match.state.entities.z).toBeUndefined();
     expect(signals(match, 'part.broke').map((event) => event.args)).toEqual([{ part: 'lamp', on: 'z' }]);
     expect(signals(match, 'machine.collapsed')).toHaveLength(1);
     // What was a machine is a pile: its part, and its frame.

@@ -143,7 +143,13 @@ export type Authored =
 const SEAT: ValueType = { k: 'seat' };
 const MAX_STEPS = 1_000_000;
 
+export interface MatchOptions {
+  /** FIFO queue of individual die outcomes for debug and rule-testing use. */
+  rolls?: number[];
+}
+
 export class Match {
+  private static restoring: Snapshot | null = null;
   state: State = emptyState();
   readonly log: GameEvent[] = [];
   private stack: Frame[] = [];
@@ -153,14 +159,17 @@ export class Match {
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
   private decisions = 0;
+  private rolls: number[] = [];
+  private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
   readonly seed: string;
   readonly registry: Registry;
   readonly scenario: Scenario;
 
-  constructor(registry: Registry, scenario: Scenario, seed: string | number, snapshot?: Snapshot) {
+  constructor(registry: Registry, scenario: Scenario, seed: string | number, options?: MatchOptions) {
     this.registry = registry;
     this.scenario = scenario;
     this.seed = String(seed);
+    const snapshot = Match.restoring;
     if (snapshot) {
       this.state = snapshot.state;
       this.log.push(...snapshot.log);
@@ -168,6 +177,7 @@ export class Match {
       this.decisions = snapshot.decisions;
       return;
     }
+    if (options?.rolls) this.rolls = [...options.rolls];
     this.record({
       t: 'seed',
       seed: this.seed,
@@ -184,6 +194,16 @@ export class Match {
     this.checkEnd();
   }
 
+  /** @internal */
+  setRollOverrides(rolls: number[]): void {
+    this.rolls = [...rolls];
+  }
+
+  /** @internal */
+  setReplayRoll(fn: ((at: number, n: number, d: number) => number[] | null) | null): void {
+    this.replayRoll = fn;
+  }
+
   /**
    * The match as plain data. Take it while a decision is pending, restore it
    * with `Match.restore`. Each seat's random stream is part of the state, so
@@ -194,7 +214,12 @@ export class Match {
   }
 
   static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot): Match {
-    return new Match(registry, scenario, snapshot.seed, structuredClone(snapshot));
+    Match.restoring = structuredClone(snapshot);
+    try {
+      return new Match(registry, scenario, snapshot.seed);
+    } finally {
+      Match.restoring = null;
+    }
   }
 
   get outcome(): Record<string, Value> | null {
@@ -728,6 +753,26 @@ export class Match {
         const n = fx.n ? Number(this.evaluate(fx.n)) : 1;
         const d = Number(this.evaluate(fx.d));
         if (n < 0 || d < 1) throw new RuleError('invalid-value', `${fx.d.path}: cannot roll ${n}d${d}`);
+        const replayed = this.replayRoll?.(this.log.length, n, d) ?? null;
+        if (replayed !== null) {
+          frame.vars[fx.as] = { t: { k: 'int' }, v: replayed.reduce((sum, value) => sum + value, 0) };
+          this.write({ t: 'roll', n, d, values: replayed, rng: this.state.rng, override: true });
+          break;
+        }
+        if (this.rolls.length > 0) {
+          if (this.rolls.length < n) {
+            throw new RuleError('invalid-value', `${fx.d.path}: roll override has ${this.rolls.length} value(s) remaining, need ${n}`);
+          }
+          const values = this.rolls.splice(0, n);
+          for (const value of values) {
+            if (!Number.isInteger(value) || value < 1 || value > d) {
+              throw new RuleError('invalid-value', `${fx.d.path}: roll override value ${value} is not an integer in [1, ${d}]`);
+            }
+          }
+          frame.vars[fx.as] = { t: { k: 'int' }, v: values.reduce((sum, value) => sum + value, 0) };
+          this.write({ t: 'roll', n, d, values, rng: this.state.rng, override: true });
+          break;
+        }
         const { position, values } = rollDice(this.state.rng, n, d);
         frame.vars[fx.as] = { t: { k: 'int' }, v: values.reduce((sum, value) => sum + value, 0) };
         this.write({ t: 'roll', n, d, values, rng: position });

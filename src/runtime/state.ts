@@ -54,7 +54,7 @@ export type Write =
   | { t: 'ground'; at: { x: number; y: number }; layer: string; value: Value }
   | { t: 'link'; rel: string; from: string; to: string }
   | { t: 'unlink'; rel: string; from: string; to: string }
-  | { t: 'roll'; n: number; d: number; values: number[]; rng: number }
+  | { t: 'roll'; n: number; d: number; values: number[]; rng: number; override?: true }
   | { t: 'end'; outcome: Record<string, Value> };
 
 /**
