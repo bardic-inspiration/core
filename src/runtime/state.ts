@@ -74,7 +74,7 @@ export type Write =
       mapHash: string | null;
       scenarioHash: string;
     }
-  | { t: 'global'; field: string; value: Value }
+  | { t: 'global'; field: string; key?: string; value: Value }
   | { t: 'create'; id: string; kind: string; fields: Record<string, Value> }
   | { t: 'set'; id: string; field: string; key?: string; value: Value }
   | { t: 'destroy'; id: string }
@@ -119,7 +119,8 @@ export function apply(state: State, event: Write | Marker): State {
         draft.rng = event.rng;
         break;
       case 'global':
-        draft.game[event.field] = event.value;
+        if (event.key === undefined) draft.game[event.field] = event.value;
+        else (draft.game[event.field] as Record<string, Value>)[event.key] = event.value;
         break;
       case 'create':
         draft.entities[event.id] = { kind: event.kind, fields: event.fields };

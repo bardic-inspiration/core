@@ -586,7 +586,7 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
 | `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 

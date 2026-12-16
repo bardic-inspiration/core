@@ -261,9 +261,18 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       width: session.world.space.width,
       height: session.world.space.height,
       corners: ground.corners,
-      blocksMove: (cell: { x: number; y: number }) => ground.blocksMove(overlay, cell),
-      blocksSight: (cell: { x: number; y: number }) => ground.blocksSight(overlay, cell),
-      cellAt: (cell: { x: number; y: number }) => ground.cellAt(overlay, cell),
+      blocksMove: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.blocksMove(overlay, cell);
+      },
+      blocksSight: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.blocksSight(overlay, cell);
+      },
+      cellAt: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.cellAt(overlay, cell);
+      },
     };
   };
   registerFunctions(env, spaceNow);
