@@ -28,6 +28,7 @@ export type { ReplayOptions } from './runtime/replay.ts';
 export { apply, emptyState, fold } from './runtime/state.ts';
 export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
 export { hashSeed, nextRandom, rollDice } from './runtime/rng.ts';
+export { hashMap, hashScenario } from './hash.ts';
 export { hashLog, playMatch, summarize } from './record.ts';
 export type { MatchRecord, SeatRecord } from './record.ts';
 export { aggregate, simulate } from './simulate.ts';

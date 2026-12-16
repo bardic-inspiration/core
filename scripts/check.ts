@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
+import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
@@ -71,6 +72,11 @@ async function runCheck(): Promise<number> {
   const kitProblem = checkKitFresh();
   if (kitProblem) fail(kitProblem);
   else ok('src/kit.ts matches kit/patterns.yaml');
+
+  console.log('Version');
+  const pkgVersion = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+  if (CORE_VERSION !== pkgVersion) fail(`src/version.ts CORE_VERSION (${CORE_VERSION}) does not match package.json (${pkgVersion})`);
+  else ok(`src/version.ts matches package.json (${CORE_VERSION})`);
 
   try {
     const scenarios = shipped();

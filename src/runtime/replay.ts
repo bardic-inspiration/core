@@ -5,7 +5,11 @@
 // decision and hands the match back there, so a different choice can be
 // made.
 
+import { versionSatisfies } from '../compile/layers.ts';
 import { RuleError, type Registry } from '../compile/program.ts';
+import { FORMAT_VERSION } from '../format.ts';
+import { hashMap, hashScenario } from '../hash.ts';
+import { CORE_VERSION } from '../version.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
 import type { Scenario } from './scenario.ts';
 import type { GameEvent } from './state.ts';
@@ -35,6 +39,71 @@ function authored(event: GameEvent): Authored {
 }
 
 /**
+ * Compares `log[0]` against the running environment. Throws `RuleError('diverged')`
+ * naming every incompatible field; returns any compatible version differences so a
+ * later divergence can name them too.
+ */
+function checkMetadata(
+  registry: Registry,
+  scenario: Scenario,
+  first: Extract<GameEvent, { t: 'seed' }>,
+): string[] {
+  const incompatible: string[] = [];
+  const versionDiffs: string[] = [];
+
+  if (first.format !== FORMAT_VERSION) {
+    incompatible.push(`format (log has ${first.format}, running ${FORMAT_VERSION})`);
+  }
+  if (typeof first.core !== 'string' || !versionSatisfies(CORE_VERSION, first.core)) {
+    incompatible.push(`core (log has ${first.core}, running ${CORE_VERSION})`);
+  } else if (first.core !== CORE_VERSION) {
+    versionDiffs.push(`core (log has ${first.core}, running ${CORE_VERSION})`);
+  }
+
+  if (first.ruleset?.id !== registry.id) {
+    incompatible.push(`ruleset.id (log has ${first.ruleset?.id}, running ${registry.id})`);
+  }
+  if (typeof first.ruleset?.version !== 'string' || !versionSatisfies(registry.version, first.ruleset.version)) {
+    incompatible.push(`ruleset.version (log has ${first.ruleset?.version}, running ${registry.version})`);
+  } else if (first.ruleset.version !== registry.version) {
+    versionDiffs.push(`ruleset.version (log has ${first.ruleset.version}, running ${registry.version})`);
+  }
+
+  const runningExts = registry.layers.slice(1);
+  const loggedExts = Array.isArray(first.extensions) ? first.extensions : [];
+  const loggedIds = loggedExts.map((ext) => ext.id);
+  const runningIds = runningExts.map((ext) => ext.id);
+  if (loggedIds.length !== runningIds.length || loggedIds.some((id, i) => id !== runningIds[i])) {
+    incompatible.push(`extensions (log has [${loggedIds.join(', ')}], running [${runningIds.join(', ')}])`);
+  } else {
+    for (let i = 0; i < runningExts.length; i++) {
+      const logged = loggedExts[i];
+      const running = runningExts[i];
+      if (typeof logged.version !== 'string' || !versionSatisfies(running.version, logged.version)) {
+        incompatible.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
+      } else if (logged.version !== running.version) {
+        versionDiffs.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
+      }
+    }
+  }
+
+  const runningMapHash = scenario.map ? hashMap(scenario.map) : null;
+  if (first.mapHash !== runningMapHash) {
+    incompatible.push(`mapHash (log has ${first.mapHash}, running ${runningMapHash})`);
+  }
+
+  const runningScenarioHash = hashScenario(scenario);
+  if (first.scenarioHash !== runningScenarioHash) {
+    incompatible.push(`scenarioHash (log has ${first.scenarioHash}, running ${runningScenarioHash})`);
+  }
+
+  if (incompatible.length > 0) {
+    throw new RuleError('diverged', `incompatible log metadata: ${incompatible.join('; ')}`);
+  }
+  return versionDiffs;
+}
+
+/**
  * Replays a log through the rules: every decision is chosen again, and every
  * referee change and ruling is made again, each where the log has it. The
  * match that comes back has that log. If the rules would now write anything
@@ -46,15 +115,24 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
   const first = log[0];
   if (first?.t !== 'seed') throw new RuleError('diverged', 'a log starts with its seed');
-  const match = options.from ? Match.restore(registry, scenario, options.from) : new Match(registry, scenario, first.seed);
-  if (match.log.length > until) throw new RuleError('diverged', `the snapshot is already past entry ${until}`);
+  const versionDiffs = checkMetadata(registry, scenario, first);
+  const diverged = (message: string): RuleError => {
+    const note = versionDiffs.length > 0 ? ` (version differences: ${versionDiffs.join('; ')})` : '';
+    return new RuleError('diverged', `${message}${note}`);
+  };
 
-  let checked = 0;
+  const match = options.from ? Match.restore(registry, scenario, options.from) : new Match(registry, scenario, first.seed);
+  if (match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
+  if (match.log[0]?.t !== 'seed' || match.log[0].rng !== first.rng) {
+    throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
+  }
+
+  let checked = 1;
   /** Everything the match has logged so far must be what the log holds. */
   const check = () => {
     for (; checked < match.log.length; checked++) {
       if (checked >= log.length || !same(match.log[checked], log[checked])) {
-        throw new RuleError('diverged', `the replay parts from the log at entry ${checked}: the rules wrote ${JSON.stringify(match.log[checked])}, the log has ${JSON.stringify(log[checked] ?? null)}`);
+        throw diverged(`the replay parts from the log at entry ${checked}: the rules wrote ${JSON.stringify(match.log[checked])}, the log has ${JSON.stringify(log[checked] ?? null)}`);
       }
     }
   };
@@ -74,14 +152,14 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
       match.author(next.by, log.slice(at, end).map(authored));
       decision = null;
     } else if (decision) {
-      if (next.t !== 'intent') throw new RuleError('diverged', `the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
+      if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
       const index = next.seat === decision.seat ? decision.options.findIndex((option) => sameOption(option, next)) : -1;
-      if (index < 0) throw new RuleError('diverged', `decision ${at} in the log (${next.intent}) is not legal here`);
+      if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
       match.submit(index, next.rng);
       decision = null;
     } else {
       decision = match.advance();
-      if (!decision && match.log.length === at) throw new RuleError('diverged', `the match ended, but the log goes on at entry ${at}`);
+      if (!decision && match.log.length === at) throw diverged(`the match ended, but the log goes on at entry ${at}`);
     }
     check();
   }

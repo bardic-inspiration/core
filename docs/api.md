@@ -130,9 +130,16 @@ what the seat cannot see is an error.
 
 `replay(registry, scenario, log)` puts a log back through the rules: every
 decision is chosen again, and every referee change and ruling is made again
-where the log has it. The rules must answer entry for entry as the log says;
-the first entry that differs is an error naming it. `{ until: seq }` stops
-before the entry at `seq`.
+where the log has it. Before running setup or any rule, `replay` compares
+`log[0]` with the running environment and throws `RuleError` (`diverged`)
+naming every differing field when `format`, `ruleset.id`, `extensions` ids,
+`mapHash`, or `scenarioHash` differ, or when `core`, `ruleset.version`, or an
+extension `version` is of another major or newer than the one running. A log
+from an older compatible `core`, ruleset, or extension of the same major is
+replayed; if it later diverges, the `RuleError` also names the version fields
+that differ. The rules must answer entry for entry as the log says; the first
+entry that differs is an error naming it. `{ until: seq }` stops before the
+entry at `seq`.
 
 `fork(registry, scenario, log, seq)` returns the match as it stood when the
 decision at `seq` was about to be made. Call `advance()` and choose
@@ -168,7 +175,13 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
   returns `{ record, log, match }`.
 - `summarize(registry, scenario, log, drivers?)` works a `MatchRecord` out
   from an ended match's log alone; `drivers` names what drove each seat.
-- `hashLog(log)` is the record's `logHash`.
+- `hashLog(log)` is the record's `logHash`; it leaves out `log[0].core` so a
+  core release that changes no play changes no recorded match.
+- `hashMap(map)` and `hashScenario(scenario)` return 8-hex-digit `hashSeed`
+  hashes of their canonical JSON (keys sorted by UTF-16 code unit, no
+  whitespace, `undefined` keys dropped, array order kept). `hashScenario`
+  hashes the resolved scenario (seats, entities, links, globals, setup writes,
+  end conditions, limits) with the map left to `mapHash`.
 
 What a record holds is in [`data/README.md`](../data/README.md) "A record".
 
@@ -358,7 +371,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
-| `playMatch`, `summarize`, `hashLog` | function | [Records](#records). |
+| `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records). |
 | `simulate`, `aggregate` | function | [Batch simulation](#batch-simulation). |
 | `fold`, `apply`, `emptyState` | function | [State and randomness](#state-and-randomness). |
 | `hashSeed`, `nextRandom`, `rollDice` | function | [State and randomness](#state-and-randomness). |
