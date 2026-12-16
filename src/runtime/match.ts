@@ -15,7 +15,7 @@ import { instantiate } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
-import { Session, dehydrate, invalid, viewOf } from './session.ts';
+import { Session, agentViewOf, dehydrate, invalid, viewOf } from './session.ts';
 import { apply, emptyState, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 interface Var {
@@ -89,7 +89,7 @@ export function findOptions(decision: Decision, query: OptionQuery): number[] {
 export interface GateResult {
   source: string;
   /** `error` only after a gate that failed: a later gate may rely on an earlier one holding. */
-  result: 'pass' | 'fail' | 'error';
+  result: 'pass' | 'fail' | 'hidden' | 'error';
   error?: string;
   calls: HostCall[];
 }
@@ -110,6 +110,8 @@ export interface DomainTrace {
   given: Record<string, Value>;
   /** How many values the domain held. */
   size: number;
+  /** True when evaluating the domain read something hidden from the deciding agent. */
+  hidden?: boolean;
   calls: HostCall[];
 }
 
@@ -122,6 +124,7 @@ export interface IntentExplanation {
 /** Why the pending decision offers what it does: see `Match.explain`. */
 export interface Explanation {
   seat: string;
+  agent: string;
   intents: IntentExplanation[];
 }
 
@@ -239,23 +242,33 @@ export class Match {
     return Object.keys(this.state.entities).flatMap((id) => session.failedChecks(id).map((message) => `${id}: ${message}`));
   }
 
-  /** What `seat` may know: the state without the fields and globals hidden from it. A referee sees everything. */
+  /** What `seat` may know: the union of its live agents' awareness plus viewer-independent items. A referee sees everything. */
   view(seat: string): State {
     if (this.scenario.doc.seats[seat]?.referee) return this.state;
     return viewOf(this.registry, this.state, this.scenario.world, seat);
   }
 
+  /** What `agentId` may know: the state without entities, links, fields, and globals hidden from that agent. */
+  agentView(agentId: string): State {
+    const entity = this.state.entities[agentId];
+    if (!entity) throw new RuleError('missing', `"${agentId}" is not a live entity`);
+    if (!this.registry.kinds.get(entity.kind)?.agent) {
+      throw new RuleError('invalid-value', `"${agentId}" (${entity.kind}) is not an agent`);
+    }
+    return agentViewOf(this.registry, this.state, this.scenario.world, agentId);
+  }
+
   /**
-   * The session a seat's choices are worked out in. When the ruleset hides
+   * The session an agent's choices are worked out in. When the ruleset hides
    * anything, legal intents and behavior scores are evaluated through the
-   * seat's own view, so reading what it cannot see is an error, not a leak.
+   * deciding agent's own view.
    */
-  private sessionFor(seat: string): Session {
+  private sessionFor(agentId: string, seat: string): Session {
     if (!this.registry.secrets || this.scenario.doc.seats[seat]?.referee) return this.sessionNow();
-    let session = this.views.get(seat);
+    let session = this.views.get(agentId);
     if (!session) {
-      session = new Session(this.registry, this.state, this.scenario.world, seat);
-      this.views.set(seat, session);
+      session = new Session(this.registry, this.state, this.scenario.world, agentId);
+      this.views.set(agentId, session);
     }
     return session;
   }
@@ -335,7 +348,7 @@ export class Match {
             break;
           }
           const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
-          const options = this.enumerate(top, fx, seat);
+          const options = this.enumerate(top, fx, seat, agent);
           if (options.length === 0) {
             this.stack.pop();
             if (!top.asked) {
@@ -423,8 +436,8 @@ export class Match {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     return {
-      seat: decision.seat, agent: decision.agent, options: decision.options, state: this.view(decision.seat),
-      scores: (behavior) => this.scores(behavior, decision.seat, decision.options),
+      seat: decision.seat, agent: decision.agent, options: decision.options, state: this.agentView(decision.agent),
+      scores: (behavior) => this.scores(behavior, decision.seat, decision.options, decision.agent),
       pick: (count) => this.pick(count),
     };
   }
@@ -446,9 +459,10 @@ export class Match {
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
-  scores(behavior: BehaviorSpec, seat: string, options: Option[]): number[] {
+  scores(behavior: BehaviorSpec, seat: string, options: Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const session = this.sessionFor(seat);
+    const agentId = agent ?? (this.pending?.seat === seat ? this.pending.agent : undefined);
+    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
       if (!score) return 0;
@@ -473,8 +487,8 @@ export class Match {
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const intents: IntentExplanation[] = [];
-    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, intents);
-    return { seat: decision.seat, intents };
+    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, decision.agent, intents);
+    return { seat: decision.seat, agent: decision.agent, intents };
   }
 
   // ── Referee authoring ───────────────────────────────────────────────────
@@ -694,11 +708,11 @@ export class Match {
    * With `explain`, every binding is reported there, legal or not, in a
    * session of its own with the host's answers traced.
    */
-  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, explain?: IntentExplanation[]): Option[] {
+  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[]): Option[] {
     const hidden = this.registry.secrets && !this.scenario.doc.seats[seat]?.referee;
     const session = explain
-      ? new Session(this.registry, this.state, this.scenario.world, hidden ? seat : undefined)
-      : this.sessionFor(seat);
+      ? new Session(this.registry, this.state, this.scenario.world, hidden ? agent : undefined)
+      : this.sessionFor(agent, seat);
     const traced = <T>(run: () => T): { value: T; calls: HostCall[] } => {
       const calls: HostCall[] = [];
       const outer = this.registry.trace;
@@ -723,7 +737,15 @@ export class Match {
       const fill = (index: number) => {
         if (index === open.length) {
           if (!report) {
-            if (intent.gates.every((gate) => session.eval(gate, context) === true)) options.push({ intent: name, params: bound() });
+            const legal = intent.gates.every((gate) => {
+              try {
+                return session.eval(gate, context) === true;
+              } catch (error) {
+                if (error instanceof RuleError && error.code === 'hidden') return false;
+                throw error;
+              }
+            });
+            if (legal) options.push({ intent: name, params: bound() });
             return;
           }
           const gates = intent.gates.map((gate): GateResult => {
@@ -731,6 +753,9 @@ export class Match {
               const { value, calls } = traced(() => session.eval(gate, context));
               return { source: gate.source, result: value === true ? 'pass' : 'fail', calls };
             } catch (error) {
+              if (error instanceof RuleError && error.code === 'hidden') {
+                return { source: gate.source, result: 'hidden', calls: [] };
+              }
               return { source: gate.source, result: 'error', error: (error as Error).message, calls: [] };
             }
           });
@@ -740,7 +765,16 @@ export class Match {
           return;
         }
         const param = open[index];
-        const domain = traced(() => session.eval(param.in!, context) as unknown[]);
+        let domain: { value: unknown[]; calls: HostCall[] };
+        try {
+          domain = traced(() => session.eval(param.in!, context) as unknown[]);
+        } catch (error) {
+          if (error instanceof RuleError && error.code === 'hidden') {
+            report?.domains.push({ param: param.name, given: bound(), size: 0, hidden: true, calls: [] });
+            return;
+          }
+          throw error;
+        }
         report?.domains.push({ param: param.name, given: bound(), size: domain.value.length, calls: domain.calls });
         for (const candidate of domain.value) {
           context[param.name] = candidate;

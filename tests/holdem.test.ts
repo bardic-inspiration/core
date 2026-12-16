@@ -159,7 +159,7 @@ describe('hidden cards', () => {
     const { byName } = compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat]);
     const match = new Match(registry, loadScenario(registry, scenarioDoc()), 1);
     const decision = match.advance()!;
-    expect(() => match.scores(byName.get('cheat')!, decision.seat, decision.options)).toThrow(/player\.hole of "p-(north|east|south)" is hidden from seat "west"/);
+    expect(() => match.scores(byName.get('cheat')!, decision.seat, decision.options)).toThrow(/player\.hole of "p-(north|east|south)" is hidden from agent "p-west"/);
     expect(() => match.scores(byName.get('shark')!, decision.seat, decision.options)).not.toThrow();
   });
 });

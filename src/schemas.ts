@@ -19,10 +19,12 @@ const named = (value: unknown, pattern = NAME) => ({
   type: 'object', propertyNames: { pattern }, additionalProperties: value,
 });
 
+const visible = { anyOf: [expr, exprMap] };
+
 const field = {
   anyOf: [
     { type: 'string' },
-    closed({ type: { type: 'string' }, default: {}, init: expr, visible: expr, doc: { type: 'string' } }, ['type']),
+    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' } }, ['type']),
   ],
 };
 
@@ -79,6 +81,7 @@ const body = {
   kinds: named(closed({
     doc: { type: 'string' },
     agent: closed({ seat: name, archetype: expr }, ['seat']),
+    visible,
     fields: named(field),
     derived: named(closed({ type: { type: 'string' }, value: expr, each: name, doc: { type: 'string' } }, ['type', 'value'])),
     checks: { type: 'array', items: closed({ that: expr, message: { type: 'string' } }, ['that', 'message']) },

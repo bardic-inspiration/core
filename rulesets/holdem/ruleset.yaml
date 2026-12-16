@@ -45,7 +45,7 @@ kinds:
         type: list<int>
         default: []
         # A player sees their own cards. Everyone sees them at a showdown, unless the hand was folded.
-        visible: "viewer == self.seat || (game.street == 'showdown' && !self.folded)"
+        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
       staked: { type: int, default: 0, doc: Chips put in on this street. }
       committed: { type: int, default: 0, doc: "Chips put in on this hand and not yet awarded." }
       folded: { type: bool, default: false }

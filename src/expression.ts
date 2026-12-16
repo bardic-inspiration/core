@@ -82,11 +82,19 @@ export function compileExpression(registry: Registry, source: string | number | 
     source: compiled.source,
     type: shown,
     evaluate(state, scenario, given = {}) {
-      const referee = given.viewer !== undefined && scenario.doc.seats[given.viewer]?.referee;
-      if (given.viewer !== undefined && !scenario.world.seats.includes(given.viewer)) {
-        throw new RuleError('missing', `"${given.viewer}" is not a seat in this match`);
+      let viewer: string | undefined;
+      if (given.viewer !== undefined) {
+        if (scenario.doc.seats[given.viewer]?.referee) {
+          viewer = undefined;
+        } else {
+          const entity = state.entities[given.viewer];
+          if (!entity || !registry.kinds.get(entity.kind)?.agent) {
+            throw new RuleError('missing', `"${given.viewer}" is not a live agent or referee seat in this match`);
+          }
+          viewer = given.viewer;
+        }
       }
-      const session = new Session(registry, state, scenario.world, referee ? undefined : given.viewer);
+      const session = new Session(registry, state, scenario.world, viewer);
       const hydrated: Record<string, unknown> = {};
       for (const [name, varType] of vars) {
         const value = normalize(varType, given.vars?.[name]);

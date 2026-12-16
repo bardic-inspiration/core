@@ -9,17 +9,21 @@ export const FORMAT_VERSION = 3;
 /** A CEL expression. YAML may give a bare number or boolean; the compiler stringifies it. */
 export type Expr = string | number | boolean;
 
+/**
+ * Who may see a kind, field, or global: a bool expression over `viewer` (the
+ * deciding agent, when the ruleset declares one agent kind) and `self` (on a
+ * kind or field), or a map keyed by agent kind (with optional `default: true | false`).
+ */
+export type VisibleDoc = Expr | Record<string, Expr>;
+
 export interface FieldDoc {
   type: string;
   /** Literal starting value. */
   default?: unknown;
   /** Expression over `self`, evaluated once when an instance is created. */
   init?: Expr;
-  /**
-   * Who may see the value: a bool expression over `viewer` (a seat) and, on a
-   * kind's field, `self`. Absent: every seat sees it.
-   */
-  visible?: Expr;
+  /** Who may see the value. Absent: every agent sees it. */
+  visible?: VisibleDoc;
   doc?: string;
 }
 
@@ -46,6 +50,8 @@ export interface AgentDoc {
 export interface KindDoc {
   doc?: string;
   agent?: AgentDoc;
+  /** Who may see instances of this kind. Absent: every agent sees them. */
+  visible?: VisibleDoc;
   fields?: Record<string, string | FieldDoc>;
   derived?: Record<string, DerivedDoc>;
   checks?: CheckDoc[];
