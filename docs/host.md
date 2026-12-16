@@ -6,9 +6,11 @@ a match is in [`api.md`](api.md).
 
 ## The contract
 
-Core holds the rules of space and asks the host for the geometry. The host is
-six functions ([`SpaceHost`](../src/lib/functions.ts)). An expression calls
-them by name; core converts the arguments and results.
+Core holds the rules of space and asks the host for pure grid geometry. The
+host is four functions ([`SpaceHost`](../src/lib/functions.ts)), built **once
+per map** in `loadScenario`. Core owns `blocksMove`, `blocksSight`, `corners`,
+and cell layer lookups (`cellAt`), laying the live ground over the host's
+geometry answers.
 
 A cell is `{ x, y }`, both integers, with `(0, 0)` at one corner of the map,
 `x` running to `width - 1` and `y` to `height - 1`. A distance or a range is
@@ -17,25 +19,38 @@ an integer in **game units**: `unit` per cell, as the ruleset declares
 
 | Function | Arguments | Returns |
 |---|---|---|
-| `inBounds(cell)` | Any cell, on the map or off it. | `true` when the cell is on the map and does not block movement: a place something can be. |
-| `distance(a, b)` | Any two cells. | The steps between them times `unit`. With adjacency 8 a diagonal step counts as one, so steps are `max(|dx|, |dy|)`; with adjacency 4 they are `|dx| + |dy|`. What lies between is ignored: this is not a path length. |
-| `neighbors(cell)` | Any cell. | The cells adjacent to it for which `inBounds` holds, without the cell itself. When the map's `corners` is `closed`, a diagonal neighbour is left out if either of the two cells beside the step blocks movement. The edge of the map is not a corner. |
-| `cellsWithin(cell, range)` | Any cell; a range in game units, 0 or more. | Every cell for which `inBounds` holds and `distance(cell, other) <= range`. The cell itself is included when it is in bounds. A range that is not a whole number of cells reaches as far as the whole cells within it. |
-| `lineOfSight(a, b)` | Any two cells. | `false` when a cell that blocks sight lies strictly between them. The two end cells never break the line, and a cell is always in sight of itself and of a cell adjacent to it. |
-| `cellAt(cell)` | A cell on the map. Core refuses a cell off the map before asking. | The cell's layer values: an object with every declared layer, each a number, boolean, or string. |
+| `distance(a, b)` | Any two cells. | Pure grid distance in game units: the steps between them times `unit`. With adjacency 8 a diagonal step counts as one, so steps are `max(|dx|, |dy|)`; with adjacency 4 they are `|dx| + |dy|`. Ignores blocking. |
+| `adjacent(cell)` | Any cell. | The cells on the map geometrically adjacent to `cell` (without `cell` itself), ignoring blocking. |
+| `cellsInRange(cell, range)` | Any cell; a range in game units, 0 or more. | Every cell on the map with `distance(cell, other) <= range` (ignoring blocking). A range that is not a whole number of cells reaches as far as the whole cells within it. |
+| `lineOfSight(a, b, isBlocked)` | Any two cells, and a predicate `isBlocked(cell) => boolean` for sight-blocking cells. | `false` when a cell for which `isBlocked` holds lies strictly between them. The two end cells never break the line, and a cell is always in sight of itself and of a cell adjacent to it. |
 
-Three things hold for all of them:
+Over those four geometry answers and the live ground, core answers the
+expression space functions:
+
+- `cellAt(c)`: O(1) lookup in `state.ground` → `map.cells` → `map.defaults`
+  (`RuleError` off-map);
+- `inBounds(c)`: on the map and `!blocksMove(c)`;
+- `distance(a, b)`: `host.distance(a, b)`;
+- `neighbors(c)`: `host.adjacent(c)` filtered by `!blocksMove(other)` and,
+  with `corners: closed`, excluding diagonals where `(other.x, c.y)` or
+  `(c.x, other.y)` blocks movement (the edge of the map is not a corner);
+- `cellsWithin(c, range)`: `host.cellsInRange(c, range)` filtered by
+  `!blocksMove(other)`;
+- `lineOfSight(a, b)`: `host.lineOfSight(a, b, isSightBlocked)`.
+
+Three things hold for all four host functions:
 
 - **Pure.** The same map and arguments give the same answer every time. A
-  host keeps no state between calls and reads nothing but the map.
-- **Ordered.** `neighbors` and `cellsWithin` return cells in row order:
+  host keeps no state between calls and reads nothing but the map's geometry
+  (and `isBlocked` in `lineOfSight`).
+- **Ordered.** `adjacent` and `cellsInRange` return cells in row order:
   ascending `y`, then ascending `x`. The order is part of the contract,
   because it decides the order of a seat's options, and that reaches the log.
   A host that answers in another order plays different matches from the same
   seed.
-- **Total.** No function throws for a cell off the map. `inBounds` is false
-  there, `neighbors` and `cellsWithin` leave such cells out, and `distance`
-  and `lineOfSight` answer as if the grid went on.
+- **Total.** No function throws for a cell off the map. `adjacent` and
+  `cellsInRange` leave off-map cells out, and `distance` and `lineOfSight`
+  answer as if the grid went on.
 
 ### The map
 
@@ -48,7 +63,7 @@ over as plain data
 |---|---|
 | `id` | The map document's id. Absent when the map was written inline in a scenario. |
 | `grid`, `adjacency`, `unit` | The ruleset's grid: `square`, 4 or 8, and game units per cell. `grid` is `none` for a plane with no grid: such a map has a size and places, and no host is built for it. |
-| `corners` | `open` or `closed`: whether a diagonal step may pass the corner of a cell that blocks movement. It changes `neighbors` and nothing else; `distance` and `cellsWithin` still count cells by the shortest route. |
+| `corners` | `open` or `closed`: whether a diagonal step may pass the corner of a cell that blocks movement. Core enforces this in `neighbors` and nothing else; `distance` and `cellsWithin` still count cells by the shortest route. |
 | `width`, `height` | The map's size in cells. |
 | `defaults` | The layer values of every cell not listed in `cells`. |
 | `cells` | The cells the map gives values to: `{ x, y, values }`, every layer filled in. |
@@ -62,21 +77,19 @@ const scenario = loadScenario(registry, doc, { host: (map) => myGeometryHost(map
 ### When play changes the map
 
 A ruleset may let play write a cell's layers (`mutable` in
-[`format.md`](format.md#what-play-may-change)). The host stays pure all
-the same: it is never told of a change. When a match writes a cell, core
-lays the match's changes over the map, works the two blocking rules out
-again for the cells that changed, and calls the host factory with that
-map. A host is therefore a function of one map and nothing else, and the
-factory is called once for each ground a match passes through, the
-starting map included. A host that is costly to build should build from
-the map it is given without assuming it is the first.
+[`format.md`](format.md#what-play-may-change)). The host is built **once per
+map** in `loadScenario` and is never rebuilt when play writes a cell. When a
+match writes a cell, core updates only that cell's overlay and recomputes
+`blocksMove` and `blocksSight` for that cell alone, passing the live
+sight-blocking predicate to `host.lineOfSight` as needed.
 
 `scenario.mapAt(state)` is the map as it stands in any state: for the
-current one, or for `fold(log.slice(0, n))` when scrubbing. It returns the
-same object for the same `state.ground`, so it can be compared by identity
-to tell whether the board needs drawing again.
+current one, or for `fold(log.slice(0, n))` when scrubbing. It is materialized
+lazily and memoized by `state.ground` identity, so it returns the same object
+for the same `state.ground` and can be compared by identity to tell whether
+the board needs drawing again.
 
-`scenario.map` is the same data as the host was first given, for drawing. `loadMap(registry, mapDoc)`
+`scenario.map` is the same data as the host was given, for drawing. `loadMap(registry, mapDoc)`
 gives it for a map document without a scenario: enough to draw a board, or to
 build a host and ask it questions, before anything stands on it. The map is
 all a view needs for the ground: the size, each cell's layer values, and
@@ -87,6 +100,8 @@ worked example of this contract. Its line of sight is a plain walk along the
 line; a host with better geometry may answer `lineOfSight` differently, and
 then plays different matches, on purpose.
 
-`compareHosts(host, reference, map)` asks both hosts every question over a
-map and a margin around it and returns each answer that differs. An engine's
-host that is meant to agree with the reference should come back with none.
+`compareHosts(host, reference, map, ranges?)` asks both hosts all four
+geometry questions over a map and a margin around it — passing `map`'s
+`blocksSight` predicate to `lineOfSight` — and returns each answer that
+differs. An engine's host that is meant to agree with the reference should
+come back with none.

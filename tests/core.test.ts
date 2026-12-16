@@ -59,47 +59,36 @@ describe('reference grid host', () => {
   };
   const host = createGridHost(map);
   const orthogonal = createGridHost({ ...map, adjacency: 4, unit: 1, cells: [], blocksMove: [], blocksSight: [] });
+  const isWall = (cell: { x: number; y: number }) => cell.x === wall.x && cell.y === wall.y;
 
   it('measures distance in the ruleset\'s units, by its adjacency', () => {
     expect(host.distance({ x: 0, y: 0 }, { x: 3, y: 2 })).toBe(15);
     expect(orthogonal.distance({ x: 0, y: 0 }, { x: 3, y: 2 })).toBe(5);
   });
 
-  it('keeps to the map and around blocked cells', () => {
-    expect(host.inBounds({ x: 5, y: 3 })).toBe(true);
-    expect(host.inBounds({ x: 6, y: 3 })).toBe(false);
-    expect(host.inBounds({ x: 2, y: 1 })).toBe(false);
-    expect(host.neighbors({ x: 0, y: 0 })).toEqual([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
-    expect(orthogonal.neighbors({ x: 0, y: 0 })).toEqual([{ x: 1, y: 0 }, { x: 0, y: 1 }]);
-    expect(host.cellsWithin({ x: 1, y: 1 }, 5)).toHaveLength(8);
+  it('answers pure geometry on the map, ignoring blocking, in row order', () => {
+    expect(host.adjacent({ x: 0, y: 0 })).toEqual([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
+    expect(orthogonal.adjacent({ x: 0, y: 0 })).toEqual([{ x: 1, y: 0 }, { x: 0, y: 1 }]);
+    // Blocking is ignored by the geometry host: all 9 cells in the 3x3 around (1, 1) are returned.
+    expect(host.cellsInRange({ x: 1, y: 1 }, 5)).toHaveLength(9);
+    // Total: off-map coordinates do not throw and only on-map cells are returned.
+    expect(host.adjacent({ x: -1, y: 0 })).toEqual([{ x: 0, y: 0 }, { x: 0, y: 1 }]);
+    expect(host.cellsInRange({ x: 6, y: 3 }, 0)).toEqual([]);
   });
 
-  it('tells movement and sight apart', () => {
-    const glass = createGridHost({ ...map, blocksSight: [] });
-    expect(glass.inBounds(wall)).toBe(false);
-    expect(glass.lineOfSight({ x: 0, y: 1 }, { x: 4, y: 1 })).toBe(true);
-    const fog = createGridHost({ ...map, blocksMove: [] });
-    expect(fog.inBounds(wall)).toBe(true);
-    expect(fog.lineOfSight({ x: 0, y: 1 }, { x: 4, y: 1 })).toBe(false);
+  it('checks line of sight against the given isBlocked predicate', () => {
+    expect(host.lineOfSight({ x: 0, y: 1 }, { x: 4, y: 1 }, isWall)).toBe(false);
+    expect(host.lineOfSight({ x: 0, y: 1 }, { x: 4, y: 1 }, () => false)).toBe(true);
+    expect(host.lineOfSight({ x: 0, y: 3 }, { x: 4, y: 3 }, isWall)).toBe(true);
     // The cells at either end never break the line.
-    expect(fog.lineOfSight({ x: 0, y: 1 }, wall)).toBe(true);
-  });
-
-  it('answers what each cell holds', () => {
-    expect(host.cellAt(wall)).toEqual({ terrain: 'wall' });
-    expect(host.cellAt({ x: 0, y: 0 })).toEqual({ terrain: 'open' });
+    expect(host.lineOfSight({ x: 0, y: 1 }, wall, isWall)).toBe(true);
   });
 
   it('can be the yardstick for another host', () => {
     expect(compareHosts(createGridHost(map), host, map)).toEqual([]);
-    // A host that lists neighbours in another order is not the same host: the order reaches the log.
-    const reversed = { ...host, neighbors: (cell: { x: number; y: number }) => host.neighbors(cell).reverse() };
-    expect(compareHosts(reversed, host, map)[0]).toMatch(/^neighbors\(/);
-  });
-
-  it('breaks line of sight on a blocked cell', () => {
-    expect(host.lineOfSight({ x: 0, y: 1 }, { x: 4, y: 1 })).toBe(false);
-    expect(host.lineOfSight({ x: 0, y: 3 }, { x: 4, y: 3 })).toBe(true);
+    // A host that lists adjacent cells in another order is not the same host: the order reaches the log.
+    const reversed = { ...host, adjacent: (cell: { x: number; y: number }) => host.adjacent(cell).reverse() };
+    expect(compareHosts(reversed, host, map)[0]).toMatch(/^adjacent\(/);
   });
 });
 

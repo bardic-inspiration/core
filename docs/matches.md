@@ -145,11 +145,13 @@ index of one, and the choice is one `intent` entry in the log carrying both
 
 - A map document is never changed. A match holds its writes to mutable
   layers in its state; the ground is the map with those laid over it.
-- Expressions and the host answer from the ground as it stands, so a write
-  takes effect from the next expression on.
-- A host is a pure function of one map. It is never told of a change: core
-  builds a host from each ground a match passes through.
-- `scenario.mapAt(state)` returns the same object for the same
+- Expressions answer from the ground as it stands, so a write takes effect
+  from the next expression on.
+- A grid host answers pure geometry and is built once per map in
+  `loadScenario`. A write to one cell updates only that cell's overlay and
+  recomputes `blocksMove` and `blocksSight` for that cell alone.
+- `scenario.mapAt(state)` is materialized lazily and memoized by
+  `state.ground` identity, returning the same object for the same
   `state.ground`.
 - Two matches on one map do not see each other's writes.
 
@@ -165,5 +167,4 @@ What core does not do.
 - An intent chosen at a prompt returns no value to the effects that
   prompted it, and a signal returns none to what emitted it.
 - A log does not hold its map; it holds what play changed on it.
-- A write to one key of a map-typed global is logged as the whole map, and
-  a write to one cell builds the ground and its host again.
+- A write to one key of a map-typed global is logged as the whole map.

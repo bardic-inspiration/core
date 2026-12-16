@@ -104,50 +104,6 @@ the performance targets are measured and reported, never gated on time
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
 
-## Geometry-only grid host
-
-Release: v2.0.0. **Breaking change** to [`docs/host.md`](docs/host.md).
-
-A grid `SpaceHost` answers only pure grid geometry and is built **once per
-map** in `loadScenario` — never rebuilt when play writes a cell. Core owns
-`blocksMove`, `blocksSight`, `corners`, and cell layer lookups (`cellAt`),
-laying the ground as it stands over the host's geometry answers.
-Why: a host that answers blocking can only disagree with core about it, and
-had to be rebuilt for every write.
-
-```ts
-export interface SpaceHost {
-  /** Pure grid distance in game units between any two cells (ignores blocking). */
-  distance(a: Point, b: Point): number;
-  /** Cells on the map geometrically adjacent to `cell` (ignoring blocking), in row order. */
-  adjacent(cell: Point): Point[];
-  /** Cells on the map with `distance(cell, other) <= range` (ignoring blocking), in row order. */
-  cellsInRange(cell: Point, range: number): Point[];
-  /**
-   * Whether `a` has line of sight to `b`, consulting `isBlocked(cell)` for
-   * sight-blocking cells. Endpoints never break the line.
-   */
-  lineOfSight(a: Point, b: Point, isBlocked: (cell: Point) => boolean): boolean;
-}
-```
-
-- Pure, ordered (row order: ascending `y`, then ascending `x`), and total (no
-  function throws for off-map coordinates), as in
-  [`docs/host.md`](docs/host.md).
-- Core answers expression space functions over the geometry-only host:
-  - `cellAt(c)`: O(1) lookup in `state.ground` → `map.cells` → `map.defaults`
-    (`RuleError` off-map);
-  - `inBounds(c)`: on map and `!blocksMove(c)`;
-  - `distance(a, b)`: `host.distance(a, b)`;
-  - `neighbors(c)`: `host.adjacent(c)` filtered by `!blocksMove(other)` and,
-    with `corners: closed`, excluding diagonals where `(other.x, c.y)` or
-    `(c.x, other.y)` blocks movement;
-  - `cellsWithin(c, range)`: `host.cellsInRange(c, range)` filtered by
-    `!blocksMove(other)`;
-  - `lineOfSight(a, b)`: `host.lineOfSight(a, b, isSightBlocked)`.
-- `compareHosts(host, reference, map, ranges?)` checks all four geometry-only
-  methods, passing `map`'s `blocksSight` predicate to `lineOfSight`.
-
 ## Work in proportion to change
 
 Release: v2.0.0.
@@ -157,14 +113,6 @@ to the size of what surrounds it. State that did not change, and anything
 derived from it, is not rebuilt, copied, or logged again. This is the goal
 optimization is held to, not an invariant: it binds the cases listed here,
 each of which a test counts.
-
-- **The ground.** Built on the geometry-only host above. A write to one cell
-  updates only that cell's overlay and recomputes `blocksMove` and
-  `blocksSight` for that cell alone (0 host builds; O(1) cell evaluations).
-  `scenario.mapAt(state)` is materialized lazily and memoized by
-  `state.ground` identity. The rules under
-  [`docs/matches.md`](docs/matches.md) "The ground" still hold, except that a
-  host is no longer built from each ground.
 - **Globals.** A write to one key of a map-typed global logs
   `{ t: 'global', field, key, value }`, as a write to an entity's field does,
   not the whole map, and `apply` updates only `draft.game[field][key]`. A

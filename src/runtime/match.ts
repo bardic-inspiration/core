@@ -1047,7 +1047,7 @@ export class Match {
     if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x < 0 || at.y < 0 || at.x >= space.width || at.y >= space.height) {
       throw new RuleError('no-space', `(${at.x}, ${at.y}) is off the map`);
     }
-    const held = ground(state.ground ?? {}).host.cellAt(at);
+    const held = ground.cellAt(state.ground, at);
     if (JSON.stringify(held[layer]) === JSON.stringify(value)) return null;
     const failed = this.registry.cellFails({ ...held, [layer]: value });
     if (failed.length > 0) throw new RuleError('invalid-value', `(${at.x}, ${at.y}): ${failed.join('; ')}`);

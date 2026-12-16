@@ -204,7 +204,7 @@ describe('cell layers', () => {
     const custom = loadScenario(grid, griddedScenario(), {
       host: (map) => {
         const reference = createGridHost(map);
-        return { ...reference, neighbors: (cell) => { asked.push(`${cell.x},${cell.y}`); return reference.neighbors(cell); } };
+        return { ...reference, adjacent: (cell) => { asked.push(`${cell.x},${cell.y}`); return reference.adjacent(cell); } };
       },
     });
     new Match(grid, custom, 1).advance();
@@ -254,16 +254,16 @@ describe('explained enumeration', () => {
     // The domain of `to` was one question to the host, asked with `token` bound.
     expect(step.domains).toEqual([
       { param: 'token', given: {}, size: 1, calls: [] },
-      { param: 'to', given: { token: 't1' }, size: 1, calls: [{ fn: 'neighbors', args: [{ x: 0, y: 0 }], result: [{ x: 0, y: 1 }] }] },
+      { param: 'to', given: { token: 't1' }, size: 1, calls: [{ fn: 'adjacent', args: [{ x: 0, y: 0 }], result: [{ x: 1, y: 0 }, { x: 0, y: 1 }] }] },
     ]);
     // Its one candidate is the mud: the first gate fails, and the others are still reported.
     expect(step.candidates).toHaveLength(1);
     const [mud] = step.candidates;
     expect(mud).toMatchObject({ params: { token: 't1', to: { x: 0, y: 1 } }, legal: false });
     expect(mud.gates.map((gate) => gate.result)).toEqual(['fail', 'pass', 'pass']);
-    expect(mud.gates[0].calls).toEqual([{ fn: 'cellAt', args: [{ x: 0, y: 1 }], result: { terrain: 'mud', height: 2 } }]);
+    expect(mud.gates[0].calls).toEqual([]);
     // A gate that reads a derived value is shown the host calls behind it.
-    expect(mud.gates[2].calls.map((call) => call.fn)).toEqual(['cellsWithin', 'distance']);
+    expect(mud.gates[2].calls.map((call) => call.fn)).toEqual(['cellsInRange', 'distance']);
 
     expect(bump.candidates).toEqual([{ params: { token: 't1' }, legal: true, option: 0, gates: [{ source: 'token.value < 3', result: 'pass', calls: [] }] }]);
     expect(decision.options[0]).toEqual({ intent: 'bump', params: bump.candidates[0].params });

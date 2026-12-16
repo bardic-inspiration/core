@@ -2,63 +2,51 @@
 // host with real geometry; this one exists so core can play headless, and as
 // the worked example of the contract in docs/host.md.
 
-import type { CellValues, Point, SpaceHost, SpaceMap } from '../lib/functions.ts';
+import type { Point, SpaceHost, SpaceMap } from '../lib/functions.ts';
 
 const key = (cell: Point) => `${cell.x},${cell.y}`;
 
 export function createGridHost(map: SpaceMap): SpaceHost {
   const { unit, width, height } = map;
   const diagonal = map.adjacency === 8;
-  const closed = map.corners === 'closed';
-  const blocksMove = new Set(map.blocksMove.map(key));
-  const blocksSight = new Set(map.blocksSight.map(key));
-  const values = new Map(map.cells.map((cell) => [key(cell), cell.values]));
-  const open = (cell: Point) =>
-    cell.x >= 0 && cell.y >= 0 && cell.x < width && cell.y < height && !blocksMove.has(key(cell));
+  const onMap = (cell: Point) => cell.x >= 0 && cell.y >= 0 && cell.x < width && cell.y < height;
   const steps = (a: Point, b: Point) => {
     const dx = Math.abs(a.x - b.x);
     const dy = Math.abs(a.y - b.y);
     return diagonal ? Math.max(dx, dy) : dx + dy;
   };
-  const cellsWithin = (cell: Point, range: number): Point[] => {
+  const cellsInRange = (cell: Point, range: number): Point[] => {
     const reach = Math.floor(range / unit);
     const cells: Point[] = [];
     for (let y = cell.y - reach; y <= cell.y + reach; y++) {
       for (let x = cell.x - reach; x <= cell.x + reach; x++) {
         const candidate = { x, y };
-        if (open(candidate) && steps(cell, candidate) <= reach) cells.push(candidate);
+        if (onMap(candidate) && steps(cell, candidate) <= reach) cells.push(candidate);
       }
     }
     return cells;
   };
 
   return {
-    inBounds: open,
     distance: (a, b) => steps(a, b) * unit,
-    neighbors: (cell) => cellsWithin(cell, unit).filter((other) =>
-      (other.x !== cell.x || other.y !== cell.y)
-      // Closed corners: a diagonal step is cut off by a blocking cell on either side of it.
-      && !(closed && other.x !== cell.x && other.y !== cell.y
-        && (blocksMove.has(key({ x: other.x, y: cell.y })) || blocksMove.has(key({ x: cell.x, y: other.y }))))),
-    cellsWithin,
+    adjacent: (cell) => cellsInRange(cell, unit).filter((other) => other.x !== cell.x || other.y !== cell.y),
+    cellsInRange,
     // Walks the line between the two cells; a sight-blocking cell strictly between them breaks it.
-    lineOfSight: (a, b) => {
+    lineOfSight: (a, b, isBlocked) => {
       const count = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       for (let i = 1; i < count; i++) {
         const x = Math.round(a.x + ((b.x - a.x) * i) / count);
         const y = Math.round(a.y + ((b.y - a.y) * i) / count);
-        if (blocksSight.has(`${x},${y}`)) return false;
+        if (isBlocked({ x, y })) return false;
       }
       return true;
     },
-    cellAt: (cell): CellValues => values.get(key(cell)) ?? map.defaults,
   };
 }
 
 /** The host of a ruleset with no space: every question is an error upstream, so this is never asked. */
 export const noSpace: SpaceHost = {
-  inBounds: () => false, distance: () => 0, neighbors: () => [], cellsWithin: () => [], lineOfSight: () => false,
-  cellAt: () => ({}),
+  distance: () => 0, adjacent: () => [], cellsInRange: () => [], lineOfSight: () => false,
 };
 
 /**
@@ -72,19 +60,19 @@ export function compareHosts(host: SpaceHost, reference: SpaceHost, map: SpaceMa
   const ask = <K extends keyof SpaceHost>(fn: K, ...args: Parameters<SpaceHost[K]>) => {
     const call = (from: SpaceHost) => (from[fn] as (...given: unknown[]) => unknown)(...args);
     const [got, want] = [call(host), call(reference)];
-    if (!same(got, want)) differences.push(`${fn}(${args.map((arg) => JSON.stringify(arg)).join(', ')}): ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+    const shown = args.filter((arg) => typeof arg !== 'function').map((arg) => JSON.stringify(arg)).join(', ');
+    if (!same(got, want)) differences.push(`${fn}(${shown}): ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
   };
+  const blocksSight = new Set(map.blocksSight.map(key));
+  const isBlocked = (cell: Point) => blocksSight.has(key(cell));
   const cells: Point[] = [];
   for (let y = -1; y <= map.height; y++) for (let x = -1; x <= map.width; x++) cells.push({ x, y });
-  const onMap = (cell: Point) => cell.x >= 0 && cell.y >= 0 && cell.x < map.width && cell.y < map.height;
   for (const a of cells) {
-    ask('inBounds', a);
-    ask('neighbors', a);
-    if (onMap(a)) ask('cellAt', a);
-    for (const range of ranges) ask('cellsWithin', a, range);
+    ask('adjacent', a);
+    for (const range of ranges) ask('cellsInRange', a, range);
     for (const b of cells) {
       ask('distance', a, b);
-      ask('lineOfSight', a, b);
+      ask('lineOfSight', a, b, isBlocked);
     }
   }
   return differences;
