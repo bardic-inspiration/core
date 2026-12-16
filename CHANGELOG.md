@@ -5,6 +5,12 @@ Notable changes to core, newest first. The format follows
 follow [Semantic Versioning](https://semver.org/) as
 [Releases](docs/workflow.md#releases) reads it.
 
+## [1.1.1] - 2026-12-15
+
+### Changed
+
+- Updated runtime dependency `immer` to `^11.2.14` (#51).
+
 ## [1.1.0] - 2026-12-15
 
 Core as a public npm package (`@bardic-inspiration/core`), with browser-safe
@@ -87,5 +93,6 @@ The first release: an internal pre-release.
 - Documentation of the format, the API, the space host, and how a match
   runs (#25).
 
+[1.1.1]: https://github.com/bardic-inspiration/core/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bardic-inspiration/core/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bardic-inspiration/core/releases/tag/v1.0.0
