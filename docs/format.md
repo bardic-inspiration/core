@@ -248,6 +248,26 @@ a signal, an extension can add one without touching the procedure. A prompt
 passes facts the other way through `with`: the Shield reaction is given the
 attack roll it would have to beat.
 
+### Static checks
+
+In addition to schema, name, and type checking, the compiler runs three
+syntactic static checks on a ruleset:
+
+- **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
+  reads on the same kind is refused with `CompileError` (`cycle`) naming the
+  cycle path. Cross-entity derived recursion is still caught at runtime by the
+  cycle guard.
+- **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
+  directly in `flow`, in `reactions`, in an intent never offered by any
+  `repeat: true` prompt, and in a procedure reachable from `flow` or a reaction
+  without passing through such an intent.
+- **Unconditional recursion.** Any cycle in the `procedure -> call -> procedure`
+  or `signal -> reaction (without when) -> emit -> signal` graph with no
+  branching construct (`if`, `while`, `each`, or reaction `when`) on the cycle
+  is refused with `CompileError` (`cycle`) naming the cycle path. A cycle
+  guarded by any branching construct passes; the flow's step bound
+  ([`docs/matches.md`](matches.md)) still stops unbounded loops at runtime.
+
 ## Behaviors
 
 A behavior set is its own document, kept apart from the rules it plays:

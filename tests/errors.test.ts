@@ -184,9 +184,13 @@ describe('RuleError codes', () => {
     expectRuleError(() => match.author('ref', [{ create: { id: 't1', kind: 'token', fields: { owner: 'a', color: 'red' } } }]), 'not-allowed');
 
     const badDone = tiny();
-    badDone.flow = [{ done: true }];
+    badDone.intents.bump.effects.push({ done: true });
+    badDone.flow = [{ prompt: { seat: 'seats.first()', offer: ['bump'], repeat: true } }];
     const doneReg = compileWith(badDone);
-    const doneMatch = new Match(doneReg, loadScenario(doneReg, tinyScenario()), 1);
+    const doneScen = tinyScenario();
+    doneScen.seats.ref = { referee: true };
+    const doneMatch = new Match(doneReg, loadScenario(doneReg, doneScen), 1);
+    doneMatch.adjudicate('ref', 'a', 'bump', { token: 't1' });
     expectRuleError(() => doneMatch.advance(), 'not-allowed');
   });
 
@@ -226,10 +230,9 @@ describe('RuleError codes', () => {
     expectRuleError(() => match.adjudicate('ref', 'a', 'bump', { token: 't1' }), 'no-decision');
   });
 
-  it('uses cycle when a derived value depends on itself', () => {
+  it('uses cycle when a derived value depends on itself across entities', () => {
     const doc = tiny();
-    doc.kinds.token.derived.a = { type: 'int', value: 'self.b + 1' };
-    doc.kinds.token.derived.b = { type: 'int', value: 'self.a + 1' };
+    doc.kinds.token.derived.a = { type: 'int', value: 'all.token.filter(t, t != self).first().a + 1' };
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);

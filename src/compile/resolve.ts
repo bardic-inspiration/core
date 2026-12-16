@@ -11,6 +11,7 @@ import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
+import { checkStatic, collectSelfReads } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
@@ -362,7 +363,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
-    report = issue, prefix = 'ruleset.', root = full,
+    report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown) => void,
   ): Compiled => {
     const text = String(source);
     const fail = (code: CompileErrorCode, message: string) => {
@@ -382,6 +383,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       const parsed = scoped.parse(text);
+      onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
@@ -423,6 +425,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals.get(name)!.visible = expr(raw.visible, new Map([['viewer', SEAT]]), `globals.${name}.visible`, ['bool']);
     registry.secrets = true;
   }
+  const derivedReads = new Map<string, Map<string, Set<string>>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
@@ -436,6 +439,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
       }
     }
+    const kindReads = new Map<string, Set<string>>();
+    derivedReads.set(name, kindReads);
     for (const [derived, derivedDoc] of Object.entries(kindDoc.derived ?? {})) {
       const derivedSpec = spec.derived.get(derived)!;
       const vars = new Map(self);
@@ -445,7 +450,12 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         vars.set(derivedSpec.each.variable, STRING);
         want = (derivedSpec.type as { val: ValueType }).val;
       }
-      derivedSpec.value = expr(derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)]);
+      const reads = new Set<string>();
+      kindReads.set(derived, reads);
+      derivedSpec.value = expr(
+        derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
+        issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
+      );
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
@@ -771,6 +781,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const [name, traversal] of kind.traversals) address(`${kind.name}.${name}`, 'relation', `list<${traversal.other}>`);
   }
   for (const [name, tableType] of Object.entries(tableTypes)) address(`tables.${name}`, 'table', tableType);
+
+  checkStatic(registry, derivedReads, issue);
 
   return registry;
 }
