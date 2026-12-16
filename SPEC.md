@@ -285,34 +285,6 @@ limits:
   `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
   declares.
 
-## The roll override
-
-Release: v2.0.0.
-
-- `new Match(registry, scenario, seed, options?)` accepts `{ rolls?: number[] }`,
-  a FIFO queue of individual die outcomes for debug and rule-testing use.
-- When a `roll` effect requests `n` dice of `d` sides and `rolls` has values
-  remaining:
-  - if fewer than `n` values remain, or any popped value is not an integer in
-    `[1, d]`, throws `RuleError` (`INV-2`);
-  - otherwise uses those `n` values without advancing `state.rng` and logs
-    `{ t: 'roll', seq, n, d, values, rng: state.rng, override: true, cause? }`.
-- Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
-  (unmarked).
-- When `replay` executes a `roll` whose log entry carries `override: true`,
-  it verifies `n` and `d` match and each value is in `[1, d]`, then feeds
-  `log[at].values` without advancing `state.rng`.
-- The override is an input in the same sense as a decision: it is given
-  after the match starts, recorded in the log, and taken from the log by
-  `replay`, so a log with overridden rolls replays from itself alone
-  (`INV-3`, `INV-4`).
-  Why: an unmarked roll would look like a seeded one and fail replay.
-- `fork(registry, scenario, log, seq, options?)` accepts `{ rolls?: number[] }`
-  for the new branch after `seq`.
-- `summarize` records `overriddenRolls: number` on `MatchRecord` when non-zero.
-  `check` refuses any recorded match in `data/matches.jsonl` with overridden
-  rolls, and no rule test searches for a seed.
-
 ## Rule coverage
 
 Release: v2.0.0.

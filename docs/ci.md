@@ -85,8 +85,8 @@ generated artifacts match their sources without modifying files:
   [`kit/patterns.yaml`](../kit/patterns.yaml); run `npm run kit` and commit it
   after changing the kit.
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
-  match current play; run `npm run sim` and commit it after an intended change
-  in play.
+  match current play and contain no record with `overriddenRolls`; run
+  `npm run sim` and commit it after an intended change in play.
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside

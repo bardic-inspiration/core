@@ -20,11 +20,11 @@ export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
 export { Match, findOptions } from './runtime/match.ts';
 export type {
-  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, Option, OptionQuery, Seat, SeatRequest, Snapshot,
+  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, Seat, SeatRequest, Snapshot,
 } from './runtime/match.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
 export { replay, fork } from './runtime/replay.ts';
-export type { ReplayOptions } from './runtime/replay.ts';
+export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';
 export { apply, emptyState, fold } from './runtime/state.ts';
 export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
 export { hashSeed, nextRandom, rollDice } from './runtime/rng.ts';

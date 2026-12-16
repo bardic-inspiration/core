@@ -37,6 +37,8 @@ export interface MatchRecord {
   seats: Record<string, SeatRecord>;
   /** A hash of the whole event log. */
   logHash: string;
+  /** Count of roll entries produced by a roll override; omitted when zero. */
+  overriddenRolls?: number;
 }
 
 const count = (into: Record<string, number>, key: string) => {
@@ -72,9 +74,11 @@ export function summarize(registry: Registry, scenario: Scenario, log: readonly 
   let offered = 0;
   let most = 0;
   let forced = 0;
+  let overriddenRolls = 0;
   log.forEach((event, index) => {
     count(byType, event.t);
     if (event.t === 'signal') count(signals, event.name);
+    if (event.t === 'roll' && event.override) overriddenRolls += 1;
     if (index >= setup && event.t === 'create') created += 1;
     if (event.t === 'destroy') destroyed += 1;
     // A seat's own decision says how many options it had; a referee's ruling does not.
@@ -99,6 +103,7 @@ export function summarize(registry: Registry, scenario: Scenario, log: readonly 
     entities: { start: log.slice(0, setup).filter((event) => event.t === 'create').length, end: Object.keys(state.entities).length, created, destroyed },
     seats: Object.fromEntries(Object.entries(seats).map(([id, seat]) => [id, { ...seat, intents: sorted(seat.intents) }])),
     logHash: hashLog(log),
+    ...(overriddenRolls > 0 ? { overriddenRolls } : {}),
   };
 }
 
