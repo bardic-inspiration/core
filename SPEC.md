@@ -30,7 +30,7 @@ It builds: [Agents and
 props](#agents-and-props), [Checkpoints, end conditions, and kind
 checks](#checkpoints-end-conditions-and-kind-checks), [Compile-time static
 checks](#compile-time-static-checks), [The
-roll override](#the-roll-override), [Rule coverage](#rule-coverage), the
+roll override](#the-roll-override), the
 [Geometry-only grid host](#geometry-only-grid-host), [Work in proportion to
 change](#work-in-proportion-to-change), and
 [`spec/decisions.md`](spec/decisions.md) "Awareness", "Memory", and
@@ -284,35 +284,6 @@ limits:
 - Refused at compile time (`INV-2`): a scenario `end[].at` or
   `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
   declares.
-
-## Rule coverage
-
-Release: v2.0.0.
-
-Rule coverage is a core, ruleset-agnostic feature (`INV-1`, `INV-5`):
-
-```ts
-const tracker = createCoverage(registry);
-const match = new Match(registry, scenario, seed, { coverage: tracker });
-const report = tracker.report();
-```
-
-- `createCoverage(registry: Registry): CoverageTracker` is exported from
-  `src/index.ts`. One tracker accumulates across any number of `Match`,
-  `playMatch`, or `replay` runs and never alters state, decisions, or the log
-  (`INV-3`, `INV-4`).
-- Tracks hit counts for every compiled construct in `registry`:
-  - **Intents:** `offered` (legal options > 0), `chosen` (selected or
-    adjudicated).
-  - **Procedures:** `called`.
-  - **Reactions:** `triggered` (signal emitted), `matched` (`when` held and
-    body entered).
-  - **Branches:** every `if` (`then`, `else` — including an implicit empty
-    `else`), `each` (`entered`, `empty`), `while` (`entered`, `skipped`), and
-    `prompt` (`asked`, `ifNone`).
-- `tracker.report(): CoverageReport` returns per-construct counts, summary
-  ratios, and `uncovered: string[]` listing every construct path with zero
-  hits.
 
 ## Geometry-only grid host
 

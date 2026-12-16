@@ -12,6 +12,7 @@ import type { HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate } from './instantiate.ts';
+import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, dehydrate, invalid, viewOf } from './session.ts';
@@ -146,6 +147,8 @@ const MAX_STEPS = 1_000_000;
 export interface MatchOptions {
   /** FIFO queue of individual die outcomes for debug and rule-testing use. */
   rolls?: number[];
+  /** Passive rule coverage tracker; accumulates across matches without altering play. */
+  coverage?: CoverageTracker;
 }
 
 export class Match {
@@ -161,6 +164,8 @@ export class Match {
   private decisions = 0;
   private rolls: number[] = [];
   private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
+  private readonly coverage: CoverageSink | null = null;
+  private readonly enteredFrames = new WeakSet<Frame>();
   readonly seed: string;
   readonly registry: Registry;
   readonly scenario: Scenario;
@@ -169,6 +174,7 @@ export class Match {
     this.registry = registry;
     this.scenario = scenario;
     this.seed = String(seed);
+    if (options?.coverage) this.coverage = resolveCoverageSink(registry, options.coverage);
     const snapshot = Match.restoring;
     if (snapshot) {
       this.state = snapshot.state;
@@ -213,10 +219,10 @@ export class Match {
     return structuredClone({ seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions });
   }
 
-  static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot): Match {
+  static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot, options?: { coverage?: CoverageTracker }): Match {
     Match.restoring = structuredClone(snapshot);
     try {
-      return new Match(registry, scenario, snapshot.seed);
+      return new Match(registry, scenario, snapshot.seed, options);
     } finally {
       Match.restoring = null;
     }
@@ -275,19 +281,36 @@ export class Match {
         case 'each': {
           const fx = this.effect(top.at) as Extract<Fx, { op: 'each' }>;
           if (top.i >= top.items.length) {
+            if (this.coverage && !this.enteredFrames.has(top)) {
+              this.coverage.eachBranch(`${top.at[0]}.${top.at[1]}`, false);
+            }
             this.stack.pop();
             break;
           }
           const item = top.items[top.i++];
           // An entity destroyed since the list was taken is skipped.
           if (fx.type.k === 'ref' && !this.state.entities[item as string]) break;
+          if (this.coverage && !this.enteredFrames.has(top)) {
+            this.enteredFrames.add(top);
+            this.coverage.eachBranch(`${top.at[0]}.${top.at[1]}`, true);
+          }
           this.push(fx.do, { [fx.as]: { t: fx.type, v: item } });
           break;
         }
         case 'while': {
           const fx = this.effect(top.at) as Extract<Fx, { op: 'while' }>;
-          if (this.evaluate(fx.when) === true) this.push(fx.do);
-          else this.stack.pop();
+          if (this.evaluate(fx.when) === true) {
+            if (this.coverage && !this.enteredFrames.has(top)) {
+              this.enteredFrames.add(top);
+              this.coverage.whileBranch(`${top.at[0]}.${top.at[1]}`, true);
+            }
+            this.push(fx.do);
+          } else {
+            if (this.coverage && !this.enteredFrames.has(top)) {
+              this.coverage.whileBranch(`${top.at[0]}.${top.at[1]}`, false);
+            }
+            this.stack.pop();
+          }
           break;
         }
         case 'emit': {
@@ -296,8 +319,11 @@ export class Match {
             this.stack.pop();
             break;
           }
-          const reaction = reactions[top.i++];
+          const index = top.i++;
+          const reaction = reactions[index];
+          this.coverage?.reactionTriggered(top.signal, index);
           if (reaction.when && this.sessionNow().eval(reaction.when, this.hydrated(top.args)) !== true) break;
+          this.coverage?.reactionMatched(top.signal, index);
           this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: structuredClone(top.args), boundary: true, cause: top.seq });
           break;
         }
@@ -310,12 +336,21 @@ export class Match {
           const options = this.enumerate(top, fx);
           if (options.length === 0) {
             this.stack.pop();
-            if (!top.asked && fx.ifNone) this.push(fx.ifNone);
+            if (!top.asked) {
+              this.coverage?.promptBranch(`${top.at[0]}.${top.at[1]}`, false);
+              if (fx.ifNone) this.push(fx.ifNone);
+            }
             break;
           }
           if (this.decisions >= this.scenario.maxDecisions) {
             this.record({ t: 'end', outcome: { result: 'limit' } });
             break;
+          }
+          if (this.coverage) {
+            this.coverage.promptBranch(`${top.at[0]}.${top.at[1]}`, true);
+            const offered = new Set<string>();
+            for (const option of options) offered.add(option.intent);
+            for (const name of offered) this.coverage.intentOffered(name);
           }
           this.drawn = null;
           this.pending = { seat: top.seat, options };
@@ -348,6 +383,7 @@ export class Match {
       t: 'intent', seat: decision.seat, intent: option.intent, params: option.params, of: decision.options.length,
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
+    this.coverage?.intentChosen(option.intent);
     this.enter(this.registry.intents.get(option.intent)!, decision.seat, option.params, seq);
   }
 
@@ -525,6 +561,7 @@ export class Match {
     this.pending = null;
     this.drawn = null;
     const seq = this.record({ t: 'intent', seat: actor, intent: intentName, params: params as Record<string, Value> }, seat);
+    this.coverage?.intentChosen(intentName);
     this.enter(intent, actor, params as Record<string, Value>, seq);
   }
 
@@ -834,7 +871,9 @@ export class Match {
         break;
       }
       case 'if': {
-        const next = this.evaluate(fx.when) === true ? fx.then : fx.else;
+        const tookThen = this.evaluate(fx.when) === true;
+        this.coverage?.ifBranch(`${at[0]}.${at[1]}`, tookThen);
+        const next = tookThen ? fx.then : fx.else;
         if (next) this.push(next);
         break;
       }
@@ -865,6 +904,7 @@ export class Match {
         break;
       }
       case 'call': {
+        this.coverage?.procedureCalled(fx.procedure);
         const procedure = this.registry.procedures.get(fx.procedure)!;
         this.stack.push({
           f: 'block', block: procedure.do, pc: 0, vars: this.bound(fx.args), boundary: true, cause: this.cause(),

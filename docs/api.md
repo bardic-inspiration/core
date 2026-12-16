@@ -189,8 +189,9 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 ## Records
 
-- `playMatch(registry, scenario, seed, seats)` plays a match to its end and
-  returns `{ record, log, match }`.
+- `playMatch(registry, scenario, seed, seats, options?)` plays a match to its
+  end and returns `{ record, log, match }`. `options.coverage` accepts a
+  `CoverageTracker`.
 - `summarize(registry, scenario, log, drivers?)` works a `MatchRecord` out
   from an ended match's log alone; `drivers` names what drove each seat. When
   the log contains overridden rolls, `MatchRecord.overriddenRolls` records
@@ -204,6 +205,40 @@ request is a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
   end conditions, limits) with the map left to `mapHash`.
 
 What a record holds is in [`data/README.md`](../data/README.md) "A record".
+
+## Rule coverage
+
+`createCoverage(registry)` returns a passive `CoverageTracker` bound to one
+compiled `Registry`. Pass `{ coverage: tracker }` to `new Match(...)`,
+`Match.restore(...)`, `playMatch(...)`, or `replay(...)` to accumulate hit
+counts across any number of runs without altering state, decisions, or the log
+(`INV-3`, `INV-4`). Passing a tracker created for another registry throws
+`RuleError` (`wrong-registry`).
+
+```ts
+const tracker = createCoverage(registry);
+const match = new Match(registry, scenario, seed, { coverage: tracker });
+const report = tracker.report();
+```
+
+`tracker.report()` returns a `CoverageReport`:
+
+- `intents`: per-intent `{ offered, chosen }` (`offered` counts decisions where
+  the intent had at least one legal option; `chosen` counts selections via
+  `submit`/`choose` and `adjudicate`).
+- `procedures`: per-procedure `{ called }`.
+- `reactions`: per-reaction (`<signal>.<index>`) `{ triggered, matched }`
+  (`triggered` when the signal emits; `matched` when `when` holds and the body
+  is entered).
+- `branches`: per control-flow effect (`<block>.<index>`) counts for every
+  `if` (`then`, `else` — including an implicit empty `else`), `each`
+  (`entered`, `empty`), `while` (`entered`, `skipped`), and `prompt` (`asked`,
+  `ifNone`).
+- `summary`: `{ covered, total, ratio }` for `intents`, `procedures`,
+  `reactions`, `branches`, and `overall` (`ratio` is `1` when `total === 0`).
+- `uncovered`: every construct path with zero hits (for example
+  `intents.attack.chosen`, `procedures.damage.called`,
+  `reactions.hit.0.matched`, `branches.flow.0.ifNone`).
 
 ## Batch simulation
 
@@ -391,7 +426,8 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
-| `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records). |
+| `createCoverage` | function | [Rule coverage](#rule-coverage). |
+| `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records); `PlayMatchOptions`. |
 | `simulate`, `aggregate` | function | [Batch simulation](#batch-simulation). |
 | `fold`, `apply`, `emptyState` | function | [State and randomness](#state-and-randomness). |
 | `hashSeed`, `nextRandom`, `rollDice` | function | [State and randomness](#state-and-randomness). |
@@ -405,8 +441,9 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
 | `Decision`, `Option`, `OptionQuery`, `Seat`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, drivers, snapshots, and referee changes. |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
+| `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
-| `MatchRecord`, `SeatRecord` | type | [Records](#records). |
+| `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
 | `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

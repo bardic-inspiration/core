@@ -10,6 +10,7 @@ import { RuleError, type Registry } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { hashMap, hashScenario } from '../hash.ts';
 import { CORE_VERSION } from '../version.ts';
+import type { CoverageTracker } from './coverage.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
 import type { Scenario } from './scenario.ts';
 import type { GameEvent } from './state.ts';
@@ -19,6 +20,8 @@ export interface ReplayOptions {
   until?: number;
   /** A snapshot taken earlier in this same log, to start from instead of the beginning. */
   from?: Snapshot;
+  /** Passive rule coverage tracker; accumulates across replays without altering play. */
+  coverage?: CoverageTracker;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -128,7 +131,10 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
     return new RuleError('diverged', `${message}${note}`);
   };
 
-  const match = options.from ? Match.restore(registry, scenario, options.from) : new Match(registry, scenario, first.seed);
+  const matchOptions = options.coverage ? { coverage: options.coverage } : undefined;
+  const match = options.from
+    ? Match.restore(registry, scenario, options.from, matchOptions)
+    : new Match(registry, scenario, first.seed, matchOptions);
   if (match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
   if (match.log[0]?.t !== 'seed' || match.log[0].rng !== first.rng) {
     throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
