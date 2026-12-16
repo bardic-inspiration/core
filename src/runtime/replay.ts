@@ -37,8 +37,15 @@ const sameIgnoringSeq = (a: GameEvent, b: GameEvent) => {
   const { seq: _sb, cause: _cb, ...restB } = b;
   return same(restA, restB);
 };
-const sameOption = (option: Option, event: { intent: string; params: unknown }) =>
-  option.intent === event.intent && same(option.params, event.params);
+const sameOption = (option: Option, event: { intent: string; params: Record<string, unknown>; ranged?: true }) => {
+  if (option.intent !== event.intent) return false;
+  if (!option.ranges) return !event.ranged && same(option.params, event.params);
+  const discreteKeys = Object.keys(option.params);
+  const rangeKeys = Object.keys(option.ranges);
+  if (Object.keys(event.params).length !== discreteKeys.length + rangeKeys.length) return false;
+  if (!discreteKeys.every((k) => Object.hasOwn(event.params, k) && same(option.params[k], event.params[k]))) return false;
+  return rangeKeys.every((k) => Object.hasOwn(event.params, k) && typeof event.params[k] === 'number');
+};
 
 /** The change a referee authored, read back from the entry it left in the log. */
 function authored(event: GameEvent): Authored {
@@ -214,7 +221,11 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
           ? decision.options.findIndex((option) => sameOption(option, next))
           : -1;
         if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
-        match.submit(index, next.rng);
+        const option = decision.options[index];
+        const values = option.ranges
+          ? Object.fromEntries(Object.keys(option.ranges).map((k) => [k, next.params[k] as number]))
+          : undefined;
+        match.submit(index, values, next.rng);
         decision = null;
       } else {
         decision = match.advance();

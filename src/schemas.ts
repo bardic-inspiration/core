@@ -96,7 +96,16 @@ const body = {
   procedures: named(closed({ params: typeMap, returns: typeMap, do: effects, doc: { type: 'string' } }, ['do'])),
   intents: named(closed({
     doc: { type: 'string' },
-    params: named({ anyOf: [{ type: 'string' }, closed({ type: { type: 'string' }, in: expr }, ['type'])] }),
+    params: named({
+      anyOf: [
+        { type: 'string' },
+        closed({
+          type: { type: 'string' },
+          in: expr,
+          range: closed({ min: expr, max: expr, step: expr }, ['min', 'max']),
+        }, ['type']),
+      ],
+    }),
     gate: { anyOf: [expr, { type: 'array', items: expr }] },
     effects,
   }, ['effects'])),
@@ -107,6 +116,7 @@ const body = {
 const behavior = closed({
   doc: { type: 'string' },
   scores: exprMap,
+  chooseParam: named(exprMap),
   goals: {
     type: 'array',
     items: closed({ name: { type: 'string' }, when: expr, scale: named({ type: 'number' }) }, ['name', 'when', 'scale']),

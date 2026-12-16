@@ -4,7 +4,7 @@
 # ace at 14) and suit is `c % 4`. There is no deck order to hide: a card is
 # drawn at random from what is left, when it is dealt.
 format: 3
-ruleset: { id: holdem, version: 0.3.0, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.4.0, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -219,7 +219,7 @@ procedures:
           - prompt:
               agent: next
               with: { player: next }
-              offer: [fold, check, call, raise]
+              offer: [fold, check, call, raise, allIn]
           - set: { game.last: next.chair }
 
   showdown:
@@ -283,20 +283,15 @@ intents:
 
   raise:
     doc: >-
-      Bet or raise so that the stake for the street is `to`. The sizes on
-      offer are the minimum raise, half the pot, the pot, and all in. A raise
-      smaller than the minimum is allowed only as an all-in, and does not
-      reopen the betting for those who have already acted.
+      Bet or raise so that the stake for the street is `to`, from the minimum
+      raise up to all in.
     params:
       player: player
       to:
         type: int
-        in: >-
-          cel.bind(pot, all.player.map(p, p.committed).sum() + game.bet - player.staked,
-            [game.bet + game.minRaise, game.bet + floorDiv(pot, 2), game.bet + pot, player.staked + player.chips]
-              .distinct()
-              .filter(t, t > game.bet && t <= player.staked + player.chips
-                && (t >= game.bet + game.minRaise || t == player.staked + player.chips)))
+        range:
+          min: "game.bet + game.minRaise"
+          max: "player.staked + player.chips"
     gate:
       - "!player.acted"
       - "all.player.exists(p, p.id != player.id && p.canAct)"
@@ -310,6 +305,20 @@ intents:
               - set: { other.acted: false }
       - call: pay
         with: { player: player, amount: "to - player.staked" }
+      - set: { game.bet: to, player.acted: true }
+
+  allIn:
+    doc: Go all in for less than a minimum raise; does not reopen the betting.
+    params: { player: player }
+    gate:
+      - "!player.acted"
+      - "all.player.exists(p, p.id != player.id && p.canAct)"
+      - "player.staked + player.chips > game.bet"
+      - "player.staked + player.chips < game.bet + game.minRaise"
+    effects:
+      - let: { to: "player.staked + player.chips" }
+      - call: pay
+        with: { player: player, amount: "player.chips" }
       - set: { game.bet: to, player.acted: true }
 
 flow:

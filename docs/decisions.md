@@ -24,12 +24,16 @@ Every decision in a match goes through the same three stages.
   next decision. A menu stands for its intents, in place; an intent offered
   twice is offered once.
 - The runtime enumerates every binding of the offered intents' remaining
-  params: intents in the order offered, params in the order declared, each
-  param's `in` list in its own order.
-- An **option** is a binding whose gates all hold. Domains and gates are
-  evaluated through the deciding agent's view, with `seat` in scope. A
-  candidate whose domain or gate reads something hidden from the deciding agent
-  is omitted (and `match.explain()` reports it as `hidden`).
+  discrete params: intents in the order offered, params in the order declared,
+  each param's `in` list in its own order.
+- An **option** is a binding whose gates all hold and whose ranged params (if
+  any) have valid bounds. Domains, gates, and range bounds (`min`, `max`,
+  `step`) are evaluated through the deciding agent's view, with `seat` in
+  scope. A candidate whose domain, gate, or range reads something hidden from
+  the deciding agent, or whose range has `min > max`, `step <= 0`, or (for
+  `int`) a non-whole `step`, is omitted (and `match.explain()` reports hidden
+  domains/gates as `hidden`). Legal options with ranged params carry
+  `ranges: Record<string, RangeSpec>`.
 - The **decision** is the seat, the deciding `agent` entity id, and its
   options, in enumeration order. The order is contract: it reaches the log.
 - With no option, no decision is made: `ifNone` runs if this was the
@@ -40,7 +44,8 @@ Every decision in a match goes through the same three stages.
 
 ### Choose
 
-- A **driver** is given a request and returns the index of one option:
+- A **driver** is given a request and returns either the index of one option or
+  `{ index, values? }` when the chosen option has `ranges`:
 
   | Field | Holds |
   |---|---|
@@ -49,6 +54,7 @@ Every decision in a match goes through the same three stages.
   | `options` | The decision's options. |
   | `state` | The state through the deciding agent's view (`match.agentView(agent)`). |
   | `scores(behavior)` | A behavior's score for each option, evaluated through the deciding agent's view. |
+  | `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`, clamped and snapped to step. |
   | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
 
 ### Awareness
@@ -65,19 +71,27 @@ Every decision in a match goes through the same three stages.
 - A driver keeps nothing between decisions. Its only chance is `pick`.
 - A seat's stream is keyed by the match seed and the seat, and is apart from
   the rules' dice.
-- Two drivers ship. The random driver picks uniformly. The utility driver
-  takes the option its behavior scores highest and picks among ties.
+- Two drivers ship. The random driver picks uniformly (and picks uniformly
+  across steps for ranged params). The utility driver takes the option its
+  behavior scores highest, picks among ties, and evaluates `chooseParam` for
+  ranged params (defaulting to `min`).
 - A seat is driven by the behavior the run binds to it, else the one its
   scenario names, else at random. Binding an unknown seat or behavior is
   refused.
 - A person or an agent fills a seat the same way: `advance()` returns the
-  decision, and `submit(index)` takes it.
+  decision, and `submit(index, values?)` takes it. When `options[index].ranges`
+  is present, `values` must supply every key in `ranges`, each finite, within
+  `[min, max]`, whole for `int`, and aligned to `step`
+  (`v === min + Math.round((v - min) / step) * step`). Passing `values` when
+  `ranges` is absent, or any invalid value, throws `RuleError` (`invalid-value`)
+  and records nothing.
 
 ### Record
 
-- The choice is one `intent` entry: `seat`, `intent`, `params`, `of` (how
-  many options there were), `cause`, and, when the seat drew from its
-  stream, `rng` (where the stream then stood).
+- The choice is one `intent` entry: `seat`, `agent`, `intent`, complete
+  concrete `params` (discrete and ranged), `of` (how many discrete options
+  there were), `ranged: true` when ranged values were supplied, `cause`, and,
+  when the seat drew from its stream, `rng` (where the stream then stood).
 - Choosing an index that is not an option is an error and records nothing.
 - A replay or a fork restores each seat's stream from the log, so a decision
   chosen again is chosen the same way (`INV-3`, `INV-4`).

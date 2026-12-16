@@ -2,7 +2,7 @@
 # ruleset keeps for them, through the seat's own view of the table.
 format: 3
 behaviorSet: { id: default }
-ruleset: { id: holdem, version: 0.3.0 }
+ruleset: { id: holdem, version: 0.4.0 }
 
 behaviors:
   shark:
@@ -13,10 +13,10 @@ behaviors:
       call: >-
         cel.bind(cost, min(player.chips, game.bet - player.staked), cel.bind(pot, all.player.map(p, p.committed).sum(),
           player.strength * (pot + cost) >= 110 * cost ? 30 : 0))
-      raise: >-
-        player.strength < 60 ? 0
-          : cel.bind(want, game.bet + floorDiv(all.player.map(p, p.committed).sum() * player.strength, 100),
-              50 - floorDiv(abs(to - want) * 10, max(1, want)))
+      raise: "player.strength < 60 ? 0 : 50"
+    chooseParam:
+      raise:
+        to: "game.bet + floorDiv(all.player.map(p, p.committed).sum() * player.strength, 100)"
 
   station:
     doc: A calling station. Never folds, and raises only with a monster.
@@ -32,7 +32,7 @@ behaviors:
       fold: "player.strength < 30 && (game.bet - player.staked) * 2 > all.player.map(p, p.committed).sum() ? 25 : 0"
       check: 5
       call: 20
-      raise: >-
-        player.strength >= 80 && to == player.staked + player.chips ? 60
-          : player.strength >= 35 && to == game.bet + game.minRaise ? 30
-          : 0
+      raise: "player.strength >= 80 ? 60 : player.strength >= 35 ? 30 : 0"
+    chooseParam:
+      raise:
+        to: "player.strength >= 80 ? player.staked + player.chips : game.bet + game.minRaise"
