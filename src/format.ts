@@ -4,7 +4,7 @@
 // that refuse anything else, and `docs/format.md` describes them in prose.
 
 /** The format version this build of core reads. Rulesets are versioned separately. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /** A CEL expression. YAML may give a bare number or boolean; the compiler stringifies it. */
 export type Expr = string | number | boolean;

@@ -4,10 +4,10 @@
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Registry } from '../compile/program.ts';
-import { FORMAT_VERSION, type ScenarioDoc } from '../format.ts';
+import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { schemaIssues, validators, type Issue } from '../validate.ts';
+import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
 import { buildMap, fitsRuleset, listedCells, loadMap, patchMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
@@ -34,12 +34,13 @@ export interface ScenarioOptions {
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
+  const formatIssue = checkFormat('scenario', raw);
+  if (formatIssue) throw new CompileError([formatIssue]);
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
   const validate = validators.scenario;
   if (!validate(raw)) throw new CompileError(schemaIssues('scenario', validate.errors));
   const doc = raw as ScenarioDoc;
-  if (doc.format !== FORMAT_VERSION) issue('format', 'format', `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}`);
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }

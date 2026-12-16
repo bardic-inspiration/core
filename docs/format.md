@@ -1,12 +1,15 @@
 # The format
 
-How a ruleset, an extension, a behavior set, a map, and a scenario are written. This
-is format version 2 (`format: 2`); each ruleset carries its own `version`.
+How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
+written. This is format version 3 (`format: 3`); core refuses any other
+`format` value, and each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
-([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys,
-unknown names, and ill-typed expressions are all refused. The shipped
-rulesets are the worked examples:
+([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
+the offending key named), unknown names, and ill-typed expressions are all
+refused; a minor core version adds keys to format 3 without changing its number,
+so an older core refuses any key it does not know. The shipped rulesets are the
+worked examples:
 
 | Ruleset | Shows |
 |---|---|
@@ -250,7 +253,7 @@ attack roll it would have to beat.
 A behavior set is its own document, kept apart from the rules it plays:
 
 ```yaml
-format: 2
+format: 3
 behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 behaviors:
@@ -396,7 +399,7 @@ map, and a map can be drawn, changed, or swapped without touching who stands
 on it.
 
 ```yaml
-format: 2
+format: 3
 map: { id: rocky-pass, title: Rocky pass }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 legend:
@@ -476,7 +479,7 @@ extends, and holds the same sections as a ruleset
 ## Scenarios
 
 ```yaml
-format: 2
+format: 3
 scenario: { id: worg-vs-scout }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 seats:

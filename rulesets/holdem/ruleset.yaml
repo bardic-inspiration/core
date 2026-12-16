@@ -3,7 +3,7 @@
 # matched. Cards are the integers 0 to 51: rank is `c / 4 + 2` (2 up to the
 # ace at 14) and suit is `c % 4`. There is no deck order to hide: a card is
 # drawn at random from what is left, when it is dealt.
-format: 2
+format: 3
 ruleset: { id: holdem, version: 0.2.1, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.

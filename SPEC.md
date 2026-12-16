@@ -26,7 +26,7 @@ v2.0.0 holds every breaking change this spec makes. It settles each surface
 something outside core depends on — the format's shape, the host contract,
 the decision a seat is shown, and the log — so that v2.1.0 only adds.
 
-It builds: [Format version 3](#format-version-3), [Agents and
+It builds: [Agents and
 props](#agents-and-props), [Checkpoints, end conditions, and kind
 checks](#checkpoints-end-conditions-and-kind-checks), [Compile-time static
 checks](#compile-time-static-checks), [Log metadata](#log-metadata), [The
@@ -103,18 +103,6 @@ the performance targets are measured and reported, never gated on time
 ([Work in proportion to change](#work-in-proportion-to-change)).
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
-
-## Format version 3
-
-Release: v2.0.0.
-
-- `FORMAT_VERSION` is `3`. Every document — ruleset, extension, kit, behavior
-  set, map, and scenario, and the module, content, and export documents
-  v2.1.0 adds — declares `format: 3`. Core refuses any other `format` value
-  (`INV-2`).
-- A minor version adds keys to format 3 without changing its number. A core
-  refuses any key it does not know (`INV-2`), so a document that uses a key
-  v2.1.0 adds is refused by v2.0.0, with the key named.
 
 ## Agents and props
 

@@ -303,18 +303,55 @@ describe('CompileError issue codes', () => {
   it('uses schema for JSON Schema failures', () => {
     const doc = tiny();
     doc.extra = true;
-    expectCompileError(() => compileWith(doc), 'schema');
+    const rulesetIssues = expectCompileError(() => compileWith(doc), 'schema');
+    expect(rulesetIssues.some((i) => i.code === 'schema' && i.message.includes('extra'))).toBe(true);
+
+    const extIssues = expectCompileError(() => compile({
+      base: tiny(),
+      extensions: [{ format: 3, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: true }],
+    }), 'schema');
+    expect(extIssues.some((i) => i.code === 'schema' && i.message.includes('mystery'))).toBe(true);
+
+    const kitIssues = expectCompileError(() => compile({
+      base: tiny(),
+      kit: { format: 3, kit: { id: 'k', version: '1.0.0' }, patterns: {}, bogus: true },
+    }), 'schema');
+    expect(kitIssues.some((i) => i.code === 'schema' && i.message.includes('bogus'))).toBe(true);
+
+    const registry = compileWith(tiny());
+    const behIssues = expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), stray: true }), 'schema');
+    expect(behIssues.some((i) => i.code === 'schema' && i.message.includes('stray'))).toBe(true);
+
+    const mapIssues = expectCompileError(() => loadMap(registry, {
+      format: 3, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2, surprise: true,
+    }), 'schema');
+    expect(mapIssues.some((i) => i.code === 'schema' && i.message.includes('surprise'))).toBe(true);
+
+    const scenIssues = expectCompileError(() => loadScenario(registry, { ...tinyScenario(), unexpected: true }), 'schema');
+    expect(scenIssues.some((i) => i.code === 'schema' && i.message.includes('unexpected'))).toBe(true);
   });
 
   it('uses format for unsupported format versions across documents', () => {
-    const doc = tiny();
-    doc.format = 1;
-    expectCompileError(() => compileWith(doc), 'format');
+    for (const badFormat of [1, 2]) {
+      const doc = tiny();
+      doc.format = badFormat;
+      expectCompileError(() => compileWith(doc), 'format');
 
-    const registry = compileWith(tiny());
-    expectCompileError(() => loadScenario(registry, { ...tinyScenario(), format: 1 }), 'format');
-    expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), format: 1 }), 'format');
-    expectCompileError(() => loadMap(registry, { format: 1, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2 }), 'format');
+      expectCompileError(() => compile({
+        base: tiny(),
+        extensions: [{ format: badFormat, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' } }],
+      }), 'format');
+
+      expectCompileError(() => compile({
+        base: tiny(),
+        kit: { format: badFormat, kit: { id: 'k', version: '1.0.0' }, patterns: {} },
+      }), 'format');
+
+      const registry = compileWith(tiny());
+      expectCompileError(() => loadScenario(registry, { ...tinyScenario(), format: badFormat }), 'format');
+      expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), format: badFormat }), 'format');
+      expectCompileError(() => loadMap(registry, { format: badFormat, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2 }), 'format');
+    }
   });
 
   it('uses version for ruleset or extension mismatches', () => {
@@ -324,7 +361,7 @@ describe('CompileError issue codes', () => {
     expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), extensions: ['missing-ext'] }), 'version');
     expectCompileError(() => compile({
       base: tiny(),
-      extensions: [{ format: 2, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
+      extensions: [{ format: 3, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
     }), 'version');
   });
 
@@ -388,7 +425,7 @@ describe('CompileError issue codes', () => {
 
   it('uses closed when an extension changes a path the base keeps closed', () => {
     const ext = {
-      format: 2,
+      format: 3,
       extension: { id: 'sneaky', version: '1.0.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       globals: { bonus: { type: 'int', default: 1 } },

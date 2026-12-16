@@ -11,7 +11,7 @@ export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixt
 
 /** A minimal valid ruleset to mutate in refusal tests. */
 export const tiny = (): any => ({
-  format: 2,
+  format: 3,
   ruleset: { id: 'tiny', version: '1.0.0' },
   enums: { color: ['red', 'blue'] },
   globals: { turns: { type: 'int', default: 0 } },
@@ -36,11 +36,11 @@ export const tiny = (): any => ({
 
 /** A behavior set for the tiny ruleset. */
 export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { scores: { bump: 1 } } }): any => ({
-  format: 2, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
+  format: 3, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
 });
 
 export const tinyScenario = (): any => ({
-  format: 2,
+  format: 3,
   scenario: { id: 'pair' },
   ruleset: { id: 'tiny', version: '1.0.0' },
   seats: { a: {}, b: {} },

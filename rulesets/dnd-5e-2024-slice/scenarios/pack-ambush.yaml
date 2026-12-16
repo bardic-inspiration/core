@@ -7,7 +7,7 @@
 # Guard, Scout, Priest Acolyte), written from the published blocks
 # and not yet checked against ttrpg-library. The acolyte's healing is given
 # as two level 1 slots, where the stat block gives uses per day.
-format: 2
+format: 3
 scenario: { id: pack-ambush, title: Pack ambush }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 
