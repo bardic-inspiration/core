@@ -33,6 +33,10 @@ export interface State {
   ground: Record<string, Record<string, Value>>;
   /** Set once, when a scenario end condition holds or the flow runs out. */
   ended: Record<string, Value> | null;
+  /** Total number of checkpoints reached in this match. */
+  checkpoints: number;
+  /** Number of checkpoints reached per label. */
+  checkpointsByLabel: Record<string, number>;
 }
 
 export type Write =
@@ -55,6 +59,7 @@ export type Write =
   | { t: 'link'; rel: string; from: string; to: string }
   | { t: 'unlink'; rel: string; from: string; to: string }
   | { t: 'roll'; n: number; d: number; values: number[]; rng: number; override?: true }
+  | { t: 'checkpoint'; label: string; count: number }
   | { t: 'end'; outcome: Record<string, Value> };
 
 /**
@@ -74,7 +79,9 @@ export type Marker =
  */
 export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string };
 
-export const emptyState = (): State => ({ entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null });
+export const emptyState = (): State => ({
+  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {},
+});
 
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
@@ -115,6 +122,10 @@ export function apply(state: State, event: Write | Marker): State {
         break;
       case 'roll':
         draft.rng = event.rng;
+        break;
+      case 'checkpoint':
+        draft.checkpoints += 1;
+        draft.checkpointsByLabel[event.label] = (draft.checkpointsByLabel[event.label] ?? 0) + 1;
         break;
       case 'end':
         draft.ended = event.outcome;

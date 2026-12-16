@@ -614,7 +614,7 @@ export class Match {
   private write(event: Write): void {
     const cause = this.cause();
     this.record(event, undefined, cause);
-    this.checkEnd(cause);
+    this.checkEnd(cause, 'write');
   }
 
   /** The `seq` of the intent or signal the effects on top of the stack run under. */
@@ -631,16 +631,27 @@ export class Match {
     this.stack.push({ f: 'block', block, pc: 0, vars, boundary: false, cause: this.cause() });
   }
 
-  private checkEnd(cause?: number): void {
+  private checkEnd(cause?: number, mode: 'setup' | 'write' | 'checkpoint' = 'setup', label?: string): void {
     if (this.state.ended) return;
+    const hasCheckpoints = this.registry.checkpoints.size > 0;
     const session = this.sessionNow();
     for (const condition of this.scenario.end) {
+      if (mode === 'setup') {
+        if (condition.at !== undefined) continue;
+      } else if (mode === 'write') {
+        if (hasCheckpoints && condition.immediate !== true) continue;
+      } else if (mode === 'checkpoint') {
+        if (condition.at !== undefined && condition.at !== label) continue;
+      }
       if (session.eval(condition.when) !== true) continue;
       const outcome = Object.fromEntries(condition.outcome.map(({ name, value }) => [name, dehydrate(session.eval(value))]));
       this.record({ t: 'end', outcome }, undefined, cause);
       return;
     }
   }
+
+  /** Hook point for settling every agent's awareness at a checkpoint (wired by the memory task). */
+  private settlePerception(): void {}
 
   private sessionNow(): Session {
     this.session ??= new Session(this.registry, this.state, this.scenario.world);
@@ -960,6 +971,34 @@ export class Match {
           f: 'block', block: procedure.do, pc: 0, vars: this.bound(fx.args), boundary: true, cause: this.cause(),
           returns: fx.as.map(({ local, returned }) => ({ local, returned })),
         });
+        break;
+      }
+      case 'checkpoint': {
+        const cause = this.cause();
+        // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel
+        this.record({ t: 'checkpoint', label: fx.label, count: this.state.checkpoints + 1 }, undefined, cause);
+        // 2. Kind checks on live entities
+        const session = this.sessionNow();
+        const failed = Object.keys(this.state.entities).flatMap((id) =>
+          session.failedChecks(id).map((message) => `${id}: ${message}`),
+        );
+        if (failed.length > 0) {
+          throw new RuleError('invalid-value', `checkpoint "${fx.label}" failed kind checks: ${failed.join('; ')}`);
+        }
+        // 3. Perception settle hook
+        this.settlePerception();
+        // 4. Scenario end conditions matching this checkpoint
+        this.checkEnd(cause, 'checkpoint', fx.label);
+        // 5. Checkpoint limit
+        if (!this.state.ended && this.scenario.maxCheckpoints !== undefined) {
+          const limit = this.scenario.maxCheckpoints;
+          const reached = typeof limit === 'number'
+            ? this.state.checkpoints >= limit
+            : (limit[fx.label] !== undefined && (this.state.checkpointsByLabel[fx.label] ?? 0) >= limit[fx.label]);
+          if (reached) {
+            this.record({ t: 'end', outcome: { result: 'limit', limit: 'checkpoints', label: fx.label } }, undefined, cause);
+          }
+        }
         break;
       }
     }

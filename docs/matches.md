@@ -33,24 +33,41 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 - The flow runs until a prompt needs a decision ([Decisions](#decisions)),
   and goes on when the decision is taken.
 - A match ends in one of three ways, each an `end` entry:
-  - with the outcome of the first scenario end condition that holds. The
-    conditions are checked in order, once after setup and then after every
-    write a rule or a referee makes;
+  - with the outcome of the first scenario end condition that holds. When a
+    ruleset declares no `checkpoint` effects, end conditions are checked in
+    declaration order once after setup and after every write a rule or a
+    referee makes. When a ruleset declares at least one `checkpoint`, end
+    conditions run after setup (for conditions without `at`) and at
+    checkpoints whose label matches `at` (or any checkpoint when `at` is
+    absent), never mid-rule between writes — except conditions marked
+    `immediate: true`, which also run after every write;
   - as `{ result: complete }` when the flow runs out;
   - as `{ result: limit }` when a decision is needed and the match has
     already taken the scenario's `limits.maxDecisions` (10,000 when it gives
-    none).
+    none), or as `{ result: limit, limit: 'checkpoints', label }` when a
+    checkpoint reaches `limits.maxCheckpoints` (either an integer bounding
+    total checkpoints or a per-label map).
+- When a `checkpoint` effect executes, it runs in exact order:
+  1. logs `{ t: 'checkpoint', seq, label, count, cause? }` and increments
+     `state.checkpoints` and `state.checkpointsByLabel[label]`;
+  2. evaluates kind `checks` on live entities, throwing `RuleError`
+     (`invalid-value`) listing entity id and message on failure;
+  3. evaluates scenario `end` conditions in declaration order whose `at` is
+     absent or equals `label`, ending the match on the first that holds;
+  4. checks `limits.maxCheckpoints`, ending the match with
+     `{ result: 'limit', limit: 'checkpoints', label }` when reached.
 - Nothing runs after a match has ended.
 - A rule that cannot be carried out stops the match with a `RuleError`
   saying why. Among them: a `create` whose instance fails a kind check, a
-  value of the wrong type, a write to a cell off the map or one that leaves
-  the cell failing a check, a read of a value hidden from the deciding seat,
-  a `roll` of fewer than zero dice or of a die with no sides, a `done`
-  outside any prompt, and a flow that runs a million steps without reaching
-  a decision.
-- A kind's checks are enforced when an instance is created and after a
-  referee's changes. A rule's `set` does not run them; `Match.violations()`
-  reports every check that fails in the current state.
+  `checkpoint` where a live entity fails a kind check, a value of the wrong
+  type, a write to a cell off the map or one that leaves the cell failing a
+  check, a read of a value hidden from the deciding seat, a `roll` of fewer
+  than zero dice or of a die with no sides, a `done` outside any prompt, and
+  a flow that runs a million steps without reaching a decision.
+- A kind's checks are enforced when an instance is created, after a
+  referee's changes, and at every `checkpoint`. A rule's `set` does not run
+  them; `Match.violations()` reports every check that fails in the current
+  state.
 - Chance comes only from seeded streams: one for the rules' dice, keyed by
   the match seed, and one for each seat's driver, keyed by the seed and the
   seat. How a seat decides never moves the dice (`INV-3`).

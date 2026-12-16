@@ -103,7 +103,8 @@ export type Fx =
   | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
   | { op: 'done' }
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
-  | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] };
+  | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
+  | { op: 'checkpoint'; label: string };
 
 export interface ParamSpec {
   name: string;
@@ -180,6 +181,8 @@ export interface Registry {
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
   blocks: Map<string, Fx[]>;
+  /** Every checkpoint label declared by the ruleset. */
+  checkpoints: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
   /** The ruleset's tables after extensions, by name, as plain values. */

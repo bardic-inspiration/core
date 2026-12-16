@@ -154,7 +154,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    blocks: new Map<string, Fx[]>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   if (registry.space.vertical) issue('invalid', 'space.vertical', 'vertical movement is not supported by this core yet');
@@ -913,6 +913,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           return [{ local, returned, type: bind(local, celType(returnedType), `${path}.as.${local}`) }];
         });
         out.push({ op: 'call', procedure: procedure.name, args, as });
+      } else if ('checkpoint' in fx) {
+        const label = fx.checkpoint === true ? 'default' : fx.checkpoint;
+        registry.checkpoints.add(label);
+        out.push({ op: 'checkpoint', label });
       }
     });
     return scope;
