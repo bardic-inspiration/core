@@ -6,8 +6,11 @@
 // decision and resumed.
 
 import { RuleError, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
+import { FORMAT_VERSION } from '../format.ts';
+import { hashMap, hashScenario } from '../hash.ts';
 import type { HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
+import { CORE_VERSION } from '../version.ts';
 import { instantiate } from './instantiate.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
@@ -165,7 +168,17 @@ export class Match {
       this.decisions = snapshot.decisions;
       return;
     }
-    this.record({ t: 'seed', seed: this.seed, rng: hashSeed(this.seed) });
+    this.record({
+      t: 'seed',
+      seed: this.seed,
+      rng: hashSeed(this.seed),
+      core: CORE_VERSION,
+      format: FORMAT_VERSION,
+      ruleset: { id: registry.id, version: registry.version },
+      extensions: registry.layers.slice(1).map(({ id, version }) => ({ id, version })),
+      mapHash: scenario.map ? hashMap(scenario.map) : null,
+      scenarioHash: hashScenario(scenario),
+    });
     for (const event of scenario.setup) this.record(event);
     this.stack.push({ f: 'block', block: 'flow', pc: 0, vars: {}, boundary: true });
     this.checkEnd();

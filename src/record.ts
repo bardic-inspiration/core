@@ -45,8 +45,14 @@ const count = (into: Record<string, number>, key: string) => {
 const sorted = <T>(record: Record<string, T>): Record<string, T> =>
   Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
-/** The hash a record carries for a log. */
-export const hashLog = (log: readonly GameEvent[]): string => hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');
+/** The hash a record carries for a log, with `log[0].core` left out. */
+export const hashLog = (log: readonly GameEvent[]): string => {
+  if (log[0]?.t === 'seed') {
+    const { core: _core, ...first } = log[0];
+    return hashSeed(JSON.stringify([first, ...log.slice(1)])).toString(16).padStart(8, '0');
+  }
+  return hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');
+};
 
 /** The record of a finished match, from its log. `drivers` names what drove each seat. */
 export function summarize(registry: Registry, scenario: Scenario, log: readonly GameEvent[], drivers: Record<string, string> = {}): MatchRecord {

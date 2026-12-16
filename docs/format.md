@@ -544,9 +544,13 @@ One entry per event, numbered by `seq`:
 | `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 
-Scenario setup is in the log too, so a log alone rebuilds its match; the
-`seed` entry carries the seed as it was given. An entry with `by` was
-authored by a referee seat.
+Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
+(`t: 'seed'`) stamps the seed as it was given along with the environment that
+wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
+`ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
+(`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
+`scenarioHash` (`hashScenario(scenario)`). An entry with `by` was authored by
+a referee seat.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a

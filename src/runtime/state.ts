@@ -36,7 +36,17 @@ export interface State {
 }
 
 export type Write =
-  | { t: 'seed'; seed: string; rng: number }
+  | {
+      t: 'seed';
+      seed: string;
+      rng: number;
+      core: string;
+      format: number;
+      ruleset: { id: string; version: string };
+      extensions: { id: string; version: string }[];
+      mapHash: string | null;
+      scenarioHash: string;
+    }
   | { t: 'global'; field: string; value: Value }
   | { t: 'create'; id: string; kind: string; fields: Record<string, Value> }
   | { t: 'set'; id: string; field: string; key?: string; value: Value }

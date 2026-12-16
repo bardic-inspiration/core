@@ -29,7 +29,7 @@ the decision a seat is shown, and the log — so that v2.1.0 only adds.
 It builds: [Agents and
 props](#agents-and-props), [Checkpoints, end conditions, and kind
 checks](#checkpoints-end-conditions-and-kind-checks), [Compile-time static
-checks](#compile-time-static-checks), [Log metadata](#log-metadata), [The
+checks](#compile-time-static-checks), [The
 roll override](#the-roll-override), [Rule coverage](#rule-coverage), the
 [Geometry-only grid host](#geometry-only-grid-host), [Work in proportion to
 change](#work-in-proportion-to-change), and
@@ -284,56 +284,6 @@ limits:
 - Refused at compile time (`INV-2`): a scenario `end[].at` or
   `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
   declares.
-
-## Log metadata
-
-Release: v2.0.0.
-
-- Entry `0` (`t: 'seed'`) names what wrote the log:
-  ```ts
-  {
-    t: 'seed',
-    seq: 0,
-    seed: string,
-    rng: number,
-    core: string,                                // core's package version
-    format: number,                              // FORMAT_VERSION
-    ruleset: { id: string; version: string },
-    extensions: { id: string; version: string }[],
-    mapHash: string | null,                      // hashMap(scenario.map), or null when no space
-    scenarioHash: string,                        // hashScenario(scenario)
-  }
-  ```
-- **Hashing.** `hashMap(map: SpaceMap): string` and
-  `hashScenario(scenario: Scenario): string` are exported from
-  `src/index.ts`. Each is `hashSeed` (as `hashLog` uses it) of the value's
-  canonical JSON, as 8 hex digits. Canonical JSON is `JSON.stringify` with
-  every object's keys sorted by UTF-16 code unit, no whitespace, and keys
-  whose value is `undefined` dropped; array order is kept. Both run the same
-  in every engine (`INV-5`).
-- `hashScenario` hashes the scenario as `loadScenario` resolved it — seats,
-  entities, links, globals, setup writes, end conditions, and limits — with
-  the map left to `mapHash`. Content placed by reference and characters
-  imported into slots are part of it.
-  Why: without it, a changed stat block or character fails replay at the
-  first entry that differs, which says nothing of the cause.
-- **What `replay` accepts.** Before running setup or any rule, `replay`
-  compares `log[0]` with what it is running and refuses, with a `RuleError`
-  naming every field that differs, when:
-  - `format` differs;
-  - `core`, the ruleset's `version`, or an extension's `version` is of
-    another major, or newer than the one running — that is, when
-    `versionSatisfies(running, logged)` is false;
-  - the ruleset `id`, the extension ids, `mapHash`, or `scenarioHash`
-    differ.
-  A log from an older core, ruleset, or extension of the same major is
-  replayed. If it then diverges, the divergence `RuleError` also names the
-  version fields that differ.
-  Why: the import of an export already accepts compatible versions
-  ([The content level](#the-content-level)); refusing every other version
-  would make each patch release refuse every saved log.
-- `hashLog` hashes the log with `log[0].core` left out, so a release that
-  changes no play changes no recorded match.
 
 ## The roll override
 
