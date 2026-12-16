@@ -42,22 +42,6 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
-## Awareness
-
-Release: v2.0.0.
-
-- Awareness is the part of the current state an agent can perceive. It is
-  present tense: what is visible to the agent now.
-- **Awareness is per-agent `visible`.** One mechanism governs both legality
-  (domains and gates) and scoring ([`SPEC.md`](../SPEC.md) "Per-agent
-  visibility and whole-entity hiding").
-- An agent is not aware of anything hidden from it. What it knew of a thing
-  before that thing was hidden is memory, not awareness.
-- By default an agent is aware of everything of its own. A ruleset may hide an
-  agent's own field with an explicit `fields.<f>.visible` expression.
-- A seat's view is made from what its live agents are aware of
-  ([`SPEC.md`](../SPEC.md) "Per-agent visibility and whole-entity hiding").
-
 ## Memory
 
 Release: v2.0.0.

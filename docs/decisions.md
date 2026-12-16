@@ -27,7 +27,9 @@ Every decision in a match goes through the same three stages.
   params: intents in the order offered, params in the order declared, each
   param's `in` list in its own order.
 - An **option** is a binding whose gates all hold. Domains and gates are
-  evaluated through the deciding seat's view, with `seat` in scope.
+  evaluated through the deciding agent's view, with `seat` in scope. A
+  candidate whose domain or gate reads something hidden from the deciding agent
+  is omitted (and `match.explain()` reports it as `hidden`).
 - The **decision** is the seat, the deciding `agent` entity id, and its
   options, in enumeration order. The order is contract: it reaches the log.
 - With no option, no decision is made: `ifNone` runs if this was the
@@ -45,9 +47,20 @@ Every decision in a match goes through the same three stages.
   | `seat` | The deciding seat. |
   | `agent` | The deciding agent's entity id. |
   | `options` | The decision's options. |
-  | `state` | The state through the seat's view. |
-  | `scores(behavior)` | A behavior's score for each option. |
+  | `state` | The state through the deciding agent's view (`match.agentView(agent)`). |
+  | `scores(behavior)` | A behavior's score for each option, evaluated through the deciding agent's view. |
   | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
+
+### Awareness
+
+- Awareness is the part of the current state an agent can perceive: what is
+  visible to that agent now under `visible` on kinds, fields, and globals
+  ([`format.md`](format.md) "Hidden information").
+- One mechanism governs both legality (domains and gates) and scoring. By
+  default an agent is aware of its own existence and fields; a ruleset may hide
+  an agent's own field with an explicit `fields.<f>.visible` expression.
+- A seat's view (`match.view(seat)`) is the union of what its live agents are
+  aware of, plus viewer-independent items.
 
 - A driver keeps nothing between decisions. Its only chance is `pick`.
 - A seat's stream is keyed by the match seed and the seat, and is apart from

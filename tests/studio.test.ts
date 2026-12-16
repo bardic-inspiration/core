@@ -313,17 +313,17 @@ describe('free-standing expressions', () => {
     expect(() => owned.evaluate(state, scenario, { vars: { token: 't1', who: 'a' } })).toThrow(/expression\.vars\.least/);
   });
 
-  it('evaluates through a seat\'s view, where a secret is an error', () => {
+  it('evaluates through an agent\'s view, where a secret is an error', () => {
     const doc = tiny();
-    doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self.owner' };
+    doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self' };
     const secretive = compileWith(doc);
     const table = loadScenario(secretive, { ...tinyScenario(), seats: { a: {}, b: {}, ref: { referee: true } } });
     const held = new Match(secretive, table, 1).state;
     const sum = compileExpression(secretive, 'all.token.map(t, t.secret).sum()');
     expect(sum.evaluate(held, table)).toBe(14);
     expect(sum.evaluate(held, table, { viewer: 'ref' })).toBe(14);
-    expect(() => sum.evaluate(held, table, { viewer: 'a' })).toThrow(/token\.secret of "t2" is hidden from seat "a"/);
-    expect(() => sum.evaluate(held, table, { viewer: 'nobody' })).toThrow(/not a seat/);
+    expect(() => sum.evaluate(held, table, { viewer: 't1' })).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
+    expect(() => sum.evaluate(held, table, { viewer: 'nobody' })).toThrow(/not a live agent/);
   });
 
   const refusals: [string, () => unknown, RegExp][] = [

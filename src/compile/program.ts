@@ -18,13 +18,27 @@ export interface Compiled {
   run: (context: Record<string, unknown>) => unknown;
 }
 
+/** Compiled visibility rule for a kind, field, or global. */
+export interface VisibleSpec {
+  /** Constant boolean (`visible: true | false`), when no expression needs to run. */
+  constant?: boolean;
+  /** Single expression when there is one agent kind or `viewer` is not read. */
+  expr?: Compiled;
+  /** Per-agent-kind expressions when written as a map. */
+  byKind?: Map<string, Compiled>;
+  /** Fallback boolean for agent kinds not listed in `byKind`. */
+  default?: boolean;
+  /** True when visibility depends on the viewer (reads `viewer` or is a per-kind map). */
+  usesViewer: boolean;
+}
+
 export interface FieldSpec {
   name: string;
   type: ValueType;
   default?: Value;
   init?: Compiled;
-  /** Who may see the value; absent when every seat may. */
-  visible?: Compiled;
+  /** Who may see the value; absent when every agent may. */
+  visible?: VisibleSpec;
 }
 
 export interface DerivedSpec {
@@ -49,6 +63,8 @@ export interface AgentSpec {
 export interface KindSpec {
   name: string;
   agent?: AgentSpec;
+  /** Who may see instances of this kind; absent when every agent may. */
+  visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;
   derived: Map<string, DerivedSpec>;
   traversals: Map<string, Traversal>;

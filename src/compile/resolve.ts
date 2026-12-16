@@ -5,7 +5,7 @@
 // reported together; any issue refuses the whole ruleset.
 
 import { Environment } from '@marcbachmann/cel-js';
-import type { EffectDoc, Expr, FieldDoc, RulesetDoc } from '../format.ts';
+import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { plain, registerFunctions, tracedHost, type Cell } from '../lib/functions.ts';
 import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
@@ -16,7 +16,7 @@ import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
-  type ProcedureSpec, type Registry, type SetTarget, type SignalSpec,
+  type ProcedureSpec, type Registry, type SetTarget, type SignalSpec, type VisibleSpec,
 } from './program.ts';
 
 /** Names an effect may not bind: the globals every expression sees. */
@@ -311,6 +311,14 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     spec.handle = reader(members);
     env.registerType(`kind.${spec.name}`, { ctor: spec.handle, fields } as never);
     env.registerOperator(`kind.${spec.name} == kind.${spec.name}`, ((a: { id: string }, b: { id: string }) => a.id === b.id) as never);
+    env.registerFunction(`aware(kind.${spec.name}): bool`, ((entity: { id: string }) => {
+      const session = registry.active;
+      return session ? session.isAware(entity.id) : true;
+    }) as never);
+    env.registerFunction(`aware(kind.${spec.name}, string): bool`, ((entity: { id: string }, field: string) => {
+      const session = registry.active;
+      return session ? session.isAwareField(entity.id, spec, field) : true;
+    }) as never);
   }
 
   const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, (self) => self.$s.readGlobal(name)])));
@@ -369,6 +377,60 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return 'invalid';
   };
 
+  const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
+  const checkAwareCalls = (
+    node: unknown, text: string, scopeEnv: Environment, path: string,
+    report: (code: CompileErrorCode, path: string, message: string) => void,
+  ): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) checkAwareCalls(item, text, scopeEnv, path, report);
+      return;
+    }
+    const ast = node as { op?: unknown; args?: unknown; start?: number; end?: number };
+    if (ast.op === 'rcall' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && COMPREHENSIONS.has(ast.args[0])) {
+      const receiver = ast.args[1] as { start?: number; end?: number } | undefined;
+      const callArgs = ast.args[2] as unknown[] | undefined;
+      checkAwareCalls(receiver, text, scopeEnv, path, report);
+      let innerEnv = scopeEnv;
+      if (receiver?.start !== undefined && receiver?.end !== undefined && Array.isArray(callArgs) && callArgs.length >= 2) {
+        const iterVar = callArgs[0] as { op?: unknown; args?: unknown };
+        if (iterVar?.op === 'id' && typeof iterVar.args === 'string') {
+          const recvCheck = scopeEnv.check(text.slice(receiver.start, receiver.end));
+          if (recvCheck.valid) {
+            const match = /^list<(.+)>$/.exec(String(recvCheck.type));
+            if (match) {
+              innerEnv = scopeEnv.clone();
+              innerEnv.registerVariable(iterVar.args, match[1]);
+            }
+          }
+        }
+        for (const body of callArgs.slice(1)) checkAwareCalls(body, text, innerEnv, path, report);
+        return;
+      }
+    }
+    if (ast.op === 'call' && Array.isArray(ast.args) && ast.args[0] === 'aware' && Array.isArray(ast.args[1]) && ast.args[1].length === 2) {
+      const [entityArg, fieldArg] = ast.args[1] as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
+      if (fieldArg?.op !== 'value' || typeof fieldArg.args !== 'string') {
+        report('invalid', path, `aware(e, field) requires a string literal field name (in \`${text}\`)`);
+      } else if (entityArg?.start !== undefined && entityArg?.end !== undefined) {
+        const entityCheck = scopeEnv.check(text.slice(entityArg.start, entityArg.end));
+        if (entityCheck.valid) {
+          const match = /^kind\.(.+)$/.exec(String(entityCheck.type));
+          if (match) {
+            const kindSpec = kinds.get(match[1]);
+            if (kindSpec && !kindSpec.fields.has(fieldArg.args) && !kindSpec.derived.has(fieldArg.args)) {
+              report('unknown', path, `kind "${kindSpec.name}" has no field or derived value "${fieldArg.args}" (in \`${text}\`)`);
+            }
+          }
+        }
+      }
+      checkAwareCalls(entityArg, text, scopeEnv, path, report);
+      return;
+    }
+    if (ast.args !== undefined) checkAwareCalls(ast.args, text, scopeEnv, path, report);
+  };
+
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
@@ -392,6 +454,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       const parsed = scoped.parse(text);
+      checkAwareCalls(parsed.ast, text, scoped, path, report);
       onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
@@ -428,14 +491,73 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
 
   // ── Visibility, then kinds: inits, derived values, checks ────────────────
-  const SEAT: ValueType = { k: 'seat' };
-  const isRestrictedVisible = (visible: Expr | undefined): boolean =>
-    visible !== undefined && visible !== true && String(visible).trim() !== 'true';
+  const agentKinds = [...kinds.values()].filter((k) => k.agent !== undefined).map((k) => k.name);
+  const agentKindSet = new Set(agentKinds);
+  const astUsesId = (node: unknown, id: string): boolean => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some((item) => astUsesId(item, id));
+    const ast = node as { op?: unknown; args?: unknown };
+    if (ast.op === 'id' && ast.args === id) return true;
+    return ast.args !== undefined && astUsesId(ast.args, id);
+  };
+  const compileVisible = (raw: VisibleDoc, self: Vars | undefined, path: string): VisibleSpec => {
+    if (typeof raw !== 'object' || raw === null) {
+      const trimmed = String(raw).trim();
+      if (raw === true || trimmed === 'true') return { constant: true, usesViewer: false };
+      if (raw === false || trimmed === 'false') return { constant: false, usesViewer: false };
+      if (agentKinds.length === 1) {
+        const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: agentKinds[0] }]]);
+        let usesViewer = false;
+        const compiled = expr(raw, vars, path, ['bool'], issue, 'ruleset.', full, (ast) => { usesViewer = astUsesId(ast, 'viewer'); });
+        return { expr: compiled, usesViewer };
+      }
+      const vars: Vars = new Map(self ?? []);
+      const localIssues: { code: CompileErrorCode; path: string; message: string }[] = [];
+      const compiled = expr(raw, vars, path, ['bool'], (code, at, message) => localIssues.push({ code, path: at, message }));
+      for (const item of localIssues) {
+        if (/Unknown variable: viewer\b/.test(item.message)) {
+          issue(
+            'invalid',
+            item.path,
+            agentKinds.length === 0
+              ? `visible reads "viewer", but no agent kind is declared (in \`${String(raw)}\`)`
+              : `visible reads "viewer" with multiple agent kinds (${agentKinds.join(', ')}); write a map keyed by agent kind (in \`${String(raw)}\`)`,
+          );
+        } else {
+          issue(item.code, item.path, item.message);
+        }
+      }
+      return { expr: compiled, usesViewer: false };
+    }
+    const byKind = new Map<string, Compiled>();
+    let fallback: boolean | undefined;
+    for (const [key, value] of Object.entries(raw)) {
+      if (key === 'default') {
+        const trimmed = String(value).trim();
+        if (value === true || trimmed === 'true') fallback = true;
+        else if (value === false || trimmed === 'false') fallback = false;
+        else issue('type', `${path}.default`, 'default must be true or false');
+      } else if (!agentKindSet.has(key)) {
+        issue('unknown', `${path}.${key}`, `"${key}" is not a declared agent kind`);
+      } else {
+        const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: key }]]);
+        byKind.set(key, expr(value, vars, `${path}.${key}`, ['bool']));
+      }
+    }
+    if (fallback === undefined) {
+      const missing = agentKinds.filter((k) => !byKind.has(k));
+      if (missing.length > 0) {
+        issue('invalid', path, `visible map must cover every agent kind (missing: ${missing.join(', ')}) or supply default: true | false`);
+      }
+    }
+    return { byKind, ...(fallback !== undefined ? { default: fallback } : {}), usesViewer: true };
+  };
   const restrictedGlobals = new Set<string>();
   for (const [name, raw] of Object.entries(doc.globals ?? {})) {
     if (typeof raw === 'string' || raw.visible === undefined) continue;
-    globals.get(name)!.visible = expr(raw.visible, new Map([['viewer', SEAT]]), `globals.${name}.visible`, ['bool']);
-    if (isRestrictedVisible(raw.visible)) restrictedGlobals.add(name);
+    const compiled = compileVisible(raw.visible, undefined, `globals.${name}.visible`);
+    globals.get(name)!.visible = compiled;
+    if (compiled.constant !== true) restrictedGlobals.add(name);
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
@@ -443,12 +565,17 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
+    if (kindDoc.visible !== undefined) {
+      spec.visible = compileVisible(kindDoc.visible, self, `kinds.${name}.visible`);
+      registry.secrets = true;
+    }
     const hiddenFields = new Set<string>();
     restrictedFields.set(name, hiddenFields);
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
       if (typeof raw !== 'string' && raw.visible !== undefined) {
-        spec.fields.get(field)!.visible = expr(raw.visible, new Map([...self, ['viewer', SEAT]]), `kinds.${name}.fields.${field}.visible`, ['bool']);
-        if (isRestrictedVisible(raw.visible)) hiddenFields.add(field);
+        const compiled = compileVisible(raw.visible, self, `kinds.${name}.fields.${field}.visible`);
+        spec.fields.get(field)!.visible = compiled;
+        if (compiled.constant !== true) hiddenFields.add(field);
         registry.secrets = true;
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {

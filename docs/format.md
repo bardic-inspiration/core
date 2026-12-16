@@ -125,30 +125,49 @@ and `Match.violations()` runs them over the whole state.
 
 ### Hidden information
 
-A field or a global may say who sees it:
+A kind, a field, or a global may declare `visible` to say which agents see it:
 
 ```yaml
 kinds:
   player:
+    agent: { seat: seat }
     fields:
       hole:
         type: list<int>
         default: []
-        visible: "viewer == self.seat || (game.street == 'showdown' && !self.folded)"
+        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
 globals:
   deck: { type: list<int>, default: [], visible: false }
 ```
 
-`visible` is a bool expression over `viewer`, the seat looking, and `self` on
-a kind's field. Without it, every seat sees the value. The rules themselves
-always see everything.
+- When a ruleset declares one agent kind `K`, `visible: <bool expr>` binds
+  `viewer: K` (and `self` on kind and field `visible`).
+- When a ruleset declares more than one agent kind, a `visible` expression
+  that reads `viewer` is written as a map keyed by agent kind
+  (`visible: { creature: "...", drone: "..." }`, covering every declared agent
+  kind or supplying `default: true | false`). A bare `visible: true | false`
+  works with any number of agent kinds.
+- `visible` always evaluates against the unfiltered state. Without it, every
+  agent sees the item. The rules themselves always see everything.
+- **Whole-entity hiding:** When `kind.visible` evaluates to `false` for agent
+  `A`, the entity is absent from `all.<kind>` and relation traversals in `A`'s
+  view, and omitted (along with any links referencing it) from
+  `match.agentView(A)`. An agent is always aware of its own existence
+  (`kind.visible` is skipped for `viewer == self`), though its own fields may
+  still be hidden by `fields.<f>.visible`.
+- **`aware(e)` and `aware(e, 'f')`:** `aware(e)` is `true` when the viewing
+  agent is aware of `e`, and `aware(e, 'f')` when it is aware of `e` and its
+  field or derived value `f` (checked at compile time against `e`'s kind).
+  Outside a view, `aware` is `true`.
 
-A seat's legal intents and a behavior's scores are worked out through that
-seat's view. Reading a value hidden from the seat is an error there, not a
-blank: a gate or a score that depends on a secret stops the match with the
-address it tried to read. A derived value is hidden whenever anything it
-reads is. `Match.view(seat)` returns the state with the hidden values left
-out; a referee seat sees all of it. The event log is not filtered.
+An agent's legal intents and a behavior's scores are worked out through that
+agent's view. In an intent's domains and gates, reading something hidden omits
+the candidate (and `Match.explain()` reports it as `hidden`); in a behavior's
+expressions, reading something hidden throws `RuleError` (code `hidden`) unless
+guarded by `aware`. `Match.agentView(agentId)` returns the state as that agent
+sees it; `Match.view(seat)` returns the union of the seat's live agents'
+awareness plus viewer-independent items (a referee seat sees all of it). The
+event log is not filtered.
 
 ## Relations
 

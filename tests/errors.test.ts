@@ -107,10 +107,10 @@ describe('closed error code tables', () => {
 });
 
 describe('RuleError codes', () => {
-  it('uses hidden when reading hidden fields or globals from a seat view', () => {
+  it('uses hidden when reading hidden fields or globals from an agent view', () => {
     const doc = tiny();
     doc.globals.vault = { type: 'int', default: 7, visible: 'false' };
-    doc.kinds.token.fields.secret = { type: 'int', default: 3, visible: 'self.owner == viewer' };
+    doc.kinds.token.fields.secret = { type: 'int', default: 3, visible: 'self == viewer' };
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);
@@ -124,7 +124,7 @@ describe('RuleError codes', () => {
     expectRuleError(() => match.scores(behaviors.byName.get('thief')!, decision.seat, decision.options), 'hidden');
 
     const expr = compileExpression(registry, 'game.vault');
-    expectRuleError(() => expr.evaluate(match.state, scenario, { viewer: 'a' }), 'hidden');
+    expectRuleError(() => expr.evaluate(match.state, scenario, { viewer: 't1' }), 'hidden');
   });
 
   it('uses missing for nonexistent entities, addresses, drivers, seats, intents, layers, and relations', () => {

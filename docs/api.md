@@ -60,10 +60,11 @@ driver.
 | `match.advance()`, `match.submit(index)`, `match.choose(query)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query, or both with a driver. |
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
-| `match.view(seat)` | The state as a seat may know it. |
+| `match.view(seat)` | The state as a seat may know it (union of its live agents' awareness plus viewer-independent items; unfiltered for a referee). |
+| `match.agentView(agentId)` | The state as one live agent may know it (omitting hidden entities, links, fields, and globals). |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
-| `match.scores(behavior, seat, options)` | A behavior's utility for each option. |
+| `match.scores(behavior, seat, options)` | A behavior's utility for each option, evaluated through the deciding agent's view. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |

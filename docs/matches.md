@@ -67,13 +67,23 @@ index of one, and the choice is one `intent` entry in the log carrying both
 
 ## Hidden information
 
-- A field or a global may declare who sees it. The rules see everything.
-- A seat's options, and a behavior's scores for them, are worked out through
-  that seat's view. Reading a hidden value there is an error, not a blank.
-- A derived value is hidden from a seat whenever anything it reads is.
-- A referee seat sees everything.
-- The log is not filtered by seat, and the seats' streams are in every
-  seat's view.
+- A kind, field, or global may declare `visible` to say which agents see it.
+  The rules see everything.
+- An agent's options, and a behavior's scores for them, are worked out through
+  the deciding agent's view (`match.agentView(agent)`).
+- When `kind.visible` is `false` for an agent, that entity is absent from
+  `all.<kind>`, relation traversals, `state.entities`, and `state.links` in
+  that agent's view. An agent is always aware of its own existence, though its
+  own fields may still be hidden.
+- In intent domains and gates, reading something hidden omits that candidate
+  and `match.explain()` reports it as `hidden`. In behavior expressions,
+  reading something hidden throws `RuleError` (`hidden`) unless guarded by
+  `aware(e)` / `aware(e, 'f')`.
+- A derived value is hidden from an agent whenever anything it reads is.
+- `match.view(seat)` includes viewer-independent items always, and
+  viewer-dependent items when any live agent of `seat` is aware of them. A
+  referee seat sees the unfiltered `match.state`.
+- The log is not filtered, and the seats' streams are in every view.
 
 ## Referees
 
