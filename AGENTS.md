@@ -146,13 +146,15 @@ build step. The published npm package runs on Node 22 or later with plain `node`
 | Regenerate the recorded matches | `npm run sim` |
 | Regenerate the standalone document validators | `npm run validators` |
 | Regenerate `src/kit.ts` from `kit/patterns.yaml` | `npm run kit` |
+| Benchmark compile time, decision latency, and peak heap in Node | `npm run bench` |
 | Time core in a browser worker against Node | `npm run browser` |
 
 `check` runs everything the gate requires — the typecheck, the generated
 document validators and standard kit checks, every ruleset, behavior set, map,
 and scenario compiled, loaded, and played, play compared with the recorded
 matches, building, packing, and verifying the installed npm package in plain
-`node` outside the repository, and the tests — and never modifies files. CI runs
+`node` outside the repository, the minified browser worker bundle size budget,
+and the tests — and never modifies files. CI runs
 this one command ([`docs/ci.md`](docs/ci.md)), so green locally means green
 in CI. One test plays matches in headless Chromium; cloud sessions ship a
 preinstalled build that [`scripts/browser/harness.ts`](scripts/browser/harness.ts)

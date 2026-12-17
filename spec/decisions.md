@@ -1,13 +1,11 @@
 # Spec: decisions
 
-How agents decide. v2.0.0 builds per-agent awareness, memory recorded in the
-log, and decisions with large ranges: the parts that change the log and the
-decision a seat is shown. v2.1.0 builds on them, adding to the behavior
-format and the exported API only: remembering with decay, opponent
-prediction, named considerations with response curves and profiles, declared
-selection, deterministic math, explaining a choice, ruleset-declared path
-distance, and exposed measures. An area of [`SPEC.md`](../SPEC.md). How
-decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
+How agents decide in v2.1.0, adding to the behavior format and the exported
+API only: remembering with decay, opponent prediction, named considerations
+with response curves and profiles, declared selection, deterministic math,
+explaining a choice, ruleset-declared path distance, and exposed measures. An
+area of [`SPEC.md`](../SPEC.md). How decisions, per-agent awareness, memory,
+and ranged decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
 
 Capabilities beyond v2.1.0 — multi-step lookahead, statistical inference
 about hidden values, in-match reflection and calibration, and cross-match
@@ -29,7 +27,7 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
   agent is an entity of a kind marked `agent`; a prop never decides and
   holds no knowledge. A seat owns any number of agents and an agent has
   exactly one seat, so a seat playing several entities decides for each from
-  what that one knows ([`SPEC.md`](../SPEC.md) "Agents and props").
+  what that one knows ([`docs/format.md`](../docs/format.md)).
   Why: knowledge held by the seat made every creature of a seat know what any
   of them perceived, and left a ruleset to split seats to prevent it.
 - What an agent's memory holds is fixed by the rules and the log alone. How
@@ -48,7 +46,7 @@ Release: v2.1.0.
 
 A behavior profile configures how much of the deciding agent's memory it
 reads and how it weighs it. Neither changes what memory holds
-([Memory](#memory)).
+([`docs/decisions.md`](../docs/decisions.md)).
 
 - `memory.length`: a whole-number expression over `self`, clamped to
   `[0, MAX_MEMORY_LENGTH]`. `memory.actions` then holds only the most recent
