@@ -2,9 +2,9 @@
 # an intent, and a menu entry, all of which the base marks open. It could not
 # change how the base derives or resolves anything. The scores that make the
 # AI seats use it are a behavior set of their own (behaviors/second-wind.yaml).
-format: 2
+format: 3
 extension: { id: second-wind, version: 0.1.0, title: Second Wind for everyone }
-extends: { id: dnd-5e-2024-slice, version: 0.4.0 }
+extends: { id: dnd-5e-2024-slice, version: 0.5.0 }
 
 kinds:
   creature:

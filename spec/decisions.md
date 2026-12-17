@@ -1,13 +1,11 @@
 # Spec: decisions
 
-How agents decide. v2.0.0 builds per-agent awareness, memory recorded in the
-log, and decisions with large ranges: the parts that change the log and the
-decision a seat is shown. v2.1.0 builds on them, adding to the behavior
-format and the exported API only: remembering with decay, opponent
-prediction, named considerations with response curves and profiles, declared
-selection, deterministic math, explaining a choice, ruleset-declared path
-distance, and exposed measures. An area of [`SPEC.md`](../SPEC.md). How
-decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
+How agents decide in v2.1.0, adding to the behavior format and the exported
+API only: remembering with decay, opponent prediction, named considerations
+with response curves and profiles, declared selection, deterministic math,
+explaining a choice, ruleset-declared path distance, and exposed measures. An
+area of [`SPEC.md`](../SPEC.md). How decisions, per-agent awareness, memory,
+and ranged decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
 
 Capabilities beyond v2.1.0 — multi-step lookahead, statistical inference
 about hidden values, in-match reflection and calibration, and cross-match
@@ -29,7 +27,7 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
   agent is an entity of a kind marked `agent`; a prop never decides and
   holds no knowledge. A seat owns any number of agents and an agent has
   exactly one seat, so a seat playing several entities decides for each from
-  what that one knows ([`SPEC.md`](../SPEC.md) "Agents and props").
+  what that one knows ([`docs/format.md`](../docs/format.md)).
   Why: knowledge held by the seat made every creature of a seat know what any
   of them perceived, and left a ruleset to split seats to prevent it.
 - What an agent's memory holds is fixed by the rules and the log alone. How
@@ -42,214 +40,13 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
-## Awareness
-
-Release: v2.0.0.
-
-- Awareness is the part of the current state an agent can perceive. It is
-  present tense: what is visible to the agent now.
-- **Awareness is per-agent `visible`.** One mechanism governs both legality
-  (domains and gates) and scoring ([`SPEC.md`](../SPEC.md) "Per-agent
-  visibility and whole-entity hiding").
-- An agent is not aware of anything hidden from it. What it knew of a thing
-  before that thing was hidden is memory, not awareness.
-- By default an agent is aware of everything of its own. A ruleset may hide an
-  agent's own field with an explicit `fields.<f>.visible` expression.
-- A seat's view is made from what its live agents are aware of
-  ([`SPEC.md`](../SPEC.md) "Per-agent visibility and whole-entity hiding").
-
-## Memory
-
-Release: v2.0.0.
-
-Memory is past tense: what an agent was aware of, and the intents chosen by
-other agents that it perceived as each occurred.
-
-### What memory holds
-
-`state.memory[agentId]`, for each live agent:
-
-1. **Last-perceived snapshots (`last`):** for each entity the agent has lost
-   awareness of, wholly or a field at a time, a record
-   `{ whole: boolean, at: number, fields: Record<string, Value> }`: `whole`
-   when the agent is no longer aware of the entity at all, `fields` the last
-   values it perceived of each field it lost, and `at` the memory clock when
-   it last lost any. When the agent perceives a field again, that field
-   leaves `fields`; when it is aware of the entity again, `whole` becomes
-   `false`; a record with `whole: false` and no fields is removed.
-2. **Perceived actions (`actions`):** the intents chosen by other agents
-   while this agent was aware of the actor, oldest first, each
-   `{ actor, archetype, intent, at }`. When a perceived action would make
-   the list longer than `MAX_MEMORY_LENGTH`, the oldest is dropped.
-
-- Memory covers entities and their fields. Links, globals, and the ground
-  are not remembered.
-- Params of a perceived action are not recorded.
-  Why: params can name what a perceiver is not aware of, which would make
-  one action's record differ between perceivers; prediction works over
-  intent names ([Prediction](#prediction)).
-- When an entity is destroyed, the agents aware of it keep no record of it,
-  and an agent not aware of it keeps the record it has. When an agent is
-  destroyed, its memory is removed from `state.memory`.
-
-### The memory clock and age
-
-- The **memory clock** is `state.checkpoints` when the ruleset declares any
-  `checkpoint` ([`SPEC.md`](../SPEC.md) "Checkpoints, end conditions, and
-  kind checks"), else the number of `intent` entries in the log so far.
-- An entry's `at` is the clock when it was recorded, and its
-  `age = clock - at`.
-
-### When perception settles
-
-Awareness is compared with what each agent was last aware of at a **settle
-point**, and only there:
-
-- after setup;
-- when a decision is asked, before its options are enumerated;
-- at every checkpoint, after kind checks and before end conditions.
-
-Between settle points, a thing that comes into view and leaves it again is
-not perceived.
-Why: rules change state many writes at a time, and perceiving each write
-would record states no agent could have acted on.
-
-A perceived action is recorded when its `intent` entry is logged (chosen or
-adjudicated), for every live agent other than the actor that is aware of the
-actor at that moment.
-
-### Where memory lives
-
-- An agent that is deciding does not read the log: it decides from its memory.
-  Why: the log holds every event of the match, and an agent remembers only
-  what it perceived.
-- **Perception is recorded in the log as separable entries**
-  (`t: 'perceive'`):
-  ```ts
-  | { t: 'perceive'; seq: number; kind: 'lost'; agent: string; target: string; whole: boolean; fields: Record<string, Value>; at: number; cause?: number }
-  | { t: 'perceive'; seq: number; kind: 'seen'; agent: string; target: string; whole: boolean; fields: string[]; at: number; cause?: number }
-  | { t: 'perceive'; seq: number; kind: 'action'; by: string[]; actor: string; archetype: string; intent: string; at: number; cause?: number }
-  ```
-  - `lost`: at a settle point, `agent` lost awareness of `target` (`whole`)
-    or of the listed fields; `fields` holds the last values it perceived of
-    what it lost.
-  - `seen`: at a settle point, `agent` became aware again of `target`
-    (`whole`) or of the listed fields, which it remembered.
-  - `action`: one entry per perceived intent, listing every perceiving
-    agent in `by`, in entity-id order. It is written straight after the
-    `intent` entry it records, and not at all when no agent perceived it.
-- Within one settle point, entries are ordered by agent id, then target id.
-- `apply(state, entry)` folds `perceive` entries into `state.memory`, so
-  `fold(log)` and `Snapshot` reproduce every agent's exact memory (`INV-4`).
-- `stripPerception(log)` removes all `t: 'perceive'` entries, and
-  `replay(registry, scenario, strippedLog, { ignorePerception: true })`
-  replays all rule writes, rolls, decisions, and signals entry for entry
-  (`INV-3`, `INV-4`).
-- The log grows with changes in what agents perceive: a `seen` or `lost`
-  entry for each change of awareness, and one `action` entry per perceived
-  intent, however many agents perceived it.
-
-### Reading memory
-
-- **Behaviors only:** Only behavior expressions (scores, goals, and the
-  expressions v2.1.0 adds: helpers, considerations, priors, ranged-value
-  formulas) may read `memory`. Rules, gates, domains, derived values, and
-  end conditions cannot reference `memory` (`CompileError`, `INV-2`).
-  Why: keeping rules independent of memory guarantees that stripping
-  perception entries leaves a log whose rules replay identically.
-- In a behavior, `memory` is the deciding agent's:
-  - `memory.actions`: `list` of `{ actor: string, archetype: string,
-    intent: string, at: int, age: int }`, oldest first;
-  - `memory.last.<kind>`: for each declared kind, a `list` of
-    `{ id: string, whole: bool, at: int, age: int, fields: <the kind's
-    fields> }`, in id order. A field absent from the record is tested with
-    `has(r.fields.f)`.
-  Why: typing `last` by kind keeps each field's type known (CEL refuses
-  `dyn`).
-
-## Decisions with large ranges
-
-Release: v2.0.0.
-
-- **A decision is hierarchical.** An intent with a wide scalar parameter is
-  not listed once per binding; discrete parameters form the decision's option
-  list, and ranged scalar parameters are supplied when submitting the choice.
-  Why: listing every binding of a wide param is inefficient at best and
-  impossible at worst, and cutting the range to a few values changes the game.
-
-```yaml
-intents:
-  raise:
-    params:
-      player: player
-      to:
-        type: int
-        range:
-          min: "game.bet + game.minRaise"
-          max: "player.staked + player.chips"
-          step: 1                         # optional
-    gate:
-      - "!player.acted"
-```
-
-- A scalar param of type `int` or `number` may declare
-  `range: { min: Expr, max: Expr, step?: Expr }` instead of `in: Expr` (giving
-  both is a `CompileError`). `min`, `max`, and `step` read only the intent's
-  discrete params, `seat`, and the state.
-- **Steps.** For `int`, `step` defaults to `1` and must be a whole number.
-  For `number`, an omitted `step` means any finite value in `[min, max]`.
-- **Pre-offer legality:** Core evaluates `min`, `max`, and `step` in the
-  deciding agent's view while enumerating options. When `min > max`,
-  `step <= 0`, or (for `int`) `step` is not a whole number, that binding is
-  not offered.
-- A gate on an intent with a ranged param may not read that ranged param
-  (`CompileError`, `INV-2`), so legality is settled before offering without
-  enumerating the range. A legal set that is not one range (all-in for less
-  than a minimum raise) is a separate intent.
-- **Unified seat surface:**
-  ```ts
-  export interface RangeSpec {
-    type: 'int' | 'number';
-    min: number;
-    max: number;
-    step?: number;
-  }
-  export interface Option {
-    intent: string;
-    params: Record<string, Value>;
-    ranges?: Record<string, RangeSpec>;
-  }
-  ```
-  - `match.submit(index: number, values?: Record<string, number>, rng?: number)`:
-    when `options[index].ranges` is present, `values` must supply every key
-    in `ranges`, each finite and within `[min, max]`, and, when `step` is
-    given, aligned to it: `v === min + Math.round((v - min) / step) * step`,
-    which is exact for whole numbers and the same in every engine. An `int`
-    value must be a whole number. Any invalid value throws `RuleError` and
-    records nothing. Passing `values` when `ranges` is absent also throws
-    `RuleError`.
-  - `Seat.choose(request)` returns `number | { index: number; values?: Record<string, number> }`.
-  - `match.choose(query, values?)` ([`docs/api.md`](../docs/api.md)
-    "Choosing by intent") passes `values` on as `submit` does.
-  - A scripted behavior declares `chooseParam: { <param>: <expr> }` on the
-    intent, a numeric expression in the behavior's scope over the option's
-    discrete params. Its value is clamped to `[min, max]` and, with a
-    `step`, moved to the nearest aligned value (ties toward `min`) that is
-    not above `max`. Without `chooseParam`, the value is `min`.
-- **Log and explaining:** The `intent` log entry records the complete concrete
-  `params` (discrete and submitted ranged values), `of: decision.options.length`
-  (count of discrete options), and `ranged: true` when any ranged param was
-  supplied. `match.explain()` includes `ranges` on each legal candidate.
-- **Several of many are chosen one at a time**, as a repeating prompt of
-  single decisions: six spells of thirty are six decisions.
-
 ## Remembering with decay
 
 Release: v2.1.0.
 
 A behavior profile configures how much of the deciding agent's memory it
 reads and how it weighs it. Neither changes what memory holds
-([Memory](#memory)).
+([`docs/decisions.md`](../docs/decisions.md)).
 
 - `memory.length`: a whole-number expression over `self`, clamped to
   `[0, MAX_MEMORY_LENGTH]`. `memory.actions` then holds only the most recent
@@ -520,7 +317,6 @@ the bounds in [`docs/matches.md`](../docs/matches.md):
 
 | Bound | Value | Release |
 |---|---|---|
-| `MAX_MEMORY_LENGTH` | `256` perceived actions per agent | v2.0.0 |
 | `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | v2.1.0 |
 | `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | v2.1.0 |
 | `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | v2.1.0 |

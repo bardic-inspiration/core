@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match, type Decision } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps, readYaml } from '../src/load.ts';
-import { behaviorsFor, findSeed, loadScenario, play, read as readState } from './helpers.ts';
+import { behaviorsFor, loadScenario, play, read as readState } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024-slice');
 const shipped = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'pack-ambush');
@@ -81,14 +81,13 @@ describe('pack tactics', () => {
 describe('prone', () => {
   it('follows a wolf\'s bite, stops movement, and costs half of Speed to end', () => {
     const scenario = arranged({ 'wolf-a': [8, 8] });
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, scenario, seed);
-      turnOf(attempt, 'wolf-a');
-      take(attempt, 'attack', { target: 'guard' });
-      attempt.advance();
-      const prone = readState(registry, scenario, attempt.state, "all.creature.filter(c, c.id == 'guard').first().prone");
-      return prone === true && attempt.state.entities.guard.fields.defeated === false ? attempt : undefined;
-    });
+    // 10 initiative rolls, then wolf-a's bite: d20 = 19 (hits, not a crit), 2d4 = [1, 1] (non-lethal).
+    const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 19, 1, 1] });
+    turnOf(match, 'wolf-a');
+    take(match, 'attack', { target: 'guard' });
+    match.advance();
+    expect(readState(registry, scenario, match.state, "all.creature.filter(c, c.id == 'guard').first().prone")).toBe(true);
+    expect(match.state.entities.guard.fields.defeated).toBe(false);
     const turn = turnOf(match, 'guard');
     const intents = new Set(turn.options.map((option) => option.intent));
     expect(intents.has('standUp')).toBe(true);
@@ -134,21 +133,20 @@ describe('nimble escape', () => {
 describe('advantage', () => {
   it('adds a goblin\'s extra damage die, and comes from attacking a prone creature up close', () => {
     const scenario = arranged({ 'goblin-a': [8, 6] });
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, scenario, seed);
-      turnOf(attempt, 'goblin-a');
-      // The referee knocks the tough down.
-      attempt.author('referee', [
-        { create: { id: 'down', kind: 'effect', fields: { condition: 'prone', source: 'goblin-a' } } },
-        { link: { rel: 'affects', from: 'down', to: 'tough' } },
-      ]);
-      const from = attempt.log.length;
-      take(attempt, 'attack', { weapon: 'scimitar', target: 'tough' });
-      attempt.advance();
-      expect(d20s(attempt, from)).toBe(2);
-      return attempt.log.slice(from).some((event) => event.t === 'signal' && event.name === 'attack.hit') ? { attempt, from } : undefined;
-    });
-    const rolls = match.attempt.log.slice(match.from).filter((event) => event.t === 'roll').map((event) => (event as any).d);
+    // 10 initiative rolls, then goblin-a's advantage attack: two d20s [15, 18] (hits), d6 [3], extra d4 [2].
+    const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 15, 18, 3, 2] });
+    turnOf(match, 'goblin-a');
+    // The referee knocks the tough down.
+    match.author('referee', [
+      { create: { id: 'down', kind: 'effect', fields: { condition: 'prone', source: 'goblin-a' } } },
+      { link: { rel: 'affects', from: 'down', to: 'tough' } },
+    ]);
+    const from = match.log.length;
+    take(match, 'attack', { weapon: 'scimitar', target: 'tough' });
+    match.advance();
+    expect(d20s(match, from)).toBe(2);
+    expect(match.log.slice(from).some((event) => event.t === 'signal' && event.name === 'attack.hit')).toBe(true);
+    const rolls = match.log.slice(from).filter((event) => event.t === 'roll').map((event) => (event as any).d);
     // Two d20s, the scimitar's d6, and the extra d4.
     expect(rolls).toEqual([20, 20, 6, 4]);
   });

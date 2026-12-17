@@ -204,12 +204,12 @@ describe('referee seat', () => {
   it('rules that an intent happens outside the prompt on offer', () => {
     const match = start();
     // An unplanned action: the scout snaps off a shot out of turn. The referee maps it onto `attack`.
-    match.adjudicate('referee', 'ranger', 'attack', { actor: 'scout', weapon: 'longbow', target: 'worg' });
+    match.adjudicate('referee', 'scout', 'attack', { actor: 'scout', weapon: 'longbow', target: 'worg' });
     match.advance();
     const ruled = match.log.find((event) => event.t === 'intent' && event.by === 'referee');
-    expect(ruled).toMatchObject({ seat: 'ranger', intent: 'attack' });
+    expect(ruled).toMatchObject({ seat: 'ranger', agent: 'scout', intent: 'attack' });
     expect(match.log.some((event) => event.t === 'roll' && event.seq > ruled!.seq)).toBe(true);
-    expect(() => match.adjudicate('referee', 'ranger', 'attack', { actor: 'scout', weapon: 'worg', target: 'worg' })).toThrow(/is not an existing weapon/);
-    expect(() => match.adjudicate('referee', 'ranger', 'fly', {})).toThrow(/declares no intent "fly"/);
+    expect(() => match.adjudicate('referee', 'scout', 'attack', { actor: 'scout', weapon: 'worg', target: 'worg' })).toThrow(/is not an existing weapon/);
+    expect(() => match.adjudicate('referee', 'scout', 'fly', {})).toThrow(/declares no intent "fly"/);
   });
 });

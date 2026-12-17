@@ -3,8 +3,8 @@
 // expressions in the scope of the intents they weigh. The rules never read a
 // behavior, so a set can be swapped or varied without recompiling them.
 
-import { FORMAT_VERSION, type BehaviorDoc, type BehaviorSetDoc } from '../format.ts';
-import { schemaIssues, validators, type Issue } from '../validate.ts';
+import type { BehaviorDoc, BehaviorSetDoc } from '../format.ts';
+import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 import type { ValueType } from '../types.ts';
 import { versionSatisfies } from './layers.ts';
 import { CompileError, type BehaviorSpec, type Compiled, type Registry } from './program.ts';
@@ -25,16 +25,15 @@ export interface Behaviors {
  */
 export function compileBehaviors(registry: Registry, sets: unknown | unknown[]): Behaviors {
   const issues: Issue[] = [];
-  const merged = new Map<string, Required<Pick<BehaviorDoc, 'scores' | 'goals'>>>();
+  const merged = new Map<string, Required<Pick<BehaviorDoc, 'scores' | 'chooseParam' | 'goals'>>>();
   const ids: string[] = [];
   (Array.isArray(sets) ? sets : [sets]).forEach((raw, index) => {
     const prefix = `behaviors.${index}`;
+    const formatIssue = checkFormat(prefix, raw);
+    if (formatIssue) return issues.push(formatIssue);
     const validate = validators.behaviorSet;
     if (!validate(raw)) return issues.push(...schemaIssues(prefix, validate.errors));
     const doc = raw as BehaviorSetDoc;
-    if (doc.format !== FORMAT_VERSION) {
-      return issues.push({ code: 'format', path: `${prefix}.format`, message: `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}` });
-    }
     if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
       issues.push({ code: 'version', path: `${prefix}.ruleset`, message: `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}` });
     }
@@ -45,9 +44,12 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     }
     ids.push(doc.behaviorSet.id);
     for (const [name, behavior] of Object.entries(doc.behaviors)) {
-      const into = merged.get(name) ?? { scores: {}, goals: [] };
+      const into = merged.get(name) ?? { scores: {}, chooseParam: {}, goals: [] };
       merged.set(name, into);
       Object.assign(into.scores, behavior.scores);
+      for (const [intent, params] of Object.entries(behavior.chooseParam ?? {})) {
+        into.chooseParam[intent] = { ...into.chooseParam[intent], ...params };
+      }
       for (const goal of behavior.goals ?? []) {
         const at = into.goals.findIndex((have) => have.name === goal.name);
         if (at < 0) into.goals.push(goal);
@@ -58,24 +60,47 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
 
   const byName = new Map<string, BehaviorSpec>();
   for (const [name, behavior] of merged) {
-    const spec: BehaviorSpec = { name, registry, scores: new Map(), goals: [] };
-    /** What a score sees: the deciding seat and the intent's params. */
+    const spec: BehaviorSpec = { name, registry, scores: new Map(), chooseParam: new Map(), goals: [] };
+    /** What a score or chooseParam sees: the deciding seat and the intent's discrete params. */
     const scopeOf = (intent: string, path: string): Map<string, ValueType> | undefined => {
       const found = registry.intents.get(intent);
       if (!found) issues.push({ code: 'unknown', path, message: `unknown intent "${intent}"` });
-      return found && new Map<string, ValueType>([['seat', { k: 'seat' }], ...found.params.map((param): [string, ValueType] => [param.name, param.type])]);
+      return found && new Map<string, ValueType>([
+        ['seat', { k: 'seat' }],
+        ...found.params.filter((param) => !param.range).map((param): [string, ValueType] => [param.name, param.type]),
+      ]);
     };
     for (const [intent, source] of Object.entries(behavior.scores)) {
       const path = `behaviors.${name}.scores.${intent}`;
       const vars = scopeOf(intent, path);
-      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double']));
+      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double'], { memory: true }));
+    }
+    for (const [intent, params] of Object.entries(behavior.chooseParam)) {
+      const path = `behaviors.${name}.chooseParam.${intent}`;
+      const vars = scopeOf(intent, path);
+      if (!vars) continue;
+      const found = registry.intents.get(intent)!;
+      const paramMap = new Map<string, Compiled>();
+      for (const [paramName, source] of Object.entries(params)) {
+        const paramSpec = found.params.find((p) => p.name === paramName);
+        if (!paramSpec) {
+          issues.push({ code: 'unknown', path: `${path}.${paramName}`, message: `intent "${intent}" has no param "${paramName}"` });
+          continue;
+        }
+        if (!paramSpec.range) {
+          issues.push({ code: 'invalid', path: `${path}.${paramName}`, message: `param "${paramName}" on intent "${intent}" is not ranged` });
+          continue;
+        }
+        paramMap.set(paramName, registry.compileExpr(source, vars, `${path}.${paramName}`, issues, ['int', 'double'], { memory: true }));
+      }
+      spec.chooseParam.set(intent, paramMap);
     }
     behavior.goals.forEach((goal, index) => {
       const scale = new Map<string, { when: Compiled; factor: number }>();
       for (const [intent, factor] of Object.entries(goal.scale)) {
         const path = `behaviors.${name}.goals.${index}`;
         const vars = scopeOf(intent, `${path}.scale.${intent}`);
-        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool']), factor });
+        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool'], { memory: true }), factor });
       }
       spec.goals.push({ name: goal.name, scale });
     });

@@ -85,8 +85,8 @@ generated artifacts match their sources without modifying files:
   [`kit/patterns.yaml`](../kit/patterns.yaml); run `npm run kit` and commit it
   after changing the kit.
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
-  match current play; run `npm run sim` and commit it after an intended change
-  in play.
+  match current play and contain no record with `overriddenRolls`; run
+  `npm run sim` and commit it after an intended change in play.
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside
@@ -95,6 +95,11 @@ generated artifacts match their sources without modifying files:
   `simulateInWorkers`; bundles the installed main entry and `./kit` for the
   browser to confirm neither `new Function` nor `eval` appears (`INV-5`); and
   typechecks a downstream TypeScript consumer against the emitted declarations.
+- **Worker bundle size:** [`scripts/check.ts`](../scripts/check.ts) builds the
+  minified browser worker bundle from `src/index.ts` and fails if it exceeds
+  500 kB minified or 120 kB gzip. Performance targets measured in time or
+  memory are reported by `npm run bench` (and `npm run browser` where Chromium
+  is installed), never gated.
 
 ## Release publishing
 

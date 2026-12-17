@@ -9,15 +9,19 @@
 //   5. data/matches.jsonl still matches how the rules play;
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
 //      plays a shipped scenario through its entry points in plain `node`, and
-//      bundles for the browser with neither `new Function` nor `eval`.
+//      bundles for the browser with neither `new Function` nor `eval`;
+//   7. the minified worker bundle from src/index.ts fits within the size budget.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { build as esbuild } from 'esbuild';
 import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
+import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
@@ -25,6 +29,50 @@ import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
 const SEEDS = 3;
+
+/** Worker bundle size budget for `src/index.ts` (bytes). */
+export const WORKER_BUNDLE_LIMITS = {
+  minifiedBytes: 500_000,
+  gzipBytes: 120_000,
+} as const;
+
+export interface WorkerBundleSize {
+  minifiedBytes: number;
+  gzipBytes: number;
+}
+
+/** Builds the minified browser worker bundle from `src/index.ts` and measures its raw and gzipped byte sizes. */
+export async function measureWorkerBundle(): Promise<WorkerBundleSize> {
+  const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+  const result = await esbuild({
+    entryPoints: [entry],
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    write: false,
+    logLevel: 'silent',
+  });
+  const buf = Buffer.from(result.outputFiles[0].contents);
+  const gz = gzipSync(buf, { level: 9 });
+  return { minifiedBytes: buf.byteLength, gzipBytes: gz.byteLength };
+}
+
+/** Returns an error message when the measured worker bundle exceeds `limits`, or `null` if within budget. */
+export function checkWorkerBundle(
+  measured: WorkerBundleSize,
+  limits: { minifiedBytes: number; gzipBytes: number } = WORKER_BUNDLE_LIMITS,
+): string | null {
+  const problems: string[] = [];
+  if (measured.minifiedBytes > limits.minifiedBytes) {
+    problems.push(`minified ${(measured.minifiedBytes / 1000).toFixed(1)} kB exceeds ${limits.minifiedBytes / 1000} kB`);
+  }
+  if (measured.gzipBytes > limits.gzipBytes) {
+    problems.push(`gzip ${(measured.gzipBytes / 1000).toFixed(1)} kB exceeds ${limits.gzipBytes / 1000} kB`);
+  }
+  return problems.length > 0 ? `src/index.ts worker bundle over budget: ${problems.join('; ')}` : null;
+}
 
 /**
  * Verifies the local Node runtime meets this repo's development requirement
@@ -58,6 +106,9 @@ async function runCheck(): Promise<number> {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       if (!line) continue;
       const record = JSON.parse(line) as MatchRecord;
+      if (record.overriddenRolls) {
+        fail(`${record.ruleset}/${record.scenario} seed ${record.seed}: data/matches.jsonl contains overridden rolls (${record.overriddenRolls})`);
+      }
       recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
     }
   }
@@ -71,6 +122,11 @@ async function runCheck(): Promise<number> {
   const kitProblem = checkKitFresh();
   if (kitProblem) fail(kitProblem);
   else ok('src/kit.ts matches kit/patterns.yaml');
+
+  console.log('Version');
+  const pkgVersion = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+  if (CORE_VERSION !== pkgVersion) fail(`src/version.ts CORE_VERSION (${CORE_VERSION}) does not match package.json (${pkgVersion})`);
+  else ok(`src/version.ts matches package.json (${CORE_VERSION})`);
 
   try {
     const scenarios = shipped();
@@ -156,6 +212,16 @@ async function runCheck(): Promise<number> {
     ok(`@bardic-inspiration/core (${pkgReport.tarballFiles.length} files, ${pkgReport.scenarioPlayed} ${pkgReport.logHash}, CSP-safe, types ok)`);
   } catch (error) {
     fail(`@bardic-inspiration/core: ${(error as Error).message}`);
+  }
+
+  console.log('Bundle');
+  try {
+    const bundle = await measureWorkerBundle();
+    const bundleProblem = checkWorkerBundle(bundle);
+    if (bundleProblem) fail(bundleProblem);
+    else ok(`src/index.ts worker bundle: ${(bundle.minifiedBytes / 1000).toFixed(1)} kB minified (<= ${WORKER_BUNDLE_LIMITS.minifiedBytes / 1000} kB), ${(bundle.gzipBytes / 1000).toFixed(1)} kB gzip (<= ${WORKER_BUNDLE_LIMITS.gzipBytes / 1000} kB)`);
+  } catch (error) {
+    fail(`src/index.ts worker bundle: ${(error as Error).message}`);
   }
 
   console.log(failures.length === 0 ? '\nValid.' : `\n${failures.length} failed.`);

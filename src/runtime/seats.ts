@@ -7,14 +7,26 @@
 
 import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
-import type { Seat, SeatRequest } from './match.ts';
+import type { Seat, SeatChoice, SeatRequest } from './match.ts';
 import type { Scenario } from './scenario.ts';
 
 /** Picks uniformly among the legal intents. */
 export class RandomSeat implements Seat {
   readonly name = 'random';
-  choose(request: SeatRequest): number {
-    return request.pick(request.options.length);
+  choose(request: SeatRequest): SeatChoice {
+    const index = request.pick(request.options.length);
+    const option = request.options[index];
+    if (!option.ranges) return index;
+    const values: Record<string, number> = {};
+    for (const [name, spec] of Object.entries(option.ranges)) {
+      if (spec.step !== undefined) {
+        const steps = Math.floor((spec.max - spec.min) / spec.step) + 1;
+        values[name] = spec.min + request.pick(steps) * spec.step;
+      } else {
+        values[name] = spec.min + (request.pick(1001) / 1000) * (spec.max - spec.min);
+      }
+    }
+    return { index, values };
   }
 }
 
@@ -26,11 +38,15 @@ export class UtilitySeat implements Seat {
     this.behavior = behavior;
     this.name = behavior.name;
   }
-  choose(request: SeatRequest): number {
+  choose(request: SeatRequest): SeatChoice {
     const scores = request.scores(this.behavior);
     const best = Math.max(...scores);
     const top = scores.flatMap((score, index) => (score === best ? [index] : []));
-    return top.length === 1 ? top[0] : top[request.pick(top.length)];
+    const index = top.length === 1 ? top[0] : top[request.pick(top.length)];
+    const option = request.options[index];
+    if (!option.ranges) return index;
+    const values = request.chooseParams(this.behavior, index);
+    return { index, values };
   }
 }
 

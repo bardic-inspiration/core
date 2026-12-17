@@ -123,13 +123,13 @@ describe('standalone document validators', () => {
     const validDocs: Record<DocumentType, unknown> = {
       ruleset: tiny(),
       extension: {
-        format: 2,
+        format: 3,
         extension: { id: 'extra', version: '0.1.0' },
         extends: { id: 'tiny', version: '1.0.0' },
         enums: { mood: ['calm', 'bold'] },
       },
       kit: {
-        format: 2,
+        format: 3,
         kit: { id: 'sample-kit', version: '0.1.0' },
         patterns: {
           counter: {
@@ -140,7 +140,7 @@ describe('standalone document validators', () => {
       },
       behaviorSet: tinyBehaviors({ greedy: { scores: { bump: '1' } } }),
       map: {
-        format: 2,
+        format: 3,
         map: { id: 'arena', title: 'Arena' },
         ruleset: { id: 'tiny', version: '1.0.0' },
         legend: { '.': {} },
@@ -151,32 +151,38 @@ describe('standalone document validators', () => {
 
     const invalidDocs: Record<DocumentType, unknown[]> = {
       ruleset: [
+        { ...tiny(), format: 2 },
         { ...tiny(), unknownTopLevel: 1 },
         { ...tiny(), seats: ['a', 'a'] },
         { ...tiny(), flow: [{ teleport: 'token' }] },
-        { format: 2 },
+        { format: 3 },
       ],
       extension: [
-        { format: 2, extension: { id: 'BAD_ID', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
-        { format: 2, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: {} },
+        { format: 2, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
+        { format: 3, extension: { id: 'BAD_ID', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
+        { format: 3, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: {} },
       ],
       kit: [
-        { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: { bad: { params: {} } } },
-        { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: {}, extra: true },
+        { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: {} },
+        { format: 3, kit: { id: 'k', version: '0.1.0' }, patterns: { bad: { params: {} } } },
+        { format: 3, kit: { id: 'k', version: '0.1.0' }, patterns: {}, extra: true },
       ],
       behaviorSet: [
-        { format: 2, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['a', 'a'], behaviors: {} },
-        { format: 2, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors: { bad: { nope: 1 } } },
+        { ...tinyBehaviors(), format: 2 },
+        { format: 3, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['a', 'a'], behaviors: {} },
+        { format: 3, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors: { bad: { nope: 1 } } },
       ],
       map: [
-        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: [''] },
-        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: ['😀'], legend: { '😀': {} } },
-        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, extraKey: true },
+        { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2 },
+        { format: 3, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: [''] },
+        { format: 3, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: ['😀'], legend: { '😀': {} } },
+        { format: 3, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, extraKey: true },
       ],
       scenario: [
+        { ...tinyScenario(), format: 2 },
         { ...tinyScenario(), board: {} },
         { ...tinyScenario(), limits: { maxDecisions: 0 } },
-        { format: 2, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
+        { format: 3, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
       ],
     };
 
@@ -210,6 +216,7 @@ describe('standalone document validators', () => {
       mkdirSync(join(dir, 'src'));
       mkdirSync(join(dir, 'scripts'));
       copyFileSync(join(repoRoot, 'package.json'), join(dir, 'package.json'));
+      copyFileSync(join(repoRoot, 'src/format.ts'), join(dir, 'src/format.ts'));
       copyFileSync(join(repoRoot, 'src/schemas.ts'), join(dir, 'src/schemas.ts'));
       copyFileSync(join(repoRoot, 'scripts/validators.ts'), join(dir, 'scripts/validators.ts'));
       symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'));
@@ -256,8 +263,8 @@ describe('standalone document validators', () => {
       writeFileSync(modFile, generated, 'utf8');
       const mod = await import(pathToFileURL(modFile).href) as Record<string, (data: unknown) => boolean>;
       expect(typeof mod.content).toBe('function');
-      expect(mod.content({ format: 2, id: 'goblin' })).toBe(true);
-      expect(mod.content({ format: 2, id: '', unknown: true })).toBe(false);
+      expect(mod.content({ format: 3, id: 'goblin' })).toBe(true);
+      expect(mod.content({ format: 3, id: '', unknown: true })).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

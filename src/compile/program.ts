@@ -18,13 +18,27 @@ export interface Compiled {
   run: (context: Record<string, unknown>) => unknown;
 }
 
+/** Compiled visibility rule for a kind, field, or global. */
+export interface VisibleSpec {
+  /** Constant boolean (`visible: true | false`), when no expression needs to run. */
+  constant?: boolean;
+  /** Single expression when there is one agent kind or `viewer` is not read. */
+  expr?: Compiled;
+  /** Per-agent-kind expressions when written as a map. */
+  byKind?: Map<string, Compiled>;
+  /** Fallback boolean for agent kinds not listed in `byKind`. */
+  default?: boolean;
+  /** True when visibility depends on the viewer (reads `viewer` or is a per-kind map). */
+  usesViewer: boolean;
+}
+
 export interface FieldSpec {
   name: string;
   type: ValueType;
   default?: Value;
   init?: Compiled;
-  /** Who may see the value; absent when every seat may. */
-  visible?: Compiled;
+  /** Who may see the value; absent when every agent may. */
+  visible?: VisibleSpec;
 }
 
 export interface DerivedSpec {
@@ -41,8 +55,16 @@ export interface Traversal {
   other: string;
 }
 
+export interface AgentSpec {
+  seat: string;
+  archetype?: Compiled;
+}
+
 export interface KindSpec {
   name: string;
+  agent?: AgentSpec;
+  /** Who may see instances of this kind; absent when every agent may. */
+  visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;
   derived: Map<string, DerivedSpec>;
   traversals: Map<string, Traversal>;
@@ -78,16 +100,25 @@ export type Fx =
   | { op: 'if'; when: Compiled; then: string; else?: string }
   | { op: 'each'; as: string; type: ValueType; in: Compiled; do: string }
   | { op: 'while'; when: Compiled; do: string }
-  | { op: 'prompt'; seat: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
+  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
   | { op: 'done' }
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
-  | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] };
+  | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
+  | { op: 'checkpoint'; label: string };
+
+export interface ParamRangeSpec {
+  min: Compiled;
+  max: Compiled;
+  step?: Compiled;
+}
 
 export interface ParamSpec {
   name: string;
   type: ValueType;
-  /** Absent for a param the prompt gives. */
+  /** Absent for a param the prompt gives or a ranged param. */
   in?: Compiled;
+  /** Numeric range for a ranged scalar param (`int` or `number`). */
+  range?: ParamRangeSpec;
 }
 
 export interface IntentSpec {
@@ -115,6 +146,7 @@ export interface BehaviorSpec {
   /** The registry it was compiled against; it scores no other's matches. */
   registry: Registry;
   scores: Map<string, Compiled>;
+  chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
 }
 
@@ -158,6 +190,8 @@ export interface Registry {
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
   blocks: Map<string, Fx[]>;
+  /** Every checkpoint label declared by the ruleset. */
+  checkpoints: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
   /** The ruleset's tables after extensions, by name, as plain values. */
@@ -169,12 +203,14 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: CompileIssue[], expected?: string[],
+    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean },
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
   globalsFor(session: Session): Record<string, unknown>;
+  /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
+  memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
   /** True when any field or global declares `visible`, so seats need filtered views. */
   secrets: boolean;
   /** The session whose expression is being evaluated; host functions read it. */

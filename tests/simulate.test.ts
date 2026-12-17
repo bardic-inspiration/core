@@ -216,7 +216,7 @@ describe('simulate', () => {
       params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
       effects: [{ set: { 'token.value': '-1' } }],
     };
-    ruleset.flow = [{ prompt: { seat: "'a'", offer: ['drop'] } }];
+    ruleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['drop'] } }];
     const registry = compile({ base: ruleset });
     const scenario = loadScenario(registry, {
       ...tinyScenario(),
@@ -251,7 +251,7 @@ describe('simulate', () => {
       // Divide by zero on seed 1 via a roll, or deterministic expression error
       effects: [{ set: { 'token.value': '1 / 0' } }],
     };
-    ruleset.flow = [{ prompt: { seat: "'a'", offer: ['crash'] } }];
+    ruleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['crash'] } }];
     const registry = compile({ base: ruleset });
     const badScenario = loadScenario(registry, { ...tinyScenario(), scenario: { id: 'bad' } });
 
@@ -472,12 +472,12 @@ describe('aggregate', () => {
     const registry = compileWith(tiny());
     const scenario = loadScenario(registry, tinyScenario());
     const record = summarize(registry, scenario, [
-      { seq: 0, t: 'seed', seed: '1', rng: 0 },
-      { seq: 1, t: 'intent', seat: 'a', intent: 'a_b', params: {}, of: 3 },
+      { seq: 0, t: 'seed', seed: '1', rng: 0, core: '1.1.1', format: 3, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: '00000000' },
+      { seq: 1, t: 'intent', seat: 'a', agent: 'p1', intent: 'a_b', params: {}, of: 3 },
       { seq: 2, t: 'signal', name: 'a_b', args: {} },
-      { seq: 3, t: 'intent', seat: 'a', intent: 'aB', params: {}, of: 3 },
+      { seq: 3, t: 'intent', seat: 'a', agent: 'p1', intent: 'aB', params: {}, of: 3 },
       { seq: 4, t: 'signal', name: 'aB', args: {} },
-      { seq: 5, t: 'intent', seat: 'a', intent: 'ab', params: {}, of: 3 },
+      { seq: 5, t: 'intent', seat: 'a', agent: 'p1', intent: 'ab', params: {}, of: 3 },
       { seq: 6, t: 'signal', name: 'ab', args: {} },
       { seq: 7, t: 'end', outcome: { result: 'done' } },
     ]);

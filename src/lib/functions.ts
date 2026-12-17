@@ -55,45 +55,67 @@ export interface SpaceMap {
 export type Place = { x: number; y: number; width?: number; height?: number };
 
 /**
- * What the engine must answer about space. Core specifies these; the engine
- * (or `host/grid.ts`, for headless play) implements them. The contract, with
- * units, ordering, and edge cases, is `docs/host.md`. Every function is pure:
- * the same map and arguments always give the same answer, in the same order.
+ * What the engine must answer about grid geometry. Core specifies these; the
+ * engine (or `host/grid.ts`, for headless play) implements them. The contract,
+ * with units, ordering, and edge cases, is `docs/host.md`. Every function is
+ * pure, row-ordered, and total: the same map and arguments always give the
+ * same answer, in the same order, and never throw for off-map coordinates.
  */
 export interface SpaceHost {
-  /** True when the cell is on the map and does not block movement: a place something can be. */
-  inBounds(cell: Point): boolean;
-  /** The distance between two cells in game units, by the grid's adjacency. Ignores what lies between. */
+  /** Pure grid distance in game units between any two cells (ignores blocking). */
   distance(a: Point, b: Point): number;
-  /** The in-bounds cells adjacent to `cell`, without `cell` itself, in row order. With closed corners, a diagonal past a blocking cell is left out. */
-  neighbors(cell: Point): Point[];
-  /** The in-bounds cells at most `range` game units from `cell`, itself included when in bounds, in row order. */
-  cellsWithin(cell: Point, range: number): Point[];
-  /** False when a cell that blocks sight lies strictly between the two cells. */
-  lineOfSight(a: Point, b: Point): boolean;
-  /** The layer values of a cell on the map, every layer present. Core never asks about a cell off the map. */
-  cellAt(cell: Point): CellValues;
+  /** Cells on the map geometrically adjacent to `cell` (ignoring blocking), in row order. */
+  adjacent(cell: Point): Point[];
+  /** Cells on the map with `distance(cell, other) <= range` (ignoring blocking), in row order. */
+  cellsInRange(cell: Point, range: number): Point[];
+  /**
+   * Whether `a` has line of sight to `b`, consulting `isBlocked(cell)` for
+   * sight-blocking cells. Endpoints never break the line.
+   */
+  lineOfSight(a: Point, b: Point, isBlocked: (cell: Point) => boolean): boolean;
 }
 
 /** One question an expression put to the host, and its answer. */
 export interface HostCall {
   fn: keyof SpaceHost;
   args: (Point | number)[];
-  result: boolean | number | Point[] | CellValues;
+  result: boolean | number | Point[];
 }
 
 /** A host that answers as `host` does and notes every call in `into`. */
 export function tracedHost(host: SpaceHost, into: HostCall[]): SpaceHost {
-  const wrap = <K extends keyof SpaceHost>(fn: K): SpaceHost[K] =>
-    ((...args: (Point | number)[]) => {
-      const result = (host[fn] as (...given: (Point | number)[]) => HostCall['result'])(...args);
-      into.push({ fn, args, result });
-      return result;
-    }) as SpaceHost[K];
   return {
-    inBounds: wrap('inBounds'), distance: wrap('distance'), neighbors: wrap('neighbors'),
-    cellsWithin: wrap('cellsWithin'), lineOfSight: wrap('lineOfSight'), cellAt: wrap('cellAt'),
+    distance: (a, b) => {
+      const result = host.distance(a, b);
+      into.push({ fn: 'distance', args: [a, b], result });
+      return result;
+    },
+    adjacent: (cell) => {
+      const result = host.adjacent(cell);
+      into.push({ fn: 'adjacent', args: [cell], result });
+      return result;
+    },
+    cellsInRange: (cell, range) => {
+      const result = host.cellsInRange(cell, range);
+      into.push({ fn: 'cellsInRange', args: [cell, range], result });
+      return result;
+    },
+    lineOfSight: (a, b, isBlocked) => {
+      const result = host.lineOfSight(a, b, isBlocked);
+      into.push({ fn: 'lineOfSight', args: [a, b], result });
+      return result;
+    },
   };
+}
+
+/** What spatial expression functions need from the live evaluation: geometry host + live ground. */
+export interface SpaceContext {
+  host: SpaceHost;
+  width: number;
+  height: number;
+  corners: 'open' | 'closed';
+  blocksMove(cell: Point): boolean;
+  blocksSight(cell: Point): boolean;
 }
 
 export const plain = (cell: Cell): Point => ({ x: Number(cell.x), y: Number(cell.y) });
@@ -120,11 +142,11 @@ function sortBy<T>(items: T[], keys: bigint[]): T[] {
 }
 
 /**
- * Registers the library. `host` returns the space host of the evaluation in
- * progress. `cellAt` is registered by the compiler, which generates its
- * return type from the ruleset's cell layers.
+ * Registers the library. `space` returns the geometry host and live ground of
+ * the evaluation in progress. `cellAt` is registered by the compiler, which
+ * generates its return type from the ruleset's cell layers.
  */
-export function registerFunctions(env: Environment, host: () => SpaceHost): void {
+export function registerFunctions(env: Environment, space: () => SpaceContext): void {
   const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
   env.registerType('Cell', { ctor: Cell, fields: { x: 'int', y: 'int' } } as never);
 
@@ -165,10 +187,31 @@ export function registerFunctions(env: Environment, host: () => SpaceHost): void
   fn('Cell.offset(int, int): Cell', (c: Cell, dx: bigint, dy: bigint) => new Cell(c.x + dx, c.y + dy));
   fn('Cell.mid(Cell): Cell', (a: Cell, b: Cell) => new Cell((a.x + b.x) / 2n, (a.y + b.y) / 2n));
 
-  // Host functions: spatial facts the engine answers.
-  fn('inBounds(Cell): bool', (c: Cell) => host().inBounds(plain(c)));
-  fn('distance(Cell, Cell): int', (a: Cell, b: Cell) => BigInt(host().distance(plain(a), plain(b))));
-  fn('neighbors(Cell): list<Cell>', (c: Cell) => host().neighbors(plain(c)).map(lift));
-  fn('cellsWithin(Cell, int): list<Cell>', (c: Cell, range: bigint) => host().cellsWithin(plain(c), Number(range)).map(lift));
-  fn('lineOfSight(Cell, Cell): bool', (a: Cell, b: Cell) => host().lineOfSight(plain(a), plain(b)));
+  // Spatial functions: geometry from the host, blocking and corners from core's live ground.
+  fn('inBounds(Cell): bool', (c: Cell) => {
+    const ctx = space();
+    const at = plain(c);
+    return at.x >= 0 && at.y >= 0 && at.x < ctx.width && at.y < ctx.height && !ctx.blocksMove(at);
+  });
+  fn('distance(Cell, Cell): int', (a: Cell, b: Cell) => BigInt(space().host.distance(plain(a), plain(b))));
+  fn('neighbors(Cell): list<Cell>', (c: Cell) => {
+    const ctx = space();
+    const at = plain(c);
+    const closed = ctx.corners === 'closed';
+    return ctx.host.adjacent(at)
+      .filter((other) => !ctx.blocksMove(other)
+        && !(closed && other.x !== at.x && other.y !== at.y
+          && (ctx.blocksMove({ x: other.x, y: at.y }) || ctx.blocksMove({ x: at.x, y: other.y }))))
+      .map(lift);
+  });
+  fn('cellsWithin(Cell, int): list<Cell>', (c: Cell, range: bigint) => {
+    const ctx = space();
+    return ctx.host.cellsInRange(plain(c), Number(range))
+      .filter((other) => !ctx.blocksMove(other))
+      .map(lift);
+  });
+  fn('lineOfSight(Cell, Cell): bool', (a: Cell, b: Cell) => {
+    const ctx = space();
+    return ctx.host.lineOfSight(plain(a), plain(b), ctx.blocksSight);
+  });
 }

@@ -107,7 +107,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 2 |
+| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 3 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |
@@ -131,8 +131,9 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   3 of every scenario to an end other than `limit`, and compares each with its
   recorded match; builds, packs, installs, and verifies `@bardic-inspiration/core`
   outside the repository in plain `node` (confirming every entry point works
-  and the browser bundle contains neither `new Function` nor `eval`); and runs
-  the tests. It modifies no file.
+  and the browser bundle contains neither `new Function` nor `eval`); builds
+  the minified browser worker bundle from `src/index.ts` and checks it fits
+  within the size budget; and runs the tests. It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
   seeds 1 to 40 in `data/matches.jsonl`.
 - **Dependencies.** Two for the main entry at runtime: a CEL evaluator and
@@ -142,5 +143,22 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Content security policy.** Core calls neither `new Function` nor `eval`,
   so a page with a strict policy (no `unsafe-eval`) runs core with every
   document validated.
+- **Cost of a change.** State updates do work proportional to what changed,
+  not to the whole match: a ground write touches only the written cell, `set`
+  updates only the changed entity's affected derived values and indexes, and
+  perception/memory updates only agents that can perceive the event. Held by
+  work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
+- **Performance targets.** Targets for an ordinary web game on mid-range
+  hardware with no backend:
+  - worker bundle from `src/index.ts`: ≤ 500 kB minified (≤ 120 kB gzip) —
+    **gated** by `check`, which builds the bundle and measures its bytes;
+  - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for a large
+    modular ruleset;
+  - scripted decision latency (enumerate + score): mean ≤ 10 ms, p95 ≤ 50 ms;
+  - peak match heap: ≤ 50 MB per match.
+  The three targets measured in time or memory are **reported, not gated**:
+  `npm run bench` measures them in Node for every shipped scenario and prints
+  each against its target, and `npm run browser` measures them in a browser
+  worker where one is installed.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions.

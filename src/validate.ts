@@ -4,10 +4,26 @@
 // state of `validators.ts`.
 
 import type { CompileIssue as Issue } from './compile/program.ts';
+import { FORMAT_VERSION } from './format.ts';
 import type { DocumentType } from './schemas.ts';
 import { behaviorSet, extension, kit, map, ruleset, scenario } from './validators.ts';
 
 export type { Issue };
+
+/** Returns a `format` issue if `raw` declares an integer `format` other than `FORMAT_VERSION`. */
+export function checkFormat(prefix: string, raw: unknown): Issue | undefined {
+  if (raw && typeof raw === 'object' && 'format' in raw) {
+    const value = (raw as { format: unknown }).format;
+    if (typeof value === 'number' && Number.isInteger(value) && value !== FORMAT_VERSION) {
+      return {
+        code: 'format',
+        path: `${prefix}.format`,
+        message: `format ${value} is not supported; this core reads format ${FORMAT_VERSION}`,
+      };
+    }
+  }
+  return undefined;
+}
 
 export interface ValidationError {
   keyword: string;

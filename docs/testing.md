@@ -35,6 +35,12 @@ it can't talk its way past.
 
 - No wall-clock time, unseeded randomness, live network, or dependence on
   test order. Inject a clock, seed the random source, stub the network.
+- Rule tests that need specific die outcomes supply `{ rolls }` to `Match` or
+  `fork` ([`api.md`](api.md) "Roll overrides") rather than searching for a seed.
+- To check which intents, procedures, reactions, and branches a ruleset's tests
+  exercise, pass a shared `createCoverage(registry)` tracker via `{ coverage }`
+  to `Match`, `playMatch`, or `replay` and inspect `tracker.report().uncovered`
+  ([`api.md`](api.md) "Rule coverage").
 - A flaky test is a defect to fix, not a reason to re-run CI until it passes.
 
 ## Tests that guard invariants

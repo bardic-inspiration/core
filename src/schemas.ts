@@ -2,8 +2,11 @@
 // any name is resolved or expression parsed: unknown keys fail, so a typo can
 // never be silently ignored (fail closed).
 
+import { FORMAT_VERSION } from './format.ts';
+
 const NAME = '^[a-z][A-Za-z0-9_]*$';
 const DOTTED = '^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$';
+const format = { const: FORMAT_VERSION };
 
 const expr = { type: ['string', 'number', 'boolean'] };
 const name = { type: 'string', pattern: NAME };
@@ -16,10 +19,12 @@ const named = (value: unknown, pattern = NAME) => ({
   type: 'object', propertyNames: { pattern }, additionalProperties: value,
 });
 
+const visible = { anyOf: [expr, exprMap] };
+
 const field = {
   anyOf: [
     { type: 'string' },
-    closed({ type: { type: 'string' }, default: {}, init: expr, visible: expr, doc: { type: 'string' } }, ['type']),
+    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' } }, ['type']),
   ],
 };
 
@@ -41,13 +46,14 @@ const effect = {
     closed({ while: expr, do: effects }, ['while', 'do']),
     closed({
       prompt: closed({
-        seat: expr, with: exprMap, offer: { type: 'array', items: name, minItems: 1 },
+        agent: expr, with: exprMap, offer: { type: 'array', items: name, minItems: 1 },
         repeat: { type: 'boolean' }, ifNone: effects,
-      }, ['seat', 'offer']),
+      }, ['agent', 'offer']),
     }, ['prompt']),
     closed({ done: { const: true } }, ['done']),
     closed({ emit: { type: 'string', pattern: DOTTED }, with: exprMap }, ['emit']),
     closed({ call: name, with: exprMap, as: { type: 'object', propertyNames: { pattern: NAME }, additionalProperties: name } }, ['call']),
+    closed({ checkpoint: { anyOf: [{ type: 'string', minLength: 1 }, { const: true }] } }, ['checkpoint']),
   ],
 };
 
@@ -75,6 +81,8 @@ const body = {
   globals: named(field),
   kinds: named(closed({
     doc: { type: 'string' },
+    agent: closed({ seat: name, archetype: expr }, ['seat']),
+    visible,
     fields: named(field),
     derived: named(closed({ type: { type: 'string' }, value: expr, each: name, doc: { type: 'string' } }, ['type', 'value'])),
     checks: { type: 'array', items: closed({ that: expr, message: { type: 'string' } }, ['that', 'message']) },
@@ -88,7 +96,16 @@ const body = {
   procedures: named(closed({ params: typeMap, returns: typeMap, do: effects, doc: { type: 'string' } }, ['do'])),
   intents: named(closed({
     doc: { type: 'string' },
-    params: named({ anyOf: [{ type: 'string' }, closed({ type: { type: 'string' }, in: expr }, ['type'])] }),
+    params: named({
+      anyOf: [
+        { type: 'string' },
+        closed({
+          type: { type: 'string' },
+          in: expr,
+          range: closed({ min: expr, max: expr, step: expr }, ['min', 'max']),
+        }, ['type']),
+      ],
+    }),
     gate: { anyOf: [expr, { type: 'array', items: expr }] },
     effects,
   }, ['effects'])),
@@ -99,6 +116,7 @@ const body = {
 const behavior = closed({
   doc: { type: 'string' },
   scores: exprMap,
+  chooseParam: named(exprMap),
   goals: {
     type: 'array',
     items: closed({ name: { type: 'string' }, when: expr, scale: named({ type: 'number' }) }, ['name', 'when', 'scale']),
@@ -113,7 +131,7 @@ const $defs = { effect };
 const rulesetSchema = {
   $defs,
   ...closed({
-    format: { type: 'integer' }, ruleset: header(),
+    format, ruleset: header(),
     open: { type: 'array', items: { type: 'string' } }, ...body,
   }, ['format', 'ruleset']),
 };
@@ -122,7 +140,7 @@ const rulesetSchema = {
 // declares. Only its header and section names are checked here; its content
 // is checked as part of the merged ruleset.
 const extensionSchema = closed({
-  format: { type: 'integer' }, extension: header(),
+  format, extension: header(),
   extends: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   ...Object.fromEntries(Object.keys(body).map((section) => [section, { type: ['object', 'array'] }])),
 }, ['format', 'extension', 'extends']);
@@ -130,7 +148,7 @@ const extensionSchema = closed({
 const kitSchema = {
   $defs,
   ...closed({
-    format: { type: 'integer' }, kit: header(),
+    format, kit: header(),
     patterns: named(closed({
       doc: { type: 'string' },
       params: named(closed({ doc: { type: 'string' }, default: {} })),
@@ -141,7 +159,7 @@ const kitSchema = {
 };
 
 const behaviorSetSchema = closed({
-  format: { type: 'integer' },
+  format,
   behaviorSet: closed({ id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' }, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   extensions: { type: 'array', items: { type: 'string' }, uniqueItems: true },
@@ -162,7 +180,7 @@ const places = named(closed({
 }, ['at']));
 
 const mapSchema = closed({
-  format: { type: 'integer' },
+  format,
   map: closed({ id, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 },
@@ -173,7 +191,7 @@ const mapSchema = closed({
 }, ['format', 'map', 'ruleset']);
 
 const scenarioSchema = closed({
-  format: { type: 'integer' },
+  format,
   scenario: closed({ id: { type: 'string' }, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   seats: {
@@ -188,8 +206,19 @@ const scenarioSchema = closed({
     items: closed({ id: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]*$' }, kind: name, fields: { type: 'object' } }, ['kind']),
   },
   links: { type: 'array', items: closed({ rel: name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
-  end: { type: 'array', items: closed({ when: expr, outcome: exprMap }, ['when', 'outcome']) },
-  limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
+  end: {
+    type: 'array',
+    items: closed({ at: { type: 'string', minLength: 1 }, immediate: { type: 'boolean' }, when: expr, outcome: exprMap }, ['when', 'outcome']),
+  },
+  limits: closed({
+    maxDecisions: { type: 'integer', minimum: 1 },
+    maxCheckpoints: {
+      anyOf: [
+        { type: 'integer', minimum: 1 },
+        { type: 'object', minProperties: 1, propertyNames: { minLength: 1 }, additionalProperties: { type: 'integer', minimum: 1 } },
+      ],
+    },
+  }),
 }, ['format', 'scenario', 'ruleset', 'seats']);
 
 export type DocumentType = 'ruleset' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';

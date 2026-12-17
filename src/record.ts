@@ -5,6 +5,7 @@
 // `logHash` changes.
 
 import type { Registry } from './compile/program.ts';
+import type { CoverageTracker } from './runtime/coverage.ts';
 import { Match, type Seat } from './runtime/match.ts';
 import { hashSeed } from './runtime/rng.ts';
 import type { Scenario } from './runtime/scenario.ts';
@@ -37,6 +38,8 @@ export interface MatchRecord {
   seats: Record<string, SeatRecord>;
   /** A hash of the whole event log. */
   logHash: string;
+  /** Count of roll entries produced by a roll override; omitted when zero. */
+  overriddenRolls?: number;
 }
 
 const count = (into: Record<string, number>, key: string) => {
@@ -45,8 +48,14 @@ const count = (into: Record<string, number>, key: string) => {
 const sorted = <T>(record: Record<string, T>): Record<string, T> =>
   Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
-/** The hash a record carries for a log. */
-export const hashLog = (log: readonly GameEvent[]): string => hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');
+/** The hash a record carries for a log, with `log[0].core` left out. */
+export const hashLog = (log: readonly GameEvent[]): string => {
+  if (log[0]?.t === 'seed') {
+    const { core: _core, ...first } = log[0];
+    return hashSeed(JSON.stringify([first, ...log.slice(1)])).toString(16).padStart(8, '0');
+  }
+  return hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');
+};
 
 /** The record of a finished match, from its log. `drivers` names what drove each seat. */
 export function summarize(registry: Registry, scenario: Scenario, log: readonly GameEvent[], drivers: Record<string, string> = {}): MatchRecord {
@@ -66,9 +75,11 @@ export function summarize(registry: Registry, scenario: Scenario, log: readonly 
   let offered = 0;
   let most = 0;
   let forced = 0;
+  let overriddenRolls = 0;
   log.forEach((event, index) => {
     count(byType, event.t);
     if (event.t === 'signal') count(signals, event.name);
+    if (event.t === 'roll' && event.override) overriddenRolls += 1;
     if (index >= setup && event.t === 'create') created += 1;
     if (event.t === 'destroy') destroyed += 1;
     // A seat's own decision says how many options it had; a referee's ruling does not.
@@ -93,14 +104,21 @@ export function summarize(registry: Registry, scenario: Scenario, log: readonly 
     entities: { start: log.slice(0, setup).filter((event) => event.t === 'create').length, end: Object.keys(state.entities).length, created, destroyed },
     seats: Object.fromEntries(Object.entries(seats).map(([id, seat]) => [id, { ...seat, intents: sorted(seat.intents) }])),
     logHash: hashLog(log),
+    ...(overriddenRolls > 0 ? { overriddenRolls } : {}),
   };
+}
+
+export interface PlayMatchOptions {
+  /** Passive rule coverage tracker; accumulates across matches without altering play. */
+  coverage?: CoverageTracker;
 }
 
 /** Plays one match to its end with the given drivers, and records it. */
 export function playMatch(
   registry: Registry, scenario: Scenario, seed: string | number, seats: Record<string, Seat>,
+  options?: PlayMatchOptions,
 ): { record: MatchRecord; log: GameEvent[]; match: Match } {
-  const match = new Match(registry, scenario, seed);
+  const match = new Match(registry, scenario, seed, options?.coverage ? { coverage: options.coverage } : undefined);
   const { log } = match.run(seats);
   const drivers = Object.fromEntries(Object.entries(seats).map(([id, seat]) => [id, seat.name ?? 'unknown']));
   return { record: summarize(registry, scenario, log, drivers), log, match };

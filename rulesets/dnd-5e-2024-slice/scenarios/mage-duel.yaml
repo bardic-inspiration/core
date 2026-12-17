@@ -8,9 +8,9 @@
 # numbers follow SRD 5.2 (Fire Bolt, Ray of Frost, Magic Missile, Shield,
 # Scorching Ray, Hold Person, Misty Step, Counterspell, Fireball), written
 # from the published spells and not yet checked against ttrpg-library.
-format: 2
+format: 3
 scenario: { id: mage-duel, title: Mage duel }
-ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.5.0 }
 
 seats:
   ember: { behavior: artillery }

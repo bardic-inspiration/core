@@ -75,7 +75,7 @@ describe('core in the browser', () => {
 
   it('reports a refusal from the worker as an error', async () => {
     browser ??= await openBrowser(bundle);
-    await expect(browser.run({ ...jobs[0], ruleset: { format: 2 } })).rejects.toThrow(/CompileError/);
+    await expect(browser.run({ ...jobs[0], ruleset: { format: 3 } })).rejects.toThrow(/CompileError/);
   });
 
   it('ranks fallback Chromium builds with headless shell first and newer revisions first', () => {

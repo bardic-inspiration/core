@@ -4,10 +4,17 @@
 // that refuse anything else, and `docs/format.md` describes them in prose.
 
 /** The format version this build of core reads. Rulesets are versioned separately. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /** A CEL expression. YAML may give a bare number or boolean; the compiler stringifies it. */
 export type Expr = string | number | boolean;
+
+/**
+ * Who may see a kind, field, or global: a bool expression over `viewer` (the
+ * deciding agent, when the ruleset declares one agent kind) and `self` (on a
+ * kind or field), or a map keyed by agent kind (with optional `default: true | false`).
+ */
+export type VisibleDoc = Expr | Record<string, Expr>;
 
 export interface FieldDoc {
   type: string;
@@ -15,11 +22,8 @@ export interface FieldDoc {
   default?: unknown;
   /** Expression over `self`, evaluated once when an instance is created. */
   init?: Expr;
-  /**
-   * Who may see the value: a bool expression over `viewer` (a seat) and, on a
-   * kind's field, `self`. Absent: every seat sees it.
-   */
-  visible?: Expr;
+  /** Who may see the value. Absent: every agent sees it. */
+  visible?: VisibleDoc;
   doc?: string;
 }
 
@@ -36,8 +40,18 @@ export interface CheckDoc {
   message: string;
 }
 
+export interface AgentDoc {
+  /** A declared field of type `seat` on this kind. */
+  seat: string;
+  /** Optional string or enum expression over `self`, for prediction. */
+  archetype?: Expr;
+}
+
 export interface KindDoc {
   doc?: string;
+  agent?: AgentDoc;
+  /** Who may see instances of this kind. Absent: every agent sees them. */
+  visible?: VisibleDoc;
   fields?: Record<string, string | FieldDoc>;
   derived?: Record<string, DerivedDoc>;
   checks?: CheckDoc[];
@@ -51,10 +65,18 @@ export interface RelationDoc {
   doc?: string;
 }
 
+export interface RangeDoc {
+  min: Expr;
+  max: Expr;
+  step?: Expr;
+}
+
 export interface ParamDoc {
   type: string;
   /** Domain to enumerate, an expression yielding a list. Absent: the prompt must give the value. */
   in?: Expr;
+  /** Numeric bounds for a ranged scalar param (`int` or `number`). */
+  range?: RangeDoc;
 }
 
 export interface IntentDoc {
@@ -84,7 +106,7 @@ export interface ProcedureDoc {
 }
 
 export interface PromptDoc {
-  seat: Expr;
+  agent: Expr;
   with?: Record<string, Expr>;
   /** Intent names, menu names, or both. */
   offer: string[];
@@ -108,7 +130,8 @@ export type EffectDoc =
   | { prompt: PromptDoc }
   | { done: true }
   | { emit: string; with?: Record<string, Expr> }
-  | { call: string; with?: Record<string, Expr>; as?: Record<string, string> };
+  | { call: string; with?: Record<string, Expr>; as?: Record<string, string> }
+  | { checkpoint: string | true };
 
 export interface GoalDoc {
   name: string;
@@ -120,6 +143,7 @@ export interface GoalDoc {
 export interface BehaviorDoc {
   doc?: string;
   scores?: Record<string, Expr>;
+  chooseParam?: Record<string, Record<string, Expr>>;
   goals?: GoalDoc[];
 }
 
@@ -272,6 +296,6 @@ export interface ScenarioDoc {
   entities?: { id?: string; kind: string; fields?: Record<string, unknown> }[];
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */
-  end?: { when: Expr; outcome: Record<string, Expr> }[];
-  limits?: { maxDecisions?: number };
+  end?: { at?: string; immediate?: boolean; when: Expr; outcome: Record<string, Expr> }[];
+  limits?: { maxDecisions?: number; maxCheckpoints?: number | Record<string, number> };
 }

@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  compile,
+  fork,
+  loadScenario,
+  Match,
+  replay,
+  RuleError,
+  summarize,
+  type GameEvent,
+} from '../src/index.ts';
+
+function rollerRuleset() {
+  return compile({
+    base: {
+      format: 3,
+      ruleset: { id: 'roller', version: '1.0.0' },
+      globals: {
+        last: { type: 'int', default: 0 },
+        count: { type: 'int', default: 0 },
+      },
+      kinds: {
+        player: {
+          agent: { seat: 'seat' },
+          fields: { seat: 'seat' },
+        },
+      },
+      intents: {
+        rollOne: {
+          effects: [
+            { roll: { d: 6, as: 'r' } },
+            { set: { 'game.last': 'r', 'game.count': 'game.count + 1' } },
+          ],
+        },
+        rollTwo: {
+          effects: [
+            { roll: { n: 2, d: 6, as: 'r' } },
+            { set: { 'game.last': 'r', 'game.count': 'game.count + 1' } },
+          ],
+        },
+        finish: {
+          effects: [{ set: { 'game.count': '99' } }],
+        },
+      },
+      flow: [{ while: 'game.count < 99', do: [{ prompt: { agent: 'all.player.first()', offer: ['rollOne', 'rollTwo', 'finish'] } }] }],
+    },
+  });
+}
+
+function rollerScenario(registry: ReturnType<typeof rollerRuleset>) {
+  return loadScenario(registry, {
+    format: 3,
+    scenario: { id: 'test' },
+    ruleset: { id: 'roller', version: '1.0.0' },
+    seats: { player: {} },
+    entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
+    end: [{ when: 'game.count >= 99', outcome: { done: true } }],
+  });
+}
+
+function takeIntent(match: Match, intent: string) {
+  const decision = match.advance()!;
+  const index = decision.options.findIndex((o) => o.intent === intent);
+  if (index < 0) throw new Error(`intent ${intent} not legal`);
+  match.submit(index);
+}
+
+describe('roll overrides', () => {
+  const registry = rollerRuleset();
+  const scenario = rollerScenario(registry);
+
+  it('consumes values FIFO without advancing state.rng and falls back to seeded rolls once empty', () => {
+    const input = [6, 2, 5];
+    const match = new Match(registry, scenario, 'seed-a', { rolls: input });
+    input.push(1); // mutating caller array after construction must not affect the match
+
+    const initialRng = match.state.rng;
+
+    // First roll: 1d6 -> consumes 6, rng unchanged, override: true
+    takeIntent(match, 'rollOne');
+    match.advance();
+    expect(match.state.game.last).toBe(6);
+    expect(match.state.rng).toBe(initialRng);
+
+    // Second roll: 2d6 -> consumes [2, 5], rng unchanged, override: true
+    takeIntent(match, 'rollTwo');
+    match.advance();
+    expect(match.state.game.last).toBe(7);
+    expect(match.state.rng).toBe(initialRng);
+
+    // Third roll: queue is now empty -> draws normally from seeded stream, rng advances, no override flag
+    takeIntent(match, 'rollOne');
+    match.advance();
+    expect(match.state.rng).not.toBe(initialRng);
+
+    const rollEvents = match.log.filter((e): e is Extract<GameEvent, { t: 'roll' }> => e.t === 'roll');
+    expect(rollEvents).toHaveLength(3);
+    expect(rollEvents[0]).toMatchObject({ t: 'roll', n: 1, d: 6, values: [6], rng: initialRng, override: true });
+    expect(rollEvents[1]).toMatchObject({ t: 'roll', n: 2, d: 6, values: [2, 5], rng: initialRng, override: true });
+    expect(rollEvents[2].override).toBeUndefined();
+    expect(rollEvents[2].rng).not.toBe(initialRng);
+
+    // Caller's array was not mutated by consuming
+    expect(input).toEqual([6, 2, 5, 1]);
+  });
+
+  it('throws RuleError(invalid-value) when fewer than n values remain', () => {
+    const match = new Match(registry, scenario, 1, { rolls: [4] });
+    takeIntent(match, 'rollTwo');
+    expect(() => match.advance()).toThrow(RuleError);
+    try {
+      const m2 = new Match(registry, scenario, 1, { rolls: [4] });
+      takeIntent(m2, 'rollTwo');
+      m2.advance();
+    } catch (err) {
+      expect(err).toBeInstanceOf(RuleError);
+      expect((err as RuleError).code).toBe('invalid-value');
+    }
+  });
+
+  it.each([0, -1, 7, 2.5, Number.NaN])('throws RuleError(invalid-value) for out-of-bounds or non-integer value %s', (bad) => {
+    const match = new Match(registry, scenario, 1, { rolls: [bad] });
+    takeIntent(match, 'rollOne');
+    let caught: unknown;
+    try {
+      match.advance();
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(RuleError);
+    expect((caught as RuleError).code).toBe('invalid-value');
+  });
+
+  it('replays a log with overridden and seeded rolls standalone', () => {
+    const match = new Match(registry, scenario, 'seed-replay', { rolls: [5, 1, 6] });
+    takeIntent(match, 'rollOne');
+    takeIntent(match, 'rollTwo');
+    takeIntent(match, 'rollOne'); // seeded
+    takeIntent(match, 'finish');
+    match.advance();
+    expect(match.outcome).toEqual({ done: true });
+
+    const replayed = replay(registry, scenario, match.log);
+    expect(replayed.log).toEqual(match.log);
+    expect(replayed.state).toEqual(match.state);
+  });
+
+  it('rejects tampered override roll entries during replay', () => {
+    const match = new Match(registry, scenario, 'seed-tamper', { rolls: [3] });
+    takeIntent(match, 'rollOne');
+    takeIntent(match, 'finish');
+    match.advance();
+
+    const rollIdx = match.log.findIndex((e) => e.t === 'roll');
+    expect(rollIdx).toBeGreaterThan(0);
+
+    const tamper = (patch: Partial<Extract<GameEvent, { t: 'roll' }>>) => {
+      const copy = structuredClone(match.log);
+      Object.assign(copy[rollIdx], patch);
+      return copy;
+    };
+
+    expect(() => replay(registry, scenario, tamper({ values: [7] }))).toThrow(RuleError);
+    expect(() => replay(registry, scenario, tamper({ values: [0] }))).toThrow(RuleError);
+    expect(() => replay(registry, scenario, tamper({ values: [2.5] }))).toThrow(RuleError);
+    expect(() => replay(registry, scenario, tamper({ d: 20 }))).toThrow(RuleError);
+    expect(() => replay(registry, scenario, tamper({ n: 2, values: [3, 3] }))).toThrow(RuleError);
+  });
+
+  it('supports rolls in fork for the new branch after seq without affecting the replayed prefix', () => {
+    const match = new Match(registry, scenario, 'seed-fork', { rolls: [1] });
+    takeIntent(match, 'rollOne'); // seq of this intent is the fork point's predecessor
+    match.advance();
+    const forkSeq = match.log.length;
+    takeIntent(match, 'rollOne'); // seeded roll in original
+    takeIntent(match, 'finish');
+    match.advance();
+
+    const forked = fork(registry, scenario, match.log, forkSeq, { rolls: [6] });
+    // Prefix had roll 1 (override: true), which was replayed from log, not from fork's rolls
+    expect(forked.state.game.last).toBe(1);
+
+    takeIntent(forked, 'rollOne');
+    forked.advance();
+    expect(forked.state.game.last).toBe(6);
+    const lastRoll = [...forked.log].reverse().find((e) => e.t === 'roll');
+    expect(lastRoll).toMatchObject({ t: 'roll', values: [6], override: true });
+  });
+
+  it('records overriddenRolls on MatchRecord when non-zero and omits it when zero', () => {
+    const overridden = new Match(registry, scenario, 1, { rolls: [4, 2, 3] });
+    takeIntent(overridden, 'rollOne');
+    takeIntent(overridden, 'rollTwo');
+    takeIntent(overridden, 'rollOne'); // seeded
+    takeIntent(overridden, 'finish');
+    overridden.advance();
+    const recOver = summarize(registry, scenario, overridden.log);
+    expect(recOver.overriddenRolls).toBe(2);
+
+    const seeded = new Match(registry, scenario, 1);
+    takeIntent(seeded, 'rollOne');
+    takeIntent(seeded, 'finish');
+    seeded.advance();
+    const recSeeded = summarize(registry, scenario, seeded.log);
+    expect('overriddenRolls' in recSeeded).toBe(false);
+  });
+});

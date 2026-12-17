@@ -1,12 +1,15 @@
 # The format
 
-How a ruleset, an extension, a behavior set, a map, and a scenario are written. This
-is format version 2 (`format: 2`); each ruleset carries its own `version`.
+How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
+written. This is format version 3 (`format: 3`); core refuses any other
+`format` value, and each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
-([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys,
-unknown names, and ill-typed expressions are all refused. The shipped
-rulesets are the worked examples:
+([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
+the offending key named), unknown names, and ill-typed expressions are all
+refused; a minor core version adds keys to format 3 without changing its number,
+so an older core refuses any key it does not know. The shipped rulesets are the
+worked examples:
 
 | Ruleset | Shows |
 |---|---|
@@ -94,7 +97,11 @@ is in [`host.md`](host.md).
 ```yaml
 kinds:
   creature:
+    agent:
+      seat: seat                          # required: a declared field of type `seat` on this kind
+      archetype: "self.size"              # optional: string/enum expression over `self`
     fields:
+      seat: seat
       speed: int                          # required
       defeated: { type: bool, default: false }
       hp: { type: int, init: self.hpMax } # computed once, at creation
@@ -104,6 +111,13 @@ kinds:
       - { that: "self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
 ```
 
+A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
+instances can be prompted to decide, and its `seat` field (which must be a
+declared field of type `seat`) names the owning seat. `archetype`, when given,
+must type-check as `string` or an enum over `{ self }` and may not read any
+field, derived value, or global with `visible` other than `true`. A ruleset
+with a `prompt` effect must declare at least one agent kind.
+
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),
@@ -111,30 +125,49 @@ and `Match.violations()` runs them over the whole state.
 
 ### Hidden information
 
-A field or a global may say who sees it:
+A kind, a field, or a global may declare `visible` to say which agents see it:
 
 ```yaml
 kinds:
   player:
+    agent: { seat: seat }
     fields:
       hole:
         type: list<int>
         default: []
-        visible: "viewer == self.seat || (game.street == 'showdown' && !self.folded)"
+        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
 globals:
   deck: { type: list<int>, default: [], visible: false }
 ```
 
-`visible` is a bool expression over `viewer`, the seat looking, and `self` on
-a kind's field. Without it, every seat sees the value. The rules themselves
-always see everything.
+- When a ruleset declares one agent kind `K`, `visible: <bool expr>` binds
+  `viewer: K` (and `self` on kind and field `visible`).
+- When a ruleset declares more than one agent kind, a `visible` expression
+  that reads `viewer` is written as a map keyed by agent kind
+  (`visible: { creature: "...", drone: "..." }`, covering every declared agent
+  kind or supplying `default: true | false`). A bare `visible: true | false`
+  works with any number of agent kinds.
+- `visible` always evaluates against the unfiltered state. Without it, every
+  agent sees the item. The rules themselves always see everything.
+- **Whole-entity hiding:** When `kind.visible` evaluates to `false` for agent
+  `A`, the entity is absent from `all.<kind>` and relation traversals in `A`'s
+  view, and omitted (along with any links referencing it) from
+  `match.agentView(A)`. An agent is always aware of its own existence
+  (`kind.visible` is skipped for `viewer == self`), though its own fields may
+  still be hidden by `fields.<f>.visible`.
+- **`aware(e)` and `aware(e, 'f')`:** `aware(e)` is `true` when the viewing
+  agent is aware of `e`, and `aware(e, 'f')` when it is aware of `e` and its
+  field or derived value `f` (checked at compile time against `e`'s kind).
+  Outside a view, `aware` is `true`.
 
-A seat's legal intents and a behavior's scores are worked out through that
-seat's view. Reading a value hidden from the seat is an error there, not a
-blank: a gate or a score that depends on a secret stops the match with the
-address it tried to read. A derived value is hidden whenever anything it
-reads is. `Match.view(seat)` returns the state with the hidden values left
-out; a referee seat sees all of it. The event log is not filtered.
+An agent's legal intents and a behavior's scores are worked out through that
+agent's view. In an intent's domains and gates, reading something hidden omits
+the candidate (and `Match.explain()` reports it as `hidden`); in a behavior's
+expressions, reading something hidden throws `RuleError` (code `hidden`) unless
+guarded by `aware`. `Match.agentView(agentId)` returns the state as that agent
+sees it; `Match.view(seat)` returns the union of the seat's live agents'
+awareness plus viewer-independent items (a referee seat sees all of it). The
+event log is not filtered.
 
 ## Relations
 
@@ -162,9 +195,14 @@ intents:
 ```
 
 A param with `in` is enumerated over that list; later params may depend on
-earlier ones. A param without `in` is given by the prompt. `seat`, the
-deciding seat, is always bound. The legal intents are every binding for which
-all gates hold.
+earlier ones. A scalar param of type `int` or `number` may instead declare
+`range: { min, max, step? }` (declaring both `in` and `range` is refused):
+`min`, `max`, and `step` read only discrete params, `seat`, and state; for
+`int`, `step` defaults to `1` and must be a whole number; for `number`, an
+omitted `step` allows any finite value in `[min, max]`. Gates may not read
+ranged params. A param with neither `in` nor `range` is given by the prompt.
+`seat`, the deciding seat, is always bound. The legal intents are every
+discrete binding for which all gates hold and all ranges are valid.
 
 ## Effects
 
@@ -182,18 +220,22 @@ The closed set. Each effect is one of these.
 | `if: expr`, `then`, `else` | Branches. |
 | `each: name`, `in`, `do` | Runs once per item. An entity destroyed meanwhile is skipped. |
 | `while: expr`, `do` | Loops. |
-| `prompt: { seat, with, offer, repeat, ifNone }` | Asks a seat to choose among the offered intents. |
+| `prompt: { agent, with, offer, repeat, ifNone }` | Asks an agent (and its owning seat) to choose among the offered intents. |
 | `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
 | `emit: signal`, `with` | Emits a signal; its reactions run in declaration order. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
+| `checkpoint: label` (or `true`) | Marks a boundary (`true` normalizes to `'default'`), logging a `checkpoint` entry, checking live entity invariants, evaluating matching end conditions, and enforcing `limits.maxCheckpoints`. |
 
-The first six are the writes, and each becomes one event in the log, as does
-a `roll`. The rest only steer.
+The first six are the writes, and each becomes one event in the log, as do
+`roll` and `checkpoint`. The rest only steer.
 
 ### Prompts and the flow
 
-A prompt is how any seat decides anything. The flow uses it for turns; an
-intent's effects use it for a choice during resolution, such as a reaction.
+A prompt is how any agent decides anything. `agent` is an expression whose
+static type is a declared agent kind; at runtime it must evaluate to a live
+entity whose declared `agent.seat` field names a seat in the scenario. The
+flow uses prompts for turns; an intent's effects use them for a choice during
+resolution, such as a reaction.
 
 ```yaml
 flow:
@@ -204,7 +246,7 @@ flow:
         do:
           - emit: turn.start
             with: { actor: actor }
-          - prompt: { seat: actor.seat, with: { actor: actor }, offer: [turn], repeat: true }
+          - prompt: { agent: actor, with: { actor: actor }, offer: [turn], repeat: true }
 ```
 
 `offer` lists intents or menus. With `repeat`, the seat is asked again after
@@ -245,12 +287,32 @@ a signal, an extension can add one without touching the procedure. A prompt
 passes facts the other way through `with`: the Shield reaction is given the
 attack roll it would have to beat.
 
+### Static checks
+
+In addition to schema, name, and type checking, the compiler runs three
+syntactic static checks on a ruleset:
+
+- **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
+  reads on the same kind is refused with `CompileError` (`cycle`) naming the
+  cycle path. Cross-entity derived recursion is still caught at runtime by the
+  cycle guard.
+- **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
+  directly in `flow`, in `reactions`, in an intent never offered by any
+  `repeat: true` prompt, and in a procedure reachable from `flow` or a reaction
+  without passing through such an intent.
+- **Unconditional recursion.** Any cycle in the `procedure -> call -> procedure`
+  or `signal -> reaction (without when) -> emit -> signal` graph with no
+  branching construct (`if`, `while`, `each`, or reaction `when`) on the cycle
+  is refused with `CompileError` (`cycle`) naming the cycle path. A cycle
+  guarded by any branching construct passes; the flow's step bound
+  ([`docs/matches.md`](matches.md)) still stops unbounded loops at runtime.
+
 ## Behaviors
 
 A behavior set is its own document, kept apart from the rules it plays:
 
 ```yaml
-format: 2
+format: 3
 behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 behaviors:
@@ -268,10 +330,15 @@ score is an expression in the scope of the intent it weighs (its params, and
 set can be changed, swapped, or varied without recompiling the rules.
 
 A utility seat takes the highest-scoring legal intent and breaks ties with its
-own seeded stream. An intent the behavior does not score counts as 0. A goal
-multiplies the scores it names while its condition holds; its condition sees
-the same params as the scores it scales, and a negative factor turns a score
-around (`move: -1` makes "towards the prey" into "away from it").
+own seeded stream. An intent the behavior does not score counts as 0. For
+intents with ranged parameters, a behavior may declare
+`chooseParam: { <intent>: { <param>: <expr> } }` over the intent's discrete
+params, `seat`, and `memory`; the result is clamped to `[min, max]` and snapped
+to the nearest aligned step (ties toward `min`, never above `max`), defaulting
+to `min` when omitted. A goal multiplies the scores it names while its
+condition holds; its condition sees the same discrete params as the scores it
+scales, and a negative factor turns a score around (`move: -1` makes "towards
+the prey" into "away from it").
 
 Several sets given together merge in order. A later set adds behaviors, and
 adds to or replaces the scores and goals of earlier ones (a goal is replaced
@@ -396,7 +463,7 @@ map, and a map can be drawn, changed, or swapped without touching who stands
 on it.
 
 ```yaml
-format: 2
+format: 3
 map: { id: rocky-pass, title: Rocky pass }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 legend:
@@ -476,7 +543,7 @@ extends, and holds the same sections as a ruleset
 ## Scenarios
 
 ```yaml
-format: 2
+format: 3
 scenario: { id: worg-vs-scout }
 ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
 seats:
@@ -499,17 +566,19 @@ as in a map document, and is held to the same criteria. It gives one or the
 other. A scenario that gives neither is played on the ruleset's standard
 map, when it has one.
 
-End conditions belong to the scenario. They are checked after every write a
-rule makes; the first that holds ends the match with its outcome. A match
-also ends as `complete` when the flow runs out, or `limit` at
-`limits.maxDecisions`.
+End conditions belong to the scenario; the first that holds ends the match
+with its outcome. Each entry may also give `at: <label>` (only evaluated at
+checkpoints with that label) and `immediate: true` (also evaluated after
+every write, even when the ruleset declares checkpoints). When a ruleset
+declares no `checkpoint` effects, end conditions run after setup and after
+every write; when it declares at least one, they run after setup (for
+conditions without `at`) and at matching checkpoints. A match also ends as
+`complete` when the flow runs out, or `limit` at `limits.maxDecisions` or
+`limits.maxCheckpoints` (an integer bounding total checkpoints, or a map
+keyed by checkpoint label). Any `end[].at` or `limits.maxCheckpoints` key
+naming a label the ruleset never declares is refused at compile time.
 
-Because the check runs after every write, a condition can hold for a moment
-in the middle of a rule: in poker, one player holds every chip not in the pot
-whenever the others are all in. A ruleset with such moments gives the
-scenario something to wait for; hold 'em sets `game.street` to `done` between
-hands, and its scenarios test for that. An outcome need not name a winner:
-the junkyard's is a census.
+An outcome need not name a winner: the junkyard's is a census.
 
 ## The log
 
@@ -517,13 +586,17 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
 | `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 
-Scenario setup is in the log too, so a log alone rebuilds its match; the
-`seed` entry carries the seed as it was given. An entry with `by` was
-authored by a referee seat.
+Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
+(`t: 'seed'`) stamps the seed as it was given along with the environment that
+wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
+`ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
+(`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
+`scenarioHash` (`hashScenario(scenario)`). An entry with `by` was authored by
+a referee seat.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { bindSeats, Match, RuleError, type Decision } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
-import { behaviorsFor, compileWith, findSeed, loadScenario, play, read as readState, refusal } from './helpers.ts';
+import { behaviorsFor, compileWith, loadScenario, play, read as readState, refusal } from './helpers.ts';
 
 const registry = loadRuleset('junkyard');
 const yard = loadScenarioFile(registry, 'junkyard', 'yard');
@@ -42,7 +42,7 @@ const pile = (id: string, pos: [number, number], parts: Entity[]): Setup => ({
 
 /** A small empty yard with what a test names. Nothing falls from the sky. */
 const bench = (setups: Setup[], game: Record<string, unknown> = {}, behavior?: string) => loadScenario(registry, {
-  format: 2, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.3.0' },
+  format: 3, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.4.0' },
   seats: { rust: behavior ? { behavior } : {}, chrome: behavior ? { behavior } : {}, yardmaster: { referee: true } },
   space: { width: 6, height: 6 }, game: { dropEvery: 0, ...game },
   entities: setups.flatMap((setup) => setup.entities), links: setups.flatMap((setup) => setup.links),
@@ -183,15 +183,15 @@ describe('machines make and unmake machines', () => {
       robot('a', 'chrome', [1, 1], [part('ram', 'striker', { rate: 2 })]),
       machine('z', 'rust', [2, 1], [part('lamp', 'eye')], 1),
     ]);
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, scenario, seed);
-      for (let i = 0; i < 40 && attempt.state.entities.z; i++) {
-        const turn = turnOf(attempt, 'a');
-        attempt.submit(turn.options.findIndex((option) => option.intent === (turn.options.some((other) => other.intent === 'strike') ? 'strike' : 'idle')));
-        attempt.advance();
-      }
-      return attempt.state.entities.z ? undefined : attempt;
-    });
+    // Strike 1: swing d6 = 6 (hits), target working part d1 = 1 (breaks lamp).
+    // Strike 2: swing d6 = 6 (hits), nothing left to break -> collapses z.
+    const match = new Match(registry, scenario, 1, { rolls: [6, 1, 6] });
+    for (let i = 0; i < 10 && match.state.entities.z; i++) {
+      const turn = turnOf(match, 'a');
+      match.submit(turn.options.findIndex((option) => option.intent === (turn.options.some((other) => other.intent === 'strike') ? 'strike' : 'idle')));
+      match.advance();
+    }
+    expect(match.state.entities.z).toBeUndefined();
     expect(signals(match, 'part.broke').map((event) => event.args)).toEqual([{ part: 'lamp', on: 'z' }]);
     expect(signals(match, 'machine.collapsed')).toHaveLength(1);
     // What was a machine is a pile: its part, and its frame.
@@ -325,7 +325,7 @@ describe('the yardmaster', () => {
 
   it('sees a junk primitive do a job once a layer puts it in the library', () => {
     const extension = {
-      format: 2, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.3.0' },
+      format: 3, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.4.0' },
       enums: { job: ['drill'] },
       tables: { jobs: { 'matter/source': 'drill' } },
       intents: {
@@ -343,7 +343,7 @@ describe('the yardmaster', () => {
     };
     const extended = compileWith(readYaml('rulesets/junkyard/ruleset.yaml'), [extension]);
     const doc = {
-      format: 2, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.3.0' },
+      format: 3, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.4.0' },
       seats: { rust: {}, yardmaster: { referee: true } }, space: { width: 4, height: 4 }, game: { dropEvery: 0 },
       ...((setup) => ({ entities: setup.entities, links: setup.links }))(machine('a', 'rust', [1, 1], [
         part('eye', 'eye'), part('brain', 'brain'), part('legs', 'legs', { rate: 2 }), part('bit', 'junk'),

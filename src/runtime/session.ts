@@ -3,19 +3,20 @@
 // demand, and follows relations. State never changes under a session: every
 // write produces a new state and a new session.
 
-import { Cell, type HostCall, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
-import { RuleError, type Compiled, type FieldSpec, type KindSpec, type Registry } from '../compile/program.ts';
+import { Cell, type HostCall, type SpaceHost } from '../lib/functions.ts';
+import { RuleError, type Compiled, type FieldSpec, type KindSpec, type Registry, type VisibleSpec } from '../compile/program.ts';
 import type { ValueType } from '../types.ts';
 import { showType } from '../types.ts';
 import { produce } from 'immer';
+import type { Ground } from './map.ts';
 import type { State, Value } from './state.ts';
 
 /** What stays fixed for a whole match: the space, its host, and the seats. */
 export interface World {
-  /** The host of the map as the scenario gives it. */
+  /** The geometry host of the map, built once per map. */
   host: SpaceHost;
-  /** The map with what play has changed laid over it, and its host. Absent when the ruleset has no grid. */
-  ground?: (overlay: State['ground']) => { map: SpaceMap; host: SpaceHost };
+  /** Live ground lookups, blocking predicates, and lazy mapAt. Absent when the ruleset has no grid. */
+  ground?: Ground;
   space: { width: number; height: number; unit: number };
   seats: string[];
 }
@@ -85,40 +86,146 @@ export function invalid(registry: Registry, world: World, state: State, type: Va
   }
 }
 
+export interface DerivedEntry {
+  value: unknown;
+  deps: Set<string>;
+  calls?: HostCall[];
+  rebind: boolean;
+}
+
+export interface DerivedCache {
+  entries: Map<string, DerivedEntry>;
+  byDep: Map<string, Set<string>>;
+}
+
+function containsRef(type: ValueType): boolean {
+  if (type.k === 'ref') return true;
+  if (type.k === 'list') return containsRef(type.of);
+  if (type.k === 'map') return containsRef(type.val);
+  return false;
+}
+
 export class Session {
-  private readonly derived = new Map<string, unknown>();
-  private readonly derivedCalls = new Map<string, HostCall[]>();
+  private readonly derived: Map<string, DerivedEntry>;
+  private readonly derivedByDep: Map<string, Set<string>> | null;
   private readonly computing = new Set<string>();
   private readonly handles = new Map<string, Handle>();
   private readonly globals: Record<string, unknown>;
+  private depTracker: Set<string> | null = null;
   readonly registry: Registry;
   readonly state: State;
   readonly world: World;
-  /** The seat whose view this is. Absent: the session sees everything, as the rules do. */
+  /** The agent entity id whose view this is. Absent: the session sees everything, as the rules do. */
   readonly viewer?: string;
   private unfiltered: Session | null = null;
 
-  constructor(registry: Registry, state: State, world: World, viewer?: string) {
+  constructor(registry: Registry, state: State, world: World, viewer?: string, derivedCache?: DerivedCache) {
     this.registry = registry;
     this.state = state;
     this.world = world;
     this.viewer = viewer;
+    this.derived = derivedCache ? derivedCache.entries : new Map();
+    this.derivedByDep = derivedCache ? derivedCache.byDep : null;
     this.globals = registry.globalsFor(this);
   }
 
-  /** The host of the ground as it stands in this state. */
+  /** Records a state read dependency when an evaluation is being tracked. */
+  noteDep(dep: string): void {
+    this.depTracker?.add(dep);
+  }
+
+  /** Evaluates an expression while recording all state read dependencies into `deps`. */
+  evalTracked(compiled: Compiled, vars: Record<string, unknown>, deps: Set<string>): unknown {
+    const prev = this.depTracker;
+    this.depTracker = deps;
+    try {
+      return this.eval(compiled, vars);
+    } finally {
+      this.depTracker = prev;
+      if (prev) for (const d of deps) prev.add(d);
+    }
+  }
+
+  /** The geometry host of the map, built once per map. */
   get host(): SpaceHost {
-    return this.world.ground ? this.world.ground(this.state.ground ?? {}).host : this.world.host;
+    return this.world.host;
   }
 
   /**
-   * Whether `viewer` may see a field (of entity `id`) or a global (no id).
+   * Evaluates a `VisibleSpec` against the unfiltered state.
+   * When `viewerId` is absent, only viewer-independent specs can return `true`.
+   */
+  evalVisible(spec: VisibleSpec | undefined, viewerId?: string, selfId?: string, selfKind?: string, deps?: Set<string>): boolean {
+    if (!spec) return true;
+    if (spec.constant !== undefined) return spec.constant;
+    if (this.viewer !== undefined) {
+      return (this.unfiltered ??= new Session(this.registry, this.state, this.world)).evalVisible(spec, viewerId, selfId, selfKind, deps);
+    }
+    const vars: Record<string, unknown> = {};
+    if (selfId !== undefined) vars.self = this.handle(selfId, selfKind!);
+    const run = (compiled: Compiled) => (deps ? this.evalTracked(compiled, vars, deps) : this.eval(compiled, vars)) === true;
+    if (spec.expr) {
+      if (spec.usesViewer) {
+        if (viewerId === undefined) return false;
+        const viewerEntity = this.state.entities[viewerId];
+        if (!viewerEntity) return false;
+        vars.viewer = this.handle(viewerId, viewerEntity.kind);
+      }
+      return run(spec.expr);
+    }
+    if (spec.byKind) {
+      if (viewerId === undefined) return spec.default ?? false;
+      const viewerEntity = this.state.entities[viewerId];
+      if (!viewerEntity) return false;
+      const compiled = spec.byKind.get(viewerEntity.kind);
+      if (!compiled) return spec.default ?? false;
+      vars.viewer = this.handle(viewerId, viewerEntity.kind);
+      return run(compiled);
+    }
+    return true;
+  }
+
+  /**
+   * Whether `viewerId` is aware of entity `targetId`'s existence.
+   * An agent is always aware of its own existence (`kind.visible` is skipped for `viewer == self`).
+   */
+  entityVisible(viewerId: string, targetId: string): boolean {
+    if (viewerId === targetId) return true;
+    const entity = this.state.entities[targetId];
+    if (!entity) return false;
+    return this.evalVisible(this.kind(entity.kind).visible, viewerId, targetId, entity.kind);
+  }
+
+  /**
+   * Whether `viewerId` may see a field (of entity `id`) or a global (no id).
    * The visibility expression itself is evaluated with everything in sight.
    */
-  visibleTo(viewer: string, spec: FieldSpec, id?: string, kind?: string): boolean {
-    if (!spec.visible) return true;
-    if (this.viewer !== undefined) return (this.unfiltered ??= new Session(this.registry, this.state, this.world)).visibleTo(viewer, spec, id, kind);
-    return this.eval(spec.visible, { viewer, ...(id === undefined ? {} : { self: this.handle(id, kind!) }) }) === true;
+  visibleTo(viewerId: string, spec: FieldSpec, id?: string, kind?: string): boolean {
+    return this.evalVisible(spec.visible, viewerId, id, kind);
+  }
+
+  /** `aware(e)` in CEL: true outside a view, or when the viewing agent is aware of `id`. */
+  isAware(id: string): boolean {
+    if (this.viewer === undefined) return true;
+    return this.entityVisible(this.viewer, id);
+  }
+
+  /** `aware(e, 'f')` in CEL: true outside a view, or when the viewing agent is aware of `id` and its field/derived `name`. */
+  isAwareField(id: string, kind: KindSpec, name: string): boolean {
+    if (this.viewer === undefined) return true;
+    if (!this.entityVisible(this.viewer, id)) return false;
+    const fieldSpec = kind.fields.get(name);
+    if (fieldSpec) return this.visibleTo(this.viewer, fieldSpec, id, kind.name);
+    if (kind.derived.has(name)) {
+      try {
+        this.readDerived(id, kind, name);
+        return true;
+      } catch (error) {
+        if (error instanceof RuleError && error.code === 'hidden') return false;
+        throw error;
+      }
+    }
+    return false;
   }
 
   /** Evaluates an expression with the given (already hydrated) variables. */
@@ -162,25 +269,31 @@ export class Session {
   }
 
   entitiesOf(kind: string): Handle[] {
+    this.noteDep(`k:${kind}`);
     return Object.entries(this.state.entities)
-      .filter(([, entity]) => entity.kind === kind)
+      .filter(([id, entity]) => entity.kind === kind && (this.viewer === undefined || this.entityVisible(this.viewer, id)))
       .map(([id]) => this.handle(id, kind));
   }
 
   readGlobal(name: string): unknown {
+    this.noteDep(`g:${name}`);
     const spec = this.registry.globals.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec)) {
-      throw new RuleError('hidden', `game.${name} is hidden from seat "${this.viewer}"`);
+      throw new RuleError('hidden', `game.${name} is hidden from agent "${this.viewer}"`);
     }
     return this.hydrate(this.state.game[name], spec.type);
   }
 
   readField(id: string, kind: KindSpec, name: string): unknown {
+    this.noteDep(`f:${id}\u0000${name}`);
     const entity = this.state.entities[id];
     if (!entity) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
+    if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
+      throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
+    }
     const spec = kind.fields.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec, id, kind.name)) {
-      throw new RuleError('hidden', `${kind.name}.${name} of "${id}" is hidden from seat "${this.viewer}"`);
+      throw new RuleError('hidden', `${kind.name}.${name} of "${id}" is hidden from agent "${this.viewer}"`);
     }
     return this.hydrate(entity.fields[name], spec.type);
   }
@@ -188,26 +301,52 @@ export class Session {
   readDerived(id: string, kind: KindSpec, name: string): unknown {
     const key = `${id}\u0000${name}`;
     const outer = this.registry.trace;
-    if (this.derived.has(key)) {
+    const spec = kind.derived.get(name)!;
+    const cached = this.derived.get(key);
+    if (cached) {
+      if (this.depTracker) for (const d of cached.deps) this.depTracker.add(d);
       // A traced reader is shown the host calls the value was computed from, cached or not.
-      outer?.push(...(this.derivedCalls.get(key) ?? []));
-      return this.derived.get(key);
+      if (outer && cached.calls) outer.push(...cached.calls);
+      return cached.rebind ? this.hydrate(cached.value as Value, spec.type) : cached.value;
     }
     if (this.computing.has(key)) throw new RuleError('cycle', `derived value ${kind.name}.${name} depends on itself`);
     if (!this.state.entities[id]) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
+    if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
+      throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
+    }
     this.computing.add(key);
     const calls: HostCall[] = [];
     if (outer) this.registry.trace = calls;
+    const deps = new Set<string>([`e:${id}`]);
+    const prevTracker = this.depTracker;
+    this.depTracker = deps;
     try {
-      const spec = kind.derived.get(name)!;
       const self = this.handle(id, kind.name);
       const value = spec.each
         ? new Map(spec.each.keys.map((item) => [item, this.eval(spec.value, { self, [spec.each!.variable]: item })]))
         : this.eval(spec.value, { self });
-      this.derived.set(key, value);
-      if (outer) this.derivedCalls.set(key, calls);
+      const rebind = containsRef(spec.type);
+      const entry: DerivedEntry = {
+        value: rebind ? dehydrate(value) : value,
+        deps,
+        ...(outer ? { calls } : {}),
+        rebind,
+      };
+      this.derived.set(key, entry);
+      if (this.derivedByDep) {
+        for (const dep of deps) {
+          let set = this.derivedByDep.get(dep);
+          if (!set) {
+            set = new Set();
+            this.derivedByDep.set(dep, set);
+          }
+          set.add(key);
+        }
+      }
       return value;
     } finally {
+      this.depTracker = prevTracker;
+      if (prevTracker) for (const d of deps) prevTracker.add(d);
       this.computing.delete(key);
       if (outer) {
         this.registry.trace = outer;
@@ -217,11 +356,17 @@ export class Session {
   }
 
   readRelation(id: string, kind: KindSpec, name: string): Handle[] {
+    if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
+      throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
+    }
     const { rel, side, other } = kind.traversals.get(name)!;
+    this.noteDep(`r:${rel}\u0000${side}\u0000${id}`);
     const links = this.state.links[rel] ?? [];
-    return side === 'from'
-      ? links.filter(([from]) => from === id).map(([, to]) => this.handle(to, other))
-      : links.filter(([, to]) => to === id).map(([from]) => this.handle(from, other));
+    const ids = side === 'from'
+      ? links.filter(([from]) => from === id).map(([, to]) => to)
+      : links.filter(([, to]) => to === id).map(([from]) => from);
+    return (this.viewer === undefined ? ids : ids.filter((otherId) => this.entityVisible(this.viewer!, otherId)))
+      .map((otherId) => this.handle(otherId, other));
   }
 
   /** The messages of every kind check the entity fails. */
@@ -237,18 +382,88 @@ export class Session {
   }
 }
 
-/** The state as `viewer` may know it: every field and global hidden from that seat is left out. */
-export function viewOf(registry: Registry, state: State, world: World, viewer: string): State {
+/** The state as `agentId` may know it: every entity, link, field, and global hidden from that agent is left out. */
+export function agentViewOf(registry: Registry, state: State, world: World, agentId: string): State {
   if (!registry.secrets) return state;
   const session = new Session(registry, state, world);
   return (produce as (base: State, recipe: (draft: State) => void) => State)(state, (draft) => {
     for (const spec of registry.globals.values()) {
-      if (!session.visibleTo(viewer, spec)) delete draft.game[spec.name];
+      if (!session.visibleTo(agentId, spec)) delete draft.game[spec.name];
     }
+    const hidden = new Set<string>();
     for (const [id, entity] of Object.entries(state.entities)) {
-      for (const spec of registry.kinds.get(entity.kind)!.fields.values()) {
-        if (!session.visibleTo(viewer, spec, id, entity.kind)) delete draft.entities[id].fields[spec.name];
+      if (!session.entityVisible(agentId, id)) {
+        hidden.add(id);
+        delete draft.entities[id];
+        continue;
       }
+      for (const spec of registry.kinds.get(entity.kind)!.fields.values()) {
+        if (!session.visibleTo(agentId, spec, id, entity.kind)) delete draft.entities[id].fields[spec.name];
+      }
+    }
+    if (hidden.size > 0) {
+      for (const [rel, pairs] of Object.entries(state.links)) {
+        draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
+      }
+    }
+    for (const id of Object.keys(draft.memory)) {
+      if (id !== agentId) delete draft.memory[id];
+    }
+  });
+}
+
+/**
+ * The state as `seat` may know it: viewer-independent items are always present;
+ * viewer-dependent items are present when any live agent of `seat` is aware of them.
+ */
+export function viewOf(registry: Registry, state: State, world: World, seat: string): State {
+  if (!registry.secrets) return state;
+  const session = new Session(registry, state, world);
+  const agents = Object.entries(state.entities)
+    .filter(([, entity]) => {
+      const agent = registry.kinds.get(entity.kind)?.agent;
+      return agent !== undefined && entity.fields[agent.seat] === seat;
+    })
+    .map(([id]) => id);
+  const agentSet = new Set(agents);
+  return (produce as (base: State, recipe: (draft: State) => void) => State)(state, (draft) => {
+    for (const spec of registry.globals.values()) {
+      const ok = !spec.visible
+        ? true
+        : !spec.visible.usesViewer
+          ? session.evalVisible(spec.visible)
+          : agents.some((a) => session.visibleTo(a, spec));
+      if (!ok) delete draft.game[spec.name];
+    }
+    const hidden = new Set<string>();
+    for (const [id, entity] of Object.entries(state.entities)) {
+      const kind = registry.kinds.get(entity.kind)!;
+      const entityOk = agents.includes(id) || (!kind.visible
+        ? true
+        : !kind.visible.usesViewer
+          ? session.evalVisible(kind.visible, undefined, id, entity.kind)
+          : agents.some((a) => session.entityVisible(a, id)));
+      if (!entityOk) {
+        hidden.add(id);
+        delete draft.entities[id];
+        continue;
+      }
+      for (const spec of kind.fields.values()) {
+        const fieldOk = !spec.visible
+          ? true
+          : !spec.visible.usesViewer
+            ? session.evalVisible(spec.visible, undefined, id, entity.kind)
+            : agents.some((a) => session.entityVisible(a, id) && session.visibleTo(a, spec, id, entity.kind));
+        if (!fieldOk) delete draft.entities[id].fields[spec.name];
+      }
+    }
+    if (hidden.size > 0) {
+      for (const [rel, pairs] of Object.entries(state.links)) {
+        draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
+      }
+    }
+    for (const id of Object.keys(draft.memory)) {
+      if (!agentSet.has(id)) delete draft.memory[id];
     }
   });
 }

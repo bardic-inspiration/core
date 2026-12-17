@@ -33,24 +33,43 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 - The flow runs until a prompt needs a decision ([Decisions](#decisions)),
   and goes on when the decision is taken.
 - A match ends in one of three ways, each an `end` entry:
-  - with the outcome of the first scenario end condition that holds. The
-    conditions are checked in order, once after setup and then after every
-    write a rule or a referee makes;
+  - with the outcome of the first scenario end condition that holds. When a
+    ruleset declares no `checkpoint` effects, end conditions are checked in
+    declaration order once after setup and after every write a rule or a
+    referee makes. When a ruleset declares at least one `checkpoint`, end
+    conditions run after setup (for conditions without `at`) and at
+    checkpoints whose label matches `at` (or any checkpoint when `at` is
+    absent), never mid-rule between writes — except conditions marked
+    `immediate: true`, which also run after every write;
   - as `{ result: complete }` when the flow runs out;
   - as `{ result: limit }` when a decision is needed and the match has
     already taken the scenario's `limits.maxDecisions` (10,000 when it gives
-    none).
+    none), or as `{ result: limit, limit: 'checkpoints', label }` when a
+    checkpoint reaches `limits.maxCheckpoints` (either an integer bounding
+    total checkpoints or a per-label map).
+- When a `checkpoint` effect executes, it runs in exact order:
+  1. logs `{ t: 'checkpoint', seq, label, count, cause? }` and increments
+     `state.checkpoints` and `state.checkpointsByLabel[label]`;
+  2. evaluates kind `checks` on live entities, throwing `RuleError`
+     (`invalid-value`) listing entity id and message on failure;
+  3. settles every live agent's perception against what it was last aware of,
+     logging `t: 'perceive'` entries (`lost` / `seen`);
+  4. evaluates scenario `end` conditions in declaration order whose `at` is
+     absent or equals `label`, ending the match on the first that holds;
+  5. checks `limits.maxCheckpoints`, ending the match with
+     `{ result: 'limit', limit: 'checkpoints', label }` when reached.
 - Nothing runs after a match has ended.
 - A rule that cannot be carried out stops the match with a `RuleError`
   saying why. Among them: a `create` whose instance fails a kind check, a
-  value of the wrong type, a write to a cell off the map or one that leaves
-  the cell failing a check, a read of a value hidden from the deciding seat,
-  a `roll` of fewer than zero dice or of a die with no sides, a `done`
-  outside any prompt, and a flow that runs a million steps without reaching
-  a decision.
-- A kind's checks are enforced when an instance is created and after a
-  referee's changes. A rule's `set` does not run them; `Match.violations()`
-  reports every check that fails in the current state.
+  `checkpoint` where a live entity fails a kind check, a value of the wrong
+  type, a write to a cell off the map or one that leaves the cell failing a
+  check, a read of a value hidden from the deciding seat, a `roll` of fewer
+  than zero dice or of a die with no sides, a `done` outside any prompt, and
+  a flow that runs a million steps without reaching a decision.
+- A kind's checks are enforced when an instance is created, after a
+  referee's changes, and at every `checkpoint`. A rule's `set` does not run
+  them; `Match.violations()` reports every check that fails in the current
+  state.
 - Chance comes only from seeded streams: one for the rules' dice, keyed by
   the match seed, and one for each seat's driver, keyed by the seed and the
   seat. How a seat decides never moves the dice (`INV-3`).
@@ -59,19 +78,31 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 
 Every decision in a match is asked, chosen, and recorded the same way,
 whether the flow asks for a turn or an intent's effects ask for a reaction:
-the runtime enumerates the deciding seat's options, a driver returns the
-index of one, and the choice is one `intent` entry in the log. The contract,
-and how scripted seats choose, is in [`decisions.md`](decisions.md).
+a prompt names a live agent, its owning seat is read from its declared
+`agent.seat` field, the runtime enumerates the options, a driver returns the
+index of one, and the choice is one `intent` entry in the log carrying both
+`seat` and `agent`. The contract, and how scripted seats choose, is in
+[`decisions.md`](decisions.md).
 
 ## Hidden information
 
-- A field or a global may declare who sees it. The rules see everything.
-- A seat's options, and a behavior's scores for them, are worked out through
-  that seat's view. Reading a hidden value there is an error, not a blank.
-- A derived value is hidden from a seat whenever anything it reads is.
-- A referee seat sees everything.
-- The log is not filtered by seat, and the seats' streams are in every
-  seat's view.
+- A kind, field, or global may declare `visible` to say which agents see it.
+  The rules see everything.
+- An agent's options, and a behavior's scores for them, are worked out through
+  the deciding agent's view (`match.agentView(agent)`).
+- When `kind.visible` is `false` for an agent, that entity is absent from
+  `all.<kind>`, relation traversals, `state.entities`, and `state.links` in
+  that agent's view. An agent is always aware of its own existence, though its
+  own fields may still be hidden.
+- In intent domains and gates, reading something hidden omits that candidate
+  and `match.explain()` reports it as `hidden`. In behavior expressions,
+  reading something hidden throws `RuleError` (`hidden`) unless guarded by
+  `aware(e)` / `aware(e, 'f')`.
+- A derived value is hidden from an agent whenever anything it reads is.
+- `match.view(seat)` includes viewer-independent items always, and
+  viewer-dependent items when any live agent of `seat` is aware of them. A
+  referee seat sees the unfiltered `match.state`.
+- The log is not filtered, and the seats' streams are in every view.
 
 ## Referees
 
@@ -81,8 +112,9 @@ and how scripted seats choose, is in [`decisions.md`](decisions.md).
   write to a mutable cell layer. Each must be something the ruleset
   declares, typed as it declares it. The changes of one call are applied
   together or not at all.
-- A ruling makes an intent happen for a seat, whatever is on offer. Its
-  params are type-checked; its gates are not evaluated.
+- A ruling makes an intent happen for an acting agent, whatever is on offer;
+  the deciding seat is derived from that agent's declared `agent.seat` field.
+  Its params are type-checked; its gates are not evaluated.
 - A change or a ruling made while a decision is pending sets that decision
   aside; the prompt asks again afterwards.
 - Every entry a referee authors carries `by`, the referee's seat.
@@ -113,11 +145,13 @@ and how scripted seats choose, is in [`decisions.md`](decisions.md).
 
 - A map document is never changed. A match holds its writes to mutable
   layers in its state; the ground is the map with those laid over it.
-- Expressions and the host answer from the ground as it stands, so a write
-  takes effect from the next expression on.
-- A host is a pure function of one map. It is never told of a change: core
-  builds a host from each ground a match passes through.
-- `scenario.mapAt(state)` returns the same object for the same
+- Expressions answer from the ground as it stands, so a write takes effect
+  from the next expression on.
+- A grid host answers pure geometry and is built once per map in
+  `loadScenario`. A write to one cell updates only that cell's overlay and
+  recomputes `blocksMove` and `blocksSight` for that cell alone.
+- `scenario.mapAt(state)` is materialized lazily and memoized by
+  `state.ground` identity, returning the same object for the same
   `state.ground`.
 - Two matches on one map do not see each other's writes.
 
@@ -133,5 +167,5 @@ What core does not do.
 - An intent chosen at a prompt returns no value to the effects that
   prompted it, and a signal returns none to what emitted it.
 - A log does not hold its map; it holds what play changed on it.
-- A write to one key of a map-typed global is logged as the whole map, and
-  a write to one cell builds the ground and its host again.
+- A write to one key of a map-typed global logs `{ t: 'global', field, key, value }` and `apply` updates only `draft.game[field][key]`; a whole-map write logs `{ t: 'global', field, value }`.
+- Core tracks read dependencies for cached derived values, scenario end conditions, checkpoint kind checks, and perception settling so unaffected entries are carried across state transitions and only expressions whose dependencies changed are re-evaluated.

@@ -1,7 +1,7 @@
 # English draughts. A closed game written in the open-game format: nothing is
 # authored during play, and the scenario declares the end.
-format: 2
-ruleset: { id: checkers, version: 0.2.1, title: Checkers (English draughts) }
+format: 3
+ruleset: { id: checkers, version: 0.3.0, title: Checkers (English draughts) }
 
 seats: [red, black]
 
@@ -18,6 +18,11 @@ globals:
   quiet: { type: int, default: 0, doc: King moves since the last capture or man move. }
 
 kinds:
+  player:
+    agent:
+      seat: seat
+    fields:
+      seat: seat
   piece:
     fields:
       owner: seat
@@ -90,14 +95,18 @@ intents:
       - done: true
 
 flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
   - while: true
     do:
       - each: player
-        in: seats
+        in: all.player
         do:
           - prompt:
-              seat: player
+              agent: player
               offer: [jump, step]
               repeat: true
               ifNone:
-                - set: { game.blocked: player }
+                - set: { game.blocked: player.seat }

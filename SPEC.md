@@ -7,59 +7,26 @@ leaves here only what it did not build
 ([`AGENTS.md`](AGENTS.md) "Docs and the spec"). How to write and use it:
 [`docs/spec-driven-development.md`](docs/spec-driven-development.md).
 
-The spec covers two releases, v2.0.0 and v2.1.0, and every section names the
+The spec covers v2.1.0 and unassigned design, and every section names the
 release that builds it on its first line. The rules the design must keep are
 [`docs/architecture.md`](docs/architecture.md) "Invariants", and the nouns it
 uses are defined in its "Concepts".
 
 | Read | For |
 |---|---|
-| [`spec/decisions.md`](spec/decisions.md) | How agents decide: awareness, memory, and ranged decisions (v2.0.0); remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures (v2.1.0). |
+| [`spec/decisions.md`](spec/decisions.md) | How agents decide (v2.1.0): remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
 
 ## Objectives
 
-### v2.0.0 — the contract
-
-v2.0.0 holds every breaking change this spec makes. It settles each surface
-something outside core depends on — the format's shape, the host contract,
-the decision a seat is shown, and the log — so that v2.1.0 only adds.
-
-It builds: [Format version 3](#format-version-3), [Agents and
-props](#agents-and-props), [Checkpoints, end conditions, and kind
-checks](#checkpoints-end-conditions-and-kind-checks), [Compile-time static
-checks](#compile-time-static-checks), [Log metadata](#log-metadata), [The
-roll override](#the-roll-override), [Rule coverage](#rule-coverage), the
-[Geometry-only grid host](#geometry-only-grid-host), [Work in proportion to
-change](#work-in-proportion-to-change), and
-[`spec/decisions.md`](spec/decisions.md) "Awareness", "Memory", and
-"Decisions with large ranges".
-
-It is reached when:
-
-- every shipped ruleset, behavior set, map, and scenario is `format: 3`;
-  every shipped ruleset whose seats decide declares an agent kind; and every
-  option is worked out through the deciding agent's view;
-- a match records what each agent perceived, and `fold`, `replay`, `fork`,
-  and snapshots reproduce every agent's memory;
-- a decision with a wide numeric parameter is offered as one option with a
-  range, and hold 'em's raise is one;
-- the grid host answers geometry only and is built once per map;
-- `replay` refuses a log it cannot replay before running any rule, naming
-  why;
-- no rule test searches for a seed;
-- each case under [Work in proportion to
-  change](#work-in-proportion-to-change) is held by a test that counts the
-  work.
-
 ### v2.1.0 — the build-out
 
 v2.1.0 adds to the format, the behavior format, and the exported API, and
-breaks nothing v2.0.0 settles: every document v2.0.0 accepts is accepted and
-plays the same, and every engine, host, and log reader written for v2.0.0
-works unchanged. A change v2.1.0 turns out to need that would break one of
-these is a major version of its own, not part of v2.1.0.
+breaks nothing the current contract settles: every document format 3 accepts
+is accepted and plays the same, and every engine, host, and log reader written
+for it works unchanged. A change v2.1.0 turns out to need that would break one
+of these is a major version of its own, not part of v2.1.0.
 
 It builds: [Returned values](#returned-values),
 [Modules](#modules), [Composed derived values](#composed-derived-values),
@@ -96,435 +63,13 @@ its vocabulary from becoming core's.
 
 ### No browser in the gate
 
-Neither release makes `check` depend on a browser. Logs are the same in
+v2.1.0 does not make `check` depend on a browser. Logs are the same in
 every engine because core computes them from arithmetic ECMAScript defines
 exactly ([`spec/decisions.md`](spec/decisions.md) "Deterministic math"), and
 the performance targets are measured and reported, never gated on time
-([Work in proportion to change](#work-in-proportion-to-change)).
+([`docs/architecture.md`](docs/architecture.md) "Quality bars").
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
-
-## Format version 3
-
-Release: v2.0.0.
-
-- `FORMAT_VERSION` is `3`. Every document — ruleset, extension, kit, behavior
-  set, map, and scenario, and the module, content, and export documents
-  v2.1.0 adds — declares `format: 3`. Core refuses any other `format` value
-  (`INV-2`).
-- A minor version adds keys to format 3 without changing its number. A core
-  refuses any key it does not know (`INV-2`), so a document that uses a key
-  v2.1.0 adds is refused by v2.0.0, with the key named.
-
-## Agents and props
-
-Release: v2.0.0.
-
-| Term | Meaning |
-|---|---|
-| Agent | An entity of a kind marked `agent`: it decides, holds awareness and memory, and is owned by exactly one seat. |
-| Prop | An entity of any other kind: it never decides and holds no awareness or memory (a card, a chip, a weapon, a boulder). |
-| Seat | As in [`docs/architecture.md`](docs/architecture.md) "Concepts", owning any number of agents (including zero, as a referee seat does). |
-
-### Declaring agents
-
-```yaml
-kinds:
-  creature:
-    agent:
-      seat: seat                  # required: a declared field of type `seat` on this kind
-      archetype: "self.size"      # optional: string/enum expression over `self`, for prediction
-    visible: "!self.hidden || viewer.passivePerception >= self.stealth"
-    fields:
-      seat: seat
-```
-
-- A kind is an agent kind when it declares
-  `agent: { seat: <fieldName>, archetype?: <expr> }`.
-- Refused at compile time (`INV-2`):
-  - `agent.seat` does not name a declared field of that kind, or that field's
-    type is not `seat`;
-  - `agent.archetype`, when given, does not type-check as `string` or an enum
-    over `{ self }`, or reads a field, derived value, or relation that
-    declares a `visible` other than `true`;
-  - a ruleset contains a `prompt` effect but declares no agent kind.
-  Why: an agent's archetype is recorded once for every agent that perceives
-  it ([`spec/decisions.md`](spec/decisions.md) "Memory"), so it may read
-  only what every viewer sees.
-- An agent's archetype is the value of `agent.archetype`, or its kind's name
-  when the kind declares none.
-- The seat field is an ordinary field and may be written. The deciding seat
-  is read from it when a decision is asked; a write afterwards takes effect
-  at the next decision.
-  Why: control can change hands during play (a charmed creature, a traded
-  piece) without the agent's memory being lost.
-- Every shipped ruleset whose seats decide declares at least one agent kind
-  (`player` in hold 'em and checkers, `creature` in 5e, `machine` in
-  junkyard).
-
-### Prompts and adjudication
-
-```yaml
-- prompt:
-    agent: actor                  # expression whose static type is an agent kind
-    with: { actor: actor }
-    offer: [turn]
-    repeat: true
-    ifNone: [...]
-```
-
-- `prompt` replaces `seat:` with `agent:`. The compiler verifies that `agent`
-  evaluates to a declared agent kind; `prompt.seat` is refused (`INV-2`).
-- At runtime, the deciding agent is that live entity (`RuleError` if missing
-  or destroyed), and the deciding seat is read from its declared `agent.seat`
-  field (`RuleError` if not a seat in the scenario).
-- `Decision` and `SeatRequest` carry both `seat: string` and `agent: string`
-  (the deciding agent's entity id). `SeatRequest.state` is
-  `match.agentView(agent)`, not the seat's view. The `intent` log entry
-  records both `seat` and `agent`.
-  Why: a seat playing several agents would otherwise be shown, for each
-  decision, what all of them perceive.
-- `match.adjudicate(refereeSeat, agentId, intentName, params)` takes the
-  acting agent's entity id (`RuleError` if missing or not of an agent kind);
-  the deciding seat follows from its declared seat field.
-- Inside an intent's `in`, `gate`, `effects`, and a behavior's expressions,
-  `seat` remains in scope (type `seat`).
-
-### Per-agent visibility and whole-entity hiding
-
-- `visible` may be declared on a **kind**, a **field**, or a **global**.
-- **Typing `viewer`:**
-  - When a ruleset declares one agent kind `K`, `visible: <bool expr>` binds
-    `viewer: K` (and `self` on kind and field `visible`).
-  - When a ruleset declares more than one agent kind, a `visible` expression
-    that reads `viewer` is written as a map keyed by agent kind
-    (`visible: { creature: "...", drone: "..." }`, covering every declared
-    agent kind or supplying `default: true | false`). A bare constant
-    `visible: true | false` works with any number of agent kinds.
-  - Why: CEL refuses `dyn`; per-kind typing keeps every visibility expression
-    statically checked (`INV-2`).
-- A `visible` expression always runs against the unfiltered state, so it
-  cannot trigger nested visibility errors or cycles.
-- **Whole-entity hiding:** When `kind.visible` evaluates to `false` for agent
-  `A`:
-  - the entity is absent from `all.<kind>` and from every relation traversal
-    in `A`'s view;
-  - in `match.agentView(agentId)`, the entity is omitted from
-    `state.entities` and any link referencing it is omitted from
-    `state.links`;
-  - an agent is always aware of its own existence (`kind.visible` is not
-    evaluated for `viewer == self`); its own individual fields may still be
-    hidden from `self` by `fields.<f>.visible`.
-- **Field and global hiding:** As in [`docs/matches.md`](docs/matches.md)
-  "Hidden information", evaluated for the deciding agent instead of the
-  seat.
-- **Reading what is hidden.** A handle to a hidden entity can still reach a
-  view, through a prompt's `with:` or a `ref` field.
-  - `aware(e)` is `true` when the agent whose view is being evaluated is
-    aware of entity `e`, and `aware(e, 'f')` when it is aware of `e` and of
-    its field (or derived value) `f`; the compiler checks that `f` is
-    declared on `e`'s kind. Outside a view (effects, reactions, derived
-    values, end conditions), `aware` is `true`.
-  - In an intent's domains and gates, a candidate whose evaluation reads a
-    hidden entity, field, derived value, or global is not an option, and
-    `match.explain()` reports the gate or domain that read it as `hidden`.
-    Why: whether the candidate is offered does not depend on the hidden
-    value, so nothing leaks, and an unseen attacker can't end the match by
-    being passed to a gate.
-  - Anywhere else in a view — a behavior's expressions — reading something
-    hidden throws `RuleError`; `aware` guards it.
-- **Seat view:** In `match.view(seat)`, an entity, link, field, or global
-  whose visibility does not depend on the viewer (no `visible`, or a constant
-  `true`) is always present; one that does is present when any live agent of
-  `seat` is aware of it. A seat with no live agent sees only the former. A
-  referee seat sees the unfiltered `match.state`.
-- What is visible is worked out for an agent, not for a seat, and it is that
-  agent's awareness ([`spec/decisions.md`](spec/decisions.md) "Awareness").
-
-## Checkpoints, end conditions, and kind checks
-
-Release: v2.0.0.
-
-```yaml
-# In a ruleset's flow or procedure:
-- checkpoint: turn
-
-# In a scenario:
-end:
-  - at: hand
-    when: "all.player.filter(p, p.chips > 0).size() <= 1"
-    outcome: { result: "'win'", winner: "all.player.filter(p, p.chips > 0).first().seat" }
-limits:
-  maxCheckpoints: { hand: 200 }   # or a single integer bounding all checkpoints
-  maxDecisions: 10000
-```
-
-- `checkpoint: <label>` (a non-empty string, or `true` which labels it
-  `'default'`) is added to the closed set of effects.
-- When `checkpoint` executes, in this order:
-  1. **Log entry:** appends `{ t: 'checkpoint', seq, label, count, cause? }`
-     where `count` is the new total checkpoint count. `apply` increments
-     `state.checkpoints` (total) and `state.checkpointsByLabel[label]`.
-  2. **Kind checks:** evaluates the `checks` of every live entity created,
-     or holding a value a check reads that changed, since the last
-     checkpoint; any failure throws `RuleError` listing the entity id and
-     message.
-     Why: enforcing checks at checkpoints catches broken invariants without
-     breaking multi-write transitions inside a rule. Checking only what
-     changed gives the same result as checking everything
-     ([Work in proportion to change](#work-in-proportion-to-change)).
-  3. **Perception:** settles every agent's awareness
-     ([`spec/decisions.md`](spec/decisions.md) "Memory").
-  4. **End conditions:** evaluates scenario `end` conditions, in declaration
-     order, whose `at` is absent or equals `label`. The first that holds ends
-     the match with `{ t: 'end', outcome }`.
-  5. **Checkpoint limit:** if the match has not ended and `state.checkpoints`
-     reaches `limits.maxCheckpoints` (when a number) or
-     `state.checkpointsByLabel[label]` reaches `limits.maxCheckpoints[label]`
-     (when a map), ends the match with
-     `{ t: 'end', outcome: { result: 'limit', limit: 'checkpoints', label } }`.
-- Kind checks are still enforced where [`docs/matches.md`](docs/matches.md)
-  says (on creation and after a referee's changes); checkpoints add a point,
-  and a ruleset with no `checkpoint` keeps today's enforcement alone.
-- **When end conditions run:**
-  - When a ruleset declares at least one `checkpoint` effect, scenario end
-    conditions run after setup and at checkpoints (never mid-rule between
-    writes), except an end condition marked `immediate: true`, which also
-    runs after every write.
-  - When a ruleset declares no `checkpoint` effects, end conditions run after
-    setup and after every write, as today.
-- Refused at compile time (`INV-2`): a scenario `end[].at` or
-  `limits.maxCheckpoints` key that names a checkpoint label the ruleset never
-  declares.
-
-## Compile-time static checks
-
-Release: v2.0.0.
-
-The compiler refuses three failure classes (`INV-2`). Each check is
-syntactic: it reads the shape of the documents, not the values expressions
-take.
-
-- **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
-  reads on the same kind is refused with the cycle path. The runtime cycle
-  guard remains for cross-entity derived recursion.
-- **Misplaced `done`.** `done: true` is refused directly in `flow`, in
-  `reactions`, in an intent never offered by any `repeat: true` prompt, and in
-  a procedure reachable from `flow` or a reaction without passing through such
-  an intent.
-- **Unconditional recursion.** Any cycle in the `procedure -> call -> procedure`
-  or `signal -> reaction (without when) -> emit -> signal` graph with no
-  branching construct (`if`, `while`, `each`, or reaction `when`) on the
-  cycle is refused with the cycle path. A branching construct counts
-  whatever its condition (`if: true` passes); the flow's step bound
-  ([`docs/matches.md`](docs/matches.md)) still stops what this check lets
-  through.
-
-## Log metadata
-
-Release: v2.0.0.
-
-- Entry `0` (`t: 'seed'`) names what wrote the log:
-  ```ts
-  {
-    t: 'seed',
-    seq: 0,
-    seed: string,
-    rng: number,
-    core: string,                                // core's package version
-    format: number,                              // FORMAT_VERSION
-    ruleset: { id: string; version: string },
-    extensions: { id: string; version: string }[],
-    mapHash: string | null,                      // hashMap(scenario.map), or null when no space
-    scenarioHash: string,                        // hashScenario(scenario)
-  }
-  ```
-- **Hashing.** `hashMap(map: SpaceMap): string` and
-  `hashScenario(scenario: Scenario): string` are exported from
-  `src/index.ts`. Each is `hashSeed` (as `hashLog` uses it) of the value's
-  canonical JSON, as 8 hex digits. Canonical JSON is `JSON.stringify` with
-  every object's keys sorted by UTF-16 code unit, no whitespace, and keys
-  whose value is `undefined` dropped; array order is kept. Both run the same
-  in every engine (`INV-5`).
-- `hashScenario` hashes the scenario as `loadScenario` resolved it — seats,
-  entities, links, globals, setup writes, end conditions, and limits — with
-  the map left to `mapHash`. Content placed by reference and characters
-  imported into slots are part of it.
-  Why: without it, a changed stat block or character fails replay at the
-  first entry that differs, which says nothing of the cause.
-- **What `replay` accepts.** Before running setup or any rule, `replay`
-  compares `log[0]` with what it is running and refuses, with a `RuleError`
-  naming every field that differs, when:
-  - `format` differs;
-  - `core`, the ruleset's `version`, or an extension's `version` is of
-    another major, or newer than the one running — that is, when
-    `versionSatisfies(running, logged)` is false;
-  - the ruleset `id`, the extension ids, `mapHash`, or `scenarioHash`
-    differ.
-  A log from an older core, ruleset, or extension of the same major is
-  replayed. If it then diverges, the divergence `RuleError` also names the
-  version fields that differ.
-  Why: the import of an export already accepts compatible versions
-  ([The content level](#the-content-level)); refusing every other version
-  would make each patch release refuse every saved log.
-- `hashLog` hashes the log with `log[0].core` left out, so a release that
-  changes no play changes no recorded match.
-
-## The roll override
-
-Release: v2.0.0.
-
-- `new Match(registry, scenario, seed, options?)` accepts `{ rolls?: number[] }`,
-  a FIFO queue of individual die outcomes for debug and rule-testing use.
-- When a `roll` effect requests `n` dice of `d` sides and `rolls` has values
-  remaining:
-  - if fewer than `n` values remain, or any popped value is not an integer in
-    `[1, d]`, throws `RuleError` (`INV-2`);
-  - otherwise uses those `n` values without advancing `state.rng` and logs
-    `{ t: 'roll', seq, n, d, values, rng: state.rng, override: true, cause? }`.
-- Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
-  (unmarked).
-- When `replay` executes a `roll` whose log entry carries `override: true`,
-  it verifies `n` and `d` match and each value is in `[1, d]`, then feeds
-  `log[at].values` without advancing `state.rng`.
-- The override is an input in the same sense as a decision: it is given
-  after the match starts, recorded in the log, and taken from the log by
-  `replay`, so a log with overridden rolls replays from itself alone
-  (`INV-3`, `INV-4`).
-  Why: an unmarked roll would look like a seeded one and fail replay.
-- `fork(registry, scenario, log, seq, options?)` accepts `{ rolls?: number[] }`
-  for the new branch after `seq`.
-- `summarize` records `overriddenRolls: number` on `MatchRecord` when non-zero.
-  `check` refuses any recorded match in `data/matches.jsonl` with overridden
-  rolls, and no rule test searches for a seed.
-
-## Rule coverage
-
-Release: v2.0.0.
-
-Rule coverage is a core, ruleset-agnostic feature (`INV-1`, `INV-5`):
-
-```ts
-const tracker = createCoverage(registry);
-const match = new Match(registry, scenario, seed, { coverage: tracker });
-const report = tracker.report();
-```
-
-- `createCoverage(registry: Registry): CoverageTracker` is exported from
-  `src/index.ts`. One tracker accumulates across any number of `Match`,
-  `playMatch`, or `replay` runs and never alters state, decisions, or the log
-  (`INV-3`, `INV-4`).
-- Tracks hit counts for every compiled construct in `registry`:
-  - **Intents:** `offered` (legal options > 0), `chosen` (selected or
-    adjudicated).
-  - **Procedures:** `called`.
-  - **Reactions:** `triggered` (signal emitted), `matched` (`when` held and
-    body entered).
-  - **Branches:** every `if` (`then`, `else` — including an implicit empty
-    `else`), `each` (`entered`, `empty`), `while` (`entered`, `skipped`), and
-    `prompt` (`asked`, `ifNone`).
-- `tracker.report(): CoverageReport` returns per-construct counts, summary
-  ratios, and `uncovered: string[]` listing every construct path with zero
-  hits.
-
-## Geometry-only grid host
-
-Release: v2.0.0. **Breaking change** to [`docs/host.md`](docs/host.md).
-
-A grid `SpaceHost` answers only pure grid geometry and is built **once per
-map** in `loadScenario` — never rebuilt when play writes a cell. Core owns
-`blocksMove`, `blocksSight`, `corners`, and cell layer lookups (`cellAt`),
-laying the ground as it stands over the host's geometry answers.
-Why: a host that answers blocking can only disagree with core about it, and
-had to be rebuilt for every write.
-
-```ts
-export interface SpaceHost {
-  /** Pure grid distance in game units between any two cells (ignores blocking). */
-  distance(a: Point, b: Point): number;
-  /** Cells on the map geometrically adjacent to `cell` (ignoring blocking), in row order. */
-  adjacent(cell: Point): Point[];
-  /** Cells on the map with `distance(cell, other) <= range` (ignoring blocking), in row order. */
-  cellsInRange(cell: Point, range: number): Point[];
-  /**
-   * Whether `a` has line of sight to `b`, consulting `isBlocked(cell)` for
-   * sight-blocking cells. Endpoints never break the line.
-   */
-  lineOfSight(a: Point, b: Point, isBlocked: (cell: Point) => boolean): boolean;
-}
-```
-
-- Pure, ordered (row order: ascending `y`, then ascending `x`), and total (no
-  function throws for off-map coordinates), as in
-  [`docs/host.md`](docs/host.md).
-- Core answers expression space functions over the geometry-only host:
-  - `cellAt(c)`: O(1) lookup in `state.ground` → `map.cells` → `map.defaults`
-    (`RuleError` off-map);
-  - `inBounds(c)`: on map and `!blocksMove(c)`;
-  - `distance(a, b)`: `host.distance(a, b)`;
-  - `neighbors(c)`: `host.adjacent(c)` filtered by `!blocksMove(other)` and,
-    with `corners: closed`, excluding diagonals where `(other.x, c.y)` or
-    `(c.x, other.y)` blocks movement;
-  - `cellsWithin(c, range)`: `host.cellsInRange(c, range)` filtered by
-    `!blocksMove(other)`;
-  - `lineOfSight(a, b)`: `host.lineOfSight(a, b, isSightBlocked)`.
-- `compareHosts(host, reference, map, ranges?)` checks all four geometry-only
-  methods, passing `map`'s `blocksSight` predicate to `lineOfSight`.
-
-## Work in proportion to change
-
-Release: v2.0.0.
-
-When one thing changes, core aims to do work in proportion to that change, not
-to the size of what surrounds it. State that did not change, and anything
-derived from it, is not rebuilt, copied, or logged again. This is the goal
-optimization is held to, not an invariant: it binds the cases listed here,
-each of which a test counts.
-
-- **The ground.** Built on the geometry-only host above. A write to one cell
-  updates only that cell's overlay and recomputes `blocksMove` and
-  `blocksSight` for that cell alone (0 host builds; O(1) cell evaluations).
-  `scenario.mapAt(state)` is materialized lazily and memoized by
-  `state.ground` identity. The rules under
-  [`docs/matches.md`](docs/matches.md) "The ground" still hold, except that a
-  host is no longer built from each ground.
-- **Globals.** A write to one key of a map-typed global logs
-  `{ t: 'global', field, key, value }`, as a write to an entity's field does,
-  not the whole map, and `apply` updates only `draft.game[field][key]`. A
-  write of the whole map still logs `{ t: 'global', field, value }`.
-- **Derived values.** Core tracks read dependencies for cached derived values
-  and carries unaffected entries across state transitions, recomputing a
-  derived value only when something it reads has changed.
-- **End conditions.** Each scenario end condition tracks its read
-  dependencies and is evaluated again only when something it reads has
-  changed.
-- **Kind checks.** At a checkpoint, only the checks of entities created, or
-  holding a value a check reads that changed, since the last checkpoint are
-  evaluated.
-- **Perception.** Settling awareness evaluates a `visible` expression again,
-  for an agent and an entity, field, or global, only when something it reads
-  has changed since the last settle
-  ([`spec/decisions.md`](spec/decisions.md) "Memory").
-- Each case above is held by a test that counts the work done (host builds,
-  cell evaluations, log payload size, derived evaluations, end-condition
-  evaluations, check evaluations, visibility evaluations) and names this
-  section. Counts are deterministic, so these tests never flake.
-- **Cost of a change** joins the quality bars: in proportion to what changed,
-  for the cases above, held by tests that count.
-- **Performance targets** join the quality bars as targets for an ordinary
-  web game on mid-range hardware with no backend:
-  - worker bundle from `src/index.ts`: ≤ 250 kB minified (≤ 80 kB gzip) —
-    **gated** by `check`, which builds the bundle and measures its bytes;
-  - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for the
-    modular SRD 5.2 ruleset;
-  - scripted decision latency (enumerate + score): mean ≤ 10 ms, p95 ≤ 50 ms;
-  - peak match heap: ≤ 50 MB per match.
-  The three targets measured in time or memory are **reported, not gated**:
-  `npm run bench` measures them in Node for every shipped scenario and
-  prints each against its target, and `npm run browser` measures them in a
-  browser worker where one is installed.
-  Why: byte counts are the same on every machine; times and heap are not, so
-  a gate on them fails at random.
 
 ## Returned values
 
@@ -855,8 +400,8 @@ Release: v2.1.0.
 
 ## Point spaces
 
-Release: not yet assigned. It builds on v2.0.0's format and geometry-only
-host, and adds to them, so it fits a minor version.
+Release: not yet assigned. It builds on format 3 and the geometry-only host,
+and adds to them, so it fits a minor version.
 
 A space need not have coordinates. With `grid: points` a map is a counted set
 of cells, and how far apart two cells are is the engine's to say. It is the
@@ -952,7 +497,7 @@ one a ruleset would otherwise sort into. The order reaches the log through a
 seat's options, so it is part of the contract (`INV-3`).
 
 Why: the metric is all of the geometry. Blocking and layers are core's
-already ([Geometry-only grid host](#geometry-only-grid-host)), so a host that
+already ([`docs/host.md`](docs/host.md)), so a host that
 answered more could only disagree with core about them, and would have to be
 built again for every write.
 

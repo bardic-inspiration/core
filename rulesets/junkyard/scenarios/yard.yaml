@@ -7,9 +7,9 @@
 # them, and the scavenger's is the one meant for it. Nobody wins: after 80
 # ticks the scenario takes a census. A yardmaster seat can author new scrap
 # while the match runs.
-format: 2
+format: 3
 scenario: { id: yard, title: The yard }
-ruleset: { id: junkyard, version: 0.3.0 }
+ruleset: { id: junkyard, version: 0.4.0 }
 
 seats:
   rust: { behavior: wired }

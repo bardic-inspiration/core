@@ -4,12 +4,12 @@
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Registry } from '../compile/program.ts';
-import { FORMAT_VERSION, type ScenarioDoc } from '../format.ts';
+import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { schemaIssues, validators, type Issue } from '../validate.ts';
+import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
-import { buildMap, fitsRuleset, listedCells, loadMap, patchMap } from './map.ts';
+import { buildMap, createGround, fitsRuleset, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
 
@@ -22,8 +22,9 @@ export interface Scenario {
   mapAt(state: State): SpaceMap | undefined;
   /** The writes that build the starting state, in order. */
   setup: Write[];
-  end: { when: Compiled; outcome: { name: string; value: Compiled }[] }[];
+  end: { at?: string; immediate?: boolean; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
+  maxCheckpoints?: number | Record<string, number>;
 }
 
 export interface ScenarioOptions {
@@ -34,12 +35,13 @@ export interface ScenarioOptions {
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
+  const formatIssue = checkFormat('scenario', raw);
+  if (formatIssue) throw new CompileError([formatIssue]);
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
   const validate = validators.scenario;
   if (!validate(raw)) throw new CompileError(schemaIssues('scenario', validate.errors));
   const doc = raw as ScenarioDoc;
-  if (doc.format !== FORMAT_VERSION) issue('format', 'format', `format ${doc.format} is not supported; this core reads format ${FORMAT_VERSION}`);
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }
@@ -55,21 +57,9 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     map = on;
     world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit }, seats };
     if (on.grid !== 'square') return;
-    // The ground of a state is the map with the state's overlay on it. A host is built once per overlay.
-    const make = options.host ?? createGridHost;
-    const untouched = { map: on, host: make(on) };
-    const patched = new WeakMap<object, { map: SpaceMap; host: SpaceHost }>();
-    world.host = untouched.host;
-    world.ground = (overlay) => {
-      if (Object.keys(overlay).length === 0) return untouched;
-      let ground = patched.get(overlay);
-      if (!ground) {
-        const now = patchMap(registry, on, overlay);
-        ground = { map: now, host: make(now) };
-        patched.set(overlay, ground);
-      }
-      return ground;
-    };
+    // The geometry host is built once per map; live ground overlays cell values and blocking in O(1).
+    world.host = (options.host ?? createGridHost)(on);
+    world.ground = createGround(registry, on);
   };
   const standard = registry.space.map;
   const named = doc.map ?? (doc.space ? undefined : standard?.standard);
@@ -173,17 +163,38 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   }
 
   const end = (doc.end ?? []).map((condition, index) => {
+    if (condition.at !== undefined && !registry.checkpoints.has(condition.at)) {
+      issue('unknown', `end.${index}.at`, `unknown checkpoint label "${condition.at}"`);
+    }
     const report: Issue[] = [];
     const when = registry.compileExpr(condition.when, new Map(), `scenario.end.${index}.when`, report, ['bool']);
     const outcome = Object.entries(condition.outcome).map(([name, source]) => ({
       name, value: registry.compileExpr(source, new Map(), `scenario.end.${index}.outcome.${name}`, report),
     }));
     issues.push(...report);
-    return { when, outcome };
+    return {
+      ...(condition.at === undefined ? {} : { at: condition.at }),
+      ...(condition.immediate === undefined ? {} : { immediate: condition.immediate }),
+      when,
+      outcome,
+    };
   });
+
+  const maxCheckpoints = doc.limits?.maxCheckpoints;
+  if (maxCheckpoints !== undefined && typeof maxCheckpoints === 'object') {
+    for (const label of Object.keys(maxCheckpoints)) {
+      if (!registry.checkpoints.has(label)) {
+        issue('unknown', `limits.maxCheckpoints.${label}`, `unknown checkpoint label "${label}"`);
+      }
+    }
+  }
 
   if (issues.length > 0) throw new CompileError(issues);
   const ground = world.ground;
-  const mapAt = (at: State) => (ground ? ground(at.ground ?? {}).map : map);
-  return { doc, world, map, mapAt, end, setup, maxDecisions: doc.limits?.maxDecisions ?? 10000 };
+  const mapAt = (at: State) => (ground ? ground.mapAt(at.ground) : map);
+  return {
+    doc, world, map, mapAt, end, setup,
+    maxDecisions: doc.limits?.maxDecisions ?? 10000,
+    ...(maxCheckpoints === undefined ? {} : { maxCheckpoints }),
+  };
 }

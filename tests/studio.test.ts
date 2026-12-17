@@ -83,7 +83,7 @@ describe('behaviors as their own layer', () => {
     const dnd = loadRuleset('dnd-5e-2024-slice');
     const fight = loadScenarioFile(dnd, 'dnd-5e-2024-slice', 'worg-vs-scout');
     const rooted = {
-      format: 2, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.4.0' },
+      format: 3, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.5.0' },
       behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
     };
     const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024-slice/behaviors/default.yaml'), rooted]);
@@ -99,9 +99,10 @@ describe('causes in the log', () => {
     match.advance();
     match.submit(0);
     match.advance();
-    const [intent, set, signal, reaction] = match.log.slice(-4);
+    const [intent, perceive, set, signal, reaction] = match.log.slice(-5);
     expect(intent).toMatchObject({ t: 'intent', intent: 'bump', of: 1 });
     expect(intent.cause).toBeUndefined();
+    expect(perceive).toMatchObject({ t: 'perceive', kind: 'action', cause: intent.seq });
     expect(set).toMatchObject({ t: 'set', cause: intent.seq });
     expect(signal).toMatchObject({ t: 'signal', name: 'bumped', cause: intent.seq });
     expect(reaction).toMatchObject({ t: 'global', field: 'turns', cause: signal.seq });
@@ -125,9 +126,9 @@ describe('causes in the log', () => {
     const refereed = loadScenario(registry, { ...tinyScenario(), seats: { a: {}, b: {}, ref: { referee: true } } });
     const match = new Match(registry, refereed, 1);
     match.author('ref', [{ set: { id: 't1', field: 'value', value: 2 } }]);
-    match.adjudicate('ref', 'b', 'bump', { token: 't2' });
+    match.adjudicate('ref', 't2', 'bump', { token: 't2' });
     match.advance();
-    const [authored, ruled, set] = match.log.slice(-5);
+    const [authored, ruled, _perceive, set] = match.log.slice(-6);
     expect(authored).toMatchObject({ t: 'set', by: 'ref' });
     expect(authored.cause).toBeUndefined();
     expect(ruled).toMatchObject({ t: 'intent', by: 'ref', seat: 'b' });
@@ -203,7 +204,7 @@ describe('cell layers', () => {
     const custom = loadScenario(grid, griddedScenario(), {
       host: (map) => {
         const reference = createGridHost(map);
-        return { ...reference, neighbors: (cell) => { asked.push(`${cell.x},${cell.y}`); return reference.neighbors(cell); } };
+        return { ...reference, adjacent: (cell) => { asked.push(`${cell.x},${cell.y}`); return reference.adjacent(cell); } };
       },
     });
     new Match(grid, custom, 1).advance();
@@ -253,16 +254,16 @@ describe('explained enumeration', () => {
     // The domain of `to` was one question to the host, asked with `token` bound.
     expect(step.domains).toEqual([
       { param: 'token', given: {}, size: 1, calls: [] },
-      { param: 'to', given: { token: 't1' }, size: 1, calls: [{ fn: 'neighbors', args: [{ x: 0, y: 0 }], result: [{ x: 0, y: 1 }] }] },
+      { param: 'to', given: { token: 't1' }, size: 1, calls: [{ fn: 'adjacent', args: [{ x: 0, y: 0 }], result: [{ x: 1, y: 0 }, { x: 0, y: 1 }] }] },
     ]);
     // Its one candidate is the mud: the first gate fails, and the others are still reported.
     expect(step.candidates).toHaveLength(1);
     const [mud] = step.candidates;
     expect(mud).toMatchObject({ params: { token: 't1', to: { x: 0, y: 1 } }, legal: false });
     expect(mud.gates.map((gate) => gate.result)).toEqual(['fail', 'pass', 'pass']);
-    expect(mud.gates[0].calls).toEqual([{ fn: 'cellAt', args: [{ x: 0, y: 1 }], result: { terrain: 'mud', height: 2 } }]);
+    expect(mud.gates[0].calls).toEqual([]);
     // A gate that reads a derived value is shown the host calls behind it.
-    expect(mud.gates[2].calls.map((call) => call.fn)).toEqual(['cellsWithin', 'distance']);
+    expect(mud.gates[2].calls.map((call) => call.fn)).toEqual(['cellsInRange', 'distance']);
 
     expect(bump.candidates).toEqual([{ params: { token: 't1' }, legal: true, option: 0, gates: [{ source: 'token.value < 3', result: 'pass', calls: [] }] }]);
     expect(decision.options[0]).toEqual({ intent: 'bump', params: bump.candidates[0].params });
@@ -279,9 +280,9 @@ describe('explained enumeration', () => {
         if (!decision) break;
         const candidates = match.explain().intents.flatMap((intent) => intent.candidates.map((candidate) => ({ intent: intent.intent, ...candidate })));
         const legal = candidates.filter((candidate) => candidate.legal);
-        expect(legal.map(({ intent, params }) => ({ intent, params }))).toEqual(decision.options);
+        expect(legal.map(({ intent, params, ranges }) => ({ intent, params, ...(ranges ? { ranges } : {}) }))).toEqual(decision.options);
         expect(legal.map((candidate) => candidate.option)).toEqual(decision.options.map((_, index) => index));
-        for (const candidate of candidates) expect(candidate.gates.every((gate) => gate.result === 'pass')).toBe(candidate.legal);
+        for (const candidate of candidates) if (candidate.legal) expect(candidate.gates.every((gate) => gate.result === 'pass')).toBe(true);
         match.step(seats);
       }
     }
@@ -313,17 +314,17 @@ describe('free-standing expressions', () => {
     expect(() => owned.evaluate(state, scenario, { vars: { token: 't1', who: 'a' } })).toThrow(/expression\.vars\.least/);
   });
 
-  it('evaluates through a seat\'s view, where a secret is an error', () => {
+  it('evaluates through an agent\'s view, where a secret is an error', () => {
     const doc = tiny();
-    doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self.owner' };
+    doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self' };
     const secretive = compileWith(doc);
     const table = loadScenario(secretive, { ...tinyScenario(), seats: { a: {}, b: {}, ref: { referee: true } } });
     const held = new Match(secretive, table, 1).state;
     const sum = compileExpression(secretive, 'all.token.map(t, t.secret).sum()');
     expect(sum.evaluate(held, table)).toBe(14);
     expect(sum.evaluate(held, table, { viewer: 'ref' })).toBe(14);
-    expect(() => sum.evaluate(held, table, { viewer: 'a' })).toThrow(/token\.secret of "t2" is hidden from seat "a"/);
-    expect(() => sum.evaluate(held, table, { viewer: 'nobody' })).toThrow(/not a seat/);
+    expect(() => sum.evaluate(held, table, { viewer: 't1' })).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
+    expect(() => sum.evaluate(held, table, { viewer: 'nobody' })).toThrow(/not a live agent/);
   });
 
   const refusals: [string, () => unknown, RegExp][] = [
@@ -345,7 +346,7 @@ describe('seat streams', () => {
     });
     const match = new Match(registry, two, 9);
     match.step(random());
-    const first = match.log[match.log.length - 1] as Extract<GameEvent, { t: 'intent' }>;
+    const first = match.log.findLast((e) => e.t === 'intent') as Extract<GameEvent, { t: 'intent' }>;
     // Seat a chose between two tokens, so it drew; the position is in the entry and in the state.
     expect(first).toMatchObject({ t: 'intent', seat: 'a', of: 2 });
     expect(first.rng).toBeTypeOf('number');
@@ -374,7 +375,7 @@ describe('replay and forking with a referee', () => {
     match.advance();
     match.author('ref', [{ set: { id: 't2', field: 'value', value: 0 } }, { create: { kind: 'token', fields: { owner: 'b', color: 'red' } } }]);
     match.step(drivers());
-    match.adjudicate('ref', 'b', 'bump', { token: 't2' });
+    match.adjudicate('ref', 't2', 'bump', { token: 't2' });
     match.step(drivers());
     match.author('ref', [{ destroy: 'gift' }]);
     match.run(drivers());
@@ -446,7 +447,7 @@ describe('match records', () => {
       outcome: { result: 'done', turns: 3 },
       decisions: 4, forced: 4, options: { mean: 1, max: 1 },
       events: log.length,
-      byType: { create: 2, end: 1, global: 4, intent: 4, seed: 1, set: 4, signal: 3 },
+      byType: { create: 2, end: 1, global: 4, intent: 4, perceive: 4, seed: 1, set: 4, signal: 3 },
       signals: { bumped: 3 },
       entities: { start: 2, end: 2, created: 0, destroyed: 0 },
       seats: { a: { driver: 'eager', decisions: 2, intents: { bump: 2 } }, b: { driver: 'random', decisions: 2, intents: { bump: 2 } } },

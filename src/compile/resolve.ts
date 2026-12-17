@@ -5,17 +5,18 @@
 // reported together; any issue refuses the whole ruleset.
 
 import { Environment } from '@marcbachmann/cel-js';
-import type { EffectDoc, Expr, FieldDoc, RulesetDoc } from '../format.ts';
+import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { plain, registerFunctions, tracedHost, type Cell } from '../lib/functions.ts';
 import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
+import { checkStatic, collectGameReads, collectSelfReads } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
-  type ProcedureSpec, type Registry, type SetTarget, type SignalSpec,
+  type ProcedureSpec, type Registry, type SetTarget, type SignalSpec, type VisibleSpec,
 } from './program.ts';
 
 /** Names an effect may not bind: the globals every expression sees. */
@@ -153,7 +154,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    blocks: new Map<string, Fx[]>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   if (registry.space.vertical) issue('invalid', 'space.vertical', 'vertical movement is not supported by this core yet');
@@ -219,6 +220,15 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       spec.derived.set(derived, { name: derived, type: derivedType, each, value: undefined as never });
     }
+    if (kindDoc.agent) {
+      const seatField = spec.fields.get(kindDoc.agent.seat);
+      if (!seatField) {
+        issue('unknown', `kinds.${name}.agent.seat`, `unknown field "${kindDoc.agent.seat}" on kind "${name}"`);
+      } else if (seatField.type.k !== 'seat') {
+        issue('type', `kinds.${name}.agent.seat`, `agent seat field "${kindDoc.agent.seat}" must have type seat, got ${showType(seatField.type)}`);
+      }
+      spec.agent = { seat: kindDoc.agent.seat };
+    }
     kinds.set(name, spec);
   }
 
@@ -240,13 +250,32 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   // ── The CEL environment: one type per kind, generated from the declarations ──
   const env = new Environment();
-  const hostNow = () => {
+  const spaceNow = () => {
     const session = registry.active;
     if (!session) throw new RuleError('no-space', 'spatial functions need a running match');
     if (registry.space.grid === 'none') throw new RuleError('no-space', registry.hasSpace ? "this ruleset's space has no grid" : 'this ruleset declares no space');
-    return registry.trace ? tracedHost(session.host, registry.trace) : session.host;
+    const ground = session.world.ground!;
+    const overlay = session.state.ground;
+    return {
+      host: registry.trace ? tracedHost(session.host, registry.trace) : session.host,
+      width: session.world.space.width,
+      height: session.world.space.height,
+      corners: ground.corners,
+      blocksMove: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.blocksMove(overlay, cell);
+      },
+      blocksSight: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.blocksSight(overlay, cell);
+      },
+      cellAt: (cell: { x: number; y: number }) => {
+        session.noteDep(`m:${cell.x},${cell.y}`);
+        return ground.cellAt(overlay, cell);
+      },
+    };
   };
-  registerFunctions(env, hostNow);
+  registerFunctions(env, spaceNow);
 
   // A cell's layer values, typed from the declarations, so `cellAt(c).terain` fails the build.
   class CellData {
@@ -260,11 +289,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()].map((layer) =>
     [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
-    const host = hostNow();
+    const ctx = spaceNow();
     const at = plain(cell);
-    const { width, height } = registry.active!.world.space;
-    if (at.x < 0 || at.y < 0 || at.x >= width || at.y >= height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
-    return registry.cellData(host.cellAt(at));
+    if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
+    return registry.cellData(ctx.cellAt(at));
   }) as never);
 
   /** A class whose getters read through the session it was made for. */
@@ -301,6 +329,14 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     spec.handle = reader(members);
     env.registerType(`kind.${spec.name}`, { ctor: spec.handle, fields } as never);
     env.registerOperator(`kind.${spec.name} == kind.${spec.name}`, ((a: { id: string }, b: { id: string }) => a.id === b.id) as never);
+    env.registerFunction(`aware(kind.${spec.name}): bool`, ((entity: { id: string }) => {
+      const session = registry.active;
+      return session ? session.isAware(entity.id) : true;
+    }) as never);
+    env.registerFunction(`aware(kind.${spec.name}, string): bool`, ((entity: { id: string }, field: string) => {
+      const session = registry.active;
+      return session ? session.isAwareField(entity.id, spec, field) : true;
+    }) as never);
   }
 
   const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, (self) => self.$s.readGlobal(name)])));
@@ -322,6 +358,71 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerType('All', { ctor: All, fields: Object.fromEntries([...kinds.keys()].map((name) => [name, `list<kind.${name}>`])) } as never);
   env.registerType('Space', { ctor: Space, fields: { width: 'int', height: 'int', unit: 'int' } } as never);
   env.registerType('Tables', { ctor: Tables, fields: tableTypes } as never);
+
+  // Per-agent memory types (exposed to behavior expressions only, never to rules/gates/domains/derived/end).
+  class MemoryAction {
+    actor: string;
+    archetype: string;
+    intent: string;
+    at: bigint;
+    age: bigint;
+    constructor(actor: string, archetype: string, intent: string, at: bigint, age: bigint) {
+      this.actor = actor;
+      this.archetype = archetype;
+      this.intent = intent;
+      this.at = at;
+      this.age = age;
+    }
+  }
+  env.registerType('MemoryAction', {
+    ctor: MemoryAction,
+    fields: { actor: 'string', archetype: 'string', intent: 'string', at: 'int', age: 'int' },
+  } as never);
+  const memoryFieldsCtors = new Map<string, new (values: Record<string, unknown>) => object>();
+  const memoryRecordCtors = new Map<string, new (id: string, whole: boolean, at: bigint, age: bigint, fields: object) => object>();
+  const memoryLastFields: Record<string, string> = {};
+  for (const [kindName, spec] of kinds) {
+    class MemoryFields {
+      constructor(values: Record<string, unknown>) { Object.assign(this, values); }
+    }
+    class MemoryRecord {
+      id: string;
+      whole: boolean;
+      at: bigint;
+      age: bigint;
+      fields: object;
+      constructor(id: string, whole: boolean, at: bigint, age: bigint, fields: object) {
+        this.id = id;
+        this.whole = whole;
+        this.at = at;
+        this.age = age;
+        this.fields = fields;
+      }
+    }
+    memoryFieldsCtors.set(kindName, MemoryFields);
+    memoryRecordCtors.set(kindName, MemoryRecord);
+    const kindFieldTypes = Object.fromEntries([...spec.fields].map(([fname, fspec]) => [fname, celType(fspec.type)]));
+    env.registerType(`MemoryFields.${kindName}`, { ctor: MemoryFields, fields: kindFieldTypes } as never);
+    env.registerType(`MemoryRecord.${kindName}`, {
+      ctor: MemoryRecord,
+      fields: { id: 'string', whole: 'bool', at: 'int', age: 'int', fields: `MemoryFields.${kindName}` },
+    } as never);
+    memoryLastFields[kindName] = `list<MemoryRecord.${kindName}>`;
+  }
+  class MemoryLast {
+    constructor(byKind: Record<string, object[]>) { Object.assign(this, byKind); }
+  }
+  class Memory {
+    actions: MemoryAction[];
+    last: MemoryLast;
+    constructor(actions: MemoryAction[], last: MemoryLast) {
+      this.actions = actions;
+      this.last = last;
+    }
+  }
+  env.registerType('MemoryLast', { ctor: MemoryLast, fields: memoryLastFields } as never);
+  env.registerType('Memory', { ctor: Memory, fields: { actions: 'list<MemoryAction>', last: 'MemoryLast' } } as never);
+
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
   // Cloning closes an environment to new entries, so both scopes are clones of the bare one.
   const staticEnv = env.clone();
@@ -334,10 +435,39 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
     tables: celTables, seats: session.world.seats,
   });
+  registry.memoryFor = (session, agentId, clock, entityKinds) => {
+    const mem = session.state.memory?.[agentId];
+    const actions = (mem?.actions ?? []).map((a) => new MemoryAction(
+      a.actor, a.archetype, a.intent, BigInt(a.at), BigInt(clock - a.at),
+    ));
+    const byKind: Record<string, object[]> = {};
+    for (const kindName of kinds.keys()) byKind[kindName] = [];
+    if (mem) {
+      const targetIds = Object.keys(mem.last).sort();
+      for (const targetId of targetIds) {
+        const rec = mem.last[targetId];
+        const kindName = session.state.entities[targetId]?.kind ?? entityKinds?.get(targetId);
+        if (!kindName) continue;
+        const spec = kinds.get(kindName);
+        if (!spec) continue;
+        const hydratedFields: Record<string, unknown> = {};
+        for (const [fname, fval] of Object.entries(rec.fields)) {
+          const fspec = spec.fields.get(fname);
+          if (fspec) hydratedFields[fname] = session.hydrate(fval, fspec.type);
+        }
+        const FieldsCtor = memoryFieldsCtors.get(kindName)!;
+        const RecordCtor = memoryRecordCtors.get(kindName)!;
+        byKind[kindName].push(new RecordCtor(
+          targetId, rec.whole, BigInt(rec.at), BigInt(clock - rec.at), new FieldsCtor(hydratedFields),
+        ));
+      }
+    }
+    return new Memory(actions, new MemoryLast(byKind));
+  };
 
   const environments = new Map<string, Environment>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
-    const entries = [...vars].map(([name, varType]) => [name, varType === 'CellData' ? varType : celType(varType)] as const)
+  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, root: Environment): Environment => {
+    const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
     const key = `${root === full ? '' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
     let scoped = environments.get(key);
@@ -359,10 +489,64 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return 'invalid';
   };
 
+  const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
+  const checkAwareCalls = (
+    node: unknown, text: string, scopeEnv: Environment, path: string,
+    report: (code: CompileErrorCode, path: string, message: string) => void,
+  ): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) checkAwareCalls(item, text, scopeEnv, path, report);
+      return;
+    }
+    const ast = node as { op?: unknown; args?: unknown; start?: number; end?: number };
+    if (ast.op === 'rcall' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && COMPREHENSIONS.has(ast.args[0])) {
+      const receiver = ast.args[1] as { start?: number; end?: number } | undefined;
+      const callArgs = ast.args[2] as unknown[] | undefined;
+      checkAwareCalls(receiver, text, scopeEnv, path, report);
+      let innerEnv = scopeEnv;
+      if (receiver?.start !== undefined && receiver?.end !== undefined && Array.isArray(callArgs) && callArgs.length >= 2) {
+        const iterVar = callArgs[0] as { op?: unknown; args?: unknown };
+        if (iterVar?.op === 'id' && typeof iterVar.args === 'string') {
+          const recvCheck = scopeEnv.check(text.slice(receiver.start, receiver.end));
+          if (recvCheck.valid) {
+            const match = /^list<(.+)>$/.exec(String(recvCheck.type));
+            if (match) {
+              innerEnv = scopeEnv.clone();
+              innerEnv.registerVariable(iterVar.args, match[1]);
+            }
+          }
+        }
+        for (const body of callArgs.slice(1)) checkAwareCalls(body, text, innerEnv, path, report);
+        return;
+      }
+    }
+    if (ast.op === 'call' && Array.isArray(ast.args) && ast.args[0] === 'aware' && Array.isArray(ast.args[1]) && ast.args[1].length === 2) {
+      const [entityArg, fieldArg] = ast.args[1] as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
+      if (fieldArg?.op !== 'value' || typeof fieldArg.args !== 'string') {
+        report('invalid', path, `aware(e, field) requires a string literal field name (in \`${text}\`)`);
+      } else if (entityArg?.start !== undefined && entityArg?.end !== undefined) {
+        const entityCheck = scopeEnv.check(text.slice(entityArg.start, entityArg.end));
+        if (entityCheck.valid) {
+          const match = /^kind\.(.+)$/.exec(String(entityCheck.type));
+          if (match) {
+            const kindSpec = kinds.get(match[1]);
+            if (kindSpec && !kindSpec.fields.has(fieldArg.args) && !kindSpec.derived.has(fieldArg.args)) {
+              report('unknown', path, `kind "${kindSpec.name}" has no field or derived value "${fieldArg.args}" (in \`${text}\`)`);
+            }
+          }
+        }
+      }
+      checkAwareCalls(entityArg, text, scopeEnv, path, report);
+      return;
+    }
+    if (ast.args !== undefined) checkAwareCalls(ast.args, text, scopeEnv, path, report);
+  };
+
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
-    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
-    report = issue, prefix = 'ruleset.', root = full,
+    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, path: string, expected?: string[],
+    report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown) => void,
   ): Compiled => {
     const text = String(source);
     const fail = (code: CompileErrorCode, message: string) => {
@@ -382,14 +566,20 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       const parsed = scoped.parse(text);
+      checkAwareCalls(parsed.ast, text, scoped, path, report);
+      onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
       return fail(celCode(error, message), message);
     }
   };
-  registry.compileExpr = (source, vars, path, into, expected) =>
-    expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  registry.compileExpr = (source, vars, path, into, expected, options) => {
+    const scopedVars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'> = options?.memory
+      ? new Map<string, ValueType | 'CellData' | 'Memory'>([...vars, ['memory', 'Memory']])
+      : vars;
+    return expr(source, scopedVars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  };
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
     const source = registry.space[rule];
@@ -417,18 +607,91 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
 
   // ── Visibility, then kinds: inits, derived values, checks ────────────────
-  const SEAT: ValueType = { k: 'seat' };
+  const agentKinds = [...kinds.values()].filter((k) => k.agent !== undefined).map((k) => k.name);
+  const agentKindSet = new Set(agentKinds);
+  const astUsesId = (node: unknown, id: string): boolean => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some((item) => astUsesId(item, id));
+    const ast = node as { op?: unknown; args?: unknown };
+    if (ast.op === 'id' && ast.args === id) return true;
+    return ast.args !== undefined && astUsesId(ast.args, id);
+  };
+  const compileVisible = (raw: VisibleDoc, self: Vars | undefined, path: string): VisibleSpec => {
+    if (typeof raw !== 'object' || raw === null) {
+      const trimmed = String(raw).trim();
+      if (raw === true || trimmed === 'true') return { constant: true, usesViewer: false };
+      if (raw === false || trimmed === 'false') return { constant: false, usesViewer: false };
+      if (agentKinds.length === 1) {
+        const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: agentKinds[0] }]]);
+        let usesViewer = false;
+        const compiled = expr(raw, vars, path, ['bool'], issue, 'ruleset.', full, (ast) => { usesViewer = astUsesId(ast, 'viewer'); });
+        return { expr: compiled, usesViewer };
+      }
+      const vars: Vars = new Map(self ?? []);
+      const localIssues: { code: CompileErrorCode; path: string; message: string }[] = [];
+      const compiled = expr(raw, vars, path, ['bool'], (code, at, message) => localIssues.push({ code, path: at, message }));
+      for (const item of localIssues) {
+        if (/Unknown variable: viewer\b/.test(item.message)) {
+          issue(
+            'invalid',
+            item.path,
+            agentKinds.length === 0
+              ? `visible reads "viewer", but no agent kind is declared (in \`${String(raw)}\`)`
+              : `visible reads "viewer" with multiple agent kinds (${agentKinds.join(', ')}); write a map keyed by agent kind (in \`${String(raw)}\`)`,
+          );
+        } else {
+          issue(item.code, item.path, item.message);
+        }
+      }
+      return { expr: compiled, usesViewer: false };
+    }
+    const byKind = new Map<string, Compiled>();
+    let fallback: boolean | undefined;
+    for (const [key, value] of Object.entries(raw)) {
+      if (key === 'default') {
+        const trimmed = String(value).trim();
+        if (value === true || trimmed === 'true') fallback = true;
+        else if (value === false || trimmed === 'false') fallback = false;
+        else issue('type', `${path}.default`, 'default must be true or false');
+      } else if (!agentKindSet.has(key)) {
+        issue('unknown', `${path}.${key}`, `"${key}" is not a declared agent kind`);
+      } else {
+        const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: key }]]);
+        byKind.set(key, expr(value, vars, `${path}.${key}`, ['bool']));
+      }
+    }
+    if (fallback === undefined) {
+      const missing = agentKinds.filter((k) => !byKind.has(k));
+      if (missing.length > 0) {
+        issue('invalid', path, `visible map must cover every agent kind (missing: ${missing.join(', ')}) or supply default: true | false`);
+      }
+    }
+    return { byKind, ...(fallback !== undefined ? { default: fallback } : {}), usesViewer: true };
+  };
+  const restrictedGlobals = new Set<string>();
   for (const [name, raw] of Object.entries(doc.globals ?? {})) {
     if (typeof raw === 'string' || raw.visible === undefined) continue;
-    globals.get(name)!.visible = expr(raw.visible, new Map([['viewer', SEAT]]), `globals.${name}.visible`, ['bool']);
+    const compiled = compileVisible(raw.visible, undefined, `globals.${name}.visible`);
+    globals.get(name)!.visible = compiled;
+    if (compiled.constant !== true) restrictedGlobals.add(name);
     registry.secrets = true;
   }
+  const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const restrictedFields = new Map<string, Set<string>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
+    if (kindDoc.visible !== undefined) {
+      spec.visible = compileVisible(kindDoc.visible, self, `kinds.${name}.visible`);
+      registry.secrets = true;
+    }
+    const hiddenFields = new Set<string>();
+    restrictedFields.set(name, hiddenFields);
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
       if (typeof raw !== 'string' && raw.visible !== undefined) {
-        spec.fields.get(field)!.visible = expr(raw.visible, new Map([...self, ['viewer', SEAT]]), `kinds.${name}.fields.${field}.visible`, ['bool']);
+        const compiled = compileVisible(raw.visible, self, `kinds.${name}.fields.${field}.visible`);
+        spec.fields.get(field)!.visible = compiled;
+        if (compiled.constant !== true) hiddenFields.add(field);
         registry.secrets = true;
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
@@ -436,6 +699,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
       }
     }
+    const kindReads = new Map<string, Set<string>>();
+    derivedReads.set(name, kindReads);
     for (const [derived, derivedDoc] of Object.entries(kindDoc.derived ?? {})) {
       const derivedSpec = spec.derived.get(derived)!;
       const vars = new Map(self);
@@ -445,7 +710,44 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         vars.set(derivedSpec.each.variable, STRING);
         want = (derivedSpec.type as { val: ValueType }).val;
       }
-      derivedSpec.value = expr(derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)]);
+      const reads = new Set<string>();
+      kindReads.set(derived, reads);
+      derivedSpec.value = expr(
+        derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
+        issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
+      );
+    }
+    if (kindDoc.agent?.archetype !== undefined && spec.agent) {
+      const selfReads = new Set<string>();
+      const gameReads = new Set<string>();
+      const archPath = `kinds.${name}.agent.archetype`;
+      spec.agent.archetype = expr(
+        kindDoc.agent.archetype, self, archPath, ['string'],
+        issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, selfReads);
+          collectGameReads(ast, gameReads);
+        },
+      );
+      for (const g of gameReads) {
+        if (restrictedGlobals.has(g)) {
+          issue('invalid', archPath, `agent.archetype may not read global "${g}" with restricted visibility`);
+        }
+      }
+      const visits = [...selfReads];
+      const seen = new Set(visits);
+      while (visits.length > 0) {
+        const member = visits.pop()!;
+        if (hiddenFields.has(member)) {
+          issue('invalid', archPath, `agent.archetype may not read field "${member}" with restricted visibility`);
+        } else if (kindReads.has(member)) {
+          for (const next of kindReads.get(member)!) {
+            if (!seen.has(next)) {
+              seen.add(next);
+              visits.push(next);
+            }
+          }
+        }
+      }
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
@@ -467,23 +769,56 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const params = Object.entries(intent.params ?? {}).map(([param, raw]) => {
       if (RESERVED_VARS.has(param)) issue('invalid', `intents.${name}.params.${param}`, `"${param}" is a reserved name`);
       const paramDoc = typeof raw === 'string' ? { type: raw } : raw;
-      return { name: param, type: type(paramDoc.type, `intents.${name}.params.${param}.type`), source: paramDoc.in };
+      return {
+        name: param,
+        type: type(paramDoc.type, `intents.${name}.params.${param}.type`),
+        source: paramDoc.in,
+        range: paramDoc.range,
+      };
     });
-    const vars: Vars = new Map([['seat', { k: 'seat' }]]);
-    for (const param of params) if (param.source === undefined) vars.set(param.name, param.type);
-    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    const discreteVars: Vars = new Map([['seat', { k: 'seat' }]]);
     for (const param of params) {
-      if (param.source === undefined) spec.params.push({ name: param.name, type: param.type });
-      else {
-        const domain = expr(param.source, vars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
-        spec.params.push({ name: param.name, type: param.type, in: domain });
-        vars.set(param.name, param.type);
+      if (param.source !== undefined && param.range !== undefined) {
+        issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
+      }
+      if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
+    }
+    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    // Compile discrete `in` params first so `discreteVars` holds all discrete params (no ranged params).
+    const compiledByName = new Map<string, IntentSpec['params'][number]>();
+    for (const param of params) {
+      if (param.source === undefined && param.range === undefined) {
+        compiledByName.set(param.name, { name: param.name, type: param.type });
+      } else if (param.source !== undefined && param.range === undefined) {
+        const domain = expr(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
+        compiledByName.set(param.name, { name: param.name, type: param.type, in: domain });
+        discreteVars.set(param.name, param.type);
       }
     }
+    // Compile ranged params against `discreteVars` (so min/max/step cannot read any ranged param).
+    const effectVars: Vars = new Map(discreteVars);
+    for (const param of params) {
+      if (param.range === undefined) continue;
+      if (param.type.k !== 'int' && param.type.k !== 'number') {
+        issue('type', `intents.${name}.params.${param.name}.range`, 'range is only allowed on int or number parameters');
+        compiledByName.set(param.name, { name: param.name, type: param.type });
+        continue;
+      }
+      const pPath = `intents.${name}.params.${param.name}.range`;
+      const min = expr(param.range.min, discreteVars, `${pPath}.min`, ['int', 'double']);
+      const max = expr(param.range.max, discreteVars, `${pPath}.max`, ['int', 'double']);
+      const step = param.range.step !== undefined
+        ? expr(param.range.step, discreteVars, `${pPath}.step`, ['int', 'double'])
+        : undefined;
+      compiledByName.set(param.name, { name: param.name, type: param.type, range: { min, max, ...(step ? { step } : {}) } });
+      effectVars.set(param.name, param.type);
+    }
+    for (const param of params) spec.params.push(compiledByName.get(param.name)!);
+    // Gates are compiled against `discreteVars`, so reading any ranged param in a gate is a CompileError.
     const gates = intent.gate === undefined ? [] : Array.isArray(intent.gate) ? intent.gate : [intent.gate];
-    gates.forEach((gate, index) => spec.gates.push(expr(gate, vars, `intents.${name}.gate.${index}`, ['bool'])));
+    gates.forEach((gate, index) => spec.gates.push(expr(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
     registry.intents.set(name, spec);
-    intentScopes.set(name, vars);
+    intentScopes.set(name, effectVars);
   }
 
   for (const [name, entries] of Object.entries(doc.menus ?? {})) {
@@ -660,7 +995,16 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'while', when, do: `${path}.do` });
       } else if ('prompt' in fx) {
         const spec = fx.prompt;
-        const seat = expr(spec.seat, here(), `${path}.prompt.seat`, ['string']);
+        if ('seat' in (spec as unknown as Record<string, unknown>)) {
+          issue('invalid', `${path}.prompt.seat`, 'prompt.seat is not supported; use prompt.agent');
+        }
+        const agent = expr(spec.agent, here(), `${path}.prompt.agent`);
+        if (agent.type) {
+          const agentKind = agent.type.startsWith('kind.') ? kinds.get(agent.type.slice(5)) : undefined;
+          if (!agentKind?.agent) {
+            issue('type', `${path}.prompt.agent`, `prompt.agent must evaluate to a declared agent kind, got ${agent.type}`);
+          }
+        }
         const given = (spec.with ?? {}) as Record<string, Expr>;
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
@@ -672,7 +1016,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             issue('unknown', `${path}.prompt.offer`, `unknown intent "${offered}"`);
             continue;
           }
-          for (const param of intent.params.filter((p) => !p.in)) {
+          for (const param of intent.params.filter((p) => !p.in && !p.range)) {
             used.add(param.name);
             const known = withTypes.get(param.name);
             if (!(param.name in given)) issue('invalid', `${path}.prompt`, `intent "${offered}" needs "${param.name}" given`);
@@ -690,7 +1034,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
         out.push({
-          op: 'prompt', seat, with: withBindings, offer, repeat: spec.repeat === true,
+          op: 'prompt', agent, with: withBindings, offer, repeat: spec.repeat === true,
           ifNone: spec.ifNone ? `${path}.ifNone` : undefined,
         });
       } else if ('done' in fx) {
@@ -718,6 +1062,10 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           return [{ local, returned, type: bind(local, celType(returnedType), `${path}.as.${local}`) }];
         });
         out.push({ op: 'call', procedure: procedure.name, args, as });
+      } else if ('checkpoint' in fx) {
+        const label = fx.checkpoint === true ? 'default' : fx.checkpoint;
+        registry.checkpoints.add(label);
+        out.push({ op: 'checkpoint', label });
       }
     });
     return scope;
@@ -771,6 +1119,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const [name, traversal] of kind.traversals) address(`${kind.name}.${name}`, 'relation', `list<${traversal.other}>`);
   }
   for (const [name, tableType] of Object.entries(tableTypes)) address(`tables.${name}`, 'table', tableType);
+
+  checkStatic(registry, derivedReads, issue);
 
   return registry;
 }

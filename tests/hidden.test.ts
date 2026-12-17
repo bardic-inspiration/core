@@ -9,7 +9,7 @@ import { compileWith, loadScenario, refusal, tiny, tinyBehaviors, tinyScenario }
 /** The tiny ruleset with a secret on each token, a secret global, and a tally kept by seat. */
 const secretive = (change: (doc: any) => void = () => {}) => {
   const doc = tiny();
-  doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self.owner' };
+  doc.kinds.token.fields.secret = { type: 'int', default: 7, visible: 'viewer == self' };
   doc.globals.vault = { type: 'int', default: 99, visible: false };
   doc.globals.tally = { type: 'map<string,int>', default: {} };
   doc.intents.bump.effects.push({ set: { 'game.tally[seat]': "(seat in game.tally ? game.tally[seat] : 0) + 1" } });
@@ -23,7 +23,7 @@ const start = (doc = secretive()) => {
 };
 
 describe('hidden information', () => {
-  it('gives each seat the state without what is hidden from it', () => {
+  it('gives each seat and agent the state without what is hidden from it', () => {
     const match = start();
     const a = match.view('a');
     expect(a.entities.t1.fields.secret).toBe(7);
@@ -31,6 +31,8 @@ describe('hidden information', () => {
     expect('vault' in a.game).toBe(false);
     expect(a.game.turns).toBe(0);
     expect(match.view('b').entities.t2.fields.secret).toBe(7);
+    expect(match.agentView('t1').entities.t1.fields.secret).toBe(7);
+    expect('secret' in match.agentView('t1').entities.t2.fields).toBe(false);
     // The rules, the log, and a referee see everything.
     expect(match.state.entities.t2.fields.secret).toBe(7);
     expect(match.view('ref')).toBe(match.state);
@@ -40,27 +42,140 @@ describe('hidden information', () => {
     const registry = compileWith(tiny());
     const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
     expect(match.view('a')).toBe(match.state);
+    expect(match.agentView('t1')).toBe(match.state);
   });
 
-  it('scores a behavior through the seat\'s own view, so reading a secret is an error', () => {
+  it('scores a behavior through the deciding agent\'s own view, so reading a secret is an error', () => {
     const match = start();
     const decision = match.advance()!;
     expect(decision.seat).toBe('a');
+    expect(decision.agent).toBe('t1');
     const { byName } = compileBehaviors(match.registry, tinyBehaviors({
       honest: { scores: { bump: 'token.secret' } },
+      guarded: { scores: { bump: "all.token.filter(t, aware(t, 'secret')).map(t, t.secret).sum()" } },
       peeker: { scores: { bump: 'all.token.map(t, t.secret).sum()' } },
       thief: { scores: { bump: 'game.vault' } },
     }));
     expect(match.scores(byName.get('honest')!, 'a', decision.options)).toEqual([7]);
+    expect(match.scores(byName.get('guarded')!, 'a', decision.options)).toEqual([7]);
     expect(() => match.scores(byName.get('peeker')!, 'a', decision.options)).toThrow(RuleError);
-    expect(() => match.scores(byName.get('peeker')!, 'a', decision.options)).toThrow(/token\.secret of "t2" is hidden from seat "a"/);
-    expect(() => match.scores(byName.get('thief')!, 'a', decision.options)).toThrow(/game\.vault is hidden from seat "a"/);
+    expect(() => match.scores(byName.get('peeker')!, 'a', decision.options)).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
+    expect(() => match.scores(byName.get('thief')!, 'a', decision.options)).toThrow(/game\.vault is hidden from agent "t1"/);
   });
 
-  it('works out the legal intents through the seat\'s view too', () => {
-    // A gate that reads another seat's secret cannot be evaluated for the seat deciding.
-    const match = start(secretive((doc) => { doc.intents.bump.gate = 'all.token.all(t, t.secret > 0)'; }));
-    expect(() => match.advance()).toThrow(/is hidden from seat "a"/);
+  it('omits candidates whose gates or domains read hidden values and reports them as hidden in explain()', () => {
+    // A gate that reads another agent's secret omits that candidate and reports `hidden` in explain().
+    const doc = secretive((d) => {
+      d.intents.peek = {
+        params: { target: { type: 'token', in: 'all.token' } },
+        gate: 'target.secret > 0',
+        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
+      };
+      d.intents.vaulted = {
+        params: { n: { type: 'int', in: '[game.vault]' } },
+        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
+      };
+      d.flow[0].while = 'game.turns < 1';
+      d.flow[0].do[0].do[0].prompt.offer = ['bump', 'peek', 'vaulted'];
+    });
+    const match = start(doc);
+    const decision = match.advance()!;
+    // t1 can peek t1 (own secret), not t2 (hidden); vaulted's domain reads hidden game.vault.
+    expect(decision.options.filter((o) => o.intent === 'peek')).toEqual([{ intent: 'peek', params: { target: 't1' } }]);
+    expect(decision.options.filter((o) => o.intent === 'vaulted')).toEqual([]);
+
+    const explanation = match.explain();
+    expect(explanation.agent).toBe('t1');
+    const peekExplain = explanation.intents.find((i) => i.intent === 'peek')!;
+    const t2Candidate = peekExplain.candidates.find((c) => c.params.target === 't2')!;
+    expect(t2Candidate.legal).toBe(false);
+    expect(t2Candidate.gates[0].result).toBe('hidden');
+    const vaultedExplain = explanation.intents.find((i) => i.intent === 'vaulted')!;
+    expect(vaultedExplain.domains[0].hidden).toBe(true);
+    expect(vaultedExplain.domains[0].size).toBe(0);
+  });
+
+  it('supports whole-entity hiding, relation filtering, self-existence, and SeatRequest.state as agentView', () => {
+    const doc = tiny();
+    // Two tokens on seat a: t1 and t3. Only t1 can see hidden props; t3 cannot.
+    doc.kinds.token.visible = 'false'; // Even with kind.visible: false, an agent is always aware of itself!
+    doc.kinds.token.fields.secret = { type: 'int', default: 5, visible: false };
+    doc.kinds.prop = {
+      visible: 'viewer.id == "t1"',
+      fields: { label: { type: 'string', default: 'box' } },
+    };
+    doc.relations = { carries: { from: 'token', to: 'prop', inverse: 'carrier' } };
+    const registry = compileWith(doc);
+    const sDoc = tinyScenario();
+    sDoc.seats = { a: {}, b: {}, empty: {} };
+    sDoc.entities.push(
+      { id: 't3', kind: 'token', fields: { owner: 'a', value: 0, color: 'red' } },
+      { id: 'p1', kind: 'prop', fields: { label: 'gem' } },
+    );
+    sDoc.links = [{ rel: 'carries', from: 't1', to: 'p1' }, { rel: 'carries', from: 't3', to: 'p1' }];
+    const match = new Match(registry, loadScenario(registry, sDoc), 1);
+
+    // t1 is aware of itself (even though token.visible is false), not of t2/t3, and aware of p1.
+    // t1's own field `secret` is still hidden by fields.secret.visible: false.
+    const v1 = match.agentView('t1');
+    expect(Object.keys(v1.entities).sort()).toEqual(['p1', 't1']);
+    expect('secret' in v1.entities.t1.fields).toBe(false);
+    expect(v1.links.carries).toEqual([['t1', 'p1']]);
+
+    // t3 is aware of itself, not p1, so links referencing p1 are omitted.
+    const v3 = match.agentView('t3');
+    expect(Object.keys(v3.entities)).toEqual(['t3']);
+    expect(v3.links.carries).toEqual([]);
+
+    // Seat view for 'a' is the union of t1 and t3 (so p1 is visible via t1, t1 & t3 are visible).
+    const va = match.view('a');
+    expect(Object.keys(va.entities).sort()).toEqual(['p1', 't1', 't3']);
+
+    // Seat view for 'empty' (no live agents) sees only viewer-independent items (none of token/prop here).
+    const vEmpty = match.view('empty');
+    expect(Object.keys(vEmpty.entities)).toEqual([]);
+
+    // SeatRequest.state is match.agentView(decision.agent), not match.view(decision.seat).
+    match.advance();
+    const req = match.request();
+    expect(req.agent).toBe('t1');
+    expect(Object.keys(req.state.entities).sort()).toEqual(['p1', 't1']);
+  });
+
+  it('supports multi-agent-kind visible maps with default and checks aware(e, field) at compile time', () => {
+    const doc = tiny();
+    doc.kinds.drone = {
+      agent: { seat: 'owner' },
+      fields: { owner: 'seat', range: { type: 'int', default: 2 } },
+    };
+    doc.kinds.token.fields.secret = {
+      type: 'int',
+      default: 7,
+      visible: { token: 'viewer == self', default: false },
+    };
+    const registry = compileWith(doc);
+    const sDoc = tinyScenario();
+    sDoc.entities.push({ id: 'd1', kind: 'drone', fields: { owner: 'a', range: 2 } });
+    const match = new Match(registry, loadScenario(registry, sDoc), 1);
+    expect(match.agentView('t1').entities.t1.fields.secret).toBe(7);
+    expect('secret' in match.agentView('d1').entities.t1.fields).toBe(false);
+
+    // Refuses bare expression reading viewer when >1 agent kinds exist.
+    expect(refusal(() => compileWith({
+      ...doc,
+      kinds: { ...doc.kinds, token: { ...doc.kinds.token, fields: { ...doc.kinds.token.fields, secret: { type: 'int', default: 7, visible: 'viewer == self' } } } },
+    }))).toMatch(/multiple agent kinds/);
+
+    // Refuses visible map missing an agent kind without default.
+    expect(refusal(() => compileWith({
+      ...doc,
+      kinds: { ...doc.kinds, token: { ...doc.kinds.token, fields: { ...doc.kinds.token.fields, secret: { type: 'int', default: 7, visible: { token: 'viewer == self' } } } } },
+    }))).toMatch(/missing: drone/);
+
+    // Refuses aware(e, 'nonexistent') at compile time.
+    expect(refusal(() => compileWith(secretive((d) => {
+      d.intents.bump.gate = "aware(token, 'nonexistent')";
+    })))).toMatch(/kind "token" has no field or derived value "nonexistent"/);
   });
 
   it('refuses a visibility rule that is not a yes or no, or that reads what is out of scope', () => {
@@ -82,9 +197,10 @@ describe('a write to a computed map key', () => {
     }
     match.advance();
     expect(match.state.game.tally).toEqual({ a: 2, b: 1 });
-    // A global is logged whole: the scenario's starting value, then one entry per write.
-    expect(match.log.filter((event) => event.t === 'global' && event.field === 'tally').map((event) => (event as any).value))
-      .toEqual([{}, { a: 1 }, { a: 1, b: 1 }, { a: 2, b: 1 }]);
+    // Setup logs the starting map whole; each keyed write logs only { key, value }.
+    expect(match.log.filter((event) => event.t === 'global' && event.field === 'tally').map((event) =>
+      event.t === 'global' ? (event.key === undefined ? { value: event.value } : { key: event.key, value: event.value }) : null,
+    )).toEqual([{ value: {} }, { key: 'a', value: 1 }, { key: 'b', value: 1 }, { key: 'a', value: 2 }]);
   });
 
   it('writes an entry of an entity\'s map, as a keyed event', () => {

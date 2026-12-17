@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match, type GameEvent } from '../src/index.ts';
 import { loadRuleset, readYaml } from '../src/load.ts';
-import { choose, findSeed, loadScenario, read as readState, until } from './helpers.ts';
+import { choose, loadScenario, read as readState, until } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024-slice');
 const doc = (): any => readYaml('rulesets/dnd-5e-2024-slice/scenarios/mage-duel.yaml');
@@ -78,16 +78,18 @@ describe('slots', () => {
 });
 
 describe('counterspell', () => {
-  /** Ember throws a fireball at Rime, who counters it. Returns the match if Ember's save went the way asked. */
-  const countered = (saved: boolean) => findSeed((seed) => {
-    const match = new Match(registry, near, seed);
+  /** Ember throws a fireball at Rime, who counters it. Returns the match with Ember's save set as asked. */
+  const countered = (saved: boolean) => {
+    // 2 initiative rolls (ember goes first), then Ember's CON save against counterspell.
+    const match = new Match(registry, near, 1, { rolls: [20, 1, saved ? 20 : 1] });
     until(match, 'ember', 'castAt');
     choose(match, 'ember', 'castAt', { at: { x: 18, y: 6 } });
     choose(match, 'rime', 'counterspell');
     match.advance();
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'ember' && event.args.ability === 'con');
-    return save && save.args.saved === saved ? match : undefined;
-  });
+    expect(save?.args.saved).toBe(saved);
+    return match;
+  };
 
   it('stops the spell: the action is lost, and the slot is not', () => {
     const match = countered(false);
@@ -126,15 +128,18 @@ describe('counterspell', () => {
 
 describe('shield', () => {
   /** Rime hits Ember with a ray of frost, by a margin a shield would cover. Stops at Ember's decision. */
-  const hit = () => findSeed((seed) => {
-    const match = new Match(registry, near, seed);
+  const hit = () => {
+    // 2 initiative rolls (rime goes first), then ray of frost attack roll d20 = 10 (+7 = 17, between AC 15 and 20).
+    const match = new Match(registry, near, 1, { rolls: [1, 20, 10] });
     until(match, 'rime', 'cast');
     choose(match, 'rime', 'cast', { spell: 'ray-of-frost' });
     choose(match, 'ember', 'holdReaction'); // Ember lets the cantrip be cast
-    if (!asked(match, 'ember', 'castWard')) return undefined;
+    expect(asked(match, 'ember', 'castWard')).toBe(true);
     const total = match.advance()!.options.find((option) => option.intent === 'castWard')!.params.total as number;
-    return total >= 15 && total < 20 ? match : undefined;
-  });
+    expect(total).toBeGreaterThanOrEqual(15);
+    expect(total).toBeLessThan(20);
+    return match;
+  };
 
   it('turns a hit into a miss, and lasts until the caster\'s next turn', () => {
     const match = hit();
@@ -186,17 +191,19 @@ describe('shield', () => {
 
 describe('lasting effects', () => {
   /** Rime casts Hold Person on Ember, and Ember fails the save. Stops at Rime's next decision. */
-  const held = (seed: number) => {
-    const match = new Match(registry, near, seed);
+  const held = (extraRolls: number[] = []) => {
+    // 2 initiative rolls (rime goes first), then Ember's WIS save = 1 (fails).
+    const match = new Match(registry, near, 1, { rolls: [1, 20, 1, ...extraRolls] });
     until(match, 'rime', 'cast');
     choose(match, 'rime', 'cast', { spell: 'hold-person', slot: 2 });
     choose(match, 'ember', 'holdReaction');
     match.advance();
-    return read(match, near, 'ember', 'paralyzed') === true ? match : undefined;
+    expect(read(match, near, 'ember', 'paralyzed')).toBe(true);
+    return match;
   };
 
   it('paralyzes on a failed save: the creature has a turn but no choices, and saves again at the end of it', () => {
-    const match = findSeed(held);
+    const match = held();
     expect(read(match, near, 'ember', 'able')).toBe(false);
     expect(read(match, near, 'rime', 'concentrating')).toBe(true);
     const from = match.log.length;
@@ -213,31 +220,28 @@ describe('lasting effects', () => {
   });
 
   it('ends when damage breaks the caster\'s concentration', () => {
-    const match = findSeed((seed) => {
-      const paralyzed = held(seed);
-      if (!paralyzed) return undefined;
-      // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
-      paralyzed.adjudicate('referee', 'ember', 'cast', { actor: 'ember', spell: 'magic-missile', slot: 1, target: 'rime' });
-      paralyzed.advance();
-      const save = signals(paralyzed, 'save.rolled').find((event) => event.args.creature === 'rime' && event.args.ability === 'con');
-      return save && save.args.saved === false ? paralyzed : undefined;
-    });
+    // 3d4 magic missile damage [1, 1, 1], then Rime's CON concentration save = 1 (fails).
+    const match = held([1, 1, 1, 1]);
+    // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
+    match.adjudicate('referee', 'ember', 'cast', { actor: 'ember', spell: 'magic-missile', slot: 1, target: 'rime' });
+    match.advance();
+    const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'rime' && event.args.ability === 'con');
+    expect(save?.args.saved).toBe(false);
     // Half the damage or 10, whichever is more, is the DC.
-    expect(signals(match, 'save.rolled').find((event) => event.args.creature === 'rime')!.args.dc).toBe(10);
+    expect(save!.args.dc).toBe(10);
     expect(read(match, near, 'ember', 'paralyzed')).toBe(false);
     expect(read(match, near, 'rime', 'concentrating')).toBe(false);
   });
 
   it('slows a creature hit by a ray of frost until the caster\'s next turn', () => {
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, near, seed);
-      until(attempt, 'rime', 'cast');
-      choose(attempt, 'rime', 'cast', { spell: 'ray-of-frost' });
-      choose(attempt, 'ember', 'holdReaction');
-      if (asked(attempt, 'ember', 'castWard')) choose(attempt, 'ember', 'holdReaction');
-      attempt.advance();
-      return read(attempt, near, 'ember', 'speedNow') === 20 ? attempt : undefined;
-    });
+    // 2 initiative rolls (rime goes first), then ray of frost attack d20 = 15 (hits).
+    const match = new Match(registry, near, 1, { rolls: [1, 20, 15] });
+    until(match, 'rime', 'cast');
+    choose(match, 'rime', 'cast', { spell: 'ray-of-frost' });
+    choose(match, 'ember', 'holdReaction');
+    if (asked(match, 'ember', 'castWard')) choose(match, 'ember', 'holdReaction');
+    match.advance();
+    expect(read(match, near, 'ember', 'speedNow')).toBe(20);
     until(match, 'ember', 'endTurn');
     expect(fields(match, 'ember').movement).toBe(20);
     until(match, 'rime', 'cast');
@@ -247,14 +251,13 @@ describe('lasting effects', () => {
 
 describe('damage', () => {
   it('is halved by resistance, while it is still in flight', () => {
-    const match = findSeed((seed) => {
-      const attempt = new Match(registry, far, seed);
-      until(attempt, 'ember', 'cast');
-      choose(attempt, 'ember', 'cast', { spell: 'fire-bolt' });
-      if (asked(attempt, 'rime', 'castWard')) choose(attempt, 'rime', 'holdReaction');
-      attempt.advance();
-      return lost(attempt, 'rime') > 0 ? attempt : undefined;
-    });
+    // 2 initiative rolls (ember goes first), then fire-bolt attack d20 = 15 (hits).
+    const match = new Match(registry, far, 1, { rolls: [20, 1, 15] });
+    until(match, 'ember', 'cast');
+    choose(match, 'ember', 'cast', { spell: 'fire-bolt' });
+    if (asked(match, 'rime', 'castWard')) choose(match, 'rime', 'holdReaction');
+    match.advance();
+    expect(lost(match, 'rime')).toBeGreaterThan(0);
     const wound = match.log.find((event) => event.t === 'create' && event.kind === 'wound')!;
     const rolled = (wound as Extract<GameEvent, { t: 'create' }>).fields.amount as number;
     expect(match.log.find((event) => event.t === 'set' && event.id === (wound as any).id)).toMatchObject({ field: 'amount', value: Math.floor(rolled / 2) });
