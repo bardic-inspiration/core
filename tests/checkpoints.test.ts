@@ -363,5 +363,23 @@ describe('checkpoints, end conditions, kind checks, and maxCheckpoints', () => {
       expect(forked.state.checkpoints).toBe(1);
       expect(forked.state.checkpointsByLabel).toEqual({ turn: 1 });
     });
+
+    it('defers non-immediate end conditions after Match.author when checkpoints are declared', () => {
+      const reg = compile({ base: baseRuleset({ seats: ['a', 'ref'] }) });
+      const scenario = loadScenario(reg, baseScenario({
+        seats: { a: {}, ref: { referee: true } },
+        end: [{ when: 'all.actor.exists(x, x.hp <= 1)', outcome: { result: "'ko'" } }],
+      }));
+      const match = new Match(reg, scenario, 'seed-author');
+      match.advance();
+      match.author('ref', [{ set: { id: 'p1', field: 'hp', value: 1 } }]);
+      // Non-immediate end condition waits for the checkpoint instead of ending mid-turn.
+      expect(match.outcome).toBeNull();
+
+      match.advance();
+      match.choose({ intent: 'act' });
+      match.advance();
+      expect(match.outcome).toEqual({ result: 'ko' });
+    });
   });
 });

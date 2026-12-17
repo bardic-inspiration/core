@@ -999,7 +999,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           issue('invalid', `${path}.prompt.seat`, 'prompt.seat is not supported; use prompt.agent');
         }
         const agent = expr(spec.agent, here(), `${path}.prompt.agent`);
-        if (agent.type) {
+        if (agent !== FAILED && agent.type) {
           const agentKind = agent.type.startsWith('kind.') ? kinds.get(agent.type.slice(5)) : undefined;
           if (!agentKind?.agent) {
             issue('type', `${path}.prompt.agent`, `prompt.agent must evaluate to a declared agent kind, got ${agent.type}`);

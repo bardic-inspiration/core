@@ -87,8 +87,8 @@ type At = [block: string, index: number];
  */
 type Frame =
   | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; returns?: { local: string; returned: string }[] }
-  | { f: 'each'; at: At; items: Value[]; i: number }
-  | { f: 'while'; at: At }
+  | { f: 'each'; at: At; items: Value[]; i: number; entered?: true }
+  | { f: 'while'; at: At; entered?: true }
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number }
   | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean };
 
@@ -200,6 +200,7 @@ export interface Snapshot {
   log: GameEvent[];
   decisions: number;
   awareness?: Record<string, Record<string, Record<string, Value>>>;
+  rolls?: number[];
 }
 
 /** A change a referee seat authors directly. Each must still be an instance of what the ruleset declares. */
@@ -238,7 +239,6 @@ export class Match {
   private rolls: number[] = [];
   private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
   private readonly coverage: CoverageSink | null = null;
-  private readonly enteredFrames = new WeakSet<Frame>();
   private readonly derivedCache: DerivedCache = { entries: new Map(), byDep: new Map() };
   private readonly endCache = new Map<number, { result: boolean; deps: Set<string>; dirty: boolean }>();
   private readonly endByDep = new Map<string, Set<number>>();
@@ -264,6 +264,7 @@ export class Match {
       this.decisions = snapshot.decisions;
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
+      if (snapshot.rolls) this.rolls = [...snapshot.rolls];
       for (const e of snapshot.log) if (e.t === 'create') this.entityKinds.set(e.id, e.kind);
       for (const [id, entity] of Object.entries(this.state.entities)) {
         const checks = registry.kinds.get(entity.kind)?.checks;
@@ -307,6 +308,7 @@ export class Match {
   snapshot(): Snapshot {
     return structuredClone({
       seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions, awareness: this.awareness,
+      ...(this.rolls.length > 0 ? { rolls: this.rolls } : {}),
     });
   }
 
@@ -331,6 +333,9 @@ export class Match {
 
   /** What `seat` may know: the union of its live agents' awareness plus viewer-independent items. A referee sees everything. */
   view(seat: string): State {
+    if (!Object.hasOwn(this.scenario.doc.seats, seat)) {
+      throw new RuleError('missing', `seat "${seat}" does not exist in this match`);
+    }
     if (this.scenario.doc.seats[seat]?.referee) return this.state;
     return viewOf(this.registry, this.state, this.scenario.world, seat);
   }
@@ -382,8 +387,8 @@ export class Match {
         case 'each': {
           const fx = this.effect(top.at) as Extract<Fx, { op: 'each' }>;
           if (top.i >= top.items.length) {
-            if (this.coverage && !this.enteredFrames.has(top)) {
-              this.coverage.eachBranch(`${top.at[0]}.${top.at[1]}`, false);
+            if (!top.entered) {
+              this.coverage?.eachBranch(`${top.at[0]}.${top.at[1]}`, false);
             }
             this.stack.pop();
             break;
@@ -391,9 +396,9 @@ export class Match {
           const item = top.items[top.i++];
           // An entity destroyed since the list was taken is skipped.
           if (fx.type.k === 'ref' && !this.state.entities[item as string]) break;
-          if (this.coverage && !this.enteredFrames.has(top)) {
-            this.enteredFrames.add(top);
-            this.coverage.eachBranch(`${top.at[0]}.${top.at[1]}`, true);
+          if (!top.entered) {
+            top.entered = true;
+            this.coverage?.eachBranch(`${top.at[0]}.${top.at[1]}`, true);
           }
           this.push(fx.do, { [fx.as]: { t: fx.type, v: item } });
           break;
@@ -401,14 +406,14 @@ export class Match {
         case 'while': {
           const fx = this.effect(top.at) as Extract<Fx, { op: 'while' }>;
           if (this.evaluate(fx.when) === true) {
-            if (this.coverage && !this.enteredFrames.has(top)) {
-              this.enteredFrames.add(top);
-              this.coverage.whileBranch(`${top.at[0]}.${top.at[1]}`, true);
+            if (!top.entered) {
+              top.entered = true;
+              this.coverage?.whileBranch(`${top.at[0]}.${top.at[1]}`, true);
             }
             this.push(fx.do);
           } else {
-            if (this.coverage && !this.enteredFrames.has(top)) {
-              this.coverage.whileBranch(`${top.at[0]}.${top.at[1]}`, false);
+            if (!top.entered) {
+              this.coverage?.whileBranch(`${top.at[0]}.${top.at[1]}`, false);
             }
             this.stack.pop();
           }
@@ -583,12 +588,27 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
+  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown } {
+    let agentId = agent;
+    if (agentId !== undefined) {
+      const resolved = this.resolveAgent(agentId, where);
+      if (resolved.seat !== seat) {
+        throw new RuleError('not-allowed', `${where}: agent "${agentId}" belongs to seat "${resolved.seat}", not "${seat}"`);
+      }
+    } else if (this.pending?.seat === seat) {
+      agentId = this.pending.agent;
+    } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
+      throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
+    }
+    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
+    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
+    return { session, memory };
+  }
+
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const agentId = agent ?? (this.pending?.seat === seat ? this.pending.agent : undefined);
-    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
-    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
+    const { session, memory } = this.behaviorContext(seat, agent, 'scores');
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
       if (!score) return 0;
@@ -609,9 +629,7 @@ export class Match {
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     if (!option?.ranges) return {};
-    const agentId = agent ?? (this.pending?.seat === seat ? this.pending.agent : undefined);
-    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
-    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
+    const { session, memory } = this.behaviorContext(seat, agent, 'chooseParams');
     const exprs = behavior.chooseParam.get(option.intent);
     const vars = exprs
       ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session), memory }
@@ -720,7 +738,7 @@ export class Match {
     this.pending = null;
     this.drawn = null;
     for (const event of events) this.record(event, seat);
-    this.checkEnd();
+    this.checkEnd(undefined, 'write');
   }
 
   /**
@@ -733,16 +751,26 @@ export class Match {
     const intent = this.registry.intents.get(intentName);
     if (!intent) throw new RuleError('missing', `the ruleset declares no intent "${intentName}"`);
     const { agent, seat: actorSeat } = this.resolveAgent(agentId, `adjudicate.${intentName}`);
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) {
+      throw new RuleError('invalid-value', `${intentName}: params must be an object`);
+    }
+    const declared = new Set(intent.params.map((p) => p.name));
+    for (const key of Object.keys(params)) {
+      if (!declared.has(key)) {
+        throw new RuleError('invalid-value', `${intentName}: unknown parameter "${key}"`);
+      }
+    }
     for (const param of intent.params) {
       const reason = invalid(this.registry, this.scenario.world, this.state, param.type, params[param.name]);
       if (reason) throw new RuleError('invalid-value', `${intentName}.${param.name}: ${reason}`);
     }
+    const clonedParams = structuredClone(params) as Record<string, Value>;
     this.pending = null;
     this.drawn = null;
-    const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: params as Record<string, Value> }, seat);
+    const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat);
     this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
-    this.enter(intent, actorSeat, params as Record<string, Value>, seq);
+    this.enter(intent, actorSeat, clonedParams, seq);
   }
 
   private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
@@ -1157,7 +1185,7 @@ export class Match {
             }
           });
           const gatesPass = gates.every((gate) => gate.result === 'pass');
-          const ranges = gatesPass ? evalRanges() : null;
+          const ranges = gatesPass ? traced(evalRanges).value : null;
           const legal = gatesPass && ranges !== null;
           if (legal) options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges: ranges! } : {}) });
           report.candidates.push({
@@ -1249,16 +1277,17 @@ export class Match {
           this.write({ t: 'roll', n, d, values: replayed, rng: this.state.rng, override: true });
           break;
         }
-        if (this.rolls.length > 0) {
+        if (n > 0 && this.rolls.length > 0) {
           if (this.rolls.length < n) {
             throw new RuleError('invalid-value', `${fx.d.path}: roll override has ${this.rolls.length} value(s) remaining, need ${n}`);
           }
-          const values = this.rolls.splice(0, n);
+          const values = this.rolls.slice(0, n);
           for (const value of values) {
             if (!Number.isInteger(value) || value < 1 || value > d) {
               throw new RuleError('invalid-value', `${fx.d.path}: roll override value ${value} is not an integer in [1, ${d}]`);
             }
           }
+          this.rolls.splice(0, n);
           frame.vars[fx.as] = { t: { k: 'int' }, v: values.reduce((sum, value) => sum + value, 0) };
           this.write({ t: 'roll', n, d, values, rng: this.state.rng, override: true });
           break;

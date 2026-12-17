@@ -33,9 +33,9 @@ export function stripPerception(log: readonly GameEvent[]): GameEvent[] {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const sameIgnoringSeq = (a: GameEvent, b: GameEvent) => {
-  const { seq: _sa, cause: _ca, ...restA } = a;
-  const { seq: _sb, cause: _cb, ...restB } = b;
-  return same(restA, restB);
+  const { seq: _sa, cause: ca, ...restA } = a;
+  const { seq: _sb, cause: cb, ...restB } = b;
+  return (ca !== undefined) === (cb !== undefined) && same(restA, restB);
 };
 const sameOption = (option: Option, event: { intent: string; params: Record<string, unknown>; ranged?: true }) => {
   if (option.intent !== event.intent) return false;
@@ -73,6 +73,9 @@ function checkMetadata(
   const incompatible: string[] = [];
   const versionDiffs: string[] = [];
 
+  if (typeof first.seed !== 'string') {
+    incompatible.push(`seed (log has ${JSON.stringify(first.seed)})`);
+  }
   if (first.format !== FORMAT_VERSION) {
     incompatible.push(`format (log has ${first.format}, running ${FORMAT_VERSION})`);
   }
@@ -92,19 +95,28 @@ function checkMetadata(
   }
 
   const runningExts = registry.layers.slice(1);
-  const loggedExts = Array.isArray(first.extensions) ? first.extensions : [];
-  const loggedIds = loggedExts.map((ext) => ext.id);
-  const runningIds = runningExts.map((ext) => ext.id);
-  if (loggedIds.length !== runningIds.length || loggedIds.some((id, i) => id !== runningIds[i])) {
-    incompatible.push(`extensions (log has [${loggedIds.join(', ')}], running [${runningIds.join(', ')}])`);
+  if (!Array.isArray(first.extensions)) {
+    incompatible.push(`extensions (log has ${JSON.stringify(first.extensions)}, running [${runningExts.map((ext) => ext.id).join(', ')}])`);
   } else {
-    for (let i = 0; i < runningExts.length; i++) {
-      const logged = loggedExts[i];
-      const running = runningExts[i];
-      if (typeof logged.version !== 'string' || !versionSatisfies(running.version, logged.version)) {
-        incompatible.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
-      } else if (logged.version !== running.version) {
-        versionDiffs.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
+    const loggedExts = first.extensions;
+    const validShapes = loggedExts.every((ext) => typeof ext === 'object' && ext !== null && typeof ext.id === 'string');
+    if (!validShapes) {
+      incompatible.push('extensions (log has malformed extension entry)');
+    } else {
+      const loggedIds = loggedExts.map((ext) => ext.id);
+      const runningIds = runningExts.map((ext) => ext.id);
+      if (loggedIds.length !== runningIds.length || loggedIds.some((id, i) => id !== runningIds[i])) {
+        incompatible.push(`extensions (log has [${loggedIds.join(', ')}], running [${runningIds.join(', ')}])`);
+      } else {
+        for (let i = 0; i < runningExts.length; i++) {
+          const logged = loggedExts[i];
+          const running = runningExts[i];
+          if (typeof logged.version !== 'string' || !versionSatisfies(running.version, logged.version)) {
+            incompatible.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
+          } else if (logged.version !== running.version) {
+            versionDiffs.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
+          }
+        }
       }
     }
   }
@@ -155,8 +167,9 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   const match = options.from
     ? Match.restore(registry, scenario, options.from, matchOptions)
     : new Match(registry, scenario, first.seed, matchOptions);
-  if (!ignorePerception && match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
-  if (match.log[0]?.t !== 'seed' || match.log[0].rng !== first.rng) {
+  const matchLen = ignorePerception ? match.log.filter((e) => e.t !== 'perceive').length : match.log.length;
+  if (matchLen > until) throw diverged(`the snapshot is already past entry ${until}`);
+  if (match.log[0]?.t !== 'seed' || match.log[0].seed !== first.seed || match.log[0].rng !== first.rng) {
     throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
   }
 
@@ -179,6 +192,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   check();
 
   match.setReplayRoll((_at, n, d) => {
+    check();
     let idx = logIndex;
     if (ignorePerception) {
       while (idx < until && log[idx].t === 'perceive') idx++;

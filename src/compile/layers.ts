@@ -130,8 +130,11 @@ function mergeExtension(
   }
 }
 
+const SEMVER = /^\d+\.\d+\.\d+$/;
+
 /** `1.4.2` satisfies a requirement of `1.2.0`: same major (same minor too while major is 0), and not older. */
 export function versionSatisfies(actual: string, wanted: string): boolean {
+  if (!SEMVER.test(actual) || !SEMVER.test(wanted)) return false;
   const a = actual.split('.').map(Number);
   const w = wanted.split('.').map(Number);
   if (a[0] !== w[0]) return false;

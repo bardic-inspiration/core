@@ -9,7 +9,6 @@ const key = (cell: Point) => `${cell.x},${cell.y}`;
 export function createGridHost(map: SpaceMap): SpaceHost {
   const { unit, width, height } = map;
   const diagonal = map.adjacency === 8;
-  const onMap = (cell: Point) => cell.x >= 0 && cell.y >= 0 && cell.x < width && cell.y < height;
   const steps = (a: Point, b: Point) => {
     const dx = Math.abs(a.x - b.x);
     const dy = Math.abs(a.y - b.y);
@@ -17,11 +16,16 @@ export function createGridHost(map: SpaceMap): SpaceHost {
   };
   const cellsInRange = (cell: Point, range: number): Point[] => {
     const reach = Math.floor(range / unit);
+    if (reach < 0) return [];
+    const y0 = Math.max(0, cell.y - reach);
+    const y1 = Math.min(height - 1, cell.y + reach);
+    const x0 = Math.max(0, cell.x - reach);
+    const x1 = Math.min(width - 1, cell.x + reach);
     const cells: Point[] = [];
-    for (let y = cell.y - reach; y <= cell.y + reach; y++) {
-      for (let x = cell.x - reach; x <= cell.x + reach; x++) {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
         const candidate = { x, y };
-        if (onMap(candidate) && steps(cell, candidate) <= reach) cells.push(candidate);
+        if (steps(cell, candidate) <= reach) cells.push(candidate);
       }
     }
     return cells;
@@ -35,8 +39,8 @@ export function createGridHost(map: SpaceMap): SpaceHost {
     lineOfSight: (a, b, isBlocked) => {
       const count = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       for (let i = 1; i < count; i++) {
-        const x = Math.round(a.x + ((b.x - a.x) * i) / count);
-        const y = Math.round(a.y + ((b.y - a.y) * i) / count);
+        const x = Math.round(a.x + ((b.x - a.x) * i) / count) || 0;
+        const y = Math.round(a.y + ((b.y - a.y) * i) / count) || 0;
         if (isBlocked({ x, y })) return false;
       }
       return true;

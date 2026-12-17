@@ -321,4 +321,77 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     m3.run({ a: new UtilitySeat(behaviors.byName.get('defaultMin')!) });
     expect(m3.state.game.picked).toBe(0);
   });
+
+  it('traces host calls of derived values evaluated in range bounds when later read by a gate', () => {
+    const reg = compile({
+      base: {
+        format: 3,
+        ruleset: { id: 'range-trace', version: '0.1.0' },
+        seats: ['a'],
+        space: { grid: 'square', adjacency: 4, unit: 1 },
+        kinds: {
+          unit: {
+            agent: { seat: 'seat' },
+            fields: { seat: 'seat', pos: 'cell' },
+            derived: {
+              nearby: { type: 'int', value: 'cellsWithin(self.pos, 1).size()' },
+            },
+          },
+        },
+        intents: {
+          first: {
+            params: { actor: 'unit', n: { type: 'int', range: { min: '1', max: 'actor.nearby' } } },
+            effects: [],
+          },
+          second: {
+            params: { actor: 'unit' },
+            gate: 'actor.nearby > 0',
+            effects: [],
+          },
+        },
+        flow: [
+          { prompt: { agent: 'all.unit.first()', with: { actor: 'all.unit.first()' }, offer: ['first', 'second'] } },
+        ],
+      },
+    });
+    const scen = loadScenario(reg, {
+      format: 3,
+      scenario: { id: 's' },
+      ruleset: { id: 'range-trace', version: '0.1.0' },
+      seats: { a: {} },
+      space: { width: 3, height: 3 },
+      entities: [{ id: 'u1', kind: 'unit', fields: { seat: 'a', pos: [1, 1] } }],
+    });
+    const match = new Match(reg, scen, 1);
+    match.advance();
+    const explained = match.explain();
+    const second = explained.intents.find((i) => i.intent === 'second')!;
+    expect(second.candidates[0].gates[0].calls.map((c) => c.fn)).toContain('cellsInRange');
+  });
+
+  it('UtilitySeat handles NaN scores without throwing TypeError', () => {
+    const registry = compile({ base: rangedRuleset() });
+    const scenario = makeScenario(registry);
+    const behaviors = compileBehaviors(registry, {
+      format: 3,
+      behaviorSet: { id: 'nan-test' },
+      ruleset: { id: 'ranged-test', version: '0.1.0' },
+      behaviors: {
+        withNaN: {
+          scores: { bet: '0.0 / 0.0', pass: '1' },
+        },
+        allNaN: {
+          scores: { bet: '0.0 / 0.0', pass: '0.0 / 0.0', scale: '0.0 / 0.0' },
+        },
+      },
+    });
+
+    const m1 = new Match(registry, scenario, 's-nan-1');
+    m1.run({ a: new UtilitySeat(behaviors.byName.get('withNaN')!) });
+    expect(m1.state.ended).not.toBeNull();
+
+    const m2 = new Match(registry, scenario, 's-nan-2');
+    m2.run({ a: new UtilitySeat(behaviors.byName.get('allNaN')!) });
+    expect(m2.state.ended).not.toBeNull();
+  });
 });

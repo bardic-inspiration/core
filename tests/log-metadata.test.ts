@@ -276,4 +276,42 @@ describe('replay compatibility checks', () => {
     const replayed = replay(reg, scenario, match.log);
     expect(replayed.log).toEqual(match.log);
   });
+
+  it('refuses malformed extensions, extra-segment versions, and non-string seed with RuleError(diverged)', () => {
+    const reg = compile({ base: makeRuleset({ version: '1.2.0' }) });
+    const scenario = loadScenario(reg, makeScenario());
+    const match = new Match(reg, scenario, '1');
+    match.run({ a: new RandomSeat() });
+
+    const tamper = (patch: Record<string, unknown>) => {
+      const log = structuredClone(match.log);
+      Object.assign(log[0], patch);
+      return log;
+    };
+
+    expect(expectDiverged(() => replay(reg, scenario, tamper({ extensions: undefined }))).message).toContain('extensions');
+    expect(expectDiverged(() => replay(reg, scenario, tamper({ extensions: [null] }))).message).toContain('extensions');
+    expect(expectDiverged(() => replay(reg, scenario, tamper({ core: `${pkgVersion}.9` }))).message).toContain('core');
+    expect(expectDiverged(() => replay(reg, scenario, tamper({ ruleset: { id: 'meta-test', version: ' 1.2.0 ' } }))).message).toContain('ruleset.version');
+    expect(expectDiverged(() => replay(reg, scenario, tamper({ seed: 1 }))).message).toContain('seed');
+  });
+
+  it('checks snapshot-past-until and cause presence under ignorePerception', () => {
+    const reg = compile({ base: makeRuleset() });
+    const scenario = loadScenario(reg, makeScenario());
+    const match = new Match(reg, scenario, 'seed-ig');
+    match.advance();
+    match.submit(0);
+    match.advance();
+    const snap = match.snapshot();
+    match.run({ a: new RandomSeat() });
+
+    expectDiverged(() => replay(reg, scenario, match.log, { from: snap, until: 1, ignorePerception: true }));
+
+    const tampered = structuredClone(match.log);
+    const writeIdx = tampered.findIndex((e) => e.cause !== undefined);
+    expect(writeIdx).toBeGreaterThan(0);
+    delete tampered[writeIdx].cause;
+    expectDiverged(() => replay(reg, scenario, tampered, { ignorePerception: true }));
+  });
 });

@@ -198,4 +198,36 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
     const replayed = replay(registry, scenario, match.log);
     expect(replayed.state).toEqual(match.state);
   });
+
+  it('rejects null or extra params in adjudicate and clones params into the log', () => {
+    const registry = compileWith(tiny());
+    const scenDoc = tinyScenario();
+    scenDoc.seats.ref = { referee: true };
+    const scenario = loadScenario(registry, scenDoc);
+    const match = new Match(registry, scenario, 1);
+
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', null as never), 'invalid-value');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { token: 't1', extra: 1 }), 'invalid-value');
+
+    const params = { token: 't1' } as Record<string, unknown>;
+    match.adjudicate('ref', 't1', 'bump', params);
+    params.token = 'mutated';
+    const ruled = match.log.find((e) => e.t === 'intent' && e.by === 'ref');
+    expect(ruled?.t === 'intent' && ruled.params.token).toBe('t1');
+  });
+
+  it('does not emit a duplicate type error when prompt.agent fails to compile', () => {
+    const doc = tiny();
+    doc.flow = [{ prompt: { agent: 'unknownAgent', offer: ['bump'] } }];
+    let caught: unknown;
+    try {
+      compileWith(doc);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const issues = (caught as { issues: { code: string; path: string }[] }).issues;
+    const promptIssues = issues.filter((i) => i.path.includes('prompt.agent'));
+    expect(promptIssues.every((i) => i.code === 'unknown')).toBe(true);
+  });
 });

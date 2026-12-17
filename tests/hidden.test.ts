@@ -234,3 +234,29 @@ describe('a write to a computed map key', () => {
     expect(() => match.advance()).toThrow(/"a" is not a valid color/);
   });
 });
+
+describe('view and scores validation', () => {
+  it('throws RuleError(missing) for an unknown seat in Match.view', () => {
+    const match = start();
+    expect(() => match.view('nonexistent')).toThrow(RuleError);
+    try {
+      match.view('nonexistent');
+    } catch (err) {
+      expect((err as RuleError).code).toBe('missing');
+    }
+  });
+
+  it('validates explicit agent and refuses omitted agent without a matching pending decision in scores', () => {
+    const match = start();
+    const decision = match.advance()!;
+    const { byName } = compileBehaviors(match.registry, tinyBehaviors({
+      honest: { scores: { bump: 'token.secret' } },
+    }));
+    const honest = byName.get('honest')!;
+
+    // Pending decision is for seat 'a' (t1), not seat 'b'.
+    expect(() => match.scores(honest, 'b', decision.options)).toThrow(RuleError);
+    expect(() => match.scores(honest, 'a', decision.options, 'missing')).toThrow(RuleError);
+    expect(() => match.scores(honest, 'a', decision.options, 't2')).toThrow(RuleError);
+  });
+});

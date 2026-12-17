@@ -204,4 +204,98 @@ describe('roll overrides', () => {
     const recSeeded = summarize(registry, scenario, seeded.log);
     expect('overriddenRolls' in recSeeded).toBe(false);
   });
+
+  it('replays overridden rolls when writes precede a roll or multiple rolls occur in one advance', () => {
+    const multiRegistry = compile({
+      base: {
+        format: 3,
+        ruleset: { id: 'multi-roll', version: '1.0.0' },
+        globals: {
+          x: { type: 'int', default: 0 },
+          done: { type: 'bool', default: false },
+        },
+        kinds: {
+          player: { agent: { seat: 'seat' }, fields: { seat: 'seat' } },
+        },
+        intents: {
+          twoAfterWrite: {
+            effects: [
+              { set: { 'game.x': '1' } },
+              { roll: { d: 6, as: 'a' } },
+              { roll: { d: 8, as: 'b' } },
+              { set: { 'game.x': 'a + b', 'game.done': 'true' } },
+            ],
+          },
+        },
+        flow: [{ prompt: { agent: 'all.player.first()', offer: ['twoAfterWrite'] } }],
+      },
+    });
+    const multiScenario = loadScenario(multiRegistry, {
+      format: 3,
+      scenario: { id: 's' },
+      ruleset: { id: 'multi-roll', version: '1.0.0' },
+      seats: { player: {} },
+      entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
+      end: [{ when: 'game.done', outcome: { done: true } }],
+    });
+
+    const match = new Match(multiRegistry, multiScenario, 'seed-multi', { rolls: [6, 7] });
+    match.advance();
+    match.submit(0);
+    match.advance();
+    expect(match.state.game.x).toBe(13);
+
+    const replayed = replay(multiRegistry, multiScenario, match.log);
+    expect(replayed.log).toEqual(match.log);
+    expect(replayed.state).toEqual(match.state);
+  });
+
+  it('preserves unconsumed roll overrides across snapshot and Match.restore', () => {
+    const match = new Match(registry, scenario, 'seed-snap', { rolls: [6, 4] });
+    takeIntent(match, 'rollOne');
+    match.advance();
+    const snap = match.snapshot();
+
+    const restored = Match.restore(registry, scenario, snap);
+    takeIntent(restored, 'rollOne');
+    restored.advance();
+    expect(restored.state.game.last).toBe(4);
+    const rollEvents = restored.log.filter((e): e is Extract<GameEvent, { t: 'roll' }> => e.t === 'roll');
+    expect(rollEvents[1]).toMatchObject({ values: [4], override: true });
+  });
+
+  it('does not mark 0dN as overridden or consume queue items when override validation fails', () => {
+    const zeroReg = compile({
+      base: {
+        format: 3,
+        ruleset: { id: 'zero-roll', version: '1.0.0' },
+        globals: { last: { type: 'int', default: -1 }, done: { type: 'bool', default: false } },
+        kinds: { player: { agent: { seat: 'seat' }, fields: { seat: 'seat' } } },
+        intents: {
+          zero: { effects: [{ roll: { n: '0', d: '6', as: 'r' } }, { set: { 'game.last': 'r' } }] },
+          two: { effects: [{ roll: { n: '2', d: '6', as: 'r' } }, { set: { 'game.last': 'r', 'game.done': 'true' } }] },
+        },
+        flow: [{ while: '!game.done', do: [{ prompt: { agent: 'all.player.first()', offer: ['zero', 'two'] } }] }],
+      },
+    });
+    const zeroScen = loadScenario(zeroReg, {
+      format: 3,
+      scenario: { id: 's' },
+      ruleset: { id: 'zero-roll', version: '1.0.0' },
+      seats: { player: {} },
+      entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
+      end: [{ when: 'game.done', outcome: { done: true } }],
+    });
+
+    const m = new Match(zeroReg, zeroScen, 's0', { rolls: [5, 7] }); // 7 is invalid for d6, valid for d8
+    takeIntent(m, 'zero');
+    m.advance();
+    const firstRoll = m.log.find((e) => e.t === 'roll');
+    expect(firstRoll?.t === 'roll' && firstRoll.override).toBeUndefined();
+
+    // Failing validation on 2d6 (7 > 6) must not consume [5, 7] from m's override queue.
+    takeIntent(m, 'two');
+    expect(() => m.advance()).toThrow(RuleError);
+    expect(m.snapshot().rolls).toEqual([5, 7]);
+  });
 });
