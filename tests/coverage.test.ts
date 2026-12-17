@@ -301,4 +301,51 @@ describe('createCoverage', () => {
       expect((err as RuleError).code).toBe('wrong-registry');
     }
   });
+
+  it('does not double-count active while or each frames across Match.restore', () => {
+    const registry = compile({
+      base: {
+        format: 3,
+        ruleset: { id: 'cov-restore', version: '1.0.0' },
+        globals: { n: { type: 'int', default: 0 } },
+        kinds: { actor: { agent: { seat: 's' }, fields: { s: 'seat' } } },
+        intents: { step: { effects: [{ set: { 'game.n': 'game.n + 1' } }] } },
+        flow: [
+          {
+            while: 'game.n < 2',
+            do: [
+              {
+                each: 'a',
+                in: 'all.actor',
+                do: [{ prompt: { agent: 'a', offer: ['step'] } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const scenario = loadScenario(registry, {
+      format: 3,
+      scenario: { id: 's' },
+      ruleset: { id: 'cov-restore', version: '1.0.0' },
+      seats: { a: {} },
+      entities: [{ id: 'p1', kind: 'actor', fields: { s: 'a' } }],
+    });
+
+    const mHead = new Match(registry, scenario, 1);
+    mHead.advance();
+    const snap = mHead.snapshot();
+
+    const tail = createCoverage(registry);
+    const mTail = Match.restore(registry, scenario, snap, { coverage: tail });
+    mTail.advance();
+    mTail.submit(0);
+    mTail.advance();
+    mTail.submit(0);
+    mTail.advance();
+
+    const branches = tail.report().branches;
+    expect(branches['flow.0']).toEqual({ op: 'while', entered: 0, skipped: 0 });
+    expect(branches['flow.0.do.0']).toEqual({ op: 'each', entered: 1, empty: 0 });
+  });
 });

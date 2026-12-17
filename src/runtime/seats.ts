@@ -40,8 +40,13 @@ export class UtilitySeat implements Seat {
   }
   choose(request: SeatRequest): SeatChoice {
     const scores = request.scores(this.behavior);
-    const best = Math.max(...scores);
-    const top = scores.flatMap((score, index) => (score === best ? [index] : []));
+    const valid = scores.filter((score) => !Number.isNaN(score));
+    const top = valid.length === 0
+      ? scores.map((_, index) => index)
+      : (() => {
+          const best = Math.max(...valid);
+          return scores.flatMap((score, index) => (score === best ? [index] : []));
+        })();
     const index = top.length === 1 ? top[0] : top[request.pick(top.length)];
     const option = request.options[index];
     if (!option.ranges) return index;

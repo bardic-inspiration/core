@@ -565,4 +565,30 @@ describe('Work in proportion to change', () => {
     expect(moveEvals).toBe(2);
     expect(sightEvals).toBe(2);
   });
+
+  it('clamps huge range in cellsInRange and avoids -0 in lineOfSight', () => {
+    const map: SpaceMap = {
+      grid: 'square',
+      adjacency: 8,
+      corners: 'open',
+      unit: 1,
+      width: 3,
+      height: 3,
+      defaults: {},
+      cells: [],
+      blocksMove: [],
+      blocksSight: [],
+      places: {},
+    };
+    const host = createGridHost(map);
+    expect(host.cellsInRange({ x: 1, y: 1 }, 1e12)).toHaveLength(9);
+
+    const seen: { x: number; y: number }[] = [];
+    host.lineOfSight({ x: -1, y: 0 }, { x: 0, y: 2 }, (c) => {
+      seen.push(c);
+      return false;
+    });
+    expect(seen).toHaveLength(1);
+    expect(Object.is(seen[0].x, -0)).toBe(false);
+  });
 });
