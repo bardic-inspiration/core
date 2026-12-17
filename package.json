@@ -46,6 +46,7 @@
     "check": "tsc --noEmit && node --experimental-strip-types --no-warnings scripts/check.ts && vitest run",
     "play": "node --experimental-strip-types --no-warnings scripts/play.ts",
     "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
+    "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts",
     "browser": "node --experimental-strip-types --no-warnings scripts/browser.ts",
     "validators": "node --experimental-strip-types --no-warnings scripts/validators.ts",
     "kit": "node --experimental-strip-types --no-warnings scripts/kit.ts"

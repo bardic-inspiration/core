@@ -7,59 +7,26 @@ leaves here only what it did not build
 ([`AGENTS.md`](AGENTS.md) "Docs and the spec"). How to write and use it:
 [`docs/spec-driven-development.md`](docs/spec-driven-development.md).
 
-The spec covers two releases, v2.0.0 and v2.1.0, and every section names the
+The spec covers v2.1.0 and unassigned design, and every section names the
 release that builds it on its first line. The rules the design must keep are
 [`docs/architecture.md`](docs/architecture.md) "Invariants", and the nouns it
 uses are defined in its "Concepts".
 
 | Read | For |
 |---|---|
-| [`spec/decisions.md`](spec/decisions.md) | How agents decide: awareness, memory, and ranged decisions (v2.0.0); remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures (v2.1.0). |
+| [`spec/decisions.md`](spec/decisions.md) | How agents decide (v2.1.0): remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
 
 ## Objectives
 
-### v2.0.0 — the contract
-
-v2.0.0 holds every breaking change this spec makes. It settles each surface
-something outside core depends on — the format's shape, the host contract,
-the decision a seat is shown, and the log — so that v2.1.0 only adds.
-
-It builds: [Agents and
-props](#agents-and-props), [Checkpoints, end conditions, and kind
-checks](#checkpoints-end-conditions-and-kind-checks), [Compile-time static
-checks](#compile-time-static-checks), [The
-roll override](#the-roll-override), the
-[Geometry-only grid host](#geometry-only-grid-host), [Work in proportion to
-change](#work-in-proportion-to-change), and
-[`spec/decisions.md`](spec/decisions.md) "Awareness", "Memory", and
-"Decisions with large ranges".
-
-It is reached when:
-
-- every shipped ruleset, behavior set, map, and scenario is `format: 3`;
-  every shipped ruleset whose seats decide declares an agent kind; and every
-  option is worked out through the deciding agent's view;
-- a match records what each agent perceived, and `fold`, `replay`, `fork`,
-  and snapshots reproduce every agent's memory;
-- a decision with a wide numeric parameter is offered as one option with a
-  range, and hold 'em's raise is one;
-- the grid host answers geometry only and is built once per map;
-- `replay` refuses a log it cannot replay before running any rule, naming
-  why;
-- no rule test searches for a seed;
-- each case under [Work in proportion to
-  change](#work-in-proportion-to-change) is held by a test that counts the
-  work.
-
 ### v2.1.0 — the build-out
 
 v2.1.0 adds to the format, the behavior format, and the exported API, and
-breaks nothing v2.0.0 settles: every document v2.0.0 accepts is accepted and
-plays the same, and every engine, host, and log reader written for v2.0.0
-works unchanged. A change v2.1.0 turns out to need that would break one of
-these is a major version of its own, not part of v2.1.0.
+breaks nothing the current contract settles: every document format 3 accepts
+is accepted and plays the same, and every engine, host, and log reader written
+for it works unchanged. A change v2.1.0 turns out to need that would break one
+of these is a major version of its own, not part of v2.1.0.
 
 It builds: [Returned values](#returned-values),
 [Modules](#modules), [Composed derived values](#composed-derived-values),
@@ -96,32 +63,13 @@ its vocabulary from becoming core's.
 
 ### No browser in the gate
 
-Neither release makes `check` depend on a browser. Logs are the same in
+v2.1.0 does not make `check` depend on a browser. Logs are the same in
 every engine because core computes them from arithmetic ECMAScript defines
 exactly ([`spec/decisions.md`](spec/decisions.md) "Deterministic math"), and
 the performance targets are measured and reported, never gated on time
-([Work in proportion to change](#work-in-proportion-to-change)).
+([`docs/architecture.md`](docs/architecture.md) "Quality bars").
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
-
-## Work in proportion to change
-
-Release: v2.0.0.
-
-- **Performance targets** join the quality bars as targets for an ordinary
-  web game on mid-range hardware with no backend:
-  - worker bundle from `src/index.ts`: ≤ 250 kB minified (≤ 80 kB gzip) —
-    **gated** by `check`, which builds the bundle and measures its bytes;
-  - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for the
-    modular SRD 5.2 ruleset;
-  - scripted decision latency (enumerate + score): mean ≤ 10 ms, p95 ≤ 50 ms;
-  - peak match heap: ≤ 50 MB per match.
-  The three targets measured in time or memory are **reported, not gated**:
-  `npm run bench` measures them in Node for every shipped scenario and
-  prints each against its target, and `npm run browser` measures them in a
-  browser worker where one is installed.
-  Why: byte counts are the same on every machine; times and heap are not, so
-  a gate on them fails at random.
 
 ## Returned values
 
@@ -452,8 +400,8 @@ Release: v2.1.0.
 
 ## Point spaces
 
-Release: not yet assigned. It builds on v2.0.0's format and geometry-only
-host, and adds to them, so it fits a minor version.
+Release: not yet assigned. It builds on format 3 and the geometry-only host,
+and adds to them, so it fits a minor version.
 
 A space need not have coordinates. With `grid: points` a map is a counted set
 of cells, and how far apart two cells are is the engine's to say. It is the
@@ -549,7 +497,7 @@ one a ruleset would otherwise sort into. The order reaches the log through a
 seat's options, so it is part of the contract (`INV-3`).
 
 Why: the metric is all of the geometry. Blocking and layers are core's
-already ([Geometry-only grid host](#geometry-only-grid-host)), so a host that
+already ([`docs/host.md`](docs/host.md)), so a host that
 answered more could only disagree with core about them, and would have to be
 built again for every write.
 

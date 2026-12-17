@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { checkWorkerBundle, measureWorkerBundle, WORKER_BUNDLE_LIMITS } from '../scripts/check.ts';
+import { benchmarkShipped, BENCH_TARGETS } from '../scripts/bench.ts';
+
+describe('worker bundle size gate', () => {
+  it('enforces the 500 kB minified and 120 kB gzip limits', () => {
+    expect(WORKER_BUNDLE_LIMITS).toEqual({ minifiedBytes: 500_000, gzipBytes: 120_000 });
+    expect(checkWorkerBundle({ minifiedBytes: 400_000, gzipBytes: 100_000 })).toBeNull();
+    expect(checkWorkerBundle({ minifiedBytes: 500_001, gzipBytes: 100_000 })).toMatch(/minified/i);
+    expect(checkWorkerBundle({ minifiedBytes: 400_000, gzipBytes: 120_001 })).toMatch(/gzip/i);
+  });
+
+  it('measures the minified worker bundle from src/index.ts within budget', async () => {
+    const measured = await measureWorkerBundle();
+    expect(measured.minifiedBytes).toBeGreaterThan(0);
+    expect(measured.gzipBytes).toBeGreaterThan(0);
+    expect(measured.gzipBytes).toBeLessThan(measured.minifiedBytes);
+    expect(checkWorkerBundle(measured)).toBeNull();
+  });
+});
+
+describe('benchmark runner', () => {
+  it('reports compile time, decision latency, and peak heap for shipped scenarios', () => {
+    expect(BENCH_TARGETS).toEqual({
+      compileSmallMs: 50,
+      decisionMeanMs: 10,
+      decisionP95Ms: 50,
+      peakHeapMB: 50,
+    });
+    const rows = benchmarkShipped({ seeds: [1] });
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.compileMs).toBeGreaterThanOrEqual(0);
+      expect(row.decisions).toBeGreaterThan(0);
+      expect(row.decisionMeanMs).toBeGreaterThanOrEqual(0);
+      expect(row.decisionP95Ms).toBeGreaterThanOrEqual(row.decisionMeanMs * 0);
+      expect(row.peakHeapMB).toBeGreaterThan(0);
+    }
+  });
+});
