@@ -394,4 +394,112 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     m2.run({ a: new UtilitySeat(behaviors.byName.get('allNaN')!) });
     expect(m2.state.ended).not.toBeNull();
   });
+
+  it('handles decimal float steps in submit, RandomSeat, and UtilitySeat without IEEE-754 drift', () => {
+    const doc = rangedRuleset({
+      intents: {
+        tenth: {
+          params: {
+            actor: 'actor',
+            x: { type: 'number', range: { min: 0, max: 1.7, step: 0.1 } },
+          },
+          effects: [{ set: { 'game.pickedNum': 'x' } }],
+        },
+        fifth: {
+          params: {
+            actor: 'actor',
+            x: { type: 'number', range: { min: 0.1, max: 0.7, step: 0.2 } },
+          },
+          effects: [{ set: { 'game.pickedNum': 'x' } }],
+        },
+      },
+      flow: [
+        { prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['tenth', 'fifth'] } },
+      ],
+    });
+    const registry = compile({ base: doc });
+    const scenario = makeScenario(registry);
+
+    // Exact decimal values submit cleanly; misaligned values throw invalid-value
+    for (const [intent, valid, invalid] of [
+      ['tenth', [0, 0.3, 1.7], [0.35, 0.3001, 1.8]],
+      ['fifth', [0.1, 0.3, 0.5, 0.7], [0.2, 0.4, 0.9]],
+    ] as const) {
+      for (const v of valid) {
+        const m = new Match(registry, scenario, 's');
+        m.advance();
+        m.choose({ intent }, { x: v });
+        m.advance();
+        expect(m.state.game.pickedNum).toBe(v);
+      }
+      for (const v of invalid) {
+        const m = new Match(registry, scenario, 's');
+        m.advance();
+        expect(() => m.choose({ intent }, { x: v })).toThrow(RuleError);
+      }
+    }
+
+    // RandomSeat never throws and can reach max on both ranges
+    const seenTenth = new Set<number>();
+    const seenFifth = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const m = new Match(registry, scenario, `dec-${i}`);
+      m.run({ a: new RandomSeat() });
+      const ev = m.log.find((e) => e.t === 'intent');
+      if (ev && ev.t === 'intent') {
+        if (ev.intent === 'tenth') seenTenth.add(ev.params.x as number);
+        if (ev.intent === 'fifth') seenFifth.add(ev.params.x as number);
+      }
+    }
+    expect(seenTenth.has(1.7)).toBe(true);
+    expect(seenFifth.has(0.7)).toBe(true);
+
+    // UtilitySeat snaps to max (1.7, 0.7), exact step (0.3), and ties toward min (0.4 -> 0.3)
+    const behaviors = compileBehaviors(registry, {
+      format: 3,
+      behaviorSet: { id: 'dec' },
+      ruleset: { id: 'ranged-test', version: '0.1.0' },
+      behaviors: {
+        maxTenth: { scores: { tenth: 10 }, chooseParam: { tenth: { x: 1.7 } } },
+        maxFifth: { scores: { fifth: 10 }, chooseParam: { fifth: { x: 0.7 } } },
+        tieFifth: { scores: { fifth: 10 }, chooseParam: { fifth: { x: 0.4 } } },
+      },
+    });
+    for (const [name, expected] of [['maxTenth', 1.7], ['maxFifth', 0.7], ['tieFifth', 0.3]] as const) {
+      const m = new Match(registry, scenario, 's');
+      m.run({ a: new UtilitySeat(behaviors.byName.get(name)!) });
+      expect(m.state.game.pickedNum).toBe(expected);
+    }
+  });
+
+  it('omits int ranged options with non-integer min or max bounds', () => {
+    const doc = rangedRuleset({
+      intents: {
+        badBoth: {
+          params: { actor: 'actor', n: { type: 'int', range: { min: '1.5', max: '3.5' } } },
+          effects: [],
+        },
+        badMin: {
+          params: { actor: 'actor', n: { type: 'int', range: { min: '1.5', max: '3' } } },
+          effects: [],
+        },
+        badMax: {
+          params: { actor: 'actor', n: { type: 'int', range: { min: '1', max: '3.5' } } },
+          effects: [],
+        },
+        wholeDouble: {
+          params: { actor: 'actor', n: { type: 'int', range: { min: '1.0', max: '3.0' } } },
+          effects: [],
+        },
+      },
+      flow: [
+        { prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['badBoth', 'badMin', 'badMax', 'wholeDouble'] } },
+      ],
+    });
+    const registry = compile({ base: doc });
+    const match = new Match(registry, makeScenario(registry), 'seed-1');
+    const dec = match.advance()!;
+    expect(dec.options.map((o) => o.intent)).toEqual(['wholeDouble']);
+    expect(dec.options[0].ranges).toEqual({ n: { type: 'int', min: 1, max: 3, step: 1 } });
+  });
 });

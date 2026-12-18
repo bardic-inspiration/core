@@ -198,7 +198,7 @@ A param with `in` is enumerated over that list; later params may depend on
 earlier ones. A scalar param of type `int` or `number` may instead declare
 `range: { min, max, step? }` (declaring both `in` and `range` is refused):
 `min`, `max`, and `step` read only discrete params, `seat`, and state; for
-`int`, `step` defaults to `1` and must be a whole number; for `number`, an
+`int`, `min`, `max`, and `step` (defaulting to `1`) must be whole numbers; for `number`, an
 omitted `step` allows any finite value in `[min, max]`. Gates may not read
 ranged params. A param with neither `in` nor `range` is given by the prompt.
 `seat`, the deciding seat, is always bound. The legal intents are every

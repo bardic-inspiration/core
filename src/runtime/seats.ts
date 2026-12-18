@@ -8,6 +8,7 @@
 import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
 import type { Seat, SeatChoice, SeatRequest } from './match.ts';
+import { stepCount, stepValue } from './range.ts';
 import type { Scenario } from './scenario.ts';
 
 /** Picks uniformly among the legal intents. */
@@ -20,8 +21,7 @@ export class RandomSeat implements Seat {
     const values: Record<string, number> = {};
     for (const [name, spec] of Object.entries(option.ranges)) {
       if (spec.step !== undefined) {
-        const steps = Math.floor((spec.max - spec.min) / spec.step) + 1;
-        values[name] = spec.min + request.pick(steps) * spec.step;
+        values[name] = stepValue(spec, request.pick(stepCount(spec)));
       } else {
         values[name] = spec.min + (request.pick(1001) / 1000) * (spec.max - spec.min);
       }
