@@ -359,8 +359,8 @@ export class Match {
    * anything, legal intents and behavior scores are evaluated through the
    * deciding agent's own view.
    */
-  private sessionFor(agentId: string, seat: string): Session {
-    if (!this.registry.secrets || this.scenario.doc.seats[seat]?.referee) return this.sessionNow();
+  private sessionFor(agentId: string): Session {
+    if (!this.registry.secrets) return this.sessionNow();
     let session = this.views.get(agentId);
     if (!session) {
       session = new Session(this.registry, this.state, this.scenario.world, agentId);
@@ -605,7 +605,7 @@ export class Match {
     } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
-    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
+    const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
     return { session, memory };
   }
@@ -1107,10 +1107,9 @@ export class Match {
    * session of its own with the host's answers traced.
    */
   private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[]): Option[] {
-    const hidden = this.registry.secrets && !this.scenario.doc.seats[seat]?.referee;
     const session = explain
-      ? new Session(this.registry, this.state, this.scenario.world, hidden ? agent : undefined)
-      : this.sessionFor(agent, seat);
+      ? new Session(this.registry, this.state, this.scenario.world, this.registry.secrets ? agent : undefined)
+      : this.sessionFor(agent);
     const traced = <T>(run: () => T): { value: T; calls: HostCall[] } => {
       const calls: HostCall[] = [];
       const outer = this.registry.trace;
