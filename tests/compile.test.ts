@@ -116,6 +116,30 @@ describe('compile-time static checks', () => {
       }));
     });
 
+    it('refuses derived cycles using cel.bind or bracket indexing on self', () => {
+      const doc1 = tiny();
+      doc1.kinds.token.derived.a = { type: 'int', value: 'cel.bind(me, self, me.a + 1)' };
+      expect(compileIssues(doc1)).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/a\s*->\s*a/),
+      }));
+
+      const doc2 = tiny();
+      doc2.kinds.token.derived.a = { type: 'int', value: "self['a'] + 1" };
+      expect(compileIssues(doc2)).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/a\s*->\s*a/),
+      }));
+
+      const doc3 = tiny();
+      doc3.kinds.token.derived.a = { type: 'int', value: "cel.bind(me, self, cel.bind(alias, me, alias['b'] + 1))" };
+      doc3.kinds.token.derived.b = { type: 'int', value: "self['a'] + 1" };
+      expect(compileIssues(doc3)).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/a\s*->\s*b\s*->\s*a/),
+      }));
+    });
+
     it('allows acyclic derived chains and cross-entity reads of the same derived name', () => {
       const doc = tiny();
       doc.kinds.token.derived.a = { type: 'int', value: 'self.double + 1' };
@@ -175,6 +199,24 @@ describe('compile-time static checks', () => {
       doc.reactions = [{ on: 'ping', do: [{ call: 'stop' }] }];
       const issues = compileIssues(doc);
       expect(issues).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+    });
+
+    it('refuses done in a procedure called only from a non-repeating or unoffered intent', () => {
+      const doc1 = tiny();
+      doc1.procedures = {
+        stop: { params: {}, do: [{ done: true }] },
+      };
+      doc1.intents.bump.effects.push({ call: 'stop' });
+      expect(compileIssues(doc1)).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+
+      const doc2 = tiny();
+      doc2.procedures = {
+        stop: { params: {}, do: [{ done: true }] },
+        wrapper: { params: {}, do: [{ call: 'stop' }] },
+      };
+      doc2.intents.bump.effects.push({ call: 'wrapper' });
+      doc2.flow = [{ prompt: { agent: 'all.token.first()', offer: ['bump'], repeat: false } }];
+      expect(compileIssues(doc2)).toContainEqual(expect.objectContaining({ code: 'invalid' }));
     });
 
     it('allows done in an intent offered by a repeat: true prompt and in procedures only called from it', () => {
@@ -271,6 +313,38 @@ describe('compile-time static checks', () => {
       const doc2 = tiny();
       Object.assign(doc2.signals, { a: { params: {} } });
       doc2.reactions = [{ on: 'a', do: [{ if: 'true', then: [{ emit: 'a' }] }] }];
+      expect(() => compileWith(doc2)).not.toThrow();
+    });
+
+    it('refuses a cross-mechanism procedure <-> signal unconditional cycle', () => {
+      const doc = tiny();
+      Object.assign(doc.signals, { ping: { params: {} } });
+      doc.procedures = {
+        bounce: { params: {}, do: [{ emit: 'ping' }] },
+      };
+      doc.reactions = [{ on: 'ping', do: [{ call: 'bounce' }] }];
+      const issues = compileIssues(doc);
+      expect(issues).toContainEqual(expect.objectContaining({
+        code: 'cycle',
+        message: expect.stringMatching(/bounce.*ping.*bounce|ping.*bounce.*ping/),
+      }));
+    });
+
+    it('allows a cross-mechanism procedure <-> signal cycle guarded by when or if', () => {
+      const doc1 = tiny();
+      Object.assign(doc1.signals, { ping: { params: {} } });
+      doc1.procedures = {
+        bounce: { params: {}, do: [{ emit: 'ping' }] },
+      };
+      doc1.reactions = [{ on: 'ping', when: 'true', do: [{ call: 'bounce' }] }];
+      expect(() => compileWith(doc1)).not.toThrow();
+
+      const doc2 = tiny();
+      Object.assign(doc2.signals, { ping: { params: {} } });
+      doc2.procedures = {
+        bounce: { params: {}, do: [{ if: 'true', then: [{ emit: 'ping' }] }] },
+      };
+      doc2.reactions = [{ on: 'ping', do: [{ call: 'bounce' }] }];
       expect(() => compileWith(doc2)).not.toThrow();
     });
   });
