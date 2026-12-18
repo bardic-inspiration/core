@@ -34,11 +34,6 @@ export function collectSelfReads(node: unknown, into: Set<string>): void {
   collectRootReads(node, 'self', into);
 }
 
-/** Collects every `game.<name>` property access in a parsed CEL AST. */
-export function collectGameReads(node: unknown, into: Set<string>): void {
-  collectRootReads(node, 'game', into);
-}
-
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
 function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();

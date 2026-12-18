@@ -176,6 +176,16 @@ describe('hidden information', () => {
     expect(refusal(() => compileWith(secretive((d) => {
       d.intents.bump.gate = "aware(token, 'nonexistent')";
     })))).toMatch(/kind "token" has no field or derived value "nonexistent"/);
+
+    // Refuses aware(c, 'bogusField') when c is bound via cel.bind.
+    expect(refusal(() => compileWith(secretive((d) => {
+      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'bogusField'))";
+    })))).toMatch(/kind "token" has no field or derived value "bogusField"/);
+
+    // Accepts aware(c, 'secret') when c is bound via cel.bind.
+    expect(refusal(() => compileWith(secretive((d) => {
+      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'secret'))";
+    })))).toBe('');
   });
 
   it('refuses a visibility rule that is not a yes or no, or that reads what is out of scope', () => {

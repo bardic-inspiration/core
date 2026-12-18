@@ -11,7 +11,7 @@ import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectGameReads, collectSelfReads } from './checks.ts';
+import { checkStatic, collectSelfReads } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
@@ -490,6 +490,149 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
 
   const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
+  const extendComprehension = (
+    ast: { op?: unknown; args?: unknown }, text: string, scopeEnv: Environment,
+  ): { receiver: unknown; bodies: unknown[]; innerEnv: Environment } | null => {
+    if (ast.op !== 'rcall' || !Array.isArray(ast.args) || typeof ast.args[0] !== 'string' || !COMPREHENSIONS.has(ast.args[0])) {
+      return null;
+    }
+    const receiver = ast.args[1] as { start?: number; end?: number } | undefined;
+    const callArgs = ast.args[2] as unknown[] | undefined;
+    if (!Array.isArray(callArgs) || callArgs.length < 2) return null;
+    let innerEnv = scopeEnv;
+    if (receiver?.start !== undefined && receiver?.end !== undefined) {
+      const iterVar = callArgs[0] as { op?: unknown; args?: unknown };
+      if (iterVar?.op === 'id' && typeof iterVar.args === 'string') {
+        const recvCheck = scopeEnv.check(text.slice(receiver.start, receiver.end));
+        if (recvCheck.valid) {
+          const match = /^list<(.+)>$/.exec(String(recvCheck.type));
+          if (match) {
+            innerEnv = scopeEnv.clone();
+            innerEnv.registerVariable(iterVar.args, match[1]);
+          }
+        }
+      }
+    }
+    return { receiver, bodies: callArgs.slice(1), innerEnv };
+  };
+  const extendBind = (
+    ast: { op?: unknown; args?: unknown }, text: string, scopeEnv: Environment,
+  ): { init: unknown; body: unknown; innerEnv: Environment } | null => {
+    if (
+      ast.op !== 'rcall' || !Array.isArray(ast.args) || ast.args[0] !== 'bind' ||
+      !ast.args[1] || typeof ast.args[1] !== 'object' ||
+      (ast.args[1] as { op?: unknown; args?: unknown }).op !== 'id' ||
+      (ast.args[1] as { op?: unknown; args?: unknown }).args !== 'cel' ||
+      !Array.isArray(ast.args[2]) || ast.args[2].length !== 3
+    ) {
+      return null;
+    }
+    const [varNode, initNode, bodyNode] = ast.args[2] as [
+      { op?: unknown; args?: unknown },
+      { start?: number; end?: number },
+      unknown,
+    ];
+    let innerEnv = scopeEnv;
+    if (varNode?.op === 'id' && typeof varNode.args === 'string' && initNode?.start !== undefined && initNode?.end !== undefined) {
+      const initCheck = scopeEnv.check(text.slice(initNode.start, initNode.end));
+      if (initCheck.valid) {
+        innerEnv = scopeEnv.clone();
+        innerEnv.registerVariable(varNode.args, String(initCheck.type));
+      }
+    }
+    return { init: initNode, body: bodyNode, innerEnv };
+  };
+
+  interface VisibilityReads {
+    globals: Set<string>;
+    dynamicGame: boolean;
+    kinds: Set<string>;
+    dynamicAll: boolean;
+    members: Map<string, Set<string>>;
+    dynamicKinds: Set<string>;
+  }
+  const emptyVisibilityReads = (): VisibilityReads => ({
+    globals: new Set(),
+    dynamicGame: false,
+    kinds: new Set(),
+    dynamicAll: false,
+    members: new Map(),
+    dynamicKinds: new Set(),
+  });
+  const addKindMember = (members: Map<string, Set<string>>, kindName: string, member: string): void => {
+    let set = members.get(kindName);
+    if (!set) {
+      set = new Set();
+      members.set(kindName, set);
+    }
+    set.add(member);
+  };
+  const collectVisibilityReads = (node: unknown, text: string, scopeEnv: Environment, out: VisibilityReads): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) collectVisibilityReads(item, text, scopeEnv, out);
+      return;
+    }
+    const ast = node as { op?: unknown; args?: unknown; start?: number; end?: number };
+    const comp = extendComprehension(ast, text, scopeEnv);
+    if (comp) {
+      collectVisibilityReads(comp.receiver, text, scopeEnv, out);
+      for (const body of comp.bodies) collectVisibilityReads(body, text, comp.innerEnv, out);
+      return;
+    }
+    const bind = extendBind(ast, text, scopeEnv);
+    if (bind) {
+      collectVisibilityReads(bind.init, text, scopeEnv, out);
+      collectVisibilityReads(bind.body, text, bind.innerEnv, out);
+      return;
+    }
+    const isDot = (ast.op === '.' || ast.op === '.?') && Array.isArray(ast.args) && ast.args.length === 2 && typeof ast.args[1] === 'string';
+    const isBracket = ast.op === '[]' && Array.isArray(ast.args) && ast.args.length === 2;
+    if (isDot || isBracket) {
+      const target = (ast.args as unknown[])[0] as { start?: number; end?: number } | undefined;
+      let memberName: string | null = null;
+      if (isDot) {
+        memberName = (ast.args as unknown[])[1] as string;
+      } else {
+        const indexNode = (ast.args as unknown[])[1] as { op?: unknown; args?: unknown } | undefined;
+        if (indexNode?.op === 'value' && typeof indexNode.args === 'string') {
+          memberName = indexNode.args;
+        }
+      }
+      if (target?.start !== undefined && target?.end !== undefined) {
+        const targetCheck = scopeEnv.check(text.slice(target.start, target.end));
+        if (targetCheck.valid) {
+          const targetType = String(targetCheck.type);
+          if (targetType === 'Game') {
+            if (memberName !== null) out.globals.add(memberName);
+            else out.dynamicGame = true;
+          } else if (targetType === 'All') {
+            if (memberName !== null) out.kinds.add(memberName);
+            else out.dynamicAll = true;
+          } else {
+            const match = /^kind\.(.+)$/.exec(targetType);
+            if (match) {
+              if (memberName !== null) addKindMember(out.members, match[1], memberName);
+              else out.dynamicKinds.add(match[1]);
+            }
+          }
+        }
+      }
+      if (ast.start !== undefined && ast.end !== undefined) {
+        const resCheck = scopeEnv.check(text.slice(ast.start, ast.end));
+        if (resCheck.valid) {
+          for (const match of String(resCheck.type).matchAll(/\bkind\.([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
+            out.kinds.add(match[1]);
+          }
+        }
+      }
+      collectVisibilityReads(target, text, scopeEnv, out);
+      if (isBracket) collectVisibilityReads((ast.args as unknown[])[1], text, scopeEnv, out);
+      return;
+    }
+    if (ast.args !== undefined) collectVisibilityReads(ast.args, text, scopeEnv, out);
+  };
+
   const checkAwareCalls = (
     node: unknown, text: string, scopeEnv: Environment, path: string,
     report: (code: CompileErrorCode, path: string, message: string) => void,
@@ -500,26 +643,17 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       return;
     }
     const ast = node as { op?: unknown; args?: unknown; start?: number; end?: number };
-    if (ast.op === 'rcall' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && COMPREHENSIONS.has(ast.args[0])) {
-      const receiver = ast.args[1] as { start?: number; end?: number } | undefined;
-      const callArgs = ast.args[2] as unknown[] | undefined;
-      checkAwareCalls(receiver, text, scopeEnv, path, report);
-      let innerEnv = scopeEnv;
-      if (receiver?.start !== undefined && receiver?.end !== undefined && Array.isArray(callArgs) && callArgs.length >= 2) {
-        const iterVar = callArgs[0] as { op?: unknown; args?: unknown };
-        if (iterVar?.op === 'id' && typeof iterVar.args === 'string') {
-          const recvCheck = scopeEnv.check(text.slice(receiver.start, receiver.end));
-          if (recvCheck.valid) {
-            const match = /^list<(.+)>$/.exec(String(recvCheck.type));
-            if (match) {
-              innerEnv = scopeEnv.clone();
-              innerEnv.registerVariable(iterVar.args, match[1]);
-            }
-          }
-        }
-        for (const body of callArgs.slice(1)) checkAwareCalls(body, text, innerEnv, path, report);
-        return;
-      }
+    const comp = extendComprehension(ast, text, scopeEnv);
+    if (comp) {
+      checkAwareCalls(comp.receiver, text, scopeEnv, path, report);
+      for (const body of comp.bodies) checkAwareCalls(body, text, comp.innerEnv, path, report);
+      return;
+    }
+    const bind = extendBind(ast, text, scopeEnv);
+    if (bind) {
+      checkAwareCalls(bind.init, text, scopeEnv, path, report);
+      checkAwareCalls(bind.body, text, bind.innerEnv, path, report);
+      return;
     }
     if (ast.op === 'call' && Array.isArray(ast.args) && ast.args[0] === 'aware' && Array.isArray(ast.args[1]) && ast.args[1].length === 2) {
       const [entityArg, fieldArg] = ast.args[1] as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
@@ -546,7 +680,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, path: string, expected?: string[],
-    report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown) => void,
+    report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
   ): Compiled => {
     const text = String(source);
     const fail = (code: CompileErrorCode, message: string) => {
@@ -567,7 +701,7 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       const parsed = scoped.parse(text);
       checkAwareCalls(parsed.ast, text, scoped, path, report);
-      onAst?.(parsed.ast);
+      onAst?.(parsed.ast, scoped);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
@@ -677,12 +811,15 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const derivedVisibilityReads = new Map<string, Map<string, VisibilityReads>>();
+  const restrictedKinds = new Set<string>();
   const restrictedFields = new Map<string, Set<string>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
     if (kindDoc.visible !== undefined) {
       spec.visible = compileVisible(kindDoc.visible, self, `kinds.${name}.visible`);
+      if (spec.visible.constant !== true) restrictedKinds.add(name);
       registry.secrets = true;
     }
     const hiddenFields = new Set<string>();
@@ -701,6 +838,8 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }
     const kindReads = new Map<string, Set<string>>();
     derivedReads.set(name, kindReads);
+    const kindVisReads = new Map<string, VisibilityReads>();
+    derivedVisibilityReads.set(name, kindVisReads);
     for (const [derived, derivedDoc] of Object.entries(kindDoc.derived ?? {})) {
       const derivedSpec = spec.derived.get(derived)!;
       const vars = new Map(self);
@@ -712,46 +851,93 @@ function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       const reads = new Set<string>();
       kindReads.set(derived, reads);
+      const visReads = emptyVisibilityReads();
+      kindVisReads.set(derived, visReads);
+      const derivedText = String(derivedDoc.value);
       derivedSpec.value = expr(
         derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
-        issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
-      );
-    }
-    if (kindDoc.agent?.archetype !== undefined && spec.agent) {
-      const selfReads = new Set<string>();
-      const gameReads = new Set<string>();
-      const archPath = `kinds.${name}.agent.archetype`;
-      spec.agent.archetype = expr(
-        kindDoc.agent.archetype, self, archPath, ['string'],
-        issue, 'ruleset.', full, (ast) => {
-          collectSelfReads(ast, selfReads);
-          collectGameReads(ast, gameReads);
+        issue, 'ruleset.', full, (ast, scoped) => {
+          collectSelfReads(ast, reads);
+          collectVisibilityReads(ast, derivedText, scoped, visReads);
         },
       );
-      for (const g of gameReads) {
-        if (restrictedGlobals.has(g)) {
-          issue('invalid', archPath, `agent.archetype may not read global "${g}" with restricted visibility`);
-        }
+    }
+    (kindDoc.checks ?? []).forEach((check, index) => {
+      spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
+    });
+  }
+  for (const [name, kindDoc] of Object.entries(kindDocs)) {
+    const spec = kinds.get(name)!;
+    if (kindDoc.agent?.archetype === undefined || !spec.agent) continue;
+    const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
+    const archPath = `kinds.${name}.agent.archetype`;
+    const archText = String(kindDoc.agent.archetype);
+    const archReads = emptyVisibilityReads();
+    spec.agent.archetype = expr(
+      kindDoc.agent.archetype, self, archPath, ['string'],
+      issue, 'ruleset.', full, (ast, scoped) => {
+        collectVisibilityReads(ast, archText, scoped, archReads);
+      },
+    );
+    const allGlobals = new Set(archReads.globals);
+    const allKinds = new Set(archReads.kinds);
+    let dynamicGame = archReads.dynamicGame;
+    let dynamicAll = archReads.dynamicAll;
+    const dynamicKinds = new Set(archReads.dynamicKinds);
+    const visits: [string, string][] = [];
+    const seen = new Set<string>();
+    for (const [k, members] of archReads.members) {
+      for (const m of members) {
+        const key = `${k}.${m}`;
+        seen.add(key);
+        visits.push([k, m]);
       }
-      const visits = [...selfReads];
-      const seen = new Set(visits);
-      while (visits.length > 0) {
-        const member = visits.pop()!;
-        if (hiddenFields.has(member)) {
-          issue('invalid', archPath, `agent.archetype may not read field "${member}" with restricted visibility`);
-        } else if (kindReads.has(member)) {
-          for (const next of kindReads.get(member)!) {
-            if (!seen.has(next)) {
-              seen.add(next);
-              visits.push(next);
+    }
+    while (visits.length > 0) {
+      const [k, member] = visits.pop()!;
+      if (restrictedFields.get(k)?.has(member)) {
+        issue('invalid', archPath, `agent.archetype may not read field "${member}" with restricted visibility`);
+      } else {
+        const nextReads = derivedVisibilityReads.get(k)?.get(member);
+        if (nextReads) {
+          for (const g of nextReads.globals) allGlobals.add(g);
+          for (const nk of nextReads.kinds) allKinds.add(nk);
+          if (nextReads.dynamicGame) dynamicGame = true;
+          if (nextReads.dynamicAll) dynamicAll = true;
+          for (const dk of nextReads.dynamicKinds) dynamicKinds.add(dk);
+          for (const [nk, members] of nextReads.members) {
+            for (const nm of members) {
+              const key = `${nk}.${nm}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                visits.push([nk, nm]);
+              }
             }
           }
         }
       }
     }
-    (kindDoc.checks ?? []).forEach((check, index) => {
-      spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
-    });
+    for (const g of allGlobals) {
+      if (restrictedGlobals.has(g)) {
+        issue('invalid', archPath, `agent.archetype may not read global "${g}" with restricted visibility`);
+      }
+    }
+    if (dynamicGame && restrictedGlobals.size > 0) {
+      issue('invalid', archPath, 'agent.archetype may not dynamically index game when globals have restricted visibility');
+    }
+    for (const k of allKinds) {
+      if (restrictedKinds.has(k)) {
+        issue('invalid', archPath, `agent.archetype may not read kind "${k}" with restricted visibility`);
+      }
+    }
+    if (dynamicAll && restrictedKinds.size > 0) {
+      issue('invalid', archPath, 'agent.archetype may not dynamically index all when kinds have restricted visibility');
+    }
+    for (const k of dynamicKinds) {
+      if ((restrictedFields.get(k)?.size ?? 0) > 0) {
+        issue('invalid', archPath, `agent.archetype may not dynamically index kind "${k}" with restricted visibility`);
+      }
+    }
   }
 
   // ── Signatures first, so bodies may refer to anything declared ──────────
