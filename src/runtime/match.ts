@@ -13,6 +13,7 @@ import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
+import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, invalid, viewOf, type DerivedCache } from './session.ts';
@@ -358,8 +359,8 @@ export class Match {
    * anything, legal intents and behavior scores are evaluated through the
    * deciding agent's own view.
    */
-  private sessionFor(agentId: string, seat: string): Session {
-    if (!this.registry.secrets || this.scenario.doc.seats[seat]?.referee) return this.sessionNow();
+  private sessionFor(agentId: string): Session {
+    if (!this.registry.secrets) return this.sessionNow();
     let session = this.views.get(agentId);
     if (!session) {
       session = new Session(this.registry, this.state, this.scenario.world, agentId);
@@ -510,7 +511,7 @@ export class Match {
         if (spec.type === 'int' && !Number.isInteger(v)) {
           throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) must be a whole number`);
         }
-        if (spec.step !== undefined && v !== spec.min + Math.round((v - spec.min) / spec.step) * spec.step) {
+        if (!isStepAligned(v, spec)) {
           throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) is not aligned to step ${spec.step} from ${spec.min}`);
         }
       }
@@ -604,7 +605,7 @@ export class Match {
     } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
-    const session = agentId !== undefined ? this.sessionFor(agentId, seat) : this.sessionNow();
+    const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
     return { session, memory };
   }
@@ -646,17 +647,7 @@ export class Match {
         continue;
       }
       const raw = Number(session.eval(expr, vars!));
-      const clamped = Number.isNaN(raw) ? spec.min : Math.min(spec.max, Math.max(spec.min, raw));
-      if (spec.step === undefined) {
-        out[key] = clamped;
-      } else {
-        const k = (clamped - spec.min) / spec.step;
-        const lo = Math.floor(k);
-        const hi = lo + 1;
-        const vLo = spec.min + lo * spec.step;
-        const vHi = spec.min + hi * spec.step;
-        out[key] = vHi > spec.max || clamped - vLo <= vHi - clamped ? vLo : vHi;
-      }
+      out[key] = snapToStep(raw, spec);
     }
     return out;
   }
@@ -1116,10 +1107,9 @@ export class Match {
    * session of its own with the host's answers traced.
    */
   private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[]): Option[] {
-    const hidden = this.registry.secrets && !this.scenario.doc.seats[seat]?.referee;
     const session = explain
-      ? new Session(this.registry, this.state, this.scenario.world, hidden ? agent : undefined)
-      : this.sessionFor(agent, seat);
+      ? new Session(this.registry, this.state, this.scenario.world, this.registry.secrets ? agent : undefined)
+      : this.sessionFor(agent);
     const traced = <T>(run: () => T): { value: T; calls: HostCall[] } => {
       const calls: HostCall[] = [];
       const outer = this.registry.trace;
@@ -1152,6 +1142,7 @@ export class Match {
             const max = Number(session.eval(r.max, context));
             if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
             if (param.type.k === 'int') {
+              if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
               const step = r.step !== undefined ? Number(session.eval(r.step, context)) : 1;
               if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
               out[param.name] = { type: 'int', min, max, step };

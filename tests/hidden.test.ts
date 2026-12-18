@@ -176,6 +176,16 @@ describe('hidden information', () => {
     expect(refusal(() => compileWith(secretive((d) => {
       d.intents.bump.gate = "aware(token, 'nonexistent')";
     })))).toMatch(/kind "token" has no field or derived value "nonexistent"/);
+
+    // Refuses aware(c, 'bogusField') when c is bound via cel.bind.
+    expect(refusal(() => compileWith(secretive((d) => {
+      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'bogusField'))";
+    })))).toMatch(/kind "token" has no field or derived value "bogusField"/);
+
+    // Accepts aware(c, 'secret') when c is bound via cel.bind.
+    expect(refusal(() => compileWith(secretive((d) => {
+      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'secret'))";
+    })))).toBe('');
   });
 
   it('refuses a visibility rule that is not a yes or no, or that reads what is out of scope', () => {
@@ -185,6 +195,65 @@ describe('hidden information', () => {
       .toMatch(/globals\.vault\.visible/);
     expect(refusal(() => compileWith(secretive((doc) => { doc.intents.bump.params.viewer = 'seat'; }))))
       .toMatch(/"viewer" is a reserved name/);
+  });
+
+  it('enforces agent visibility in enumerate, explain, scores, and chooseParams even when the deciding seat is a referee', () => {
+    const doc = secretive((d) => {
+      d.intents.peek = {
+        params: { target: { type: 'token', in: 'all.token' } },
+        gate: 'target.secret > 0',
+        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
+      };
+      d.intents.vaulted = {
+        params: { n: { type: 'int', in: '[game.vault]' } },
+        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
+      };
+      d.intents.wager = {
+        params: { amount: { type: 'int', range: { min: 1, max: 10, step: 1 } } },
+        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
+      };
+      d.flow[0].while = 'game.turns < 1';
+      d.flow[0].do[0].do[0].prompt.offer = ['bump', 'peek', 'vaulted', 'wager'];
+    });
+    const registry = compileWith(doc);
+    const sDoc = tinyScenario();
+    sDoc.seats = { ref: { referee: true }, b: {} };
+    sDoc.entities[0].fields.owner = 'ref';
+    const match = new Match(registry, loadScenario(registry, sDoc), 1);
+
+    // match.view('ref') remains unfiltered for the referee seat itself.
+    expect(match.view('ref')).toBe(match.state);
+
+    const decision = match.advance()!;
+    expect(decision.seat).toBe('ref');
+    expect(decision.agent).toBe('t1');
+
+    // SeatRequest.state hides secrets from t1.
+    const req = match.request();
+    expect('secret' in req.state.entities.t2.fields).toBe(false);
+    expect('vault' in req.state.game).toBe(false);
+
+    // enumerate() omits candidates whose gates or domains read hidden values.
+    expect(decision.options.filter((o) => o.intent === 'peek')).toEqual([{ intent: 'peek', params: { target: 't1' } }]);
+    expect(decision.options.filter((o) => o.intent === 'vaulted')).toEqual([]);
+
+    // explain() reports hidden gates and domains as hidden.
+    const explanation = match.explain();
+    const peekExplain = explanation.intents.find((i) => i.intent === 'peek')!;
+    expect(peekExplain.candidates.find((c) => c.params.target === 't2')!.gates[0].result).toBe('hidden');
+    const vaultedExplain = explanation.intents.find((i) => i.intent === 'vaulted')!;
+    expect(vaultedExplain.domains[0].hidden).toBe(true);
+
+    // scores() and chooseParams() evaluate through t1's view and reject hidden reads.
+    const { byName } = compileBehaviors(match.registry, tinyBehaviors({
+      peeker: { scores: { bump: 'all.token.map(t, t.secret).sum()' } },
+      thief: { scores: { bump: 'game.vault' } },
+      cheater: { chooseParam: { wager: { amount: 'game.vault' } } },
+    }));
+    expect(() => req.scores(byName.get('peeker')!)).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
+    expect(() => req.scores(byName.get('thief')!)).toThrow(/game\.vault is hidden from agent "t1"/);
+    const wagerIndex = decision.options.findIndex((o) => o.intent === 'wager');
+    expect(() => req.chooseParams(byName.get('cheater')!, wagerIndex)).toThrow(/game\.vault is hidden from agent "t1"/);
   });
 });
 

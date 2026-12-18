@@ -314,4 +314,29 @@ describe('replay compatibility checks', () => {
     delete tampered[writeIdx].cause;
     expectDiverged(() => replay(reg, scenario, tampered, { ignorePerception: true }));
   });
+
+  it('hashLog and replay are invariant to object key insertion order', () => {
+    const reverseKeys = (value: unknown): unknown => {
+      if (value === null || typeof value !== 'object') return value;
+      if (Array.isArray(value)) return value.map(reverseKeys);
+      const entries = Object.entries(value as Record<string, unknown>).reverse();
+      return Object.fromEntries(entries.map(([k, v]) => [k, reverseKeys(v)]));
+    };
+
+    const docs = readProject(fileURLToPath(new URL('../rulesets/checkers', import.meta.url)));
+    const reg = compile({ kit: standardKit, base: docs.ruleset });
+    const scenario = loadScenario(reg, Object.values(docs.scenarios)[0], { maps: docs.maps });
+    const match = new Match(reg, scenario, 'key-order-test');
+    match.run({ red: new RandomSeat(), black: new RandomSeat() });
+
+    const reordered = reverseKeys(match.log) as GameEvent[];
+    expect(hashLog(reordered)).toBe(hashLog(match.log));
+
+    const replayed = replay(reg, scenario, reordered);
+    expect(replayed.log).toEqual(match.log);
+    expect(replayed.state).toEqual(match.state);
+
+    const replayedNoPerceive = replay(reg, scenario, reordered, { ignorePerception: true });
+    expect(replayedNoPerceive.state).toEqual(match.state);
+  });
 });

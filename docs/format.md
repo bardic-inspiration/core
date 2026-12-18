@@ -114,14 +114,15 @@ kinds:
 A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
 instances can be prompted to decide, and its `seat` field (which must be a
 declared field of type `seat`) names the owning seat. `archetype`, when given,
-must type-check as `string` or an enum over `{ self }` and may not read any
-field, derived value, or global with `visible` other than `true`. A ruleset
-with a `prompt` effect must declare at least one agent kind.
+must type-check as `string` or an enum over the full scope (including `self`)
+and may not read (directly or transitively) any kind, field, or global with
+`visible` other than `true`. A ruleset with a `prompt` effect must declare at
+least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),
-and `Match.violations()` runs them over the whole state.
+at every `checkpoint`, and `Match.violations()` runs them over the whole state.
 
 ### Hidden information
 
@@ -198,7 +199,7 @@ A param with `in` is enumerated over that list; later params may depend on
 earlier ones. A scalar param of type `int` or `number` may instead declare
 `range: { min, max, step? }` (declaring both `in` and `range` is refused):
 `min`, `max`, and `step` read only discrete params, `seat`, and state; for
-`int`, `step` defaults to `1` and must be a whole number; for `number`, an
+`int`, `min`, `max`, and `step` (defaulting to `1`) must be whole numbers; for `number`, an
 omitted `step` allows any finite value in `[min, max]`. Gates may not read
 ranged params. A param with neither `in` nor `range` is given by the prompt.
 `seat`, the deciding seat, is always bound. The legal intents are every
@@ -298,14 +299,16 @@ syntactic static checks on a ruleset:
   cycle guard.
 - **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
   directly in `flow`, in `reactions`, in an intent never offered by any
-  `repeat: true` prompt, and in a procedure reachable from `flow` or a reaction
-  without passing through such an intent.
-- **Unconditional recursion.** Any cycle in the `procedure -> call -> procedure`
-  or `signal -> reaction (without when) -> emit -> signal` graph with no
-  branching construct (`if`, `while`, `each`, or reaction `when`) on the cycle
-  is refused with `CompileError` (`cycle`) naming the cycle path. A cycle
-  guarded by any branching construct passes; the flow's step bound
-  ([`docs/matches.md`](matches.md)) still stops unbounded loops at runtime.
+  `repeat: true` prompt, and in a procedure reachable from `flow`, a reaction,
+  or an intent never offered by a `repeat: true` prompt without passing through
+  such an intent.
+- **Unconditional recursion.** Any cycle across `procedure -> call -> procedure`,
+  `signal -> reaction (without when) -> emit -> signal`, or mixed
+  `procedure <-> signal` edges with no branching construct (`if`, `while`,
+  `each`, or reaction `when`) on the cycle is refused with `CompileError`
+  (`cycle`) naming the cycle path. A cycle guarded by any branching construct
+  passes; the flow's step bound ([`docs/matches.md`](matches.md)) still stops
+  unbounded loops at runtime.
 
 ## Behaviors
 
@@ -325,9 +328,10 @@ behaviors:
 ```
 
 `compileBehaviors(registry, sets)` checks it against a compiled ruleset: a
-score is an expression in the scope of the intent it weighs (its params, and
-`seat`), typed like any other. Because the ruleset never reads a behavior, a
-set can be changed, swapped, or varied without recompiling the rules.
+score is an expression in the scope of the intent it weighs (its discrete
+params — excluding ranged params — plus `seat` and `memory`), typed like any
+other. Because the ruleset never reads a behavior, a set can be changed,
+swapped, or varied without recompiling the rules.
 
 A utility seat takes the highest-scoring legal intent and breaks ties with its
 own seeded stream. An intent the behavior does not score counts as 0. For
@@ -587,7 +591,7 @@ One entry per event, numbered by `seq`:
 | Entry | Records |
 |---|---|
 | `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
-| `intent` | A seat's decision: `seat`, `intent`, `params`, and `of`, how many legal intents it chose among. |
+| `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, optional `ranged` (chosen ranged parameter values), and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 
 Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
@@ -595,9 +599,11 @@ Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
 wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
-`scenarioHash` (`hashScenario(scenario)`). An entry with `by` was authored by
-a referee seat; when made while a decision is pending, it also carries
-`pending: true` so `replay` advances to that prompt before re-applying it.
+`scenarioHash` (`hashScenario(scenario)`). On non-`perceive` entries, `by`
+names the referee seat that authored the change or ruling (on `perceive`
+`kind: 'action'` entries, `by` is `string[]`, the observing agent ids); when
+authored while a decision is pending, the entry also carries `pending: true`
+so `replay` advances to that prompt before re-applying it.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a

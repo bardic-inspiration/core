@@ -60,7 +60,7 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Space | A ruleset's declaration of what a map can be, and the two rules the host respects on it. |
 | Map | One playing environment for a ruleset: a document of its own, never changed by play. |
 | Ground | A map with what a match has written to its mutable layers laid over it. |
-| Host | The engine's geometry: six pure functions of one map. |
+| Host | The engine's geometry: four pure functions of one map. |
 | Scenario | Who is seated, which entities are in play and where they stand, on which map, and when the match ends. |
 | Seat | A place at the match that makes decisions. A referee seat may also author changes and rule that an intent happens. |
 | Driver | What fills a seat: it is given a decision and returns one of its options. |
@@ -83,7 +83,7 @@ documents (YAML, parsed to plain data by the caller)
 
 registry + scenario + seed ──Match──▶ log ──fold──▶ state
                                ▲  │
-                     drivers ──┘  └──▶ host   (geometry, built from the ground)
+                     drivers ──┘  └──▶ host   (geometry, built once from the map)
 ```
 
 | Component | Owns | Never |

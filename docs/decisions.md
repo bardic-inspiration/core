@@ -31,7 +31,7 @@ Every decision in a match goes through the same three stages.
   `step`) are evaluated through the deciding agent's view, with `seat` in
   scope. A candidate whose domain, gate, or range reads something hidden from
   the deciding agent, or whose range has `min > max`, `step <= 0`, or (for
-  `int`) a non-whole `step`, is omitted (and `match.explain()` reports hidden
+  `int`) a non-whole `min`, `max`, or `step`, is omitted (and `match.explain()` reports hidden
   domains/gates as `hidden`). Legal options with ranged params carry
   `ranges: Record<string, RangeSpec>`.
 - The **decision** is the seat, the deciding `agent` entity id, and its
@@ -82,7 +82,8 @@ Every decision in a match goes through the same three stages.
   decision, and `submit(index, values?)` takes it. When `options[index].ranges`
   is present, `values` must supply every key in `ranges`, each finite, within
   `[min, max]`, whole for `int`, and aligned to `step`
-  (`v === min + Math.round((v - min) / step) * step`). Passing `values` when
+  (exact `(v - min) % step === 0` for `int`; within floating-point tolerance of
+  an integer multiple of `step` from `min` for `number`). Passing `values` when
   `ranges` is absent, or any invalid value, throws `RuleError` (`invalid-value`)
   and records nothing.
 

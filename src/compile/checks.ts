@@ -6,14 +6,44 @@ import type { CompileErrorCode, Fx, Registry } from './program.ts';
 
 type Report = (code: CompileErrorCode, path: string, message: string) => void;
 
-/** Collects every `<root>.<name>` property access in a parsed CEL AST. */
-function collectRootReads(node: unknown, root: string, into: Set<string>): void {
+/** Collects every property read on `aliases` (including `cel.bind` aliases and `[]` indexing) in a parsed CEL AST. */
+function collectRootReads(node: unknown, aliases: ReadonlySet<string>, into: Set<string>): void {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
-    for (const item of node) collectRootReads(item, root, into);
+    for (const item of node) collectRootReads(item, aliases, into);
     return;
   }
   const ast = node as { op?: unknown; args?: unknown };
+  if (
+    ast.op === 'rcall' &&
+    Array.isArray(ast.args) &&
+    ast.args[0] === 'bind' &&
+    ast.args[1] &&
+    typeof ast.args[1] === 'object' &&
+    (ast.args[1] as { op?: unknown; args?: unknown }).op === 'id' &&
+    (ast.args[1] as { op?: unknown; args?: unknown }).args === 'cel' &&
+    Array.isArray(ast.args[2]) &&
+    ast.args[2].length === 3
+  ) {
+    const [varNode, initNode, bodyNode] = ast.args[2] as [
+      { op?: unknown; args?: unknown },
+      { op?: unknown; args?: unknown },
+      unknown,
+    ];
+    collectRootReads(initNode, aliases, into);
+    let innerAliases = aliases;
+    if (varNode?.op === 'id' && typeof varNode.args === 'string') {
+      const next = new Set(aliases);
+      if (initNode?.op === 'id' && typeof initNode.args === 'string' && aliases.has(initNode.args)) {
+        next.add(varNode.args);
+      } else {
+        next.delete(varNode.args);
+      }
+      innerAliases = next;
+    }
+    collectRootReads(bodyNode, innerAliases, into);
+    return;
+  }
   if (
     (ast.op === '.' || ast.op === '.?') &&
     Array.isArray(ast.args) &&
@@ -22,21 +52,32 @@ function collectRootReads(node: unknown, root: string, into: Set<string>): void 
     ast.args[0] &&
     typeof ast.args[0] === 'object' &&
     (ast.args[0] as { op?: unknown; args?: unknown }).op === 'id' &&
-    (ast.args[0] as { op?: unknown; args?: unknown }).args === root
+    typeof (ast.args[0] as { op?: unknown; args?: unknown }).args === 'string' &&
+    aliases.has((ast.args[0] as { op?: unknown; args: string }).args)
   ) {
     into.add(ast.args[1]);
+  } else if (
+    (ast.op === '[]' || ast.op === '[?]') &&
+    Array.isArray(ast.args) &&
+    ast.args.length === 2 &&
+    ast.args[0] &&
+    typeof ast.args[0] === 'object' &&
+    (ast.args[0] as { op?: unknown; args?: unknown }).op === 'id' &&
+    typeof (ast.args[0] as { op?: unknown; args?: unknown }).args === 'string' &&
+    aliases.has((ast.args[0] as { op?: unknown; args: string }).args) &&
+    ast.args[1] &&
+    typeof ast.args[1] === 'object' &&
+    (ast.args[1] as { op?: unknown; args?: unknown }).op === 'value' &&
+    typeof (ast.args[1] as { op?: unknown; args?: unknown }).args === 'string'
+  ) {
+    into.add((ast.args[1] as { op?: unknown; args: string }).args);
   }
-  if (ast.args !== undefined) collectRootReads(ast.args, root, into);
+  if (ast.args !== undefined) collectRootReads(ast.args, aliases, into);
 }
 
-/** Collects every `self.<name>` property access in a parsed CEL AST. */
+/** Collects every `self.<name>` (and aliased/indexed) property access in a parsed CEL AST. */
 export function collectSelfReads(node: unknown, into: Set<string>): void {
-  collectRootReads(node, 'self', into);
-}
-
-/** Collects every `game.<name>` property access in a parsed CEL AST. */
-export function collectGameReads(node: unknown, into: Set<string>): void {
-  collectRootReads(node, 'game', into);
+  collectRootReads(node, new Set(['self']), into);
 }
 
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
@@ -180,6 +221,9 @@ export function checkStatic(
   for (const signal of registry.signals.values()) {
     for (const reaction of signal.reactions) collectCalls(reaction.do);
   }
+  for (const intent of registry.intents.values()) {
+    if (!repeatOfferedIntents.has(intent.name)) collectCalls(intent.effects);
+  }
   while (queue.length > 0) {
     const procName = queue.shift()!;
     const proc = registry.procedures.get(procName);
@@ -190,35 +234,45 @@ export function checkStatic(
     if (!proc) continue;
     const procDone = findDone(proc.do);
     if (procDone) {
-      issue('invalid', procDone, `"done" in procedure "${procName}" is reachable from flow or a reaction without a repeat: true prompt`);
+      issue('invalid', procDone, `"done" in procedure "${procName}" is reachable outside a repeat: true prompt`);
     }
   }
 
-  // 3. Unconditional recursion (procedures and signal reactions).
-  const procGraph = new Map<string, Set<string>>();
+  // 3. Unconditional recursion (procedures, signal reactions, and cross-mechanism cycles).
+  const recursionGraph = new Map<string, Set<string>>();
   for (const [name, proc] of registry.procedures) {
     const edges = new Set<string>();
     for (const fx of registry.blocks.get(proc.do) ?? []) {
-      if (fx.op === 'call') edges.add(fx.procedure);
+      if (fx.op === 'call') edges.add(`proc:${fx.procedure}`);
+      else if (fx.op === 'emit') edges.add(`signal:${fx.signal}`);
     }
-    procGraph.set(name, edges);
+    recursionGraph.set(`proc:${name}`, edges);
   }
-  for (const cycle of findCycles(procGraph)) {
-    issue('cycle', `procedures.${cycle[0]}`, `unconditional procedure recursion: ${cycle.join(' -> ')}`);
-  }
-
-  const signalGraph = new Map<string, Set<string>>();
   for (const [name, signal] of registry.signals) {
     const edges = new Set<string>();
     for (const reaction of signal.reactions) {
       if (reaction.when) continue;
       for (const fx of registry.blocks.get(reaction.do) ?? []) {
-        if (fx.op === 'emit') edges.add(fx.signal);
+        if (fx.op === 'emit') edges.add(`signal:${fx.signal}`);
+        else if (fx.op === 'call') edges.add(`proc:${fx.procedure}`);
       }
     }
-    signalGraph.set(name, edges);
+    recursionGraph.set(`signal:${name}`, edges);
   }
-  for (const cycle of findCycles(signalGraph)) {
-    issue('cycle', `signals.${cycle[0]}`, `unconditional signal recursion: ${cycle.join(' -> ')}`);
+  for (const cycle of findCycles(recursionGraph)) {
+    const allProcs = cycle.every((n) => n.startsWith('proc:'));
+    const allSignals = cycle.every((n) => n.startsWith('signal:'));
+    if (allProcs) {
+      const names = cycle.map((n) => n.slice(5));
+      issue('cycle', `procedures.${names[0]}`, `unconditional procedure recursion: ${names.join(' -> ')}`);
+    } else if (allSignals) {
+      const names = cycle.map((n) => n.slice(7));
+      issue('cycle', `signals.${names[0]}`, `unconditional signal recursion: ${names.join(' -> ')}`);
+    } else {
+      const first = cycle[0];
+      const path = first.startsWith('proc:') ? `procedures.${first.slice(5)}` : `signals.${first.slice(7)}`;
+      const labels = cycle.map((n) => (n.startsWith('proc:') ? `procedure ${n.slice(5)}` : `signal ${n.slice(7)}`));
+      issue('cycle', path, `unconditional recursion: ${labels.join(' -> ')}`);
+    }
   }
 }

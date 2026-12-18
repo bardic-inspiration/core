@@ -64,7 +64,7 @@ it (the seat and its legal options), and `submit(index, values?)` or
 | `match.agentView(agentId)` | The state as one live agent may know it (omitting hidden entities, links, fields, and globals). |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
-| `match.scores(behavior, seat, options)` | A behavior's utility for each option, evaluated through the deciding agent's view. |
+| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated through the deciding agent's view. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
@@ -100,10 +100,11 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 of every offered intent, legal or not:
 
 - `intents[].domains`: each evaluation of a param's `in` list, with the
-  params bound before it (`given`), its size, and the host calls it made.
+  params bound before it (`given`), its size (or `hidden` when it reads a
+  value hidden from the deciding agent), and the host calls it made.
 - `intents[].candidates`: each binding, whether it is `legal`, its index
   among the decision's options when it is, and every gate in order: its
-  source, `pass`, `fail`, or `error`, and the host calls it made.
+  source, `pass`, `fail`, `hidden`, or `error`, and the host calls it made.
 
 A host call is `{ fn, args, result }` in plain values, such as
 `{ fn: 'lineOfSight', args: [{ x: 2, y: 6 }, { x: 9, y: 6 }], result: false }`.
@@ -126,8 +127,9 @@ big.evaluate(state, scenario, { vars: { target: 'worg', amount: 14 } });   // e.
 The expression gets the checks a ruleset's own get, and is refused with a
 `CompileError`. `vars` declares extra variables by type; a signal's arguments
 are the usual case, and `registry.signals` has their types. With
-`{ viewer: seat }` it is evaluated through that seat's view, where reading
-what the seat cannot see is an error.
+`{ viewer }` (a live agent entity id or a referee seat) it is evaluated
+through that viewer's view, where reading what the viewer cannot see is an
+error.
 
 ### Replay and forks
 
@@ -182,7 +184,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 | Field | Holds |
 |---|---|
 | `seat`, `agent`, `options` | The deciding seat, the deciding agent's entity id, and the decision's options. |
-| `state` | The state through the seat's view. |
+| `state` | The state through the deciding agent's view (`match.agentView(agent)`). |
 | `scores(behavior)` | A behavior's score for each option. |
 | `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
@@ -436,7 +438,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
-| `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
+| `replay`, `fork`, `stripPerception` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `createCoverage` | function | [Rule coverage](#rule-coverage). |
 | `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records); `PlayMatchOptions`. |
@@ -447,6 +449,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 3. |
+| `MAX_MEMORY_LENGTH` | constant | Maximum remembered actions per agent (`20`). |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
@@ -454,7 +457,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
-| `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
+| `State`, `Entity`, `GameEvent`, `Value`, `AgentMemory`, `MemorySnapshot`, `PerceivedAction` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |

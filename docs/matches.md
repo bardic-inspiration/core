@@ -63,7 +63,7 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   saying why. Among them: a `create` whose instance fails a kind check, a
   `checkpoint` where a live entity fails a kind check, a value of the wrong
   type, a write to a cell off the map or one that leaves the cell failing a
-  check, a read of a value hidden from the deciding seat, a `roll` of fewer
+  check, a read of a value hidden from the deciding agent, a `roll` of fewer
   than zero dice or of a die with no sides, a `done` outside any prompt, and
   a flow that runs a million steps without reaching a decision.
 - A kind's checks are enforced when an instance is created, after a

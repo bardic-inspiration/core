@@ -23,18 +23,6 @@ Scoring is a multi-step algorithm. Four levels each supply a part of it:
 | Behavior set | Helpers, considerations, response curves, profiles (preset or derived), prediction priors, ranged-value formulas, and selection modes. |
 | Scenario and the current state | Agents, seat bindings, and live inputs. |
 
-- **An agent owns its awareness and its memory; a behavior reads them.** An
-  agent is an entity of a kind marked `agent`; a prop never decides and
-  holds no knowledge. A seat owns any number of agents and an agent has
-  exactly one seat, so a seat playing several entities decides for each from
-  what that one knows ([`docs/format.md`](../docs/format.md)).
-  Why: knowledge held by the seat made every creature of a seat know what any
-  of them perceived, and left a ruleset to split seats to prevent it.
-- What an agent's memory holds is fixed by the rules and the log alone. How
-  much of it a behavior reads, and how it weighs it, is the behavior's
-  ([Remembering with decay](#remembering-with-decay)).
-  Why: the log and `fold` cannot depend on which behavior was bound to a
-  seat, or on whether a person filled it (`INV-4`).
 - An agent's **considerations** are assembled from three sources: its
   awareness, its memory, and its predictions.
 - A position is scored as a consideration over a param's value. Core has no
