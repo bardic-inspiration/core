@@ -68,6 +68,61 @@ describe('agent kinds and prompt.agent (compile-time)', () => {
     secretGlobal.globals.secret = { type: 'string', default: 'x', visible: false };
     secretGlobal.kinds.token.agent = { seat: 'owner', archetype: 'game.secret' };
     expect(refusal(() => compileWith(secretGlobal))).toContain('restricted visibility');
+
+    // Derived value reading a restricted global.
+    const derivedGlobal = tiny();
+    derivedGlobal.globals.secret = { type: 'string', default: 'x', visible: false };
+    derivedGlobal.kinds.token.derived.role = { type: 'string', value: 'game.secret' };
+    derivedGlobal.kinds.token.agent = { seat: 'owner', archetype: 'self.role' };
+    expect(refusal(() => compileWith(derivedGlobal))).toContain('restricted visibility');
+
+    // Reading a restricted kind via all.<kind>.
+    const hiddenKind = tiny();
+    hiddenKind.kinds.spy = { visible: false, fields: { code: { type: 'string', default: 's' } } };
+    hiddenKind.kinds.token.agent = { seat: 'owner', archetype: 'all.spy.size() > 0 ? "a" : "b"' };
+    expect(refusal(() => compileWith(hiddenKind))).toContain('restricted visibility');
+
+    // Reading a restricted field on another kind via all.<kind>.
+    const otherKindField = tiny();
+    otherKindField.kinds.npc = { fields: { secret: { type: 'string', default: 's', visible: false } } };
+    otherKindField.kinds.token.agent = { seat: 'owner', archetype: 'all.npc.size() > 0 ? all.npc.first().secret : "none"' };
+    expect(refusal(() => compileWith(otherKindField))).toContain('restricted visibility');
+
+    // Reading a restricted field via a ref field.
+    const refField = tiny();
+    refField.kinds.npc = { fields: { secret: { type: 'string', default: 's', visible: false } } };
+    refField.kinds.token.fields.partner = { type: 'npc' };
+    refField.kinds.token.agent = { seat: 'owner', archetype: 'self.partner.secret' };
+    expect(refusal(() => compileWith(refField))).toContain('restricted visibility');
+
+    // Reading a restricted entity via a relation traversal.
+    const relKind = tiny();
+    relKind.kinds.spy = { visible: false, fields: { code: { type: 'string', default: 's' } } };
+    relKind.relations = { watches: { from: 'token', to: 'spy' } };
+    relKind.kinds.token.agent = { seat: 'owner', archetype: 'self.watches.size() > 0 ? "a" : "b"' };
+    expect(refusal(() => compileWith(relKind))).toContain('restricted visibility');
+
+    // Bracket indexing on self and game.
+    const bracketSelf = tiny();
+    bracketSelf.kinds.token.fields.secret = { type: 'string', default: 'x', visible: false };
+    bracketSelf.kinds.token.agent = { seat: 'owner', archetype: "self['secret']" };
+    expect(refusal(() => compileWith(bracketSelf))).toContain('restricted visibility');
+
+    const bracketGame = tiny();
+    bracketGame.globals.secret = { type: 'string', default: 'x', visible: false };
+    bracketGame.kinds.token.agent = { seat: 'owner', archetype: "game['secret']" };
+    expect(refusal(() => compileWith(bracketGame))).toContain('restricted visibility');
+
+    // cel.bind aliasing self or game.
+    const bindSelf = tiny();
+    bindSelf.kinds.token.fields.secret = { type: 'string', default: 'x', visible: false };
+    bindSelf.kinds.token.agent = { seat: 'owner', archetype: 'cel.bind(x, self, x.secret)' };
+    expect(refusal(() => compileWith(bindSelf))).toContain('restricted visibility');
+
+    const bindGame = tiny();
+    bindGame.globals.secret = { type: 'string', default: 'x', visible: false };
+    bindGame.kinds.token.agent = { seat: 'owner', archetype: 'cel.bind(g, game, g.secret)' };
+    expect(refusal(() => compileWith(bindGame))).toContain('restricted visibility');
   });
 
   it('refuses a ruleset with a prompt effect declaring no agent kind', () => {

@@ -114,9 +114,9 @@ kinds:
 A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
 instances can be prompted to decide, and its `seat` field (which must be a
 declared field of type `seat`) names the owning seat. `archetype`, when given,
-must type-check as `string` or an enum over `{ self }` and may not read any
-field, derived value, or global with `visible` other than `true`. A ruleset
-with a `prompt` effect must declare at least one agent kind.
+must type-check as `string` or an enum over `{ self }` and may not read
+(directly or transitively) any kind, field, or global with `visible` other than
+`true`. A ruleset with a `prompt` effect must declare at least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
