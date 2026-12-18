@@ -13,6 +13,7 @@ import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
+import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, invalid, viewOf, type DerivedCache } from './session.ts';
@@ -506,7 +507,7 @@ export class Match {
         if (spec.type === 'int' && !Number.isInteger(v)) {
           throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) must be a whole number`);
         }
-        if (spec.step !== undefined && v !== spec.min + Math.round((v - spec.min) / spec.step) * spec.step) {
+        if (!isStepAligned(v, spec)) {
           throw new RuleError('invalid-value', `ranged parameter "${key}" (${v}) is not aligned to step ${spec.step} from ${spec.min}`);
         }
       }
@@ -642,17 +643,7 @@ export class Match {
         continue;
       }
       const raw = Number(session.eval(expr, vars!));
-      const clamped = Number.isNaN(raw) ? spec.min : Math.min(spec.max, Math.max(spec.min, raw));
-      if (spec.step === undefined) {
-        out[key] = clamped;
-      } else {
-        const k = (clamped - spec.min) / spec.step;
-        const lo = Math.floor(k);
-        const hi = lo + 1;
-        const vLo = spec.min + lo * spec.step;
-        const vHi = spec.min + hi * spec.step;
-        out[key] = vHi > spec.max || clamped - vLo <= vHi - clamped ? vLo : vHi;
-      }
+      out[key] = snapToStep(raw, spec);
     }
     return out;
   }
@@ -1137,6 +1128,7 @@ export class Match {
             const max = Number(session.eval(r.max, context));
             if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
             if (param.type.k === 'int') {
+              if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
               const step = r.step !== undefined ? Number(session.eval(r.step, context)) : 1;
               if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
               out[param.name] = { type: 'int', min, max, step };
