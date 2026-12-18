@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bindSeats, compileBehaviors, compileExpression, createGridHost, fold, fork, hashLog, Match, playMatch, RandomSeat, replay,
-  summarize, UtilitySeat, type GameEvent, type SpaceMap,
+  stripPerception, summarize, UtilitySeat, type GameEvent, type SpaceMap,
 } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { behaviorsFor, compileWith, loadScenario, play, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
@@ -433,6 +433,122 @@ describe('replay and forking with a referee', () => {
   it('forks only at a decision', () => {
     const { log } = new Match(registry, scenario, 2).run(random());
     expect(() => fork(registry, scenario, log, 1)).toThrow(/entry 1 is not a decision/);
+  });
+
+  describe('mid-prompt referee interventions mutating enclosing control flow (#83)', () => {
+    const loopRegistry = compileWith({
+      format: 3,
+      ruleset: { id: 'loop-ref', version: '1.0.0' },
+      globals: { turns: { type: 'int', default: 0 } },
+      kinds: {
+        player: {
+          agent: { seat: 'seat' },
+          fields: {
+            seat: { type: 'seat' },
+            hp: { type: 'int', default: 5 },
+          },
+        },
+      },
+      intents: {
+        bump: {
+          params: { actor: { type: 'player' } },
+          effects: [{ set: { 'game.turns': '1' } }],
+        },
+      },
+      flow: [
+        {
+          while: 'game.turns < 1 && all.player.first().hp > 0',
+          do: [
+            {
+              prompt: {
+                agent: 'all.player.first()',
+                with: { actor: 'all.player.first()' },
+                offer: ['bump'],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const loopScenario = loadScenario(loopRegistry, {
+      format: 3,
+      scenario: { id: 'one-turn' },
+      ruleset: { id: 'loop-ref', version: '1.0.0' },
+      seats: { a: {}, ref: { referee: true } },
+      entities: [{ id: 'p1', kind: 'player', fields: { seat: 'a', hp: 5 } }],
+      end: [],
+    });
+
+    it('replays and forks cleanly when adjudicate falsifies an enclosing while condition during a pending decision', () => {
+      const match = new Match(loopRegistry, loopScenario, 1);
+      expect(match.advance()).not.toBeNull();
+      match.adjudicate('ref', 'p1', 'bump', { actor: 'p1' });
+      expect(match.advance()).not.toBeNull();
+      match.submit(0);
+      expect(match.advance()).toBeNull();
+
+      const replayed = replay(loopRegistry, loopScenario, match.log);
+      expect(replayed.log).toEqual(match.log);
+      expect(replayed.state).toEqual(match.state);
+
+      const stripped = stripPerception(match.log);
+      const replayedStripped = replay(loopRegistry, loopScenario, stripped, { ignorePerception: true });
+      expect(replayedStripped.state).toEqual(match.state);
+
+      // Forking at the second (submitted) intent reproduces the pending prompt and completes identically.
+      const secondIntent = match.log.find((e) => e.t === 'intent' && !e.by)!;
+      const forked = fork(loopRegistry, loopScenario, match.log, secondIntent.seq);
+      expect(forked.advance()).not.toBeNull();
+      forked.submit(0);
+      expect(forked.advance()).toBeNull();
+      expect(forked.log).toEqual(match.log);
+    });
+
+    it('replays cleanly when adjudicate falsifies the while condition before advance()', () => {
+      const match = new Match(loopRegistry, loopScenario, 1);
+      match.adjudicate('ref', 'p1', 'bump', { actor: 'p1' });
+      expect(match.advance()).toBeNull();
+      expect(match.outcome).toEqual({ result: 'complete' });
+
+      const replayed = replay(loopRegistry, loopScenario, match.log);
+      expect(replayed.log).toEqual(match.log);
+      expect(replayed.state).toEqual(match.state);
+    });
+
+    it('replays cleanly when author falsifies an enclosing while condition during a pending decision, including back-to-back author calls', () => {
+      const match = new Match(loopRegistry, loopScenario, 1);
+      expect(match.advance()).not.toBeNull();
+      match.author('ref', [{ set: { id: 'p1', field: 'hp', value: 0 } }]);
+      // A second author call without advance() runs while pending is already cleared.
+      match.author('ref', [{ set: { id: 'p1', field: 'hp', value: 0 } }]);
+      expect(match.advance()).not.toBeNull();
+      match.submit(0);
+      expect(match.advance()).toBeNull();
+
+      const replayed = replay(loopRegistry, loopScenario, match.log);
+      expect(replayed.log).toEqual(match.log);
+      expect(replayed.state).toEqual(match.state);
+    });
+
+    it('replays cleanly when adjudicate is called immediately after Match.restore() from a pending snapshot', () => {
+      const match = new Match(loopRegistry, loopScenario, 1);
+      expect(match.advance()).not.toBeNull();
+      const snapshot = match.snapshot();
+
+      const restored = Match.restore(loopRegistry, loopScenario, snapshot);
+      restored.adjudicate('ref', 'p1', 'bump', { actor: 'p1' });
+      expect(restored.advance()).not.toBeNull();
+      restored.submit(0);
+      expect(restored.advance()).toBeNull();
+
+      const fromScratch = replay(loopRegistry, loopScenario, restored.log);
+      expect(fromScratch.log).toEqual(restored.log);
+      expect(fromScratch.state).toEqual(restored.state);
+
+      const fromSnapshot = replay(loopRegistry, loopScenario, restored.log, { from: snapshot });
+      expect(fromSnapshot.log).toEqual(restored.log);
+      expect(fromSnapshot.state).toEqual(restored.state);
+    });
   });
 });
 
