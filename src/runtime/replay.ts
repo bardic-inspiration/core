@@ -8,7 +8,7 @@
 import { versionSatisfies } from '../compile/layers.ts';
 import { RuleError, type Registry } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
-import { hashMap, hashScenario } from '../hash.ts';
+import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
 import { CORE_VERSION } from '../version.ts';
 import type { CoverageTracker } from './coverage.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
@@ -31,7 +31,7 @@ export function stripPerception(log: readonly GameEvent[]): GameEvent[] {
   return log.filter((entry) => entry.t !== 'perceive');
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const sameIgnoringSeq = (a: GameEvent, b: GameEvent) => {
   const { seq: _sa, cause: ca, ...restA } = a;
   const { seq: _sb, cause: cb, ...restB } = b;
