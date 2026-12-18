@@ -257,7 +257,8 @@ on npm (public, one version per release tag) with a GitHub release.
   PRs. Each version links to its compare view at the bottom of the file.
 - **A release PR** is titled `release: v<version>`, on a branch
   `release/v<version>`. It sets `version` in `package.json` and the lockfile
-  (`npm version <version> --no-git-tag-version`), writes the release's
+  (`npm version <version> --no-git-tag-version`), updates `CORE_VERSION` in
+  [`src/version.ts`](../src/version.ts) to match, writes the release's
   changelog section from the PRs merged since the last tag
   (`git log <tag>..main`, one squash commit per PR), and dates it the day it
   merges. The bump follows from those PRs: any marked `!` makes it major.

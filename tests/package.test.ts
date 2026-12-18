@@ -242,37 +242,44 @@ describe('release version agreement check and workflow', () => {
 
   const validPkg = { name: '@bardic-inspiration/core', version: '1.1.0' };
 
-  it('passes when tag, package.json version, and newest CHANGELOG.md section agree', () => {
+  it('passes when tag, package.json version, CORE_VERSION, and newest CHANGELOG.md section agree', () => {
     expect(verifyReleaseVersion({
       tag: 'v1.1.0',
       pkg: validPkg,
       changelog: sampleChangelog,
+      coreVersion: '1.1.0',
     })).toEqual([]);
   });
 
-  it('refuses mismatched tag, package.json version, changelog section, or private/wrong package', () => {
-    expect(verifyReleaseVersion({ tag: '1.1.0', pkg: validPkg, changelog: sampleChangelog }).length).toBeGreaterThan(0);
-    expect(verifyReleaseVersion({ tag: 'v1.2.0', pkg: validPkg, changelog: sampleChangelog }).length).toBeGreaterThan(0);
-    expect(verifyReleaseVersion({ tag: 'v1.1.0', pkg: { ...validPkg, version: '1.0.0' }, changelog: sampleChangelog }).length).toBeGreaterThan(0);
+  it('refuses mismatched tag, package.json version, CORE_VERSION, changelog section, or private/wrong package', () => {
+    expect(verifyReleaseVersion({ tag: '1.1.0', pkg: validPkg, changelog: sampleChangelog, coreVersion: '1.1.0' }).length).toBeGreaterThan(0);
+    expect(verifyReleaseVersion({ tag: 'v1.2.0', pkg: validPkg, changelog: sampleChangelog, coreVersion: '1.1.0' }).length).toBeGreaterThan(0);
+    expect(verifyReleaseVersion({ tag: 'v1.1.0', pkg: { ...validPkg, version: '1.0.0' }, changelog: sampleChangelog, coreVersion: '1.1.0' }).length).toBeGreaterThan(0);
+    expect(verifyReleaseVersion({ tag: 'v1.1.0', pkg: validPkg, changelog: sampleChangelog, coreVersion: '1.0.0' }).length).toBeGreaterThan(0);
+    expect(verifyReleaseVersion({ tag: 'v1.1.0', pkg: validPkg, changelog: sampleChangelog, coreVersion: 'invalid' }).length).toBeGreaterThan(0);
     expect(verifyReleaseVersion({
       tag: 'v1.1.0',
       pkg: validPkg,
       changelog: '# Changelog\n\n## [1.0.0] - 2026-11-22\n',
+      coreVersion: '1.1.0',
     }).length).toBeGreaterThan(0);
     expect(verifyReleaseVersion({
       tag: 'v1.1.0',
       pkg: validPkg,
       changelog: '# Changelog\n\n## [1.1.0]\n',
+      coreVersion: '1.1.0',
     }).length).toBeGreaterThan(0);
     expect(verifyReleaseVersion({
       tag: 'v1.1.0',
       pkg: { ...validPkg, private: true },
       changelog: sampleChangelog,
+      coreVersion: '1.1.0',
     }).length).toBeGreaterThan(0);
     expect(verifyReleaseVersion({
       tag: 'v1.1.0',
       pkg: { name: 'core', version: '1.1.0' },
       changelog: sampleChangelog,
+      coreVersion: '1.1.0',
     }).length).toBeGreaterThan(0);
   });
 
