@@ -596,7 +596,8 @@ wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
 `scenarioHash` (`hashScenario(scenario)`). An entry with `by` was authored by
-a referee seat.
+a referee seat; when made while a decision is pending, it also carries
+`pending: true` so `replay` advances to that prompt before re-applying it.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a

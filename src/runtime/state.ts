@@ -102,9 +102,11 @@ export type Marker =
  * One log entry. `cause` is the `seq` of the intent or signal it ran under;
  * setup, the flow's own effects, and a referee's changes have none. `by`
  * marks an entry a referee seat authored rather than a rule (except on
- * `perceive` `action` entries, where `by` lists perceiving agents).
+ * `perceive` `action` entries, where `by` lists perceiving agents). `pending`
+ * is true on a referee's entry when it was made while a decision was pending,
+ * so replay advances to that prompt before re-applying it.
  */
-export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[] };
+export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[]; pending?: true };
 
 export const emptyState = (): State => ({
   entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {},

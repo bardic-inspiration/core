@@ -230,6 +230,8 @@ export class Match {
   private session: Session | null = null;
   private readonly views = new Map<string, Session>();
   private pending: Decision | null = null;
+  /** True when restored from a snapshot taken at a pending prompt before `advance` has re-enumerated it. */
+  private restoredAtPending = false;
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
   private decisions = 0;
@@ -261,6 +263,7 @@ export class Match {
       this.state = snapshot.state;
       this.log.push(...snapshot.log);
       this.stack = structuredClone(snapshot.stack);
+      this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt';
       this.decisions = snapshot.decisions;
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
@@ -370,6 +373,7 @@ export class Match {
   /** Runs until a seat must decide, and returns that decision; returns null once the match has ended. */
   advance(): Decision | null {
     if (this.pending) return this.pending;
+    this.restoredAtPending = false;
     for (let steps = 0; !this.state.ended; steps++) {
       if (steps > MAX_STEPS) throw new RuleError('limit', 'the flow ran a million steps without reaching a decision');
       const top = this.stack[this.stack.length - 1];
@@ -735,9 +739,12 @@ export class Match {
       const failed = scratch.entities[id] ? session.failedChecks(id) : [];
       if (failed.length > 0) throw new RuleError('invalid-value', `${id}: ${failed.join('; ')}`);
     }
+    if (events.length === 0) return;
+    const wasPending = this.pending !== null || this.restoredAtPending;
     this.pending = null;
+    this.restoredAtPending = false;
     this.drawn = null;
-    for (const event of events) this.record(event, seat);
+    for (const event of events) this.record(event, seat, undefined, wasPending);
     this.checkEnd(undefined, 'write');
   }
 
@@ -765,9 +772,11 @@ export class Match {
       if (reason) throw new RuleError('invalid-value', `${intentName}.${param.name}: ${reason}`);
     }
     const clonedParams = structuredClone(params) as Record<string, Value>;
+    const wasPending = this.pending !== null || this.restoredAtPending;
     this.pending = null;
+    this.restoredAtPending = false;
     this.drawn = null;
-    const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat);
+    const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
     this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
     this.enter(intent, actorSeat, clonedParams, seq);
@@ -847,8 +856,14 @@ export class Match {
   }
 
   /** Appends one entry to the log and applies it. Returns its `seq`. */
-  private record(event: Write | Marker, by?: string, cause?: number): number {
-    const entry = { ...event, seq: this.log.length, ...(cause === undefined ? {} : { cause }), ...(by ? { by } : {}) } as GameEvent;
+  private record(event: Write | Marker, by?: string, cause?: number, pending?: boolean): number {
+    const entry = {
+      ...event,
+      seq: this.log.length,
+      ...(cause === undefined ? {} : { cause }),
+      ...(by ? { by } : {}),
+      ...(pending ? { pending: true as const } : {}),
+    } as GameEvent;
     if (event.t === 'create') this.entityKinds.set(event.id, event.kind);
     if (event.t === 'intent') this.intents += 1;
     const prevState = this.state;

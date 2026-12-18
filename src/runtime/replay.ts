@@ -220,13 +220,21 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
       const at = logIndex;
       const before = match.log.length;
       const next = log[at];
-      if (typeof next.by === 'string' && next.t === 'intent') {
+      if (typeof next.by === 'string' && next.pending && !decision) {
+        decision = match.advance();
+        if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+      } else if (typeof next.by === 'string' && next.t === 'intent') {
         match.adjudicate(next.by, next.agent, next.intent, next.params);
         decision = null;
       } else if (typeof next.by === 'string') {
-        // One call to `author` is one run of entries by the same referee.
+        // One call to `author` is one run of entries by the same referee with the same pending state.
         let end = at;
-        while (end < until && log[end].by === next.by && log[end].t !== 'intent') end++;
+        while (
+          end < until
+          && log[end].by === next.by
+          && log[end].t !== 'intent'
+          && Boolean(log[end].pending) === Boolean(next.pending)
+        ) end++;
         match.author(next.by, log.slice(at, end).map(authored));
         decision = null;
       } else if (decision) {
