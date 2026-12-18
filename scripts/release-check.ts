@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CORE_VERSION } from '../src/version.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -16,10 +17,11 @@ export interface ReleaseCheckInput {
   tag: string;
   pkg: { name?: unknown; version?: unknown; private?: unknown };
   changelog: string;
+  coreVersion: string;
 }
 
 /** Returns a list of reasons to refuse publishing, or an empty list when all checks pass. */
-export function verifyReleaseVersion({ tag, pkg, changelog }: ReleaseCheckInput): string[] {
+export function verifyReleaseVersion({ tag, pkg, changelog, coreVersion }: ReleaseCheckInput): string[] {
   const problems: string[] = [];
 
   if (pkg.name !== '@bardic-inspiration/core') {
@@ -42,6 +44,17 @@ export function verifyReleaseVersion({ tag, pkg, changelog }: ReleaseCheckInput)
 
   if (tagVersion && pkgVersion && tagVersion !== pkgVersion) {
     problems.push(`release tag (${trimmedTag}) does not match package.json version (${pkgVersion})`);
+  }
+
+  if (!SEMVER.test(coreVersion)) {
+    problems.push(`src/version.ts CORE_VERSION must be MAJOR.MINOR.PATCH, got ${JSON.stringify(coreVersion)}`);
+  } else {
+    if (tagVersion && coreVersion !== tagVersion) {
+      problems.push(`src/version.ts CORE_VERSION (${coreVersion}) does not match release tag (${trimmedTag})`);
+    }
+    if (pkgVersion && coreVersion !== pkgVersion) {
+      problems.push(`src/version.ts CORE_VERSION (${coreVersion}) does not match package.json version (${pkgVersion})`);
+    }
   }
 
   const firstSection = changelog
@@ -67,7 +80,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const tag = process.env.RELEASE_TAG ?? process.argv[2] ?? '';
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as ReleaseCheckInput['pkg'];
   const changelog = readFileSync(join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
-  const problems = verifyReleaseVersion({ tag, pkg, changelog });
+  const problems = verifyReleaseVersion({ tag, pkg, changelog, coreVersion: CORE_VERSION });
   if (problems.length > 0) {
     for (const problem of problems) console.error(`FAIL  ${problem}`);
     process.exit(1);
