@@ -5,6 +5,7 @@
 // `logHash` changes.
 
 import type { Registry } from './compile/program.ts';
+import { canonicalJson } from './hash.ts';
 import type { CoverageTracker } from './runtime/coverage.ts';
 import { Match, type Seat } from './runtime/match.ts';
 import { hashSeed } from './runtime/rng.ts';
@@ -52,9 +53,9 @@ const sorted = <T>(record: Record<string, T>): Record<string, T> =>
 export const hashLog = (log: readonly GameEvent[]): string => {
   if (log[0]?.t === 'seed') {
     const { core: _core, ...first } = log[0];
-    return hashSeed(JSON.stringify([first, ...log.slice(1)])).toString(16).padStart(8, '0');
+    return hashSeed(canonicalJson([first, ...log.slice(1)])).toString(16).padStart(8, '0');
   }
-  return hashSeed(JSON.stringify(log)).toString(16).padStart(8, '0');
+  return hashSeed(canonicalJson(log)).toString(16).padStart(8, '0');
 };
 
 /** The record of a finished match, from its log. `drivers` names what drove each seat. */
