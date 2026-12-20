@@ -14,6 +14,7 @@ uses are defined in its "Concepts".
 
 | Read | For |
 |---|---|
+| [`spec/game-ontology.md`](spec/game-ontology.md) | Design brief for separating what happens, what an agent experiences, who decides and when rules take effect (unassigned). |
 | [`spec/decisions.md`](spec/decisions.md) | How agents decide (v2.1.0): remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
@@ -425,6 +426,9 @@ For the same observation history, choices and seat draws, changing a hidden
 fact alone leaves all information available to that agent unchanged until
 the ruleset reveals a difference. This includes option order, parameter
 bounds, identifiers and any explanations available to the agent.
+
+The [game ontology brief](spec/game-ontology.md) applies this invariant to
+memory, control, action resolution and the timing of observations.
 
 ## Point spaces
 
