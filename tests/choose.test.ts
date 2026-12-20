@@ -92,6 +92,24 @@ describe('Match.choose', () => {
     return s;
   };
 
+  it('INV-4: a driver cannot rewrite an offer or its recorded params', () => {
+    const registry = compileWith(tiny());
+    const scenario = loadScenario(registry, tinyScenario());
+    const match = new Match(registry, scenario, 1);
+    const decision = match.advance()!;
+    const { options } = match.request();
+    expect(Reflect.set(options[0].params, 'token', 't2')).toBe(false);
+    expect(Reflect.set(decision, 'agent', 't2')).toBe(false);
+    expect(Reflect.set(decision.options, '0', { intent: 'other' })).toBe(false);
+    expect(Reflect.set(options[0], 'intent', 'other')).toBe(false);
+    match.submit(0);
+    expect(Reflect.set(options[0].params, 'token', 't2')).toBe(false);
+    match.advance();
+    expect(match.state.entities.t1.fields.value).toBe(2);
+    expect(match.state.entities.t2.fields.value).toBe(1);
+    expect(replay(registry, scenario, match.log).log).toEqual(match.log);
+  });
+
   it('submits the unique matching option and matches submit(index) exactly', () => {
     const registry = compileWith(tiny());
     const scenario = loadScenario(registry, twoTokenScenario());

@@ -129,7 +129,8 @@ The expression gets the checks a ruleset's own get, and is refused with a
 are the usual case, and `registry.signals` has their types. With
 `{ viewer }` (a live agent entity id or a referee seat) it is evaluated
 through that viewer's view, where reading what the viewer cannot see is an
-error.
+error. If a live agent and a referee seat share an id, `viewer` selects the
+agent. Omit `viewer` for an unfiltered evaluation.
 
 ### Replay and forks
 
@@ -157,6 +158,9 @@ differently, bind another behavior, or author a change, and it is a new
 branch. Choosing the same again plays out the same match, because the seats'
 streams stand where they stood. Both `replay` and `fork` take `{ from: snapshot }`
 to start from a snapshot of the same log instead of the beginning.
+Replaying a recorded override consumes the corresponding dice from the
+snapshot's queue. A fork inherits any remaining dice unless it supplies its
+own `rolls`.
 
 ### Roll overrides
 

@@ -250,6 +250,30 @@ describe('roll overrides', () => {
     expect(replayed.state).toEqual(match.state);
   });
 
+  it('INV-4: replay and forks from a snapshot consume queued overrides exactly once', () => {
+    const match = new Match(registry, scenario, 1, { rolls: [6, 5, 4] });
+    match.advance();
+    const from = match.snapshot();
+    takeIntent(match, 'rollTwo');
+    match.advance();
+    const beforeLastOverride = match.log.length;
+    takeIntent(match, 'rollOne');
+    match.advance();
+    const beforeNaturalRoll = match.log.length;
+    takeIntent(match, 'rollOne');
+    takeIntent(match, 'finish');
+    match.advance();
+    expect(replay(registry, scenario, match.log, { from }).log).toEqual(match.log);
+    expect(fork(registry, scenario, match.log, beforeLastOverride, { from }).snapshot().rolls).toEqual([4]);
+    const branch = fork(registry, scenario, match.log, beforeNaturalRoll, { from });
+    expect(branch.snapshot().rolls).toBeUndefined();
+    takeIntent(branch, 'rollOne');
+    takeIntent(branch, 'finish');
+    branch.advance();
+    expect(branch.log).toEqual(match.log);
+    expect(from.rolls).toEqual([6, 5, 4]);
+  });
+
   it('preserves unconsumed roll overrides across snapshot and Match.restore', () => {
     const match = new Match(registry, scenario, 'seed-snap', { rolls: [6, 4] });
     takeIntent(match, 'rollOne');

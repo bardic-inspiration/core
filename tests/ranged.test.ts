@@ -135,6 +135,16 @@ describe('ranged parameters: compile-time checks', () => {
   });
 });
 
+it('keeps driver-facing range bounds immutable through submit', () => {
+  const registry = compile({ base: rangedRuleset() });
+  const match = new Match(registry, makeScenario(registry), 1);
+  const index = match.advance()!.options.findIndex(o => o.intent === 'bet');
+  const { ranges } = match.request().options[index];
+  expect(Reflect.set(ranges!.amount, 'max', 20)).toBe(false);
+  expect(() => match.submit(index, { amount: 20 })).toThrow(/outside/);
+  match.submit(index, { amount: 10 });
+});
+
 describe('ranged parameters: enumeration, submit, choose, explain, replay', () => {
   it('offers ranged options with evaluated RangeSpec and omits invalid ranges', () => {
     const registry = compile({ base: rangedRuleset() });

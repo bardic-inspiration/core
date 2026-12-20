@@ -35,7 +35,9 @@ Every decision in a match goes through the same three stages.
   domains/gates as `hidden`). Legal options with ranged params carry
   `ranges: Record<string, RangeSpec>`.
 - The **decision** is the seat, the deciding `agent` entity id, and its
-  options, in enumeration order. The order is contract: it reaches the log.
+  options, in enumeration order. The order reaches the log. The runtime
+  freezes the decision, its options, and all nested params and ranges. Drivers
+  that rank options should retain their original indices for `submit`.
 - With no option, no decision is made: `ifNone` runs if this was the
   prompt's first asking, and the prompt ends. A decision with one option is
   still asked.

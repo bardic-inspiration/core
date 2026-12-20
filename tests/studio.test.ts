@@ -306,6 +306,20 @@ describe('free-standing expressions', () => {
     expect(compileExpression(registry, 'all.token.filter(t, t.value > 5)').type).toBe('list<token>');
   });
 
+  it('keeps the agent view when a referee seat has the same id', () => {
+    const doc = tiny();
+    doc.globals.vault = { type: 'int', default: 99, visible: false };
+    const reg = compileWith(doc);
+    const table = loadScenario(reg, { ...tinyScenario(), seats: { a: {}, b: {}, t1: { referee: true } } });
+    const match = new Match(reg, table, 1);
+    const { agent } = match.advance()!;
+    expect(agent).toBe('t1');
+    expect(match.view('t1').game.vault).toBe(99);
+    expect(match.agentView(agent).game.vault).toBeUndefined();
+    const vault = compileExpression(reg, 'game.vault');
+    expect(() => vault.evaluate(match.state, table, { viewer: agent })).toThrow(/hidden/);
+  });
+
   it('takes typed variables, such as a signal\'s arguments', () => {
     const owned = compileExpression(registry, 'token.owner == who && token.value >= least', { vars: { token: 'token', who: 'seat', least: 'int' }, expect: 'bool' });
     expect(owned.evaluate(state, scenario, { vars: { token: 't1', who: 'a', least: 1 } })).toBe(true);
@@ -356,6 +370,22 @@ describe('seat streams', () => {
     // Seat b has one legal intent. It still asks its stream which, so it draws too.
     match.step(random());
     expect(Object.keys(match.state.streams)).toEqual(['a', 'b']);
+  });
+
+  it('INV-4: resumes a pending draw even before it reaches the log', () => {
+    const match = new Match(registry, scenario, 1);
+    match.advance();
+    match.request().pick(10000);
+    const snapshot = JSON.parse(JSON.stringify(match.snapshot()));
+    expect(snapshot.state.streams).toEqual({});
+    const resumed = Match.restore(registry, scenario, snapshot);
+    resumed.advance();
+    expect(resumed.request().pick(10000)).toBe(match.request().pick(10000));
+    resumed.submit(0);
+    match.submit(0);
+    expect(resumed.log).toEqual(match.log);
+    expect(resumed.state.streams).toEqual(match.state.streams);
+    expect(resumed.snapshot()).toEqual(match.snapshot());
   });
 
   it('are drawn from only while a decision is pending', () => {
