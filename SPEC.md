@@ -1,27 +1,65 @@
 # core — Specification
 
-Design that isn't built yet: what to build next. What is built is described
-in [`docs/`](docs/README.md), and the two never overlap. A PR that builds part
-of this file describes it in `docs/` and deletes it here, and a release
-leaves here only what it did not build
-([`AGENTS.md`](AGENTS.md) "Docs and the spec"). How to write and use it:
-[`docs/spec-driven-development.md`](docs/spec-driven-development.md).
+This specification describes the design to build. See [the reference](docs/README.md)
+for what runs today and [spec-driven development](docs/spec-driven-development.md)
+for how each implemented rule moves into the reference.
 
-The spec covers v2.1.0 and unassigned design, and every section names the
-release that builds it on its first line. The rules the design must keep are
-[`docs/architecture.md`](docs/architecture.md) "Invariants", and the nouns it
-uses are defined in its "Concepts".
+A ruleset is a program written as structured data. Its author describes
+what can happen and what each participant can learn. The runtime applies
+those rules and records the consequences. A driver decides what to try.
+The same game must make sense with a human, an external strategy or the
+bundled AI making those choices.
+
+Start with the [architecture](docs/architecture.md) for the shared terms
+and [invariants](docs/architecture.md#invariants). The [game model](#agent-perception)
+defines the direction across genres. Its general guarantees have no assigned
+release. The [build-out](#v210--the-build-out) has a separate, additive contract.
 
 | Read | For |
 |---|---|
-| [`spec/game-ontology.md`](spec/game-ontology.md) | Design brief for separating what happens, what an agent experiences, who decides and when rules take effect (unassigned). |
-| [`spec/decisions.md`](spec/decisions.md) | How agents decide (v2.1.0): remembering with decay, prediction, considerations and profiles, selection, deterministic math, explaining a choice, path distance, and exposed measures. |
+| [`spec/game-ontology.md`](spec/game-ontology.md) | Facts, events, observations, memory, inference and choices. Includes timing, replay and paired tests (unassigned). |
+| [`spec/decisions.md`](spec/decisions.md) | Bundled strategy (v2.1.0) including memory decay, prediction, profiles, selection, deterministic math, explanations, path distance and measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
+
+## Agent perception
+
+Release: not yet assigned.
+
+**An agent experiences play only through the ruleset's perception rules.**
+At an explicit observation boundary the rules determine who perceives
+what, which identities each observer recognizes and the apparent result
+of each action, including the observer's own. A game can show the entire
+position or give two observers different impressions of the same event.
+The runtime resolves actions against authoritative state. Agents receive
+only what the rules convey, with no direct access to that state or the
+raw event log.
+
+**Test for a leak.** Run two positions that differ in a hidden fact. Hold
+the agent's prior observations, choices and seat draws fixed. Until a rule
+reveals a difference, everything the game delivers to that agent must be
+indistinguishable. At a reveal only the declared result and its visible
+consequences may differ. Compare the [whole exchange](spec/game-ontology.md#paired-tests),
+including whether a prompt occurs, option order, identifiers, parameter
+bounds, errors and explanations.
+
+An option grants permission to try. A hidden cause of failure cannot
+withdraw the offer. A rule can require knowledge to act. A driver's guess
+cannot grant that knowledge. Changing drivers leaves the agent's evidence
+and permissions intact at the same point in play.
+
+| Design question | Where to look |
+|---|---|
+| What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
+| Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
+| When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](spec/game-ontology.md#replay-and-forks) |
+| What still needs design? | [Open questions](spec/game-ontology.md#open-questions) about representation, nested reactions, failure and compatibility |
 
 ## Objectives
 
 ### v2.1.0 — the build-out
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 v2.1.0 adds to the format, the behavior format, and the exported API, and
 breaks nothing the current contract settles: every document format 3 accepts
@@ -29,7 +67,12 @@ is accepted and plays the same, and every engine, host, and log reader written
 for it works unchanged. A change v2.1.0 turns out to need that would break one
 of these is a major version of its own, not part of v2.1.0.
 
-It builds: [Returned values](#returned-values),
+The fixture tests probe [agent perception](#agent-perception) within this
+constraint. A gap calls for a separate design decision. In particular,
+existing checkpoint behavior, driver requests and recorded matches keep
+their meaning throughout the build-out.
+
+The scope includes [Returned values](#returned-values),
 [Modules](#modules), [Composed derived values](#composed-derived-values),
 [The content level](#the-content-level), [Fixture rulesets and kit
 patterns](#fixture-rulesets-and-kit-patterns), the whole of
@@ -61,6 +104,30 @@ whose mechanism one genre motivates names, in its `Why:`, the other ruleset
 that uses it.
 Why: 5e is the largest ruleset shaping the format, and nothing else stops
 its vocabulary from becoming core's.
+
+### How to evaluate the language
+
+The design makes two predictions. As authors try unfamiliar genres, more
+mechanics should compose from existing rules. AI authors should need fewer
+corrections to get unseen mechanics right than with general-purpose tools.
+Human reviewers also need to be able to follow the result. These are
+evaluation criteria, separate from the release gate.
+
+- **Can authors compose rules across genres?** For each unfamiliar mechanic,
+  record what existing declarations express directly, what composes from
+  patterns and what needs a change to core. Compare successive sets of
+  similarly varied mechanics by the fraction expressed without a new
+  primitive. A game-specific runtime branch always fails `INV-1`.
+- **Can an AI author get unseen rules right?** Give fresh sessions the same
+  rule text, examples, time and feedback budget, using core or comparable
+  general-purpose tools. Keep independent behavioral tests out of the
+  examples. Compare first-pass success, corrections to pass and unsolved
+  cases, including incorrect play that compiles. Test outcomes and what
+  each observer learns.
+- **Can a human check the result?** Given the declarations and a fixed set
+  of choices and rolls, ask who learns what and when. Compare the reader's
+  predictions with the [trace](spec/game-ontology.md#replay-and-forks).
+  Record disagreements even when the final position is correct.
 
 ### No browser in the gate
 
@@ -391,14 +458,19 @@ Release: v2.1.0. Plan: #35.
   recording what the format could not express; a gap is specified here
   before the rules that need it.
 - **Battleship** tests [agent perception](#agent-perception) with alternating
-  shots and hidden placements supplied by the scenario. Compare two positions
-  that differ only in the opposing fleet's hidden placement. Before the shot,
-  the shooter receives the same observations and ordered target options in
-  both positions, even when the same shot hits in one and misses in the other.
+  shots and hidden placements supplied by the scenario. No simultaneous
+  setup is needed. Apply the [paired tests](spec/game-ontology.md#paired-tests)
+  to the shooter. Compare two positions that differ only in the opposing
+  fleet's hidden placement. Before the shot, the shooter receives the same
+  observations and ordered target options in both positions, even when the
+  same shot hits in one and misses in the other.
   At the reveal, the shooter learns the result the ruleset declares. In a
   second pair, the same shot strikes a different ship in each position.
   If both reports say only “hit”, the shooter still receives identical
-  information even though the full logs distinguish the ships.
+  information even though the full logs distinguish the ships. Use
+  non-sinking hits so no other report distinguishes them. Check the next
+  offer after the same intervening play. The spike identifies what format 3
+  can express and any gap that prevents either comparison.
 - **Kit pattern promotion:** Any mechanic shared by two or more shipped
   rulesets (such as a betting round, a standard deck, or trick-taking) is
   extracted into [`kit/patterns.yaml`](kit/patterns.yaml) rather than copied.
@@ -407,28 +479,6 @@ Release: v2.1.0. Plan: #35.
   positions as scenarios, and replays PGN archives as recorded decisions.
 - Out of reach in this spec: Hearts and every game that needs simultaneous
   or asynchronous turns.
-
-## Agent perception
-
-Release: not yet assigned.
-
-An agent experiences play only through the ruleset's perception rules.
-The ruleset can mirror the entire game or give each observer a different
-impression. The runtime resolves actions against authoritative state. It
-never gives agents direct access to that state or the raw event log.
-
-At explicit observation boundaries the ruleset determines what each agent
-perceives, including the apparent result of an action and which identities
-the observer recognizes. A legal option permits an attempt. A hidden reason
-for failure cannot by itself remove the option or appear in its explanation.
-
-For the same observation history, choices and seat draws, changing a hidden
-fact alone leaves all information available to that agent unchanged until
-the ruleset reveals a difference. This includes option order, parameter
-bounds, identifiers and any explanations available to the agent.
-
-The [game ontology brief](spec/game-ontology.md) applies this invariant to
-memory, control, action resolution and the timing of observations.
 
 ## Point spaces
 
@@ -552,6 +602,8 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
+- [Game ontology](spec/game-ontology.md#open-questions) keeps the unresolved
+  choices for the general perception and timing model together.
 - **Speculative legality for board-game fixtures** (v2.1.0, answered by the
   chess and draughts spikes): whether chess check legality ("a move may not
   leave one's own king in check") and international draughts ("mandatory

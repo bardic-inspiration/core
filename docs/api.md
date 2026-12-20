@@ -50,7 +50,7 @@ match.run(bindSeats(scenario, behaviors));                   // to the end, head
 ```
 
 Or one decision at a time: `advance()` runs to the next decision and returns
-it (the seat and its legal options), and `submit(index, values?)` or
+it (the seat, deciding agent and ordered options), and `submit(index, values?)` or
 `choose(query, values?)` takes it. A human seat is driven the same way.
 `step(seats)` does both with a driver.
 
@@ -180,7 +180,14 @@ Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
 
 ## Drivers
 
-A driver is a `Seat`: `{ name?, choose(request) }`, where `choose` returns
+A scenario seat names who controls an agent. The TypeScript interface
+`Seat` describes the software that chooses for that seat. Several agents
+can route decisions to the same driver. Use `match.request()` for the
+pending agent's perspective. Substituting `match.view(seat)` can reveal
+another agent's private fields. See [what a view retains](matches.md#hidden-information)
+when building a player interface.
+
+A driver implements `Seat` as `{ name?, choose(request) }`, where `choose` returns
 either the index of one option or `{ index, values? }` (`SeatChoice`) when the
 option has `ranges`, and `name` is what a match record calls it. Its request is
 a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
@@ -453,7 +460,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 3. |
-| `MAX_MEMORY_LENGTH` | constant | Maximum remembered actions per agent (`20`). |
+| `MAX_MEMORY_LENGTH` | constant | Maximum [remembered actions per agent](decisions.md#memory). |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |

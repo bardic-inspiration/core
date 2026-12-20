@@ -1,30 +1,41 @@
 # Spec: decisions
 
-How agents decide in v2.1.0, adding to the behavior format and the exported
-API only: remembering with decay, opponent prediction, named considerations
-with response curves and profiles, declared selection, deterministic math,
-explaining a choice, ruleset-declared path distance, and exposed measures. An
-area of [`SPEC.md`](../SPEC.md). How decisions, per-agent awareness, memory,
-and ranged decisions work today is in [`docs/decisions.md`](../docs/decisions.md).
+How the bundled utility driver chooses for an agent and how rules and
+drivers query path distance.
 
-Capabilities beyond v2.1.0 — multi-step lookahead, statistical inference
-about hidden values, in-match reflection and calibration, and cross-match
-campaign memory — live as a brief in
-[`spec/decisions-brief.md`](decisions-brief.md) (`Plan: #28`).
+Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+This area of [the specification](../SPEC.md#v210--the-build-out) extends
+the [existing decision contract](../docs/decisions.md). It uses the
+current visibility, memory and checkpoint rules.
+
+## Strategy and evidence
+
+A profile controls how a driver interprets evidence. It can favor a risky
+attempt, discount an old sighting or predict a bluff. It cannot change
+what an agent perceives, what the game remembers, which options are
+offered or how the rules resolve them. A human or another program can
+choose without evaluating a profile. Replay requires no behavior set.
+
+The [game ontology](game-ontology.md#what-survives-the-encounter)
+separately specifies games in which knowledge or forgetting has a
+mechanical effect. Neither a prediction nor a zero memory weight changes
+such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
+hidden-value inference, reflection and cross-match memory.
 
 ## Scoring
 
-Scoring is a multi-step algorithm. Four levels each supply a part of it:
+The driver scores the options the runtime has already enumerated.
 
 | Level | Supplies |
 |---|---|
-| Core | The mechanics of awareness, memory, prediction, considerations, curves, selection, ranged parameters, pathfinding, and hard bounds. |
+| Runtime | The agent's view, remembered evidence, ordered options, bounds, path queries and the seat's random stream. |
+| Bundled driver | Uses core's scoring, prediction, selection and ranged-value calculations to choose from the offer. |
 | Ruleset | Visibility rules, checkpoints, path cost rules, and optional agent archetypes. |
 | Behavior set | Helpers, considerations, response curves, profiles (preset or derived), prediction priors, ranged-value formulas, and selection modes. |
 | Scenario and the current state | Agents, seat bindings, and live inputs. |
 
-- An agent's **considerations** are assembled from three sources: its
-  awareness, its memory, and its predictions.
+- A driver's **considerations** draw on the deciding agent's awareness and
+  memory and the driver's own predictions.
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
@@ -90,9 +101,10 @@ Release: v2.1.0.
   `target` is a handle to an agent the deciding agent is aware of
   (`RuleError` otherwise). More than `MAX_PREDICTION_TARGETS` distinct
   targets in one decision is a `RuleError`.
-- Predictions are cached per `(decidingAgent, target)` and worked out again
-  only when the deciding agent's memory, or its awareness of `target`, has
-  changed.
+- Within a profile, predictions are cached per `(decidingAgent, target)`
+  and recomputed only when the deciding agent's memory (including the
+  ages used for decay) or awareness of `target` changes. Scoring a second
+  profile on the same decision gives the same results as scoring it first.
 
 ## Helpers, considerations, curves, and profiles
 
@@ -245,6 +257,11 @@ Release: v2.1.0.
     while scoring.
 - Like [`docs/decisions.md`](../docs/decisions.md) "Explaining", it changes
   nothing in the match and never advances any random stream.
+- The explanation gives the named behavior's evaluation of an offer. It
+  cannot establish why an external driver chose or reveal an unobserved
+  outcome. With a fixed profile and identical evidence and options, the
+  [paired tests](game-ontology.md#paired-tests) require identical terms,
+  predictions and parameter suggestions.
 
 ## Path distance
 
@@ -294,8 +311,7 @@ space:
   deciding agent's view in gates and behaviors, so a route plans around only
   what the agent is aware of, and against the unfiltered state in effects.
 - A path query is computed at most once per state, view, rule, and
-  arguments; a test counts the searches ([`SPEC.md`](../SPEC.md) "Work in
-  proportion to change").
+  arguments. A test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
 - Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
 
 ## Bounds
@@ -334,7 +350,9 @@ Release: v2.1.0.
     decisions and whose score variance share is `< 0.01`;
   - `optionEntropy`: mean Shannon entropy of chosen option distributions;
   - `prediction`: Brier score and top-1 accuracy of each agent's opponent
-    predictions against the opponent's actual next intent.
+    predictions against the opponent's actual next intent. This comparison
+    uses the full log after play. It supplies no evidence to a driver
+    during the match.
 - **Property tests** over seeds 1 to 40 of each fixture, deterministic like
   every recorded match:
   - **Probability response:** under `weighted` selection, a strictly

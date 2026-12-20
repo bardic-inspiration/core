@@ -4,8 +4,9 @@ The rules of D&D 5e (SRD 5.2) as a modular ruleset (`dnd-5e-2024`), the
 document levels it uses, its coverage ledger, and the five-layer testing that
 proves it. An area of [`SPEC.md`](../SPEC.md).
 
-Release: v2.1.0. What `main`
-has today is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
+Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+The starting point is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
 initiative, turns, grid movement, weapon attacks, opportunity attacks, saving
 throws, damage types, four conditions, and spellcasting with slots, reactions,
 and concentration, with stat blocks and spells written inline in each
@@ -106,8 +107,8 @@ isolated from each other and from lower-layer procedure bodies.
   20 are gated intents in character-building scenarios, which declare
   `build: true`, so a legal character is one the rules allowed to be built.
 - **A choice of several is made one at a time**
-  ([`spec/decisions.md`](decisions.md) "Decisions with large ranges"). The
-  ruleset also offers preset intents, for configuring a class and for
+  through a [prompt](../docs/decisions.md#ask). The ruleset also offers
+  preset intents for configuring a class and for
   preparing spells, that make standard sets of choices at once.
 - **Every character built by play passes `kind.checks`**, verified by
   simulated character-building matches with random seats across all twelve
@@ -156,8 +157,7 @@ isolated from each other and from lower-layer procedure bodies.
 - **Noncombat rules are correct and callable, not self-playing.** Each is an
   intent or procedure exercised by scripted decisions and the referee seat.
   Nothing schedules a noncombat session.
-  Why: noncombat play leans on a Dungeon Master, and no seat is driven by a
-  person or an agent.
+  The referee supplies the context for calling each rule.
 - **Building a character is played**: simulated matches with random seats
   build legal characters that pass all checks.
 - **Seams and timekeeping:** Entering combat (initiative, surprise), leaving
@@ -209,6 +209,17 @@ Five layers, each catching what the others cannot:
 | State properties | Every `kind.checks` holds at every checkpoint and after every simulated match, character-building matches included. |
 | Rule coverage | Core's `CoverageTracker` ([`docs/api.md`](../docs/api.md) "Rule coverage") runs across the test suite and reports any unexercised intent, procedure, reaction, or branch. |
 | Recorded matches | Regression in `data/matches.jsonl` (seeds 1 to 40) over scenarios chosen to span the ledger's combat units. |
+
+For rules involving concealment, check both the full result and the
+deciding creature's evidence. Give two creatures on one seat different
+lines of sight. Verify each offer and behavior score through that creature's
+view, even when the seat can see both views. Resolve the same attempt
+with a scripted choice and a utility driver making that choice. The
+effects agree with matching dice. Treat any need for subjective identities
+or false impressions as a [format gap](game-ontology.md#open-questions).
+The [disguised dragon](game-ontology.md#an-option-is-permission-to-try)
+illustrates the general model and makes no ruling about a particular SRD
+spell.
 
 ## Open questions
 
