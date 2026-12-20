@@ -46,11 +46,13 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }
 
-  const seats = Object.keys(doc.seats);
-  if (registry.seats && (seats.length !== registry.seats.length || registry.seats.some((seat) => !seats.includes(seat)))) {
+  const supplied = Object.keys(doc.seats);
+  if (registry.seats && (supplied.length !== registry.seats.length || registry.seats.some((seat) => !supplied.includes(seat)))) {
     issue('invalid', 'seats', `the ruleset fixes the seats as ${registry.seats.join(', ')}`);
   }
 
+  // The scenario hash ignores mapping order. The list visible to CEL must too.
+  const seats = registry.seats ? [...registry.seats] : supplied.sort();
   let map: SpaceMap | undefined;
   let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats };
   const play = (on: SpaceMap) => {

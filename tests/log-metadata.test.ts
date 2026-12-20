@@ -123,6 +123,26 @@ describe('canonical hashing (hashMap, hashScenario)', () => {
     expect(hashMap(mapC)).not.toBe(hA);
   });
 
+  it('INV-3: reordering scenario keys preserves seat order, identity and play', () => {
+    const project = readProject('rulesets/checkers');
+    const registry = compile({ base: project.ruleset });
+    const doc = project.scenarios.standard as { seats: Record<string, unknown> };
+    const reversed = { ...doc, seats: Object.fromEntries(Object.entries(doc.seats).reverse()) };
+    const original = loadScenario(registry, doc, { maps: project.maps });
+    const reordered = loadScenario(registry, reversed, { maps: project.maps });
+    expect(hashScenario(reordered)).toBe(hashScenario(original));
+    const match = new Match(registry, original, 1);
+    expect(match.advance()!.seat).toBe('red');
+    expect(new Match(registry, reordered, 1).advance()).toEqual(match.advance());
+    expect(replay(registry, reordered, match.log).log).toEqual(match.log);
+  });
+
+  it('orders variable seats by code unit independently of scenario key order', () => {
+    const reg = compile({ base: makeRuleset() });
+    const scenario = loadScenario(reg, { ...makeScenario(), seats: { b: {}, a: {}, aZ: {} } });
+    expect(scenario.world.seats).toEqual(['a', 'aZ', 'b']);
+  });
+
   it('hashScenario returns 8 hex digits, reflects resolved scenario, and excludes the map', () => {
     const reg = compile({ base: makeRuleset({ withSpace: true }) });
     const s1 = loadScenario(reg, makeScenario({ withSpace: true, width: 3 }));

@@ -5,6 +5,7 @@
 // frame on the stack. The stack is plain data, so a match can be saved at any
 // decision and resumed.
 
+import { freeze } from 'immer';
 import { RuleError, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { hashMap, hashScenario } from '../hash.ts';
@@ -103,15 +104,15 @@ export interface RangeSpec {
 
 /** One legal intent a seat may choose: every discrete param bound, every gate passed. */
 export interface Option {
-  intent: string;
-  params: Record<string, Value>;
-  ranges?: Record<string, RangeSpec>;
+  readonly intent: string;
+  readonly params: Readonly<Record<string, Value>>;
+  readonly ranges?: Readonly<Record<string, Readonly<RangeSpec>>>;
 }
 
 export interface Decision {
-  seat: string;
-  agent: string;
-  options: Option[];
+  readonly seat: string;
+  readonly agent: string;
+  readonly options: readonly Option[];
 }
 
 /** A filter over a decision's options: an intent name and any params that must match. */
@@ -201,6 +202,8 @@ export interface Snapshot {
   log: GameEvent[];
   decisions: number;
   awareness?: Record<string, Record<string, Record<string, Value>>>;
+  /** Uncommitted seat stream position after pick() at this prompt. */
+  drawn?: number;
   rolls?: number[];
 }
 
@@ -266,6 +269,7 @@ export class Match {
       this.stack = structuredClone(snapshot.stack);
       this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt';
       this.decisions = snapshot.decisions;
+      this.drawn = snapshot.drawn ?? null;
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
       if (snapshot.rolls) this.rolls = [...snapshot.rolls];
@@ -312,6 +316,7 @@ export class Match {
   snapshot(): Snapshot {
     return structuredClone({
       seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions, awareness: this.awareness,
+      ...(this.drawn === null ? {} : { drawn: this.drawn }),
       ...(this.rolls.length > 0 ? { rolls: this.rolls } : {}),
     });
   }
@@ -465,8 +470,9 @@ export class Match {
             for (const option of options) offered.add(option.intent);
             for (const name of offered) this.coverage.intentOffered(name);
           }
-          this.drawn = null;
-          this.pending = { seat, agent, options };
+          // Drivers share this offer with submit and the recorded intent. A restored
+          // prompt also retains any draws made before it was saved.
+          this.pending = freeze({ seat, agent, options }, true);
           return this.pending;
         }
       }
@@ -611,7 +617,7 @@ export class Match {
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
-  scores(behavior: BehaviorSpec, seat: string, options: Option[], agent?: string): number[] {
+  scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     const { session, memory } = this.behaviorContext(seat, agent, 'scores');
     return options.map((option) => {
@@ -681,12 +687,10 @@ export class Match {
       events.push(event);
       scratch = apply(scratch, event);
     };
-    const touched = new Set<string>();
     for (const change of changes) {
       if ('create' in change) {
         const id = change.create.id ?? `${change.create.kind}#${scratch.nextId}`;
         stage({ t: 'create', id, kind: change.create.kind, fields: instantiate(registry, world, scratch, change.create.kind, id, change.create.fields ?? {}) });
-        touched.add(id);
       } else if ('set' in change) {
         const { id, field, key, value } = change.set;
         const entity = scratch.entities[id];
@@ -699,7 +703,6 @@ export class Match {
         const reason = invalid(registry, world, scratch, type, value);
         if (reason) throw new RuleError('invalid-value', `${id}.${field}: ${reason}`);
         stage({ t: 'set', id, field, ...(key === undefined ? {} : { key }), value: value as Value });
-        touched.add(id);
       } else if ('ground' in change) {
         const { at, layer, value } = change.ground;
         const spec = registry.cellLayers.get(layer);
@@ -712,7 +715,6 @@ export class Match {
       } else if ('destroy' in change) {
         if (!scratch.entities[change.destroy]) throw new RuleError('missing', `no entity "${change.destroy}"`);
         stage({ t: 'destroy', id: change.destroy });
-        touched.delete(change.destroy);
       } else {
         const op = 'link' in change ? 'link' : 'unlink';
         const link = 'link' in change ? change.link : change.unlink;
@@ -722,15 +724,16 @@ export class Match {
           throw new RuleError('invalid-value', `${link.rel} joins a ${relation.from} to a ${relation.to}`);
         }
         stage({ t: op, ...link });
-        touched.add(link.from).add(link.to);
       }
     }
+    if (events.length === 0) return;
+    // A check can depend on another entity, a relation, or the ground.
+    // Validate the final batch so a later edit can repair an earlier one.
     const session = new Session(registry, scratch, world);
-    for (const id of touched) {
-      const failed = scratch.entities[id] ? session.failedChecks(id) : [];
+    for (const id of Object.keys(scratch.entities)) {
+      const failed = session.failedChecks(id);
       if (failed.length > 0) throw new RuleError('invalid-value', `${id}: ${failed.join('; ')}`);
     }
-    if (events.length === 0) return;
     const wasPending = this.pending !== null || this.restoredAtPending;
     this.pending = null;
     this.restoredAtPending = false;
@@ -1278,7 +1281,9 @@ export class Match {
         const d = Number(this.evaluate(fx.d));
         if (n < 0 || d < 1) throw new RuleError('invalid-value', `${fx.d.path}: cannot roll ${n}d${d}`);
         const replayed = this.replayRoll?.(this.log.length, n, d) ?? null;
-        if (replayed !== null) {
+        // A snapshot may already supply these dice. Consume its queue normally
+        // and let replay compare the resulting entry, including the override flag.
+        if (replayed !== null && this.rolls.length === 0) {
           frame.vars[fx.as] = { t: { k: 'int' }, v: replayed.reduce((sum, value) => sum + value, 0) };
           this.write({ t: 'roll', n, d, values: replayed, rng: this.state.rng, override: true });
           break;
@@ -1451,7 +1456,7 @@ export class Match {
 export interface SeatRequest {
   seat: string;
   agent: string;
-  options: Option[];
+  readonly options: readonly Option[];
   state: State;
   /** The utility a behavior gives each option. */
   scores(behavior: BehaviorSpec): number[];

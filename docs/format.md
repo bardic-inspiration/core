@@ -69,7 +69,7 @@ Always in scope:
 | `game` | The globals. |
 | `all` | Every live entity by kind: `all.creature` is a list. |
 | `tables` | The tables. |
-| `seats` | The match's seat ids. |
+| `seats` | The match's seat ids in the ruleset's declared order, or in UTF-16 code unit order if the ruleset leaves seats open. The order of keys in the scenario has no effect. |
 | `space` | `width`, `height`, `unit`. |
 
 An entity reads its fields, derived values, and relations as members:
@@ -617,6 +617,7 @@ cause of the write that brought it about.
 
 **Seat streams.** Each AI seat has its own random stream. When a seat draws
 from it to choose, the `intent` entry carries `rng`, where the stream then
-stood, and `fold` keeps it in `state.streams`. A snapshot, or the state
-folded from a log up to any entry, therefore holds every seat's stream, and a
-match resumed or forked from there plays on as the original would have.
+stood, and `fold` keeps it in `state.streams`. Between `pick` and `submit`, the
+snapshot also holds the pending stream position in `drawn`. Restoring and
+calling `advance()` resumes that decision with the next draw. Only submitting
+the choice commits the position to the log.

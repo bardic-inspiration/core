@@ -111,7 +111,9 @@ index of one, and the choice is one `intent` entry in the log carrying both
 - An authored change is a create, a set, a destroy, a link, an unlink, or a
   write to a mutable cell layer. Each must be something the ruleset
   declares, typed as it declares it. The changes of one call are applied
-  together or not at all.
+  together or not at all. Core checks every surviving entity against the
+  final batch before committing it. A rejected batch leaves the log, state
+  and pending decision intact.
 - A ruling makes an intent happen for an acting agent, whatever is on offer;
   the deciding seat is derived from that agent's declared `agent.seat` field.
   Its params are type-checked; its gates are not evaluated.

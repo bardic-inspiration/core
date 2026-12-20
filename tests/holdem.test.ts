@@ -61,6 +61,21 @@ describe('hand ranking', () => {
   });
 });
 
+it('checks every surviving player after an atomic referee edit', () => {
+  const doc = scenarioDoc();
+  doc.seats.ref = { referee: true };
+  const match = new Match(registry, loadScenario(registry, doc), 1);
+  const pending = match.advance();
+  const before = match.snapshot();
+  const remove = { destroy: 'p-north' };
+  expect(() => match.author('ref', [remove])).toThrow(/p-west: chairs are numbered from 0/);
+  expect(match.snapshot()).toEqual(before);
+  expect(match.advance()).toBe(pending);
+  match.author('ref', [remove, { set: { id: 'p-west', field: 'chair', value: 0 } }]);
+  expect(match.violations()).toEqual([]);
+  expect(match.state.entities['p-north']).toBeUndefined();
+});
+
 describe('a hand', () => {
   const fields = (match: Match, id: string) => match.state.entities[id].fields;
 

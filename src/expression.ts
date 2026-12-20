@@ -18,7 +18,7 @@ export interface ExpressionOptions {
 }
 
 export interface EvaluateOptions {
-  /** Evaluate through this seat's view: reading what the seat cannot see is an error. A referee seat sees everything. */
+  /** A live agent id takes precedence over a referee seat of the same name. */
   viewer?: string;
   /** A value for each declared variable: entity ids, cells as `{ x, y }` or `[x, y]`. */
   vars?: Record<string, unknown>;
@@ -84,14 +84,11 @@ export function compileExpression(registry: Registry, source: string | number | 
     evaluate(state, scenario, given = {}) {
       let viewer: string | undefined;
       if (given.viewer !== undefined) {
-        if (scenario.doc.seats[given.viewer]?.referee) {
-          viewer = undefined;
-        } else {
-          const entity = state.entities[given.viewer];
-          if (!entity || !registry.kinds.get(entity.kind)?.agent) {
-            throw new RuleError('missing', `"${given.viewer}" is not a live agent or referee seat in this match`);
-          }
+        const entity = state.entities[given.viewer];
+        if (entity && registry.kinds.get(entity.kind)?.agent) {
           viewer = given.viewer;
+        } else if (!scenario.doc.seats[given.viewer]?.referee) {
+          throw new RuleError('missing', `"${given.viewer}" is not a live agent or referee seat in this match`);
         }
       }
       const session = new Session(registry, state, scenario.world, viewer);
