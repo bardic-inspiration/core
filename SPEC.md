@@ -381,14 +381,23 @@ slots:
 
 ## Fixture rulesets and kit patterns
 
-Release: v2.1.0.
+Release: v2.1.0. Plan: #35.
 
-- Every fixture ruleset added (seven-card stud, Spades, gin rummy, optionally
-  blackjack, chess, international or Brazilian draughts, Pathfinder 2e
+- Every fixture ruleset added (seven-card stud, Spades, gin rummy, Battleship,
+  optionally blackjack, chess, international or Brazilian draughts, Pathfinder 2e
   Remaster) declares agents from the start and ships with behavior sets,
   scenarios, and recorded matches played by `check`. Each opens with a spike
   recording what the format could not express; a gap is specified here
   before the rules that need it.
+- **Battleship** tests [agent perception](#agent-perception) with alternating
+  shots and hidden placements supplied by the scenario. Compare two positions
+  that differ only in the opposing fleet's hidden placement. Before the shot,
+  the shooter receives the same observations and ordered target options in
+  both positions, even when the same shot hits in one and misses in the other.
+  At the reveal, the shooter learns the result the ruleset declares. In a
+  second pair, the same shot strikes a different ship in each position.
+  If both reports say only “hit”, the shooter still receives identical
+  information even though the full logs distinguish the ships.
 - **Kit pattern promotion:** Any mechanic shared by two or more shipped
   rulesets (such as a betting round, a standard deck, or trick-taking) is
   extracted into [`kit/patterns.yaml`](kit/patterns.yaml) rather than copied.
@@ -397,6 +406,25 @@ Release: v2.1.0.
   positions as scenarios, and replays PGN archives as recorded decisions.
 - Out of reach in this spec: Hearts and every game that needs simultaneous
   or asynchronous turns.
+
+## Agent perception
+
+Release: not yet assigned.
+
+An agent experiences play only through the ruleset's perception rules.
+The ruleset can mirror the entire game or give each observer a different
+impression. The runtime resolves actions against authoritative state. It
+never gives agents direct access to that state or the raw event log.
+
+At explicit observation boundaries the ruleset determines what each agent
+perceives, including the apparent result of an action and which identities
+the observer recognizes. A legal option permits an attempt. A hidden reason
+for failure cannot by itself remove the option or appear in its explanation.
+
+For the same observation history, choices and seat draws, changing a hidden
+fact alone leaves all information available to that agent unchanged until
+the ruleset reveals a difference. This includes option order, parameter
+bounds, identifiers and any explanations available to the agent.
 
 ## Point spaces
 
