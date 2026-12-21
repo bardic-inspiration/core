@@ -74,15 +74,22 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   the match seed, and one for each seat's driver, keyed by the seed and the
   seat. How a seat decides never moves the dice (`INV-3`).
 
+Declaring a checkpoint and executing one have different consequences.
+Even an uncalled procedure that declares the only checkpoint changes
+when end conditions run and which [memory clock](decisions.md#memory)
+applies. If the flow finishes without reaching a checkpoint, an ordinary
+win condition that became true during play can go unchecked. The
+[design for independent boundaries](../spec/game-ontology.md#what-ends-when-a-block-ends)
+addresses that distinction.
+
 ## Decisions
 
-Every decision in a match is asked, chosen, and recorded the same way,
-whether the flow asks for a turn or an intent's effects ask for a reaction:
-a prompt names a live agent, its owning seat is read from its declared
-`agent.seat` field, the runtime enumerates the options, a driver returns the
-index of one, and the choice is one `intent` entry in the log carrying both
-`seat` and `agent`. The contract, and how scripted seats choose, is in
-[`decisions.md`](decisions.md).
+A turn and a reaction use the same decision process. A prompt names a
+live agent. The runtime reads its seat from the declared `agent.seat`
+field and enumerates options through the agent's view. The driver selects
+an index and supplies any ranged values. The choice is one `intent` entry
+carrying both `seat` and `agent`. See [Decisions](decisions.md) for the
+contract and a worked example.
 
 ## Hidden information
 
@@ -102,7 +109,18 @@ index of one, and the choice is one `intent` entry in the log carrying both
 - `match.view(seat)` includes viewer-independent items always, and
   viewer-dependent items when any live agent of `seat` is aware of them. A
   referee seat sees the unfiltered `match.state`.
-- The log is not filtered, and the seats' streams are in every view.
+- The full log contains setup and hidden writes. Removing `perceive` entries
+  with [`stripPerception`](api.md#replay-and-forks) leaves those secrets in
+  place.
+
+**What an engine can share.** A view filters declared game data. It still
+carries runtime details such as `rng`, `streams`, `nextId` and checkpoint
+counts. Entity references use match ids. When the ruleset has no secrets,
+the view can be the state itself. Treat these as engine interfaces. A client
+that must keep secrets needs a deliberate selection of player-visible data.
+Keep the full log, snapshots, referee tools and gate diagnostics private.
+See [agent perception](../SPEC.md#agent-perception) for the stronger
+guarantee under design.
 
 ## Referees
 

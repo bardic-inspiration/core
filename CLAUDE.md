@@ -40,13 +40,13 @@ the plan with `sub_issue_write`, and read a plan's progress with
 
 ## Skills
 
-Project skills live in [`.claude/skills/`](.claude/skills/).
+Project skills live in [`.agents/skills/`](.agents/skills/).
 
 | Skill | When |
 |---|---|
-| [`ask-me`](.claude/skills/ask-me/SKILL.md) | The goal or scope is still fuzzy — interview to form intent before any plan exists. |
-| [`grill-me`](.claude/skills/grill-me/SKILL.md) | A plan exists — stress-test it for failure modes before building it. |
-| [`write-spec`](.claude/skills/write-spec/SKILL.md) | A goal is clear — write its design into the spec and file a plan with ordered, one-PR sub-issues, ready for `next-subissue`. |
-| [`next-subissue`](.claude/skills/next-subissue/SKILL.md) | Build the next open task of a plan, in its listed order, as a PR into an integration branch, and watch it to green. |
-| [`sentinel`](.claude/skills/sentinel/SKILL.md) | Run a whole plan unattended (`/sentinel #<plan> /next-subissue`): one worker per task, each PR merged into an integration branch after `check`, an Opus review, then the final PR to `main` for the owner. |
-| [`evaluate`](.claude/skills/evaluate/SKILL.md) | Score a spike, ruleset, or feature against criteria with fixtures and measurements, recording each round as a baseline with checkable goals. |
+| [`ask-me`](.agents/skills/ask-me/SKILL.md) | The goal or scope is still fuzzy — interview to form intent before any plan exists. |
+| [`grill-me`](.agents/skills/grill-me/SKILL.md) | A plan exists — stress-test it for failure modes before building it. |
+| [`write-spec`](.agents/skills/write-spec/SKILL.md) | A goal is clear — write its design into the spec and file a plan with ordered, one-PR sub-issues, ready for `next-subissue`. |
+| [`next-subissue`](.agents/skills/next-subissue/SKILL.md) | Build the next open task of a plan, in its listed order, as a PR into an integration branch, and watch it to green. |
+| [`sentinel`](.agents/skills/sentinel/SKILL.md) | Run a whole plan unattended (`/sentinel #<plan> /next-subissue`): one worker per task, each PR merged into an integration branch after `check`, an Opus review, then the final PR to `main` for the owner. |
+| [`evaluate`](.agents/skills/evaluate/SKILL.md) | Score a spike, ruleset, or feature against criteria with fixtures and measurements, recording each round as a baseline with checkable goals. |

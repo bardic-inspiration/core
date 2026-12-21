@@ -1,7 +1,6 @@
 # Decisions
 
-How a seat's decision is asked for, chosen, and recorded, and how scripted
-seats choose.
+How core offers options to an agent, gets a choice from a driver and records it.
 
 The syntax of prompts and behavior sets is in
 [`format.md`](format.md) "Prompts and the flow" and "Behaviors"; the calls
@@ -13,7 +12,25 @@ lives in a behavior set, never in the runtime.
 
 ## Ask, choose, record
 
-Every decision in a match goes through the same three stages.
+### A hand you can trace
+
+Run the [four-handed Hold'em scenario](../rulesets/holdem/scenarios/four-handed.yaml)
+and find the first `intent` in the full match log.
+
+```bash
+npm run play -- holdem four-handed 1
+```
+
+| Step | What to check |
+|---|---|
+| Ask | The first decision names agent `p-west` and seat `west`. Inspect `match.request()` at this prompt to see the options in order (fold, call, raise) and the bounds for a raise (40 to 1000). Only West's hole cards are in this view. |
+| Choose | West has no default behavior. The random driver chooses to call. A different driver could suspect a bluff and raise to 40 on the same offer. |
+| Record | The `intent` names the call and records `of: 3`. A `perceive` entry names the other three agents that saw the action. The chip writes point back to the choice through `cause`. |
+
+To try the alternative, [fork](api.md#replay-and-forks) at that first
+`intent`, call `advance()`, then `submit(2, { to: 40 })`. The new
+`intent` records the raise and its amount. The driver's suspicion stays
+private. Each branch replays without the driver that chose it.
 
 ### Ask
 
@@ -59,30 +76,22 @@ Every decision in a match goes through the same three stages.
   | `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`, clamped and snapped to step. |
   | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
 
-### Awareness
-
-- Awareness is the part of the current state an agent can perceive: what is
-  visible to that agent now under `visible` on kinds, fields, and globals
-  ([`format.md`](format.md) "Hidden information").
-- One mechanism governs both legality (domains and gates) and scoring. By
-  default an agent is aware of its own existence and fields; a ruleset may hide
-  an agent's own field with an explicit `fields.<f>.visible` expression.
-- A seat's view (`match.view(seat)`) is the union of what its live agents are
-  aware of, plus viewer-independent items.
-
-- A driver keeps nothing between decisions. Its only chance is `pick`.
+- Bundled drivers keep no private state between decisions and draw only
+  through `pick`. Core cannot make a human or external driver forget
+  evidence seen while controlling another agent.
 - A seat's stream is keyed by the match seed and the seat, and is apart from
   the rules' dice.
 - Two drivers ship. The random driver picks uniformly (and picks uniformly
   across steps for ranged params). The utility driver takes the option its
   behavior scores highest, picks among ties, and evaluates `chooseParam` for
   ranged params (defaulting to `min`).
-- A seat is driven by the behavior the run binds to it, else the one its
-  scenario names, else at random. Binding an unknown seat or behavior is
-  refused.
-- A person or an agent fills a seat the same way: `advance()` returns the
-  decision, and `submit(index, values?)` takes it. When `options[index].ranges`
-  is present, `values` must supply every key in `ranges`, each finite, within
+- A run can bind a driver or a behavior by name. Unbound seats use their
+  scenario's behavior if present and the random driver otherwise. Binding
+  an unknown seat or behavior is refused.
+- An engine can drive a seat directly for a person or an external program.
+  `advance()` returns the decision and `submit(index, values?)` takes it.
+  When `options[index].ranges` is present, `values` must supply every key
+  in `ranges`, each finite, within
   `[min, max]`, whole for `int`, and aligned to `step`
   (exact `(v - min) % step === 0` for `int`; within floating-point tolerance of
   an integer multiple of `step` from `min` for `number`). Passing `values` when
@@ -97,14 +106,33 @@ Every decision in a match goes through the same three stages.
   when the seat drew from its stream, `rng` (where the stream then stood).
 - Choosing an index that is not an option is an error and records nothing.
 - A replay or a fork restores each seat's stream from the log, so a decision
-  chosen again is chosen the same way (`INV-3`, `INV-4`).
+  can be replayed without the original driver (`INV-3`, `INV-4`).
+- After the choice, the runtime runs the intent's effects against the full
+  state. An offered attack can miss. The `intent` records the attempt even
+  when the target takes no damage.
+
+## Awareness
+
+- Awareness is the part of the current state an agent can perceive: what is
+  visible to that agent now under `visible` on kinds, fields, and globals
+  ([`format.md`](format.md) "Hidden information").
+- One mechanism governs both legality (domains and gates) and scoring. By
+  default an agent is aware of its own existence and fields; a ruleset may hide
+  an agent's own field with an explicit `fields.<f>.visible` expression.
+- For a non-referee, `match.view(seat)` combines the awareness of all live
+  agents on that seat with viewer-independent items.
+
+The driver request uses the deciding agent's view, even when another agent
+shares its seat. Read [Hidden information](matches.md#hidden-information)
+before exposing a view to a player.
 
 ## Memory
 
-Memory is past tense: what an agent was aware of, and the intents chosen by
-other agents that it perceived as each occurred.
+Core retains two kinds of evidence for behavior expressions. A `perceive`
+entry records an update to this memory. It does not describe everything an
+agent saw.
 
-- `state.memory[agentId]` holds, for each live agent:
+- The first update creates `state.memory[agentId]` with two collections.
   - **Last-perceived snapshots (`last`):** for each entity the agent has lost
     awareness of, wholly or a field at a time, `{ whole, at, fields }`:
     `whole` when the agent is no longer aware of the entity at all, `fields`
@@ -128,6 +156,13 @@ other agents that it perceived as each occurred.
   agent id then target id. Perceived actions emit one `t: 'perceive'`
   (`kind: 'action'`, `by` in entity-id order) straight after `intent`, omitted
   when no other live agent is aware of the actor.
+
+For example, [Hold'em](../rulesets/holdem/ruleset.yaml) reveals the hole cards of
+opponents who have stayed in at showdown. The flow sets the street to
+`done` before another prompt, with no intervening checkpoint. The field
+can therefore become visible and hidden again without leaving a `lost`
+entry. The [timing tests](../spec/game-ontology.md#timing-tests) describe
+the stronger observation guarantee under design.
 
 ## Behaviors
 
@@ -157,4 +192,5 @@ other agents that it perceived as each occurred.
 - `match.explain()` gives, for the pending decision, every candidate binding
   of every offered intent, legal or not, with each gate's result and every
   host call made. Its legal candidates are the decision's options, in order.
-- Explaining changes nothing in the match.
+- Explaining changes nothing in the match. It explains the offer. A driver's
+  reasons for selecting one option are separate from those gate results.

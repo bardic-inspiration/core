@@ -5,12 +5,30 @@ the components and what each owns, and the surfaces outside code depends on.
 
 ## Purpose & non-goals
 
-core is a ludematic core: a format that expresses a game's ruleset — a
-tabletop RPG, a board game, a sandbox of self-assembling bots — as pure data,
-and one generic runtime that plays any ruleset written in it. Closed games
-are a special case of open ones: nothing is authored during play, and a
-scenario declares an end. It is for engines that run matches (the studio,
-headless simulation, agents) and for the authors of rulesets.
+Authors describe games in core's rules language. Engines run those games
+with core's deterministic runtime. A ruleset is an executable program
+expressed as structured data. Authors compose typed expressions,
+declarations and a closed set of effects. A board game, a tabletop RPG
+and an open-ended simulation all use the same operations.
+
+Three questions separate the responsibilities of a game and its players.
+
+| Question | Where to look |
+|---|---|
+| What is true and what happened? | The ruleset defines the facts and how they change. A scenario supplies the starting position. The runtime resolves effects and chance against the full state and records events in the [log](matches.md#the-log-replay-and-forks). |
+| What evidence does an agent have? | The ruleset declares [visibility](format.md#hidden-information). The runtime evaluates an agent's view and tracks [memory](decisions.md#memory) at specific times. |
+| Who chooses? | A prompt names an agent. Its seat routes the [decision](decisions.md#ask-choose-record) to a driver. The driver can weigh evidence and make a poor choice. The rules resolve the consequences. |
+
+Two players can see the same bet and draw opposite conclusions. A belief
+that someone is bluffing is a driver's inference. To make suspicion affect
+play for every driver, an author must model it in the rules, for example
+as a field changed by a reaction. The rules never query a behavior's score.
+
+A closed game fixes what can be done and lets the scenario define an end.
+An open game can admit referee changes or run without a winner. Either can
+hide information. The [specification](../SPEC.md#agent-perception) describes
+the broader design for agent experience beyond the current visibility and
+memory mechanisms.
 
 **Non-goals:**
 
@@ -18,7 +36,8 @@ headless simulation, agents) and for the authors of rulesets.
   the engine answers spatial queries through the host contract.
 - The content library and the translator from it. Both are separate
   projects; core only defines what the translator writes into.
-- Code in a ruleset. When the format can't express a rule, the format grows.
+- Embedded host-language code and game-specific runtime branches. Authors
+  express game concepts such as a betting round in the ruleset or kit.
 - A game AI library as a dependency.
   Why: those surveyed take decision logic as code and keep their own agent
   state and randomness, against `INV-1`, `INV-3`, and `INV-5`.
@@ -29,8 +48,8 @@ These hold for every change. A change that breaks one is wrong even if CI is
 green.
 
 - **`INV-1` — Rules are data.** The runtime has no game-specific code. Every
-  ruleset is played by the same runtime, and no ruleset carries code of its
-  own.
+  ruleset uses the same interpreter. Its executable logic consists of
+  declarations, typed expressions and effects defined by the format.
 - **`INV-2` — Fail closed.** Invalid rules data — a document, a name, an
   expression, a change to anything a base ruleset keeps closed — is refused
   at compile time, with every reason listed. Nothing invalid is guessed at.
@@ -56,17 +75,23 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Kit, pattern | The kit holds named templates; a ruleset or extension uses a pattern with arguments, and it expands into ordinary declarations. |
 | Registry | A compiled ruleset with its extensions: every declaration resolved, every expression type-checked, every address listed. |
 | Entity | An instance of a kind, with an id. |
-| State | Entities, the links between them, globals, the ground, the position of the rules' dice, and the seats' streams. |
+| State | The facts at a point in play, including entities, links, globals, ground, memory, counters, random streams and any outcome. |
+| Event | An occurrence in the match log, such as a write, a roll, a choice or a signal. An event can occur without any player seeing it. |
 | Space | A ruleset's declaration of what a map can be, and the two rules the host respects on it. |
 | Map | One playing environment for a ruleset: a document of its own, never changed by play. |
 | Ground | A map with what a match has written to its mutable layers laid over it. |
 | Host | The engine's geometry: four pure functions of one map. |
 | Scenario | Who is seated, which entities are in play and where they stand, on which map, and when the match ends. |
-| Seat | A place at the match that makes decisions. A referee seat may also author changes and rule that an intent happens. |
-| Driver | What fills a seat: it is given a decision and returns one of its options. |
-| Behavior, behavior set | A behavior scores a seat's options; a behavior set is a document of behaviors compiled against a registry. |
-| Prompt | The effect that asks a seat to choose among offered intents. |
-| Decision, option | A decision is a seat and its options; an option is an offered intent with every param bound and every gate passed. |
+| Agent | An instance of an agent kind. It has a perspective and a field naming its seat. |
+| Awareness | What is visible to an agent in the current state. |
+| Memory | The last values an agent lost sight of and the actions it perceived, subject to [retention rules](decisions.md#memory). |
+| Seat | A named place in the scenario that routes decisions for its agents. A referee seat can also author changes and make rulings. |
+| Driver | A person or program choosing for a seat. The [driver API](api.md#drivers) calls a software driver a `Seat`. |
+| Behavior, behavior set | A utility driver's scoring and parameter choices, and the document that defines them against a registry. |
+| Prompt | An effect asking for a decision from a particular agent. |
+| Decision | The agent, its seat and its ordered options. |
+| Option | An offered intent with discrete parameters bound, gates passed and valid bounds for any ranged parameters. |
+| Choice | The selected option and any required ranged values. Resolution determines what happens next. |
 | Match | A registry, a scenario, a seed, and the decisions made; it produces a log. |
 | Log | The ordered entries of a match: every write, roll, decision, and signal, setup included. |
 | Snapshot | A match at a pending decision, as plain data. |

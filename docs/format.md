@@ -20,8 +20,9 @@ worked examples:
 
 ## The model
 
-A ruleset declares what may exist and what may happen. State is instances of
-what it declares.
+A ruleset is a program expressed as data. Its declarations define the facts
+a match can hold, the actions it can offer, how effects change the facts
+and which agents can see them. The runtime starts at `flow`.
 
 | Concept | Declared under | Meaning |
 |---|---|---|
@@ -29,7 +30,7 @@ what it declares.
 | Relation | `relations` | A link between two kinds. Composition is entities joined by links. |
 | Global | `globals` | A fact about the match itself, read as `game.<name>`. |
 | Enum, table | `enums`, `tables` | Closed vocabularies and constant lookup data. |
-| Intent | `intents` | Something a seat may choose to do: params, gates, effects. |
+| Intent | `intents` | An action an agent can attempt, with parameters, gates and effects. |
 | Menu | `menus` | A named list of intents a prompt can offer. |
 | Signal, reaction | `signals`, `reactions` | A named moment, and effects that run when it is emitted. |
 | Procedure | `procedures` | A reusable effect list with params and returns. |
@@ -40,8 +41,8 @@ A map, the playing environment itself, is not part of a ruleset either. The
 ruleset's `space` says what a map is made of, and a map is a document that
 fills one in ([Maps](#maps)).
 
-Behaviors, the utility scores an AI seat chooses by, are not part of a
-ruleset. They are a document of their own, compiled against it
+A utility driver scores the options with a behavior. Behavior sets are
+separate documents compiled against the ruleset
 ([Behaviors](#behaviors)).
 
 ### Types
@@ -205,6 +206,13 @@ ranged params. A param with neither `in` nor `range` is given by the prompt.
 `seat`, the deciding seat, is always bound. The legal intents are every
 discrete binding for which all gates hold and all ranges are valid.
 
+**Where to put a condition.** A gate decides whether to offer the action.
+An effect decides what the action does once chosen. For a shot that can
+miss, enumerate the cells the shooter can target and test for a hit in the
+effects. Reading hidden occupancy in the gate can remove a candidate
+([Hidden information](#hidden-information)). Scoring the shot belongs in a
+[behavior](#behaviors) if the utility driver plays.
+
 ## Effects
 
 The closed set. Each effect is one of these.
@@ -225,10 +233,10 @@ The closed set. Each effect is one of these.
 | `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
 | `emit: signal`, `with` | Emits a signal; its reactions run in declaration order. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
-| `checkpoint: label` (or `true`) | Marks a boundary (`true` normalizes to `'default'`), logging a `checkpoint` entry, checking live entity invariants, evaluating matching end conditions, and enforcing `limits.maxCheckpoints`. |
+| `checkpoint: label` (or `true`) | Marks a boundary (`true` normalizes to `'default'`), logging a `checkpoint` entry, checking live entity invariants, settling perception, evaluating matching end conditions and enforcing `limits.maxCheckpoints` in [that order](matches.md#playing). |
 
-The first six are the writes, and each becomes one event in the log, as do
-`roll` and `checkpoint`. The rest only steer.
+See [the log](#the-log) for how writes, rolls, checkpoints, signals and
+choices are recorded. A prompt with no options records no choice.
 
 ### Prompts and the flow
 
@@ -615,7 +623,7 @@ and sit at the top: setup, the flow's own effects (a round counter, a
 `turn.start`, a seat's turn), and a referee's own changes. An `end` has the
 cause of the write that brought it about.
 
-**Seat streams.** Each AI seat has its own random stream. When a seat draws
+**Seat streams.** Each seat has its own random stream. When a seat draws
 from it to choose, the `intent` entry carries `rng`, where the stream then
 stood, and `fold` keeps it in `state.streams`. Between `pick` and `submit`, the
 snapshot also holds the pending stream position in `drawn`. Restoring and

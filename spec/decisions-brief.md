@@ -2,16 +2,21 @@
 
 Plan: [#28](https://github.com/bardic-inspiration/core/issues/28).
 
-Design directions for the decision system that sit outside the contract of
-v2.0.0 and v2.1.0 in [`spec/decisions.md`](decisions.md). **Not contract**: each item here
-requires spikes and its own spec PR before anything builds against it.
+Exploratory directions beyond the [decision system](decisions.md).
+Each needs a spike and a separate design before it becomes contract.
+
+These experiments concern a driver interpreting the evidence a game
+provides. Apply [agent perception](../SPEC.md#agent-perception) to every
+input. A driver may reason about a hidden card or an opponent's intent.
+Checking the guess against the full log belongs to offline analysis.
+Only evidence the rules convey can correct the guess during play.
 
 ## Self-prediction (lookahead)
 
-- An agent may predict its own actions to weigh a path of its own decisions,
-  not only the next one.
-- By default an agent is fully aware of its own capabilities and fully
-  confident in them.
+- A driver may predict several of its own future choices when weighing an
+  option.
+- A driver may assume full confidence in known capabilities. A hidden
+  condition of its own agent remains hidden in a hypothetical branch.
 - A path passing through chance outside the agent's control (such as a skill
   check) carries less confidence, by a blind assessment of the probability.
 
@@ -35,17 +40,17 @@ requires spikes and its own spec PR before anything builds against it.
   small closed set of declared update forms, keeping every change in the log.
 - **Cross-match memory:** exporting an agent's memory as an input document for
   a subsequent match in a campaign without breaking determinism (`INV-3`).
-- **Per-agent log projection and speculative netcode:** projecting the log to
-  an agent's perceived events using `perceive` entries, and reconciling
-  speculative client forks against an authoritative server log using marked
-  rolls.
+- **Per-agent log projection and speculative netcode.** Explore sending
+  only the agent's observations and reconciling speculative client forks
+  against an authoritative server log using marked rolls. Existing
+  [`perceive` entries](../docs/decisions.md#memory) record memory changes.
+  Selecting those entries alone cannot reconstruct the agent's experience.
 
 ## Open questions
 
-- **What does lookahead run?** Whether a seat's own intents are applied
-  through the rules' effects on a copy of what it is aware of, or paths are
-  weighed without running any rule; where a path ends, in what unit, and how
-  many paths it may weigh.
+- **What does lookahead run?** Does a driver apply effects to a hypothetical
+  position constructed from the deciding agent's evidence, or weigh paths
+  without running any rule? What bounds the depth and number of paths?
 - **How are hidden-value inferences written?** How a pattern of remembered
   events (rolls, hits, casts) updates an inferred parameter in data.
 - **What closed set of update forms supports in-match adaptation** without
