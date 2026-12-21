@@ -216,7 +216,8 @@ lines of sight. Verify each offer and behavior score through that creature's
 view, even when the seat can see both views. Resolve the same attempt
 with a scripted choice and a utility driver making that choice. The
 effects agree with matching dice. Treat any need for subjective identities
-or false impressions as a [format gap](game-ontology.md#open-questions).
+or false impressions as a format 3 gap. [Recognition](game-contract.md#recognition)
+belongs to format 4.
 The [disguised dragon](game-ontology.md#an-option-is-permission-to-try)
 illustrates the general model and makes no ruling about a particular SRD
 spell.

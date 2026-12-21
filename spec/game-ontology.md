@@ -2,11 +2,12 @@
 
 How to distinguish what happens from what an agent experiences and chooses.
 
-Release: not yet assigned. These are behavioral requirements for the
-[perception invariant](../SPEC.md#agent-perception). They do not prescribe
-YAML keys, log entries or API types. See [open questions](#open-questions)
-before choosing a representation. The [decision system](decisions.md)
-retains its own scope.
+Release: v3.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
+
+These requirements apply the [perception invariant](../SPEC.md#agent-perception).
+See [Format 4](game-contract.md) for declarations, types, refusal rules
+and migration. The [additive decision system](decisions.md) retains its
+own release contract.
 
 ## Who took the sword?
 
@@ -210,7 +211,7 @@ for a choice and resumes. The ruleset gives that completion meaning in
 the game. Returning from a procedure need not advance time, expose
 intermediate writes, validate a position or end a match.
 
-The goal is to retire the standalone checkpoint. Authors can attach
+Format 4 retires the standalone checkpoint. Authors can attach
 different meanings to the same moment or schedule them separately.
 Prefer existing blocks, calls and named signals wherever they suffice.
 Declaring an unused procedure cannot change any of the answers below.
@@ -228,16 +229,15 @@ Declaring an unused procedure cannot change any of the answers below.
 ### Timing tests
 
 - **Unused declaration.** A one-turn scenario checks victory on the winning
-  write. Add an uncalled procedure containing a boundary, such as the
-  only checkpoint in a document. Both runs must produce the win on
-  that write, with identical observation history, clock
-  values, checks and limit counts. Falling through to generic completion
-  fails the test.
+  action's settlement. Add an uncalled procedure containing an explicit
+  check. Both runs produce the win at settlement, with identical
+  observation history, clock values, checks and limit counts. Falling
+  through to generic completion fails the test.
 - **Transient reveal.** In a contested poker showdown, expose the live
   hands, award the pot and hide the hands without an intervening prompt.
   An observer sees the shown cards while face up, never a folded opponent's
   cards. After concealment the current view excludes them. Test recall
-  separately with and without a retention rule. End the match here in one
+  with default recall and with explicit forgetting. End the match here in one
   run to catch implementations that wait for another decision.
 - **Independent clocks.** Observe the reveal without advancing game time.
   Then advance a clock in private with no observation. Neither operation
@@ -250,8 +250,9 @@ Declaring an unused procedure cannot change any of the answers below.
   neither rollback nor disclosure.
 - **Suspension.** A damage signal prompts a rescuer. On resumption, run
   the remaining effects once, retaining the cause and the chosen response.
-  A restore at that prompt gives the same continuation. The placement of
-  observation and defeat checks in this case remains open.
+  A restore at that prompt gives the same continuation. The healer sees
+  the initial injury, the party sees the settled result and defeat waits
+  for the outer action unless explicitly scheduled [earlier](game-contract.md#settlement).
 - **Runaway execution.** A reaction that repeatedly triggers itself
   without a decision, time advance or observation still reaches a finite
   runtime bound. Repeating the run stops at the same point.
@@ -271,26 +272,3 @@ its offers, apparent identities, recall and suspended work. Fork before a
 correction and apply it on one branch only. The other branch retains its
 own evidence. Repeating the original choices and draws reproduces the
 original continuation, including observations made after the last prompt.
-
-## Open questions
-
-These choices are outside the contract. Resolve each before implementing
-the behavior that depends on it.
-
-- **Representation.** How do declarations express recipients, subjective
-  identities and recognition across encounters? How do log entries and
-  snapshots encode loss, correction, fabrication and restoration? One
-  candidate derives recall from observations with exclusions and
-  replacements. Filtering the world log alone cannot create false memories.
-- **Nested reactions.** When damage triggers a rescue prompt, who sees
-  the injury before the choice, who sees only the settled result and when
-  may the scenario declare defeat? How do signals and block returns express
-  these schedules?
-- **Validation and limits.** Which checks are immediate by default, which
-  may wait and what happens to prior writes on failure? Which units and
-  failure reports bound runaway reactions?
-- **Compatibility.** How do [checkpoint rules](../docs/matches.md#playing),
-  memory ages, scenario labels and limits, snapshots, stripped logs and
-  recorded matches retain their meaning? Which cases require a new
-  construct or a breaking change? The [additive build-out](../SPEC.md#v210--the-build-out)
-  cannot silently reinterpret an existing document or record.

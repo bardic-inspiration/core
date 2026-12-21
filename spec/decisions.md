@@ -6,7 +6,10 @@ drivers query path distance.
 Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 This area of [the specification](../SPEC.md#v210--the-build-out) extends
 the [existing decision contract](../docs/decisions.md). It uses the
-current visibility, memory and checkpoint rules.
+format 3 visibility, memory and checkpoint rules. For format 4,
+[driver requests](game-contract.md#driver-requests) and
+[evidence expressions](game-contract.md#evidence-expressions) govern
+which inputs a strategy can use.
 
 ## Strategy and evidence
 

@@ -38,7 +38,9 @@ each player learns, then verify that prediction against a match trace.
 See the [architecture](docs/architecture.md) for how this works today.
 The [specification](SPEC.md#agent-perception) develops the model further,
 including what a player learns from a failed attempt and how an agent
-can remember something that never happened.
+can remember something that never happened. The [format 4 design](spec/game-contract.md)
+and [implementation plan](https://github.com/bardic-inspiration/core/issues/103)
+describe the next major contract.
 
 ## Features
 

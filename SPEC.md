@@ -12,19 +12,22 @@ bundled AI making those choices.
 
 Start with the [architecture](docs/architecture.md) for the shared terms
 and [invariants](docs/architecture.md#invariants). The [game model](#agent-perception)
-defines the direction across genres. Its general guarantees have no assigned
-release. The [build-out](#v210--the-build-out) has a separate, additive contract.
+defines the v3.0.0 contract. The [build-out](#v210--the-build-out) has a
+separate, additive contract. Its examples use format 3 and the existing
+engine interfaces.
 
 | Read | For |
 |---|---|
-| [`spec/game-ontology.md`](spec/game-ontology.md) | Facts, events, observations, memory, inference and choices. Includes timing, replay and paired tests (unassigned). |
+| [`spec/game-ontology.md`](spec/game-ontology.md) | Facts, events, observations, memory, inference and choices. Includes timing, replay and paired tests for v3.0.0. |
+| [`spec/game-contract.md`](spec/game-contract.md) | Format 4 declarations, evidence, drivers, settlement, log and migration for v3.0.0. |
+| [`spec/game-conformance.md`](spec/game-conformance.md) | Test controls and compatibility baselines for the change from format 3. |
 | [`spec/decisions.md`](spec/decisions.md) | Bundled strategy (v2.1.0) including memory decay, prediction, profiles, selection, deterministic math, explanations, path distance and measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | The SRD 5.2 ruleset (v2.1.0): the document hierarchy, modules, content, characters, monsters, the coverage ledger, and five-layer testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0 (`Plan: #28`, not contract): lookahead, hidden-value inference, reflection, and cross-match memory. |
 
 ## Agent perception
 
-Release: not yet assigned.
+Release: v3.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 **An agent experiences play only through the ruleset's perception rules.**
 At an explicit observation boundary the rules determine who perceives
@@ -53,9 +56,34 @@ and permissions intact at the same point in play.
 | What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
 | Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
 | When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](spec/game-ontology.md#replay-and-forks) |
-| What still needs design? | [Open questions](spec/game-ontology.md#open-questions) about representation, nested reactions, failure and compatibility |
+| What does an author write? | [Reports](spec/game-contract.md#reports), [recognition](spec/game-contract.md#recognition) and [recall](spec/game-contract.md#recall) |
+| What does an engine send? | [Driver requests](spec/game-contract.md#driver-requests) and [continuations](spec/game-contract.md#continuations) |
 
 ## Objectives
+
+### v3.0.0 — the game model
+
+Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
+
+Format 4 replaces the checkpoint, driver and log contracts. The release
+requires the [game contract](spec/game-contract.md) and these observable
+results across the [conformance cases](spec/game-conformance.md).
+
+- An author can disclose a transient event to a specific observer, mask
+  a subject and change recall without changing what happened.
+- A manual or bundled driver gets the same evidence and ordered options
+  for the acting agent. A hidden fact affects resolution without silently
+  changing what may be attempted.
+- The outer action settles after all nested choices and reactions. Earlier
+  reports, checks and exits require explicit rules. An uncalled procedure
+  cannot change the outcome.
+- The full history reproduces play, including evidence and suspended work.
+  The new runtime rejects old documents, logs and snapshots. The
+  [archival path](spec/game-contract.md#public-cutover) preserves their
+  original interpretation.
+
+The host contract and `INV-1` through `INV-5` stand. The major change
+does not depend on speculative AI research or simultaneous turns.
 
 ### v2.1.0 — the build-out
 
@@ -106,6 +134,8 @@ Why: 5e is the largest ruleset shaping the format, and nothing else stops
 its vocabulary from becoming core's.
 
 ### How to evaluate the language
+
+Plan: #103.
 
 The design makes two predictions. As authors try unfamiliar genres, more
 mechanics should compose from existing rules. AI authors should need fewer
@@ -602,8 +632,6 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
-- [Game ontology](spec/game-ontology.md#open-questions) keeps the unresolved
-  choices for the general perception and timing model together.
 - **Speculative legality for board-game fixtures** (v2.1.0, answered by the
   chess and draughts spikes): whether chess check legality ("a move may not
   leave one's own king in check") and international draughts ("mandatory
