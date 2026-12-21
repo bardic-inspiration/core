@@ -85,7 +85,8 @@ is wrong even if CI is green.
 ├── docs/              # what is built (index: docs/README.md), and the protocol docs (routing table below)
 ├── spec/              # the spec's area files
 ├── archive/           # frozen pre-process docs — background only, never edited
-├── .claude/           # Claude Code settings, hooks, skills
+├── .agents/skills/    # shared project skills
+├── .claude/           # Claude Code settings and hooks
 └── .github/           # CI, Dependabot, issue & PR templates
 ```
 
