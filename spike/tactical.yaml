@@ -1,0 +1,228 @@
+# 5e movement and targeting in format 4. `variants` holds the three answers
+# to "may evidence expressions ask about the map?": all of it, distance
+# alone, or nothing. The rules, the flow, and the choices on offer are the
+# same in each. SPIKE: thrown away.
+format: 4
+ruleset: { id: tactical4, version: 0.1.0 }
+enums: { terrain: [open, difficult, rock] }
+tables: { squareCost: { open: 5, difficult: 10, rock: 0 } }
+space:
+  grid: square
+  adjacency: 8
+  corners: closed
+  unit: 5
+  layers: { terrain: { type: terrain, default: open } }
+  blocksMove: "cell.terrain == 'rock'"
+  blocksSight: "cell.terrain == 'rock'"
+globals: { round: { type: int, default: 0 }, over: { type: string, default: "" } }
+reports:
+  body: { fields: { at: cell, movement: int, acted: bool, side: string } }
+  contact: { subject: creature, fields: { at: cell, side: string, hurt: bool } }
+  result: { fields: { what: string } }
+kinds:
+  creature:
+    agent: { seat: seat }
+    fields:
+      seat: seat
+      pos: cell
+      hp: { type: int, default: 20 }
+      movement: { type: int, default: 0 }
+      acted: { type: bool, default: true }
+      reacted: { type: bool, default: false }
+      hidden: { type: bool, default: false }
+procedures:
+  showBody:
+    params: { who: creature }
+    do:
+      - observe: { to: who, report: body, key: "'me'", with: { at: who.pos, movement: who.movement, acted: who.acted, side: "string(who.seat)" } }
+  showContact:
+    params: { who: creature }
+    do:
+      - if: "!who.hidden"
+        then:
+          - each: other
+            in: "all.creature.filter(c, c != who)"
+            do:
+              - observe: { to: other, report: contact, key: who.id, subject: who, with: { at: who.pos, side: "string(who.seat)", hurt: "who.hp <= 10" } }
+  harm:
+    params: { target: creature, amount: int }
+    do:
+      - set: { target.hp: "target.hp - amount" }
+      - if: "target.hp <= 0"
+        then:
+          - each: other
+            in: "all.creature.filter(c, c != target)"
+            do:
+              - withdraw: { to: other, report: contact, key: target.id }
+          - destroy: target
+        else:
+          - call: showContact
+            with: { who: target }
+  strike:
+    params: { by: creature, target: creature }
+    do:
+      - roll: { as: die, n: 1, d: 20 }
+      - observe: { to: by, report: result, key: "'attack'", with: { what: "die >= 10 ? 'hit' : 'miss'" } }
+      - if: "die >= 10"
+        then:
+          - roll: { as: damage, n: 1, d: 10 }
+          - call: harm
+            with: { target: target, amount: damage }
+intents:
+  step:
+    actor: creature
+    params: { to: cell }
+    effects:
+      - each: foe
+        in: "all.creature.filter(c, c.seat != actor.seat && !c.reacted && distance(c.pos, actor.pos) <= 5 && distance(c.pos, to) > 5)"
+        do:
+          - if: "all.creature.exists(c, c == actor)"
+            then:
+              - call: look
+                with: { who: foe }
+              - prompt: { agent: foe, offer: [swing, hold] }
+      - if: "all.creature.exists(c, c == actor)"
+        then:
+          - set: { actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain]" }
+          # An unseen creature in the way: the attempt is paid for, and fails.
+          - if: "all.creature.exists(c, c.pos == to)"
+            then:
+              - observe: { to: actor, report: result, key: "'step'", with: { what: "'blocked'" } }
+            else:
+              - set: { actor.pos: to }
+              - call: showContact
+                with: { who: actor }
+          - call: showBody
+            with: { who: actor }
+          - call: look
+            with: { who: actor }
+        else:
+          - done: true
+  shoot:
+    actor: creature
+    params: { mark: { type: string, contact: contact } }
+    effects:
+      - set: { actor.acted: true }
+      - call: showBody
+        with: { who: actor }
+      - each: target
+        in: "targets(mark)"
+        do:
+          - call: strike
+            with: { by: actor, target: target }
+      - call: look
+        with: { who: actor }
+  swing:
+    actor: creature
+    params: { mark: { type: string, contact: contact } }
+    effects:
+      - set: { actor.reacted: true }
+      - each: target
+        in: "targets(mark)"
+        do:
+          - call: strike
+            with: { by: actor, target: target }
+  hold: { actor: creature, effects: [] }
+  endTurn: { actor: creature, effects: [{ done: true }] }
+flow:
+  - each: c
+    in: all.creature
+    do:
+      - call: showContact
+        with: { who: c }
+      - call: showBody
+        with: { who: c }
+  - while: "game.over == ''"
+    do:
+      - set: { game.round: "game.round + 1" }
+      - each: turn
+        in: all.creature
+        do:
+          - if: "game.over == ''"
+            then:
+              - set: { turn.movement: 30, turn.acted: false, turn.reacted: false }
+              - call: showBody
+                with: { who: turn }
+              - call: look
+                with: { who: turn }
+              - prompt: { agent: turn, offer: [shoot, step, endTurn], repeat: true }
+              - if: "all.creature.all(c, all.creature.all(d, c.seat == d.seat)) || game.round > 30"
+                then:
+                  - set: { game.over: "game.round > 30 ? 'time' : string(all.creature.first().seat)" }
+
+variants:
+  # Everything a player can see on the map may be asked in a gate or a score.
+  map:
+    look: []
+    step:
+      in: "reports.body.map(b, neighbors(b.fields.at)).first().filter(t, !reports.contact.exists(c, c.fields.at == t))"
+      gate: "reports.body.first().fields.movement >= tables.squareCost[cellAt(to).terrain]"
+    shoot: "!reports.body.first().fields.acted && reports.contact.exists(c, c.key == mark && c.fields.side != reports.body.first().fields.side && distance(reports.body.first().fields.at, c.fields.at) <= 30 && lineOfSight(reports.body.first().fields.at, c.fields.at))"
+    swing: "reports.contact.exists(c, c.key == mark && c.fields.side != reports.body.first().fields.side && distance(reports.body.first().fields.at, c.fields.at) <= 5)"
+    now: "reports.contact.exists(c, c.fields.side != reports.body.first().fields.side && distance(reports.body.first().fields.at, c.fields.at) <= 30 && lineOfSight(reports.body.first().fields.at, c.fields.at))"
+    then: "reports.contact.exists(c, c.fields.side != reports.body.first().fields.side && distance(to, c.fields.at) <= 30 && lineOfSight(to, c.fields.at))"
+    near: "(reports.contact.filter(c, c.fields.side != reports.body.first().fields.side).map(c, distance(reports.body.first().fields.at, c.fields.at)) + [999]).min() - (reports.contact.filter(c, c.fields.side != reports.body.first().fields.side).map(c, distance(to, c.fields.at)) + [999]).min()"
+  # Distance is arithmetic on two cells. Squares and sight are reported.
+  distance:
+    reports:
+      square: { fields: { at: cell, cost: int } }
+      aim: { fields: { clear: bool } }
+      line: { fields: { from: cell, to: cell } }
+    look:
+      - withdraw: { to: who, report: square }
+      - withdraw: { to: who, report: aim }
+      - withdraw: { to: who, report: line }
+      - let: { seen: "all.creature.filter(c, c != who && !c.hidden)" }
+      - each: c
+        in: "seen.filter(c, c.seat != who.seat)"
+        do:
+          - observe: { to: who, report: aim, key: c.id, with: { clear: "lineOfSight(who.pos, c.pos)" } }
+      - each: t
+        in: "neighbors(who.pos).filter(t, !seen.exists(c, c.pos == t))"
+        do:
+          - let: { square: "string(t.x) + ',' + string(t.y)" }
+          - observe: { to: who, report: square, key: square, with: { at: t, cost: "tables.squareCost[cellAt(t).terrain]" } }
+          - each: c
+            in: "seen.filter(c, c.seat != who.seat && lineOfSight(t, c.pos))"
+            do:
+              - observe: { to: who, report: line, key: "square + '>' + c.id", with: { from: t, to: c.pos } }
+    step:
+      in: "reports.square.map(s, s.fields.at)"
+      gate: "reports.square.exists(s, s.fields.at == to && reports.body.first().fields.movement >= s.fields.cost)"
+    shoot: "!reports.body.first().fields.acted && reports.aim.exists(a, a.key == mark && a.fields.clear) && reports.contact.exists(c, c.key == mark && distance(reports.body.first().fields.at, c.fields.at) <= 30)"
+    swing: "reports.contact.exists(c, c.key == mark && c.fields.side != reports.body.first().fields.side && distance(reports.body.first().fields.at, c.fields.at) <= 5)"
+    now: "reports.contact.exists(c, reports.aim.exists(a, a.key == c.key && a.fields.clear) && distance(reports.body.first().fields.at, c.fields.at) <= 30)"
+    then: "reports.line.exists(l, l.fields.from == to && distance(to, l.fields.to) <= 30)"
+    near: "(reports.contact.filter(c, c.fields.side != reports.body.first().fields.side).map(c, distance(reports.body.first().fields.at, c.fields.at)) + [999]).min() - (reports.contact.filter(c, c.fields.side != reports.body.first().fields.side).map(c, distance(to, c.fields.at)) + [999]).min()"
+  # Every question about the map is answered in a report.
+  none:
+    reports:
+      square: { fields: { at: cell, cost: int } }
+      aim: { fields: { range: int, clear: bool } }
+      line: { fields: { from: cell, range: int, clear: bool } }
+    look:
+      - withdraw: { to: who, report: square }
+      - withdraw: { to: who, report: aim }
+      - withdraw: { to: who, report: line }
+      - let: { seen: "all.creature.filter(c, c != who && !c.hidden)" }
+      - each: c
+        in: "seen.filter(c, c.seat != who.seat)"
+        do:
+          - observe: { to: who, report: aim, key: c.id, with: { range: "distance(who.pos, c.pos)", clear: "lineOfSight(who.pos, c.pos)" } }
+      - each: t
+        in: "neighbors(who.pos).filter(t, !seen.exists(c, c.pos == t))"
+        do:
+          - let: { square: "string(t.x) + ',' + string(t.y)" }
+          - observe: { to: who, report: square, key: square, with: { at: t, cost: "tables.squareCost[cellAt(t).terrain]" } }
+          - each: c
+            in: "seen.filter(c, c.seat != who.seat)"
+            do:
+              - observe: { to: who, report: line, key: "square + '>' + c.id", with: { from: t, range: "distance(t, c.pos)", clear: "lineOfSight(t, c.pos)" } }
+    step:
+      in: "reports.square.map(s, s.fields.at)"
+      gate: "reports.square.exists(s, s.fields.at == to && reports.body.first().fields.movement >= s.fields.cost)"
+    shoot: "!reports.body.first().fields.acted && reports.aim.exists(a, a.key == mark && a.fields.range <= 30 && a.fields.clear)"
+    swing: "reports.aim.exists(a, a.key == mark && a.fields.range <= 5)"
+    now: "reports.aim.exists(a, a.fields.range <= 30 && a.fields.clear)"
+    then: "reports.line.exists(l, l.fields.from == to && l.fields.range <= 30 && l.fields.clear)"
+    near: "(reports.aim.map(a, a.fields.range) + [999]).min() - (reports.line.filter(l, l.fields.from == to).map(l, l.fields.range) + [999]).min()"

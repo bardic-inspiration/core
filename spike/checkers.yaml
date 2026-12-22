@@ -1,0 +1,117 @@
+# English draughts in format 4. The rules work the legal moves out from the
+# position before each prompt and report them; gates and domains read only
+# the reports. SPIKE: thrown away.
+format: 4
+ruleset: { id: checkers4, version: 0.1.0 }
+seats: [red, black]
+space: { grid: square, adjacency: 8, width: 8, height: 8 }
+globals:
+  chain: { type: string, default: "" }
+  blocked: { type: string, default: "" }
+  quiet: { type: int, default: 0 }
+reports:
+  man: { fields: { at: cell, owner: string, king: bool } }
+  moves: { fields: { from: cell, jump: bool, to: list<cell> } }
+kinds:
+  player:
+    agent: { seat: seat }
+    fields: { seat: seat }
+  piece:
+    fields:
+      owner: seat
+      pos: cell
+      king: { type: bool, default: false }
+    derived:
+      forward: { type: int, value: "self.owner == 'red' ? 1 : -1" }
+      steps:
+        type: list<cell>
+        value: >-
+          [self.pos.offset(1, 1), self.pos.offset(-1, 1), self.pos.offset(1, -1), self.pos.offset(-1, -1)]
+          .filter(t, inBounds(t) && (self.king || (t.y - self.pos.y) * self.forward > 0)
+            && !all.piece.exists(p, p.pos == t))
+      jumps:
+        type: list<cell>
+        value: >-
+          [self.pos.offset(2, 2), self.pos.offset(-2, 2), self.pos.offset(2, -2), self.pos.offset(-2, -2)]
+          .filter(t, inBounds(t) && (self.king || (t.y - self.pos.y) * self.forward > 0)
+            && !all.piece.exists(p, p.pos == t)
+            && all.piece.exists(p, p.pos == self.pos.mid(t) && p.owner != self.owner))
+procedures:
+  showMoves:
+    params: { player: player }
+    do:
+      - withdraw: { to: player, report: moves }
+      - let:
+          mine: "all.piece.filter(p, p.owner == player.seat && (game.chain == '' || p.id == game.chain))"
+      - let: { must: "game.chain != '' || mine.exists(p, p.jumps.size() > 0)" }
+      - each: p
+        in: "mine.filter(p, must ? p.jumps.size() > 0 : p.steps.size() > 0)"
+        do:
+          - observe: { to: player, report: moves, key: p.id, with: { from: p.pos, jump: must, to: "must ? p.jumps : p.steps" } }
+  showMan:
+    params: { piece: piece }
+    do:
+      - each: player
+        in: all.player
+        do:
+          - observe: { to: player, report: man, key: piece.id, with: { at: piece.pos, owner: "string(piece.owner)", king: piece.king } }
+intents:
+  play:
+    actor: player
+    params:
+      piece: { type: string, in: "reports.moves.map(m, m.key)" }
+      to: { type: cell, in: "reports.moves.filter(m, m.key == piece).first().fields.to" }
+    effects:
+      - each: p
+        in: "all.piece.filter(p, p.id == piece)"
+        do:
+          - let: { jumped: "abs(to.y - p.pos.y) == 2", over: "p.pos.mid(to)" }
+          - set: { game.quiet: "jumped || !p.king ? 0 : game.quiet + 1" }
+          - if: jumped
+            then:
+              - each: captured
+                in: "all.piece.filter(c, c.pos == over)"
+                do:
+                  - each: player
+                    in: all.player
+                    do:
+                      - withdraw: { to: player, report: man, key: captured.id }
+                  - destroy: captured
+          - set: { p.pos: to, game.chain: "''" }
+          - let: { crowned: "!p.king && to.y == (p.owner == 'red' ? 7 : 0)" }
+          - if: crowned
+            then:
+              - set: { p.king: true }
+          - call: showMan
+            with: { piece: p }
+          - if: "jumped && !crowned && p.jumps.size() > 0"
+            then:
+              - set: { game.chain: p.id }
+              - call: showMoves
+                with: { player: actor }
+            else:
+              - done: true
+flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
+  - each: p
+    in: all.piece
+    do:
+      - call: showMan
+        with: { piece: p }
+  - while: true
+    do:
+      - each: player
+        in: all.player
+        do:
+          - call: showMoves
+            with: { player: player }
+          - prompt:
+              agent: player
+              offer: [play]
+              repeat: true
+              ifNone:
+                - set: { game.blocked: player.seat }
+          - withdraw: { to: player, report: moves }

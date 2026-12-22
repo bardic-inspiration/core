@@ -1,0 +1,65 @@
+# "The longest capture is mandatory", worked out by effects. The search is
+# breadth first over unlogged locals: each path is where the piece stands
+# and what it has taken. Taken men stay on the board until the move ends, as
+# in international draughts. Short kings only. SPIKE: thrown away.
+format: 4
+ruleset: { id: longest4, version: 0.1.0 }
+seats: [red, black]
+space: { grid: square, adjacency: 8, size: { min: [8, 8], max: [10, 10] } }
+globals: { over: { type: bool, default: false } }
+reports:
+  route: { fields: { from: cell, steps: list<cell> } }
+kinds:
+  player:
+    agent: { seat: seat }
+    fields: { seat: seat }
+  piece:
+    fields: { owner: seat, pos: cell }
+procedures:
+  showLongest:
+    params: { player: player }
+    do:
+      - let: { best: 1, keys: "all.piece.filter(p, false).map(p, p.id)", froms: "all.piece.filter(p, false).map(p, p.pos)", routes: "all.piece.filter(p, false).map(p, [p.pos])" }
+      - each: p
+        in: "all.piece.filter(p, p.owner == player.seat)"
+        do:
+          - let: { paths: "[[p.pos]]" }
+          - while: "paths.size() > 0"
+            do:
+              - let: { next: "all.piece.filter(q, false).map(q, [q.pos])" }
+              - each: path
+                in: paths
+                do:
+                  - let: { here: "path[path.size() - 1]" }
+                  - each: to
+                    in: >-
+                      [here.offset(2, 2), here.offset(-2, 2), here.offset(2, -2), here.offset(-2, -2)].filter(t,
+                        inBounds(t) && !all.piece.exists(q, q != p && q.pos == t)
+                        && all.piece.exists(q, q.owner != p.owner && q.pos == here.mid(t))
+                        && !range(path.size() - 1).exists(i, path[i].mid(path[i + 1]) == here.mid(t)))
+                    do:
+                      - let: { next: "next + [path + [to]]" }
+              - if: "next.size() > 0 && next[0].size() > best"
+                then:
+                  - let: { best: "next[0].size()", keys: "keys.filter(k, false)", froms: "froms.filter(f, false)", routes: "routes.filter(r, false)" }
+              - if: "next.size() > 0 && next[0].size() == best"
+                then:
+                  - let: { keys: "keys + next.map(n, p.id)", froms: "froms + next.map(n, p.pos)", routes: "routes + next" }
+              - let: { paths: next }
+      - each: i
+        in: "range(routes.size())"
+        do:
+          - observe: { to: player, report: route, key: "keys[i] + '/' + string(i)", with: { from: "froms[i]", steps: "routes[i]" } }
+intents:
+  take:
+    actor: player
+    params: { route: { type: string, in: "reports.route.map(r, r.key)" } }
+    effects: [{ set: { game.over: true } }]
+flow:
+  - each: s
+    in: "seats.filter(s, s == 'red')"
+    do:
+      - create: { kind: player, as: player, fields: { seat: s } }
+      - call: showLongest
+        with: { player: player }
+      - prompt: { agent: player, offer: [take] }

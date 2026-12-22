@@ -1,0 +1,117 @@
+# Chess with check, checkmate, and stalemate in format 4 (no castling, en
+# passant, or choice of promotion). `legal` looks one move ahead without
+# making it: it asks who would attack the king on the board as the move
+# would leave it. SPIKE: thrown away.
+format: 4
+ruleset: { id: chess4, version: 0.1.0 }
+seats: [white, black]
+space: { grid: square, adjacency: 8, width: 8, height: 8 }
+enums: { man: [pawn, knight, bishop, rook, queen, king] }
+globals:
+  result: { type: string, default: "" }
+  quiet: { type: int, default: 0 }
+reports:
+  man: { fields: { at: cell, owner: string, type: string } }
+  moves: { fields: { from: cell, to: list<cell> } }
+  status: { fields: { check: bool } }
+kinds:
+  player:
+    agent: { seat: seat }
+    fields: { seat: seat }
+  piece:
+    fields: { owner: seat, type: man, pos: cell }
+    derived:
+      forward: { type: int, value: "self.owner == 'white' ? 1 : -1" }
+      # Where it could go if check did not matter.
+      reach:
+        type: list<cell>
+        value: >-
+          range(64).map(i, cell(i % 8, i / 8)).filter(t,
+            cel.bind(dx, t.x - self.pos.x, cel.bind(dy, t.y - self.pos.y,
+              (dx != 0 || dy != 0)
+              && (self.type == 'knight' ? abs(dx * dy) == 2
+                : self.type == 'king' ? max(abs(dx), abs(dy)) == 1
+                : self.type == 'pawn' ? (dx == 0 ? dy == self.forward || (dy == 2 * self.forward && self.pos.y == (self.owner == 'white' ? 1 : 6))
+                    : abs(dx) == 1 && dy == self.forward && all.piece.exists(q, q.pos == t && q.owner != self.owner))
+                : (dx == 0 || dy == 0) ? self.type != 'bishop'
+                : abs(dx) == abs(dy) && self.type != 'rook')
+              && !all.piece.exists(q, q.pos == t && (q.owner == self.owner || (self.type == 'pawn' && dx == 0)))
+              && (self.type == 'knight' || !all.piece.exists(q, cel.bind(bx, q.pos.x - self.pos.x, cel.bind(by, q.pos.y - self.pos.y,
+                sign(bx) == sign(dx) && sign(by) == sign(dy) && (dx == 0 || dy == 0 || abs(bx) == abs(by))
+                && max(abs(bx), abs(by)) < max(abs(dx), abs(dy)))))))))
+      # Those that do not leave its own king attacked.
+      legal:
+        type: list<cell>
+        value: >-
+          self.reach.filter(t,
+            cel.bind(king, self.type == 'king' ? t : all.piece.filter(k, k.type == 'king' && k.owner == self.owner).first().pos,
+            cel.bind(others, all.piece.filter(q, q != self && q.pos != t),
+              !others.exists(e, e.owner != self.owner
+                && cel.bind(dx, king.x - e.pos.x, cel.bind(dy, king.y - e.pos.y,
+                  (e.type == 'knight' ? abs(dx * dy) == 2
+                    : e.type == 'king' ? max(abs(dx), abs(dy)) == 1
+                    : e.type == 'pawn' ? abs(dx) == 1 && dy == e.forward
+                    : (dx == 0 || dy == 0) ? e.type != 'bishop'
+                    : abs(dx) == abs(dy) && e.type != 'rook')
+                  && (e.type == 'knight' || !(others.map(q, q.pos) + [t]).exists(b, cel.bind(bx, b.x - e.pos.x, cel.bind(by, b.y - e.pos.y,
+                    sign(bx) == sign(dx) && sign(by) == sign(dy) && (dx == 0 || dy == 0 || abs(bx) == abs(by))
+                    && max(abs(bx), abs(by)) < max(abs(dx), abs(dy))))))))))))
+procedures:
+  showMan:
+    params: { piece: piece }
+    do:
+      - each: player
+        in: all.player
+        do:
+          - observe: { to: player, report: man, key: piece.id, with: { at: piece.pos, owner: "string(piece.owner)", type: "string(piece.type)" } }
+intents:
+  play:
+    actor: player
+    params:
+      piece: { type: string, in: "reports.moves.map(m, m.key)" }
+      to: { type: cell, in: "reports.moves.filter(m, m.key == piece).first().fields.to" }
+    effects:
+      - each: p
+        in: "all.piece.filter(p, p.id == piece)"
+        do:
+          - set: { game.quiet: "p.type == 'pawn' ? 0 : game.quiet + 1" }
+          - each: captured
+            in: "all.piece.filter(c, c.pos == to)"
+            do:
+              - set: { game.quiet: 0 }
+              - each: player
+                in: all.player
+                do:
+                  - withdraw: { to: player, report: man, key: captured.id }
+              - destroy: captured
+          - set: { p.pos: to }
+          - if: "p.type == 'pawn' && (to.y == 0 || to.y == 7)"
+            then:
+              - set: { p.type: "'queen'" }
+          - call: showMan
+            with: { piece: p }
+flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
+  - each: p
+    in: all.piece
+    do:
+      - call: showMan
+        with: { piece: p }
+  - while: true
+    do:
+      - each: player
+        in: all.player
+        do:
+          - withdraw: { to: player, report: moves }
+          - each: p
+            in: "all.piece.filter(p, p.owner == player.seat && p.legal.size() > 0)"
+            do:
+              - observe: { to: player, report: moves, key: p.id, with: { from: p.pos, to: p.legal } }
+          - prompt:
+              agent: player
+              offer: [play]
+              ifNone:
+                - set: { game.result: "'no moves for ' + string(player.seat)" }
