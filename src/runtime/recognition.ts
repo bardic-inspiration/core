@@ -34,6 +34,12 @@ export function contactsOf(state: State, agent: string): Contact[] {
   return out;
 }
 
+/** The keys of `agent`'s current reports of one type that are about a subject, in UTF-16 order: the order `reports.<name>` lists them. */
+export function contactKeys(state: State, agent: string, report: string): string[] {
+  const keys = heldOf(state, agent, report) ?? {};
+  return Object.keys(keys).sort().filter((key) => keys[key].current?.subject);
+}
+
 /**
  * The binding `agent` holds at `(report, key)` now, copied so a later rebinding
  * or withdrawal cannot change it. Undefined when nothing current is held there,
@@ -51,7 +57,13 @@ export function captureBinding(state: State, agent: string, report: string, key:
  */
 export function resolveBinding(state: State, log: readonly GameEvent[], binding: Binding): string | null {
   if (!state.entities[binding.id]) return null;
-  let created: number | undefined;
-  for (const event of log) if (event.t === 'create' && event.id === binding.id) created = event.seq;
-  return created === binding.created ? binding.id : null;
+  // `seq` is the position in the log, so the creation entry is where the binding says. Only a later entry
+  // that creates the id again, after a destruction, can make the live entity another one.
+  const made = log[binding.created];
+  if (made?.t !== 'create' || made.id !== binding.id) return null;
+  for (let i = binding.created + 1; i < log.length; i++) {
+    const event = log[i];
+    if (event.t === 'create' && event.id === binding.id) return null;
+  }
+  return binding.id;
 }

@@ -55,7 +55,7 @@ and permissions intact at the same point in play.
 | What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
 | Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
 | When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](spec/game-ontology.md#replay-and-forks) |
-| What does an author write? | [Reports](docs/format.md#reports), [recognition](spec/game-contract.md#recognition), [recall](spec/game-contract.md#recall) and [public kinds](docs/format.md#public-kinds) |
+| What does an author write? | [Reports](docs/format.md#reports), [recognition](docs/format.md#recognition), [recall](spec/game-contract.md#recall) and [public kinds](docs/format.md#public-kinds) |
 | What does an engine send? | [Driver requests](spec/game-contract.md#driver-requests) and [continuations](spec/game-contract.md#continuations) |
 
 ## Objectives

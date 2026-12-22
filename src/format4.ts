@@ -8,7 +8,7 @@ import { layer } from './compile/layers.ts';
 import { CompileError, type CellLayerSpec, type Registry, type ReportSpec } from './compile/program.ts';
 import { resolve } from './compile/resolve.ts';
 import type {
-  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, FieldDoc, IntentDoc, KindDoc, KitDoc, MapDoc, PatternDoc, PromptDoc, RulesBody, RulesetDoc, ScenarioDoc, SignalDoc, SpaceDoc,
+  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, FieldDoc, IntentDoc, KindDoc, KitDoc, MapDoc, ParamDoc, PatternDoc, PromptDoc, RulesBody, RulesetDoc, ScenarioDoc, SignalDoc, SpaceDoc,
 } from './format.ts';
 import { STAGED_FORMAT, type DocumentType } from './schemas.ts';
 import { setDialect, type Dialect, type Issue, type ValidationError, type Validator } from './validate.ts';
@@ -53,9 +53,11 @@ export interface CellLayerDoc4 extends CellLayerDoc {
 }
 
 /** An intent of format 4. */
-export type IntentDoc4 = Staged<IntentDoc> & {
+export type IntentDoc4 = Staged<Omit<IntentDoc, 'params'>> & {
+  /** A parameter may say `contact: <report>`: a string whose domain is the keys of that report the actor holds. */
+  params?: Record<string, string | (ParamDoc & { contact?: string })>;
   /** The kind of agent that acts it. Its effects bind that agent as `actor`. */
-  actor?: string;
+  actor: string;
   /** Values its effects return to the prompt that offered it, by name and type. */
   returns?: Record<string, string>;
 };

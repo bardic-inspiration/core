@@ -601,7 +601,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition, recall, public kinds, evidence scope, settlement, suspension and limits and returned values, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition, recall, public kinds, evidence scope, attempts, settlement, suspension and limits and returned values, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -719,6 +719,11 @@ no current report. `resolveBinding(state, log, binding)` returns the live entity
 the binding was made for, or `null` when it was destroyed or when a new entity
 that reuses its id was created after it.
 
+A driver acts on a contact only through its key, as an [attempt](#attempts)
+offers it: the key is the whole of what the option says, and the entity behind
+it is found once the attempt is under way. A key withdrawn before the offer is
+not offered, and one withdrawn afterwards leaves the offer standing.
+
 ### Recall
 
 An agent recalls the `base` it last observed at a `(report, key)`, unless an
@@ -811,7 +816,8 @@ A private value reaches an agent only through a report. Rules outside evidence
 scope (effects, reactions, derived values, scenario `end`) read the whole
 world as in format 3.
 
-An intent declares the kind of agent that acts it with `actor: <agentKind>`:
+Every intent declares the kind of agent that acts it with `actor: <agentKind>`,
+and one that does not is refused:
 
 ```yaml
 intents:
@@ -837,6 +843,81 @@ observable.
 
 A rule outside a decision can read an agent's recall with
 `recallOf(agent).<name>` ([Recall](#recall)).
+
+### Attempts
+
+An option is permission to try. It holds `{ intent, params, ranges? }` in public
+values and nothing else, and is immutable. Intents and their discrete domains
+keep their order, gates keep theirs, and a numeric range and its step follow the
+rules of format 3. A parameter holds a bool, int, number, string, enum or cell,
+a list of one of these, or an entity of a [public kind](#public-kinds), whose
+value in the option is its id. A seat, a map and an entity of a private kind are
+refused, so that a driver's value never identifies one.
+
+A parameter offers a contact by its key with `contact: <report>`, on a
+`string` parameter and a report that declares a [`subject`](#recognition):
+
+```yaml
+intents:
+  charm:
+    actor: creature
+    gate: actor.slots > 0
+    params:
+      mark: { type: string, contact: contact }
+    effects:
+      - set: { actor.slots: "actor.slots - 1" }
+      - each: target
+        in: "targets(mark)"
+        do:
+          - if: "target.humanoid"
+            then:
+              - emit: charm.attempted
+                with: { target: target }
+      - observe: { to: actor, report: outcome, key: "'last'", with: { text: "'it slips away'" } }
+```
+
+- **The domain** is the keys of that report the actor holds now, in the order
+  `reports.<name>` lists them. An optional `in` is a list of keys that narrows
+  it, keeping that order: a key it lacks, or repeats, adds no option. `contact`
+  on a parameter that is not a `string`, on a report that is not declared, or on
+  one without a subject is refused, as is a range on it.
+- **`targets(param)`** in the effects of the intent, for a contact `param` of
+  its own, is a list of the entity the key was bound to when the option was
+  offered: one live entity, or none. The binding is the one
+  [`captureBinding`](#recognition) took at the offer, so a key rebound
+  afterwards, or a new entity that has taken the id, is never the target, and a
+  contact whose subject is destroyed is still a contact but has no target. A
+  gate, a domain, a bound or a `prompt.with` cannot read it, and the compiler
+  refuses `targets` there and for any name that is not a contact parameter, so
+  no offer depends on what is behind a key.
+- **A ruling** (`adjudicate`) for an intent with a contact names the key too,
+  and the binding is the one the actor holds for it then.
+- **A change by a referee** (`author`, `adjudicate`) to a pending decision
+  discards the offer and its bindings. The next `advance` builds them again from
+  what the actor holds, which is the same binding unless a report changed.
+
+The engine keeps each option's bindings beside the decision, never in it, and
+a driver sees the options alone. The log's `intent` entry holds the key, so a
+replay or a restore finds the same entity from the prefix. A snapshot taken
+inside the effects of an intent carries its bindings in the frame.
+
+An offer is not a promise that the attempt can work. A rule spends its cost and
+resolves what is hidden after the choice, and can report the same apparent result
+for a disguised, an immune or a saving target. The example above resolves the
+cost first and reports `it slips away` however the attempt went; a ruleset that
+keeps the number of dice rolled, the cost and the report alike in those cases
+gives a driver nothing to tell them apart by. A privileged log still records
+which it was.
+
+`submit` rejects an index outside the offer, and a ranged value that is missing,
+unknown, not a finite number, outside its bounds, not whole where the type is
+`int`, or off its step, with `RuleError('no-option')` or
+`RuleError('invalid-value')`. A rejection writes nothing, commits no draw the
+seat has made with `pick`, and leaves the offer pending, so the same decision can
+be submitted again. Its message names only the public index, the parameter or the
+bound. A valid choice that fails in the world has been chosen: its `intent` entry
+is logged and its costs run once, and a later failure cannot undo them. What
+`explain` says of why an offer was made or not is engine-only.
 
 ### Public kinds
 
@@ -894,7 +975,7 @@ stays reserved, and is not in scope in `prompt.with`.
 - A parameter may have a public kind as its type. Its value in an option is the
   entity's id, and effects bind the live entity. A parameter of a private kind
   is refused, as is a list or map of entities. Such an entity is reached
-  through a contact.
+  through a contact ([Attempts](#attempts)).
 - Refused at compile time (`INV-2`): `public: true` on a field of a private
   kind; on a field whose type names a private kind, at any depth; and on a
   field that also has `visible`. A kind that says `public: true` may not say

@@ -123,6 +123,9 @@ export interface ParamRangeSpec {
   step?: Compiled;
 }
 
+/** The hidden variable that holds what `targets(param)` reads: only the effects of the intent that offers the contact have it. */
+export const TARGETS = '__targets_';
+
 export interface ParamSpec {
   name: string;
   type: ValueType;
@@ -130,6 +133,8 @@ export interface ParamSpec {
   in?: Compiled;
   /** Numeric range for a ranged scalar param (`int` or `number`). */
   range?: ParamRangeSpec;
+  /** A string param whose domain is the keys of the actor's current reports of this type, which are about a subject of this kind. Format 4 only. */
+  contact?: { report: string; subject: string };
 }
 
 export interface IntentSpec {
