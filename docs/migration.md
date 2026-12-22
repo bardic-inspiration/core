@@ -52,10 +52,14 @@ choice is informed.
   `restoreMemory` ([Reports](format.md#reports), [Recall](format.md#recall)).
 - A kind or a layer is **public** with `public: true`
   ([Public kinds](format.md#public-kinds), [Public layers](format.md#public-layers)).
-  A param that names a thing the agent knows by a report takes `contact:`
-  ([Attempts](format.md#attempts)).
-- `visible` and `aware()` stay, for an engine that inspects a match with
-  `match.view` and `match.agentView`. A driver never sees through them.
+  A param cannot be an entity of a private kind: one that names a thing the
+  agent knows by a report takes `contact:`, and its effects reach the entity
+  with `targets(param)` ([Attempts](format.md#attempts)). A `prompt`'s `with`
+  binds no entity of a private kind either.
+- `visible`, and the `aware()` function that guards a read through it, are
+  for an engine that inspects a match with `match.view` and
+  `match.agentView`. A driver never sees through them, and an offer, gate or
+  score cannot call `aware()`.
 - The `memory` variable in behavior expressions, and the memory and `perceive`
   mechanism behind it, are gone. State what an agent should remember as a
   report with `recall`.
@@ -79,7 +83,7 @@ choice is informed.
 - A behavior set is format 4. It reads reports, public entities and the public
   map in place of the view. The shipped behavior sets show how.
 - The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.0,
-  `junkyard` 0.5.0, `dnd-5e-2024-slice` 0.6.0 and `second-wind` 0.2.0. A
+  `junkyard` 0.5.0, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0. A
   ruleset or extension of your own carries its own `version`.
 
 ## An engine
@@ -88,13 +92,19 @@ Everything below is in [`api.md`](api.md).
 
 - **Drivers.** A driver is a `Seat`, `{ name?, choose(request) }`, and its
   `SeatRequest` is evidence alone: `reports`, `recall`, `entities`, `actor`,
-  `map`, `options` and `pick(count)`. It no longer holds `state`, `scores`,
-  `chooseParams` or a view. `UtilitySeat` scores from that request.
+  `map`, `options` and `pick(count)`. It no longer holds `seat`, `state`,
+  `scores`, `chooseParams` or a view; the deciding seat and agent are on the
+  `Decision` that `match.advance()` returns. `choose` returns a `SeatChoice`:
+  an option's index, or `{ index, values }` for an option with `ranges`.
+  `UtilitySeat` scores from that request.
   `RandomSeat`, `UtilitySeat` and `bindSeats` keep their names.
   A driver that sorts or edits the options it is given copies them and
   submits the original index: the decision is frozen.
 - **Deciding.** `match.advance()`, `match.submit(index, values?)`,
   `match.choose(query, values?)` and `match.step(seats)` take ranged values.
+  A `Decision` holds `seat`, `agent` and `options`, and it and its options are
+  frozen. `submit`'s seat-stream position, which a replay passes, is now its
+  third argument, after `values`.
   `match.request()` gives the pending driver's request.
   `match.scores` and `match.chooseParams` remain for an engine's own
   inspection.
@@ -104,7 +114,9 @@ Everything below is in [`api.md`](api.md).
   `match.agentView(agentId)` gives one agent's. A viewer id shared by a live
   agent and a referee seat selects the agent.
 - **Replay and snapshots.** `replay` and `fork` check `log[0]` first and take
-  `{ from: snapshot }`. A `Snapshot` is plain data with `format: 4`, holds the
+  `{ from: snapshot }`. A snapshot is restored with `Match.restore` alone:
+  `new Match(registry, scenario, seed, options?)` takes `MatchOptions`
+  (`rolls`, `coverage`) as its fourth argument, not a snapshot. A `Snapshot` is plain data with `format: 4`, holds the
   roll queue and any draw not yet committed, and restores in the middle of a
   nested choice. A referee's changes made while a decision is pending are
   logged with `pending: true` so a replay reproduces them. `stripPerception` and
@@ -112,13 +124,17 @@ Everything below is in [`api.md`](api.md).
 - **State.** `State` gains `kindIds` and `experience`; `checkpoints`, `checkpointsByLabel` and `memory` are
   gone, as are `MAX_MEMORY_LENGTH` and the `AgentMemory`, `MemorySnapshot` and
   `PerceivedAction` types.
-  The log has `observe`, `withdraw`, `forget` and the other entries that
+  The log has `observe`, `withdraw` and `memory` (with `op` one of `forget`,
+  `replaceMemory`, `fabricate` and `restoreMemory`), and the other entries that
   [`format.md`](format.md#the-log) lists; it has no `checkpoint` or
-  `perceive`.
+  `perceive`. An `intent` entry carries `agent`, and `ranged: true` when its
+  option had ranged params; a referee's entry made at a pending decision
+  carries `pending: true`.
 - **Tools.** `createCoverage(registry)` tracks which rules a match ran;
-  `{ rolls }` overrides dice for a test; `playMatch(..., options?)`,
-  `hashMap`, `hashScenario` and `summarize` are exported.
-- **Records.** A match record carries the hashes above. Regenerate stored
+  `{ rolls }` overrides dice for a test; `playMatch(..., options?)` takes
+  `{ coverage }`; `hashMap` and `hashScenario` are exported.
+- **Records.** A match record's `logHash` is of the new log, and a record
+  counts `overriddenRolls` when dice were overridden. Regenerate stored
   records with `npm run sim`.
 - **Types.** `Seat`, `SeatRequest`, `Evidence`, `Report`, `PublicMap` and
   `PublicEntity` are exported, along with `RangeSpec`, `SeatChoice`,

@@ -247,6 +247,11 @@ describe('a snapshot that is not this match', () => {
     expect(refusedBinding.message).toMatch(/binding of "mark"/);
   });
 
+  it('is refused at a pending decision whose offer bindings were taken out', () => {
+    const run = taken();
+    expect(run.snapshot.offered).toBeDefined();
+    expect(refusedRestore(run, (s) => { delete s.offered; }).message).toMatch(/pending decision.*offered/);
+  });
   it('is refused by a replay or a fork when it is not a prefix of the log, before any decision is asked', () => {
     const run = taken();
     take(run.match, 'ward');
@@ -261,6 +266,39 @@ describe('a snapshot that is not this match', () => {
     (tampered.log[2] as any).fields = { hp: 1 };
     expect(refused(() => replay(run.registry, run.scenario, run.match.log, { from: tampered })).code).toBe('diverged');
     expect(replay(run.registry, run.scenario, run.match.log, { from: run.snapshot }).state).toEqual(run.match.state);
+  });
+});
+
+describe('a snapshot that is this match', () => {
+  /** The mage points at the figure, and is asked again while the intent's effects still hold the binding. */
+  const pointing = () => start((doc) => {
+    doc.intents.point.effects.unshift({ prompt: { agent: 'actor', offer: ['shrug'], as: { extra: 'n' }, default: { n: '0' } } });
+  });
+
+  it('keeps a binding to an entity destroyed since, when its id has been created again', () => {
+    const { match, registry, scenario } = pointing();
+    take(match, 'point');
+    match.advance();
+    match.author('ref', [{ destroy: 'f1' }, { create: { kind: 'figure', id: 'f1', fields: { name: 'Bo' } } }]);
+    const restored = Match.restore(registry, scenario, JSON.parse(JSON.stringify(match.snapshot())));
+    for (const run of [match, restored]) {
+      take(run, 'shrug');
+      run.advance();
+      // The binding was to the first f1, which is gone: the new one is not its target.
+      expect(run.state.game.which).toBe('');
+    }
+    expect(world(restored)).toBe(world(match));
+  });
+
+  it('is taken between two referee changes at a pending decision, and plays and replays as the original', () => {
+    const { match, registry, scenario } = start();
+    match.advance();
+    match.author('ref', [{ create: { kind: 'figure', id: 'f2' } }]);
+    const snapshot = match.snapshot();
+    const restored = Match.restore(registry, scenario, JSON.parse(JSON.stringify(snapshot)));
+    for (const run of [match, restored]) run.author('ref', [{ create: { kind: 'figure', id: 'f3' } }]);
+    expect(restored.log).toEqual(match.log);
+    expect(replay(registry, scenario, match.log, { from: snapshot }).log).toEqual(match.log);
   });
 });
 

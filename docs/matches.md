@@ -60,7 +60,7 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 
 A turn and a reaction use the same decision process. A prompt names a
 live agent. The runtime reads its seat from the declared `agent.seat`
-field and enumerates options through the agent's view. The driver selects
+field and enumerates options over the agent's evidence. The driver selects
 an index and supplies any ranged values. The choice is one `intent` entry
 carrying both `seat` and `agent`. See [Decisions](decisions.md) for the
 contract and a worked example.

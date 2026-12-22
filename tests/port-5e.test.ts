@@ -62,7 +62,7 @@ interface Table {
   registry: Registry;
   behaviors: Behaviors;
   /** A scenario of these creatures, on open ground or behind a wall of rock at x = 5. */
-  scenario: (who: Who[], options?: { walled?: boolean; behaviors?: Record<string, string> }) => ReturnType<typeof loadScenario>;
+  scenario: (who: Who[], options?: { walled?: boolean; behaviors?: Record<string, string>; items?: unknown[] }) => ReturnType<typeof loadScenario>;
 }
 
 function table(): Table {
@@ -82,7 +82,7 @@ function table(): Table {
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5 } }),
       entities: [
         ...who.map((one) => ({ id: one.id, kind: 'creature', fields: { name: one.id, seat: one.seat, side: one.side, ...BASE, pos: one.at, ...one.fields } })),
-        ...ITEMS,
+        ...ITEMS, ...(options.items ?? []),
       ],
       links: who.flatMap((one) => [
         ...(one.wields ?? []).map((item) => ({ rel: 'wields', from: one.id, to: item })),
@@ -368,5 +368,51 @@ describe('the Second Wind extension', () => {
       expect(told.some((entry) => entry.fields.left === 0)).toBe(winds.length > 0);
     }
     expect(taken).toBeGreaterThan(0);
+  });
+});
+
+describe('what a creature out of sight does unseen', () => {
+  const GLAIVE = { id: 'glaive', kind: 'weapon', fields: { name: 'Glaive', ability: 'str', dice: 1, die: 10, damageType: 'slashing', reach: 10 } };
+
+  it('leaves the observer\'s memory of it as it was when it is defeated there', () => {
+    /** The observer sees c, c is moved behind the wall, and then, in one run, c is defeated there. */
+    const run = (defeated: boolean): CapturedDecision[] => {
+      const match = new Match(t.registry, t.scenario([
+        { id: 'a', seat: 'a', side: 'blue', at: [1, 2], wields: ['sword'] },
+        { id: 'c', seat: 'c', side: 'red', at: [3, 4], wields: ['sword'] },
+        { id: 'd', seat: 'd', side: 'red', at: [10, 2], wields: ['sword'] },
+      ], { walled: true }), 1, { rolls: [20, 10, 1] });
+      expect(agent(match)).toBe('a');
+      expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['a', 'c']);
+      match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 8, y: 2 } } }]);
+      choose(match, 'a', 'endTurn');
+      if (defeated) match.author('referee', [{ set: { id: 'c', field: 'defeated', value: true } }]);
+      const out: CapturedDecision[] = [];
+      for (let decision = match.advance(); decision && out.length < 2; decision = match.advance()) {
+        if (decision.agent !== 'a') { idle(match); continue; }
+        out.push(captureDecision(match));
+        choose(match, 'a', 'endTurn');
+      }
+      return out;
+    };
+    const alive = run(false);
+    expect(alive).toHaveLength(2);
+    expect((alive[0].request.recall as { contact: { key: string }[] }).contact.map((contact) => contact.key)).toContain('c');
+    expect(firstDifference(alive, run(true))).toBeNull();
+  });
+
+  it('asks no Opportunity Attack of a foe that cannot see the mover leave its reach', () => {
+    // The foe's glaive reaches 10 feet, across the rock between them. The mover goes first, and steps away.
+    const match = new Match(t.registry, t.scenario([
+      { id: 'm', seat: 'm', side: 'blue', at: [4, 2], wields: ['sword'] },
+      { id: 'f', seat: 'f', side: 'red', at: [6, 2], wields: ['glaive'] },
+    ], { walled: true, items: [GLAIVE] }), 1, { rolls: [20, 1] });
+    expect(agent(match)).toBe('m');
+    expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['m']);
+    choose(match, 'm', 'move', { to: { x: 3, y: 2 } });
+    // The mover is asked again, having moved, and the foe was never told who left.
+    expect(agent(match)).toBe('m');
+    expect(match.state.entities.m.fields.pos).toEqual({ x: 3, y: 2 });
+    expect(match.log.filter((entry) => entry.t === 'observe' && entry.report === 'leaving')).toEqual([]);
   });
 });
