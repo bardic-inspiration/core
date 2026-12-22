@@ -412,8 +412,8 @@ export function agentViewOf(registry: Registry, state: State, world: World, agen
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
     }
-    for (const id of Object.keys(draft.memory)) {
-      if (id !== agentId) delete draft.memory[id];
+    for (const id of Object.keys(draft.memory ?? {})) {
+      if (id !== agentId) delete draft.memory![id];
     }
   });
 }
@@ -468,8 +468,8 @@ export function viewOf(registry: Registry, state: State, world: World, seat: str
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
     }
-    for (const id of Object.keys(draft.memory)) {
-      if (!agentSet.has(id)) delete draft.memory[id];
+    for (const id of Object.keys(draft.memory ?? {})) {
+      if (!agentSet.has(id)) delete draft.memory![id];
     }
   });
 }

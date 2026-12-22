@@ -238,15 +238,7 @@ Declaring an unused procedure cannot change any of the answers below.
 
 ## Replay and forks
 
-Given the same rules, scenario, seed, choices, stream positions, roll
-overrides and referee inputs, replay reproduces events, observations and
-rule-governed memory in order. A reviewer with privileged access can
-trace a report to its rule, cause, recipient and point in play, including
-why two agents received different reports. A player sees only the evidence
-the rules convey. Replay never requires a driver's private reasoning.
-
-Check a prefix before and after each change of evidence. Folding the log
-recovers the corresponding state. Restoring a pending decision preserves
+Check a prefix before and after each change of evidence. Restoring a pending decision preserves
 its offers, apparent identities, recall and suspended work. Fork before a
 correction and apply it on one branch only. The other branch retains its
 own evidence. Repeating the original choices and draws reproduces the

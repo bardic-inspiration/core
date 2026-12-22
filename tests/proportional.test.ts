@@ -364,7 +364,7 @@ describe('Work in proportion to change', () => {
     match.choose(req2.options[0]);
     match.advance();
     expect(visEvals()).toBe(22);
-    expect(match.state.memory.a0.last.t0).toBeDefined();
-    expect(match.state.memory.a1.last.t0).toBeDefined();
+    expect(match.state.memory!.a0.last.t0).toBeDefined();
+    expect(match.state.memory!.a1.last.t0).toBeDefined();
   });
 });

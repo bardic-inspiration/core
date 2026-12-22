@@ -7,8 +7,8 @@
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { RuleError, type Registry } from '../compile/program.ts';
-import { FORMAT_VERSION } from '../format.ts';
 import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
+import { dialectOf, publicDialect } from '../validate.ts';
 import { CORE_VERSION } from '../version.ts';
 import type { CoverageTracker } from './coverage.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
@@ -76,8 +76,9 @@ function checkMetadata(
   if (typeof first.seed !== 'string') {
     incompatible.push(`seed (log has ${JSON.stringify(first.seed)})`);
   }
-  if (first.format !== FORMAT_VERSION) {
-    incompatible.push(`format (log has ${first.format}, running ${FORMAT_VERSION})`);
+  const format = dialectOf(registry).format;
+  if (first.format !== format) {
+    incompatible.push(`format (log has ${first.format}, running ${format})`);
   }
   if (typeof first.core !== 'string' || !versionSatisfies(CORE_VERSION, first.core)) {
     incompatible.push(`core (log has ${first.core}, running ${CORE_VERSION})`);
@@ -132,7 +133,7 @@ function checkMetadata(
   }
 
   if (incompatible.length > 0) {
-    throw new RuleError('diverged', `incompatible log metadata: ${incompatible.join('; ')}`);
+    throw new RuleError('diverged', `the log differs at entry 0: incompatible log metadata: ${incompatible.join('; ')}`);
   }
   return versionDiffs;
 }
@@ -153,10 +154,12 @@ export interface ForkOptions {
 
 export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
   const until = options.until ?? log.length;
+  const staged = dialectOf(registry) !== publicDialect;
+  if (staged && options.ignorePerception === true) throw new RuleError('invalid-value', 'ignorePerception is a format 3 option: a format 4 log holds no perception to ignore');
   const ignorePerception = options.ignorePerception === true;
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
   const first = log[0];
-  if (first?.t !== 'seed') throw new RuleError('diverged', 'a log starts with its seed');
+  if (first?.t !== 'seed') throw new RuleError('diverged', 'the log differs at entry 0: a log starts with its seed');
   const versionDiffs = checkMetadata(registry, scenario, first);
   const diverged = (message: string): RuleError => {
     const note = versionDiffs.length > 0 ? ` (version differences: ${versionDiffs.join('; ')})` : '';
@@ -171,6 +174,17 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   if (matchLen > until) throw diverged(`the snapshot is already past entry ${until}`);
   if (match.log[0]?.t !== 'seed' || match.log[0].seed !== first.seed || match.log[0].rng !== first.rng) {
     throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
+  }
+
+  if (staged && !options.from) {
+    // Every field of the seed entry is compared; only a compatible version may differ.
+    const unversioned = (entry: Extract<GameEvent, { t: 'seed' }>) => {
+      const { core: _core, ruleset, extensions, ...rest } = entry;
+      return { ...rest, ruleset: { id: ruleset.id }, extensions: extensions.map(({ id }) => ({ id })) };
+    };
+    if (!same(unversioned(match.log[0] as Extract<GameEvent, { t: 'seed' }>), unversioned(first))) {
+      throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
+    }
   }
 
   let checked = 1;
@@ -218,42 +232,48 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         continue;
       }
       const at = logIndex;
-      const before = match.log.length;
-      const next = log[at];
-      if (typeof next.by === 'string' && next.pending && !decision) {
-        decision = match.advance();
-        if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
-      } else if (typeof next.by === 'string' && next.t === 'intent') {
-        match.adjudicate(next.by, next.agent, next.intent, next.params);
-        decision = null;
-      } else if (typeof next.by === 'string') {
-        // One call to `author` is one run of entries by the same referee with the same pending state.
-        let end = at;
-        while (
-          end < until
-          && log[end].by === next.by
-          && log[end].t !== 'intent'
-          && Boolean(log[end].pending) === Boolean(next.pending)
-        ) end++;
-        match.author(next.by, log.slice(at, end).map(authored));
-        decision = null;
-      } else if (decision) {
-        if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
-        const index = next.seat === decision.seat && next.agent === decision.agent
-          ? decision.options.findIndex((option) => sameOption(option, next))
-          : -1;
-        if (index < 0) throw diverged(`decision ${at} in the log (${next.intent}) is not legal here`);
-        const option = decision.options[index];
-        const values = option.ranges
-          ? Object.fromEntries(Object.keys(option.ranges).map((k) => [k, next.params[k] as number]))
-          : undefined;
-        match.submit(index, values, next.rng);
-        decision = null;
-      } else {
-        decision = match.advance();
-        if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+      try {
+        const before = match.log.length;
+        const next = log[at];
+        if (typeof next.by === 'string' && next.pending && !decision) {
+          decision = match.advance();
+          if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+        } else if (typeof next.by === 'string' && next.t === 'intent') {
+          match.adjudicate(next.by, next.agent, next.intent, next.params);
+          decision = null;
+        } else if (typeof next.by === 'string') {
+          // One call to `author` is one run of entries by the same referee with the same pending state.
+          let end = at;
+          while (
+            end < until
+            && log[end].by === next.by
+            && log[end].t !== 'intent'
+            && Boolean(log[end].pending) === Boolean(next.pending)
+          ) end++;
+          match.author(next.by, log.slice(at, end).map(authored));
+          decision = null;
+        } else if (decision) {
+          if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);
+          const index = next.seat === decision.seat && next.agent === decision.agent
+            ? decision.options.findIndex((option) => sameOption(option, next))
+            : -1;
+          if (index < 0) throw diverged(`the log differs at entry ${at}: the decision ${next.intent} is not legal here`);
+          const option = decision.options[index];
+          const values = option.ranges
+            ? Object.fromEntries(Object.keys(option.ranges).map((k) => [k, next.params[k] as number]))
+            : undefined;
+          match.submit(index, values, next.rng);
+          decision = null;
+        } else {
+          decision = match.advance();
+          if (!decision && match.log.length === before) throw diverged(`the match ended, but the log goes on at entry ${at}`);
+        }
+        check();
+      } catch (error) {
+        // In format 4 an entry the rules refuse, or that is malformed, is an entry that differs.
+        if (!staged || (error instanceof RuleError && error.code === 'diverged')) throw error;
+        throw diverged(`the log differs at entry ${at}: the rules refuse it (${error instanceof Error ? error.message : String(error)})`);
       }
-      check();
     }
   } finally {
     match.setReplayRoll(null);
