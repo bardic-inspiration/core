@@ -17,8 +17,8 @@ import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './
 import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
-import { Session, agentViewOf, dehydrate, invalid, viewOf, type DerivedCache } from './session.ts';
-import { apply, emptyState, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
+import { apply, emptyState, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 function affectedDeps(prevState: State, event: Write | Marker): string[] {
   switch (event.t) {
@@ -30,7 +30,7 @@ function affectedDeps(prevState: State, event: Write | Marker): string[] {
       return [`k:${event.kind}`, `e:${event.id}`];
     case 'destroy': {
       const dead = prevState.entities[event.id];
-      const keys = [`e:${event.id}`];
+      const keys = [`e:${event.id}`, ...Object.keys(own(prevState.experience, event.id) ?? {}).map((report) => experienceDep(event.id, report))];
       if (dead) {
         keys.push(`k:${dead.kind}`);
         for (const f of Object.keys(dead.fields)) keys.push(`f:${event.id}\u0000${f}`);
@@ -49,6 +49,11 @@ function affectedDeps(prevState: State, event: Write | Marker): string[] {
       return [`r:${event.rel}\u0000from\u0000${event.from}`, `r:${event.rel}\u0000to\u0000${event.to}`];
     case 'ground':
       return [`m:${cellKey(event.at)}`];
+    // What an agent holds or recalls of one report type, which `reports`, `recall` and `recallOf` read.
+    case 'observe':
+    case 'withdraw':
+    case 'memory':
+      return [experienceDep(event.agent, event.report)];
     default:
       return [];
   }
@@ -1307,10 +1312,10 @@ export class Match {
       throw new RuleError('invalid-value', `${fx.key.path}: a report key is a nonempty string`);
     }
     if (fx.op === 'withdraw') {
-      const held = this.state.experience[agent]?.[fx.report] ?? {};
+      const held = heldOf(this.state, agent, fx.report) ?? {};
       const keys = key === undefined ? Object.keys(held) : [key as string];
       // Withdrawing nothing writes nothing.
-      if (!keys.some((each) => held[each]?.current)) return;
+      if (!keys.some((each) => own(held, each)?.current)) return;
       this.write({ t: 'withdraw', agent, report: fx.report, ...(key === undefined ? {} : { key: key as string }) });
       return;
     }
@@ -1348,8 +1353,8 @@ export class Match {
     if (fx.key !== undefined && (typeof key !== 'string' || key === '')) {
       throw new RuleError('invalid-value', `${fx.key.path}: a report key is a nonempty string`);
     }
-    const held = this.state.experience[agent]?.[fx.report] ?? {};
-    const entry = key === undefined ? undefined : held[key as string];
+    const held = heldOf(this.state, agent, fx.report) ?? {};
+    const entry = key === undefined ? undefined : own(held, key as string);
     const fail = (why: string): never => { throw new RuleError('invalid-value', `${fx.to.path}: ${fx.op} of "${fx.report}"${key === undefined ? '' : ` at "${key}"`} needs ${why}`); };
     if (fx.op === 'forget') {
       if (key === undefined) {

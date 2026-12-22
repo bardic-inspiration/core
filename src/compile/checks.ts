@@ -85,6 +85,40 @@ export function collectCellReads(node: unknown, into: Set<string>): void {
   collectRootReads(node, new Set(['cell']), into);
 }
 
+/**
+ * Whether a space rule uses `cell` other than to name one of its layers, as in `[cell].exists(c, c.trap)` or
+ * `dyn(cell)[name]`: such a rule may read any layer, so every layer counts as read.
+ */
+export function readsWholeCell(node: unknown, aliases: ReadonlySet<string> = new Set(['cell'])): boolean {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some((item) => readsWholeCell(item, aliases));
+  const ast = node as { op?: unknown; args?: unknown };
+  const isAlias = (item: unknown): boolean => {
+    const id = item as { op?: unknown; args?: unknown } | undefined;
+    return id?.op === 'id' && typeof id.args === 'string' && aliases.has(id.args);
+  };
+  const args = Array.isArray(ast.args) ? ast.args : [];
+  const bind = ast.op === 'rcall' && args[0] === 'bind' && (args[1] as { op?: unknown; args?: unknown } | undefined)?.op === 'id'
+    && (args[1] as { args?: unknown }).args === 'cel' && Array.isArray(args[2]) && args[2].length === 3;
+  if (bind) {
+    // `cel.bind(c, cell, ...)` makes `c` another name for the cell, read layer by layer like `cell` itself.
+    const [varNode, initNode, bodyNode] = args[2] as [{ op?: unknown; args?: unknown }, unknown, unknown];
+    const inner = new Set(aliases);
+    if (varNode?.op === 'id' && typeof varNode.args === 'string') {
+      if (isAlias(initNode)) inner.add(varNode.args);
+      else inner.delete(varNode.args);
+    }
+    return (!isAlias(initNode) && readsWholeCell(initNode, aliases)) || readsWholeCell(bodyNode, inner);
+  }
+  if ((ast.op === '.' || ast.op === '.?') && args.length === 2 && typeof args[1] === 'string' && isAlias(args[0])) return false;
+  if ((ast.op === '[]' || ast.op === '[?]') && args.length === 2 && isAlias(args[0])) {
+    const index = args[1] as { op?: unknown; args?: unknown } | undefined;
+    if (index?.op === 'value' && typeof index.args === 'string') return false;
+  }
+  if (isAlias(ast)) return true;
+  return ast.args !== undefined && readsWholeCell(ast.args, aliases);
+}
+
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
 function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();

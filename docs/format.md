@@ -680,6 +680,12 @@ is never copied to write another's.
 Why `key` is optional on `withdraw`: a rule cannot list what an agent holds,
 so clearing last turn's legal moves would mean working out their keys again.
 
+What a report discloses is the author's to choose: its name, its key, its
+fields, that the agent received it, and where it falls among what that agent
+receives. A string made from a secret discloses the secret too, and the
+compiler cannot tell which such strings are meant. Core adds nothing of its
+own to a report: no log position, cause, match id, hidden write or timestamp.
+
 ### Recognition
 
 A report that declares a `subject` binds its `key`, for the agent it is
@@ -705,7 +711,8 @@ withdrawn key binds nothing.
 
 [`src/runtime/recognition.ts`](../src/runtime/recognition.ts) is internal, with
 no export from the package. `contactsOf(state, agent)` lists the observer's
-contacts, each `{ report, key, fields }`. `captureBinding(state, agent, report,
+contacts, each `{ report, key, fields }`, by report name and then key, each in
+UTF-16 order, never in the order they were delivered. `captureBinding(state, agent, report,
 key)` copies the binding a key holds now, or returns `undefined` for a key with
 no current report. `resolveBinding(state, log, binding)` returns the live entity
 the binding was made for, or `null` when it was destroyed or when a new entity
@@ -754,7 +761,8 @@ the same as an observed one, with no tag and no sequence number to tell them apa
 `recallOf(agent).<report>` reads what an agent recalls, for a live agent: a list
 of `{ key, fields }`, typed by the report, in UTF-16 key order and never by entity
 id. A report with nothing recalled gives an empty list. Naming a report that is
-unknown or declared `recall: false` fails compilation.
+unknown or declared `recall: false` fails compilation. Nothing else a rule
+reads names what a driver guesses, prefers or weighs.
 
 ### Public layers
 
@@ -835,6 +843,10 @@ at every moment. In evidence scope:
 | `lineOfSight` | When every layer `blocksSight` reads is public, or the space has no `blocksSight`. |
 
 Anything else fails compilation at the expression, naming the private layer.
+A space rule that uses the whole cell rather than naming its layers, as
+`[cell].exists(c, c.trap)` does, counts as reading every layer. A cell cannot
+be held where its type is lost, as in `dyn(cellAt(c))`, since a layer could be
+named there that the compiler cannot see.
 The answers come from the ground as it stands, so a write to a public layer is
 a disclosure to every agent at that write, whether or not it saw the cause.
 Its `ground` entry is the record, and no `observe` is added: the next offer
@@ -857,6 +869,8 @@ A square grid may have a third coordinate, `z`, counting whole levels up from
 [Space](#space) and [`host.md`](host.md) describe it: its cells are
 `{ x, y }`, and nothing below reaches its rules, maps, or logs. Format 3 has
 no vertical space; `vertical: true` is refused there.
+Why: a creature in the air, a tower's floors, and a board game played on
+stacked boards all need two things to share an `x` and a `y`.
 
 ```yaml
 space:
@@ -912,6 +926,7 @@ places:
 Core gives `z` no meaning beyond position. Gravity, falling, flight, stairs,
 and what counts as a floor are the ruleset's, written with layers, gates, and
 effects. `neighbors` answers with open air unless `blocksMove` holds there.
+Why: a robot in orbit and a knight on a stair disagree about every one of them.
 With `corners: closed`, `neighbors` leaves out a step that changes more than
 one coordinate when a cell reached by making only some of those changes
 blocks movement. On one level that is the rule a flat space has.

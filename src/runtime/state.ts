@@ -56,6 +56,46 @@ export function recalled(entry: Experience | undefined): Record<string, Value> |
   return entry.edit ? entry.edit.fields : entry.base;
 }
 
+/** What an agent holds of one report type, by key. Keys are authored strings, so a key such as "constructor" is read as an own key only. */
+export type Held = Record<string, Experience>;
+
+/** `map[key]` when `key` is its own, never an inherited property such as `constructor` or `__proto__`. */
+export const own = <T>(map: Record<string, T> | undefined, key: string): T | undefined =>
+  map !== undefined && Object.hasOwn(map, key) ? map[key] : undefined;
+
+/** What `agent` holds of `report`, or undefined. */
+export const heldOf = (state: State, agent: string, report: string): Held | undefined => own(own(state.experience, agent), report);
+
+/**
+ * A copy of `map` with `key` set to `value`, in its place, or left out when `value` is undefined. Every key is
+ * defined as an own property, so that `__proto__` is a key like any other, and the entries are shared.
+ */
+function put<T>(map: Record<string, T> | undefined, key: string, value: T | undefined): Record<string, T> {
+  const out: Record<string, T> = {};
+  const define = (name: string, item: T) => Object.defineProperty(out, name, { value: item, enumerable: true, writable: true, configurable: true });
+  let placed = false;
+  for (const name of Object.keys(map ?? {})) {
+    if (name !== key) define(name, map![name]);
+    else {
+      placed = true;
+      if (value !== undefined) define(name, value);
+    }
+  }
+  if (!placed && value !== undefined) define(key, value);
+  return out;
+}
+
+/** `state.experience` with what `agent` holds of `report` replaced, dropping what is left empty. */
+function withHeld(state: State, agent: string, report: string, held: Held): State['experience'] {
+  const reports = own(state.experience, agent);
+  const next = put(reports, report, Object.keys(held).length > 0 ? held : undefined);
+  return put(state.experience, agent, Object.keys(next).length > 0 ? next : undefined);
+}
+
+/** An entry, or undefined when it holds nothing. */
+const kept = (entry: Experience): Experience | undefined =>
+  entry.current === undefined && entry.base === undefined && entry.edit === undefined ? undefined : entry;
+
 export interface State {
   /** Every live entity by id, in creation order. */
   entities: Record<string, Entity>;
@@ -171,7 +211,7 @@ export function apply(state: State, event: Write | Marker): State {
       case 'destroy':
         delete draft.entities[event.id];
         delete draft.memory[event.id];
-        delete draft.experience[event.id];
+        if (Object.hasOwn(state.experience, event.id)) draft.experience = put(state.experience, event.id, undefined);
         for (const mem of Object.values(draft.memory)) {
           if (mem.last[event.id] && !mem.last[event.id].whole) {
             delete mem.last[event.id];
@@ -236,39 +276,40 @@ export function apply(state: State, event: Write | Marker): State {
         }
         break;
       }
+      // Report keys are authored strings, so these rebuild what they change rather than write through the draft.
       case 'observe': {
-        const entry = (((draft.experience[event.agent] ??= {})[event.report] ??= {})[event.key] ??= {});
+        const held = heldOf(state, event.agent, event.report);
+        const entry: Experience = { ...own(held, event.key) };
         entry.current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
         if (event.recall !== false) {
           entry.base = event.fields;
           delete entry.edit;
         }
+        draft.experience = withHeld(state, event.agent, event.report, put(held, event.key, entry));
         break;
       }
       case 'withdraw': {
-        const reports = draft.experience[event.agent]?.[event.report];
-        if (!reports) break;
-        for (const key of event.key === undefined ? Object.keys(reports) : [event.key]) {
-          const entry = reports[key];
+        let held: Held | undefined = heldOf(state, event.agent, event.report);
+        if (!held) break;
+        for (const key of event.key === undefined ? Object.keys(held) : [event.key]) {
+          const entry: Experience | undefined = own(held, key);
           if (!entry) continue;
-          delete entry.current;
-          if (entry.base === undefined && entry.edit === undefined) delete reports[key];
+          const { current: _current, ...rest }: Experience = entry;
+          held = put(held, key, kept(rest));
         }
-        if (Object.keys(reports).length === 0) delete draft.experience[event.agent][event.report];
-        if (Object.keys(draft.experience[event.agent]).length === 0) delete draft.experience[event.agent];
+        draft.experience = withHeld(state, event.agent, event.report, held);
         break;
       }
       case 'memory': {
-        const reports = (draft.experience[event.agent] ??= {})[event.report] ??= {};
-        const keys = event.key === undefined ? Object.keys(reports).filter((key) => recalled(reports[key]) !== undefined) : [event.key];
+        let held: Held = heldOf(state, event.agent, event.report) ?? {};
+        const keys = event.key === undefined ? Object.keys(held).filter((key) => recalled(own(held, key)) !== undefined) : [event.key];
         for (const key of keys) {
-          const entry = reports[key] ??= {};
+          const entry: Experience = { ...own(held, key) };
           if (event.op === 'restoreMemory') delete entry.edit;
           else entry.edit = event.op === 'forget' ? {} : { fields: event.fields };
-          if (entry.current === undefined && entry.base === undefined && entry.edit === undefined) delete reports[key];
+          held = put(held, key, kept(entry));
         }
-        if (Object.keys(reports).length === 0) delete draft.experience[event.agent][event.report];
-        if (Object.keys(draft.experience[event.agent]).length === 0) delete draft.experience[event.agent];
+        draft.experience = withHeld(state, event.agent, event.report, held);
         break;
       }
       case 'end':

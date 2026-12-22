@@ -224,6 +224,32 @@ describe('evidence rebuilt from the log', () => {
     expect(after.experience.t3).toBe(before.experience.t3);
   });
 
+  it.each(['__proto__', 'constructor', 'toString'])('keeps a key named %s as a key of its own, and no object gains it', (name) => {
+    const key = `'${name}'`;
+    const match = finish([
+      { let: { a: first } }, withdraw('a', 'shot', key), shot('a', key), shot('a', key, 'false'),
+      { forget: { to: 'a', report: 'shot', key } }, { restoreMemory: { to: 'a', report: 'shot', key } }, withdraw('a', 'shot', key),
+    ]);
+    expect(tags(match, 'observe', 'withdraw', 'memory').map((event) => event.t)).toEqual(['observe', 'observe', 'memory', 'memory', 'withdraw']);
+    const held = match.state.experience.t1.shot;
+    expect(Object.keys(held)).toEqual([name]);
+    expect(Object.getOwnPropertyDescriptor(held, name)?.value).toEqual({ base: { square: 'a', hit: false } });
+    expect(Object.getPrototypeOf(held)).toBe(Object.prototype);
+    for (const object of [Object.prototype, Object, Function.prototype, Object.prototype.toString]) {
+      expect(Object.hasOwn(object, 'current') || Object.hasOwn(object, 'base') || Object.hasOwn(object, 'edit'), name).toBe(false);
+    }
+    expect(fold(match.log)).toEqual(match.state);
+    expect(Object.keys(fold(match.log).experience.t1.shot)).toEqual([name]);
+  });
+
+  it('keeps a report type named for an Object property apart from the property', () => {
+    const match = finish([{ let: { a: first } }, { observe: { to: 'a', report: 'constructor', key: "'k'", with: { n: '1' } } }],
+      (doc) => { doc.reports.constructor = { fields: { n: 'int' } }; });
+    expect(Object.keys(match.state.experience.t1)).toEqual(['constructor']);
+    expect(match.state.experience.t1.constructor).toEqual({ k: { current: { fields: { n: 1 } }, base: { n: 1 } } });
+    expect(Object.hasOwn(Object, 'k')).toBe(false);
+  });
+
   it('shares the evidence of other agents across a write', () => {
     const match = finish([{ each: 't', in: 'all.token', do: [shot('t')] }]);
     const before = match.state;

@@ -150,6 +150,34 @@ describe('recallOf', () => {
   });
 });
 
+describe('a rule that reads recall', () => {
+  const doc = (change: (doc: any) => void, flow: any[]): any => {
+    const base = ruleset([{ let: { a: A } }, ...flow]);
+    base.globals.seen = { type: 'list<int>', default: [] };
+    change(base);
+    return base;
+  };
+  const note = { set: { 'game.seen': 'game.seen + [a.recalls]' } };
+
+  it('sees each edit in a derived value read before and after it', () => {
+    const base = doc((d) => { d.kinds.token.derived.recalls = { type: 'int', value: 'recallOf(self).shot.size()' }; },
+      [note, shot('k'), note, forget('k'), note, restore('k'), note, fabricate('f'), note, { withdraw: { to: 'a', report: 'shot', key: "'k'" } }, note]);
+    const registry = compileFormat4({ kit: kit4, base, extensions: [] });
+    const match = new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed');
+    expect(match.advance()).toBeNull();
+    expect(match.state.game.seen).toEqual([0, 1, 0, 1, 2, 2]);
+  });
+
+  it('ends play once what is recalled meets an end condition', () => {
+    const registry = compileFormat4({ kit: kit4, base: doc(() => {}, [{ set: { 'game.turns': '1' } }, shot('k'), { set: { 'game.turns': '2' } }]), extensions: [] });
+    const scenario = scenarioDoc();
+    scenario.end = [{ when: 'recallOf(all.token[0]).shot.size() > 0', outcome: { turns: 'game.turns' } }];
+    const match = new Match(registry, loadScenarioWith(registry, scenario), 'seed');
+    expect(match.advance()).toBeNull();
+    expect(match.outcome).toEqual({ turns: 1 });
+  });
+});
+
 describe('a type with no recall', () => {
   const refused = (op: string) => refusal(() => compileFormat4({
     kit: kit4,

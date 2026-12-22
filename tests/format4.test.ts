@@ -96,21 +96,31 @@ describe('a format 4 project', () => {
     expect(registry.reports.get('tokenSeen')).toMatchObject({ subject: 'token' });
   });
 
-  it('refuses the shipped rulesets only where an offer reads more than the agent\'s evidence', () => {
-    // They are format 3 rulesets: their gates and domains read the whole world. Each fault is evidence scope's, none a retired key.
-    for (const name of ['checkers', 'holdem', 'dnd-5e-2024-slice']) {
-      const docs = readProject(fileURLToPath(new URL(`../rulesets/${name}`, import.meta.url)));
-      try {
-        compileFormat4({ kit: kit4, base: at4(docs.ruleset), extensions: Object.values(docs.extensions).map(at4) });
-      } catch (error) {
-        expect(error).toBeInstanceOf(CompileError);
-        const issues = (error as CompileError).issues;
-        expect(issues.length).toBeGreaterThan(0);
-        for (const issue of issues) {
-          expect(issue.message).toMatch(/outside the agent's evidence|not a public parameter|private|bound in effects only/);
-        }
-      }
-    }
+  const shipped = ['checkers', 'holdem', 'dnd-5e-2024-slice'].map((name) => ({ name, docs: readProject(fileURLToPath(new URL(`../rulesets/${name}`, import.meta.url))) }));
+
+  it.each(shipped)('refuses $name only where an offer reads more than the agent\'s evidence', ({ docs }) => {
+    // A format 3 ruleset's gates and domains read the whole world. Each fault is evidence scope's, none a retired key.
+    const issues = issuesOf(() => compileFormat4({ kit: kit4, base: at4(docs.ruleset), extensions: Object.values(docs.extensions).map(at4) }));
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) expect(issue.message).toMatch(/outside the agent's evidence|not a public parameter|private|bound in effects only/);
+  });
+
+  it.each(shipped)('reads the maps, scenarios and behavior sets of $name once they say format 4', ({ docs }) => {
+    // Maps and scenarios depend on the kinds and the space alone, so a ruleset with no offers can load them.
+    const quiet = (doc: any): any => ({ ...at4(doc), intents: {}, procedures: {}, reactions: [], menus: {}, flow: [] });
+    const registry = compileFormat4({ kit: kit4, base: quiet(docs.ruleset), extensions: Object.values(docs.extensions).map((doc) => {
+      const { intents: _intents, procedures: _procedures, reactions: _reactions, menus: _menus, flow: _flow, ...rest } = at4(doc);
+      return rest;
+    }) });
+    const maps = Object.fromEntries(Object.values(docs.maps).map((doc: any) => [doc.map.id, at4(doc)]));
+    for (const doc of Object.values(maps)) loadMap(registry, doc);
+    const scenarios = Object.values(docs.scenarios);
+    expect(scenarios.length).toBeGreaterThan(0);
+    for (const doc of scenarios) loadScenario(registry, at4(doc), { maps });
+    // A behavior set's scores read the world too, so it is held to the format 4 schema here.
+    const behaviors = Object.values(docs.behaviors);
+    expect(behaviors.length).toBeGreaterThan(0);
+    for (const doc of behaviors) expect(standalone.behaviorSet(at4(doc))).toBe(true);
   });
 });
 

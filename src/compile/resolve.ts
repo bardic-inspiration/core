@@ -7,11 +7,11 @@
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
-import { emptyState, recalled, type Experience, type Value } from '../runtime/state.ts';
-import { invalid, normalize, type Session } from '../runtime/session.ts';
+import { emptyState, heldOf, recalled, type Experience, type Value } from '../runtime/state.ts';
+import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectCellReads, collectSelfReads } from './checks.ts';
+import { checkStatic, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
@@ -469,56 +469,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerType('MemoryLast', { ctor: MemoryLast, fields: memoryLastFields } as never);
   env.registerType('Memory', { ctor: Memory, fields: { actions: 'list<MemoryAction>', last: 'MemoryLast' } } as never);
 
-  // `recallOf(agent).<report>`: what an agent recalls, typed per report and in UTF-16 key order. A report
-  // type that leaves nothing to recall has no member, so naming it fails the build.
-  const recallable = [...registry.reports.values()].filter((report) => report.recall);
-  if (recallable.length > 0) {
-    const recalledMembers: Record<string, string> = {};
-    const lists: Record<string, (session: Session, agent: string) => object[]> = {};
-    for (const report of recallable) {
-      const Fields = class { constructor(values: Record<string, unknown>) { Object.assign(this, values); } };
-      class Entry {
-        key: string;
-        fields: object;
-        constructor(key: string, fields: object) { this.key = key; this.fields = fields; }
-      }
-      env.registerType(`RecalledFields.${report.name}`, {
-        ctor: Fields, fields: Object.fromEntries([...report.fields].map(([name, type]) => [name, celType(type)])),
-      } as never);
-      env.registerType(`Recalled.${report.name}`, { ctor: Entry, fields: { key: 'string', fields: `RecalledFields.${report.name}` } } as never);
-      recalledMembers[report.name] = `list<Recalled.${report.name}>`;
-      lists[report.name] = (session, agent) => {
-        const held = session.state.experience[agent]?.[report.name] ?? {};
-        return Object.keys(held).sort().flatMap((key) => {
-          const values = recalled(held[key]);
-          if (!values) return [];
-          const hydrated = Object.fromEntries([...report.fields].map(([name, type]) => [name, session.hydrate(values[name], type)]));
-          return [new Entry(key, new Fields(hydrated))];
-        });
-      };
-    }
-    class RecallOf {
-      constructor(session: Session, agent: string) {
-        Object.defineProperty(this, '$s', { value: session, enumerable: false });
-        for (const [name, list] of Object.entries(lists)) {
-          Object.defineProperty(this, name, { get: () => list(session, agent), enumerable: true });
-        }
-      }
-    }
-    env.registerType('RecallOf', { ctor: RecallOf, fields: recalledMembers } as never);
-    for (const spec of kinds.values()) {
-      if (!spec.agent) continue;
-      env.registerFunction(`recallOf(kind.${spec.name}): RecallOf`, ((agent: { id: string }) => {
-        const session = registry.active;
-        if (!session) throw new RuleError('expression', 'recallOf: no match is being played');
-        if (!session.state.entities[agent.id]) throw new RuleError('invalid-value', 'recallOf needs a live agent');
-        return new RecallOf(session, agent.id);
-      }) as never);
-    }
-  }
-
   // Format 4's evidence: `reports.<name>` and `recall.<name>` are typed lists of `{ key, fields }` in UTF-16 key
-  // order, one entry per current or recalled key, empty when there are none.
+  // order, one entry per current or recalled key, empty when there are none. `recallOf(agent)` is the same
+  // `recall`, for a rule outside a decision. A report type that leaves nothing to recall has no member there,
+  // so naming it fails the build.
   const reportLists: Record<string, string> = {};
   const recallLists: Record<string, string> = {};
   const currentOf: Record<string, (session: Session, agent: string) => object[]> = {};
@@ -535,7 +489,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     } as never);
     env.registerType(`Evidence.${report.name}`, { ctor: EvidenceEntry, fields: { key: 'string', fields: `EvidenceFields.${report.name}` } } as never);
     const listOf = (pick: (held: Experience) => Record<string, Value> | undefined) => (session: Session, agent: string): object[] => {
-      const held = session.state.experience[agent]?.[report.name] ?? {};
+      session.noteDep(experienceDep(agent, report.name));
+      const held = heldOf(session.state, agent, report.name) ?? {};
       return Object.keys(held).sort().flatMap((key) => {
         const values = pick(held[key]);
         if (!values) return [];
@@ -561,6 +516,17 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const Recalls = evidenceMap(recalledOf);
   env.registerType('Reports', { ctor: Reports, fields: reportLists } as never);
   env.registerType('Recalls', { ctor: Recalls, fields: recallLists } as never);
+  if (Object.keys(recalledOf).length > 0) {
+    for (const spec of kinds.values()) {
+      if (!spec.agent) continue;
+      env.registerFunction(`recallOf(kind.${spec.name}): Recalls`, ((agent: { id: string }) => {
+        const session = registry.active;
+        if (!session) throw new RuleError('expression', 'recallOf: no match is being played');
+        if (!session.state.entities[agent.id]) throw new RuleError('invalid-value', 'recallOf needs a live agent');
+        return new Recalls(session, agent.id);
+      }) as never);
+    }
+  }
   registry.evidenceFor = staged ? (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) }) : undefined;
 
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
@@ -862,12 +828,29 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
     const source = registry.space[rule];
     if (source === undefined) return [];
-    const reads = new Set<string>();
-    collectCellReads(staticEnv.parse(String(source)).ast, reads);
+    const { ast } = staticEnv.parse(String(source));
+    // A rule that uses the whole cell, not a named layer of it, may read any layer.
+    const reads = new Set<string>(readsWholeCell(ast) ? registry.cellLayers.keys() : []);
+    collectCellReads(ast, reads);
     return [...reads].filter((layerName) => !publicLayer(layerName));
   };
   const MAP_FUNCTIONS: Record<string, 'blocksMove' | 'blocksSight'> = {
     inBounds: 'blocksMove', neighbors: 'blocksMove', cellsWithin: 'blocksMove', lineOfSight: 'blocksSight',
+  };
+  /** The CEL type of one node of `text`, or undefined when it cannot be checked alone. */
+  const typeOf = (node: unknown, text: string, scopeEnv: Environment): string | undefined => {
+    const { start, end } = (node ?? {}) as { start?: number; end?: number };
+    if (start === undefined || end === undefined) return undefined;
+    const checked = scopeEnv.check(text.slice(start, end));
+    return checked.valid ? String(checked.type) : undefined;
+  };
+  /** Whether any node below has a type that holds a cell's layers. */
+  const holdsCell = (node: unknown, text: string, scopeEnv: Environment): boolean => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some((item) => holdsCell(item, text, scopeEnv));
+    if (/\bCellData\b/.test(typeOf(node, text, scopeEnv) ?? '')) return true;
+    const { args } = node as { args?: unknown };
+    return args !== undefined && holdsCell(args, text, scopeEnv);
   };
   const checkEvidence = (
     node: unknown, text: string, scopeEnv: Environment, path: string,
@@ -889,6 +872,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (bind) {
       checkEvidence(bind.init, text, scopeEnv, path, report);
       checkEvidence(bind.body, text, bind.innerEnv, path, report);
+      return;
+    }
+    // A cell held where its type is lost, as in `dyn(cellAt(c))` or `[cellAt(c), 1][0]`, can be asked for any
+    // layer by a name the checker cannot see, so a cell may not be held there at all.
+    if (text.includes('cellAt') && typeOf(ast, text, scopeEnv)?.match(/\bdyn\b/) && holdsCell(ast.args, text, scopeEnv)) {
+      report('invalid', path, `a cell's layers must be named, and here its type is lost (in \`${text}\`)`);
       return;
     }
     if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && ast.args[0] in MAP_FUNCTIONS) {

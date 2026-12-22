@@ -196,6 +196,29 @@ describe('the public map', () => {
     expect(refusal(() => compile((d) => { delete d.space.blocksMove; d.intents.trust.gate = 'neighbors(reports.here[0].fields.at).size() > 0'; }))).toBe('');
   });
 
+  it('refuses a cell whose type is lost, so that its layers cannot be named', () => {
+    const here = 'cellAt(reports.here[0].fields.at)';
+    for (const gate of [
+      `dyn(${here})['tr' + 'ap'] == true`, `dyn(${here}).trap == true`, `dyn(${here}).rock == true`, `dyn([${here}])[0].trap == true`,
+      `cel.bind(x, dyn(${here}), x.trap == true)`, `[${here}].exists(c, dyn(c).trap == true)`,
+    ]) expect(refused(gate), gate).toMatch(/a cell's layers must be named/);
+    // Mixing a cell with other values is refused as CEL refuses it.
+    for (const gate of [`[${here}, 1][0].trap == true`, `{'a': ${here}, 'b': 1}['a'].trap == true`]) expect(refused(gate), gate).not.toBe('');
+    // Erasing a type that holds no cell is still allowed.
+    expect(refused('dyn(reports.here.size()) == 0')).toBe('');
+  });
+
+  it('closes the geometry that follows a space rule reading the whole cell', () => {
+    for (const rule of ['[cell].exists(c, c.trap)', "dyn(cell)['trap'] == true", 'cel.bind(c, [cell][0], c.trap)']) {
+      expect(refusal(() => compile((d) => { d.space.blocksMove = rule; d.intents.trust.gate = 'neighbors(reports.here[0].fields.at).size() > 0'; })), rule)
+        .toMatch(/neighbors follows blocksMove, which reads the private layer "trap"/);
+    }
+    // A rule that names only public layers, however it reaches them, stays open.
+    for (const rule of ['cel.bind(c, cell, c.rock)', "cell['rock']"]) {
+      expect(refusal(() => compile((d) => { d.space.blocksMove = rule; d.intents.trust.gate = 'neighbors(reports.here[0].fields.at).size() > 0'; })), rule).toBe('');
+    }
+  });
+
   it('shows every agent a write to a public layer at the next offer, live and replayed', () => {
     const registry = compile();
     const scenario = load(registry);
