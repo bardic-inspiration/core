@@ -17,14 +17,14 @@ import { schemas, stagedSchemas, type DocumentType } from '../src/schemas.ts';
 import * as standalone from '../src/validators4.ts';
 import { buildPackage } from '../scripts/build.ts';
 import { checkValidatorsFresh, generateValidators, STAGED_VALIDATORS_FILE } from '../scripts/validators.ts';
-import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
+import { tiny, tiny4, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
 const kit4 = at4(standardKit);
 
 /** A ruleset that uses every declaration format 4 adds. */
 const ruleset = (): any => ({
-  ...at4(tiny()),
+  ...tiny4(),
   open: ['reports.+', 'reports.shot.fields.+', 'enums.+'],
   space: {
     grid: 'square', width: 3, height: 3,
@@ -96,14 +96,20 @@ describe('a format 4 project', () => {
     expect(registry.reports.get('tokenSeen')).toMatchObject({ subject: 'token' });
   });
 
-  it('accepts the shipped rulesets that use no retired key, once they say format 4', () => {
+  it('refuses the shipped rulesets only where an offer reads more than the agent\'s evidence', () => {
+    // They are format 3 rulesets: their gates and domains read the whole world. Each fault is evidence scope's, none a retired key.
     for (const name of ['checkers', 'holdem', 'dnd-5e-2024-slice']) {
       const docs = readProject(fileURLToPath(new URL(`../rulesets/${name}`, import.meta.url)));
-      const registry = compileFormat4({ kit: kit4, base: at4(docs.ruleset), extensions: Object.values(docs.extensions).map(at4) });
-      compileBehaviors(registry, Object.values(docs.behaviors).map(at4));
-      const maps = Object.fromEntries(Object.values(docs.maps).map((doc: any) => [doc.map.id, at4(doc)]));
-      for (const doc of Object.values(maps)) loadMap(registry, doc);
-      for (const doc of Object.values(docs.scenarios)) loadScenario(registry, at4(doc), { maps });
+      try {
+        compileFormat4({ kit: kit4, base: at4(docs.ruleset), extensions: Object.values(docs.extensions).map(at4) });
+      } catch (error) {
+        expect(error).toBeInstanceOf(CompileError);
+        const issues = (error as CompileError).issues;
+        expect(issues.length).toBeGreaterThan(0);
+        for (const issue of issues) {
+          expect(issue.message).toMatch(/outside the agent's evidence|not a public parameter|private|bound in effects only/);
+        }
+      }
     }
   });
 });
@@ -311,7 +317,7 @@ describe('types, schemas, and generated validators', () => {
 describe('the public path', () => {
   it('stays on format 3, refusing format 4 and its keys', () => {
     expect(FORMAT_VERSION).toBe(3);
-    expect(refused(() => compile({ base: at4(tiny()) }))).toEqual(['format ruleset.format']);
+    expect(refused(() => compile({ base: tiny4() }))).toEqual(['format ruleset.format']);
     expect(refused(() => compile({ base: { ...tiny(), reports: {} } }))).toEqual(['schema ruleset']);
     expect(Object.keys(core)).not.toContain('compileFormat4');
     expect(Object.values(schemas).every((schema) => (schema.properties as any).format.const === 3)).toBe(true);

@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { apply, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry } from '../src/index.ts';
 import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
-import { choose, refusal, tiny, tinyScenario } from './helpers.ts';
+import { choose, refusal, tiny, tiny4, tinyScenario } from './helpers.ts';
 
 const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
 const kit4 = at4(standardKit);
 
 /** The tiny ruleset with three reports, a rock to be about, and `flow` as its flow. */
 const ruleset = (flow: any[], change: (doc: any) => void = () => {}): any => {
-  const doc = at4(tiny());
+  const doc = tiny4();
   doc.kinds.rock = { fields: { name: { type: 'string', default: 'rock' } } };
   doc.reports = {
     shot: { fields: { square: 'string', hit: 'bool' } },
@@ -20,7 +20,7 @@ const ruleset = (flow: any[], change: (doc: any) => void = () => {}): any => {
     seen: { fields: { color: 'color' } },
     moves: { recall: false, fields: { n: 'int' } },
   };
-  doc.intents.look = { params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } }, effects: [{ observe: { to: 'token', report: 'shot', key: "'a'", with: { square: "'a'", hit: 'true' } } }] };
+  doc.intents.look = { actor: 'token', effects: [{ observe: { to: 'actor', report: 'shot', key: "'a'", with: { square: "'a'", hit: 'true' } } }] };
   doc.flow = flow;
   change(doc);
   return doc;
@@ -77,7 +77,7 @@ describe('observe', () => {
 
   it('logs the intent it runs under as its cause', () => {
     const { match } = build([{ prompt: { agent: "all.token.filter(t, t.id == 't1')[0]", offer: ['look'] } }]);
-    choose(match, 'a', 'look', { token: 't1' });
+    choose(match, 'a', 'look', {});
     expect(match.advance()).toBeNull();
     const [intent] = tags(match, 'intent');
     expect(tags(match, 'observe')).toMatchObject([{ agent: 't1', cause: intent.seq }]);
