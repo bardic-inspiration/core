@@ -37,6 +37,7 @@ const makeRuleset = (overrides: { id?: string; version?: string; withSpace?: boo
   },
   intents: {
     tick: {
+      actor: 'unit',
       effects: [{ set: { 'game.turn': 'game.turn + 1' } }],
     },
   },
@@ -52,6 +53,7 @@ const makeExtension = (id: string, version: string, baseVersion = '1.0.0') => ({
   extends: { id: 'meta-test', version: baseVersion },
   intents: {
     [`extra_${id}`]: {
+      actor: 'unit',
       effects: [{ set: { 'game.turn': 'game.turn + 2' } }],
     },
   },
@@ -316,7 +318,7 @@ describe('replay compatibility checks', () => {
     expect(expectDiverged(() => replay(reg, scenario, tamper({ seed: 1 }))).message).toContain('seed');
   });
 
-  it('checks snapshot-past-until and cause presence under ignorePerception', () => {
+  it('checks snapshot-past-until and cause presence', () => {
     const reg = compile({ base: makeRuleset() });
     const scenario = loadScenario(reg, makeScenario());
     const match = new Match(reg, scenario, 'seed-ig');
@@ -326,13 +328,13 @@ describe('replay compatibility checks', () => {
     const snap = match.snapshot();
     match.run({ a: new RandomSeat() });
 
-    expectDiverged(() => replay(reg, scenario, match.log, { from: snap, until: 1, ignorePerception: true }));
+    expectDiverged(() => replay(reg, scenario, match.log, { from: snap, until: 1 }));
 
     const tampered = structuredClone(match.log);
     const writeIdx = tampered.findIndex((e) => e.cause !== undefined);
     expect(writeIdx).toBeGreaterThan(0);
     delete tampered[writeIdx].cause;
-    expectDiverged(() => replay(reg, scenario, tampered, { ignorePerception: true }));
+    expectDiverged(() => replay(reg, scenario, tampered));
   });
 
   it('hashLog and replay are invariant to object key insertion order', () => {
@@ -355,8 +357,5 @@ describe('replay compatibility checks', () => {
     const replayed = replay(reg, scenario, reordered);
     expect(replayed.log).toEqual(match.log);
     expect(replayed.state).toEqual(match.state);
-
-    const replayedNoPerceive = replay(reg, scenario, reordered, { ignorePerception: true });
-    expect(replayedNoPerceive.state).toEqual(match.state);
   });
 });

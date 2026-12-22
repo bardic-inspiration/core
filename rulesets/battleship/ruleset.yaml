@@ -1,0 +1,115 @@
+# Battleship. A game of hidden placement, written to show how little a player is
+# told. Each side's ships are the secret: the scenario places them, and nothing
+# in play reveals a ship's cells except what the shooter is told: whether each shot
+# hit, and which ship went down when one does.
+#
+# What a shooter is given, and what keeps the ships out of it:
+#   - The offer is every square of the public board the player has not shot at, in
+#     board order. It reads only the shooter's own `shot` reports, so a square is
+#     never added, removed or reordered because a ship is under it.
+#   - Whether the shot hits is worked out in the intent's effects, after the choice.
+#   - The shooter is told one `shot` report per shot, hit or miss: the square and
+#     whether it hit. Nothing says which ship a hit is on while the ship is afloat.
+#   - The shot that strikes a ship's last square sinks it, and the shooter is told so
+#     by one `sunk` report of the squares the ship covered. All of them are squares
+#     the shooter has already hit. The defender is told nothing of a shot.
+#   - `ship` is a private kind, so no agent can read its ids, its count or its
+#     fields. The only public things are the players and how many shots each has
+#     taken, which is the same whatever the shots found.
+#   - The match ends when every ship of one fleet has been hit in every cell. The end
+#     is checked once the shot has settled, so it follows the report of the last hit.
+#     A shooter can count the ships it has sunk, and is never told how many are left.
+format: 4
+ruleset: { id: battleship, version: 0.2.1, title: Battleship }
+
+seats: [red, blue]
+
+# The sea is a 6 by 6 grid with nothing in its cells. A scenario places the ships
+# by cell, and the board is always the standard map.
+space:
+  grid: square
+  adjacency: 4
+  size: { min: [6, 6], max: [6, 6] }
+  map: { standard: board, only: true }
+
+kinds:
+  player:
+    # Public: both players are known to both, and so is how many shots each has taken.
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+      shots: { type: int, default: 0, public: true, doc: "Shots taken. It goes up by one for every shot, whatever the shot finds." }
+  ship:
+    # Private by default: no agent can read a ship, count the ships, or learn their ids.
+    # `visible` keeps the other fleet out of an engine's view of a seat as well.
+    visible: "viewer.seat == self.owner"
+    fields:
+      owner: { type: seat, doc: The seat whose ship it is. }
+      cells: { type: "list<cell>", doc: The squares it covers. }
+      hits: { type: "list<cell>", default: [], doc: The squares of it that have been struck. }
+    derived:
+      squares: { type: "list<int>", doc: "The squares it covers as board numbers, row by row.", value: "self.cells.map(c, c.y * space.width + c.x)" }
+      sunk: { type: bool, value: "self.hits.size() == self.cells.size()" }
+    checks:
+      - { that: "self.cells.size() > 1 && self.cells.all(c, inBounds(c))", message: a ship lies on the board and covers two squares or more }
+      - { that: "all.ship.filter(s, s.id != self.id && s.owner == self.owner && s.squares.exists(q, q in self.squares)).size() == 0", message: two ships of a fleet cannot share a square }
+
+reports:
+  # What a shot found, told to the shooter alone. Its key is the square as `x,y`, so a
+  # square is reported once, and reports are listed in key order as text (`0,5` before
+  # `1,0`, unlike board order), whatever was found.
+  shot:
+    recall: false
+    fields: { at: cell, hit: bool }
+  # A ship the shooter has sunk, by the squares it covered. Its key is the square of
+  # the shot that sank it, so it carries no id.
+  sunk:
+    recall: false
+    fields: { cells: list<cell> }
+
+intents:
+  fire:
+    doc: Shoot at a square not yet tried.
+    actor: player
+    params:
+      # Every square of the board the shooter has not been told about, in board order.
+      square:
+        type: cell
+        in: >-
+          range(space.width * space.height)
+            .map(i, cell(i % space.width, i / space.width))
+            .filter(c, !reports.shot.exists(r, r.fields.at == c))
+    effects:
+      - set: { actor.shots: actor.shots + 1 }
+      # A hit is worked out here, after the choice, from the hidden placement.
+      - let: { struck: "all.ship.filter(s, s.owner != actor.seat && s.cells.exists(c, c == square))" }
+      - each: ship
+        in: struck
+        do:
+          - set: { ship.hits: "ship.hits + [square]" }
+      # One report per shot, whatever it found.
+      - observe:
+          to: actor
+          report: shot
+          key: "string(square.x) + ',' + string(square.y)"
+          with: { at: square, hit: "struck.size() > 0" }
+      - each: ship
+        in: struck
+        do:
+          - if: ship.sunk
+            then:
+              - observe:
+                  to: actor
+                  report: sunk
+                  key: "string(square.x) + ',' + string(square.y)"
+                  with: { cells: ship.cells }
+
+flow:
+  - while: true
+    do:
+      - each: player
+        in: all.player
+        do:
+          - prompt: { agent: player, offer: [fire] }

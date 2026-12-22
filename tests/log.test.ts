@@ -1,0 +1,275 @@
+// The format 4 log is the full record of play and evidence: replay and verify
+// a match from its log alone, and stop at the first entry that differs.
+
+import { describe, expect, it } from 'vitest';
+import {
+  compileBehaviors, fold, hashLog, hashScenario, loadScenario as loadScenarioWith, Match, replay, RuleError, summarize,
+  type GameEvent, type Registry, type Scenario, compile } from '../src/index.ts';
+import { standardKit } from '../src/kit.ts';
+
+
+/** Two scouts that report, charge by a ranged amount, are told and told to forget, and a stop scheduled by label. */
+const ruleset = (): any => ({
+  format: 4,
+  ruleset: { id: 'logged', version: '1.0.0' },
+  kinds: { scout: { agent: { seat: 'owner' }, fields: { owner: 'seat', pride: { type: 'int', default: 1 } } } },
+  reports: { here: { fields: { pride: 'int' } }, tip: { fields: { text: 'string' } } },
+  signals: { noise: {} },
+  reactions: [{ on: 'noise', do: [{ set: { 'game.heard': 'game.heard + 1' } }] }],
+  globals: { heard: { type: 'int', default: 0 } },
+  intents: {
+    wait: { actor: 'scout', effects: [{ emit: 'noise' }] },
+    charge: {
+      actor: 'scout',
+      params: { power: { type: 'int', range: { min: '1', max: '3' } } },
+      effects: [{ set: { 'actor.pride': 'actor.pride + power' } }],
+    },
+  },
+  flow: [{
+    while: 'true',
+    do: [
+      { each: 'c', in: 'all.scout', do: [
+        { observe: { to: 'c', report: 'here', key: "'me'", with: { pride: 'c.pride' } } },
+        { observe: { to: 'c', report: 'tip', key: "'old'", with: { text: "'cold'" } } },
+        { replaceMemory: { to: 'c', report: 'tip', key: "'old'", with: { text: "'warm'" } } },
+        { prompt: { agent: 'c', offer: ['wait', 'charge'] } },
+        { withdraw: { to: 'c', report: 'here', key: "'me'" } },
+        { forget: { to: 'c', report: 'tip', key: "'old'" } },
+      ] },
+      { evaluateEnd: 'round' },
+    ],
+  }],
+});
+
+const scenarioDoc = (at = 'round'): any => ({
+  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'logged', version: '1.0.0' },
+  seats: { a: {}, b: {}, ref: { referee: true } },
+  entities: [
+    { id: 's1', kind: 'scout', fields: { owner: 'a' } },
+    { id: 's2', kind: 'scout', fields: { owner: 'b' } },
+  ],
+  end: [{ at, when: 'all.scout.exists(s, s.pride >= 6)', outcome: { winner: "'someone'" } }],
+  limits: { maxDecisions: 30 },
+});
+
+const registry: Registry = compile({ kit: standardKit, base: ruleset(), extensions: [] });
+const load = (at?: string): Scenario => loadScenarioWith(registry, scenarioDoc(at));
+
+/** Plays the match through, taking each decision by a draw from its seat's stream. */
+const play = (seed = 'seed'): Match => {
+  const match = new Match(registry, load(), seed);
+  for (let decision = match.advance(); decision; decision = match.advance()) {
+    const index = match.pick(decision.options.length);
+    const option = decision.options[index];
+    match.submit(index, option.ranges ? { power: 1 + (index % 3) } : undefined);
+  }
+  return match;
+};
+
+/** The same match with the referee changing a scout while a decision is pending. */
+const refereed = (): Match => {
+  const match = new Match(registry, load(), 'refereed');
+  match.advance();
+  match.author('ref', [{ set: { id: 's1', field: 'pride', value: 4 } }]);
+  for (let decision = match.advance(); decision; decision = match.advance()) match.submit(0);
+  return match;
+};
+
+const diverged = (run: () => unknown): string => {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(RuleError);
+    expect((error as RuleError).code).toBe('diverged');
+    return (error as RuleError).message;
+  }
+  throw new Error('expected a divergence');
+};
+
+describe('the seed entry', () => {
+  it('stamps format 4 with the rule, map and scenario metadata', () => {
+    const [seed] = play().log;
+    expect(seed).toMatchObject({
+      t: 'seed', seed: 'seed', format: 4, ruleset: { id: 'logged', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: hashScenario(load()),
+    });
+  });
+
+  it('is refused by a log that says another format', () => {
+    const log = structuredClone(play().log);
+    (log[0] as any).format = 3;
+    expect(diverged(() => replay(registry, load(), log))).toMatch(/format \(log has 3, running 4\)/);
+  });
+
+  it('hashes the end schedules of a scenario', () => {
+    expect(hashScenario(load('round'))).not.toBe(hashScenario(loadScenarioWith(registry, { ...scenarioDoc(), end: [{ when: 'all.scout.exists(s, s.pride >= 6)', outcome: { winner: "'someone'" } }] })));
+    const other = compile({ kit: standardKit, base: ((): any => { const d = ruleset(); d.flow[0].do[1] = { evaluateEnd: 'later' }; return d; })(), extensions: [] });
+    const later = loadScenarioWith(other, scenarioDoc('later'));
+    expect(hashScenario(later)).not.toBe(hashScenario(load('round')));
+    const log = play().log;
+    expect(diverged(() => replay(registry, later, log))).toMatch(/scenarioHash/);
+  });
+});
+
+describe('what a format 4 log holds', () => {
+  it('has no perceive or checkpoint entry, and a state with no action memory or checkpoint counters', () => {
+    const match = play();
+    expect(match.log.some((entry) => ['perceive', 'checkpoint'].includes(entry.t))).toBe(false);
+    for (const key of ['memory', 'checkpoints', 'checkpointsByLabel']) {
+      expect(Object.hasOwn(match.state, key)).toBe(false);
+      expect(Object.hasOwn(fold(match.log), key)).toBe(false);
+    }
+    const types = new Set(match.log.map((entry) => entry.t));
+    for (const tag of ['observe', 'withdraw', 'memory', 'signal', 'intent']) expect(types.has(tag as GameEvent['t'])).toBe(true);
+  });
+
+  it('records an intent with its seat, agent, selection, ranged values, option count, draw position and cause', () => {
+    const match = play();
+    const intents = match.log.filter((entry) => entry.t === 'intent');
+    const charge = intents.find((entry) => entry.intent === 'charge')!;
+    expect(charge).toMatchObject({ t: 'intent', seat: expect.any(String), agent: expect.any(String), params: { power: expect.any(Number) }, ranged: true, of: 2, rng: expect.any(Number) });
+    const wait = intents.find((entry) => entry.intent === 'wait')!;
+    expect(wait).toMatchObject({ params: {}, of: 2, rng: expect.any(Number) });
+    expect(wait).not.toHaveProperty('ranged');
+    const signal = match.log.find((entry) => entry.t === 'signal')!;
+    expect(signal.cause).toBe(match.log.find((entry) => entry.t === 'intent' && entry.intent === 'wait')!.seq);
+    // The writes an intent's effects make point back at it.
+    const set = match.log.find((entry) => entry.t === 'set')!;
+    expect(set.cause).toBe(match.log.filter((entry) => entry.t === 'intent' && entry.intent === 'charge')[0].seq);
+  });
+
+  it('folds to the match state at every prefix, the empty one included, with nothing but the log', () => {
+    // The state wherever the match stops, which is before and after each change of evidence: a report and a recall
+    // edit are made before each decision, and withdrawn and forgotten after it.
+    const match = new Match(registry, load(), 'seed');
+    const stops: { length: number; state: unknown }[] = [];
+    const stop = () => stops.push({ length: match.log.length, state: structuredClone(match.state) });
+    stop();
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      stop();
+      const index = match.pick(decision.options.length);
+      match.submit(index, decision.options[index].ranges ? { power: 1 + (index % 3) } : undefined);
+      stop();
+    }
+    stop();
+    expect(new Set(stops.map(({ length }) => length)).size).toBeGreaterThan(10);
+    for (const { length, state } of stops) expect(fold(match.log.slice(0, length))).toEqual(state);
+    expect(fold([])).toEqual({ ...fold([]), experience: {} });
+    expect(Object.hasOwn(fold([]), 'memory')).toBe(false);
+    // Every prefix folds, and holds what its last entry says the agent has.
+    for (let length = 1; length <= match.log.length; length++) {
+      const entry = match.log[length - 1];
+      const state = fold(match.log.slice(0, length));
+      if (entry.t === 'observe') expect(state.experience[entry.agent][entry.report][entry.key].current!.fields).toEqual(entry.fields);
+      if (entry.t === 'withdraw') expect(state.experience[entry.agent]?.[entry.report]?.[entry.key!]?.current).toBeUndefined();
+      if (entry.t === 'memory' && entry.op === 'forget') expect(state.experience[entry.agent]?.[entry.report]?.[entry.key!]?.edit).toEqual({});
+    }
+    expect(fold(match.log)).toEqual(match.state);
+    const held = match.log.map((_, length) => fold(match.log.slice(0, length + 1)).experience);
+    expect(held.some((experience) => Object.keys(experience).length > 0)).toBe(true);
+  });
+
+  it('refuses an entry of a kind format 4 has not, such as a checkpoint, in fold and in replay', () => {
+    const log = structuredClone(play().log);
+    log.splice(3, 0, { t: 'checkpoint', label: 'x', count: 1, seq: 3 } as unknown as GameEvent);
+    expect(() => fold(log)).toThrow(RuleError);
+    expect(diverged(() => replay(registry, load(), log))).toMatch(/entry 3/);
+  });
+
+  it('is summarized by its event tags, with no checkpoint counters', () => {
+    const match = play();
+    const record = summarize(registry, load(), match.log);
+    expect(record.byType).toMatchObject({ observe: expect.any(Number), withdraw: expect.any(Number), memory: expect.any(Number), signal: expect.any(Number) });
+    expect(Object.keys(record.byType)).not.toContain('perceive');
+    expect(Object.keys(record.byType)).not.toContain('checkpoint');
+    expect(JSON.stringify(record)).not.toMatch(/checkpoint/);
+    expect(record.logHash).toBe(hashLog(match.log));
+  });
+
+  it('hashes all the evidence', () => {
+    const log = structuredClone(play().log);
+    const hash = hashLog(log);
+    for (const [index, entry] of log.entries()) {
+      if (!['observe', 'withdraw', 'memory'].includes(entry.t)) continue;
+      const changed = structuredClone(log);
+      (changed[index] as any).agent = 'someone-else';
+      expect(hashLog(changed)).not.toBe(hash);
+    }
+  });
+});
+
+/** Every single-field change to `entry`: each field altered, removed, and a new one added. */
+const changes = (entry: GameEvent): [string, GameEvent][] => {
+  const out: [string, GameEvent][] = [];
+  const record = entry as unknown as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    const value = record[key];
+    const alter = typeof value === 'number' ? value + 1 : typeof value === 'string' ? `${value}!` : typeof value === 'boolean' ? !value
+      : Array.isArray(value) ? [...value, 'extra'] : value !== null && typeof value === 'object' ? { ...(value as object), extra: 1 } : 'set';
+    out.push([`${key} changed`, { ...record, [key]: alter } as unknown as GameEvent]);
+    const { [key]: _gone, ...rest } = record;
+    out.push([`${key} removed`, rest as unknown as GameEvent]);
+  }
+  out.push(['a field added', { ...record, extra: true } as unknown as GameEvent]);
+  return out;
+};
+
+describe('replay', () => {
+  it('needs only the log, the rules and the scenario: no behavior set, no driver', () => {
+    const match = play();
+    const replayed = replay(registry, load(), match.log);
+    expect(replayed.log).toEqual(match.log);
+    expect(replayed.state).toEqual(match.state);
+    expect(compileBehaviors).toBeDefined();
+  });
+
+  it('replays a match a referee changed, through to the same log', () => {
+    const match = refereed();
+    expect(replay(registry, load(), match.log).log).toEqual(match.log);
+  });
+
+  for (const [name, make] of [['a played match', play], ['a refereed match', refereed]] as const) {
+    it(`stops at the first entry that differs, for any one field of any entry of ${name}`, () => {
+      const log = make().log;
+      let tried = 0;
+      for (const [index, entry] of log.entries()) {
+        for (const [what, changed] of changes(entry)) {
+          // A compatible version may differ in the seed; the rest of the seed may not.
+          if (index === 0 && /^(core|ruleset|extensions)\b/.test(what) && !/removed/.test(what)) continue;
+          // The draw position is the seat driver's, which replay does not have: a decision without one has drawn nothing to check.
+          if (entry.t === 'intent' && /^rng/.test(what)) continue;
+          const edited = log.map((other, at) => (at === index ? changed : other));
+          let message: string;
+          try { message = diverged(() => replay(registry, load(), edited)); } catch (e) { throw new Error(`${entry.t} at ${index}, ${what}: ${(e as Error).message}`); }
+          // The replay names the entry that differs, and no earlier one.
+          const named = /entry (\d+)/.exec(message);
+          expect(named, `${entry.t} at ${index}, ${what}: ${message}`).not.toBeNull();
+          // What a decision chose in range and what a referee authored are what replay re-submits: a legal change
+          // to either shows at the first entry it changes.
+          const input = (entry.t === 'intent' && /^(rng|params)/.test(what)) || (typeof (entry as any).by === 'string' && !/^(t|seq|by|cause|pending)\b/.test(what));
+          if (input) expect(Number(named![1]), `${entry.t} at ${index}, ${what}: ${message}`).toBeGreaterThanOrEqual(index);
+          else expect(Number(named![1]), `${entry.t} at ${index}, ${what}: ${message}`).toBe(index);
+          tried += 1;
+        }
+      }
+      expect(tried).toBeGreaterThan(log.length * 3);
+    });
+  }
+
+  it('fails a changed receipt at its own entry', () => {
+    const log = structuredClone(play().log);
+    const at = log.findIndex((entry) => entry.t === 'observe' && entry.report === 'here');
+    (log[at] as any).fields = { pride: 99 };
+    expect(diverged(() => replay(registry, load(), log))).toMatch(new RegExp(`entry ${at}\\b`));
+  });
+
+  it('refuses an entry swapped with its neighbour, and one dropped or added', () => {
+    const log = play().log;
+    const swapped = structuredClone(log);
+    [swapped[3], swapped[4]] = [swapped[4], swapped[3]];
+    expect(diverged(() => replay(registry, load(), swapped))).toMatch(/entry 3\b/);
+    const dropped = log.filter((_, index) => index !== 5);
+    expect(diverged(() => replay(registry, load(), dropped))).toMatch(/entry 5\b/);
+    const extra = [...log, { ...log[log.length - 1], seq: log.length }];
+    expect(diverged(() => replay(registry, load(), extra))).toMatch(/entry \d+/);
+  });
+});

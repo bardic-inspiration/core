@@ -1,0 +1,24 @@
+# A hunter against a player who shoots at random, on another placement.
+format: 4
+scenario: { id: coast, title: Coast }
+ruleset: { id: battleship, version: 0.2.1 }
+
+seats:
+  red: { behavior: hunter }
+  blue: {}
+
+entities:
+  - { id: p-red, kind: player, fields: { seat: red } }
+  - { id: p-blue, kind: player, fields: { seat: blue } }
+  - { id: red-cruiser, kind: ship, fields: { owner: red, cells: [[2, 1], [2, 2], [2, 3]] } }
+  - { id: red-patrol-a, kind: ship, fields: { owner: red, cells: [[0, 5], [1, 5]] } }
+  - { id: red-patrol-b, kind: ship, fields: { owner: red, cells: [[5, 4], [5, 5]] } }
+  - { id: blue-cruiser, kind: ship, fields: { owner: blue, cells: [[1, 1], [2, 1], [3, 1]] } }
+  - { id: blue-patrol-a, kind: ship, fields: { owner: blue, cells: [[4, 3], [4, 4]] } }
+  - { id: blue-patrol-b, kind: ship, fields: { owner: blue, cells: [[0, 3], [0, 4]] } }
+
+end:
+  - when: "all.ship.filter(s, s.owner == 'blue').all(s, s.sunk)"
+    outcome: { result: "'win'", winner: "'red'", shots: "all.player.map(p, p.shots).sum()" }
+  - when: "all.ship.filter(s, s.owner == 'red').all(s, s.sunk)"
+    outcome: { result: "'win'", winner: "'blue'", shots: "all.player.map(p, p.shots).sum()" }

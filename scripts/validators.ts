@@ -4,7 +4,7 @@
 //   npm run validators
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
@@ -68,6 +68,8 @@ export function generateValidators(documentSchemas: Record<string, Record<string
     allErrors: true,
     allowUnionTypes: true,
     strict: false,
+    // A schema that is referred to is compiled once, to a function the others call, and not copied into each.
+    inlineRefs: false,
     code: { source: true, esm: true, lines: true },
   });
   const mapping: Record<string, string> = {};
@@ -100,17 +102,17 @@ export function checkValidatorsFresh(
   file: string = VALIDATORS_FILE,
   documentSchemas: Record<string, Record<string, unknown>> = schemas,
 ): string | null {
-  if (!existsSync(file)) return 'src/validators.ts is missing — run `npm run validators`';
+  if (!existsSync(file)) return `src/${basename(file)} is missing — run \`npm run validators\``;
   const actual = readFileSync(file, 'utf8');
   const expected = generateValidators(documentSchemas);
   if (actual !== expected) {
-    return 'src/validators.ts is out of date with src/schemas.ts — run `npm run validators` and commit it';
+    return `src/${basename(file)} is out of date with src/schemas.ts — run \`npm run validators\` and commit it`;
   }
   return null;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const source = generateValidators();
+  const source = generateValidators(schemas);
   writeFileSync(VALIDATORS_FILE, source, 'utf8');
   console.log(`Wrote ${VALIDATORS_FILE} (${source.length} bytes).`);
 }

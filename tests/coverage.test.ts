@@ -15,7 +15,7 @@ import {
 function kitchenSinkRuleset() {
   return compile({
     base: {
-      format: 3,
+      format: 4,
       ruleset: { id: 'coverage-test', version: '1.0.0' },
       globals: {
         step: { type: 'int', default: 0 },
@@ -26,8 +26,9 @@ function kitchenSinkRuleset() {
       },
       kinds: {
         player: {
+          public: true,
           agent: { seat: 'seat' },
-          fields: { seat: 'seat' },
+          fields: { seat: 'seat', allow: { type: 'bool', default: false, public: true } },
         },
       },
       signals: {
@@ -55,6 +56,7 @@ function kitchenSinkRuleset() {
       },
       intents: {
         runIf: {
+          actor: 'player',
           params: { takeThen: { type: 'bool', in: '[true, false]' } },
           effects: [
             {
@@ -69,6 +71,7 @@ function kitchenSinkRuleset() {
           ],
         },
         runLoops: {
+          actor: 'player',
           effects: [
             {
               each: 'x',
@@ -82,10 +85,12 @@ function kitchenSinkRuleset() {
           ],
         },
         secret: {
-          gate: 'game.allowSecret',
+          actor: 'player',
+          gate: 'actor.allow',
           effects: [{ set: { 'game.step': 'game.step + 10' } }],
         },
         finish: {
+          actor: 'player',
           effects: [{ set: { 'game.step': '100' } }],
         },
       },
@@ -118,11 +123,11 @@ function makeScenario(
   globals?: Record<string, unknown>,
 ) {
   return loadScenario(registry, {
-    format: 3,
+    format: 4,
     scenario: { id: 'test' },
     ruleset: { id: 'coverage-test', version: '1.0.0' },
     seats: { player: {}, ref: { referee: true } },
-    entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player' } }],
+    entities: [{ id: 'p1', kind: 'player', fields: { seat: 'player', allow: globals?.allowSecret === true } }],
     ...(globals ? { game: globals } : {}),
     end: [{ when: 'game.step >= 100', outcome: { done: true } }],
   });
@@ -305,11 +310,11 @@ describe('createCoverage', () => {
   it('does not double-count active while or each frames across Match.restore', () => {
     const registry = compile({
       base: {
-        format: 3,
+        format: 4,
         ruleset: { id: 'cov-restore', version: '1.0.0' },
         globals: { n: { type: 'int', default: 0 } },
         kinds: { actor: { agent: { seat: 's' }, fields: { s: 'seat' } } },
-        intents: { step: { effects: [{ set: { 'game.n': 'game.n + 1' } }] } },
+        intents: { step: { actor: 'actor', effects: [{ set: { 'game.n': 'game.n + 1' } }] } },
         flow: [
           {
             while: 'game.n < 2',
@@ -325,7 +330,7 @@ describe('createCoverage', () => {
       },
     });
     const scenario = loadScenario(registry, {
-      format: 3,
+      format: 4,
       scenario: { id: 's' },
       ruleset: { id: 'cov-restore', version: '1.0.0' },
       seats: { a: {} },

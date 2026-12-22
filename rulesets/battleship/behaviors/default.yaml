@@ -1,0 +1,14 @@
+# How the Battleship AI seats play. The hunter reads the shooter's own `shot` and `sunk` reports and nothing else.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: battleship, version: 0.2.1 }
+
+behaviors:
+  hunter:
+    doc: Shoots beside a hit on a ship still afloat, and otherwise on a checkerboard of squares.
+    scores:
+      fire: >-
+        reports.shot.exists(r, r.fields.hit && abs(r.fields.at.x - square.x) + abs(r.fields.at.y - square.y) == 1
+          && !reports.sunk.exists(s, s.fields.cells.exists(c, c == r.fields.at)))
+          ? 10
+          : ((square.x + square.y) % 2 == 0 ? 2 : 1)

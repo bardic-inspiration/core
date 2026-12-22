@@ -1,4 +1,4 @@
-format: 3
+format: 4
 behaviorSet: { id: ticker }
 ruleset: { id: ticker, version: 0.1.0 }
 

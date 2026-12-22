@@ -3,8 +3,16 @@
 # matched. Cards are the integers 0 to 51: rank is `c / 4 + 2` (2 up to the
 # ace at 14) and suit is `c % 4`. There is no deck order to hide: a card is
 # drawn at random from what is left, when it is dealt.
-format: 3
-ruleset: { id: holdem, version: 0.4.0, title: Texas Hold 'Em (no-limit) }
+#
+# Who knows what is written out. The players, their chips and their bets are
+# public, since everyone at a table sees them. A player's hole cards are
+# reported to that player alone, and so is the reading of that hand's strength,
+# which the rules work out. The board is reported to every player as it is
+# dealt, the bet to the player about to act, and a contested showdown shows the
+# live hands to every player until the pot is paid. A folded hand is never shown.
+# Every hand's reports are withdrawn, and forgotten, when the hand is over.
+format: 4
+ruleset: { id: holdem, version: 0.5.1, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -28,28 +36,30 @@ globals:
   button: { type: int, default: -1, doc: The chair of the dealer button. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
-  deck: { type: list<int>, default: [], visible: false, doc: "The cards not yet dealt. No seat sees it: it would give away the hole cards." }
+  deck: { type: list<int>, default: [], visible: false, doc: "The cards not yet dealt. It is never reported: it would give away the hole cards." }
   bet: { type: int, default: 0, doc: What each player must have staked this street to stay in. }
   minRaise: { type: int, default: 0, doc: The size of the last full raise; a raise must be at least as big. }
   last: { type: int, default: 0, doc: The chair that acted last; play passes to its left. }
 
 kinds:
   player:
+    public: true
     agent:
       seat: seat
     fields:
-      seat: seat
-      chair: { type: int, doc: "Position at the table, clockwise from 0." }
-      chips: int
+      seat: { type: seat, public: true }
+      chair: { type: int, public: true, doc: "Position at the table, clockwise from 0." }
+      chips: { type: int, public: true }
       hole:
         type: list<int>
         default: []
-        # A player sees their own cards. Everyone sees them at a showdown, unless the hand was folded.
+        doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
+        # What an engine's view of a seat shows. No offer or score can read it.
         visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
-      staked: { type: int, default: 0, doc: Chips put in on this street. }
-      committed: { type: int, default: 0, doc: "Chips put in on this hand and not yet awarded." }
-      folded: { type: bool, default: false }
-      acted: { type: bool, default: false, doc: Has acted since the last full raise. }
+      staked: { type: int, default: 0, public: true, doc: Chips put in on this street. }
+      committed: { type: int, default: 0, public: true, doc: "Chips put in on this hand and not yet awarded." }
+      folded: { type: bool, default: false, public: true }
+      acted: { type: bool, default: false, public: true, doc: Has acted since the last full raise. }
     derived:
       canAct: { type: bool, value: "!self.folded && self.chips > 0" }
       cards: { type: list<int>, value: "self.hole + game.board" }
@@ -110,7 +120,7 @@ kinds:
         value: "self.category * 759375 + range(5).map(i, self.kickers[i] * tables.place[i]).sum()"
       strength:
         type: int
-        doc: A rough 0 to 100 reading of the hand so far, for behaviors to weigh. It reads the hole cards, so only their owner can read it.
+        doc: A rough 0 to 100 reading of the hand so far, for behaviors to weigh. It reads the hole cards, so the rules report it to its owner alone, in the `strength` report.
         value: >-
           cel.bind(hi, self.hole.map(c, c / 4 + 2).max(), cel.bind(lo, self.hole.map(c, c / 4 + 2).min(),
             game.board.size() == 0
@@ -128,6 +138,25 @@ kinds:
       - { that: "self.chair >= 0 && self.chair < all.player.size()", message: chairs are numbered from 0 }
       - { that: "all.player.filter(p, p.chair == self.chair).size() == 1", message: two players cannot share a chair }
       - { that: "self.hole.size() <= 2", message: a player holds at most two cards }
+
+reports:
+  hole:
+    # A player's own two cards, told to that player alone, when they are dealt.
+    fields: { cards: "list<int>" }
+  strength:
+    # The player's own reading of their hand, from 0 to 100, told to that player alone and renewed when the board grows.
+    recall: false
+    fields: { value: int }
+  board:
+    # The cards face up on the table, told to every player each time one is dealt.
+    fields: { cards: "list<int>" }
+  bets:
+    # What the player about to act faces. The chips each player has staked and committed are public.
+    recall: false
+    fields: { bet: int, minRaise: int }
+  hands:
+    # One live hand shown at a contested showdown, told to every player. Keyed by the player, it is withdrawn and forgotten once the pot is paid.
+    fields: { player: string, cards: "list<int>" }
 
 signals:
   pot.win: { params: { player: player, amount: int }, doc: "A pot or a side pot goes to a player." }
@@ -185,6 +214,12 @@ procedures:
               - call: draw
                 as: { card: card }
               - set: { player.hole: "player.hole + [card]" }
+      # Each player is told their own cards and what they are worth, and no one else's.
+      - each: player
+        in: order
+        do:
+          - observe: { to: player, report: hole, key: "'hole'", with: { cards: player.hole } }
+          - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
 
   nextStreet:
     doc: Opens a new street and deals its board cards. Play starts on the button's left.
@@ -201,6 +236,13 @@ procedures:
           - call: draw
             as: { card: card }
           - set: { game.board: "game.board + [card]" }
+      - each: player
+        in: all.player
+        do:
+          - observe: { to: player, report: board, key: "'board'", with: { cards: game.board } }
+          - if: "!player.folded"
+            then:
+              - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
 
   bettingRound:
     doc: >-
@@ -216,9 +258,9 @@ procedures:
               n: "all.player.size()"
               waiting: "all.player.filter(p, p.canAct && (p.staked < game.bet || !p.acted))"
           - let: { next: "sortBy(waiting, waiting.map(p, (p.chair - game.last - 1 + n) % n)).first()" }
+          - observe: { to: next, report: bets, key: "'bets'", with: { bet: game.bet, minRaise: game.minRaise } }
           - prompt:
               agent: next
-              with: { player: next }
               offer: [fold, check, call, raise, allIn]
           - set: { game.last: next.chair }
 
@@ -230,9 +272,17 @@ procedures:
       alone in a layer takes it without showing.
     do:
       - let: { n: "all.player.size()" }
+      # A contested showdown turns the live hands face up for every player, and a folded hand stays face down.
       - if: "all.player.filter(p, !p.folded).size() > 1"
         then:
           - set: { game.street: "'showdown'" }
+          - each: watcher
+            in: all.player
+            do:
+              - each: shown
+                in: "all.player.filter(p, !p.folded)"
+                do:
+                  - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.hole } }
       - while: "all.player.exists(p, !p.folded && p.committed > 0)"
         do:
           - let: { live: "all.player.filter(p, !p.folded && p.committed > 0)" }
@@ -258,68 +308,80 @@ procedures:
               - set: { winner.chips: "winner.chips + amount" }
               - emit: pot.win
                 with: { player: winner, amount: amount }
+      # The pot is paid: every report of the hand is taken back before anything else happens.
+      - each: watcher
+        in: all.player
+        do:
+          - withdraw: { to: watcher, report: hands }
+          - forget: { to: watcher, report: hands }
+          - withdraw: { to: watcher, report: hole }
+          - forget: { to: watcher, report: hole }
+          - withdraw: { to: watcher, report: strength }
+          - withdraw: { to: watcher, report: board }
+          - forget: { to: watcher, report: board }
+          - withdraw: { to: watcher, report: bets }
 
 intents:
   fold:
-    params: { player: player }
-    gate: "player.staked < game.bet"
+    actor: player
+    gate: "actor.staked < reports.bets[0].fields.bet"
     effects:
-      - set: { player.folded: true, player.acted: true }
+      - set: { actor.folded: true, actor.acted: true }
 
   check:
-    params: { player: player }
-    gate: "player.staked == game.bet"
+    actor: player
+    gate: "actor.staked == reports.bets[0].fields.bet"
     effects:
-      - set: { player.acted: true }
+      - set: { actor.acted: true }
 
   call:
     doc: Match the bet, or go all in for less.
-    params: { player: player }
-    gate: "player.staked < game.bet"
+    actor: player
+    gate: "actor.staked < reports.bets[0].fields.bet"
     effects:
       - call: pay
-        with: { player: player, amount: "min(player.chips, game.bet - player.staked)" }
-      - set: { player.acted: true }
+        with: { player: actor, amount: "min(actor.chips, game.bet - actor.staked)" }
+      - set: { actor.acted: true }
 
   raise:
     doc: >-
       Bet or raise so that the stake for the street is `to`, from the minimum
       raise up to all in.
+    actor: player
     params:
-      player: player
       to:
         type: int
         range:
-          min: "game.bet + game.minRaise"
-          max: "player.staked + player.chips"
+          min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
+          max: "actor.staked + actor.chips"
     gate:
-      - "!player.acted"
-      - "all.player.exists(p, p.id != player.id && p.canAct)"
+      - "!actor.acted"
+      - "all.player.exists(p, p.id != actor.id && p.canAct)"
     effects:
       - if: "to - game.bet >= game.minRaise"
         then:
           - set: { game.minRaise: "to - game.bet" }
           - each: other
-            in: "all.player.filter(p, p.id != player.id)"
+            in: "all.player.filter(p, p.id != actor.id)"
             do:
               - set: { other.acted: false }
       - call: pay
-        with: { player: player, amount: "to - player.staked" }
-      - set: { game.bet: to, player.acted: true }
+        with: { player: actor, amount: "to - actor.staked" }
+      - set: { game.bet: to, actor.acted: true }
 
   allIn:
     doc: Go all in for less than a minimum raise; does not reopen the betting.
-    params: { player: player }
+    actor: player
     gate:
-      - "!player.acted"
-      - "all.player.exists(p, p.id != player.id && p.canAct)"
-      - "player.staked + player.chips > game.bet"
-      - "player.staked + player.chips < game.bet + game.minRaise"
+      - "!actor.acted"
+      - "all.player.exists(p, p.id != actor.id && p.canAct)"
+      - "actor.staked + actor.chips > reports.bets[0].fields.bet"
+      - "actor.staked + actor.chips < reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
     effects:
-      - let: { to: "player.staked + player.chips" }
+      - let: { to: "actor.staked + actor.chips" }
       - call: pay
-        with: { player: player, amount: "player.chips" }
-      - set: { game.bet: to, player.acted: true }
+        with: { player: actor, amount: "actor.chips" }
+      - set: { game.bet: to, actor.acted: true }
 
 flow:
   # The scenario says when the match ends; the ruleset only knows how to play a hand.
@@ -337,3 +399,7 @@ flow:
               - call: bettingRound
       - call: showdown
       - set: { game.street: "'done'" }
+      # The pot is paid and the cards are hidden: check the chips, then ask whether the match is over,
+      # whether or not another prompt would follow.
+      - validate: true
+      - evaluateEnd: hand

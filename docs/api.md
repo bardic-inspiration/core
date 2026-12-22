@@ -60,11 +60,11 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.advance()`, `match.submit(index, values?)`, `match.choose(query, values?)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query (with `values` when the option has `ranges`), or both with a driver. |
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
-| `match.view(seat)` | The state as a seat may know it (union of its live agents' awareness plus viewer-independent items; unfiltered for a referee). |
-| `match.agentView(agentId)` | The state as one live agent may know it (omitting hidden entities, links, fields, and globals). |
+| `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
+| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
-| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated through the deciding agent's view. |
+| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
@@ -100,11 +100,11 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 of every offered intent, legal or not:
 
 - `intents[].domains`: each evaluation of a param's `in` list, with the
-  params bound before it (`given`), its size (or `hidden` when it reads a
-  value hidden from the deciding agent), and the host calls it made.
+  params bound before it (`given`), its size, and the host calls it made.
 - `intents[].candidates`: each binding, whether it is `legal`, its index
   among the decision's options when it is, and every gate in order: its
-  source, `pass`, `fail`, `hidden`, or `error`, and the host calls it made.
+  source, `pass`, `fail`, or `error`, and the host calls it made. The types also
+  allow `hidden`, which no offer that compiles gives.
 
 A host call is `{ fn, args, result }` in plain values, such as
 `{ fn: 'lineOfSight', args: [{ x: 2, y: 6 }, { x: 9, y: 6 }], result: false }`.
@@ -148,9 +148,9 @@ another major or newer than the one running. A log from an older compatible
 diverges, the `RuleError` also names the version fields that differ. The rules
 must answer entry for entry as the log says; the first entry that differs is an
 error naming it. `{ until: seq }` stops before the entry at `seq`.
-`stripPerception(log)` removes all `t: 'perceive'` entries from a log, and
-`replay(registry, scenario, strippedLog, { ignorePerception: true })` replays
-all rule writes, rolls, decisions, and signals entry for entry.
+Replay compares every entry of [the log](format.md#the-log). A log whose
+seed entry names another format is refused
+([older inputs](format.md#older-inputs)).
 
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose
@@ -161,6 +161,49 @@ to start from a snapshot of the same log instead of the beginning.
 Replaying a recorded override consumes the corresponding dice from the
 snapshot's queue. A fork inherits any remaining dice unless it supplies its
 own `rolls`.
+
+#### Snapshots
+
+A `Snapshot` is plain data (it
+survives a JSON round trip) and holds `format: 4`, the seed, the full log and
+the state that log folds to, the execution frames with the open root and the
+bindings of any contact an intent's effects are working on, the decision
+count, an uncommitted seat draw (`drawn`), the dice still queued (`rolls`),
+and, while a decision is pending, the entity behind each contact of each
+option (`offered`, one entry per option, `null` where it has none). The
+report, recall and recognition data travel in the state. A driver object, a
+strategy cache or anything else a driver keeps never does. A snapshot is
+privileged: it may hold private bindings, so it is kept with the log, not
+shown to a seat.
+
+`Match.restore` checks before it runs anything, and raises
+`RuleError('diverged')` when:
+
+- `format` is not `4`: a snapshot of another format, or one with no format,
+  is refused naming the snapshot and the expected format.
+- Its seed entry is not this match: `format`, `ruleset` id and version,
+  `extensions`, `mapHash`, `scenarioHash` and `core` are compared as `replay`
+  compares a log, and its `seed` must be its log's.
+- Its state is not what its log folds to, or a binding in its frames names an
+  entity its log did not create where it says. A binding to an entity
+  destroyed since, whose id was created again, is kept: it names the first.
+- It is at a pending decision and holds no `offered`. (After a referee's
+  change at a decision, its offer is discarded and the snapshot holds none.)
+
+The pending offer is worked out again from the restored state when `advance`
+is called, and its bindings must be the ones the snapshot holds; otherwise
+`advance` raises `diverged`. A `replay` or `fork` given `{ from: snapshot }`
+also refuses a snapshot whose log is not a prefix of the log it replays, entry
+for entry, before any decision is asked. A referee's `author` or `adjudicate`
+at the pending decision discards the offer and the bindings it held.
+
+A match stopped by a failed check stays stopped: its snapshot holds the error
+as `stopped` (its `message`), and a restored match raises it again, as
+`invalid-value`, from every step. A match restored, or forked, and given the original choices and
+draws plays out the original continuation, inside a nested choice too: after a
+seat draw, and in a reaction with a value in flight and dice queued. A branch
+shares nothing with its source, so correcting a report on one leaves the
+other's evidence as it was.
 
 ### Roll overrides
 
@@ -183,9 +226,9 @@ Once `rolls` is empty, subsequent rolls draw normally from the seeded stream
 A scenario seat names who controls an agent. The TypeScript interface
 `Seat` describes the software that chooses for that seat. Several agents
 can route decisions to the same driver. Use `match.request()` for the
-pending agent's perspective. Substituting `match.view(seat)` can reveal
-another agent's private fields. See [what a view retains](matches.md#hidden-information)
-when building a player interface.
+pending agent's evidence. `match.view(seat)` is for an engine that inspects
+a match, and can reveal another agent's private fields. See [what a view
+retains](matches.md#hidden-information) when building a player interface.
 
 A driver implements `Seat` as `{ name?, choose(request) }`, where `choose` returns
 either the index of one option or `{ index, values? }` (`SeatChoice`) when the
@@ -194,15 +237,22 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 | Field | Holds |
 |---|---|
-| `seat`, `agent`, `options` | The deciding seat, the deciding agent's entity id, and the decision's options. |
-| `state` | The state through the deciding agent's view (`match.agentView(agent)`). |
-| `scores(behavior)` | A behavior's score for each option. |
-| `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`. |
+| `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
+| `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
+| `entities`, `actor`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
+A request carries evidence alone: nothing hidden reaches a driver
+([`format.md`](format.md#driver-requests)). A behavior's scores are
+`match.scores` and `match.chooseParams`, which an engine may call on its own
+match.
+
 - `new RandomSeat()` picks uniformly.
-- `new UtilitySeat(behavior)` takes the option `behavior` scores highest,
-  and picks among ties. A behavior is `behaviors.byName.get(name)`.
+- `new UtilitySeat(behavior, { host }?)` takes the option `behavior` scores
+  highest, and picks among ties. A behavior is `behaviors.byName.get(name)`.
+  `host` is the engine's own host factory, as `loadScenario` takes it, so that
+  the driver measures as the engine does; without it the driver uses the
+  reference host. `bindSeats` and `simulate` pass the scenario's.
 - `bindSeats(scenario, behaviors, bind?)` gives a driver for every seat: the
   behavior name or `Seat` that `bind` gives it, else the behavior its
   scenario names, else a `RandomSeat`. An unknown seat or behavior is
@@ -358,10 +408,9 @@ by `src/index.ts` or `src/kit.ts`):
 - `fold(log)` is the state a log, or any prefix of one, gives (`INV-4`).
   `apply(state, entry)` is one step of it, from `emptyState()`.
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
-  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`,
-  `streams` (each seat's), `ground`, `ended`, `checkpoints` (total count),
-  and `checkpointsByLabel` (count per label), and `memory` (per-agent
-  `{ last, actions }`, capped at `MAX_MEMORY_LENGTH`). Every value in it is a
+  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`, `kindIds` (how many
+  entities of each kind were created),
+  `streams` (each seat's), `ground`, `ended`, and `experience` (each agent's reports). Every value in it is a
   `Value`: plain JSON data.
 - A `GameEvent` is one log entry ([`format.md`](format.md) "The log").
 - `hashSeed(key)`, `nextRandom(position)`, and `rollDice(position, n, d)` are
@@ -449,7 +498,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
-| `replay`, `fork`, `stripPerception` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
+| `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `createCoverage` | function | [Rule coverage](#rule-coverage). |
 | `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records); `PlayMatchOptions`. |
@@ -459,16 +508,16 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `createGridHost`, `compareHosts` | function | [Hosts](#hosts). |
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
-| `FORMAT_VERSION` | constant | The `format:` this build reads: 3. |
-| `MAX_MEMORY_LENGTH` | constant | Maximum [remembered actions per agent](decisions.md#memory). |
+| `FORMAT_VERSION` | constant | The `format:` this build reads: 4. |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
+| `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
-| `State`, `Entity`, `GameEvent`, `Value`, `AgentMemory`, `MemorySnapshot`, `PerceivedAction` | type | [State and randomness](#state-and-randomness). |
+| `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |

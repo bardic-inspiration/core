@@ -10,21 +10,6 @@ import { behaviorSet, extension, kit, map, ruleset, scenario } from './validator
 
 export type { Issue };
 
-/** Returns a `format` issue if `raw` declares an integer `format` other than `FORMAT_VERSION`. */
-export function checkFormat(prefix: string, raw: unknown): Issue | undefined {
-  if (raw && typeof raw === 'object' && 'format' in raw) {
-    const value = (raw as { format: unknown }).format;
-    if (typeof value === 'number' && Number.isInteger(value) && value !== FORMAT_VERSION) {
-      return {
-        code: 'format',
-        path: `${prefix}.format`,
-        message: `format ${value} is not supported; this core reads format ${FORMAT_VERSION}`,
-      };
-    }
-  }
-  return undefined;
-}
-
 export interface ValidationError {
   keyword: string;
   instancePath: string;
@@ -48,25 +33,49 @@ export const validators: Record<DocumentType, Validator> = {
   scenario: scenario as Validator,
 };
 
-/**
- * Turns Ajv's errors into issues. A failed `oneOf` reports every branch; the
- * deepest errors are the ones about the branch the author meant, so only
- * those are kept.
- */
+/** Whether an unknown key is one that format 3 had and format 4 retires. */
+const retired = (error: ValidationError): boolean => {
+  switch (error.params.additionalProperty) {
+    case 'checkpoint': return /\/(flow|effects|do|then|else|ifNone)\/\d+$/.test(error.instancePath);
+    case 'immediate': return /^\/end\/\d+$/.test(error.instancePath);
+    case 'maxCheckpoints': return error.instancePath === '/limits';
+    default: return false;
+  }
+};
+
+/** Turns Ajv's errors into issues, each at the key it is about. The schemas have no alternatives to choose between, so every error is one the author made. */
 export function schemaIssues(prefix: string, errors: ValidationError[] | null | undefined): Issue[] {
-  const all = (errors ?? []).filter((e) => e.keyword !== 'oneOf' && e.keyword !== 'anyOf');
-  const byParent = new Map<string, ValidationError[]>();
+  const found = new Map<string, Issue>();
+  const all = errors ?? [];
+  const unknownAt = new Set(all.filter((error) => error.keyword === 'additionalProperties').map((error) => error.instancePath));
   for (const error of all) {
-    const key = error.instancePath;
-    byParent.set(key, [...(byParent.get(key) ?? []), error]);
+    const at = error.instancePath.split('/').slice(1).map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+    const add = (message: string, ...key: unknown[]) => {
+      const path = [prefix, ...at, ...key].join('.');
+      found.set(`${path}: ${message}`, { code: 'schema', path, message });
+    };
+    const { params } = error;
+    if (error.keyword === 'if' || error.keyword === 'propertyNames') continue; // Each repeats an error reported beside it.
+    if (error.schemaPath.includes('/anyOf')) {
+      // Only an effect with no head key fails an `anyOf`. An unknown key there says it better.
+      if (error.keyword === 'anyOf' && !unknownAt.has(error.instancePath)) add('names no effect');
+    } else if (error.keyword === 'additionalProperties') {
+      const key = params.additionalProperty;
+      add(retired(error) ? `"${key}" is a format 3 key that format ${FORMAT_VERSION} retires` : `unknown key "${key}"`, key);
+    } else if (error.keyword === 'required') add(`missing key "${params.missingProperty}"`, params.missingProperty);
+    else if (error.keyword === 'const') add(`must be ${JSON.stringify(params.allowedValue)}`);
+    else if (error.propertyName !== undefined) add(`"${error.propertyName}" is not a valid name: ${error.message}`, error.propertyName);
+    else add(error.message ?? error.keyword);
   }
-  const paths = [...byParent.keys()];
-  const issues: Issue[] = [];
-  for (const [path, list] of byParent) {
-    if (paths.some((other) => other !== path && other.startsWith(`${path}/`))) continue;
-    const messages = new Set(list.map((e) =>
-      e.keyword === 'additionalProperties' ? `unknown key "${e.params.additionalProperty}"` : e.message ?? e.keyword));
-    issues.push({ code: 'schema', path: `${prefix}${path.replace(/\//g, '.')}`, message: [...messages].join('; ') });
+  return [...found.values()];
+}
+
+/** Every structural reason to refuse a document, or none. A document of another format is refused naming the format it declares. */
+export function refuse(type: DocumentType, prefix: string, raw: unknown): Issue[] {
+  const received = typeof raw === 'object' && raw !== null ? (raw as { format?: unknown }).format : undefined;
+  if (typeof received === 'number' && received !== FORMAT_VERSION) {
+    return [{ code: 'format', path: `${prefix}.format`, message: `expected format ${FORMAT_VERSION}, received format ${received}` }];
   }
-  return issues;
+  const validate = validators[type];
+  return validate(raw) ? [] : schemaIssues(prefix, validate.errors);
 }

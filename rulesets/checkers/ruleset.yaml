@@ -1,7 +1,9 @@
 # English draughts. A closed game written in the open-game format: nothing is
-# authored during play, and the scenario declares the end.
-format: 3
-ruleset: { id: checkers, version: 0.3.0, title: Checkers (English draughts) }
+# authored during play, and the scenario declares the end. Everything on the
+# board is public, so an offer reads the board directly; the one thing an agent
+# is told is the piece that must keep jumping.
+format: 4
+ruleset: { id: checkers, version: 0.4.0, title: Checkers (English draughts) }
 
 seats: [red, black]
 
@@ -19,15 +21,17 @@ globals:
 
 kinds:
   player:
+    public: true
     agent:
       seat: seat
     fields:
-      seat: seat
+      seat: { type: seat, public: true }
   piece:
+    public: true
     fields:
-      owner: seat
-      pos: cell
-      king: { type: bool, default: false }
+      owner: { type: seat, public: true }
+      pos: { type: cell, public: true }
+      king: { type: bool, default: false, public: true }
     derived:
       forward: { type: int, value: "self.owner == 'red' ? 1 : -1" }
       farRow: { type: int, value: "self.owner == 'red' ? space.height - 1 : 0" }
@@ -54,11 +58,17 @@ kinds:
       - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
         message: two pieces cannot share a square
 
+reports:
+  # The piece that must keep jumping, told to the player whose chain it is.
+  chain:
+    fields: { piece: string }
+
 intents:
   jump:
     doc: Capture by jumping. A piece that can jump again must.
+    actor: player
     params:
-      piece: { type: piece, in: "all.piece.filter(p, p.owner == seat && (game.chain == '' || p.id == game.chain))" }
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat && (reports.chain.size() == 0 || p.id == reports.chain[0].fields.piece))" }
       to: { type: cell, in: piece.jumps }
     effects:
       - each: captured
@@ -69,23 +79,27 @@ intents:
       - if: "!piece.king && to.y == piece.farRow"
         then:
           - set: { piece.king: true, game.chain: "''" }
+          - withdraw: { to: actor, report: chain }
           - done: true
         else:
           - if: "piece.jumps.size() > 0"
             then:
               - set: { game.chain: piece.id }
+              - observe: { to: actor, report: chain, key: "'chain'", with: { piece: piece.id } }
             else:
               - set: { game.chain: "''" }
+              - withdraw: { to: actor, report: chain }
               - done: true
 
   step:
     doc: Move one square diagonally. Not allowed while any capture is available.
+    actor: player
     params:
-      piece: { type: piece, in: "all.piece.filter(p, p.owner == seat)" }
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat)" }
       to: { type: cell, in: piece.steps }
     gate:
-      - "game.chain == ''"
-      - "!all.piece.exists(p, p.owner == seat && p.jumps.size() > 0)"
+      - "reports.chain.size() == 0"
+      - "!all.piece.exists(p, p.owner == actor.seat && p.jumps.size() > 0)"
     effects:
       - set: { game.quiet: "piece.king ? game.quiet + 1 : 0" }
       - set: { piece.pos: to }
@@ -110,3 +124,5 @@ flow:
               repeat: true
               ifNone:
                 - set: { game.blocked: player.seat }
+                # The game ends here, before the other player's turn: the player who cannot move has lost.
+                - evaluateEnd: blocked

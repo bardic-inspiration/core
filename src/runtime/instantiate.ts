@@ -35,3 +35,11 @@ export function instantiate(
   }
   return fields;
 }
+
+/**
+ * The id core gives a new entity of `kind`. A public kind's counts its own kind alone, so a creation nobody can
+ * see never moves the id of one everybody can. Any other kind, count every creation.
+ */
+export function newEntityId(registry: Registry, state: State, kind: string): string {
+  return `${kind}#${registry.kinds.get(kind)?.public ? (state.kindIds[kind] ?? 0) + 1 : state.nextId}`;
+}

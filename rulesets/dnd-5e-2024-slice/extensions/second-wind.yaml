@@ -1,28 +1,43 @@
 # A homebrew layer: any creature can catch its breath once. It adds a field,
-# an intent, and a menu entry, all of which the base marks open. It could not
-# change how the base derives or resolves anything. The scores that make the
-# AI seats use it are a behavior set of their own (behaviors/second-wind.yaml).
-format: 3
-extension: { id: second-wind, version: 0.1.0, title: Second Wind for everyone }
-extends: { id: dnd-5e-2024-slice, version: 0.5.0 }
+# a report, an intent, and a menu entry, all of which the base marks open. It
+# could not change how the base derives or resolves anything. The creature is
+# told how many it has left at the start of each of its turns and after it uses
+# one, as it is told everything else about itself. The scores that make the AI
+# seats use it are a behavior set of their own (behaviors/second-wind.yaml).
+format: 4
+extension: { id: second-wind, version: 0.2.0, title: Second Wind for everyone }
+extends: { id: dnd-5e-2024-slice, version: 0.6.2 }
 
 kinds:
   creature:
     fields:
       secondWinds: { type: int, default: 1 }
 
+reports:
+  wind:
+    recall: false
+    fields: { left: int }
+
+reactions:
+  - on: turn.start
+    do:
+      - observe: { to: actor, report: wind, key: "'wind'", with: { left: actor.secondWinds } }
+
 intents:
   secondWind:
     doc: Once bloodied, spend the action to regain 1d10 + 1 hit points.
-    params: { actor: creature }
+    actor: creature
     gate:
-      - "actor.action > 0 && actor.secondWinds > 0"
-      - "actor.hp * 2 <= actor.hpMax"
+      - "reports.me[0].fields.action > 0 && reports.wind[0].fields.left > 0"
+      - "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
     effects:
       - roll: { as: healed, d: 10 }
       - set: { actor.action: "actor.action - 1", actor.secondWinds: "actor.secondWinds - 1" }
       - emit: hp.gain
         with: { target: actor, amount: "healed + 1" }
+      - observe: { to: actor, report: wind, key: "'wind'", with: { left: actor.secondWinds } }
+      - call: refresh
+        with: { who: actor }
 
 menus:
   turn: [secondWind]

@@ -7,7 +7,8 @@
 import type { Registry } from './compile/program.ts';
 import { canonicalJson } from './hash.ts';
 import type { CoverageTracker } from './runtime/coverage.ts';
-import { Match, type Seat } from './runtime/match.ts';
+import { Match } from './runtime/match.ts';
+import type { Seat } from './runtime/request.ts';
 import { hashSeed } from './runtime/rng.ts';
 import type { Scenario } from './runtime/scenario.ts';
 import { fold, type GameEvent, type Value } from './runtime/state.ts';

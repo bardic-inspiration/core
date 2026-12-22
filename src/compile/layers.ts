@@ -3,7 +3,7 @@
 // the input to `resolve.ts`.
 
 import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
+import { refuse, type Issue } from '../validate.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>
@@ -56,8 +56,8 @@ function mergeInto(target: Record<string, Json>, source: Record<string, Json>, p
   }
 }
 
-/** Expands a layer's `uses` and merges the layer's own declarations over them. */
-export function expandPatterns(layer: RulesBody, kit: KitDoc | undefined, prefix: string, issues: Issue[]): RulesBody {
+/** Expands a layer's `uses` and merges the layer's own declarations over them. `root` starts the path of a conflict. */
+export function expandPatterns(layer: RulesBody, kit: KitDoc | undefined, prefix: string, issues: Issue[], root = ''): RulesBody {
   const { uses = [], ...own } = layer;
   const out: Record<string, Json> = {};
   uses.forEach((use: PatternUse, index) => {
@@ -76,9 +76,9 @@ export function expandPatterns(layer: RulesBody, kit: KitDoc | undefined, prefix
     for (const name of Object.keys(use.with ?? {})) {
       if (!(name in pattern.params)) issues.push({ code: 'unknown', path: `${where}.with.${name}`, message: `pattern "${use.pattern}" has no param "${name}"` });
     }
-    mergeInto(out, substitute(pattern.emits, args, where, issues) as Record<string, Json>, '', issues);
+    mergeInto(out, substitute(pattern.emits, args, where, issues) as Record<string, Json>, root, issues);
   });
-  mergeInto(out, own as Record<string, Json>, '', issues);
+  mergeInto(out, own as Record<string, Json>, root, issues);
   return out as RulesBody;
 }
 
@@ -161,46 +161,37 @@ export interface Layered {
 /** Validates each document's structure and merges them. Issues are collected, never thrown. */
 export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   const structure = (which: 'ruleset' | 'extension' | 'kit', doc: unknown, prefix: string): boolean => {
-    const formatIssue = checkFormat(prefix, doc);
-    if (formatIssue) {
-      issues.push(formatIssue);
-      return false;
-    }
-    const validate = validators[which];
-    if (!validate(doc)) {
-      issues.push(...schemaIssues(prefix, validate.errors));
-      return false;
-    }
-    return true;
+    const found = refuse(which, prefix, doc);
+    issues.push(...found);
+    return found.length === 0;
   };
 
-  if (input.kit !== undefined && !structure('kit', input.kit, 'kit')) return undefined;
-  if (!structure('ruleset', input.base, 'ruleset')) return undefined;
+  // A fault in one document does not hide another's.
+  if (input.kit !== undefined) structure('kit', input.kit, 'kit');
+  structure('ruleset', input.base, 'ruleset');
+  (input.extensions ?? []).forEach((raw, index) => structure('extension', raw, `extensions.${index}`));
+  if (issues.length > 0) return undefined;
+
   const kit = input.kit as KitDoc | undefined;
   const base = input.base as RulesetDoc;
   const { format, ruleset, open = [], ...baseBody } = base;
-  const merged = expandPatterns(baseBody, kit, 'ruleset', issues) as Record<string, Json>;
+  const merged = expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>;
   const layers = [{ id: ruleset.id, version: ruleset.version }];
 
   (input.extensions ?? []).forEach((raw, index) => {
     const prefix = `extensions.${index}`;
-    if (!structure('extension', raw, prefix)) return;
     const { format: _format, extension, extends: wants, ...body } = raw as ExtensionDoc;
     if (wants.id !== ruleset.id || !versionSatisfies(ruleset.version, wants.version)) {
       issues.push({ code: 'version', path: `${prefix}.extends`, message: `extends ${wants.id}@${wants.version}, but the base is ${ruleset.id}@${ruleset.version}` });
       return;
     }
-    const expanded = expandPatterns(body, kit, prefix, issues) as Record<string, Json>;
+    const expanded = expandPatterns(body, kit, prefix, issues, prefix) as Record<string, Json>;
     mergeExtension(merged, expanded, open, '', prefix, issues);
     layers.push({ id: extension.id, version: extension.version });
   });
 
   const doc = { format, ruleset, open, ...merged } as RulesetDoc;
   // Substitution can produce shapes no single layer was checked for.
-  const validate = validators.ruleset;
-  if (!validate(doc)) {
-    issues.push(...schemaIssues('ruleset', validate.errors));
-    return undefined;
-  }
+  if (!structure('ruleset', doc, 'ruleset')) return undefined;
   return { doc, layers };
 }

@@ -23,9 +23,9 @@ npm run play -- holdem four-handed 1
 
 | Step | What to check |
 |---|---|
-| Ask | The first decision names agent `p-west` and seat `west`. Inspect `match.request()` at this prompt to see the options in order (fold, call, raise) and the bounds for a raise (40 to 1000). Only West's hole cards are in this view. |
+| Ask | The first decision names agent `p-west` and seat `west`. Inspect `match.request()` at this prompt to see the options in order (fold, call, raise) and the bounds for a raise (40 to 1000). Only West's own reports are in this request. |
 | Choose | West has no default behavior. The random driver chooses to call. A different driver could suspect a bluff and raise to 40 on the same offer. |
-| Record | The `intent` names the call and records `of: 3`. A `perceive` entry names the other three agents that saw the action. The chip writes point back to the choice through `cause`. |
+| Record | The `intent` names the call and records `of: 3`. The writes that follow it carry the intent's `cause`. The chip writes point back to the choice through `cause`. |
 
 To try the alternative, [fork](api.md#replay-and-forks) at that first
 `intent`, call `advance()`, then `submit(2, { to: 40 })`. The new
@@ -45,11 +45,11 @@ private. Each branch replays without the driver that chose it.
   each param's `in` list in its own order.
 - An **option** is a binding whose gates all hold and whose ranged params (if
   any) have valid bounds. Domains, gates, and range bounds (`min`, `max`,
-  `step`) are evaluated through the deciding agent's view, with `seat` in
-  scope. A candidate whose domain, gate, or range reads something hidden from
-  the deciding agent, or whose range has `min > max`, `step <= 0`, or (for
-  `int`) a non-whole `min`, `max`, or `step`, is omitted (and `match.explain()` reports hidden
-  domains/gates as `hidden`). Legal options with ranged params carry
+  `step`) are evaluated over the deciding agent's evidence alone
+  ([Evidence scope](format.md#evidence-scope)), which has no `seat`; one
+  that would read anything hidden is refused when the ruleset compiles. A
+  candidate whose range has `min > max`, `step <= 0`, or (for `int`) a
+  non-whole `min`, `max`, or `step`, is omitted. Legal options with ranged params carry
   `ranges: Record<string, RangeSpec>`.
 - The **decision** is the seat, the deciding `agent` entity id, and its
   options, in enumeration order. The order reaches the log. The runtime
@@ -68,13 +68,12 @@ private. Each branch replays without the driver that chose it.
 
   | Field | Holds |
   |---|---|
-  | `seat` | The deciding seat. |
-  | `agent` | The deciding agent's entity id. |
+  | `reports`, `recall` | The deciding agent's reports now held, and what it recalls. |
+  | `entities`, `actor`, `map` | The public kinds' live entities with their public fields, the deciding agent's id when its kind is public, and the public map. |
   | `options` | The decision's options. |
-  | `state` | The state through the deciding agent's view (`match.agentView(agent)`). |
-  | `scores(behavior)` | A behavior's score for each option, evaluated through the deciding agent's view. |
-  | `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`, clamped and snapped to step. |
   | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
+
+  The request names no hidden state ([`api.md`](api.md#drivers)).
 
 - Bundled drivers keep no private state between decisions and draw only
   through `pick`. Core cannot make a human or external driver forget
@@ -84,7 +83,7 @@ private. Each branch replays without the driver that chose it.
 - Two drivers ship. The random driver picks uniformly (and picks uniformly
   across steps for ranged params). The utility driver takes the option its
   behavior scores highest, picks among ties, and evaluates `chooseParam` for
-  ranged params (defaulting to `min`).
+  ranged params (defaulting to `min`), both over the request's evidence.
 - A run can bind a driver or a behavior by name. Unbound seats use their
   scenario's behavior if present and the random driver otherwise. Binding
   an unknown seat or behavior is refused.
@@ -116,78 +115,58 @@ private. Each branch replays without the driver that chose it.
   state. An offered attack can miss. The `intent` records the attempt even
   when the target takes no damage.
 
-## Awareness
+## Evidence
 
-- Awareness is the part of the current state an agent can perceive: what is
-  visible to that agent now under `visible` on kinds, fields, and globals
-  ([`format.md`](format.md) "Hidden information").
-- One mechanism governs both legality (domains and gates) and scoring. By
-  default an agent is aware of its own existence and fields; a ruleset may hide
-  an agent's own field with an explicit `fields.<f>.visible` expression.
-- For a non-referee, `match.view(seat)` combines the awareness of all live
-  agents on that seat with viewer-independent items.
+An agent decides on what it was told: the reports it holds, what it recalls
+(a report it still holds is in both), and the public kinds and map
+([`format.md`](format.md) "Visibility"). One request serves legality
+(domains and gates) and scoring alike, and is built for the deciding agent,
+even when another agent shares its seat. If only a familiar is told of a
+trap, the trap is in the familiar's requests and not in the wizard's. When a
+rule gives the familiar to another seat, the reports it holds go with it. A
+rule that passes on a warning tells the wizard what the rule writes and no
+more.
 
-The driver request uses the deciding agent's view, even when another agent
-shares its seat. If only a familiar sees a trap, the trap is in the seat's
-view and in the familiar's requests, and moving it changes nothing in the
-wizard's. When a rule gives the familiar to another seat, its awareness and
-memory go with it, and the old seat's view loses the trap. A rule that
-passes on a warning tells the wizard what the rule writes and no more.
+`match.agentView(agent)` and `match.view(seat)` are for an engine that
+inspects a match. Read [Hidden information](matches.md#hidden-information)
+before exposing one to a player.
 
-Read [Hidden information](matches.md#hidden-information)
-before exposing a view to a player.
+### Who is behind a seat
 
-## Memory
+An agent is the perspective in play, and a seat routes its decision to a
+driver: a person, a bundled behavior or external software. Every decision
+carries the acting agent's perspective, so a wizard and its familiar can share
+a seat and be given different requests. A game with a single player
+perspective can give the player one agent that directs many pieces. What the
+familiar sees reaches the wizard only through a rule that conveys it, as a
+warning does: the wizard is told what the rule writes, and not the familiar's
+route. Moving the familiar to another seat before its next prompt moves its
+evidence with it and gives the wizard none. If the familiar sends a message, the
+recipient learns what the rule conveys, which can differ from the sighting.
 
-Core retains two kinds of evidence for behavior expressions. A `perceive`
-entry records an update to this memory. It does not describe everything an
-agent saw.
+The runtime controls what it delivers for each decision, and the bundled driver
+keeps one agent's private information apart from another's. An external driver
+or a person can remember another decision made through the same seat, and
+keeping them from using it takes the controller's cooperation. A referee's
+privileged view stays outside player decisions.
 
-- The first update creates `state.memory[agentId]` with two collections.
-  - **Last-perceived snapshots (`last`):** for each entity the agent has lost
-    awareness of, wholly or a field at a time, `{ whole, at, fields }`:
-    `whole` when the agent is no longer aware of the entity at all, `fields`
-    the last values it perceived of each field it lost, and `at` the memory
-    clock when it last lost any. Regaining awareness of a field removes it
-    from `fields`; regaining awareness of the entity sets `whole` to `false`;
-    a record with `whole: false` and no fields is removed.
-  - **Perceived actions (`actions`):** intents chosen by other agents while
-    this agent was aware of the actor, oldest first, each
-    `{ actor, archetype, intent, at }`, capped at `MAX_MEMORY_LENGTH` (256),
-    dropping the oldest on overflow.
-- Links, globals, ground, and intent params are not remembered. Destroying an
-  entity clears records for aware agents only; unaware agents keep their
-  record. Destroying an agent removes its `state.memory` entry.
-- The **memory clock** is `state.checkpoints` when the ruleset declares any
-  `checkpoint`, else the count of `intent` entries in the log so far;
-  `age = clock - at`.
-- Awareness settles only after setup, before decision enumeration, and at
-  checkpoints (after kind checks and before end conditions), emitting
-  `t: 'perceive'` entries (`kind: 'lost'` and `kind: 'seen'`) ordered by
-  agent id then target id. Perceived actions emit one `t: 'perceive'`
-  (`kind: 'action'`, `by` in entity-id order) straight after `intent`, omitted
-  when no other live agent is aware of the actor.
-
-For example, [Hold'em](../rulesets/holdem/ruleset.yaml) reveals the hole cards of
-opponents who have stayed in at showdown. The flow sets the street to
-`done` before another prompt, with no intervening checkpoint. The field
-can therefore become visible and hidden again without leaving a `lost`
-entry. The [timing tests](../spec/game-ontology.md#timing-tests) describe
-the stronger observation guarantee under design.
+A behavior is a replaceable driver and a way to test a model. A missing
+observation is a rules question; how much danger a scout tolerates is a
+strategy question. Swapping drivers changes the choices and nothing the drivers
+are given, and replaying recorded choices needs no behavior set. To test it,
+[fork](api.md#replay-and-forks) at a scout's decision and bind a cautious
+behavior on one branch and an aggressive one on the other. Give the scout both
+cover and a clear shot, so that different choices are possible. Compare the
+evidence and the ordered offers before either chooses, measure movement and
+attacks as well as wins, and replay each branch's recorded choices without
+either behavior set: each reproduces its own log.
+[`tests/familiar.test.ts`](../tests/familiar.test.ts) does this.
 
 ## Behaviors
 
 - A behavior gives a **score** per intent: a numeric expression over that
-  intent's params, `seat`, and `memory`, evaluated through the deciding
-  agent's view. An intent it does not score counts as 0.
-- `memory` is exposed to behavior expressions only (referencing `memory` in
-  rules, gates, domains, derived values, or end conditions fails at compile
-  time with `CompileError`, `INV-2`):
-  - `memory.actions`: `list` of `{ actor, archetype, intent, at, age }`,
-    oldest first;
-  - `memory.last.<kind>`: for each declared kind, a `list` of
-    `{ id, whole, at, age, fields }`, in id order, where `has(r.fields.f)`
-    tests whether field `f` is present.
+  intent's discrete params, evaluated over the deciding agent's evidence.
+  An intent it does not score counts as 0.
 - A **goal** has a name, a condition, and a factor per intent. While its
   condition holds for an option, that option's score is multiplied by the
   factor. Goals apply in the order declared. A negative factor reverses a

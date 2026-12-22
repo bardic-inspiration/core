@@ -149,7 +149,7 @@ describe('agent kinds and prompt.agent (compile-time)', () => {
 });
 
 describe('agent-scoped decisions and adjudication (runtime)', () => {
-  it('carries both seat and agent on Decision, SeatRequest, and intent log entries', () => {
+  it('carries both seat and agent on Decision and intent log entries', () => {
     const registry = compileWith(tiny());
     const scenario = loadScenario(registry, tinyScenario());
     const behaviors = compileBehaviors(registry, tinyBehaviors());
@@ -159,10 +159,7 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
     expect(decision.seat).toBe('a');
     expect(decision.agent).toBe('t1');
 
-    const req = match.request();
-    expect(req.seat).toBe('a');
-    expect(req.agent).toBe('t1');
-    expect(req.scores(behaviors.byName.get('eager')!)).toEqual([1]);
+    expect(match.scores(behaviors.byName.get('eager')!, decision.seat, decision.options, decision.agent)).toEqual([1]);
 
     match.submit(0);
     const entry = match.log.find((e) => e.t === 'intent');
@@ -172,13 +169,13 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
   it('mutating an agent seat field takes effect at the next decision', () => {
     const doc = tiny();
     doc.intents.flip = {
-      params: { actor: 'token' },
+      actor: 'token',
       effects: [{ set: { 'actor.owner': "seat == 'a' ? 'b' : 'a'" } }],
     };
     doc.flow = [{
       each: 't',
       in: "all.token.filter(x, x.id == 't1')",
-      do: [{ prompt: { agent: 't', with: { actor: 't' }, offer: ['flip'], repeat: true } }],
+      do: [{ prompt: { agent: 't', offer: ['flip'], repeat: true } }],
     }];
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
@@ -195,13 +192,13 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
   it('throws RuleError if the deciding agent is destroyed or has an invalid seat', () => {
     const doc = tiny();
     doc.intents.vanish = {
-      params: { actor: 'token' },
+      actor: 'token',
       effects: [{ destroy: 'actor' }],
     };
     doc.flow = [{
       each: 't',
       in: "all.token.filter(x, x.id == 't1')",
-      do: [{ prompt: { agent: 't', with: { actor: 't' }, offer: ['vanish'], repeat: true } }],
+      do: [{ prompt: { agent: 't', offer: ['vanish'], repeat: true } }],
     }];
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
@@ -215,13 +212,13 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
     // Invalid seat field at runtime
     const badSeatDoc = tiny();
     badSeatDoc.intents.corrupt = {
-      params: { actor: 'token' },
+      actor: 'token',
       effects: [{ set: { 'actor.owner': "'ghost'" } }],
     };
     badSeatDoc.flow = [{
       each: 't',
       in: "all.token.filter(x, x.id == 't1')",
-      do: [{ prompt: { agent: 't', with: { actor: 't' }, offer: ['corrupt'], repeat: true } }],
+      do: [{ prompt: { agent: 't', offer: ['corrupt'], repeat: true } }],
     }];
     const badReg = compileWith(badSeatDoc);
     const badScen = loadScenario(badReg, tinyScenario());
@@ -241,10 +238,10 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
     const scenario = loadScenario(registry, scenDoc);
     const match = new Match(registry, scenario, 1);
 
-    expectRuleError(() => match.adjudicate('ref', 'missing', 'bump', { token: 't1' }), 'missing');
-    expectRuleError(() => match.adjudicate('ref', 'p1', 'bump', { token: 't1' }), 'not-allowed');
+    expectRuleError(() => match.adjudicate('ref', 'missing', 'bump', {}), 'missing');
+    expectRuleError(() => match.adjudicate('ref', 'p1', 'bump', {}), 'not-allowed');
 
-    match.adjudicate('ref', 't2', 'bump', { token: 't2' });
+    match.adjudicate('ref', 't2', 'bump', {});
     const seats: Record<string, Seat> = bindSeats(scenario, compileBehaviors(registry, tinyBehaviors()));
     match.run(seats);
 
@@ -256,20 +253,22 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
   });
 
   it('rejects null or extra params in adjudicate and clones params into the log', () => {
-    const registry = compileWith(tiny());
+    const doc = tiny();
+    doc.intents.note = { actor: 'token', params: { n: { type: 'int', range: { min: 0, max: 5 } } }, effects: [] };
+    const registry = compileWith(doc);
     const scenDoc = tinyScenario();
     scenDoc.seats.ref = { referee: true };
     const scenario = loadScenario(registry, scenDoc);
     const match = new Match(registry, scenario, 1);
 
     expectRuleError(() => match.adjudicate('ref', 't1', 'bump', null as never), 'invalid-value');
-    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { token: 't1', extra: 1 }), 'invalid-value');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { extra: 1 }), 'invalid-value');
 
-    const params = { token: 't1' } as Record<string, unknown>;
-    match.adjudicate('ref', 't1', 'bump', params);
-    params.token = 'mutated';
+    const params = { n: 3 } as Record<string, unknown>;
+    match.adjudicate('ref', 't1', 'note', params);
+    params.n = 5;
     const ruled = match.log.find((e) => e.t === 'intent' && e.by === 'ref');
-    expect(ruled?.t === 'intent' && ruled.params.token).toBe('t1');
+    expect(ruled?.t === 'intent' && ruled.params.n).toBe(3);
   });
 
   it('does not emit a duplicate type error when prompt.agent fails to compile', () => {
@@ -289,18 +288,24 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
 });
 
 describe('agents that share a seat', () => {
-  /** A wizard and its familiar, both seat a's. Only the familiar sees the trap, and `warn` says there is one, not where. */
+  /** A wizard and its familiar, both seat a's. Only the familiar is told where the trap is, and `warn` says there is one, not where. */
   const scouting = (place: string): Match => {
     const doc = tiny();
-    doc.globals.warned = { type: 'bool', default: false };
     doc.kinds.token.fields.scout = { type: 'bool', default: false };
-    doc.kinds.trap = { visible: 'viewer.scout', fields: { place: 'string' } };
+    doc.kinds.trap = { fields: { place: 'string' } };
+    doc.reports = { sight: { fields: { place: 'string' } }, warning: { fields: {} } };
     doc.intents = {
-      wait: { params: { me: 'token' }, effects: [{ set: { 'game.turns': 'game.turns + 1' } }] },
-      warn: { params: { me: 'token' }, gate: 'all.trap.size() > 0', effects: [{ set: { 'game.warned': true } }] },
-      leave: { params: { me: 'token' }, gate: "me.scout && me.owner == 'a'", effects: [{ set: { 'me.owner': "'b'" } }] },
+      wait: { actor: 'token', effects: [{ set: { 'game.turns': 'game.turns + 1' } }] },
+      warn: {
+        actor: 'token', gate: 'reports.sight.size() > 0',
+        effects: [{ each: 't', in: 'all.token', do: [{ observe: { to: 't', report: 'warning', key: "'trap'", with: {} } }] }],
+      },
+      leave: { actor: 'token', gate: 'reports.sight.size() > 0 && reports.warning.size() == 0', effects: [{ set: { 'actor.owner': "'b'" } }] },
     };
-    doc.flow = [{ while: 'true', do: [{ each: 't', in: 'all.token', do: [{ prompt: { agent: 't', with: { me: 't' }, offer: ['wait', 'warn', 'leave'] } }] }] }];
+    doc.flow = [
+      { each: 't', in: 'all.token.filter(t, t.scout)', do: [{ observe: { to: 't', report: 'sight', key: "'trap'", with: { place: 'all.trap[0].place' } } }] },
+      { while: 'true', do: [{ each: 't', in: 'all.token', do: [{ prompt: { agent: 't', offer: ['wait', 'warn', 'leave'] } }] }] },
+    ];
     const registry = compileWith(doc);
     const scenario = tinyScenario();
     scenario.entities = [
@@ -311,7 +316,6 @@ describe('agents that share a seat', () => {
     scenario.end = [];
     return new Match(registry, loadScenario(registry, scenario), 1);
   };
-  const location = ['entities', 'trap', 'fields', 'place'];
 
   it('keeps one agent\'s evidence from the other, through a change of seat and a warning', () => {
     const pair = [scouting('door'), scouting('stairs')];
@@ -322,47 +326,38 @@ describe('agents that share a seat', () => {
       return { request: left[0].request as any, difference: firstDifference(left, right) };
     };
     const choose = (intent: string) => pair.forEach((match) => match.choose({ intent }));
-    const shown = (seat: string) => pair.map((match) => match.view(seat).entities.trap?.fields.place);
-    const seen = { index: 0, path: ['request', 'state', ...location], left: 'door', right: 'stairs' };
+    const seen = { index: 0, path: ['request', 'recall', 'sight', 0, 'fields', 'place'], left: 'door', right: 'stairs' };
 
-    // The seat's view holds the trap, because the familiar sees it. The wizard's request does not.
+    // The seat's other agent is told where the trap is. The wizard's request does not hold it.
     const wizard = next('a', 'wizard');
     expect(wizard.difference).toBeNull();
-    expect(wizard.request.state.entities).not.toHaveProperty('trap');
+    expect(wizard.request.reports.sight).toEqual([]);
+    expect(wizard.request.recall).not.toHaveProperty('sight.0');
     expect(wizard.request.options.map((option: any) => option.intent)).toEqual(['wait']);
-    expect(shown('a')).toEqual(['door', 'stairs']);
-    expect(shown('b')).toEqual([undefined, undefined]);
     choose('wait');
 
     const familiar = next('a', 'familiar');
     expect(familiar.difference).toEqual(seen);
-    expect(familiar.request.state.memory.familiar.actions).toMatchObject([{ actor: 'wizard', intent: 'wait' }]);
+    expect(familiar.request.options.map((option: any) => option.intent)).toEqual(['wait', 'warn', 'leave']);
     choose('leave');
 
-    // The familiar's sight goes to its new seat. The wizard gains nothing from having shared one.
+    // The familiar's evidence goes with it to its new seat. The wizard gains nothing from having shared one.
     const after = next('a', 'wizard');
     expect(after.difference).toBeNull();
-    expect(after.request.state.entities).not.toHaveProperty('trap');
-    expect(after.request.state.entities.familiar.fields.owner).toBe('b');
-    expect(Object.keys(after.request.state.memory)).toEqual(['wizard']);
-    expect(shown('a')).toEqual([undefined, undefined]);
-    expect(shown('b')).toEqual(['door', 'stairs']);
+    expect(after.request.reports.sight).toEqual([]);
+    expect(JSON.stringify(after.request)).not.toMatch(/door|stairs/);
     choose('wait');
 
-    // Its evidence went with it: the trap, and what it remembers from the old seat.
     const moved = next('b', 'familiar');
     expect(moved.difference).toEqual(seen);
-    expect(moved.request.state.memory.familiar.actions).toMatchObject([
-      { actor: 'wizard', intent: 'wait' }, { actor: 'wizard', intent: 'wait' },
-    ]);
-    expect(after.request.state.game.warned).toBe(false);
+    expect(moved.request.recall.sight).toEqual(moved.request.reports.sight);
     choose('warn');
 
-    // A warning is a public fact. It says no more than it declares.
+    // A warning says no more than it declares.
     const warned = next('a', 'wizard');
     expect(warned.difference).toBeNull();
-    expect(warned.request.state.game.warned).toBe(true);
-    expect(warned.request.state.entities).not.toHaveProperty('trap');
+    expect(warned.request.reports.warning).toEqual([{ key: 'trap', fields: {} }]);
+    expect(warned.request.reports.sight).toEqual([]);
     expect(pair.map((match) => match.state.entities.trap.fields.place)).toEqual(['door', 'stairs']);
   });
 });

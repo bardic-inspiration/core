@@ -39,6 +39,8 @@ export interface FieldSpec {
   init?: Compiled;
   /** Who may see the value; absent when every agent may. */
   visible?: VisibleSpec;
+  /** Whether every agent knows the value, in a public kind. */
+  public: boolean;
 }
 
 export interface DerivedSpec {
@@ -63,6 +65,8 @@ export interface AgentSpec {
 export interface KindSpec {
   name: string;
   agent?: AgentSpec;
+  /** Whether every agent knows, at every moment, which of its entities are live. */
+  public: boolean;
   /** Who may see instances of this kind; absent when every agent may. */
   visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;
@@ -100,17 +104,26 @@ export type Fx =
   | { op: 'if'; when: Compiled; then: string; else?: string }
   | { op: 'each'; as: string; type: ValueType; in: Compiled; do: string }
   | { op: 'while'; when: Compiled; do: string }
-  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
+  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string; as: { local: string; returned: string; type: ValueType }[]; defaults: (Binding & { type: ValueType })[] }
   | { op: 'done' }
-  | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
+  | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
-  | { op: 'checkpoint'; label: string };
+  | { op: 'validate' }
+  | { op: 'evaluateEnd'; label: string }
+  | { op: 'observe'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[]; subject?: Compiled }
+  | { op: 'withdraw'; to: Compiled; report: string; key?: Compiled }
+  | { op: 'forget'; to: Compiled; report: string; key?: Compiled }
+  | { op: 'replaceMemory' | 'fabricate'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[] }
+  | { op: 'restoreMemory'; to: Compiled; report: string; key: Compiled };
 
 export interface ParamRangeSpec {
   min: Compiled;
   max: Compiled;
   step?: Compiled;
 }
+
+/** The hidden variable that holds what `targets(param)` reads: only the effects of the intent that offers the contact have it. */
+export const TARGETS = '__targets_';
 
 export interface ParamSpec {
   name: string;
@@ -119,6 +132,8 @@ export interface ParamSpec {
   in?: Compiled;
   /** Numeric range for a ranged scalar param (`int` or `number`). */
   range?: ParamRangeSpec;
+  /** A string param whose domain is the keys of the actor's current reports of this type, which are about a subject of this kind. */
+  contact?: { report: string; subject: string };
 }
 
 export interface IntentSpec {
@@ -126,11 +141,17 @@ export interface IntentSpec {
   params: ParamSpec[];
   gates: Compiled[];
   effects: string;
+  /** The kind of agent that acts it, bound as `actor` in its effects. */
+  actor: string;
+  /** The values its effects bind for the prompt that offered it. */
+  returns: Map<string, ValueType>;
 }
 
 export interface SignalSpec {
   name: string;
   params: Map<string, ValueType>;
+  /** Values reactions may change for the emitter. */
+  returns: Map<string, ValueType>;
   reactions: { when?: Compiled; do: string }[];
 }
 
@@ -157,11 +178,23 @@ export interface CellLayerSpec {
   default: Value;
   /** Whether play may write it. */
   mutable: boolean;
+  /** Whether every agent knows its value in every cell. */
+  public: boolean;
 }
 
 export interface AddressInfo {
   of: 'field' | 'derived' | 'relation' | 'global' | 'table' | 'key';
   type: string;
+}
+
+/** One thing the rules can tell one observer. */
+export interface ReportSpec {
+  name: string;
+  fields: Map<string, ValueType>;
+  /** The kind of its subject; absent when it has none. */
+  subject?: string;
+  /** Whether a delivery leaves something to recall. */
+  recall: boolean;
 }
 
 export interface Registry {
@@ -190,8 +223,10 @@ export interface Registry {
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
   blocks: Map<string, Fx[]>;
-  /** Every checkpoint label declared by the ruleset. */
-  checkpoints: Set<string>;
+  /** Every report type the ruleset declares. */
+  reports: Map<string, ReportSpec>;
+  /** Every `end[].at` label an `evaluateEnd` effect names. */
+  schedules: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
   /** The ruleset's tables after extensions, by name, as plain values. */
@@ -203,14 +238,16 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean },
+    issues: CompileIssue[], expected?: string[], options?: { evidence?: boolean },
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
   globalsFor(session: Session): Record<string, unknown>;
-  /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
-  memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
+  /** An agent's `reports` and `recall`, the variables evidence expressions read. */
+  evidenceFor(session: Session, agentId: string): Record<string, unknown>;
+  /** For each space rule, whether every layer it reads is public, so the public map can list where it holds. True when the space has no such rule. */
+  publicRules: { blocksMove: boolean; blocksSight: boolean };
   /** True when any field or global declares `visible`, so seats need filtered views. */
   secrets: boolean;
   /** The session whose expression is being evaluated; host functions read it. */

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CompileError, createGridHost, RandomSeat, simulate, type SpaceMap } from '../src/index.ts';
+import { CompileError, createGridHost, RandomSeat, simulate, type SpaceMap, compile } from '../src/index.ts';
 import { loadProject, readProject, readYaml, simulateInWorkers } from '../src/node.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
@@ -88,7 +88,7 @@ describe('readYaml, readProject, and loadProject', () => {
     writeFileSync(join(dir, 'ruleset.yaml'), stringify(ruleset), 'utf8');
     mkdirSync(join(dir, 'extensions'));
     writeFileSync(join(dir, 'extensions', 'extra.yaml'), stringify({
-      format: 3,
+      format: 4,
       extension: { id: 'extra', version: '0.1.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       enums: { mood: ['calm', 'bold'] },
@@ -96,13 +96,13 @@ describe('readYaml, readProject, and loadProject', () => {
     mkdirSync(join(dir, 'behaviors'));
     // 'alpha' sorts alphabetically before 'default', so default-first ordering is observable.
     writeFileSync(join(dir, 'behaviors', 'alpha.yaml'), stringify({
-      format: 3,
+      format: 4,
       behaviorSet: { id: 'alpha' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       behaviors: { eager: { scores: { bump: 99 } }, alphaOnly: { scores: { bump: 5 } } },
     }), 'utf8');
     writeFileSync(join(dir, 'behaviors', 'default.yaml'), stringify({
-      format: 3,
+      format: 4,
       behaviorSet: { id: 'default' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       behaviors: { eager: { scores: { bump: 1 } } },
@@ -214,8 +214,8 @@ describe('simulateInWorkers', () => {
     const setupFile = join(dir, 'setup-err.mjs');
     const badRuleset = tiny();
     badRuleset.intents.crash = {
-      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
-      effects: [{ set: { 'token.value': '1 / 0' } }],
+      actor: 'token',
+      effects: [{ set: { 'actor.value': '1 / 0' } }],
     };
     badRuleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['crash'] } }];
 

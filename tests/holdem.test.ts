@@ -143,12 +143,14 @@ describe('a hand', () => {
 describe('hidden cards', () => {
   it('shows a seat its own hole cards and nobody else\'s, and never the deck', () => {
     const match = new Match(registry, scenario, 1);
-    match.advance();
-    const west = match.view('west');
-    expect((west.entities['p-west'].fields.hole as number[]).length).toBe(2);
-    for (const other of ['p-north', 'p-east', 'p-south']) expect('hole' in west.entities[other].fields).toBe(false);
-    expect('deck' in west.game).toBe(false);
-    expect(west.entities['p-east'].fields.chips).toBe(990);
+    const decision = match.advance()!;
+    for (const view of [match.view('west'), match.agentView('p-west')]) {
+      expect((view.entities['p-west'].fields.hole as number[]).length).toBe(2);
+      for (const other of ['p-north', 'p-east', 'p-south']) expect('hole' in view.entities[other].fields).toBe(false);
+      expect('deck' in view.game).toBe(false);
+      expect(view.entities['p-east'].fields.chips).toBe(990);
+      expect(Object.keys(view.experience)).toEqual([decision.agent]);
+    }
   });
 
   it('turns the cards of those still in face up at a showdown', () => {
@@ -167,16 +169,13 @@ describe('hidden cards', () => {
     expect('deck' in at.game).toBe(false);
   });
 
-  it('will not score a behavior that reads another player\'s cards', () => {
+  it('will not compile a behavior that reads another player\'s cards', () => {
     const cheat = {
-      format: 3, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.4.0' },
+      format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.5.0' },
       behaviors: { cheat: { scores: { call: 'all.player.map(p, p.strength).max()' } } },
     };
-    const { byName } = compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat]);
-    const match = new Match(registry, loadScenario(registry, scenarioDoc()), 1);
-    const decision = match.advance()!;
-    expect(() => match.scores(byName.get('cheat')!, decision.seat, decision.options)).toThrow(/player\.hole of "p-(north|east|south)" is hidden from agent "p-west"/);
-    expect(() => match.scores(byName.get('shark')!, decision.seat, decision.options)).not.toThrow();
+    expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat])).toThrow(/outside the agent's evidence/);
+    expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml')])).not.toThrow();
   });
 });
 
@@ -190,7 +189,7 @@ describe('all-in and side pots', () => {
       { id: 'mid', kind: 'player', fields: { seat: 'east', chair: 1, chips: 300 } },
       { id: 'deep', kind: 'player', fields: { seat: 'south', chair: 2, chips: 900 } },
     ];
-    doc.end = [{ when: "game.street == 'done' && game.hand >= 1", outcome: { result: "'one hand'" } }];
+    doc.end = [{ at: 'hand', when: "game.street == 'done' && game.hand >= 1", outcome: { result: "'one hand'" } }];
     return loadScenario(registry, doc);
   };
 

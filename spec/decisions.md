@@ -5,11 +5,11 @@ drivers query path distance.
 
 Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 This area of [the specification](../SPEC.md#v210--the-build-out) extends the
-bundled driver of [format 4](game-contract.md#driver-requests). Every
+bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
-expression](game-contract.md#evidence-expressions): it reads the deciding
+expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public
-constants, and the [public map](game-contract.md#public-map), and nothing
+constants, and the [public map](../docs/format.md#the-public-map), and nothing
 else of the state.
 
 ## Strategy and evidence
@@ -20,8 +20,8 @@ what an agent perceives, what the game remembers, which options are
 offered or how the rules resolve them. A human or another program can
 choose without evaluating a profile. Replay requires no behavior set.
 
-The [game ontology](game-ontology.md#what-survives-the-encounter)
-separately specifies games in which knowledge or forgetting has a
+The [game model](../docs/architecture.md#fact-event-observation-memory-inference-choice)
+separately describes games in which knowledge or forgetting has a
 mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.
@@ -109,7 +109,7 @@ Release: v2.1.0.
   - `predictTop(target): string` — the candidate with the highest
     probability, ties broken by declaration order, or `''` when there is no
     candidate.
-  `target` is a [contact key](game-contract.md#recognition) current for the
+  `target` is a [contact key](../docs/format.md#recognition) current for the
   deciding agent (`RuleError` otherwise), so two disguises of one agent are
   two targets until a rule connects them. More than
   `MAX_PREDICTION_TARGETS` distinct targets in one decision is a `RuleError`.
@@ -269,7 +269,7 @@ Release: v2.1.0.
 - The explanation gives the named behavior's evaluation of an offer. It
   cannot establish why an external driver chose or reveal an unobserved
   outcome. With a fixed profile and identical evidence and options, the
-  [paired tests](game-ontology.md#paired-tests) require identical terms,
+  [paired tests](../docs/testing.md#paired-runs) require identical terms,
   predictions and parameter suggestions.
 
 ## Path distance
@@ -327,7 +327,7 @@ space:
 
 Enforced by core for performance and safety (`INV-2` / `RuleError`), beside
 the bounds in [`docs/matches.md`](../docs/matches.md) and
-[the game contract](game-contract.md#suspension-and-limits):
+[`docs/format.md`](../docs/format.md#suspension-and-limits):
 
 | Bound | Value | Release |
 |---|---|---|
@@ -386,7 +386,7 @@ Release: v2.1.0.
 Not contract. Resolve one by editing this file, then delete it here.
 
 - **May an evidence expression ask for a path?** Gates and scores may ask
-  about the [public map](game-contract.md#public-map) one step at a time. A
+  about the [public map](../docs/format.md#the-public-map) one step at a time. A
   path whose `cost`, `step`, and `passable` read only public layers would
   disclose nothing more, but most paths also price or bar occupied cells,
   which an agent knows only from its reports.

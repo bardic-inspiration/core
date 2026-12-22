@@ -55,7 +55,7 @@ try {
     });
   }
   console.table(rows);
-  if (only) console.log('A subset was played, so data/matches.jsonl was left as it is.');
+  if (only) console.log('A subset was played, so the records file was left as it is.');
   else {
     writeFileSync(`${data}matches.jsonl`, records.map((record) => JSON.stringify(record)).join('\n') + '\n');
     console.log(`Wrote ${records.length} records to data/matches.jsonl.`);

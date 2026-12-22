@@ -7,8 +7,8 @@ import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny } from './helpers.ts';
 
 const base = () => readYaml('rulesets/dnd-5e-2024-slice/ruleset.yaml');
-const extension = (body: Record<string, unknown>, wants = '0.5.0') => ({
-  format: 3, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024-slice', version: wants }, ...body,
+const extension = (body: Record<string, unknown>, wants = '0.6.0') => ({
+  format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024-slice', version: wants }, ...body,
 });
 
 describe('extensions', () => {
@@ -51,12 +51,12 @@ describe('extensions', () => {
   });
 
   it('still type-checks what an extension adds', () => {
-    const body = { intents: { howl: { params: { actor: 'creature' }, effects: [{ set: { 'actor.courage': 1 } }] } } };
+    const body = { intents: { howl: { actor: 'creature', effects: [{ set: { 'actor.courage': 1 } }] } } };
     expect(refusal(() => compileWith(base(), [extension(body)]))).toMatch(/no such address "actor\.courage"/);
   });
 
   it('refuses an extension written for another ruleset or an incompatible version', () => {
-    expect(refusal(() => compileWith(base(), [extension({}, '0.6.0')]))).toMatch(/extends dnd-5e-2024-slice@0\.6\.0/);
+    expect(refusal(() => compileWith(base(), [extension({}, '0.7.0')]))).toMatch(/extends dnd-5e-2024-slice@0\.7\.0/);
     expect(refusal(() => compileWith(tiny(), [extension({})]))).toMatch(/but the base is tiny@1\.0\.0/);
   });
 
@@ -77,6 +77,21 @@ describe('patterns', () => {
     expect('uses' in registry.doc).toBe(false);
   });
 
+  it('emit a field a layer can make public by declaring it again', () => {
+    const using = (field?: Record<string, unknown>): any => {
+      const doc = tiny();
+      doc.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'charge', max: '6' } }];
+      doc.kinds.token.public = true;
+      if (field) doc.kinds.token.fields.charge = field;
+      doc.intents.bump.gate = 'actor.charge < actor.chargeMax';
+      return doc;
+    };
+    expect(refusal(() => compileWith(using()))).toMatch(/the field token\.charge is private/);
+    const registry = compileWith(using({ type: 'int', public: true }));
+    expect(registry.doc.kinds!.token.fields!.charge).toEqual({ type: 'int', init: 'self.chargeMax', public: true });
+    expect(refusal(() => compileWith(using({ type: 'number', public: true })))).toMatch(/declared twice with different values/);
+  });
+
   it('are type-checked after substitution, like anything else', () => {
     const doc = tiny();
     doc.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'charge', max: 'self.color' } }];
@@ -94,11 +109,11 @@ describe('a tick-driven sandbox (fixture)', () => {
   const registry = compileWith(fixture('ticker'));
   const builder = () => new UtilitySeat(compileBehaviors(registry, fixture('ticker.behaviors')).byName.get('builder')!);
   const scenario = loadScenario(registry, {
-    format: 3,
+    format: 4,
     scenario: { id: 'yard' },
     ruleset: { id: 'ticker', version: '0.1.0' },
     seats: { yard: { behavior: 'builder' } },
-    entities: [{ id: 'first', kind: 'bot', fields: { seat: 'yard' } }],
+    entities: [{ id: 'first', kind: 'bot', fields: { seat: 'yard' } }, { id: 'heap', kind: 'heap' }],
     end: [{ when: 'game.tick >= 8', outcome: { bots: 'all.bot.size()', power: 'all.bot.map(b, b.power).sum()' } }],
   });
 
@@ -107,7 +122,7 @@ describe('a tick-driven sandbox (fixture)', () => {
     const { outcome, state, log } = match.run({ yard: builder() });
     expect(outcome.bots).toBe(4);
     expect(Object.values(state.entities).filter((entity) => entity.kind === 'part')).toHaveLength(6);
-    expect(state.game.scrap).toBe(0);
+    expect(state.entities.heap.fields.scrap).toBe(0);
     expect(match.violations()).toEqual([]);
     expect(fold(log)).toEqual(state);
   });
