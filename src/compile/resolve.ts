@@ -16,8 +16,13 @@ import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
-  type ProcedureSpec, type Registry, type SetTarget, type SignalSpec, type VisibleSpec,
+  type ProcedureSpec, type Registry, type ReportSpec, type SetTarget, type SignalSpec, type VisibleSpec,
 } from './program.ts';
+
+// The shapes of format 4's report declarations and effects, which `src/format4.ts` documents.
+interface ReportDoc { fields: Record<string, string>; subject?: string; recall?: false }
+interface ObserveDoc { observe: { to: Expr; report: string; key: Expr; with: Record<string, Expr>; subject?: Expr } }
+interface WithdrawDoc { withdraw: { to: Expr; report: string; key?: Expr } }
 
 /** Names an effect may not bind: the globals every expression sees. */
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
@@ -155,7 +160,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   // Vertical space is format 4's. Format 3 stays flat.
@@ -198,6 +203,27 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const reason = invalid(registry, staticWorld, emptyState(), layerType, layerDoc.default);
     if (reason) issue('type', `${path}.default`, reason);
     registry.cellLayers.set(name, { name, type: layerType, default: layerDoc.default as Value, mutable: layerDoc.mutable === true });
+  }
+
+  // Report declarations are format 4's; format 3 has none and refuses the key.
+  const SCALAR_FIELDS = new Set<ValueType['k']>(['bool', 'int', 'number', 'string', 'enum', 'cell']);
+  for (const [name, report] of Object.entries((doc as { reports?: Record<string, ReportDoc> }).reports ?? {})) {
+    const path = `reports.${name}`;
+    const fields = new Map<string, ValueType>();
+    for (const [field, text] of Object.entries(report.fields)) {
+      const at = `${path}.fields.${field}`;
+      try {
+        const fieldType = parseType(text, names);
+        const item = fieldType.k === 'list' ? fieldType.of : fieldType;
+        if (SCALAR_FIELDS.has(item.k)) fields.set(field, fieldType);
+        else issue('type', at, `a report field holds a bool, int, number, string, enum, cell, or a list of one of these, not a ${showType(fieldType)}`);
+      } catch (error) {
+        const { message } = error as Error;
+        issue(message.startsWith('unknown type') ? 'unknown' : 'type', at, message);
+      }
+    }
+    if (report.subject !== undefined && !names.kinds.has(report.subject)) issue('unknown', `${path}.subject`, `unknown kind "${report.subject}"`);
+    registry.reports.set(name, { name, fields, ...(report.subject === undefined ? {} : { subject: report.subject }), recall: report.recall !== false });
   }
 
   for (const [name, raw] of Object.entries(doc.globals ?? {})) {
@@ -1266,6 +1292,40 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           return [{ local, returned, type: bind(local, celType(returnedType), `${path}.as.${local}`) }];
         });
         out.push({ op: 'call', procedure: procedure.name, args, as });
+      } else if ('observe' in fx || 'withdraw' in fx) {
+        const op = 'observe' in fx ? 'observe' : 'withdraw';
+        const spec = (op === 'observe' ? (fx as ObserveDoc).observe : (fx as WithdrawDoc).withdraw);
+        const here_ = `${path}.${op}`;
+        const report = registry.reports.get(spec.report);
+        if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
+        const to = expr(spec.to, here(), `${here_}.to`);
+        if (to !== FAILED && !(to.type.startsWith('kind.') && kinds.get(to.type.slice(5))?.agent)) {
+          issue('type', `${here_}.to`, `${op}.to must evaluate to a declared agent kind, got ${to.type}`);
+        }
+        const key = spec.key === undefined ? undefined : expr(spec.key, here(), `${here_}.key`, ['string']);
+        if (op === 'withdraw') {
+          if (report) out.push({ op: 'withdraw', to, report: report.name, ...(key === undefined ? {} : { key }) });
+          return;
+        }
+        const { with: given, subject } = (fx as ObserveDoc).observe;
+        const fields: { name: string; value: Compiled }[] = [];
+        if (report) {
+          for (const [field, source] of Object.entries(given)) {
+            const wanted = report.fields.get(field);
+            if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
+            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+          }
+          for (const field of report.fields.keys()) {
+            if (!(field in given)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
+          }
+        }
+        let subjectCode: Compiled | undefined;
+        if (report && subject === undefined && report.subject !== undefined) issue('invalid', here_, `report "${report.name}" is about a ${report.subject}: give its subject`);
+        else if (report && subject !== undefined && report.subject === undefined) issue('invalid', `${here_}.subject`, `report "${report.name}" has no subject`);
+        else if (report && subject !== undefined) subjectCode = expr(subject, here(), `${here_}.subject`, [`kind.${report.subject}`]);
+        if (report && key !== undefined && to !== FAILED && key !== FAILED) {
+          out.push({ op: 'observe', to, report: report.name, key, fields, ...(subjectCode && subjectCode !== FAILED ? { subject: subjectCode } : {}) });
+        }
       } else if ('checkpoint' in fx) {
         const label = fx.checkpoint === true ? 'default' : fx.checkpoint;
         registry.checkpoints.add(label);

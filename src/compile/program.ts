@@ -104,7 +104,9 @@ export type Fx =
   | { op: 'done' }
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
-  | { op: 'checkpoint'; label: string };
+  | { op: 'checkpoint'; label: string }
+  | { op: 'observe'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[]; subject?: Compiled }
+  | { op: 'withdraw'; to: Compiled; report: string; key?: Compiled };
 
 export interface ParamRangeSpec {
   min: Compiled;
@@ -164,6 +166,16 @@ export interface AddressInfo {
   type: string;
 }
 
+/** One thing the rules can tell one observer. */
+export interface ReportSpec {
+  name: string;
+  fields: Map<string, ValueType>;
+  /** The kind of its subject; absent when it has none. */
+  subject?: string;
+  /** Whether a delivery leaves something to recall. */
+  recall: boolean;
+}
+
 export interface Registry {
   /** The merged, pattern-expanded ruleset document. Plain data. */
   doc: RulesetDoc;
@@ -190,6 +202,8 @@ export interface Registry {
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
   blocks: Map<string, Fx[]>;
+  /** Every report type the ruleset declares. Empty in format 3. */
+  reports: Map<string, ReportSpec>;
   /** Every checkpoint label declared by the ruleset. */
   checkpoints: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */

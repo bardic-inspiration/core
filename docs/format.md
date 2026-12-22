@@ -600,7 +600,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, below, and compiles the other
+in format 3. Core acts on vertical space and reports, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -630,6 +630,54 @@ enum, `cell`, or a list of one of these. An entity handle, a seat, a map, and
 a list of lists are refused. `subject` names a kind. `recall` may only be
 `false`; without it, a report type can be recalled. The compiled registry
 lists the declarations in `reports`.
+
+### Reports
+
+`observe` delivers a report to one agent, and `withdraw` takes it back. Each
+runs once at its place in an effect list, with no prompt, checkpoint, or turn
+change needed: a ruleset can report in the opening flow before its first
+prompt, and report again before the effect that ends play.
+
+```yaml
+- observe:
+    to: actor
+    report: shot
+    key: square
+    with: { square: square, hit: occupied }
+- withdraw: { to: guard, report: contact, key: "'masked'" }
+```
+
+`observe: { to, report, key, with, subject? }` evaluates `to` (one live agent
+entity), `key` (a nonempty string), each field of `with`, and any `subject`.
+`report` is a literal name. `with` gives exactly the declared fields, and
+`subject` is given exactly when the report declares one, a live entity of
+that kind. Everything is checked before anything is written: a dead observer,
+an empty key, a field value its type does not hold, or a subject that is no
+longer live raises `RuleError('invalid-value')` and delivers nothing. The
+compiler refuses an unknown report, a missing or unknown field, a field of
+the wrong type, and a subject given or left out against the declaration. Use
+`each` to deliver to several agents, in authored order.
+
+A delivery appends one `observe` entry, under the cause of the intent or
+signal it ran under, and replaces the report the observer holds at
+`(report, key)`. Delivering a value again is a new entry. It also replaces
+what the observer can recall at that key. Only the agent named receives
+anything: an agent on the same seat does not.
+
+`withdraw: { to, report, key? }` removes the report held at that key. Without
+`key` it removes every report of that type from that agent, as one entry.
+Withdrawing what is not held writes nothing. What the agent can recall stays.
+
+The report an agent holds, and what it last observed, are in `state.experience`,
+by agent id, report name, and key. Each entry has `current` (`fields`, and the
+`subject` as `{ id, created }`, the id with the `seq` of the entry that
+created the entity) and `base` (the observed `fields`). A report type declared
+`recall: false` has no `base`, and its entries say `recall: false`. Destroying
+an observer drops its evidence and leaves the log, and one agent's evidence
+is never copied to write another's.
+
+Why `key` is optional on `withdraw`: a rule cannot list what an agent holds,
+so clearing last turn's legal moves would mean working out their keys again.
 
 ### Public layers
 
@@ -752,6 +800,7 @@ One entry per event, numbered by `seq`:
 | Entry | Records |
 |---|---|
 | `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
+| `observe`, `withdraw` | A report delivered, or taken back, in a ruleset of [format 4](#reports). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
 | `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, optional `ranged` (chosen ranged parameter values), and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 
