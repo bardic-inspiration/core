@@ -106,16 +106,8 @@ const cast = (match: Match, intent: string, params?: Record<string, unknown>, va
 };
 const world = (match: Match) => JSON.stringify({ log: match.log, state: match.state });
 
-/**
- * What the mage can see: its offer, its reports and what it can spend. The request's `state` is left out: until the
- * driver requests carry public evidence alone, it is the whole view, which names the figures behind the contacts.
- */
-const seen = (match: Match): CapturedDecision => {
-  const held = match.state.experience.m1 ?? {};
-  const reports = Object.fromEntries(Object.entries(held).map(([report, keys]) => [report, Object.fromEntries(Object.entries(keys).map(([key, entry]) => [key, entry.current?.fields]))]));
-  const { request } = captureDecision(match);
-  return { request: { seat: request.seat, agent: request.agent, options: request.options, reports, slots: match.state.entities.m1.fields.slots } };
-};
+/** What the mage is given: the whole of its request, whose entities include its own `slots`. */
+const seen = (match: Match): CapturedDecision => captureDecision(match);
 
 describe('declaring a contact', () => {
   const refused = (change: (doc: any) => void): string => refusal(() => compile(change));
@@ -295,13 +287,13 @@ describe('a failed attempt', () => {
     // Nothing the mage is given does.
     expect(firstDifference(experienceOf(saving), experienceOf(disguised))).toBeNull();
     expect(firstDifference(experienceOf(saving), experienceOf(immune))).toBeNull();
-    expect(seen(saving).request).toMatchObject({ slots: 1, reports: { outcome: { last: { text: 'it slips away' } } } });
+    expect(seen(saving).request).toMatchObject({ entities: { mage: [{ fields: { slots: 1 } }] }, reports: { outcome: [{ key: 'last', fields: { text: 'it slips away' } }] } });
   });
 
   it('would show a difference, were the report to give one away', () => {
     const worked = failed({});
     expect(worked.state.game.why).toBe('charmed');
-    expect(firstDifference(experienceOf(worked), experienceOf(failed({ immune: true })))).toMatchObject({ path: ['request', 'reports', 'outcome', 'last', 'text'] });
+    expect(firstDifference(experienceOf(worked), experienceOf(failed({ immune: true })))).toMatchObject({ path: ['request', 'recall', 'outcome', 0, 'fields', 'text'] });
   });
 
   it('is the same before the cast too', () => {

@@ -867,6 +867,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     collectCellReads(ast, reads);
     return [...reads].filter((layerName) => !publicLayer(layerName));
   };
+  if (staged) registry.publicRules = { blocksMove: privateReads('blocksMove').length === 0, blocksSight: privateReads('blocksSight').length === 0 };
   const MAP_FUNCTIONS: Record<string, 'blocksMove' | 'blocksSight'> = {
     inBounds: 'blocksMove', neighbors: 'blocksMove', cellsWithin: 'blocksMove', lineOfSight: 'blocksSight',
   };

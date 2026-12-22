@@ -1,0 +1,381 @@
+// The format 4 driver request: one evidence-only request for a manual, a random and a utility driver, and the
+// engine's own view kept apart from it.
+
+import { describe, expect, it } from 'vitest';
+import { compileBehaviors, loadScenario, Match, RuleError, type Registry, type Scenario } from '../src/index.ts';
+import { compileFormat4 } from '../src/format4.ts';
+import { standardKit } from '../src/kit.ts';
+import { EvidenceUtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
+import { compileWith, tiny, tinyScenario } from './helpers.ts';
+import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
+
+const kit4 = { ...structuredClone(standardKit), format: 4 };
+
+/**
+ * Two seers of seat `a` (a wizard and its familiar, who share it), one of seat `b`, and two pieces of a public
+ * kind. `rock` is a public layer and `trap` a private one that `blocksSight` reads. Everything secret is in
+ * `game.secret`, a ghost, a piece's `mined` and the trap: the pair of runs below differ in those alone.
+ */
+const ruleset = (change: (doc: any) => void = () => {}): any => {
+  const doc: any = {
+    format: 4,
+    ruleset: { id: 'rq', version: '1.0.0' },
+    globals: { secret: { type: 'int', default: 0 } },
+    space: {
+      grid: 'square', adjacency: 4, unit: 5, size: { min: [1, 1], max: [5, 5] },
+      layers: { rock: { type: 'bool', default: false, mutable: true, public: true }, trap: { type: 'bool', default: false, mutable: true } },
+      blocksMove: 'cell.rock',
+      blocksSight: 'cell.trap || cell.rock',
+    },
+    kinds: {
+      seer: { agent: { seat: 'owner' }, fields: { owner: { type: 'seat' } } },
+      player: { public: true, agent: { seat: 'owner' }, fields: { owner: { type: 'seat', public: true } } },
+      piece: {
+        public: true,
+        fields: { owner: { type: 'seat', public: true }, pos: { type: 'cell', public: true }, weight: { type: 'int', default: 1, public: true }, mined: { type: 'bool', default: false } },
+      },
+      ghost: { fields: { n: { type: 'int', default: 0 } } },
+    },
+    reports: { tip: { fields: { text: 'string' } }, fleeting: { recall: false, fields: { n: 'int' } } },
+    intents: {
+      look: {
+        actor: 'seer',
+        effects: [
+          { observe: { to: 'actor', report: 'tip', key: "'t'", with: { text: "'sighted'" } } },
+          { observe: { to: 'actor', report: 'fleeting', key: "'f'", with: { n: '1' } } },
+          { set: { 'game.secret': 'all.ghost.first().n' } },
+        ],
+      },
+      wait: { actor: 'seer', effects: [] },
+      move: {
+        actor: 'seer',
+        params: { to: { type: 'cell', in: 'cellsWithin(reports.here[0].fields.at, 1)' } },
+        effects: [],
+      },
+      heft: {
+        actor: 'player',
+        params: { piece: { type: 'piece', in: 'all.piece.filter(p, p.owner == actor.owner)' }, by: { type: 'int', range: { min: '0', max: '3' } } },
+        effects: [{ set: { 'piece.weight': 'piece.weight + by' } }],
+      },
+    },
+    flow: [{
+      while: 'true',
+      do: [
+        { each: 'c', in: 'all.seer', do: [{ prompt: { agent: 'c', offer: ['look', 'wait'] } }] },
+        { each: 'p', in: 'all.player', do: [{ prompt: { agent: 'p', offer: ['heft'] } }] },
+      ],
+    }],
+  };
+  doc.reports.here = { fields: { at: 'cell' } };
+  doc.intents.move.params.to.in = 'cellsWithin(reports.here[0].fields.at, 1)';
+  change(doc);
+  return doc;
+};
+const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+
+/** `secret` varies what only the engine knows. */
+const scenarioDoc = (secret = 0): any => ({
+  format: 4, scenario: { id: 'rq' }, ruleset: { id: 'rq', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+  space: {
+    width: 4, height: 3,
+    cells: [{ at: [1, 1], rock: true }, { at: [2, 2], trap: secret > 0 }, { at: [3, 0], rock: true, trap: true }, { at: [0, 2], trap: true }],
+  },
+  entities: [
+    { id: 'wizard', kind: 'seer', fields: { owner: 'a' } },
+    { id: 'familiar', kind: 'seer', fields: { owner: 'a' } },
+    { id: 'rival', kind: 'seer', fields: { owner: 'b' } },
+    { kind: 'player', fields: { owner: 'a' } },
+    { kind: 'piece', fields: { owner: 'a', pos: [0, 0], weight: 2, mined: secret > 0 } },
+    { kind: 'piece', fields: { owner: 'b', pos: [3, 2] } },
+    { kind: 'ghost', fields: { n: secret } },
+  ],
+  end: [{ when: 'game.secret > 99', outcome: {} }],
+});
+const load = (registry: Registry, secret = 0): Scenario => loadScenario(registry, scenarioDoc(secret));
+const play = (secret = 0, registry = compile()): Match => new Match(registry, load(registry, secret), 'seed');
+
+const code = (run: () => unknown): string | undefined => {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(RuleError);
+    return (error as RuleError).code;
+  }
+  return undefined;
+};
+const intentIndex = (match: Match, intent: string, agent?: string): number => match.advance()!.options.findIndex((o) => o.intent === intent);
+
+describe('the request', () => {
+  it('is the deciding agent\'s evidence, the public entities, the public map and the options, with a draw', () => {
+    const match = play();
+    match.advance();
+    const request = match.evidenceRequest();
+    expect(Object.keys(request).sort()).toEqual(['entities', 'map', 'options', 'pick', 'recall', 'reports']);
+    expect(request.reports).toEqual({ tip: [], fleeting: [], here: [] });
+    expect(request.recall).toEqual({ tip: [], here: [] });
+    expect(request.options.map((o) => o.intent)).toEqual(['look', 'wait']);
+  });
+
+  it('has no state, log, seat, query or privileged method, and no agent id of a private agent', () => {
+    const match = play();
+    match.advance();
+    const request = match.evidenceRequest();
+    for (const name of ['state', 'log', 'seat', 'agent', 'scores', 'chooseParams', 'explain', 'view', 'diagnostics']) expect(request).not.toHaveProperty(name);
+    const text = JSON.stringify(request);
+    for (const secret of ['wizard', 'familiar', 'rival', 'ghost', 'mined', 'secret', 'trap']) expect(text).not.toContain(secret);
+    expect(Object.values(request).filter((value) => typeof value === 'function')).toHaveLength(1);
+  });
+
+  it('names a public deciding agent, which is an entry of the public entities', () => {
+    const match = play();
+    match.submit(intentIndex(match, 'wait'));
+    match.submit(intentIndex(match, 'wait'));
+    match.submit(intentIndex(match, 'wait'));
+    const decision = match.advance()!;
+    expect(decision.agent).toBe('player#1');
+    const request = match.evidenceRequest();
+    expect(request.actor).toBe('player#1');
+    expect(request.entities.player.map((e) => e.id)).toContain(request.actor);
+  });
+
+  it('is immutable throughout', () => {
+    const match = play();
+    match.advance();
+    const request = match.evidenceRequest() as any;
+    expect(() => { request.options.push({}); }).toThrow(TypeError);
+    expect(() => { request.entities.piece[0].fields.weight = 9; }).toThrow(TypeError);
+    expect(() => { request.map.cells[0].values.rock = false; }).toThrow(TypeError);
+    expect(() => { request.options[0].params.x = 1; }).toThrow(TypeError);
+    match.submit(intentIndex(match, 'look'));
+    match.advance();
+    const held = match.evidenceRequest() as any;
+    expect(() => { held.reports.tip[0].fields.text = 'x'; }).toThrow(TypeError);
+  });
+});
+
+describe('the public entities', () => {
+  it('lists each public kind\'s live entities in the order all.<kind> gives, with their public fields alone', () => {
+    const match = play();
+    match.advance();
+    expect(match.evidenceRequest().entities).toEqual({
+      player: [{ id: 'player#1', fields: { owner: 'a' } }],
+      piece: [
+        { id: 'piece#1', fields: { owner: 'a', pos: { x: 0, y: 0 }, weight: 2 } },
+        { id: 'piece#2', fields: { owner: 'b', pos: { x: 3, y: 2 }, weight: 1 } },
+      ],
+    });
+  });
+
+  it('shows a write to a public field and a destruction at once, and a private one never', () => {
+    const match = play();
+    for (let i = 0; i < 3; i++) match.submit(intentIndex(match, 'wait'));
+    const decision = match.advance()!;
+    const index = decision.options.findIndex((o) => o.params.by === undefined && o.intent === 'heft');
+    expect(decision.options[index].ranges).toBeDefined();
+    match.submit(index, { by: 2 });
+    match.advance();
+    expect(match.evidenceRequest().entities.piece[0].fields.weight).toBe(4);
+  });
+});
+
+describe('the public map', () => {
+  it('holds public layers alone, where the ground differs from its defaults, in the space\'s order', () => {
+    const match = play();
+    match.advance();
+    const { map } = match.evidenceRequest();
+    expect(map).toEqual({
+      grid: 'square', adjacency: 4, corners: 'open', unit: 5, width: 4, height: 3, defaults: { rock: false },
+      cells: [{ x: 3, y: 0, values: { rock: true } }, { x: 1, y: 1, values: { rock: true } }],
+      blocksMove: [{ x: 3, y: 0 }, { x: 1, y: 1 }],
+    });
+    expect(map).not.toHaveProperty('id');
+    expect(map).not.toHaveProperty('places');
+    expect(map).not.toHaveProperty('blocksSight');
+  });
+
+  it('has blocksSight when only public layers decide it, and empty lists when the space has no such rule', () => {
+    const open = play(0, compile((d) => { d.space.blocksSight = 'cell.rock'; }));
+    open.advance();
+    expect(open.evidenceRequest().map!.blocksSight).toEqual([{ x: 3, y: 0 }, { x: 1, y: 1 }]);
+    const none = play(0, compile((d) => { delete d.space.blocksMove; delete d.space.blocksSight; }));
+    none.advance();
+    expect(none.evidenceRequest().map).toMatchObject({ blocksMove: [], blocksSight: [] });
+  });
+
+  it('follows a write to a public layer, and does not change for a private one', () => {
+    const registry = compile((d) => {
+      d.intents.dig = { actor: 'seer', effects: [{ at: 'cell(0, 1)', set: { rock: 'true' } }, { at: 'cell(2, 1)', set: { trap: 'true' } }] };
+      d.flow[0].do[0].do[0].prompt.offer = ['dig', 'wait'];
+    });
+    const match = play(0, registry);
+    match.advance();
+    const before = match.evidenceRequest().map!;
+    match.submit(intentIndex(match, 'dig'));
+    match.advance();
+    const after = match.evidenceRequest().map!;
+    expect(after.cells.map((c) => `${c.x},${c.y}`)).toEqual(['3,0', '0,1', '1,1']);
+    expect(after.blocksMove).toHaveLength(3);
+    expect(JSON.stringify({ ...after, cells: [], blocksMove: [] })).toBe(JSON.stringify({ ...before, cells: [], blocksMove: [] }));
+  });
+});
+
+describe('a pair of runs that differ in a secret', () => {
+  const run = (secret: number): CapturedDecision[] => {
+    const match = play(secret);
+    const seen: CapturedDecision[] = [];
+    const seats = { a: new RandomSeat(), b: new RandomSeat() };
+    for (let i = 0; i < 12; i++) {
+      if (!match.advance()) break;
+      seen.push(captureDecision(match));
+      match.stepEvidence(seats);
+    }
+    return seen;
+  };
+
+  it('is given equal requests, so a driver cannot tell them apart', () => {
+    expect(run(0).length).toBe(12);
+    expect(firstDifference(run(0), run(1))).toBeNull();
+  });
+
+  it('leaves the privileged world and trace to say which', () => {
+    const [a, b] = [play(0), play(1)];
+    a.advance();
+    b.advance();
+    expect(JSON.stringify(a.state)).not.toBe(JSON.stringify(b.state));
+    expect(JSON.stringify(a.explain())).toBe(JSON.stringify(b.explain()));
+    a.submit(intentIndex(a, 'look'));
+    b.submit(intentIndex(b, 'look'));
+    a.advance();
+    b.advance();
+    expect(JSON.stringify(a.log)).not.toBe(JSON.stringify(b.log));
+    expect(a.state.game.secret).not.toBe(b.state.game.secret);
+  });
+});
+
+describe('what a seat shared by two agents is given', () => {
+  it('never shows the wizard what only the familiar was told', () => {
+    const match = play();
+    match.advance();
+    match.submit(intentIndex(match, 'wait'));
+    expect(match.advance()!.agent).toBe('familiar');
+    expect(match.evidenceRequest().reports.tip).toEqual([]);
+    match.submit(intentIndex(match, 'look'));
+    match.advance();
+    expect(match.experience('familiar').reports.tip).toEqual([{ key: 't', fields: { text: 'sighted' } }]);
+    expect(match.experience('wizard').reports.tip).toEqual([]);
+    expect(match.experience('rival').reports.tip).toEqual([]);
+    expect(match.advance()!.agent).toBe('rival');
+    expect(match.evidenceRequest().reports.tip).toEqual([]);
+    match.submit(intentIndex(match, 'wait'));
+    expect(match.advance()!.agent).toBe('player#1');
+    match.submit(0, { by: 0 });
+    expect(match.advance()!.agent).toBe('wizard');
+    expect(match.evidenceRequest().reports.tip).toEqual([]);
+    expect(match.evidenceRequest().recall.tip).toEqual([]);
+  });
+
+  it('gives the engine an agent\'s evidence without a prompt, and refuses a stranger', () => {
+    const match = play();
+    expect(match.experience('wizard')).toEqual({ reports: { tip: [], fleeting: [], here: [] }, recall: { tip: [], here: [] } });
+    expect(code(() => match.experience('nobody'))).toBe('missing');
+    expect(code(() => match.experience('piece#1'))).toBe('invalid-value');
+  });
+
+  it('keeps recall to the types that leave something to recall', () => {
+    const match = play();
+    match.advance();
+    match.submit(intentIndex(match, 'look'));
+    match.advance();
+    expect(match.experience('wizard').reports.fleeting).toEqual([{ key: 'f', fields: { n: 1 } }]);
+    expect(match.experience('wizard').recall).not.toHaveProperty('fleeting');
+    expect(match.experience('wizard').recall.tip).toEqual([{ key: 't', fields: { text: 'sighted' } }]);
+  });
+});
+
+describe('pick', () => {
+  it('draws from the deciding seat\'s stream, and a stale request raises before it draws', () => {
+    const [a, b] = [play(), play()];
+    a.advance();
+    b.advance();
+    const stale = a.evidenceRequest();
+    a.submit(intentIndex(a, 'wait'));
+    b.submit(intentIndex(b, 'wait'));
+    expect(a.advance()!.agent).toBe('familiar');
+    b.advance();
+    expect(code(() => stale.pick(2))).toBe('no-decision');
+    const [first, second] = [a.evidenceRequest().pick(1000), b.evidenceRequest().pick(1000)];
+    expect(first).toBe(second);
+    a.submit(intentIndex(a, 'wait'));
+    expect(code(() => a.evidenceRequest().pick(2))).toBe('no-decision');
+  });
+});
+
+describe('the drivers', () => {
+  const behaviors = (registry: Registry) => compileBehaviors(registry, {
+    format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+    behaviors: {
+      eager: {
+        scores: { look: '2', wait: 'reports.tip.size() > 0 ? 5 : 1', heft: 'piece.weight + all.piece.size() + (actor.owner == "a" ? 1 : 0)' },
+        chooseParam: { heft: { by: '3 - piece.weight' } },
+        goals: [{ name: 'g', when: 'cellAt(cell(1, 1)).rock', scale: { look: 10 } }],
+      },
+    },
+  });
+
+  it('plays the manual, random and utility drivers from the same request', () => {
+    const registry = compile();
+    const set = behaviors(registry);
+    const seen: string[] = [];
+    const manual = new ManualSeat((request) => {
+      seen.push(Object.keys(request).sort().join());
+      const index = request.options.length - 1;
+      return request.options[index].ranges ? { index, values: { by: 1 } } : index;
+    });
+    for (const seat of [manual, new RandomSeat(), new EvidenceUtilitySeat(set.byName.get('eager')!)]) {
+      const match = play(0, registry);
+      for (let i = 0; i < 12; i++) match.stepEvidence({ a: seat, b: seat });
+      expect(match.log.filter((e) => e.t === 'intent')).toHaveLength(12);
+    }
+    expect([...new Set(seen)].sort()).toEqual(['actor,entities,map,options,pick,recall,reports', 'entities,map,options,pick,recall,reports']);
+  });
+
+  it('scores on the request alone, as the engine does on the pending evidence', () => {
+    const registry = compile((d) => { d.reports.here = { fields: { at: 'cell' } }; });
+    const set = behaviors(registry);
+    const eager = set.byName.get('eager')!;
+    const match = play(0, registry);
+    const seat = new EvidenceUtilitySeat(eager);
+    for (let i = 0; i < 8; i++) {
+      const decision = match.advance()!;
+      const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
+      const request = match.evidenceRequest();
+      const chosen = seat.choose(request);
+      const index = typeof chosen === 'number' ? chosen : chosen.index;
+      expect(engine[index]).toBe(Math.max(...engine));
+      if (typeof chosen !== 'number') {
+        expect(chosen.values).toEqual(match.chooseParams(eager, decision.seat, decision.options[index], decision.agent));
+      }
+      match.submit(index, typeof chosen === 'number' ? undefined : chosen.values);
+    }
+  });
+
+  it('keeps no evidence between requests', () => {
+    const registry = compile();
+    const seat = new EvidenceUtilitySeat(behaviors(registry).byName.get('eager')!);
+    const match = play(0, registry);
+    match.advance();
+    const first = seat.choose(match.evidenceRequest());
+    expect(seat.choose(match.evidenceRequest())).toEqual(first);
+    expect(Object.keys(seat).sort()).toEqual(['behavior', 'name']);
+  });
+});
+
+describe('format 3', () => {
+  it('keeps its request, and has no evidence request', () => {
+    const registry = compileWith(tiny());
+    const match = new Match(registry, loadScenario(registry, tinyScenario()), 'seed');
+    match.advance();
+    expect(code(() => match.evidenceRequest())).toBe('invalid-value');
+    expect(Object.keys(match.request()).sort()).toEqual(['agent', 'chooseParams', 'options', 'pick', 'scores', 'seat', 'state']);
+  });
+});

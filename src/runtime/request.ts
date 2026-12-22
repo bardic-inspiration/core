@@ -1,0 +1,199 @@
+// The format 4 driver request: what a person or a program choosing for an
+// agent is given, built from that agent's evidence alone. Internal until the
+// public cutover, when it replaces format 3's `SeatRequest`.
+//
+// A request is plain, deeply frozen data and one draw (`pick`). It holds no
+// state, log, seat or agent id of a private entity, and no query. A driver
+// that wants a behavior's scores works them out from the request itself
+// (`scoreRequest`), with a session built over what the request shows and
+// thrown away after.
+
+import { freeze } from 'immer';
+import type { BehaviorSpec, Registry } from '../compile/program.ts';
+import { createGridHost, noSpace } from '../host/grid.ts';
+import { rowOrder, type CellValues, type Point, type SpaceMap } from '../lib/functions.ts';
+import { createGround } from './map.ts';
+import type { Option, SeatChoice } from './match.ts';
+import { snapToStep } from './range.ts';
+import { Session, type World } from './session.ts';
+import { emptyState, recalled, type Experience, type State, type Value } from './state.ts';
+
+export type Report = { readonly key: string; readonly fields: Readonly<Record<string, Value>> };
+export type Evidence = Readonly<Record<string, readonly Report[]>>;
+export type PublicMap = {
+  readonly grid: 'square';
+  readonly adjacency: 4 | 8;
+  readonly corners: 'open' | 'closed';
+  readonly unit: number;
+  readonly width: number;
+  readonly height: number;
+  readonly levels?: number;
+  readonly defaults: CellValues;
+  readonly cells: readonly (Point & { readonly values: CellValues })[];
+  readonly blocksMove?: readonly Point[];
+  readonly blocksSight?: readonly Point[];
+};
+export type PublicEntity = { readonly id: string; readonly fields: Readonly<Record<string, Value>> };
+
+export interface EvidenceRequest {
+  readonly reports: Evidence;
+  readonly recall: Evidence;
+  /** One list for each public kind, in the order `all.<kind>` gives. */
+  readonly entities: Readonly<Record<string, readonly PublicEntity[]>>;
+  /** The deciding agent's id, when its kind is public; so it names an entry of `entities`. */
+  readonly actor?: string;
+  readonly map?: PublicMap;
+  readonly options: readonly Option[];
+  /** A draw from the deciding seat's own stream: an integer in [0, count). */
+  pick(count: number): number;
+}
+
+/** Anything that can fill a seat from a format 4 request: a person, a bundled strategy, external software. */
+export interface EvidenceSeat {
+  readonly name?: string;
+  choose(request: EvidenceRequest): SeatChoice;
+}
+
+const deep = <T>(value: T): T => freeze(structuredClone(value), true);
+
+/** What `agent` holds now, and what it recalls, by report type and then key in UTF-16 order. Every declared type is listed; a type that leaves nothing to recall is not in `recall`. */
+export function evidenceOf(registry: Registry, state: State, agent: string): { reports: Evidence; recall: Evidence } {
+  const held = Object.hasOwn(state.experience, agent) ? state.experience[agent] : {};
+  const reports: Record<string, Report[]> = {};
+  const recall: Record<string, Report[]> = {};
+  for (const spec of registry.reports.values()) {
+    const keys = Object.hasOwn(held, spec.name) ? held[spec.name] : {};
+    const names = Object.keys(keys).sort();
+    reports[spec.name] = names.flatMap((key) => (keys[key].current ? [{ key, fields: keys[key].current!.fields }] : []));
+    if (spec.recall) recall[spec.name] = names.flatMap((key) => { const fields = recalled(keys[key]); return fields ? [{ key, fields }] : []; });
+  }
+  return deep({ reports, recall });
+}
+
+/** The live entities of each public kind, in creation order, with their public fields alone. */
+export function publicEntities(registry: Registry, state: State): Record<string, readonly PublicEntity[]> {
+  const out: Record<string, PublicEntity[]> = {};
+  for (const kind of registry.kinds.values()) if (kind.public) out[kind.name] = [];
+  for (const [id, entity] of Object.entries(state.entities)) {
+    const kind = registry.kinds.get(entity.kind);
+    if (!kind?.public) continue;
+    const fields: Record<string, Value> = {};
+    for (const spec of kind.fields.values()) if (spec.public) fields[spec.name] = entity.fields[spec.name];
+    out[entity.kind].push({ id, fields });
+  }
+  return deep(out);
+}
+
+/** The map as every agent knows it: public layers alone, where the ground differs from its defaults, in the space's order. */
+export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap | undefined {
+  if (map.grid !== 'square') return undefined;
+  const layers = (registry.space.layers ?? {}) as Record<string, { public?: boolean }>;
+  const shown = [...registry.cellLayers.keys()].filter((name) => layers[name]?.public === true);
+  const project = (values: CellValues): CellValues => Object.fromEntries(shown.map((name) => [name, values[name]])) as CellValues;
+  const defaults = project(map.defaults);
+  const point = ({ x, y, z }: Point): Point => (z === undefined ? { x, y } : { x, y, z });
+  const cells = map.cells
+    .map((cell) => ({ ...point(cell), values: project(cell.values) }))
+    .filter((cell) => shown.some((name) => cell.values[name] !== defaults[name]))
+    .sort(rowOrder);
+  const rules = registry.publicRules ?? { blocksMove: false, blocksSight: false };
+  return deep({
+    grid: 'square' as const, adjacency: map.adjacency, corners: map.corners, unit: map.unit, width: map.width, height: map.height,
+    ...(map.levels === undefined ? {} : { levels: map.levels }), defaults, cells,
+    ...(rules.blocksMove ? { blocksMove: map.blocksMove.map(point).sort(rowOrder) } : {}),
+    ...(rules.blocksSight ? { blocksSight: map.blocksSight.map(point).sort(rowOrder) } : {}),
+  });
+}
+
+// ── Scoring ────────────────────────────────────────────────────────────────
+
+/** A behavior's utility for each option, with `varsOf` giving the variables an option's expressions read. */
+export function scoreOptions(behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>): number[] {
+  return options.map((option) => {
+    const score = behavior.scores.get(option.intent);
+    if (!score) return 0;
+    const vars = varsOf(option);
+    let value = Number(session.eval(score, vars));
+    for (const goal of behavior.goals) {
+      const scale = goal.scale.get(option.intent);
+      if (scale && session.eval(scale.when, vars) === true) value *= scale.factor;
+    }
+    return value;
+  });
+}
+
+/** A behavior's chosen value for each ranged parameter of one option, clamped and snapped to step. */
+export function chooseValues(behavior: BehaviorSpec, session: Session, option: Option, vars: () => Record<string, unknown>): Record<string, number> {
+  if (!option.ranges) return {};
+  const exprs = behavior.chooseParam.get(option.intent);
+  const given = exprs ? vars() : undefined;
+  const out: Record<string, number> = {};
+  for (const [key, spec] of Object.entries(option.ranges)) {
+    const expr = exprs?.get(key);
+    if (!expr) {
+      out[key] = spec.min;
+      continue;
+    }
+    out[key] = snapToStep(Number(session.eval(expr, given!)), spec);
+  }
+  return out;
+}
+
+/** What a request shows, as a session of its own: the public entities, the evidence, the public ground. Nothing is kept between requests. */
+function sessionOf(registry: Registry, request: EvidenceRequest): { session: Session; agent: string } {
+  const agent = request.actor ?? '\u0000agent';
+  const state = emptyState();
+  for (const [kind, list] of Object.entries(request.entities)) {
+    for (const entity of list) state.entities[entity.id] = { kind, fields: { ...entity.fields } };
+  }
+  const held: Record<string, Record<string, Experience>> = {};
+  for (const [report, list] of Object.entries(request.reports)) {
+    for (const { key, fields } of list) ((held[report] ??= {})[key] ??= {}).current = { fields: { ...fields } };
+  }
+  for (const [report, list] of Object.entries(request.recall)) {
+    for (const { key, fields } of list) ((held[report] ??= {})[key] ??= {}).base = { ...fields };
+  }
+  state.experience[agent] = held;
+  let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats: [] };
+  const shown = request.map;
+  if (shown) {
+    const map: SpaceMap = {
+      grid: 'square', adjacency: shown.adjacency, corners: shown.corners, unit: shown.unit, width: shown.width, height: shown.height,
+      ...(shown.levels === undefined ? {} : { levels: shown.levels }), defaults: { ...shown.defaults },
+      cells: shown.cells.map((cell) => ({ ...cell, values: { ...cell.values } })),
+      blocksMove: [...(shown.blocksMove ?? [])], blocksSight: [...(shown.blocksSight ?? [])], places: {},
+    };
+    world = {
+      host: createGridHost(map), ground: createGround(registry, map), seats: [],
+      space: { width: map.width, height: map.height, unit: map.unit, ...(map.levels === undefined ? {} : { levels: map.levels }) },
+    };
+  }
+  return { session: new Session(registry, state, world), agent };
+}
+
+function varsFor(registry: Registry, request: EvidenceRequest, session: Session, agent: string, evidence: Record<string, unknown>, option: Option): Record<string, unknown> {
+  const intent = registry.intents.get(option.intent)!;
+  const vars: Record<string, unknown> = { ...evidence };
+  if (intent.actor !== undefined && request.actor !== undefined) vars.actor = session.hydrate(request.actor, { k: 'ref', kind: intent.actor });
+  for (const param of intent.params) {
+    if (param.name in option.params) vars[param.name] = session.hydrate(option.params[param.name], param.type);
+  }
+  return vars;
+}
+
+/** A behavior's utility for each option of a request, worked out from the request alone. */
+export function scoreRequest(behavior: BehaviorSpec, request: EvidenceRequest): number[] {
+  const { registry } = behavior;
+  const { session, agent } = sessionOf(registry, request);
+  const evidence = registry.evidenceFor?.(session, agent) ?? {};
+  return scoreOptions(behavior, session, request.options, (option) => varsFor(registry, request, session, agent, evidence, option));
+}
+
+/** The ranged parameter values a behavior chooses for option `index` of a request, worked out from the request alone. */
+export function chooseRequestValues(behavior: BehaviorSpec, request: EvidenceRequest, index: number): Record<string, number> {
+  const { registry } = behavior;
+  const { session, agent } = sessionOf(registry, request);
+  const evidence = registry.evidenceFor?.(session, agent) ?? {};
+  const option = request.options[index];
+  return chooseValues(behavior, session, option, () => varsFor(registry, request, session, agent, evidence, option));
+}

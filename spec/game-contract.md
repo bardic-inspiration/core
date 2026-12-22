@@ -49,81 +49,11 @@ time. A driver can age evidence only from information made available to it.
 
 Plan: #103.
 
-`src/index.ts` exports these types. The two evidence maps contain all declared
-report types, `recall` without those declared `recall: false`. Lists and their
-nested values are immutable.
-
-```ts
-type Report = { readonly key: string, readonly fields: Readonly<Record<string, Value>> }
-type Evidence = Readonly<Record<string, readonly Report[]>>
-type PublicMap = {
-  readonly grid: 'square'
-  readonly adjacency: 4 | 8
-  readonly corners: 'open' | 'closed'
-  readonly unit: number
-  readonly width: number
-  readonly height: number
-  readonly levels?: number                 // a vertical space only
-  readonly defaults: CellValues            // public layers only
-  readonly cells: readonly (Point & { readonly values: CellValues })[]
-  readonly blocksMove?: readonly Point[]
-  readonly blocksSight?: readonly Point[]
-}
-type PublicEntity = { readonly id: string, readonly fields: Readonly<Record<string, Value>> }
-type SeatRequest = {
-  readonly reports: Evidence
-  readonly recall: Evidence
-  readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
-  readonly actor?: string                  // the deciding agent, when its kind is public
-  readonly map?: PublicMap                 // absent without a grid
-  readonly options: readonly Option[]
-  pick(count: number): number
-}
-```
-
-`Match.request()` returns this request for the pending agent.
-`Match.advance()` retains the engine's `Decision` with seat and agent ids
-for routing. Pass the request alone to a player, including a manual UI.
-`Seat.choose(request)` and `SeatChoice` keep index and optional ranged
-values. The engine can read current `{ reports, recall }` via
-`Match.experience(agentId)` for a live agent, even without a prompt.
-An engine presenting transient reports consumes the delivery events in
-order, sending only the recipient's public report values. A later request
-does not resend withdrawn observations or a history of edits.
-
-`map` is the [public map](../docs/format.md#the-public-map) as the ground stands, so any driver can
-work out what the bundled one can. `cells` lists, in the space's order, only
-cells whose public values differ from `defaults`. `blocksMove` and
-`blocksSight` are present only when every layer their rule reads is public,
-and empty when the space has no such rule. The map carries no id, no places
-and no mention of a private layer, whose name, values and writes would each
-disclose something. An author reports a place an agent should know.
-
-`entities` has one list for each [public kind](../docs/format.md#public-kinds), empty when none
-is live, in the order `all.<kind>` gives. Each entry has the public fields
-alone. A private kind or field is not mentioned.
-
-`actor` is the deciding agent's id when its kind is public, so it always names
-an entry in `entities`. It is absent when the kind is private.
-Why: a score may read `actor` for a public kind, and a driver that has the
-request alone must be able to work out the same score.
-
-The request has no state, seat union, agent id or subject id, except the ids of
-public entities in `entities`, `actor` and `options`. It has no log,
-diagnostic, private metadata or arbitrary query callbacks. `pick` uses
-the deciding seat's independent stream. It reveals only the requested
-bounded draw. A stale request cannot draw for a different decision.
-It raises `RuleError('no-decision')` before consuming a draw.
-The utility driver evaluates its compiled behavior on the same evidence
-and options as any other driver. A random driver needs only options and
-draws. Neither stores evidence across requests.
-
-Remove request methods `scores` and `chooseParams`. Engine scoring and
-choice inspection evaluate the same pure behavior on the pending evidence.
-`Match.explain()`, unrestricted expression evaluation, `view`, `agentView`,
-state, log and snapshots stay engine-only. A player-facing strategy
-explanation uses only the request and its own profile. The engine is
-responsible for withholding privileged interfaces from untrusted clients.
+The [evidence-only request](../docs/format.md#driver-requests) is built and
+internal. At the [cutover](#public-cutover) `src/index.ts` exports its types
+(`Report`, `Evidence`, `PublicMap`, `PublicEntity`, `SeatRequest`), `Match.request()`
+returns it for the pending agent, `Seat.choose(request)` takes it, and format 3's
+`SeatRequest`, with its `state`, `scores` and `chooseParams`, goes.
 
 ## Authoritative log
 

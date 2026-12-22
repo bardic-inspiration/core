@@ -200,6 +200,9 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 | `chooseParams(behavior, index)` | A behavior's chosen ranged parameter values for option `index`. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
+Format 4's evidence-only request is internal until the cutover:
+[`format.md`](format.md#driver-requests).
+
 - `new RandomSeat()` picks uniformly.
 - `new UtilitySeat(behavior)` takes the option `behavior` scores highest,
   and picks among ties. A behavior is `behaviors.byName.get(name)`.
