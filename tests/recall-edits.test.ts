@@ -169,9 +169,9 @@ describe('a rule that reads recall', () => {
   });
 
   it('ends play once what is recalled meets an end condition', () => {
-    const registry = compileFormat4({ kit: kit4, base: doc(() => {}, [{ set: { 'game.turns': '1' } }, shot('k'), { set: { 'game.turns': '2' } }]), extensions: [] });
+    const registry = compileFormat4({ kit: kit4, base: doc(() => {}, [{ set: { 'game.turns': '1' } }, shot('k'), { evaluateEnd: 'recalled' }, { set: { 'game.turns': '2' } }]), extensions: [] });
     const scenario = scenarioDoc();
-    scenario.end = [{ when: 'recallOf(all.token[0]).shot.size() > 0', outcome: { turns: 'game.turns' } }];
+    scenario.end = [{ at: 'recalled', when: 'recallOf(all.token[0]).shot.size() > 0', outcome: { turns: 'game.turns' } }];
     const match = new Match(registry, loadScenarioWith(registry, scenario), 'seed');
     expect(match.advance()).toBeNull();
     expect(match.outcome).toEqual({ turns: 1 });

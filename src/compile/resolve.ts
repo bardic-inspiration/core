@@ -162,7 +162,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   // Vertical space is format 4's. Format 3 stays flat.
@@ -1547,6 +1547,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           else if (key !== undefined && op === 'restoreMemory') out.push({ op, to, report: report.name, key });
           else if (key !== undefined && op !== 'restoreMemory') out.push({ op, to, report: report.name, key, fields });
         }
+      } else if ('validate' in fx) {
+        out.push({ op: 'validate' });
+      } else if ('evaluateEnd' in fx) {
+        const label = (fx as unknown as { evaluateEnd: string }).evaluateEnd;
+        registry.schedules.add(label);
+        out.push({ op: 'evaluateEnd', label });
       } else if ('checkpoint' in fx) {
         const label = fx.checkpoint === true ? 'default' : fx.checkpoint;
         registry.checkpoints.add(label);

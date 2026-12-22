@@ -76,34 +76,8 @@ history merely by taking its seat.
 
 Plan: #103.
 
-A **root action** starts with an accepted choice or referee ruling outside
-any unresolved action. Nested intents, calls, signals and reactions share
-that root. Settling it means returning from all that work before the
-surrounding flow resumes. Each iteration of a repeating top-level prompt
-starts a new root. Setup and normal flow exhaustion also settle. A referee
-batch outside a root settles on commit. During a suspended root the
-batch still validates atomically but ordinary victory waits for the
-root. Settle once per boundary, never after a terminal result.
-
-1. Check all affected live entities in deterministic order (entity id,
-   then check declaration). Creation and type, reference and map safety
-   checks remain immediate. Referee edits still validate atomically.
-2. Evaluate ordinary scenario ends in declaration order. Record the first
-   matching outcome and stop. If the exhausted flow has no winner, record
-   generic completion only after this pass.
-
-Two independent effects allow earlier intervention. `validate: true`
-runs the checks alone. `evaluateEnd: label` evaluates just the conditions
-with that literal `end[].at` label in declaration order at this point.
-Unlabelled conditions run only at settlement. Reject an unknown schedule
-label. Neither effect advances time, delivers evidence or implies rollback.
-A failed check stops play with `RuleError('invalid-value')` identifying the
-entity and failed check. Earlier valid writes stay in the log. Never check
-victory after a failed validation at the same settlement.
-
 Authors use explicit writes to game clocks and named signals for elapsed
 time. A driver can age evidence only from information made available to it.
-Adding an unused declaration cannot change execution.
 
 ## Suspension and limits
 

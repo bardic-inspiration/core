@@ -18,6 +18,7 @@ import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
+import { dialectOf, publicDialect } from '../validate.ts';
 import { apply, emptyState, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 function affectedDeps(prevState: State, event: Write | Marker): string[] {
@@ -91,9 +92,11 @@ type At = [block: string, index: number];
 /**
  * A block frame carries `cause`: the `seq` of the intent or signal its
  * effects run under, which every entry they log records. The flow has none.
+ * In format 4, `root` marks the block of an outer action: the intent a choice
+ * or ruling enters outside any unresolved action. Leaving it settles the action.
  */
 type Frame =
-  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; returns?: { local: string; returned: string }[] }
+  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; returns?: { local: string; returned: string }[] }
   | { f: 'each'; at: At; items: Value[]; i: number; entered?: true }
   | { f: 'while'; at: At; entered?: true }
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number }
@@ -260,6 +263,8 @@ export class Match {
   /** The log entry that created each entity, by id. */
   private readonly createdAt = new Map<string, number>();
   private readonly visByDep = new Map<string, Set<string>>();
+  /** Format 4: state is checked and victory evaluated at settlement, not after each write. */
+  private readonly staged: boolean;
   readonly seed: string;
   readonly registry: Registry;
   readonly scenario: Scenario;
@@ -268,6 +273,7 @@ export class Match {
     this.registry = registry;
     this.scenario = scenario;
     this.seed = String(seed);
+    this.staged = dialectOf(registry) !== publicDialect;
     if (options?.coverage) this.coverage = resolveCoverageSink(registry, options.coverage);
     const snapshot = Match.restoring;
     if (snapshot) {
@@ -307,7 +313,8 @@ export class Match {
     for (const event of scenario.setup) this.record(event);
     this.settlePerception();
     this.stack.push({ f: 'block', block: 'flow', pc: 0, vars: {}, boundary: true });
-    this.checkEnd();
+    if (this.staged) this.settle();
+    else this.checkEnd();
   }
 
   /** @internal */
@@ -396,7 +403,9 @@ export class Match {
       if (steps > MAX_STEPS) throw new RuleError('limit', 'the flow ran a million steps without reaching a decision');
       const top = this.stack[this.stack.length - 1];
       if (!top) {
-        this.record({ t: 'end', outcome: { result: 'complete' } });
+        // Generic completion is recorded only after settlement finds no winner.
+        if (this.staged) this.settle();
+        if (!this.state.ended) this.record({ t: 'end', outcome: { result: 'complete' } });
         break;
       }
       switch (top.f) {
@@ -752,7 +761,9 @@ export class Match {
     this.restoredAtPending = false;
     this.drawn = null;
     for (const event of events) this.record(event, seat, undefined, wasPending);
-    this.checkEnd(undefined, 'write');
+    // A batch outside an outer action settles on commit. While one is suspended, victory waits for it.
+    if (!this.staged) this.checkEnd(undefined, 'write');
+    else if (!this.inRoot()) this.settle();
   }
 
   /**
@@ -889,11 +900,11 @@ export class Match {
     return entry.seq;
   }
 
-  /** A rule's write: recorded under its cause, then the scenario's end conditions are checked. */
+  /** A rule's write: recorded under its cause. Format 3 then checks the scenario's end conditions; format 4 waits for settlement. */
   private write(event: Write): void {
     const cause = this.cause();
     this.record(event, undefined, cause);
-    this.checkEnd(cause, 'write');
+    if (!this.staged) this.checkEnd(cause, 'write');
   }
 
   /** The `seq` of the intent or signal the effects on top of the stack run under. */
@@ -910,7 +921,7 @@ export class Match {
     this.stack.push({ f: 'block', block, pc: 0, vars, boundary: false, cause: this.cause() });
   }
 
-  private checkEnd(cause?: number, mode: 'setup' | 'write' | 'checkpoint' = 'setup', label?: string): void {
+  private checkEnd(cause?: number, mode: 'setup' | 'write' | 'checkpoint' | 'label' = 'setup', label?: string): void {
     if (this.state.ended) return;
     const hasCheckpoints = this.registry.checkpoints.size > 0;
     const session = this.sessionNow();
@@ -922,7 +933,7 @@ export class Match {
         if (hasCheckpoints && condition.immediate !== true) continue;
       } else if (mode === 'checkpoint') {
         if (condition.at !== undefined && condition.at !== label) continue;
-      }
+      } else if (condition.at !== label) continue;
       const cached = this.endCache.get(i);
       let ok: boolean;
       if (cached && !cached.dirty) {
@@ -939,6 +950,59 @@ export class Match {
       this.record({ t: 'end', outcome }, undefined, cause);
       return;
     }
+  }
+
+  /** True while an outer action is unresolved: some block on the stack is the root of one. */
+  private inRoot(): boolean {
+    return this.stack.some((frame) => frame.f === 'block' && frame.root === true);
+  }
+
+  /**
+   * Format 4 settlement, once per boundary and never after a terminal result:
+   * the affected entities are checked, then the scenario's unlabelled ends are
+   * evaluated in declaration order. A failed check raises before any end is.
+   */
+  private settle(cause?: number): void {
+    if (this.state.ended) return;
+    this.checkDirty('settlement', true);
+    this.checkEnd(cause, 'setup');
+  }
+
+  /**
+   * Checks every entity with a check that may have changed since the last
+   * check, and raises `invalid-value` naming each failed entity and check.
+   * `ordered` runs them by entity id, then check declaration.
+   */
+  private checkDirty(where: string, ordered: boolean): void {
+    const session = this.sessionNow();
+    const keys = [...this.dirtyChecks];
+    if (ordered) {
+      const parts = (key: string) => [key.slice(0, key.lastIndexOf('\u0000')), Number(key.slice(key.lastIndexOf('\u0000') + 1))] as const;
+      keys.sort((a, b) => {
+        const [idA, indexA] = parts(a);
+        const [idB, indexB] = parts(b);
+        return idA < idB ? -1 : idA > idB ? 1 : indexA - indexB;
+      });
+    }
+    const failed: string[] = [];
+    for (const checkKey of keys) {
+      const sep = checkKey.lastIndexOf('\u0000');
+      const id = checkKey.slice(0, sep);
+      const idx = Number(checkKey.slice(sep + 1));
+      const entity = this.state.entities[id];
+      if (!entity) continue;
+      const kind = this.registry.kinds.get(entity.kind)!;
+      const check = kind.checks[idx];
+      const deps = new Set<string>([`e:${id}`]);
+      const ok = session.evalTracked(check.that, { self: session.handle(id, kind.name) }, deps) === true;
+      const prevDeps = this.checkDeps.get(checkKey);
+      if (prevDeps) unindexDeps(this.checkByDep, checkKey, prevDeps);
+      this.checkDeps.set(checkKey, deps);
+      indexDeps(this.checkByDep, checkKey, deps);
+      if (!ok) failed.push(`${id}: ${check.message}`);
+    }
+    if (failed.length > 0) throw new RuleError('invalid-value', `${where} failed kind checks: ${failed.join('; ')}`);
+    this.dirtyChecks.clear();
   }
 
   /** Memory clock: `state.checkpoints` when the ruleset declares any checkpoint, else the count of `intent` entries so far. */
@@ -1107,6 +1171,7 @@ export class Match {
   /** A finished block leaves the stack; a procedure's block hands its returns to the caller. */
   private leave(frame: Extract<Frame, { f: 'block' }>): void {
     this.stack.pop();
+    if (frame.root) this.settle(frame.cause);
     if (!frame.returns) return;
     const caller = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'block' }>;
     for (const { local, returned } of frame.returns) this.bind(caller, local, frame.vars[returned]);
@@ -1122,7 +1187,9 @@ export class Match {
   }
 
   private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string): void {
-    this.stack.push({ f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause });
+    // An intent chosen while an action is unresolved is part of that action.
+    const root = this.staged && !this.inRoot();
+    this.stack.push({ f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause, ...(root ? { root: true as const } : {}) });
   }
 
   /**
@@ -1524,33 +1591,19 @@ export class Match {
       case 'restoreMemory':
         this.edit(fx);
         break;
+      case 'validate':
+        // Checks alone: no end is evaluated, no time passes, nothing is delivered.
+        this.checkDirty('validate', true);
+        break;
+      case 'evaluateEnd':
+        this.checkEnd(this.cause(), 'label', fx.label);
+        break;
       case 'checkpoint': {
         const cause = this.cause();
         // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel
         this.record({ t: 'checkpoint', label: fx.label, count: this.state.checkpoints + 1 }, undefined, cause);
         // 2. Kind checks on created or affected live entities since the last checkpoint
-        const session = this.sessionNow();
-        const failed: string[] = [];
-        for (const checkKey of this.dirtyChecks) {
-          const sep = checkKey.lastIndexOf('\u0000');
-          const id = checkKey.slice(0, sep);
-          const idx = Number(checkKey.slice(sep + 1));
-          const entity = this.state.entities[id];
-          if (!entity) continue;
-          const kind = this.registry.kinds.get(entity.kind)!;
-          const check = kind.checks[idx];
-          const deps = new Set<string>([`e:${id}`]);
-          const ok = session.evalTracked(check.that, { self: session.handle(id, kind.name) }, deps) === true;
-          const prevDeps = this.checkDeps.get(checkKey);
-          if (prevDeps) unindexDeps(this.checkByDep, checkKey, prevDeps);
-          this.checkDeps.set(checkKey, deps);
-          indexDeps(this.checkByDep, checkKey, deps);
-          if (!ok) failed.push(`${id}: ${check.message}`);
-        }
-        if (failed.length > 0) {
-          throw new RuleError('invalid-value', `checkpoint "${fx.label}" failed kind checks: ${failed.join('; ')}`);
-        }
-        this.dirtyChecks.clear();
+        this.checkDirty(`checkpoint "${fx.label}"`, false);
         // 3. Perception settle hook
         this.settlePerception(cause);
         // 4. Scenario end conditions matching this checkpoint

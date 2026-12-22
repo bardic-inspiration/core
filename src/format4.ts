@@ -27,7 +27,10 @@ export interface ReplaceMemoryDoc { replaceMemory: { to: string; report: string;
 export interface FabricateDoc { fabricate: { to: string; report: string; key: string; with: Record<string, string | number | boolean> } }
 export interface RestoreMemoryDoc { restoreMemory: { to: string; report: string; key: string } }
 
-export type EffectDoc4 = Staged<EffectDoc> | ObserveDoc | WithdrawDoc | ForgetDoc | ReplaceMemoryDoc | FabricateDoc | RestoreMemoryDoc;
+export interface ValidateDoc { validate: true }
+export interface EvaluateEndDoc { evaluateEnd: string }
+
+export type EffectDoc4 = Staged<EffectDoc> | ValidateDoc | EvaluateEndDoc | ObserveDoc | WithdrawDoc | ForgetDoc | ReplaceMemoryDoc | FabricateDoc | RestoreMemoryDoc;
 
 /** One thing the rules can tell one observer. */
 export interface ReportDoc {

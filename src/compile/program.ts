@@ -105,6 +105,8 @@ export type Fx =
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'checkpoint'; label: string }
+  | { op: 'validate' }
+  | { op: 'evaluateEnd'; label: string }
   | { op: 'observe'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[]; subject?: Compiled }
   | { op: 'withdraw'; to: Compiled; report: string; key?: Compiled }
   | { op: 'forget'; to: Compiled; report: string; key?: Compiled }
@@ -211,6 +213,8 @@ export interface Registry {
   reports: Map<string, ReportSpec>;
   /** Every checkpoint label declared by the ruleset. */
   checkpoints: Set<string>;
+  /** Format 4: every `end[].at` label an `evaluateEnd` effect names. Empty in format 3. */
+  schedules: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
   /** The ruleset's tables after extensions, by name, as plain values. */

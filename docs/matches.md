@@ -33,7 +33,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
 - The flow runs until a prompt needs a decision ([Decisions](#decisions)),
   and goes on when the decision is taken.
 - A match ends in one of three ways, each an `end` entry:
-  - with the outcome of the first scenario end condition that holds. When a
+  - with the outcome of the first scenario end condition that holds. In format
+    4 this is [settlement](format.md#settlement). In format 3, when a
     ruleset declares no `checkpoint` effects, end conditions are checked in
     declaration order once after setup and after every write a rule or a
     referee makes. When a ruleset declares at least one `checkpoint`, end
@@ -67,7 +68,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   than zero dice or of a die with no sides, a `done` outside any prompt, and
   a flow that runs a million steps without reaching a decision.
 - A kind's checks are enforced when an instance is created, after a
-  referee's changes, and at every `checkpoint`. A rule's `set` does not run
+  referee's changes, and at every `checkpoint` (in format 4, at every
+  [settlement](format.md#settlement) and at `validate`). A rule's `set` does not run
   them; `Match.violations()` reports every check that fails in the current
   state.
 - Chance comes only from seeded streams: one for the rules' dice, keyed by
