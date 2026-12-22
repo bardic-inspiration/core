@@ -1,6 +1,6 @@
 ---
 name: next-subissue
-description: Implement the next open task of a plan (a parent issue labeled `plan`), in the order its sub-issues are listed, on a branch off the integration branch, open a PR that closes it against that branch, then watch CI and fix failed checks until green. Use when asked to "do the next sub-issue" of a plan (for example #43) or when /next-subissue is invoked with a parent issue and an integration branch.
+description: 'Implement the next open task of a plan (a parent issue labeled `plan`), in the order its sub-issues are listed, on a branch off the integration branch, open a PR that closes it against that branch, then watch CI and fix failed checks until green. Use when asked to "do the next sub-issue" of a plan (for example #43) or when /next-subissue is invoked with a parent issue and an integration branch.'
 ---
 
 # Next sub-issue

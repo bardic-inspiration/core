@@ -1,6 +1,6 @@
 ---
 name: sentinel
-description: Orchestrate a whole plan unattended. Starts one worker session per sub-issue in the plan's order, verifies and merges each PR into an integration branch, closes the sub-issue, then starts an Opus review session and opens the final PR to main. Use when invoked as "/sentinel #ISSUE /worker-skill" (for example "/sentinel #43 /next-subissue"), or when asked to run a plan's sub-issues end to end.
+description: 'Orchestrate a whole plan unattended. Starts one worker session per sub-issue in the plan''s order, verifies and merges each PR into an integration branch, closes the sub-issue, then starts an Opus review session and opens the final PR to main. Use when invoked as "/sentinel #ISSUE /worker-skill" (for example "/sentinel #43 /next-subissue"), or when asked to run a plan''s sub-issues end to end.'
 ---
 
 # Sentinel
