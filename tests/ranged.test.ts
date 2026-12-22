@@ -6,37 +6,40 @@ import {
 
 function rangedRuleset(overrides: Partial<RulesetDoc> = {}): RulesetDoc {
   return {
-    format: 3,
+    format: 4,
     ruleset: { id: 'ranged-test', version: '0.1.0' },
     seats: ['a'],
     globals: {
-      minVal: { type: 'int', default: 2 },
-      maxVal: { type: 'int', default: 10 },
-      stepVal: { type: 'int', default: 2 },
       picked: { type: 'int', default: 0 },
       pickedNum: { type: 'number', default: 0 },
       secret: { type: 'int', default: 5, visible: false },
     },
     kinds: {
       actor: {
+        public: true,
         agent: { seat: 'seat' },
-        fields: { seat: 'seat' },
+        fields: {
+          seat: 'seat',
+          minVal: { type: 'int', default: 2, public: true },
+          maxVal: { type: 'int', default: 10, public: true },
+          stepVal: { type: 'int', default: 2, public: true },
+        },
       },
     },
     intents: {
       bet: {
+        actor: 'actor',
         params: {
-          actor: 'actor',
           amount: {
             type: 'int',
-            range: { min: 'game.minVal', max: 'game.maxVal', step: 'game.stepVal' },
+            range: { min: 'actor.minVal', max: 'actor.maxVal', step: 'actor.stepVal' },
           },
         },
         effects: [{ set: { 'game.picked': 'amount' } }],
       },
       scale: {
+        actor: 'actor',
         params: {
-          actor: 'actor',
           factor: {
             type: 'number',
             range: { min: 0.5, max: 2.5 },
@@ -45,12 +48,12 @@ function rangedRuleset(overrides: Partial<RulesetDoc> = {}): RulesetDoc {
         effects: [{ set: { 'game.pickedNum': 'factor' } }],
       },
       pass: {
-        params: { actor: 'actor' },
+        actor: 'actor',
         effects: [],
       },
     },
     flow: [
-      { prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bet', 'scale', 'pass'] } },
+      { prompt: { agent: 'all.actor.first()', offer: ['bet', 'scale', 'pass'] } },
     ],
     ...overrides,
   };
@@ -58,12 +61,11 @@ function rangedRuleset(overrides: Partial<RulesetDoc> = {}): RulesetDoc {
 
 function makeScenario(registry: ReturnType<typeof compile>, game?: Record<string, unknown>) {
   return loadScenario(registry, {
-    format: 3,
+    format: 4,
     scenario: { id: 's' },
     ruleset: { id: registry.id, version: registry.version },
     seats: { a: {} },
-    ...(game ? { game } : {}),
-    entities: [{ id: 'a1', kind: 'actor', fields: { seat: 'a' } }],
+    entities: [{ id: 'a1', kind: 'actor', fields: { seat: 'a', ...game } }],
   });
 }
 
@@ -72,14 +74,14 @@ describe('ranged parameters: compile-time checks', () => {
     const doc = rangedRuleset({
       intents: {
         bad: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'int', in: '[1, 2]', range: { min: 1, max: 5 } },
           },
           effects: [],
         },
       },
-      flow: [{ prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bad'] } }],
+      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bad'] } }],
     });
     expect(() => compile({ base: doc })).toThrow(CompileError);
   });
@@ -88,14 +90,14 @@ describe('ranged parameters: compile-time checks', () => {
     const doc = rangedRuleset({
       intents: {
         bad: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'string', range: { min: 1, max: 5 } },
           },
           effects: [],
         },
       },
-      flow: [{ prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bad'] } }],
+      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bad'] } }],
     });
     expect(() => compile({ base: doc })).toThrow(CompileError);
   });
@@ -104,15 +106,15 @@ describe('ranged parameters: compile-time checks', () => {
     const doc = rangedRuleset({
       intents: {
         bad: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'int', range: { min: 1, max: 10 } },
             y: { type: 'int', range: { min: 'x', max: 10 } },
           },
           effects: [],
         },
       },
-      flow: [{ prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bad'] } }],
+      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bad'] } }],
     });
     expect(() => compile({ base: doc })).toThrow(CompileError);
   });
@@ -121,15 +123,15 @@ describe('ranged parameters: compile-time checks', () => {
     const doc = rangedRuleset({
       intents: {
         bad: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'int', range: { min: 1, max: 10 } },
           },
           gate: 'x > 2',
           effects: [],
         },
       },
-      flow: [{ prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bad'] } }],
+      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bad'] } }],
     });
     expect(() => compile({ base: doc })).toThrow(CompileError);
   });
@@ -153,7 +155,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     expect(decision.options).toHaveLength(3);
 
     const betOpt = decision.options.find((o) => o.intent === 'bet')!;
-    expect(betOpt.params).toEqual({ actor: 'a1' });
+    expect(betOpt.params).toEqual({});
     expect(betOpt.ranges).toEqual({
       amount: { type: 'int', min: 2, max: 10, step: 2 } satisfies RangeSpec,
     });
@@ -181,21 +183,21 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const doc = rangedRuleset({
       intents: {
         bet: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             amount: { type: 'int', range: { min: 1, max: 5 } },
           },
           effects: [],
         },
         badStep: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             amount: { type: 'int', range: { min: 1, max: 5, step: 0.5 } },
           },
           effects: [],
         },
       },
-      flow: [{ prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['bet', 'badStep'] } }],
+      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bet', 'badStep'] } }],
     });
     const registry = compile({ base: doc });
     const match = new Match(registry, makeScenario(registry), 'seed-1');
@@ -248,7 +250,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     expect(intentEvent).toMatchObject({
       t: 'intent',
       intent: 'bet',
-      params: { actor: 'a1', amount: 6 },
+      params: { amount: 6 },
       of: 3,
       ranged: true,
     });
@@ -301,7 +303,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const scenario = makeScenario(registry, { minVal: 0, maxVal: 10, stepVal: 4 });
     // Aligned values for bet.amount: 0, 4, 8
     const behaviors = compileBehaviors(registry, {
-      format: 3,
+      format: 4,
       behaviorSet: { id: 'test' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
@@ -335,14 +337,15 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
   it('traces host calls of derived values evaluated in range bounds when later read by a gate', () => {
     const reg = compile({
       base: {
-        format: 3,
+        format: 4,
         ruleset: { id: 'range-trace', version: '0.1.0' },
         seats: ['a'],
         space: { grid: 'square', adjacency: 4, unit: 1 },
         kinds: {
           unit: {
+            public: true,
             agent: { seat: 'seat' },
-            fields: { seat: 'seat', pos: 'cell' },
+            fields: { seat: 'seat', pos: { type: 'cell', public: true } },
             derived: {
               nearby: { type: 'int', value: 'cellsWithin(self.pos, 1).size()' },
             },
@@ -350,22 +353,22 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
         },
         intents: {
           first: {
-            params: { actor: 'unit', n: { type: 'int', range: { min: '1', max: 'actor.nearby' } } },
+            actor: 'unit', params: { n: { type: 'int', range: { min: '1', max: 'actor.nearby' } } },
             effects: [],
           },
           second: {
-            params: { actor: 'unit' },
+            actor: 'unit',
             gate: 'actor.nearby > 0',
             effects: [],
           },
         },
         flow: [
-          { prompt: { agent: 'all.unit.first()', with: { actor: 'all.unit.first()' }, offer: ['first', 'second'] } },
+          { prompt: { agent: 'all.unit.first()', offer: ['first', 'second'] } },
         ],
       },
     });
     const scen = loadScenario(reg, {
-      format: 3,
+      format: 4,
       scenario: { id: 's' },
       ruleset: { id: 'range-trace', version: '0.1.0' },
       seats: { a: {} },
@@ -383,7 +386,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const registry = compile({ base: rangedRuleset() });
     const scenario = makeScenario(registry);
     const behaviors = compileBehaviors(registry, {
-      format: 3,
+      format: 4,
       behaviorSet: { id: 'nan-test' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
@@ -409,22 +412,22 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const doc = rangedRuleset({
       intents: {
         tenth: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'number', range: { min: 0, max: 1.7, step: 0.1 } },
           },
           effects: [{ set: { 'game.pickedNum': 'x' } }],
         },
         fifth: {
+          actor: 'actor',
           params: {
-            actor: 'actor',
             x: { type: 'number', range: { min: 0.1, max: 0.7, step: 0.2 } },
           },
           effects: [{ set: { 'game.pickedNum': 'x' } }],
         },
       },
       flow: [
-        { prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['tenth', 'fifth'] } },
+        { prompt: { agent: 'all.actor.first()', offer: ['tenth', 'fifth'] } },
       ],
     });
     const registry = compile({ base: doc });
@@ -466,7 +469,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
 
     // UtilitySeat snaps to max (1.7, 0.7), exact step (0.3), and ties toward min (0.4 -> 0.3)
     const behaviors = compileBehaviors(registry, {
-      format: 3,
+      format: 4,
       behaviorSet: { id: 'dec' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
@@ -486,24 +489,24 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const doc = rangedRuleset({
       intents: {
         badBoth: {
-          params: { actor: 'actor', n: { type: 'int', range: { min: '1.5', max: '3.5' } } },
+          actor: 'actor', params: { n: { type: 'int', range: { min: '1.5', max: '3.5' } } },
           effects: [],
         },
         badMin: {
-          params: { actor: 'actor', n: { type: 'int', range: { min: '1.5', max: '3' } } },
+          actor: 'actor', params: { n: { type: 'int', range: { min: '1.5', max: '3' } } },
           effects: [],
         },
         badMax: {
-          params: { actor: 'actor', n: { type: 'int', range: { min: '1', max: '3.5' } } },
+          actor: 'actor', params: { n: { type: 'int', range: { min: '1', max: '3.5' } } },
           effects: [],
         },
         wholeDouble: {
-          params: { actor: 'actor', n: { type: 'int', range: { min: '1.0', max: '3.0' } } },
+          actor: 'actor', params: { n: { type: 'int', range: { min: '1.0', max: '3.0' } } },
           effects: [],
         },
       },
       flow: [
-        { prompt: { agent: 'all.actor.first()', with: { actor: 'all.actor.first()' }, offer: ['badBoth', 'badMin', 'badMax', 'wholeDouble'] } },
+        { prompt: { agent: 'all.actor.first()', offer: ['badBoth', 'badMin', 'badMax', 'wholeDouble'] } },
       ],
     });
     const registry = compile({ base: doc });

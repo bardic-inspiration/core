@@ -16,7 +16,7 @@ Three questions separate the responsibilities of a game and its players.
 | Question | Where to look |
 |---|---|
 | What is true and what happened? | The ruleset defines the facts and how they change. A scenario supplies the starting position. The runtime resolves effects and chance against the full state and records events in the [log](matches.md#the-log-replay-and-forks). |
-| What evidence does an agent have? | The ruleset declares [visibility](format.md#hidden-information). The runtime evaluates an agent's view and tracks [memory](decisions.md#memory) at specific times. |
+| What evidence does an agent have? | The ruleset declares the [reports](format.md#reports) its rules give an agent and what is [public](format.md#public-kinds). The runtime hands a driver that evidence and nothing else ([decisions](decisions.md#evidence)). |
 | Who chooses? | A prompt names an agent. Its seat routes the [decision](decisions.md#ask-choose-record) to a driver. The driver can weigh evidence and make a poor choice. The rules resolve the consequences. |
 
 Two players can see the same bet and draw opposite conclusions. A belief
@@ -26,9 +26,7 @@ as a field changed by a reaction. The rules never query a behavior's score.
 
 A closed game fixes what can be done and lets the scenario define an end.
 An open game can admit referee changes or run without a winner. Either can
-hide information. The [specification](../SPEC.md#agent-perception) describes
-the broader design for agent experience beyond the current visibility and
-memory mechanisms.
+hide information.
 
 **Non-goals:**
 
@@ -61,6 +59,24 @@ green.
 - **`INV-5` — Host-agnostic.** Nothing reachable from `src/index.ts` or
   `src/kit.ts` imports Node or touches the file system; core runs unchanged in
   a browser or a Web Worker, and writes the same logs there as in Node.
+- **`INV-6` — Agents perceive only what the rules convey.** An agent
+  experiences play only through the ruleset's reports, recognition and recall.
+  At each observation the rules decide who perceives what, which identities each
+  observer recognizes, and the apparent result of each action, the observer's
+  own included; a game can show the whole position, or give two observers
+  different impressions of one event. The runtime resolves actions against the
+  authoritative state, and a driver receives evidence and ordered options, never
+  that state or the log. An option is permission to try: a hidden cause of
+  failure cannot withdraw the offer, a rule can require knowledge to act, and a
+  driver's guess cannot grant it. Changing drivers leaves an agent's evidence
+  and permissions as they were at the same point in play. **The test for a
+  leak:** run two positions that differ in a hidden fact, with the agent's prior
+  observations, choices and seat draws held fixed. Until a rule reveals the
+  difference, everything the game delivers to that agent is indistinguishable
+  (whether a prompt occurs, option order, identifiers, parameter bounds, errors
+  and explanations); at a reveal only the declared result and its visible
+  consequences differ ([paired runs](testing.md#paired-runs),
+  [attempts](format.md#attempts)).
 
 ## Concepts
 
@@ -75,7 +91,7 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Kit, pattern | The kit holds named templates; a ruleset or extension uses a pattern with arguments, and it expands into ordinary declarations. |
 | Registry | A compiled ruleset with its extensions: every declaration resolved, every expression type-checked, every address listed. |
 | Entity | An instance of a kind, with an id. |
-| State | The facts at a point in play, including entities, links, globals, ground, memory, counters, random streams and any outcome. |
+| State | The facts at a point in play, including entities, links, globals, ground, each agent's reports, counters, random streams and any outcome. |
 | Event | An occurrence in the match log, such as a write, a roll, a choice or a signal. An event can occur without any player seeing it. |
 | Space | A ruleset's declaration of what a map can be, and the two rules the host respects on it. |
 | Map | One playing environment for a ruleset: a document of its own, never changed by play. |
@@ -83,8 +99,8 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Host | The engine's geometry: four pure functions of one map. |
 | Scenario | Who is seated, which entities are in play and where they stand, on which map, and when the match ends. |
 | Agent | An instance of an agent kind. It has a perspective and a field naming its seat. |
-| Awareness | What is visible to an agent in the current state. |
-| Memory | The last values an agent lost sight of and the actions it perceived, subject to [retention rules](decisions.md#memory). |
+| Report | A record the rules give an agent, with a key and fields, that it holds, recalls or loses ([`format.md`](format.md#reports)). |
+| Evidence | What a driver's request carries: the agent's reports, what it recalls, and the public kinds and map. |
 | Seat | A named place in the scenario that routes decisions for its agents. A referee seat can also author changes and make rulings. |
 | Driver | A person or program choosing for a seat. The [driver API](api.md#drivers) calls a software driver a `Seat`. |
 | Behavior, behavior set | A utility driver's scoring and parameter choices, and the document that defines them against a registry. |
@@ -96,6 +112,65 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Log | The ordered entries of a match: every write, roll, decision, and signal, setup included. |
 | Snapshot | A match at a pending decision, as plain data. |
 | Record | A summary of a finished match worked out from its log alone, with a hash of the log. |
+
+### Fact, event, observation, memory, inference, choice
+
+Six things differ, and a ruleset varies each without touching the others. A
+guard sees a masked stranger take a sword the smith owns; a bystander sees the
+same taking and has no idea who owns it.
+
+| Concept | Meaning | Example | Change one thing |
+|---|---|---|---|
+| Fact | What is true at a point in play. | The smith owns the sword. | The smith sells it without telling the guard. |
+| Event | Something that happens, with a place in the execution order and a cause. | The stranger takes possession. | The transfer succeeds unseen. Ownership stays with the smith. |
+| Observation | What the rules convey to one agent at one moment. | A masked person took the sword. | A distraction hides the taking from the guard alone. |
+| Memory | Evidence the agent recalls now, possibly incomplete or false. | The guard recalls the smith identifying the sword. | The guard forgets the encounter. The earlier observation stands. |
+| Inference | A conclusion drawn from evidence and assumptions. | The guard suspects theft. | A trusting guard assumes the stranger has permission, on the same evidence. |
+| Choice | An offered attempt a driver selects for an agent. | The guard challenges the stranger. | A different driver follows quietly, on the same evidence. |
+
+Possession and ownership are separate facts, and a taking can change one
+without the other. An event gives rise to zero, one or several observations,
+and two events can have the same apparent result. A memory or a conclusion can
+be mistaken though the observation was accurate. An observation records what the
+agent experienced then, and memory what it can recall now. Losing a memory
+leaves the observation and the event as they were, and a later change of owner
+does not update a remembered owner. A replay reproduces the three even when the
+agent never decides again.
+
+A rule can gate testimony on recall. The same transfer, three times:
+
+| Point in play | The guard recalls | Can testify? | What remains true |
+|---|---|---|---|
+| After the transfer | The smith identified the sword | Yes | The bystander saw the taking too. |
+| After forgetting the encounter | The taking alone | No | The earlier encounter still occurred. |
+| After restoration | The identification and the taking | Yes | No second transfer or sighting occurred. |
+
+The gate is the same for every driver. Without such a prerequisite, forgetting
+can change a driver's preferences while leaving the offer intact. Inference
+stays with the driver: a game that models suspicion as a condition has a rule
+establish it and define its effects for every driver, and no rule reads a
+strategy's confidence or needs the bundled driver to run. A game of digital
+poker leaves the recall of a showdown and the reading of a bet to the player. A
+game about *people playing poker* can give a character a fallible memory or a
+visible tell, and then that is the game being modeled.
+
+[`tests/stolen-sword.test.ts`](../tests/stolen-sword.test.ts) plays the theft
+whole and varies each row alone ([Paired runs](testing.md#paired-runs)).
+
+**What belongs in the language.** A distinction can matter to a game without a
+keyword of its own: the ruleset names the smith, defines ownership and decides
+what counts as theft. The language says who observes a transfer, what evidence
+survives and which later rules may use it. To weigh a new primitive, express
+two games with it and without it: can the author vary one fact in the table
+without changing unrelated rules, and can a reviewer trace the consequences
+through a match log? If existing constructs already answer both, the primitive
+adds nothing.
+
+| Responsibility | Owner |
+|---|---|
+| Apply rules, resolve chance, record causes and reproduce play from choices | Runtime |
+| Define attempts, consequences, observation, communication and any mechanical effects of knowledge | Ruleset |
+| Choose among offers, weigh evidence, predict outcomes and explain preferences | Driver |
 
 ## Components
 
@@ -132,7 +207,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 3 |
+| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |
@@ -171,7 +246,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Cost of a change.** State updates do work proportional to what changed,
   not to the whole match: a ground write touches only the written cell, `set`
   updates only the changed entity's affected derived values and indexes, and
-  perception/memory updates only agents that can perceive the event. Held by
+  report updates only the agents the rules tell. Held by
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:

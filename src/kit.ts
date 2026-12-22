@@ -5,7 +5,7 @@ import type { KitDoc } from './format.ts';
 
 /** The standard pattern kit from `kit/patterns.yaml`, as parsed data. */
 export const standardKit: KitDoc = {
-  "format": 3,
+  "format": 4,
   "kit": {
     "id": "core-kit",
     "version": "0.1.0"

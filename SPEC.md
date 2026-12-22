@@ -12,79 +12,16 @@ bundled AI making those choices.
 
 Start with the [architecture](docs/architecture.md) for the shared terms
 and [invariants](docs/architecture.md#invariants). The work ahead is one
-track in two releases. [v2.0.0](#v200--the-game-model) replaces how a game
-reports to its players, with format 4. [v2.1.0](#v210--the-build-out) builds
-on that contract and adds to it. Every example here is written in format 4.
+release, [v2.1.0](#v210--the-build-out), which builds on the game model the
+reference describes and adds to it. Every example here is written in format 4.
 
 | Read | For |
 |---|---|
-| [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: facts, events, observations, memory, inference and choices, with timing, replay and paired tests. |
-| [`spec/game-contract.md`](spec/game-contract.md) | v2.0.0: format 4 declarations, evidence, drivers, settlement, the log and migration. |
 | [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
-## Agent perception
-
-Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
-
-**An agent experiences play only through the ruleset's perception rules.**
-At an explicit observation boundary the rules determine who perceives
-what, which identities each observer recognizes and the apparent result
-of each action, including the observer's own. A game can show the entire
-position or give two observers different impressions of the same event.
-The runtime resolves actions against authoritative state. Agents receive
-only what the rules convey, with no direct access to that state or the
-raw event log.
-
-**Test for a leak.** Run two positions that differ in a hidden fact. Hold
-the agent's prior observations, choices and seat draws fixed. Until a rule
-reveals a difference, everything the game delivers to that agent must be
-indistinguishable. At a reveal only the declared result and its visible
-consequences may differ. Compare the [whole exchange](spec/game-ontology.md#paired-tests),
-including whether a prompt occurs, option order, identifiers, parameter
-bounds, errors and explanations.
-
-An option grants permission to try. A hidden cause of failure cannot
-withdraw the offer. A rule can require knowledge to act. A driver's guess
-cannot grant that knowledge. Changing drivers leaves the agent's evidence
-and permissions intact at the same point in play.
-
-| Design question | Where to look |
-|---|---|
-| What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
-| Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
-| When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](spec/game-ontology.md#replay-and-forks) |
-| What does an author write? | [Reports](spec/game-contract.md#reports), [recognition](spec/game-contract.md#recognition) and [recall](spec/game-contract.md#recall) |
-| What does an engine send? | [Driver requests](spec/game-contract.md#driver-requests) and [continuations](spec/game-contract.md#continuations) |
-
 ## Objectives
-
-### v2.0.0 — the game model
-
-Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
-
-Format 4 replaces the checkpoint, driver and log contracts. The release
-requires the [game contract](spec/game-contract.md), [returned
-values](#returned-values), [vertical space](#vertical-space) and these
-observable results across the [paired tests](spec/game-ontology.md#paired-tests).
-
-- An author can disclose a transient event to a specific observer, mask
-  a subject and change recall without changing what happened.
-- A manual or bundled driver gets the same evidence and ordered options
-  for the acting agent. A hidden fact affects resolution without silently
-  changing what may be attempted.
-- The outer action settles after all nested choices and reactions. Earlier
-  reports, checks and exits require explicit rules. An uncalled procedure
-  cannot change the outcome.
-- The full history reproduces play, including evidence and suspended work.
-  The runtime [refuses](spec/game-contract.md#public-cutover) documents,
-  logs and snapshots of any other format.
-- A ruleset can declare a space with a third coordinate, and every rule,
-  map, host call and log entry that holds a cell carries it.
-- [Battleship](#battleship) ships and passes the paired tests.
-
-`INV-1` through `INV-5` stand. The host contract keeps its four functions.
 
 ### v2.1.0 — the build-out
 
@@ -128,32 +65,6 @@ that uses it.
 Why: 5e is the largest ruleset shaping the format, and nothing else stops
 its vocabulary from becoming core's.
 
-### How to evaluate the language
-
-Plan: #103.
-
-The design makes two predictions. As authors try unfamiliar genres, more
-mechanics should compose from existing rules. AI authors should need fewer
-corrections to get unseen mechanics right than with general-purpose tools.
-Human reviewers also need to be able to follow the result. These are
-evaluation criteria, separate from the release gate.
-
-- **Can authors compose rules across genres?** For each unfamiliar mechanic,
-  record what existing declarations express directly, what composes from
-  patterns and what needs a change to core. Compare successive sets of
-  similarly varied mechanics by the fraction expressed without a new
-  primitive. A game-specific runtime branch always fails `INV-1`.
-- **Can an AI author get unseen rules right?** Give fresh sessions the same
-  rule text, examples, time and feedback budget, using core or comparable
-  general-purpose tools. Keep independent behavioral tests out of the
-  examples. Compare first-pass success, corrections to pass and unsolved
-  cases, including incorrect play that compiles. Test outcomes and what
-  each observer learns.
-- **Can a human check the result?** Given the declarations and a fixed set
-  of choices and rolls, ask who learns what and when. Compare the reader's
-  predictions with the [trace](spec/game-ontology.md#replay-and-forks).
-  Record disagreements even when the final position is correct.
-
 ### No browser in the gate
 
 No release here makes `check` depend on a browser. Logs are the same in
@@ -163,197 +74,6 @@ the performance targets are measured and reported, never gated on time
 ([`docs/architecture.md`](docs/architecture.md) "Quality bars").
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
-
-## Returned values
-
-Release: v2.0.0. Plan: #103.
-
-An intent chosen at a prompt can return values to the effects that prompted
-it, and reactions to a signal can transform values returned to what emitted
-the signal.
-Why: without it, everything a reaction or mid-resolution choice changes in
-flight must be created and destroyed as an entity for the purpose, at two log
-entries each. Chess's promotion returns a piece kind; 5e's Counterspell and
-damage reduction return values to the spell or attack in flight.
-
-### Intent returns (`prompt ... as`)
-
-```yaml
-intents:
-  counterspell:
-    actor: creature
-    returns: { countered: bool }
-    effects:
-      - let: { countered: "!saved" }
-
-# At the prompt site:
-- prompt:
-    agent: foe
-    offer: [counterspell, holdReaction]
-    as: { wasCountered: countered }
-    default: { countered: false }
-```
-
-- An intent may declare `returns: Record<string, ValueType>`. Its `effects`
-  block must bind every declared return variable on every execution path
-  before finishing (checked at compile time, `INV-2`).
-- A `prompt` may declare `as: Record<string, string>` (local variable name to
-  intent return name) and `default: Record<string, Expr>` (keyed by return
-  name).
-- Refused at compile time (`INV-2`):
-  - `as` on a `repeat: true` prompt;
-  - `as` naming a return that no offered intent declares, or two offered
-    intents declaring the same return name with different types;
-  - `prompt.default` omitting a return named in `as` (needed when no option is
-    legal, or when the chosen intent does not declare it);
-  - `as` binding a reserved variable name.
-- At runtime, if the chosen intent declares the return, its final bound value
-  is assigned to the caller's local variable. If the chosen intent omits that
-  return, or if no option was legal (after `ifNone` runs, if any), the
-  matching `default` expression (evaluated in the caller's scope before the
-  prompt pushed) is assigned.
-- An intent a referee adjudicates at a pending prompt returns to it the same
-  way.
-
-### Signal returns (`emit ... as`)
-
-```yaml
-signals:
-  wound.incoming:
-    params: { target: creature, damageType: damageType }
-    returns: { amount: int }
-
-reactions:
-  - on: wound.incoming
-    when: "damageType in target.resists"
-    do:
-      - let: { amount: "floorDiv(amount, 2)" }
-
-# At the emit site:
-- emit: wound.incoming
-  with: { target: target, damageType: damageType, amount: "max(0, amount)" }
-  as: { dealt: amount }
-```
-
-- A signal may declare `returns: Record<string, ValueType>`. Return names may
-  not collide with `params` names or reserved variables (`INV-2`).
-- Every `emit` of that signal must pass initial values for all `params` and
-  all `returns` in `with:`. `as:` is optional.
-- Reactions run in a fixed order: the base ruleset's, then each extension's,
-  in the order the extensions were given to `compile`; within one document, in
-  declaration order (a kit pattern's reactions stand where it is used). Each
-  reaction's `when` and `do` see `params` (immutable) and the current values
-  of `returns` (mutable via `let`, type-checked against the declared return
-  type).
-- Each reaction's final `returns` values become the input `returns` values of
-  the next reaction. When all reactions finish, `emit`'s `as` binds the final
-  values into the emitter's scope. A reaction that prompts carries its
-  `returns` across the decision.
-- Return passing adds no log entries; `replay` reproduces it deterministically
-  (`INV-3`, `INV-4`).
-- A returned value belongs to the rules. An agent learns of it only through a
-  [report](spec/game-contract.md#reports).
-
-## Vertical space
-
-Release: v2.0.0. Plan: #103.
-
-A square grid may have a third coordinate, `z`, counting whole levels up from
-0. A space that does not ask for one is **flat**, and stays as
-[`docs/format.md`](docs/format.md#space) and [`docs/host.md`](docs/host.md)
-describe it: its cells are `{ x, y }`, and nothing below reaches its rules,
-maps, or logs.
-Why: a creature in the air, a tower's floors, and a board game played on
-stacked boards all need two things to share an `x` and a `y`. Reports, the
-log, and the host contract all carry cells, so the third coordinate comes in
-with format 4, before other work is written against them.
-
-### The format
-
-```yaml
-space:
-  grid: square
-  adjacency: 8
-  unit: 5
-  vertical: true
-  size: { min: [1, 1, 1], max: [60, 60, 12] }
-  layers:
-    solid: { type: bool, default: false }
-  blocksMove: "cell.solid"
-  blocksSight: "cell.solid"
-```
-
-```yaml
-format: 4
-map: { id: tower }
-ruleset: { id: siege, version: 0.1.0 }
-legend: { ".": {}, "#": { solid: true } }
-rows:
-  - ["###", "#.#", "###"]     # level 0
-  - ["...", "...", "..."]     # level 1
-places:
-  roof: { at: [0, 0, 1], size: [3, 3, 1] }
-```
-
-- `vertical: true` gives every map of the ruleset a third dimension, `levels`,
-  beside `width` and `height`. `vertical: false` is the same as leaving it out.
-- `space.levels` fixes the count as `space.width` and `space.height` fix
-  theirs, and `size` bounds it with a third number.
-- A map gives `rows` as a list of levels, lowest first, each a picture as a
-  flat map's `rows` is, all of one size. A map without a picture gives
-  `width`, `height`, and `levels`. A scenario's inline `space` does the same.
-- A cell in plain data (state, the log, a report, a host call) is
-  `{ x, y, z }`. Where a document writes a cell as a list, it is `[x, y, z]`.
-- A place is `{ at: [x, y, z] }`, and `size: [width, height, levels]` makes it
-  a block of cells. Its loaded form carries `z`, and `levels` when it has a
-  size.
-- Expressions gain `cell(x, y, z)`, `c.z`, `c.offset(dx, dy, dz)`, and
-  `space.levels`. `c.offset(dx, dy)` stays on the level of `c`, and `c.mid(d)`
-  takes the middle of `z` as it does of `x` and `y`. Cells are equal when all
-  three coordinates are.
-- Refused at compile time (`INV-2`): `vertical: true` with a `grid` other than
-  `square`; in a vertical space, `cell(x, y)`; in a flat one, `cell(x, y, z)`,
-  `.z`, `offset` with three numbers, `space.levels`, and `levels`. A cell,
-  place, or `size` written with the wrong count of numbers for its space is
-  refused where it stands, never filled in with a level.
-
-Core gives `z` no meaning beyond position. Gravity, falling, flight, stairs,
-and what counts as a floor are the ruleset's, written with layers, gates, and
-effects. `neighbors` answers with open air unless `blocksMove` holds there.
-Why: a robot in orbit and a knight on a stair disagree about every one of
-them (`INV-1`).
-
-### The geometry
-
-The host keeps its four functions ([`docs/host.md`](docs/host.md#the-contract)).
-On a vertical map its cells carry `z`, and `SpaceMap` carries `levels`, which a
-flat map does not have. A host that can only answer flat maps can tell by it.
-
-| Question | Answer on a vertical map |
-|---|---|
-| `distance` | With adjacency 8, `max(\|dx\|, \|dy\|, \|dz\|)` steps; with adjacency 4, `\|dx\| + \|dy\| + \|dz\|`; times `unit`. |
-| `adjacent` | Every cell on the map one step away: up to 26 with adjacency 8, up to 6 with adjacency 4. |
-| `cellsInRange` | Every cell on the map within the range, levels included. |
-| `lineOfSight` | The reference host walks the line in all three coordinates, in `max(\|dx\|, \|dy\|, \|dz\|)` steps, rounding each as it rounds `x` and `y`. |
-
-- A cell is a cube: `unit` is its size in every direction.
-- Cells are ordered by ascending `z`, then `y`, then `x`, everywhere row order
-  is used. The order reaches the log through a seat's options (`INV-3`).
-- With `corners: closed`, `neighbors` leaves out a step that changes more than
-  one coordinate when a cell reached by making only some of those changes
-  blocks movement. On one level that is the rule a flat space has.
-- `compareHosts` asks its questions over every level and one level beyond the
-  map on each side.
-- A write to one cell recomputes that cell alone, as on a flat map ([cost of
-  a change](docs/architecture.md#quality-bars)).
-
-### What it is held to
-
-No shipped ruleset needs to use it. A small ruleset under `tests/fixtures/`
-does, and its matches replay, restore, and fold like any other. A vertical map
-of one level answers every geometry question as the flat map of the same rows
-does, apart from `z: 0` in its cells. The logs of flat scenarios are the same
-with and without this feature.
 
 ## Modules
 
@@ -405,7 +125,7 @@ game with variant rule sets, are the same shape.
   as two classes) and make each module readable from its own `requires` list.
 - **Module order.** The topological order of `requires`, ties broken by
   `base.modules` order. Within the base ruleset it orders the reactions to one
-  signal ([Signal returns](#signal-returns-emit--as)) and the sources of a
+  signal ([Signal returns](docs/format.md#signal-returns)) and the sources of a
   composed derived value (`INV-3`).
 
 ## Composed derived values
@@ -451,7 +171,7 @@ kinds:
   viewer whenever any source reads something hidden from it, as any derived
   value is ([`docs/matches.md`](docs/matches.md) "Hidden information"). A
   deciding agent learns the value only through a
-  [report](spec/game-contract.md#reports).
+  [report](docs/format.md#reports).
 - Why: a class feature that changes how a number is worked out (Unarmored
   Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
   derived value another module owns, which [Modules](#modules) refuses. A
@@ -575,28 +295,6 @@ slots:
   not its whole campaign; what play changed travels as `carry` fields, held
   only by `kind.checks`. A ruleset fix that makes an old build illegal
   refuses that character's import, naming the step.
-
-## Battleship
-
-Release: v2.0.0. Plan: #103.
-
-A fixture ruleset that tests [agent perception](#agent-perception) with
-alternating shots and hidden placements supplied by the scenario. No
-simultaneous setup is needed. It ships with agents, a behavior set, scenarios,
-and recorded matches played by `check`.
-
-Apply the [paired tests](spec/game-ontology.md#paired-tests) to the shooter.
-
-- **Hit or miss.** Compare two positions that differ only in the opposing
-  fleet's hidden placement. Before the shot, the shooter receives the same
-  reports and ordered target options in both, even when the same shot hits in
-  one and misses in the other. At the reveal, the shooter learns the result
-  the ruleset declares.
-- **Which ship.** The same shot strikes a different ship in each position. If
-  both reports say only “hit”, the shooter still receives identical
-  information even though the full logs distinguish the ships. Use
-  non-sinking hits so no other report distinguishes them. Check the next offer
-  after the same intervening play.
 
 ## Fixture rulesets and kit patterns
 
@@ -752,3 +450,55 @@ file.
 - **May an engine answer `cellsWithin` and `neighbors` of a point space
   itself** (Point spaces), for a map too large to scan with the metric one
   pair at a time?
+- **What the bundled strategy measures a point space with** (Point spaces).
+  The metric's factory is called once, with the starting map. A
+  strategy, though, works from a request alone and builds its geometry from the
+  public map for each decision ([`docs/host.md`](docs/host.md#when-a-strategy-measures)),
+  and `PublicMap` has no form for a space of points.
+
+### Built, but not decided
+
+Each of these is how core behaves and how the docs describe it. The session
+that built it chose it because the design was silent or loose, and nobody has
+decided it. Settle them before v2.0.0 is released, because changing most of them
+afterwards would break a document or an engine.
+
+- **May a view show what is private?** `match.view` and `match.agentView` leave
+  out only what a `visible` hides
+  ([Visibility](docs/format.md#visibility)). A private kind or field that says
+  no `visible` is shown to every seat. So are other agents' reports, when the
+  ruleset says `visible` nowhere, as the 5e slice and the junkyard do.
+- **When ends and checks run** ([Settlement](docs/format.md#settlement), #132).
+  An end with a label runs only at its `evaluateEnd`, never at a settlement. A
+  write the flow makes itself is not checked until the next settlement.
+- **Where a return must be bound** ([Intent
+  returns](docs/format.md#intent-returns), #135). Only a binding at the top level
+  of an effect list counts, so a return bound in both branches of an `if` is
+  refused. The design asked for a binding on every execution path.
+- **May a reaction assign a signal's param?** ([Signal
+  returns](docs/format.md#signal-returns), #135). The design called params
+  immutable. A `let` of one compiles, and changes that reaction's own copy only.
+- **What evidence scope leaves out** ([Evidence
+  scope](docs/format.md#evidence-scope), #124, #137). `seat`, `memory`, `aware`
+  and `recallOf` are refused. A public kind may not say `visible`, and a param
+  cannot be a list or map of entities.
+- **What a contact gives the rules** ([Attempts](docs/format.md#attempts),
+  #138). `targets` is readable only in the intent's effects, and a ruling binds
+  the entity behind the key when the ruling is made.
+- **What replay takes as given** ([The log](docs/format.md#the-log), #149).
+  Ranged values, a seat's draw position and a referee's changes are inputs. A
+  log whose draw position alone was altered replays without an error unless a
+  later draw of that seat shows it.
+- **Does `agent.archetype` stay in the format?** ([Kinds](docs/format.md#kinds),
+  #156). It is checked when a ruleset compiles, and nothing reads it. The v2.1.0
+  design reads an archetype only where a report gives it.
+- **Do an engine's inspection calls stay as they are?** (#156). `view`,
+  `agentView`, `scores` and `chooseParams` stay on `Match`, and `UtilitySeat`
+  keeps its name though it now takes evidence.
+- **What the shipped rulesets tell** ([The
+  rulesets](docs/format.md#the-rulesets), #152, #153, #154). In the junkyard a
+  part's drives are the one private thing, and `game.tick` starts at 1. In hold
+  'em every hand reuses the same report keys, recall is cleared between hands,
+  and the bet is reported only to the player about to act. In the 5e slice a
+  contact's key is the creature's id, sight is line of sight alone, and weapons
+  and spells are public kinds.

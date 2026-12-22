@@ -17,7 +17,7 @@ export interface World {
   host: SpaceHost;
   /** Live ground lookups, blocking predicates, and lazy mapAt. Absent when the ruleset has no grid. */
   ground?: Ground;
-  space: { width: number; height: number; unit: number };
+  space: { width: number; height: number; unit: number; /** Present in a vertical space. */ levels?: number };
   seats: string[];
 }
 
@@ -28,16 +28,16 @@ interface Handle {
 /** Converts a CEL result into a stored value. Needs no type: the shapes are distinct. */
 export function dehydrate(value: unknown): Value {
   if (typeof value === 'bigint') return Number(value);
-  if (value instanceof Cell) return { x: Number(value.x), y: Number(value.y) };
+  if (value instanceof Cell) return value.z === undefined ? { x: Number(value.x), y: Number(value.y) } : { x: Number(value.x), y: Number(value.y), z: Number(value.z) };
   if (Array.isArray(value)) return value.map(dehydrate);
   if (value instanceof Map) return Object.fromEntries([...value].map(([key, item]) => [String(key), dehydrate(item)]));
   if (typeof value === 'object' && value !== null) return (value as Handle).id;
   return value as Value;
 }
 
-/** Scenario files write a cell as `[x, y]`; state holds `{ x, y }`. */
+/** Scenario files write a cell as `[x, y]`, or `[x, y, z]` in a vertical space; state holds `{ x, y }` or `{ x, y, z }`. */
 export function normalize(type: ValueType, value: unknown): unknown {
-  if (type.k === 'cell' && Array.isArray(value) && value.length === 2) return { x: value[0], y: value[1] };
+  if (type.k === 'cell' && Array.isArray(value) && (value.length === 2 || value.length === 3)) return value.length === 2 ? { x: value[0], y: value[1] } : { x: value[0], y: value[1], z: value[2] };
   if (type.k === 'list' && Array.isArray(value)) return value.map((item) => normalize(type.of, item));
   if (type.k === 'map' && typeof value === 'object' && value !== null && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(type.val, item)]));
@@ -56,9 +56,12 @@ export function invalid(registry: Registry, world: World, state: State, type: Va
     case 'seat': return typeof value === 'string' && world.seats.includes(value) ? null : `${JSON.stringify(value)} is not a seat in this match`;
     case 'enum': return typeof value === 'string' && registry.enums.get(type.name)!.includes(value) ? null : wrong();
     case 'cell': {
-      const cell = value as { x?: unknown; y?: unknown } | null;
-      const ok = typeof cell === 'object' && cell !== null && Number.isSafeInteger(cell.x) && Number.isSafeInteger(cell.y) && Object.keys(cell).length === 2;
-      return ok ? null : wrong();
+      const cell = value as { x?: unknown; y?: unknown; z?: unknown } | null;
+      // A cell has the coordinates of its space: two in a flat one, three in a vertical one.
+      const vertical = world.space.levels !== undefined;
+      const ok = typeof cell === 'object' && cell !== null && Number.isSafeInteger(cell.x) && Number.isSafeInteger(cell.y)
+        && (vertical ? Number.isSafeInteger(cell.z) : cell.z === undefined) && Object.keys(cell).length === (vertical ? 3 : 2);
+      return ok ? null : vertical ? `${JSON.stringify(value)} is not a cell: a cell in a vertical space is [x, y, z]` : wrong();
     }
     case 'ref': {
       const entity = typeof value === 'string' ? state.entities[value] : undefined;
@@ -104,6 +107,9 @@ function containsRef(type: ValueType): boolean {
   if (type.k === 'map') return containsRef(type.val);
   return false;
 }
+
+/** The dependency a read of what `agent` holds or recalls of `report` records. */
+export const experienceDep = (agent: string, report: string): string => `x:${agent}\u0000${report}`;
 
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
@@ -248,8 +254,8 @@ export class Session {
     switch (type.k) {
       case 'int': return BigInt(value as number);
       case 'cell': {
-        const cell = value as { x: number; y: number };
-        return new Cell(BigInt(cell.x), BigInt(cell.y));
+        const cell = value as { x: number; y: number; z?: number };
+        return new Cell(BigInt(cell.x), BigInt(cell.y), cell.z === undefined ? undefined : BigInt(cell.z));
       }
       case 'ref': return this.handle(value as string, type.kind);
       case 'list': return (value as Value[]).map((item) => this.hydrate(item, type.of));
@@ -406,8 +412,8 @@ export function agentViewOf(registry: Registry, state: State, world: World, agen
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
     }
-    for (const id of Object.keys(draft.memory)) {
-      if (id !== agentId) delete draft.memory[id];
+    for (const id of Object.keys(draft.experience)) {
+      if (id !== agentId) delete draft.experience[id];
     }
   });
 }
@@ -462,8 +468,8 @@ export function viewOf(registry: Registry, state: State, world: World, seat: str
         draft.links[rel] = pairs.filter(([from, to]) => !hidden.has(from) && !hidden.has(to));
       }
     }
-    for (const id of Object.keys(draft.memory)) {
-      if (!agentSet.has(id)) delete draft.memory[id];
+    for (const id of Object.keys(draft.experience)) {
+      if (!agentSet.has(id)) delete draft.experience[id];
     }
   });
 }

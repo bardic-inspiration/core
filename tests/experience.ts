@@ -23,16 +23,19 @@ export interface Difference {
   right: unknown;
 }
 
-/** Copies the pending decision's request, with `behavior`'s view of it when one is given. Changes nothing in the match. */
+/**
+ * Copies the pending decision's request, with `behavior`'s view of it when one is given. Changes nothing in the
+ * match. The request is whole; the scores are the engine's own, worked out for the deciding agent.
+ */
 export function captureDecision(match: Match, behavior?: BehaviorSpec): CapturedDecision {
   const request = match.request();
-  const data = Object.fromEntries(Object.entries(request).filter(([, value]) => typeof value !== 'function'));
+  const decision = match.advance()!;
   return structuredClone({
-    request: data,
+    request: Object.fromEntries(Object.entries(request).filter(([, value]) => typeof value !== 'function')),
     ...(behavior && {
-      scores: request.scores(behavior),
-      suggestions: request.options.flatMap((option, index) =>
-        (option.ranges ? [{ index, values: request.chooseParams(behavior, index) }] : [])),
+      scores: match.scores(behavior, decision.seat, decision.options, decision.agent),
+      suggestions: decision.options.flatMap((option, index) =>
+        (option.ranges ? [{ index, values: match.chooseParams(behavior, decision.seat, option, decision.agent) }] : [])),
     }),
   });
 }

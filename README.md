@@ -30,17 +30,13 @@ available to a player supports a convincing strategy. Replay needs only
 the recorded inputs and the game, so you can inspect a hand without the
 strategy that played it.
 
-The [language design](SPEC.md#how-to-evaluate-the-language) aims to make
+The [language design](docs/testing.md#evaluating-the-language) aims to make
 unfamiliar rules easy for AI authors to express accurately and easy for
 people to review. One practical test is whether a reader can predict what
 each player learns, then verify that prediction against a match trace.
 
 See the [architecture](docs/architecture.md) for how this works today.
-The [specification](SPEC.md#agent-perception) develops the model further,
-including what a player learns from a failed attempt and how an agent
-can remember something that never happened. The [format 4 design](spec/game-contract.md)
-and [implementation plan](https://github.com/bardic-inspiration/core/issues/103)
-describe the next major contract.
+Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 
 ## Features
 
@@ -71,6 +67,7 @@ describe the next major contract.
 | [Texas Hold 'Em](rulesets/holdem/ruleset.yaml) | Private cards, public bets and a choice of how much to raise. |
 | [D&D 5e combat slice](rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, reactions, spells, and conditions on a grid. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
+| [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss, and which ship it has sunk. |
 
 ## Usage
 
@@ -97,7 +94,7 @@ const { outcome, log } = match.run(bindSeats(scenario, behaviors));
 
 For [interactive play](docs/api.md#driving-a-match), use `match.advance()`
 and `match.submit()` to take one decision at a time. The [driver request](docs/api.md#drivers)
-uses the deciding agent's view. Keep the full log and referee view with
+holds the deciding agent's evidence alone. Keep the full log and referee view with
 the engine because they [include secrets](docs/matches.md#hidden-information).
 
 Node helpers (`readYaml`, `readProject`, `loadProject`, `simulateInWorkers`)

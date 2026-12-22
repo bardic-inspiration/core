@@ -21,8 +21,15 @@
 # This is the open game: state grows and shrinks during play, the ruleset
 # declares no winner, and time is ticks, not turns. A scenario may still
 # declare an end, such as a census after so many ticks.
-format: 3
-ruleset: { id: junkyard, version: 0.4.0, title: Junkyard }
+#
+# The yard is in the open: the ground, the machines, the parts and the piles
+# are public, so an offer and a score read them directly. A part sits `on`
+# the machine that has it bolted on or the pile it lies in. The one thing a
+# machine keeps to itself is what its brains want, and it is told that: each
+# working brain on a machine is reported to it, and withdrawn when the machine
+# loses it.
+format: 4
+ruleset: { id: junkyard, version: 0.5.1, title: Junkyard }
 
 # A layer may give a job to a primitive that has none, add to what falls into
 # the yard, and add things to do.
@@ -33,15 +40,6 @@ open:
   - tables.scrap.+
   - intents.+
   - menus.*.+
-
-uses:
-  - pattern: slots
-    with: { relation: mounts, holder: machine, item: part, inverse: mountedOn, capacity: self.sockets }
-  - pattern: pool
-    with: { kind: machine, name: charge, max: "2 + 2 * self.does['battery']" }
-  # Plates do not add up: only the thickest counts.
-  - pattern: stacking
-    with: { kind: machine, name: armor, base: 0, source: "self.working.filter(p, p.job == 'armor').map(p, p.rate)", rule: max }
 
 enums:
   ground: [open, wreck]
@@ -98,28 +96,38 @@ space:
   grid: square
   adjacency: 8
   layers:
-    ground: { type: ground, default: open }
+    ground: { type: ground, default: open, public: true }
   blocksMove: "cell.ground == 'wreck'"
   blocksSight: "cell.ground == 'wreck'"
 
 globals:
-  tick: { type: int, default: 0 }
+  tick: { type: int, default: 1, doc: The tick being played. Each tick ends by advancing it. }
   dropEvery: { type: int, default: 5, doc: "A part falls into the yard every this many ticks. 0 for never." }
   meltAt: { type: int, default: 5, doc: A machine hotter than this burns out one of its parts. }
+  placed: { type: int, default: 0, doc: "How many parts have been put somewhere. A machine lists its parts, and a pile its, in the order they were put there." }
+
+uses:
+  - { pattern: pool, with: { kind: machine, name: charge, max: "2 + 2 * self.does['battery']" } }
+  # Plates do not add up: only the thickest counts.
+  - { pattern: stacking, with: { kind: machine, name: armor, base: 0, source: "self.working.filter(p, p.job == 'armor').map(p, p.rate)", rule: max } }
 
 kinds:
   machine:
     doc: A frame standing in the yard, with whatever is bolted to it. Awake, it is a robot; asleep, a shell.
+    public: true
     agent:
       seat: seat
     fields:
-      seat: { type: seat, doc: "Whose it is. A shell goes to whoever next bolts a part onto it or mends one on it." }
-      pos: cell
-      gauge: { type: int, default: 1, doc: "The frame's size, from 1 to 3. It takes parts rated up to this, in two sockets more than twice as many." }
-      heat: { type: int, default: 0, doc: "Work turns charge into heat, and a tick sheds some." }
-      born: { type: int, default: 0, doc: The tick its frame was set down on. }
+      seat: { type: seat, public: true, doc: "Whose it is. A shell goes to whoever next bolts a part onto it or mends one on it." }
+      pos: { type: cell, public: true }
+      gauge: { type: int, default: 1, public: true, doc: "The frame's size, from 1 to 3. It takes parts rated up to this, in two sockets more than twice as many." }
+      heat: { type: int, default: 0, public: true, doc: "Work turns charge into heat, and a tick sheds some." }
+      born: { type: int, default: 0, public: true, doc: The tick its frame was set down on. }
+      # The pool's own field, declared again beside it because every agent can see it.
+      charge: { type: int, public: true }
     derived:
       sockets: { type: int, value: "2 + 2 * self.gauge" }
+      mounts: { type: list<part>, doc: "The parts bolted to it, in the order they were bolted.", value: "sortBy(all.part.filter(p, p.on == self.id), all.part.filter(p, p.on == self.id).map(p, p.since))" }
       free: { type: int, doc: Empty sockets., value: "self.sockets - self.mounts.size()" }
       working: { type: list<part>, doc: The parts on it that are not broken., value: "self.mounts.filter(p, !p.broken)" }
       does:
@@ -127,11 +135,6 @@ kinds:
         each: j
         doc: What it can do. For each job, the rates of its working parts that do it, added up.
         value: "self.working.filter(p, p.job == j).map(p, p.rate).sum()"
-      drive:
-        type: "map<drive,int>"
-        each: d
-        doc: What it wants. Its working brains' drives, added up.
-        value: "self.working.filter(p, p.job == 'brain').map(p, p.drives[d]).sum()"
       mobile:
         type: bool
         doc: Each point of legs carries four parts. A machine heavier than that stays where it is.
@@ -161,6 +164,7 @@ kinds:
           all.part.filter(p, p.heldIn.exists(h, distance(h.pos, self.pos) <= 1)
             || p.mountedOn.exists(m, distance(m.pos, self.pos) <= 1 && (m.seat == self.seat || !m.awake)))
     checks:
+      - { that: "self.mounts.size() <= self.sockets", message: mounts holds at most self.sockets }
       - { that: "inBounds(self.pos)", message: a machine stands in the yard }
       - { that: "all.machine.filter(m, m.pos == self.pos).size() == 1", message: two machines cannot share a square }
       - { that: "self.gauge >= 1 && self.gauge <= 3", message: a frame is gauged from 1 to 3 }
@@ -169,17 +173,22 @@ kinds:
 
   part:
     doc: One primitive. A flow, a role in it, and how much.
+    public: true
     fields:
-      flow: flow
-      role: role
-      rate: { type: int, default: 1 }
-      broken: { type: bool, default: false, doc: A broken part does nothing until it is mended. }
-      drives: { type: "map<drive,int>", default: { hoard: 0, build: 0, fight: 0 }, doc: "How hard it wants each thing, from 0 to 3. Only a brain's are read." }
+      flow: { type: flow, public: true }
+      role: { type: role, public: true }
+      rate: { type: int, default: 1, public: true }
+      broken: { type: bool, default: false, public: true, doc: A broken part does nothing until it is mended. }
+      on: { type: string, default: "", public: true, doc: The machine it is bolted to or the pile it lies in. Empty while it is neither. }
+      since: { type: int, default: 0, public: true, doc: "When it was put where it is: the count of parts put somewhere by then." }
+      drives: { type: "map<drive,int>", default: { hoard: 0, build: 0, fight: 0 }, doc: "How hard it wants each thing, from 0 to 3. Only a brain's are read, and only the machine it is on is told." }
     derived:
       job:
         type: job
         doc: What it is good for, from the library.
         value: "(self.flow + '/' + self.role) in tables.jobs ? tables.jobs[self.flow + '/' + self.role] : 'none'"
+      mountedOn: { type: list<machine>, doc: The machine it is bolted to., value: "all.machine.filter(m, m.id == self.on)" }
+      heldIn: { type: list<pile>, doc: The pile it lies in., value: "all.pile.filter(h, h.id == self.on)" }
     checks:
       - { that: "self.rate >= 1 && self.rate <= 3", message: a part is rated from 1 to 3 }
       - { that: "self.drives.all(d, self.drives[d] >= 0 && self.drives[d] <= 3)", message: a drive runs from 0 to 3 }
@@ -187,13 +196,21 @@ kinds:
 
   pile:
     doc: Scrap on the ground. It lasts as long as it holds a part.
+    public: true
     fields:
-      pos: cell
+      pos: { type: cell, public: true }
+    derived:
+      holds: { type: list<part>, doc: "The parts lying in it, in the order they were left.", value: "sortBy(all.part.filter(p, p.on == self.id), all.part.filter(p, p.on == self.id).map(p, p.since))" }
     checks:
       - { that: "inBounds(self.pos)", message: a pile lies in the yard }
 
-relations:
-  holds: { from: pile, to: part, inverse: heldIn }
+# What a brain wants, told to the machine it is working on. Keyed by the brain's part.
+reports:
+  brain:
+    fields: { hoard: int, build: int, fight: int }
+  # What the acting machine is told each tick before it acts: how hot it may run.
+  limit:
+    fields: { meltAt: int }
 
 signals:
   machine.built: { params: { by: machine, machine: machine }, doc: A frame was set down. It is a shell until it is fitted out. }
@@ -211,7 +228,6 @@ reactions:
       - each: part
         in: machine.mounts
         do:
-          - unlink: { rel: mounts, from: machine, to: part }
           - call: dump
             with: { part: part, spot: machine.pos }
       - destroy: machine
@@ -242,6 +258,10 @@ procedures:
     params: { part: part, on: machine }
     do:
       - set: { part.broken: true }
+      # A broken brain wants nothing.
+      - if: "part.job == 'brain'"
+        then:
+          - withdraw: { to: on, report: brain, key: part.id }
       - emit: part.broke
         with: { part: part, on: on }
       - call: settle
@@ -255,21 +275,37 @@ procedures:
         then:
           - set: { bot.charge: bot.chargeMax }
 
+  tell:
+    doc: Tells a machine what a working brain mounted on it wants.
+    params: { bot: machine, brain: part }
+    do:
+      - observe: { to: bot, report: brain, key: brain.id, with: { hoard: "brain.drives['hoard']", build: "brain.drives['build']", fight: "brain.drives['fight']" } }
+
+  place:
+    doc: Puts a loose part on a machine or a pile.
+    params: { part: part, holder: string }
+    do:
+      - set: { game.placed: "game.placed + 1" }
+      - set: { part.on: holder, part.since: game.placed }
+
   loosen:
-    doc: Takes a part off whatever holds it. A pile left empty is gone.
+    doc: Takes a part off whatever holds it. A pile left empty is gone, and a machine that loses a brain forgets what it wanted.
     params: { part: part }
     do:
+      - let: { was: "part.on" }
+      - set: { part.on: "''" }
       - each: pile
-        in: part.heldIn
+        in: "all.pile.filter(h, h.id == was)"
         do:
-          - unlink: { rel: holds, from: pile, to: part }
           - if: "pile.holds.size() == 0"
             then:
               - destroy: pile
       - each: holder
-        in: part.mountedOn
+        in: "all.machine.filter(m, m.id == was)"
         do:
-          - unlink: { rel: mounts, from: holder, to: part }
+          - if: "part.job == 'brain'"
+            then:
+              - withdraw: { to: holder, report: brain, key: part.id }
           - call: settle
             with: { bot: holder }
 
@@ -279,24 +315,26 @@ procedures:
     do:
       - if: "all.pile.exists(p, p.pos == spot)"
         then:
-          - link: { rel: holds, from: "all.pile.filter(p, p.pos == spot).first()", to: part }
+          - call: place
+            with: { part: part, holder: "all.pile.filter(p, p.pos == spot).first().id" }
         else:
           - create: { kind: pile, as: heap, fields: { pos: spot } }
-          - link: { rel: holds, from: heap, to: part }
+          - call: place
+            with: { part: part, holder: heap.id }
 
 intents:
   move:
     doc: Step to a neighbouring square. Needs legs enough to carry it, and a point of charge.
+    actor: machine
     params:
-      bot: machine
-      to: { type: cell, in: "neighbors(bot.pos)" }
+      to: { type: cell, in: "neighbors(actor.pos)" }
     gate:
-      - "bot.mobile && bot.charge >= 1"
+      - "actor.mobile && actor.charge >= 1"
       - "!all.machine.exists(m, m.pos == to)"
     effects:
-      - set: { bot.pos: to }
+      - set: { actor.pos: to }
       - call: work
-        with: { bot: bot, cost: 1 }
+        with: { bot: actor, cost: 1 }
 
   attach:
     doc: >-
@@ -305,10 +343,10 @@ intents:
       scrap, strips a shell, and fits one out. Needs a gripper, and a point of
       charge. The part must fit the frame's gauge. A shell goes to the seat
       of whoever bolts a part onto it.
+    actor: machine
     params:
-      bot: machine
-      part: { type: part, in: "bot.reach.filter(p, bot.does['gripper'] > 0 && bot.charge >= 1)" }
-      onto: { type: machine, in: "all.machine.filter(m, distance(m.pos, bot.pos) <= 1 && (m.seat == bot.seat || !m.awake))" }
+      part: { type: part, in: "actor.reach.filter(p, actor.does['gripper'] > 0 && actor.charge >= 1)" }
+      onto: { type: machine, in: "all.machine.filter(m, distance(m.pos, actor.pos) <= 1 && (m.seat == actor.seat || !m.awake))" }
     gate:
       - "onto.free > 0"
       - "part.rate <= onto.gauge"
@@ -317,83 +355,96 @@ intents:
       - let: { asleep: "!onto.awake" }
       - call: loosen
         with: { part: part }
-      - link: { rel: mounts, from: onto, to: part }
-      - if: "asleep && onto.seat != bot.seat"
+      - call: place
+        with: { part: part, holder: onto.id }
+      - if: "part.job == 'brain' && !part.broken"
         then:
-          - set: { onto.seat: bot.seat }
+          - call: tell
+            with: { bot: onto, brain: part }
+      - if: "asleep && onto.seat != actor.seat"
+        then:
+          - set: { onto.seat: actor.seat }
       - if: "asleep && onto.awake"
         then:
           - emit: machine.woke
             with: { machine: onto }
       - call: work
-        with: { bot: bot, cost: 1 }
+        with: { bot: actor, cost: 1 }
 
   drop:
     doc: Unbolt one of its own parts and leave it on the ground where it stands. Needs a gripper.
+    actor: machine
     params:
-      bot: machine
-      part: { type: part, in: "bot.mounts.filter(p, bot.does['gripper'] > 0)" }
+      part: { type: part, in: "actor.mounts.filter(p, actor.does['gripper'] > 0)" }
     effects:
       - call: loosen
         with: { part: part }
       - call: dump
-        with: { part: part, spot: bot.pos }
+        with: { part: part, spot: actor.pos }
 
   lay:
     doc: >-
       Set a frame within reach down on an empty neighbouring square. It
       stands there as a new machine of the frame's gauge: a shell, until it
       is fitted out. Needs a gripper, and two points of charge.
+    actor: machine
     params:
-      bot: machine
-      frame: { type: part, in: "bot.reach.filter(p, p.job == 'frame' && !p.broken && bot.does['gripper'] > 0 && bot.charge >= 2)" }
-      to: { type: cell, in: "neighbors(bot.pos)" }
+      frame: { type: part, in: "actor.reach.filter(p, p.job == 'frame' && !p.broken && actor.does['gripper'] > 0 && actor.charge >= 2)" }
+      to: { type: cell, in: "neighbors(actor.pos)" }
     gate: "!all.machine.exists(m, m.pos == to)"
     effects:
       - call: loosen
         with: { part: frame }
-      - create: { kind: machine, as: shell, fields: { seat: bot.seat, pos: to, gauge: frame.rate, born: game.tick } }
+      - create: { kind: machine, as: shell, fields: { seat: actor.seat, pos: to, gauge: frame.rate, born: game.tick } }
       - destroy: frame
       - emit: machine.built
-        with: { by: bot, machine: shell }
+        with: { by: actor, machine: shell }
       - call: work
-        with: { bot: bot, cost: 2 }
+        with: { bot: actor, cost: 2 }
 
   mend:
     doc: Make a broken part within reach work again. Needs a welder, and two points of charge. A shell goes to the seat of whoever mends a part on it.
+    actor: machine
     params:
-      bot: machine
-      part: { type: part, in: "bot.reach.filter(p, p.broken && bot.does['welder'] > 0 && bot.charge >= 2)" }
+      part: { type: part, in: "actor.reach.filter(p, p.broken && actor.does['welder'] > 0 && actor.charge >= 2)" }
     effects:
       - let: { asleep: "part.mountedOn.exists(m, !m.awake)" }
       - set: { part.broken: false }
+      # A brain that works again wants again.
+      - if: "part.job == 'brain'"
+        then:
+          - each: holder
+            in: part.mountedOn
+            do:
+              - call: tell
+                with: { bot: holder, brain: part }
       - each: holder
         in: "part.mountedOn.filter(m, asleep)"
         do:
-          - if: "holder.seat != bot.seat"
+          - if: "holder.seat != actor.seat"
             then:
-              - set: { holder.seat: bot.seat }
+              - set: { holder.seat: actor.seat }
           - if: "holder.awake"
             then:
               - emit: machine.woke
                 with: { machine: holder }
       - call: work
-        with: { bot: bot, cost: 2 }
+        with: { bot: actor, cost: 2 }
 
   burn:
     doc: Feed a part within reach to the furnace. The part is gone, and gives two points of charge for each point of its rate. Burning is hot.
+    actor: machine
     params:
-      bot: machine
-      part: { type: part, in: "bot.reach.filter(p, bot.does['furnace'] > 0)" }
+      part: { type: part, in: "actor.reach.filter(p, actor.does['furnace'] > 0)" }
     effects:
       - let: { fuel: "2 * part.rate" }
       - call: loosen
         with: { part: part }
       - destroy: part
       - emit: charge.gain
-        with: { target: bot, amount: fuel }
+        with: { target: actor, amount: fuel }
       - call: warm
-        with: { bot: bot, amount: 2 }
+        with: { bot: actor, amount: 2 }
 
   strike:
     doc: >-
@@ -401,13 +452,13 @@ intents:
       points of charge. Armor makes the blow harder to land. A blow that
       lands breaks one working part, picked by a die. A machine with nothing
       left to break collapses.
+    actor: machine
     params:
-      bot: machine
-      target: { type: machine, in: "all.machine.filter(m, bot.does['striker'] > 0 && m.seat != bot.seat && distance(m.pos, bot.pos) <= 1)" }
-    gate: "bot.charge >= 2"
+      target: { type: machine, in: "all.machine.filter(m, actor.does['striker'] > 0 && m.seat != actor.seat && distance(m.pos, actor.pos) <= 1)" }
+    gate: "actor.charge >= 2"
     effects:
       - roll: { as: swing, d: 6 }
-      - if: "swing + bot.does['striker'] > 4 + target.armor"
+      - if: "swing + actor.does['striker'] > 4 + target.armor"
         then:
           - if: "target.working.size() > 0"
             then:
@@ -418,19 +469,27 @@ intents:
               - emit: machine.collapsed
                 with: { machine: target }
       - call: work
-        with: { bot: bot, cost: 2 }
+        with: { bot: actor, cost: 2 }
 
   idle:
-    params: { bot: machine }
+    actor: machine
     effects: []
 
 menus:
   act: [attach, lay, mend, burn, strike, drop, move, idle]
 
 flow:
+  # Each machine is told what the brains it starts with want.
+  - each: bot
+    in: all.machine
+    do:
+      - each: brain
+        in: "bot.working.filter(p, p.job == 'brain')"
+        do:
+          - call: tell
+            with: { bot: bot, brain: brain }
   - while: true
     do:
-      - set: { game.tick: "game.tick + 1" }
       # Scrap falls somewhere in the yard. A fallen brain wants what the dice say.
       - if: "game.dropEvery > 0 && game.tick % game.dropEvery == 0"
         then:
@@ -465,7 +524,11 @@ flow:
               - set: { bot.heat: "max(0, bot.heat - 1 - bot.does['radiator'])" }
           - if: "bot.awake"
             then:
+              - observe: { to: bot, report: limit, key: "'melt'", with: { meltAt: game.meltAt } }
               - prompt:
                   agent: bot
-                  with: { bot: bot }
                   offer: [act]
+      # The tick ends: the clock moves on, the machines are checked, and the scenario may stop here.
+      - set: { game.tick: "game.tick + 1" }
+      - validate: true
+      - evaluateEnd: tick

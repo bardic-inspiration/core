@@ -105,7 +105,7 @@ describe('runtime failures', () => {
   it('stops with a rule error, not a guess, when a write is invalid at run time', () => {
     const doc = tiny();
     // Type-correct, so it compiles; but "c" is not a seat in the match.
-    doc.intents.bump.effects.push({ set: { 'token.owner': "'c'" } });
+    doc.intents.bump.effects.push({ set: { 'actor.owner': "'c'" } });
     const registry = compileWith(doc);
     const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
     match.advance();

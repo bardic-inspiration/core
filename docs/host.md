@@ -7,8 +7,9 @@ a match is in [`api.md`](api.md).
 ## The contract
 
 Core holds the rules of space and asks the host for pure grid geometry. The
-host is four functions ([`SpaceHost`](../src/lib/functions.ts)), built **once
-per map** in `loadScenario`. Core owns `blocksMove`, `blocksSight`, `corners`,
+host is four functions ([`SpaceHost`](../src/lib/functions.ts)). A match's is
+built **once per map** in `loadScenario`, and a strategy [builds its
+own](#when-a-strategy-measures). Core owns `blocksMove`, `blocksSight`, `corners`,
 and cell layer lookups (`cellAt`), laying the live ground over the host's
 geometry answers.
 
@@ -65,6 +66,7 @@ over as plain data
 | `grid`, `adjacency`, `unit` | The ruleset's grid: `square`, 4 or 8, and game units per cell. `grid` is `none` for a plane with no grid: such a map has a size and places, and no host is built for it. |
 | `corners` | `open` or `closed`: whether a diagonal step may pass the corner of a cell that blocks movement. Core enforces this in `neighbors` and nothing else; `distance` and `cellsWithin` still count cells by the shortest route. |
 | `width`, `height` | The map's size in cells. |
+| `levels` | The map's size in levels, on a [vertical map](#vertical-space) only. |
 | `defaults` | The layer values of every cell not listed in `cells`. |
 | `cells` | The cells the map gives values to: `{ x, y, values }`, every layer filled in. |
 | `blocksMove`, `blocksSight` | The cells the ruleset's two space rules hold for, as `{ x, y }`, in row order. |
@@ -77,8 +79,8 @@ const scenario = loadScenario(registry, doc, { host: (map) => myGeometryHost(map
 ### When play changes the map
 
 A ruleset may let play write a cell's layers (`mutable` in
-[`format.md`](format.md#what-play-may-change)). The host is built **once per
-map** in `loadScenario` and is never rebuilt when play writes a cell. When a
+[`format.md`](format.md#what-play-may-change)). The match's host is never
+rebuilt when play writes a cell. When a
 match writes a cell, core updates only that cell's overlay and recomputes
 `blocksMove` and `blocksSight` for that cell alone, passing the live
 sight-blocking predicate to `host.lineOfSight` as needed.
@@ -105,3 +107,42 @@ geometry questions over a map and a margin around it — passing `map`'s
 `blocksSight` predicate to `lineOfSight` — and returns each answer that
 differs. An engine's host that is meant to agree with the reference should
 come back with none.
+
+### When a strategy measures
+
+The bundled strategy (`UtilitySeat`) scores from a driver's request alone, so it
+builds a host of its own from the [public map](format.md#the-public-map) the
+request shows. `bindSeats` and `simulate` have it use the factory `loadScenario`
+was given, which is then also called while a match is played, at least once for
+each decision the strategy takes. That map has no `id` and no `places`, and holds
+public layers alone. A factory answers from the map it is handed: one that
+answers from what it knows of the real map would tell a strategy what the rules
+do not.
+
+## Vertical space
+
+A ruleset in format 4 may declare a [vertical
+space](format.md#vertical-space). Everything above holds for it with a third
+coordinate, and nothing changes for a flat space.
+
+On a vertical map a cell is `{ x, y, z }`, with `z` running to `levels - 1`,
+and `SpaceMap` carries `levels`. A flat map has no `levels`, and its cells and
+`blocksMove`, `blocksSight`, `cells`, and places carry no `z`. A host that can
+only answer flat maps can tell by `levels`.
+
+| Question | Answer on a vertical map |
+|---|---|
+| `distance` | With adjacency 8, `max(\|dx\|, \|dy\|, \|dz\|)` steps; with adjacency 4, `\|dx\| + \|dy\| + \|dz\|`; times `unit`. |
+| `adjacent` | Every cell on the map one step away: up to 26 with adjacency 8, up to 6 with adjacency 4. |
+| `cellsInRange` | Every cell on the map within the range, levels included. |
+| `lineOfSight` | The reference host walks the line in all three coordinates, in `max(\|dx\|, \|dy\|, \|dz\|)` steps, rounding each as it rounds `x` and `y`. |
+
+- A cell is a cube: `unit` is its size in every direction.
+- `adjacent` and `cellsInRange` answer in ascending `z`, then `y`, then `x`.
+- With `corners: closed`, `neighbors` leaves out a step that changes more than
+  one coordinate when a cell reached by making only some of those changes
+  blocks movement.
+- `compareHosts` asks its questions over every level and one level beyond the
+  map on each side.
+- A vertical map of one level answers every question as the flat map of the
+  same rows does, apart from `z: 0` in its cells.

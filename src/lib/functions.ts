@@ -7,17 +7,27 @@
 
 import type { Environment } from '@marcbachmann/cel-js';
 
-/** A grid cell as expressions see it. State stores the same thing as `{ x, y }` numbers. */
+/** A grid cell as expressions see it. State stores the same thing as `{ x, y }` numbers, with `z` in a vertical space. */
 export class Cell {
   readonly x: bigint;
   readonly y: bigint;
-  constructor(x: bigint, y: bigint) {
+  /** The level. Present in a vertical space, absent in a flat one. */
+  readonly z?: bigint;
+  constructor(x: bigint, y: bigint, z?: bigint) {
     this.x = x;
     this.y = y;
+    if (z !== undefined) this.z = z;
   }
 }
 
-export type Point = { x: number; y: number };
+/** A cell in plain data: `{ x, y }` on a flat map, `{ x, y, z }` on a vertical one. */
+export type Point = { x: number; y: number; z?: number };
+
+/** A cell's name as a key: `x,y` on a flat map, `x,y,z` on a vertical one. */
+export const cellKey = (cell: Point): string => (cell.z === undefined ? `${cell.x},${cell.y}` : `${cell.x},${cell.y},${cell.z}`);
+
+/** Cells in row order: ascending `z`, then `y`, then `x`. */
+export const rowOrder = (a: Point, b: Point): number => (a.z ?? 0) - (b.z ?? 0) || a.y - b.y || a.x - b.x;
 
 /** One cell's layer values: plain numbers, booleans, and strings, one per declared layer. */
 export type CellValues = Record<string, number | boolean | string>;
@@ -40,10 +50,12 @@ export interface SpaceMap {
   unit: number;
   width: number;
   height: number;
+  /** The map's size in levels. Present on a vertical map, and absent on a flat one. */
+  levels?: number;
   /** The layer values of every cell not listed in `cells`. */
   defaults: CellValues;
   /** The cells the scenario gives values to, each with every layer filled in. */
-  cells: { x: number; y: number; values: CellValues }[];
+  cells: (Point & { values: CellValues })[];
   /** The cells the ruleset's `space.blocksMove` holds for. */
   blocksMove: Point[];
   /** The cells the ruleset's `space.blocksSight` holds for. */
@@ -52,7 +64,7 @@ export interface SpaceMap {
   places: Record<string, Place>;
 }
 
-export type Place = { x: number; y: number; width?: number; height?: number };
+export type Place = { x: number; y: number; z?: number; width?: number; height?: number; levels?: number };
 
 /**
  * What the engine must answer about grid geometry. Core specifies these; the
@@ -113,14 +125,32 @@ export interface SpaceContext {
   host: SpaceHost;
   width: number;
   height: number;
+  /** Present in a vertical space. */
+  levels?: number;
   corners: 'open' | 'closed';
   blocksMove(cell: Point): boolean;
   blocksSight(cell: Point): boolean;
 }
 
-export const plain = (cell: Cell): Point => ({ x: Number(cell.x), y: Number(cell.y) });
-const lift = (cell: Point) => new Cell(BigInt(cell.x), BigInt(cell.y));
+export const plain = (cell: Cell): Point =>
+  (cell.z === undefined ? { x: Number(cell.x), y: Number(cell.y) } : { x: Number(cell.x), y: Number(cell.y), z: Number(cell.z) });
+const lift = (cell: Point) => new Cell(BigInt(cell.x), BigInt(cell.y), cell.z === undefined ? undefined : BigInt(cell.z));
 const abs = (n: bigint) => (n < 0n ? -n : n);
+
+/**
+ * Whether a step that changes more than one coordinate passes a blocked
+ * corner: a cell reached by making only some of its changes blocks movement.
+ */
+function cornered(ctx: SpaceContext, from: Point, to: Point): boolean {
+  const axes = (['x', 'y', 'z'] as const).filter((axis) => from[axis] !== undefined && to[axis] !== from[axis]);
+  if (axes.length < 2) return false;
+  for (let mask = 1; mask < (1 << axes.length) - 1; mask++) {
+    const partial: Point = { ...from };
+    axes.forEach((axis, i) => { if (mask & (1 << i)) partial[axis] = to[axis]!; });
+    if (ctx.blocksMove(partial)) return true;
+  }
+  return false;
+}
 
 export function floorDiv(a: bigint, b: bigint): bigint {
   const quotient = a / b;
@@ -146,9 +176,9 @@ function sortBy<T>(items: T[], keys: bigint[]): T[] {
  * the evaluation in progress. `cellAt` is registered by the compiler, which
  * generates its return type from the ruleset's cell layers.
  */
-export function registerFunctions(env: Environment, space: () => SpaceContext): void {
+export function registerFunctions(env: Environment, space: () => SpaceContext, vertical = false): void {
   const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
-  env.registerType('Cell', { ctor: Cell, fields: { x: 'int', y: 'int' } } as never);
+  env.registerType('Cell', { ctor: Cell, fields: vertical ? { x: 'int', y: 'int', z: 'int' } : { x: 'int', y: 'int' } } as never);
 
   // Integer and decimal math.
   fn('floorDiv(int, int): int', floorDiv);
@@ -182,16 +212,23 @@ export function registerFunctions(env: Environment, space: () => SpaceContext): 
   fn('range(int): list<int>', (n: bigint) => Array.from({ length: Number(n) }, (_, i) => BigInt(i)));
 
   // Cell arithmetic: core's own, no host needed.
-  env.registerOperator('Cell == Cell', ((a: Cell, b: Cell) => a.x === b.x && a.y === b.y) as never);
-  fn('cell(int, int): Cell', (x: bigint, y: bigint) => new Cell(x, y));
-  fn('Cell.offset(int, int): Cell', (c: Cell, dx: bigint, dy: bigint) => new Cell(c.x + dx, c.y + dy));
-  fn('Cell.mid(Cell): Cell', (a: Cell, b: Cell) => new Cell((a.x + b.x) / 2n, (a.y + b.y) / 2n));
+  env.registerOperator('Cell == Cell', ((a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.z === b.z) as never);
+  fn('Cell.offset(int, int): Cell', (c: Cell, dx: bigint, dy: bigint) => new Cell(c.x + dx, c.y + dy, c.z));
+  if (vertical) {
+    fn('cell(int, int, int): Cell', (x: bigint, y: bigint, z: bigint) => new Cell(x, y, z));
+    fn('Cell.offset(int, int, int): Cell', (c: Cell, dx: bigint, dy: bigint, dz: bigint) => new Cell(c.x + dx, c.y + dy, c.z! + dz));
+    fn('Cell.mid(Cell): Cell', (a: Cell, b: Cell) => new Cell((a.x + b.x) / 2n, (a.y + b.y) / 2n, (a.z! + b.z!) / 2n));
+  } else {
+    fn('cell(int, int): Cell', (x: bigint, y: bigint) => new Cell(x, y));
+    fn('Cell.mid(Cell): Cell', (a: Cell, b: Cell) => new Cell((a.x + b.x) / 2n, (a.y + b.y) / 2n));
+  }
 
   // Spatial functions: geometry from the host, blocking and corners from core's live ground.
   fn('inBounds(Cell): bool', (c: Cell) => {
     const ctx = space();
     const at = plain(c);
-    return at.x >= 0 && at.y >= 0 && at.x < ctx.width && at.y < ctx.height && !ctx.blocksMove(at);
+    return at.x >= 0 && at.y >= 0 && at.x < ctx.width && at.y < ctx.height
+      && (ctx.levels === undefined || (at.z! >= 0 && at.z! < ctx.levels)) && !ctx.blocksMove(at);
   });
   fn('distance(Cell, Cell): int', (a: Cell, b: Cell) => BigInt(space().host.distance(plain(a), plain(b))));
   fn('neighbors(Cell): list<Cell>', (c: Cell) => {
@@ -199,9 +236,7 @@ export function registerFunctions(env: Environment, space: () => SpaceContext): 
     const at = plain(c);
     const closed = ctx.corners === 'closed';
     return ctx.host.adjacent(at)
-      .filter((other) => !ctx.blocksMove(other)
-        && !(closed && other.x !== at.x && other.y !== at.y
-          && (ctx.blocksMove({ x: other.x, y: at.y }) || ctx.blocksMove({ x: at.x, y: other.y }))))
+      .filter((other) => !ctx.blocksMove(other) && !(closed && cornered(ctx, at, other)))
       .map(lift);
   });
   fn('cellsWithin(Cell, int): list<Cell>', (c: Cell, range: bigint) => {

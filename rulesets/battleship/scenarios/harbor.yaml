@@ -1,0 +1,26 @@
+# Two hunters. Each fleet is a cruiser (three squares) and two patrol boats (two), hidden
+# from the other player. The scenario is where the secret is placed.
+format: 4
+scenario: { id: harbor, title: Harbor }
+ruleset: { id: battleship, version: 0.2.1 }
+
+seats:
+  red: { behavior: hunter }
+  blue: { behavior: hunter }
+
+entities:
+  - { id: p-red, kind: player, fields: { seat: red } }
+  - { id: p-blue, kind: player, fields: { seat: blue } }
+  - { id: red-cruiser, kind: ship, fields: { owner: red, cells: [[0, 0], [1, 0], [2, 0]] } }
+  - { id: red-patrol-a, kind: ship, fields: { owner: red, cells: [[4, 2], [4, 3]] } }
+  - { id: red-patrol-b, kind: ship, fields: { owner: red, cells: [[1, 5], [2, 5]] } }
+  - { id: blue-cruiser, kind: ship, fields: { owner: blue, cells: [[5, 1], [5, 2], [5, 3]] } }
+  - { id: blue-patrol-a, kind: ship, fields: { owner: blue, cells: [[2, 2], [3, 2]] } }
+  - { id: blue-patrol-b, kind: ship, fields: { owner: blue, cells: [[0, 4], [0, 5]] } }
+
+# A fleet is sunk when every square of every one of its ships has been struck.
+end:
+  - when: "all.ship.filter(s, s.owner == 'blue').all(s, s.sunk)"
+    outcome: { result: "'win'", winner: "'red'", shots: "all.player.map(p, p.shots).sum()" }
+  - when: "all.ship.filter(s, s.owner == 'red').all(s, s.sunk)"
+    outcome: { result: "'win'", winner: "'blue'", shots: "all.player.map(p, p.shots).sum()" }

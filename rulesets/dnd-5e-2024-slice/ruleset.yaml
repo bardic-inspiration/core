@@ -5,17 +5,23 @@
 # derived here too, from the same inputs ttrpg-library stores
 # (rulesets/dnd-5e-2024/derive.ts).
 #
-# Two things are entities while they are in flight, so that a reaction can
-# change them before they land: a `casting` (a spell being cast, which a
-# Counterspell can stop) and a `wound` (damage being dealt, which Resistance
-# halves). Both are created, announced with a signal, read back, and
-# destroyed inside one procedure.
+# Who knows what is written out. A creature is a private kind: what it knows of
+# itself, of the creatures it can see, and of what is happening to it comes
+# from reports, which the rules refresh whenever it is about to decide. The
+# terrain is a public layer, so every offer and score asks the map about steps,
+# cover and sight. Weapons and spells are public kinds, the catalogue every
+# creature can read; which ones a creature has is its own `known` report.
+#
+# Two things are in flight while a hit lands or a spell is cast, so that a
+# reaction can change them before they take effect: the damage (Resistance
+# halves it) and whether a spell is countered (a Counterspell stops it). Both
+# are values that the signal returns, and no entity is made for either.
 #
 # This work includes material from the System Reference Document 5.2
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
-format: 3
-ruleset: { id: dnd-5e-2024-slice, version: 0.5.0, title: D&D 5e (SRD 5.2) combat slice }
+format: 4
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2, title: D&D 5e (SRD 5.2) combat slice }
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -27,6 +33,7 @@ open:
   - relations.+
   - signals.+
   - procedures.+
+  - reports.+
   - intents.+
   - menus.+
   - menus.*.+
@@ -94,7 +101,7 @@ space:
   unit: 5
   increment: 5
   layers:
-    terrain: { type: terrain, default: open, mutable: true }
+    terrain: { type: terrain, default: open, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock'"
   blocksSight: "cell.terrain == 'rock'"
 
@@ -174,22 +181,25 @@ kinds:
       - { that: "self.slots.all(l, self.slots[l] >= 0)", message: a creature cannot have fewer than no spell slots }
 
   weapon:
+    doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
+    public: true
     fields:
-      name: string
-      ability: ability
-      dice: int
-      die: int
-      damageType: damageType
-      ranged: { type: bool, default: false }
-      reach: { type: int, default: 5 }
-      range: { type: int, default: 0 }
-      longRange: { type: int, default: 0 }
+      name: { type: string, public: true }
+      ability: { type: ability, public: true }
+      dice: { type: int, public: true }
+      die: { type: int, public: true }
+      damageType: { type: damageType, public: true }
+      ranged: { type: bool, default: false, public: true }
+      reach: { type: int, default: 5, public: true }
+      range: { type: int, default: 0, public: true }
+      longRange: { type: int, default: 0, public: true }
       exposes:
         type: bool
         default: false
+        public: true
         doc: On a hit, the next attack roll against the target before the attacker's next turn has Advantage.
-      knocksProne: { type: bool, default: false, doc: "A Large or smaller target it hits has the Prone condition." }
-      advantageDie: { type: int, default: 0, doc: An extra damage die of this many sides when the attack roll had Advantage. }
+      knocksProne: { type: bool, default: false, public: true, doc: "A Large or smaller target it hits has the Prone condition." }
+      advantageDie: { type: int, default: 0, public: true, doc: An extra damage die of this many sides when the attack roll had Advantage. }
     derived:
       maxRange: { type: int, value: "self.ranged ? self.longRange : self.reach" }
     checks:
@@ -198,30 +208,32 @@ kinds:
 
   spell:
     doc: >-
-      A spell a creature knows. `form` picks how it resolves and the other
+      A spell in the catalogue. `form` picks how it resolves and the other
       fields fill that form in, so a scenario can add a spell without a new rule.
+      Which spells a creature knows is its own `known` report.
+    public: true
     fields:
-      name: string
-      level: { type: int, doc: "0 for a cantrip, which needs no slot." }
-      form: spellForm
-      time: { type: castTime, default: action }
-      range: { type: int, default: 0 }
-      radius: { type: int, default: 0, doc: "For a burst, and for a spell that changes the ground." }
-      leaves: { type: terrain, default: open, doc: The terrain a ground spell turns open squares into. }
-      save: { type: ability, default: dex, doc: The saving throw it calls for. }
-      count: { type: int, default: 1, doc: "How many attacks or darts." }
-      countPerLevel: { type: int, default: 0, doc: More of them for each slot level above the spell's. }
-      dice: { type: int, default: 0 }
-      die: { type: int, default: 6 }
-      dicePerLevel: { type: int, default: 0 }
-      flat: { type: int, default: 0, doc: Added to each roll. }
-      addsModifier: { type: bool, default: false, doc: Adds the caster's spellcasting modifier. }
-      damageType: { type: damageType, default: force }
-      half: { type: bool, default: false, doc: Deals half damage on a successful save. }
-      applies: { type: condition, default: none, doc: The lasting effect it leaves on a hit or a failed save. }
-      ends: { type: expiry, default: never }
-      slow: { type: int, default: 0, doc: Feet of Speed its lasting effect takes away. }
-      concentration: { type: bool, default: false }
+      name: { type: string, public: true }
+      level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
+      form: { type: spellForm, public: true }
+      time: { type: castTime, default: action, public: true }
+      range: { type: int, default: 0, public: true }
+      radius: { type: int, default: 0, public: true, doc: "For a burst, and for a spell that changes the ground." }
+      leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
+      save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
+      count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
+      countPerLevel: { type: int, default: 0, public: true, doc: More of them for each slot level above the spell's. }
+      dice: { type: int, default: 0, public: true }
+      die: { type: int, default: 6, public: true }
+      dicePerLevel: { type: int, default: 0, public: true }
+      flat: { type: int, default: 0, public: true, doc: Added to each roll. }
+      addsModifier: { type: bool, default: false, public: true, doc: Adds the caster's spellcasting modifier. }
+      damageType: { type: damageType, default: force, public: true }
+      half: { type: bool, default: false, public: true, doc: Deals half damage on a successful save. }
+      applies: { type: condition, default: none, public: true, doc: The lasting effect it leaves on a hit or a failed save. }
+      ends: { type: expiry, default: never, public: true }
+      slow: { type: int, default: 0, public: true, doc: Feet of Speed its lasting effect takes away. }
+      concentration: { type: bool, default: false, public: true }
     checks:
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
       - { that: "self.die >= 2 && self.dice >= 0 && self.count >= 1", message: a spell's dice must make sense }
@@ -240,24 +252,66 @@ kinds:
       dc: { type: int, default: 0 }
       concentration: { type: bool, default: false, doc: Ends when its source loses Concentration. }
 
-  casting:
-    doc: A spell in flight, from the moment it is cast until it takes effect or is countered.
-    fields:
-      caster: creature
-      spell: spell
-      level: int
-      countered: { type: bool, default: false }
-
-  wound:
-    doc: Damage in flight, from the roll until it comes off hit points.
-    fields:
-      target: creature
-      amount: int
-      damageType: damageType
-
 relations:
   knows: { from: creature, to: spell, inverse: casters }
   affects: { from: effect, to: creature, inverse: effects }
+
+# What a creature is told. Every report is refreshed before the creature
+# decides (the `refresh` procedure), and a few are told for one decision alone.
+reports:
+  # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
+  # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
+  # `weapons` and `spells` are ids. It is recalled, which is how the rules know what the creature was last told.
+  known:
+    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", spells: "list<string>" }
+  # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
+  # and before a reaction is asked of it. `slotLevels` are the levels it has a slot left in, lowest first, and
+  # `slotCounts` the slots left at each level, indexed by level (0 to 9).
+  me:
+    recall: false
+    fields:
+      pos: cell
+      hp: int
+      movement: int
+      action: int
+      bonus: int
+      reaction: int
+      attacksLeft: int
+      armorClass: int
+      able: bool
+      defeated: bool
+      prone: bool
+      disengaged: bool
+      threatened: bool
+      concentrating: bool
+      slotSpent: bool
+      wardReady: bool
+      slotLevels: "list<int>"
+      slotCounts: "list<int>"
+  # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
+  # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
+  # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
+  # nothing there. `marked` says that the next attack roll against it has Advantage.
+  contact:
+    subject: creature
+    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, shielded: bool, marked: bool }
+  # A damage type that a creature it hurt takes half of, keyed by the creature's id and the damage type. Told to the
+  # creature that dealt the damage alone, when the damage was halved.
+  resist:
+    recall: false
+    fields: { damageType: string }
+  # The attack roll that just hit the creature, told before it is asked for a warding spell.
+  incoming:
+    recall: false
+    fields: { total: int }
+  # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
+  leaving:
+    recall: false
+    fields: { who: string }
+  # A spell being cast within sight of the creature, told before it is asked for a Counterspell.
+  casting:
+    recall: false
+    fields: { caster: string, level: int }
 
 signals:
   turn.start: { params: { actor: creature } }
@@ -265,9 +319,15 @@ signals:
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
   save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
-  spell.cast: { params: { casting: casting }, doc: A spell has been cast and has not yet taken effect. }
-  spell.countered: { params: { casting: casting } }
-  wound.incoming: { params: { wound: wound }, doc: Damage is about to land. A reaction may change its amount. }
+  spell.cast:
+    params: { caster: creature, spell: spell, level: int }
+    returns: { countered: bool }
+    doc: A spell has been cast and has not yet taken effect. A reaction may counter it.
+  spell.countered: { params: { caster: creature, spell: spell, level: int } }
+  wound.incoming:
+    params: { target: creature, damageType: damageType }
+    returns: { amount: int }
+    doc: Damage is about to land. A reaction may change its amount.
 
 reactions:
   - on: turn.start
@@ -304,27 +364,123 @@ reactions:
           - destroy: lapsed
   - on: wound.incoming
     doc: Resistance halves the damage.
-    when: "wound.damageType in wound.target.resists"
+    when: "damageType in target.resists"
     do:
-      - set: { wound.amount: "floorDiv(wound.amount, 2)" }
+      - let: { amount: "floorDiv(amount, 2)" }
   - on: spell.cast
-    doc: Each enemy who can counter the spell is asked, in turn, until one does.
+    doc: >-
+      Each enemy who can see the spell cast and counter it is told of it and
+      asked, in turn, until one does. A Counterspell is itself a spell, so the
+      reactions to it nest.
     do:
       - each: foe
         in: >-
-          all.creature.filter(c, c.side != casting.caster.side && c.able && c.reaction > 0 && !c.slotSpent
-            && lineOfSight(c.pos, casting.caster.pos)
-            && c.knows.exists(s, s.form == 'counter' && distance(c.pos, casting.caster.pos) <= s.range
+          all.creature.filter(c, c.side != caster.side && c.able && c.reaction > 0 && !c.slotSpent
+            && lineOfSight(c.pos, caster.pos)
+            && c.knows.exists(s, s.form == 'counter' && distance(c.pos, caster.pos) <= s.range
               && c.slotLevels.exists(l, l >= s.level)))
         do:
-          - if: "!casting.countered"
+          - if: "!countered"
             then:
+              - call: refresh
+                with: { who: foe }
+              - observe: { to: foe, report: casting, key: "'casting'", with: { caster: caster.id, level: level } }
               - prompt:
                   agent: foe
-                  with: { actor: foe, casting: casting }
                   offer: [counter]
+                  as: { stopped: countered }
+                  default: { countered: false }
+              - withdraw: { to: foe, report: casting, key: "'casting'" }
+              - let: { countered: "countered || stopped" }
 
 procedures:
+  introduce:
+    doc: >-
+      Tells a creature what it knows of itself that its own turns do not
+      change, if it has not been told or a referee has changed it since. So a
+      creature a referee adds during play is told before it is asked anything.
+    params: { who: creature }
+    do:
+      - let: { weapons: "who.wields.map(w, w.id)", spells: "who.knows.map(s, s.id)" }
+      - if: >-
+          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.speed && k.fields.hpMax == who.hpMax
+            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.nimbleEscape && k.fields.weapons == weapons && k.fields.spells == spells)
+        then:
+          - observe:
+              to: who
+              report: known
+              key: "'known'"
+              with:
+                self: who.id
+                side: who.side
+                speed: who.speed
+                hpMax: who.hpMax
+                reach: who.reach
+                nimbleEscape: who.nimbleEscape
+                weapons: weapons
+                spells: spells
+
+  refresh:
+    doc: >-
+      Tells a creature what it can know now: its own state, and each creature
+      it can see, itself included. A creature that has gone out of sight or
+      been defeated is taken back, and a memory of where it was is forgotten
+      once it is known to be gone. The rules call it when the creature's turn
+      comes, after each thing it does, and before it is asked for a reaction.
+    params: { who: creature }
+    do:
+      - call: introduce
+        with: { who: who }
+      - observe:
+          to: who
+          report: me
+          key: "'me'"
+          with:
+            pos: who.pos
+            hp: who.hp
+            movement: who.movement
+            action: who.action
+            bonus: who.bonus
+            reaction: who.reaction
+            attacksLeft: who.attacksLeft
+            armorClass: who.armorClass
+            able: who.able
+            defeated: who.defeated
+            prone: who.prone
+            disengaged: who.disengaged
+            threatened: who.threatened
+            concentrating: who.concentrating
+            slotSpent: who.slotSpent
+            wardReady: who.wardReady
+            slotLevels: who.slotLevels
+            slotCounts: "range(10).map(l, string(l) in who.slots ? who.slots[string(l)] : 0)"
+      - each: c
+        in: all.creature
+        do:
+          - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
+            then:
+              - observe:
+                  to: who
+                  report: contact
+                  key: c.id
+                  subject: c
+                  with:
+                    side: c.side
+                    pos: c.pos
+                    hp: c.hp
+                    hpMax: c.hpMax
+                    able: c.able
+                    prone: c.prone
+                    paralyzed: c.paralyzed
+                    shielded: c.shielded
+                    marked: "c.exposures.size() > 0"
+            else:
+              - withdraw: { to: who, report: contact, key: c.id }
+              # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
+                then:
+                  - forget: { to: who, report: contact, key: c.id }
+
   attackRoll:
     doc: >-
       One attack roll against a creature's Armor Class, with whatever gives
@@ -353,10 +509,13 @@ procedures:
       - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass)" }
       - if: "hit && natural != 20 && target.wardReady"
         then:
+          - call: refresh
+            with: { who: target }
+          - observe: { to: target, report: incoming, key: "'hit'", with: { total: total } }
           - prompt:
               agent: target
-              with: { actor: target, total: total }
               offer: [ward]
+          - withdraw: { to: target, report: incoming, key: "'hit'" }
           - let: { hit: "total >= target.armorClass" }
       - let:
           # A 20 is a Critical Hit, and so is any hit on a Paralyzed creature from within 5 feet.
@@ -386,7 +545,7 @@ procedures:
           - emit: attack.hit
             with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
           - call: harm
-            with: { target: target, amount: "damage + extra + attacker.mod[weapon.ability]", damageType: weapon.damageType }
+            with: { by: attacker, target: target, amount: "damage + extra + attacker.mod[weapon.ability]", damageType: weapon.damageType }
           - if: "weapon.exposes && !target.defeated"
             then:
               - create: { kind: exposure, as: mark, fields: { source: attacker } }
@@ -401,16 +560,20 @@ procedures:
 
   harm:
     doc: >-
-      Deals damage. The damage is a `wound` while it is in flight: reactions
-      to `wound.incoming` may change its amount before it comes off hit
-      points. Damage can break the target's Concentration.
-    params: { target: creature, amount: int, damageType: damageType }
+      Deals damage. The damage is a number in flight while it is worked out:
+      reactions to `wound.incoming` may change it before it comes off hit
+      points, and the signal returns what is left. The creature that dealt it
+      learns that the target resists the damage type when it is halved. Damage
+      can break the target's Concentration.
+    params: { by: creature, target: creature, amount: int, damageType: damageType }
     do:
-      - create: { kind: wound, as: wound, fields: { target: target, amount: "max(0, amount)", damageType: damageType } }
       - emit: wound.incoming
-        with: { wound: wound }
-      - let: { dealt: "max(0, wound.amount)" }
-      - destroy: wound
+        with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+        as: { dealt: amount }
+      - let: { dealt: "max(0, dealt)" }
+      - if: "damageType in target.resists && amount > 0"
+        then:
+          - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
       - emit: hp.lose
         with: { target: target, amount: dealt }
       - if: "dealt > 0 && !target.defeated && target.concentrating"
@@ -442,20 +605,19 @@ procedures:
 
   declare:
     doc: >-
-      Begins casting a spell. The spell is a `casting` while it is in flight,
-      so a reaction to `spell.cast` can counter it. A countered spell uses up
-      the casting time but not the slot.
+      Begins casting a spell. A reaction to `spell.cast` can counter it, and the
+      signal returns whether one did. A countered spell uses up the casting
+      time but not the slot.
     params: { caster: creature, spell: spell, level: int }
     returns: { works: bool }
     do:
-      - create: { kind: casting, as: casting, fields: { caster: caster, spell: spell, level: level } }
       - if: "level > 0"
         then:
           - set: { caster.slotSpent: true }
       - emit: spell.cast
-        with: { casting: casting }
-      - let: { works: "!casting.countered" }
-      - destroy: casting
+        with: { caster: caster, spell: spell, level: level, countered: false }
+        as: { stopped: countered }
+      - let: { works: "!stopped" }
       - if: "level > 0"
         then:
           - if: works
@@ -523,7 +685,7 @@ procedures:
                     then:
                       - roll: { as: damage, n: "(spell.dice + spell.dicePerLevel * extra) * (critical ? 2 : 1)", d: spell.die }
                       - call: harm
-                        with: { target: target, amount: "damage + spell.flat", damageType: spell.damageType }
+                        with: { by: caster, target: target, amount: "damage + spell.flat", damageType: spell.damageType }
                       - call: afflict
                         with: { caster: caster, spell: spell, target: target }
       - if: "spell.form == 'save'"
@@ -536,6 +698,7 @@ procedures:
               - roll: { as: damage, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
               - call: harm
                 with:
+                  by: caster
                   target: target
                   amount: "saved ? (spell.half ? floorDiv(damage + spell.flat, 2) : 0) : damage + spell.flat"
                   damageType: spell.damageType
@@ -548,16 +711,19 @@ procedures:
           # Darts cannot miss, but a warding spell stops them all.
           - if: "target.wardReady"
             then:
+              - call: refresh
+                with: { who: target }
+              - observe: { to: target, report: incoming, key: "'hit'", with: { total: 0 } }
               - prompt:
                   agent: target
-                  with: { actor: target, total: 0 }
                   offer: [ward]
+              - withdraw: { to: target, report: incoming, key: "'hit'" }
           - if: "!target.shielded"
             then:
               - let: { darts: "spell.count + spell.countPerLevel * extra" }
               - roll: { as: damage, n: "darts * spell.dice", d: spell.die }
               - call: harm
-                with: { target: target, amount: "damage + darts * spell.flat", damageType: spell.damageType }
+                with: { by: caster, target: target, amount: "damage + darts * spell.flat", damageType: spell.damageType }
       - if: "spell.form == 'heal'"
         then:
           - roll: { as: healed, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
@@ -567,66 +733,86 @@ procedures:
 intents:
   move:
     doc: >-
-      Move one square, paying what the square costs to enter. Leaving an enemy's reach gives it an Opportunity Attack
-      first, unless the mover has Disengaged.
+      Move one square, paying what the square costs to enter. Leaving the reach of an enemy that can see the mover gives
+      it an Opportunity Attack first, unless the mover has Disengaged. The enemy is told who is leaving before it is asked.
+    actor: creature
     params:
-      actor: creature
-      to: { type: cell, in: "neighbors(actor.pos)" }
+      to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
     gate:
-      - "actor.able && !actor.prone"
-      - "actor.movement >= tables.squareCost[cellAt(to).terrain]"
-      - "!all.creature.exists(c, !c.defeated && c.pos == to)"
+      - "reports.me[0].fields.able && !reports.me[0].fields.prone"
+      - "reports.me[0].fields.movement >= tables.squareCost[cellAt(to).terrain]"
+      - "!reports.contact.exists(c, c.fields.pos == to)"
     effects:
       - each: foe
         in: >-
           all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
-            && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach)
+            && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach && lineOfSight(c.pos, actor.pos))
         do:
           - if: "!actor.defeated"
             then:
+              - call: refresh
+                with: { who: foe }
+              - observe: { to: foe, report: leaving, key: "'leaving'", with: { who: actor.id } }
               - prompt:
                   agent: foe
-                  with: { actor: foe, target: actor }
                   offer: [reaction]
+              - withdraw: { to: foe, report: leaving, key: "'leaving'" }
       - if: "!actor.defeated"
         then:
           - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain]" }
+      - call: refresh
+        with: { who: actor }
 
   attack:
     doc: Attack with a wielded weapon. The first attack of a turn spends the action.
+    actor: creature
     params:
-      actor: creature
-      weapon: { type: weapon, in: "actor.wields.filter(w, actor.able)" }
-      target: { type: creature, in: "all.creature.filter(c, c.side != actor.side && !c.defeated)" }
-    gate:
-      - "actor.attacksLeft > 0 || actor.action > 0"
-      - "distance(actor.pos, target.pos) <= weapon.maxRange"
-      - "lineOfSight(actor.pos, target.pos)"
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons)" }
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          (me.attacksLeft > 0 || me.action > 0) && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)))
     effects:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.attacksPerAction }
       - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
-      - call: strike
-        with: { attacker: actor, weapon: weapon, target: target }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim }
+      - call: refresh
+        with: { who: actor }
 
   cast:
     doc: >-
-      Cast a spell at one creature: a spell attack, a spell it must save
+      Cast a spell at one creature it can see: a spell attack, a spell it must save
       against, darts that cannot miss, or healing for an ally. A slot above
       the spell's level makes it stronger.
+    actor: creature
     params:
-      actor: creature
       spell:
         type: spell
         in: >-
-          actor.knows.filter(s, actor.able && s.form in ['attack', 'save', 'darts', 'heal']
-            && (s.time == 'bonus' ? actor.bonus > 0 : s.time == 'action' && actor.action > 0))
-      slot: { type: int, in: "spell.level == 0 ? [0] : actor.slotLevels.filter(l, l >= spell.level && !actor.slotSpent)" }
-      target: { type: creature, in: "all.creature.filter(c, !c.defeated && (c.side == actor.side) == (spell.form == 'heal'))" }
-    gate:
-      - "distance(actor.pos, target.pos) <= spell.range"
-      - "lineOfSight(actor.pos, target.pos)"
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.known[0].fields.spells && me.able && s.form in ['attack', 'save', 'darts', 'heal']
+              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+      slot:
+        type: int
+        in: "spell.level == 0 ? [0] : reports.me[0].fields.slotLevels.filter(l, l >= spell.level && !reports.me[0].fields.slotSpent)"
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == (spell.form == 'heal')).map(c, c.key)"
+    gate: >-
+      cel.bind(here, reports.me[0].fields.pos,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          distance(here, there) <= spell.range && lineOfSight(here, there)))
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -635,23 +821,31 @@ intents:
         as: { works: works }
       - if: works
         then:
-          - call: resolveSpell
-            with: { caster: actor, spell: spell, level: slot, target: target }
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: resolveSpell
+                with: { caster: actor, spell: spell, level: slot, target: victim }
+      - call: refresh
+        with: { who: actor }
 
   castAt:
-    doc: Cast a burst at a point. Everyone within its radius saves against it, friend and foe.
+    doc: Cast a burst at a point. Everyone within its radius saves against it, friend and foe, seen or not.
+    actor: creature
     params:
-      actor: creature
       spell:
         type: spell
         in: >-
-          actor.knows.filter(s, actor.able && s.form == 'burst'
-            && (s.time == 'bonus' ? actor.bonus > 0 : s.time == 'action' && actor.action > 0))
-      slot: { type: int, in: "spell.level == 0 ? [0] : actor.slotLevels.filter(l, l >= spell.level && !actor.slotSpent)" }
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.known[0].fields.spells && me.able && s.form == 'burst'
+              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+      slot:
+        type: int
+        in: "spell.level == 0 ? [0] : reports.me[0].fields.slotLevels.filter(l, l >= spell.level && !reports.me[0].fields.slotSpent)"
       at:
         type: cell
-        in: "cellsWithin(actor.pos, spell.range).filter(p, all.creature.exists(c, !c.defeated && distance(p, c.pos) <= spell.radius))"
-    gate: "lineOfSight(actor.pos, at)"
+        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, reports.contact.exists(c, distance(p, c.fields.pos) <= spell.radius))"
+    gate: "lineOfSight(reports.me[0].fields.pos, at)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -670,29 +864,36 @@ intents:
                 as: { saved: saved }
               - call: harm
                 with:
+                  by: actor
                   target: caught
                   amount: "saved ? (spell.half ? floorDiv(damage + spell.flat, 2) : 0) : damage + spell.flat"
                   damageType: spell.damageType
+      - call: refresh
+        with: { who: actor }
 
   castGround:
     doc: >-
-      Cast a spell that changes the ground under an enemy, such as Grease: every open square within its radius
-      becomes the terrain it leaves. It takes the lowest slot that will do. The change lasts the match; a duration
-      is not modelled.
+      Cast a spell that changes the ground under an enemy it can see, such as Grease: every open square within its
+      radius becomes the terrain it leaves. It takes the lowest slot that will do. The change lasts the match; a
+      duration is not modelled. The terrain is public, so every creature learns of the change.
+    actor: creature
     params:
-      actor: creature
       spell:
         type: spell
         in: >-
-          actor.knows.filter(s, actor.able && s.form == 'ground'
-            && (s.time == 'bonus' ? actor.bonus > 0 : s.time == 'action' && actor.action > 0))
-      slot: { type: int, in: "cel.bind(levels, actor.slotLevels.filter(l, l >= spell.level && !actor.slotSpent), levels.size() > 0 ? [levels.min()] : levels)" }
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.known[0].fields.spells && me.able && s.form == 'ground'
+              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+      slot:
+        type: int
+        in: "cel.bind(levels, reports.me[0].fields.slotLevels.filter(l, l >= spell.level && !reports.me[0].fields.slotSpent), levels.size() > 0 ? [levels.min()] : levels)"
       at:
         type: cell
         in: >-
-          all.creature.filter(c, !c.defeated && c.side != actor.side && distance(actor.pos, c.pos) <= spell.range
-            && cellAt(c.pos).terrain == 'open').map(c, c.pos)
-    gate: "lineOfSight(actor.pos, at)"
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
+            && distance(reports.me[0].fields.pos, c.fields.pos) <= spell.range
+            && cellAt(c.fields.pos).terrain == 'open').map(c, c.fields.pos)
+    gate: "lineOfSight(reports.me[0].fields.pos, at)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -706,19 +907,24 @@ intents:
             do:
               - at: square
                 set: { terrain: spell.leaves }
+      - call: refresh
+        with: { who: actor }
 
   castStep:
     doc: Cast a spell that teleports the caster to an empty square it can see, such as Misty Step. It takes the lowest slot that will do.
+    actor: creature
     params:
-      actor: creature
       spell:
         type: spell
         in: >-
-          actor.knows.filter(s, actor.able && s.form == 'step'
-            && (s.time == 'bonus' ? actor.bonus > 0 : s.time == 'action' && actor.action > 0))
-      slot: { type: int, in: "cel.bind(levels, actor.slotLevels.filter(l, l >= spell.level && !actor.slotSpent), levels.size() > 0 ? [levels.min()] : levels)" }
-      to: { type: cell, in: "cellsWithin(actor.pos, spell.range).filter(p, !all.creature.exists(c, !c.defeated && c.pos == p))" }
-    gate: "lineOfSight(actor.pos, to)"
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.known[0].fields.spells && me.able && s.form == 'step'
+              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+      slot:
+        type: int
+        in: "cel.bind(levels, reports.me[0].fields.slotLevels.filter(l, l >= spell.level && !reports.me[0].fields.slotSpent), levels.size() > 0 ? [levels.min()] : levels)"
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, !reports.contact.exists(c, c.fields.pos == p))" }
+    gate: "lineOfSight(reports.me[0].fields.pos, to)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -728,69 +934,81 @@ intents:
       - if: works
         then:
           - set: { actor.pos: to }
+      - call: refresh
+        with: { who: actor }
 
   dash:
     doc: Spend the action for extra movement equal to Speed.
-    params: { actor: creature }
-    gate: "actor.able && actor.action > 0"
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + max(0, actor.speedNow)" }
+      - call: refresh
+        with: { who: actor }
 
   disengage:
     doc: Spend the action so that movement provokes no Opportunity Attacks this turn.
-    params: { actor: creature }
-    gate: "actor.able && actor.action > 0 && !actor.disengaged"
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.disengaged"
     effects:
       - set: { actor.action: "actor.action - 1", actor.disengaged: true }
+      - call: refresh
+        with: { who: actor }
 
   nimbleEscape:
     doc: Disengage as a Bonus Action.
-    params: { actor: creature }
-    gate: "actor.able && actor.nimbleEscape && actor.bonus > 0 && !actor.disengaged"
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0 && !reports.me[0].fields.disengaged"
     effects:
       - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: true }
+      - call: refresh
+        with: { who: actor }
 
   standUp:
     doc: End the Prone condition, for half of Speed.
-    params: { actor: creature }
-    gate: "actor.able && actor.prone && actor.movement >= ceilDiv(actor.speed, 2)"
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.prone && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)"
     effects:
       - each: down
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
       - set: { actor.movement: "actor.movement - ceilDiv(actor.speed, 2)" }
+      - call: refresh
+        with: { who: actor }
 
   endTurn:
-    params: { actor: creature }
-    gate: "!actor.defeated"
+    actor: creature
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - done: true
 
   opportunityAttack:
     doc: A reaction - one melee attack against a creature leaving reach.
+    actor: creature
     params:
-      actor: creature
-      target: creature
-      weapon: { type: weapon, in: "actor.wields.filter(w, !w.ranged)" }
-    gate: "actor.able && actor.reaction > 0"
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
-      - call: strike
-        with: { attacker: actor, weapon: weapon, target: target }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim }
 
   castWard:
     doc: >-
       A reaction to being hit - cast a warding spell such as Shield, for +5
-      to Armor Class until the caster's next turn. `total` is the attack roll
-      that hit, or 0 for something that cannot miss. It takes the lowest slot
-      that will do.
+      to Armor Class until the caster's next turn. The attack roll that hit,
+      or 0 for something that cannot miss, is told to the caster in the
+      `incoming` report. It takes the lowest slot that will do.
+    actor: creature
     params:
-      actor: creature
-      total: int
-      spell: { type: spell, in: "actor.knows.filter(s, s.form == 'ward')" }
-      slot: { type: int, in: "cel.bind(levels, actor.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
-    gate: "actor.wardReady"
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.known[0].fields.spells && s.form == 'ward')" }
+      slot: { type: int, in: "cel.bind(levels, reports.me[0].fields.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
+    gate: "reports.me[0].fields.wardReady"
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
       - call: declare
@@ -804,35 +1022,40 @@ intents:
   counterspell:
     doc: >-
       A reaction to a spell being cast - the caster makes a saving throw, and
-      on a failure the spell comes to nothing. It takes the lowest slot that
-      will do.
+      on a failure the spell comes to nothing. It returns whether the spell was
+      countered. It takes the lowest slot that will do.
+    actor: creature
+    returns: { countered: bool }
     params:
-      actor: creature
-      casting: casting
-      spell: { type: spell, in: "actor.knows.filter(s, s.form == 'counter')" }
-      slot: { type: int, in: "cel.bind(levels, actor.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
+      caster: { type: string, contact: contact, in: "reports.casting.map(r, r.fields.caster)" }
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.known[0].fields.spells && s.form == 'counter')" }
+      slot: { type: int, in: "cel.bind(levels, reports.me[0].fields.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
     gate:
-      - "actor.able && actor.reaction > 0 && !actor.slotSpent"
-      - "distance(actor.pos, casting.caster.pos) <= spell.range"
+      - "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !reports.me[0].fields.slotSpent"
+      - "distance(reports.me[0].fields.pos, reports.contact.filter(c, c.key == caster)[0].fields.pos) <= spell.range"
     effects:
+      - let: { countered: false }
       - set: { actor.reaction: "actor.reaction - 1" }
       - call: declare
         with: { caster: actor, spell: spell, level: slot }
         as: { works: works }
       - if: works
         then:
-          - call: savingThrow
-            with: { creature: casting.caster, ability: spell.save, dc: actor.spellDc }
-            as: { saved: saved }
-          - if: "!saved"
-            then:
-              - set: { casting.countered: true }
-              - emit: spell.countered
-                with: { casting: casting }
+          - each: victim
+            in: "targets(caster)"
+            do:
+              - call: savingThrow
+                with: { creature: victim, ability: spell.save, dc: actor.spellDc }
+                as: { saved: saved }
+              - if: "!saved"
+                then:
+                  - let: { countered: true }
+                  - emit: spell.countered
+                    with: { caster: victim, spell: spell, level: slot }
 
   holdReaction:
     doc: Let it pass.
-    params: { actor: creature }
+    actor: creature
     effects: []
 
 menus:
@@ -849,9 +1072,13 @@ flow:
       - roll: { as: d20, d: 20 }
       # Nobody is surprised: a reaction is ready before a creature's first turn.
       - set: { combatant.initiative: "d20 + combatant.mod['dex']", combatant.reaction: combatant.reactionMax }
+      - call: introduce
+        with: { who: combatant }
   - while: true
     do:
       - set: { game.round: "game.round + 1" }
+      # The scenario may call time at the top of a round, before anyone acts in it.
+      - evaluateEnd: round
       - each: actor
         in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ability['dex'])))"
         do:
@@ -862,9 +1089,10 @@ flow:
               # An incapacitated creature has a turn, but nothing to do with it.
               - if: actor.able
                 then:
+                  - call: refresh
+                    with: { who: actor }
                   - prompt:
                       agent: actor
-                      with: { actor: actor }
                       offer: [turn]
                       repeat: true
               - if: "!actor.defeated"

@@ -8,8 +8,8 @@
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, type CompileErrorCode, type Registry } from '../compile/program.ts';
 import type { MapDoc, MapPlaces } from '../format.ts';
-import type { CellValues, Point, SpaceMap } from '../lib/functions.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
+import { cellKey as key, rowOrder, type CellValues, type Point, type SpaceMap } from '../lib/functions.ts';
+import { refuse, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
 import { emptyState } from './state.ts';
 
@@ -17,6 +17,8 @@ import { emptyState } from './state.ts';
 export interface GivenCell {
   x: number;
   y: number;
+  /** The level, in a vertical space. */
+  z?: number;
   values: Record<string, unknown>;
   path: string;
 }
@@ -26,8 +28,8 @@ type Report = (code: CompileErrorCode, path: string, message: string) => void;
 // Layer values are checked as literals: no state, no host, no seats.
 const nowhere: World = { host: undefined as never, space: { width: 0, height: 0, unit: 1 }, seats: [] };
 
-const key = (cell: Point) => `${cell.x},${cell.y}`;
-const rowOrder = (a: Point, b: Point) => a.y - b.y || a.x - b.x;
+/** Whether the ruleset's space has a third dimension. */
+export const isVertical = (registry: Registry): boolean => registry.space.vertical === true && registry.space.grid === 'square';
 
 /** Whether one of the ruleset's two space rules holds for a cell with these values. */
 const blocks = (registry: Registry, rule: 'blocksMove' | 'blocksSight', values: CellValues): boolean =>
@@ -47,17 +49,25 @@ export interface MapContent {
  * against its layers and checks, the places, and where the ruleset's two
  * rules say movement and sight are blocked.
  */
-export function buildMap(registry: Registry, width: number, height: number, content: MapContent, issue: Report, id?: string): SpaceMap {
+export function buildMap(registry: Registry, width: number, height: number, content: MapContent, issue: Report, id?: string, levels?: number): SpaceMap {
   const gridded = registry.space.grid === 'square';
   const defaults = Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, layer.default])) as CellValues;
-  const cells = new Map<string, { x: number; y: number; values: CellValues }>();
-  for (const { x, y, values, path } of content.cells ?? []) {
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      issue('invalid', `${path}.at`, `(${x}, ${y}) is off the map`);
+  const vertical = levels !== undefined;
+  const cells = new Map<string, Point & { values: CellValues }>();
+  for (const { x, y, z, values, path } of content.cells ?? []) {
+    const shown = z === undefined ? `(${x}, ${y})` : `(${x}, ${y}, ${z})`;
+    // A cell has the coordinates of its space, and is never filled in with a level.
+    if ((z !== undefined) !== vertical) {
+      issue('invalid', `${path}.at`, vertical ? `a cell in a vertical space is [x, y, z], not ${shown}` : `a cell in a flat space is [x, y], not ${shown}`);
       continue;
     }
-    if (cells.has(`${x},${y}`)) {
-      issue('duplicate', `${path}.at`, `(${x}, ${y}) is given twice`);
+    if (x < 0 || y < 0 || x >= width || y >= height || (vertical && (z! < 0 || z! >= levels))) {
+      issue('invalid', `${path}.at`, `${shown} is off the map`);
+      continue;
+    }
+    const at: Point = vertical ? { x, y, z } : { x, y };
+    if (cells.has(key(at))) {
+      issue('duplicate', `${path}.at`, `${shown} is given twice`);
       continue;
     }
     let sound = true;
@@ -76,19 +86,27 @@ export function buildMap(registry: Registry, width: number, height: number, cont
         issue('invalid', path, (error as Error).message.split('\n')[0]);
       }
     }
-    cells.set(`${x},${y}`, { x, y, values: whole });
+    cells.set(key(at), { ...at, values: whole });
   }
 
   const places: SpaceMap['places'] = {};
   const at = content.placesPath ?? 'places';
   for (const [name, place] of Object.entries(content.places ?? {})) {
-    const [x, y] = place.at;
-    const [w, h] = place.size ?? [0, 0];
     // On a grid a place is a cell, or a block of cells; on a plane it is a point, or a rectangle.
-    if (gridded && ![x, y, w, h].every(Number.isInteger)) issue('invalid', `${at}.${name}`, 'a place on a grid is given in whole cells');
-    else if (x < 0 || y < 0 || x + w > width || y + h > height || (gridded && !place.size && (x >= width || y >= height))) {
+    const count = vertical ? 3 : 2;
+    if (place.at.length !== count || (place.size && place.size.length !== count)) {
+      issue('invalid', `${at}.${name}`, vertical ? 'a place in a vertical space is at [x, y, z], and its size is [width, height, levels]' : 'a place in a flat space is at [x, y], and its size is [width, height]');
+      continue;
+    }
+    const [x, y, z = 0] = place.at;
+    const [w, h, d = 0] = place.size ?? [0, 0, 0];
+    if (gridded && ![x, y, z, w, h, d].every(Number.isInteger)) issue('invalid', `${at}.${name}`, 'a place on a grid is given in whole cells');
+    else if (x < 0 || y < 0 || z < 0 || x + w > width || y + h > height || (vertical && z + d > levels) || (gridded && !place.size && (x >= width || y >= height || (vertical && z >= levels)))) {
       issue('invalid', `${at}.${name}`, 'is off the map');
-    } else places[name] = place.size ? { x, y, width: w, height: h } : { x, y };
+    } else {
+      const corner = vertical ? { x, y, z } : { x, y };
+      places[name] = place.size ? { ...corner, width: w, height: h, ...(vertical ? { levels: d } : {}) } : corner;
+    }
   }
   for (const name of registry.space.places ?? []) {
     if (!(name in (content.places ?? {}))) issue('invalid', at, `the ruleset needs every map to have a place called "${name}"`);
@@ -99,10 +117,13 @@ export function buildMap(registry: Registry, width: number, height: number, cont
     const found: Point[] = [];
     try {
       const everywhere = blocks(registry, rule, defaults);
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const cell = cells.get(`${x},${y}`);
-          if (cell ? blocks(registry, rule, cell.values) : everywhere) found.push({ x, y });
+      for (let z = 0; z < (levels ?? 1); z++) {
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const point: Point = vertical ? { x, y, z } : { x, y };
+            const cell = cells.get(key(point));
+            if (cell ? blocks(registry, rule, cell.values) : everywhere) found.push(point);
+          }
         }
       }
     } catch (error) {
@@ -113,7 +134,7 @@ export function buildMap(registry: Registry, width: number, height: number, cont
   return {
     ...(id === undefined ? {} : { id }),
     grid: registry.space.grid, adjacency: registry.space.adjacency ?? 8, corners: registry.space.corners ?? 'open', unit: registry.space.unit ?? 1,
-    width, height, defaults, cells: [...cells.values()], blocksMove: where('blocksMove'), blocksSight: where('blocksSight'), places,
+    width, height, ...(vertical ? { levels } : {}), defaults, cells: vertical ? [...cells.values()].sort(rowOrder) : [...cells.values()], blocksMove: where('blocksMove'), blocksSight: where('blocksSight'), places,
   };
 }
 
@@ -176,17 +197,18 @@ export function createGround(registry: Registry, map: SpaceMap): Ground {
         const moves = new Map(map.blocksMove.map((cell) => [key(cell), cell]));
         const sights = new Map(map.blocksSight.map((cell) => [key(cell), cell]));
         for (const [name, written] of Object.entries(overlay)) {
-          const [x, y] = name.split(',').map(Number);
+          const [x, y, z] = name.split(',').map(Number);
+          const point: Point = z === undefined ? { x, y } : { x, y, z };
           const resolved = entry(name, written);
-          cells.set(name, { x, y, values: resolved.values });
-          if (resolved.blocksMove) moves.set(name, { x, y });
+          cells.set(name, { ...point, values: resolved.values });
+          if (resolved.blocksMove) moves.set(name, point);
           else moves.delete(name);
-          if (resolved.blocksSight) sights.set(name, { x, y });
+          if (resolved.blocksSight) sights.set(name, point);
           else sights.delete(name);
         }
         built = {
           ...map,
-          cells: [...cells.values()],
+          cells: map.levels === undefined ? [...cells.values()] : [...cells.values()].sort(rowOrder),
           blocksMove: [...moves.values()].sort(rowOrder),
           blocksSight: [...sights.values()].sort(rowOrder),
         };
@@ -197,21 +219,28 @@ export function createGround(registry: Registry, map: SpaceMap): Ground {
   };
 }
 
-/** A `cells` list as given cells. Each entry is `{ at: [x, y], <layer>: <value>, ... }`. */
-export const listedCells = (cells: ({ at: [number, number] } & Record<string, unknown>)[] | undefined, path: string): GivenCell[] =>
+/** A `cells` list as given cells. Each entry is `{ at: [x, y], <layer>: <value>, ... }`, with `[x, y, z]` in a vertical space. */
+export const listedCells = (cells: ({ at: number[] } & Record<string, unknown>)[] | undefined, path: string): GivenCell[] =>
   (cells ?? []).map((cell, index) => {
-    const { at: [x, y], ...values } = cell;
-    return { x, y, values, path: `${path}.${index}` };
+    const { at: [x, y, z], ...values } = cell;
+    return { x, y, ...(z === undefined ? {} : { z }), values, path: `${path}.${index}` };
   });
 
-/** Whether a map of this size is one the ruleset can be played on; reports why not. */
-export function fitsRuleset(registry: Registry, width: number, height: number, issue: Report, path: string): boolean {
+/**
+ * Whether a map of this size is one the ruleset can be played on; reports why not.
+ * `levels` is given for a vertical map.
+ */
+export function fitsRuleset(registry: Registry, width: number, height: number, issue: Report, path: string, levels?: number): boolean {
   const { size } = registry.space;
-  const [least, most] = [size?.min ?? [1, 1], size?.max ?? [Infinity, Infinity]];
+  const count = levels === undefined ? 2 : 3;
+  const sides = levels === undefined ? [width, height] : [width, height, levels];
+  const [least, most] = [size?.min ?? Array(count).fill(1), size?.max ?? Array(count).fill(Infinity)];
+  const fixed = levels === undefined ? [registry.space.width, registry.space.height] : [registry.space.width, registry.space.height, registry.space.levels];
+  const shown = (bound: number[]) => bound.join(' by ');
   if (!registry.hasSpace) issue('invalid', path, 'the ruleset declares no space');
-  else if ((registry.space.width ?? width) !== width || (registry.space.height ?? height) !== height) issue('invalid', path, 'the ruleset fixes the grid size');
-  else if (width < least[0] || height < least[1]) issue('invalid', path, `a map of this ruleset is at least ${least[0]} by ${least[1]}; this one is ${width} by ${height}`);
-  else if (width > most[0] || height > most[1]) issue('invalid', path, `a map of this ruleset is at most ${most[0]} by ${most[1]}; this one is ${width} by ${height}`);
+  else if (fixed.some((side, i) => side !== undefined && side !== sides[i])) issue('invalid', path, 'the ruleset fixes the grid size');
+  else if (sides.some((side, i) => side < least[i])) issue('invalid', path, `a map of this ruleset is at least ${shown(least)}; this one is ${shown(sides)}`);
+  else if (sides.some((side, i) => side > most[i])) issue('invalid', path, `a map of this ruleset is at most ${shown(most)}; this one is ${shown(sides)}`);
   else return true;
   return false;
 }
@@ -221,10 +250,8 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
  * a host is given, or a `CompileError` with every reason it was refused.
  */
 export function loadMap(registry: Registry, raw: unknown): SpaceMap {
-  const formatIssue = checkFormat('map', raw);
-  if (formatIssue) throw new CompileError([formatIssue]);
-  const validate = validators.map;
-  if (!validate(raw)) throw new CompileError(schemaIssues('map', validate.errors));
+  const refused = refuse('map', 'map', raw);
+  if (refused.length > 0) throw new CompileError(refused);
   const doc = raw as MapDoc;
   const issues: Issue[] = [];
   const issue: Report = (code, path, message) => issues.push({ code, path: `map.${path}`, message });
@@ -232,33 +259,48 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
   }
 
-  // The picture: one string per row, top row first, one symbol per cell.
+  // The picture: one string per row, top row first, one symbol per cell. A vertical map's is a list of levels, lowest first, each such a picture.
+  const vertical = isVertical(registry);
   const given: GivenCell[] = [];
-  const rows = doc.rows ?? [];
   if (registry.hasSpace && registry.space.grid === 'none') {
     for (const part of ['rows', 'legend', 'cells'] as const) {
       if (doc[part]) issue('invalid', part, 'the ruleset has no grid, so its maps have no cells: give a width, a height, and places');
     }
   }
+  if (doc.levels !== undefined && !vertical) issue('invalid', 'levels', 'the ruleset is flat, so its maps have no levels');
   if (doc.rows && !doc.legend) issue('invalid', 'legend', 'rows need a legend that says what each symbol holds');
   if (doc.legend && !doc.rows) issue('invalid', 'rows', 'a legend is for rows, and there are none');
-  rows.forEach((row, y) => {
-    const symbols = [...row];
-    if (symbols.length !== [...rows[0]].length) issue('invalid', `rows.${y}`, `is ${symbols.length} cells wide, but the first row is ${[...rows[0]].length}`);
-    symbols.forEach((symbol, x) => {
-      const values = doc.legend?.[symbol];
-      if (!values) {
-        if (doc.legend) issue('unknown', `rows.${y}`, `"${symbol}" at column ${x} is not in the legend`);
-      } else if (Object.keys(values).length > 0) given.push({ x, y, values, path: `legend.${symbol}` });
+  let levelRows: string[][] = [];
+  if (doc.rows) {
+    const shaped = doc.rows.every((row) => (vertical ? Array.isArray(row) : typeof row === 'string'));
+    if (!shaped) issue('invalid', 'rows', vertical ? 'the rows of a vertical map are a list of levels, each a list of rows' : 'the rows of a flat map are a list of strings');
+    else levelRows = vertical ? (doc.rows as string[][]) : [doc.rows as string[]];
+  }
+  const first = levelRows[0] ?? [];
+  levelRows.forEach((rows, z) => {
+    const at = (y?: number) => (vertical ? (y === undefined ? `rows.${z}` : `rows.${z}.${y}`) : `rows.${y}`);
+    if (rows.length !== first.length) issue('invalid', at(), `is ${rows.length} rows, but the first level is ${first.length}`);
+    rows.forEach((row, y) => {
+      const symbols = [...row];
+      if (symbols.length !== [...first[0] ?? ''].length) issue('invalid', at(y), `is ${symbols.length} cells wide, but the first row is ${[...first[0] ?? ''].length}`);
+      symbols.forEach((symbol, x) => {
+        const values = doc.legend?.[symbol];
+        if (!values) {
+          if (doc.legend) issue('unknown', at(y), `"${symbol}" at column ${x} is not in the legend`);
+        } else if (Object.keys(values).length > 0) given.push({ x, y, ...(vertical ? { z } : {}), values, path: `legend.${symbol}` });
+      });
     });
   });
 
-  const width = doc.width ?? (doc.rows ? [...rows[0]].length : undefined);
-  const height = doc.height ?? (doc.rows ? rows.length : undefined);
-  if (width === undefined || height === undefined) issue('invalid', 'rows', 'a map gives rows, or a width and a height');
-  else if (doc.rows && (width !== [...rows[0]].length || height !== rows.length)) {
-    issue('invalid', 'rows', `the rows are ${[...rows[0]].length} by ${rows.length}, but width and height say ${width} by ${height}`);
-  } else if (fitsRuleset(registry, width, height, issue, 'ruleset') && issues.length === 0) {
+  const pictured = doc.rows !== undefined && issues.length === 0;
+  const width = doc.width ?? (pictured ? [...first[0]].length : undefined);
+  const height = doc.height ?? (pictured ? first.length : undefined);
+  const levels = vertical ? (doc.levels ?? (pictured ? levelRows.length : undefined)) : undefined;
+  if (width === undefined || height === undefined || (vertical && levels === undefined)) {
+    if (issues.length === 0) issue('invalid', 'rows', vertical ? 'a map gives rows, or a width, a height, and levels' : 'a map gives rows, or a width and a height');
+  } else if (pictured && (width !== [...first[0]].length || height !== first.length || (vertical && levels !== levelRows.length))) {
+    issue('invalid', 'rows', `the rows are ${[...first[0]].length} by ${first.length}${vertical ? ` by ${levelRows.length}` : ''}, but width and height${vertical ? ', and levels,' : ''} say ${width} by ${height}${vertical ? ` by ${levels}` : ''}`);
+  } else if (fitsRuleset(registry, width, height, issue, 'ruleset', levels) && issues.length === 0) {
     // A symbol used many times is one mistake, not many: report each legend entry once.
     const seen = new Set<string>();
     const once: Report = (code, path, message) => {
@@ -267,9 +309,9 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
     };
     // A listed cell overrides the picture, so the picture's value for that cell is dropped first.
     const listed = listedCells(doc.cells, 'cells');
-    const over = new Set(listed.map((cell) => `${cell.x},${cell.y}`));
-    const cells = [...given.filter((cell) => !over.has(`${cell.x},${cell.y}`)), ...listed];
-    const map = buildMap(registry, width, height, { cells, places: doc.places }, once, doc.map.id);
+    const over = new Set(listed.map(key));
+    const cells = [...given.filter((cell) => !over.has(key(cell))), ...listed];
+    const map = buildMap(registry, width, height, { cells, places: doc.places }, once, doc.map.id, levels);
     if (issues.length === 0) return map;
   }
   throw new CompileError(issues);

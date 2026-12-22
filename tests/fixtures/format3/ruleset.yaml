@@ -1,0 +1,17 @@
+# The smallest self-contained ruleset of another format (3), kept to test that
+# format 4 refuses it. Never updated to format 4.
+format: 3
+ruleset: { id: other, version: 1.0.0 }
+open: [globals.+]
+space: { grid: square, width: 2, height: 2 }
+globals:
+  turns: { type: int, default: 0 }
+kinds:
+  token:
+    agent: { seat: owner }
+    fields: { owner: seat }
+intents:
+  pass: { params: { token: { type: token, in: all.token } }, effects: [] }
+flow:
+  - while: "true"
+    do: [{ each: t, in: all.token, do: [{ prompt: { agent: t, offer: [pass] } }] }]

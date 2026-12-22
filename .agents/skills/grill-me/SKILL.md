@@ -40,8 +40,8 @@ whether it survives contact with reality, use this skill.
 
 1. **Read the plan and its context first.** Understand exactly what is being
    proposed, and read the parts of `SPEC.md` and `AGENTS.md` it touches —
-   especially the invariants (`SPEC.md`) and hard rules (`AGENTS.md`) —
-   before
+   especially the invariants (`docs/architecture.md`) and hard rules
+   (`AGENTS.md`) — before
    attacking it. A challenge that ignores an already-stated constraint just
    wastes the user's time.
 

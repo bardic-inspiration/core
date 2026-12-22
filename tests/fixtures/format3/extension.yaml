@@ -1,0 +1,5 @@
+format: 3
+extension: { id: more, version: 1.0.0 }
+extends: { id: other, version: 1.0.0 }
+globals:
+  laps: { type: int, default: 0 }

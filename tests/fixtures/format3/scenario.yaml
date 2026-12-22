@@ -1,0 +1,8 @@
+format: 3
+scenario: { id: one }
+ruleset: { id: other, version: 1.0.0 }
+seats: { a: {} }
+entities:
+  - { id: t1, kind: token, fields: { owner: a } }
+end:
+  - { when: "true", outcome: { result: "'done'" } }

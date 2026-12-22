@@ -60,7 +60,8 @@ describe('core in the browser', () => {
 
   it('compiles and plays in a realm without Node\'s globals', () => {
     for (const job of jobs) {
-      expect(runInBareRealm(bundle, job).matches.map((match) => match.logHash)).toEqual(runJob(job).matches.map((match) => match.logHash));
+      // The raw logs, entry for entry: not their hashes.
+      expect(runInBareRealm(bundle, job).matches.map((match) => match.log)).toEqual(runJob(job).matches.map((match) => match.log));
     }
   });
 
@@ -68,7 +69,7 @@ describe('core in the browser', () => {
     browser = await openBrowser(bundle);
     for (const job of jobs) {
       const worker = await browser.run(job);
-      expect(worker.matches.map((match) => match.logHash)).toEqual(runJob(job).matches.map((match) => match.logHash));
+      expect(worker.matches.map((match) => match.log)).toEqual(runJob(job).matches.map((match) => match.log));
       expect(worker.compileMs).toBeGreaterThan(0);
     }
   });

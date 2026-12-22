@@ -7,9 +7,9 @@ import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Reg
 import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
-import { instantiate } from './instantiate.ts';
-import { buildMap, createGround, fitsRuleset, listedCells, loadMap } from './map.ts';
+import { refuse, type Issue } from '../validate.ts';
+import { instantiate, newEntityId } from './instantiate.ts';
+import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
 
@@ -20,11 +20,12 @@ export interface Scenario {
   map?: SpaceMap;
   /** The map as it stands in a state: with what play has changed laid over it. For drawing any point of a match. */
   mapAt(state: State): SpaceMap | undefined;
+  /** The engine's host factory, when it gave one: the bundled strategy measures with it too. */
+  host?: (map: SpaceMap) => SpaceHost;
   /** The writes that build the starting state, in order. */
   setup: Write[];
-  end: { at?: string; immediate?: boolean; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
+  end: { at?: string; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
-  maxCheckpoints?: number | Record<string, number>;
 }
 
 export interface ScenarioOptions {
@@ -35,12 +36,10 @@ export interface ScenarioOptions {
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
-  const formatIssue = checkFormat('scenario', raw);
-  if (formatIssue) throw new CompileError([formatIssue]);
+  const refused = refuse('scenario', 'scenario', raw);
+  if (refused.length > 0) throw new CompileError(refused);
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
-  const validate = validators.scenario;
-  if (!validate(raw)) throw new CompileError(schemaIssues('scenario', validate.errors));
   const doc = raw as ScenarioDoc;
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
@@ -57,7 +56,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats };
   const play = (on: SpaceMap) => {
     map = on;
-    world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit }, seats };
+    world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit, ...(on.levels === undefined ? {} : { levels: on.levels }) }, seats };
     if (on.grid !== 'square') return;
     // The geometry host is built once per map; live ground overlays cell values and blocking in O(1).
     world.host = (options.host ?? createGridHost)(on);
@@ -87,13 +86,19 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     const height = doc.space?.height ?? registry.space.height;
     if (width === undefined || height === undefined) issue('invalid', 'space', 'the ruleset has a space, so the scenario must name a map or give a width and height');
     else if (registry.space.grid === 'none' && doc.space?.cells) issue('invalid', 'space.cells', 'the ruleset has no grid, so its maps have no cells');
-    else if (fitsRuleset(registry, width, height, issue, 'space')) {
-      const before = issues.length;
-      const content = { cells: listedCells(doc.space?.cells, 'space.cells'), places: doc.space?.places, placesPath: 'space.places' };
-      const built = buildMap(registry, width, height, content, issue);
-      // A refused map is never handed to a host.
-      if (issues.length === before) play(built);
-      else world = { host: noSpace, space: { width, height, unit: built.unit }, seats };
+    else if (doc.space?.levels !== undefined && !isVertical(registry)) issue('invalid', 'space.levels', 'the ruleset is flat, so its maps have no levels');
+    else if (isVertical(registry) && (doc.space?.levels ?? registry.space.levels) === undefined) {
+      issue('invalid', 'space', 'the ruleset has a vertical space, so the scenario must name a map or give a width, a height, and levels');
+    } else {
+      const levels = isVertical(registry) ? (doc.space?.levels ?? registry.space.levels) : undefined;
+      if (fitsRuleset(registry, width, height, issue, 'space', levels)) {
+        const before = issues.length;
+        const content = { cells: listedCells(doc.space?.cells, 'space.cells'), places: doc.space?.places, placesPath: 'space.places' };
+        const built = buildMap(registry, width, height, content, issue, undefined, levels);
+        // A refused map is never handed to a host.
+        if (issues.length === before) play(built);
+        else world = { host: noSpace, space: { width, height, unit: built.unit, ...(levels === undefined ? {} : { levels }) }, seats };
+      }
     }
   } else if (doc.space) issue('invalid', 'space', 'the ruleset declares no space');
 
@@ -123,11 +128,11 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
       if (typeof value !== 'string' || registry.kinds.get(kind)?.fields.get(name)?.type.k !== 'cell') return [name, value];
       const place = map?.places[value];
       if (!place) issue('unknown', `${path}.fields.${name}`, `the map has no place called "${value}"`);
-      return [name, place ? [place.x, place.y] : value];
+      return [name, place ? (place.z === undefined ? [place.x, place.y] : [place.x, place.y, place.z]) : value];
     }));
 
   (doc.entities ?? []).forEach((entity, index) => {
-    const id = entity.id ?? `${entity.kind}#${state.nextId}`;
+    const id = entity.id ?? newEntityId(registry, state, entity.kind);
     try {
       const fields = placed(entity.kind, entity.fields ?? {}, `entities.${index}`);
       write({ t: 'create', id, kind: entity.kind, fields: instantiate(registry, world, state, entity.kind, id, fields) });
@@ -165,8 +170,8 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   }
 
   const end = (doc.end ?? []).map((condition, index) => {
-    if (condition.at !== undefined && !registry.checkpoints.has(condition.at)) {
-      issue('unknown', `end.${index}.at`, `unknown checkpoint label "${condition.at}"`);
+    if (condition.at !== undefined && !registry.schedules.has(condition.at)) {
+      issue('unknown', `end.${index}.at`, `unknown schedule label "${condition.at}"`);
     }
     const report: Issue[] = [];
     const when = registry.compileExpr(condition.when, new Map(), `scenario.end.${index}.when`, report, ['bool']);
@@ -176,27 +181,17 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     issues.push(...report);
     return {
       ...(condition.at === undefined ? {} : { at: condition.at }),
-      ...(condition.immediate === undefined ? {} : { immediate: condition.immediate }),
       when,
       outcome,
     };
   });
-
-  const maxCheckpoints = doc.limits?.maxCheckpoints;
-  if (maxCheckpoints !== undefined && typeof maxCheckpoints === 'object') {
-    for (const label of Object.keys(maxCheckpoints)) {
-      if (!registry.checkpoints.has(label)) {
-        issue('unknown', `limits.maxCheckpoints.${label}`, `unknown checkpoint label "${label}"`);
-      }
-    }
-  }
 
   if (issues.length > 0) throw new CompileError(issues);
   const ground = world.ground;
   const mapAt = (at: State) => (ground ? ground.mapAt(at.ground) : map);
   return {
     doc, world, map, mapAt, end, setup,
+    ...(options.host ? { host: options.host } : {}),
     maxDecisions: doc.limits?.maxDecisions ?? 10000,
-    ...(maxCheckpoints === undefined ? {} : { maxCheckpoints }),
   };
 }

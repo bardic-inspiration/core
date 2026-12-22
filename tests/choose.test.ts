@@ -85,25 +85,27 @@ describe('findOptions', () => {
   });
 });
 
-describe('Match.choose', () => {
-  const twoTokenScenario = () => {
-    const s = tinyScenario();
-    s.entities.push({ id: 't3', kind: 'token', fields: { owner: 'a', color: 'blue' } });
-    return s;
-  };
+/** The tiny ruleset, with two ways to bump: by one or by two. */
+const twoWays = () => {
+  const doc = tiny();
+  doc.intents.bump.params = { by: { type: 'int', in: '[1, 2]' } };
+  doc.intents.bump.effects[0] = { set: { 'actor.value': 'actor.value + by' } };
+  return doc;
+};
 
+describe('Match.choose', () => {
   it('INV-4: a driver cannot rewrite an offer or its recorded params', () => {
-    const registry = compileWith(tiny());
+    const registry = compileWith(twoWays());
     const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);
     const decision = match.advance()!;
     const { options } = match.request();
-    expect(Reflect.set(options[0].params, 'token', 't2')).toBe(false);
+    expect(Reflect.set(options[0].params, 'by', 5)).toBe(false);
     expect(Reflect.set(decision, 'agent', 't2')).toBe(false);
     expect(Reflect.set(decision.options, '0', { intent: 'other' })).toBe(false);
     expect(Reflect.set(options[0], 'intent', 'other')).toBe(false);
     match.submit(0);
-    expect(Reflect.set(options[0].params, 'token', 't2')).toBe(false);
+    expect(Reflect.set(options[0].params, 'by', 5)).toBe(false);
     match.advance();
     expect(match.state.entities.t1.fields.value).toBe(2);
     expect(match.state.entities.t2.fields.value).toBe(1);
@@ -111,8 +113,8 @@ describe('Match.choose', () => {
   });
 
   it('submits the unique matching option and matches submit(index) exactly', () => {
-    const registry = compileWith(tiny());
-    const scenario = loadScenario(registry, twoTokenScenario());
+    const registry = compileWith(twoWays());
+    const scenario = loadScenario(registry, tinyScenario());
 
     const byChoose = new Match(registry, scenario, 1);
     const bySubmit = new Match(registry, scenario, 1);
@@ -121,8 +123,8 @@ describe('Match.choose', () => {
     const dSubmit = bySubmit.advance()!;
     expect(dChoose.options).toEqual(dSubmit.options);
 
-    byChoose.choose({ intent: 'bump', params: { token: 't3' } });
-    bySubmit.submit(findOptions(dSubmit, { intent: 'bump', params: { token: 't3' } })[0]);
+    byChoose.choose({ intent: 'bump', params: { by: 2 } });
+    bySubmit.submit(findOptions(dSubmit, { intent: 'bump', params: { by: 2 } })[0]);
 
     expect(byChoose.log).toEqual(bySubmit.log);
     expect(byChoose.state).toEqual(bySubmit.state);
@@ -138,13 +140,12 @@ describe('Match.choose', () => {
   it('matches deep cell params regardless of key order', () => {
     const doc = tiny();
     doc.space = { grid: 'square', width: 2, height: 2 };
-    doc.kinds.token.fields.pos = { type: 'cell', default: [0, 0] };
+    doc.kinds.token.public = true;
+    doc.kinds.token.fields.pos = { type: 'cell', default: [0, 0], public: true };
     doc.intents.step = {
-      params: {
-        token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' },
-        to: { type: 'cell', in: 'neighbors(token.pos)' },
-      },
-      effects: [{ set: { 'token.pos': 'to' } }],
+      actor: 'token',
+      params: { to: { type: 'cell', in: 'neighbors(actor.pos)' } },
+      effects: [{ set: { 'actor.pos': 'to' } }],
     };
     doc.flow = [{ prompt: { agent: 'all.token.first()', offer: ['step'] } }];
     const registry = compileWith(doc);
@@ -169,7 +170,7 @@ describe('Match.choose', () => {
     expect(match.state).toEqual(beforeState);
 
     match.advance();
-    match.choose({ intent: 'bump', params: { token: 't1' } });
+    match.choose({ intent: 'bump' });
     const afterLog = structuredClone(match.log);
     const afterState = structuredClone(match.state);
     expectRuleError(() => match.choose({ intent: 'bump' }), 'no-decision');
@@ -185,8 +186,8 @@ describe('Match.choose', () => {
   });
 
   it('throws no-option when zero options match, recording nothing and leaving the decision pending', () => {
-    const registry = compileWith(tiny());
-    const scenario = loadScenario(registry, twoTokenScenario());
+    const registry = compileWith(twoWays());
+    const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);
     const decision = match.advance()!;
 
@@ -195,7 +196,7 @@ describe('Match.choose', () => {
     const beforeSnap = match.snapshot();
 
     expectRuleError(() => match.choose({ intent: 'pass' }), 'no-option');
-    expectRuleError(() => match.choose({ intent: 'bump', params: { token: 't2' } }), 'no-option');
+    expectRuleError(() => match.choose({ intent: 'bump', params: { by: 3 } }), 'no-option');
 
     expect(match.log).toEqual(beforeLog);
     expect(match.state).toEqual(beforeState);
@@ -203,14 +204,14 @@ describe('Match.choose', () => {
     expect(match.advance()).toBe(decision);
 
     // A valid choice still succeeds on the same pending decision.
-    match.choose({ intent: 'bump', params: { token: 't1' } });
+    match.choose({ intent: 'bump', params: { by: 1 } });
     match.advance();
     expect(match.state.entities.t1.fields.value).toBe(2);
   });
 
   it('throws ambiguous-option when multiple options match, recording nothing and leaving the decision pending', () => {
-    const registry = compileWith(tiny());
-    const scenario = loadScenario(registry, twoTokenScenario());
+    const registry = compileWith(twoWays());
+    const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);
     const decision = match.advance()!;
     expect(decision.options).toHaveLength(2);
@@ -228,9 +229,9 @@ describe('Match.choose', () => {
     expect(match.advance()).toBe(decision);
 
     // Narrowing the query chooses cleanly.
-    match.choose({ intent: 'bump', params: { token: 't3' } });
+    match.choose({ intent: 'bump', params: { by: 2 } });
     match.advance();
-    expect(match.state.entities.t3.fields.value).toBe(2);
+    expect(match.state.entities.t1.fields.value).toBe(3);
   });
 });
 
@@ -252,7 +253,7 @@ describe('registry.tables', () => {
       flags: { enabled: true, hidden: false },
     };
     const ext = {
-      format: 3,
+      format: 4,
       extension: { id: 'extra-tables', version: '1.0.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       tables: {
@@ -311,7 +312,7 @@ describe('registry.tables', () => {
     });
 
     const map = loadMap(registry, {
-      format: 3,
+      format: 4,
       map: { id: 'room' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       width: 2,

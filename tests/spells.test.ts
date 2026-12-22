@@ -135,7 +135,8 @@ describe('shield', () => {
     choose(match, 'rime', 'cast', { spell: 'ray-of-frost' });
     choose(match, 'ember', 'holdReaction'); // Ember lets the cantrip be cast
     expect(asked(match, 'ember', 'castWard')).toBe(true);
-    const total = match.advance()!.options.find((option) => option.intent === 'castWard')!.params.total as number;
+    // The warding spell is told the roll that hit it, and the roll alone.
+    const total = match.experience('ember').reports.incoming[0].fields.total as number;
     expect(total).toBeGreaterThanOrEqual(15);
     expect(total).toBeLessThan(20);
     return match;
@@ -169,7 +170,9 @@ describe('shield', () => {
       until(match, 'rime', 'cast');
       choose(match, 'rime', 'cast', { spell: 'magic-missile', slot: 1 });
       choose(match, 'ember', 'holdReaction'); // no counterspell
-      expect(match.advance()!.options.find((option) => option.intent === 'castWard')!.params.total).toBe(0);
+      match.advance();
+      // Nothing rolled to hit it: the warding spell is told a total of nothing.
+      expect(match.experience('ember').reports.incoming[0].fields.total).toBe(0);
       return match;
     };
     const warded = cast();
@@ -223,7 +226,7 @@ describe('lasting effects', () => {
     // 3d4 magic missile damage [1, 1, 1], then Rime's CON concentration save = 1 (fails).
     const match = held([1, 1, 1, 1]);
     // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
-    match.adjudicate('referee', 'ember', 'cast', { actor: 'ember', spell: 'magic-missile', slot: 1, target: 'rime' });
+    match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', slot: 1, target: 'rime' });
     match.advance();
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'rime' && event.args.ability === 'con');
     expect(save?.args.saved).toBe(false);
@@ -258,11 +261,13 @@ describe('damage', () => {
     if (asked(match, 'rime', 'castWard')) choose(match, 'rime', 'holdReaction');
     match.advance();
     expect(lost(match, 'rime')).toBeGreaterThan(0);
-    const wound = match.log.find((event) => event.t === 'create' && event.kind === 'wound')!;
-    const rolled = (wound as Extract<GameEvent, { t: 'create' }>).fields.amount as number;
-    expect(match.log.find((event) => event.t === 'set' && event.id === (wound as any).id)).toMatchObject({ field: 'amount', value: Math.floor(rolled / 2) });
+    // The damage is a number in flight, and the target's resistance halves it before it comes off hit points.
+    const damage = match.log.filter((event): event is Extract<GameEvent, { t: 'roll' }> => event.t === 'roll' && event.d === 10);
+    const rolled = damage.flatMap((event) => event.values).reduce((sum, value) => sum + value, 0);
     expect(lost(match, 'rime')).toBe(Math.floor(rolled / 2));
-    expect(match.log.some((event) => event.t === 'destroy' && event.id === (wound as any).id)).toBe(true);
+    expect(Object.values(match.state.entities).some((entity) => entity.kind === 'wound')).toBe(false);
+    // The caster is told that the damage was halved, and nothing else of the target's resistances.
+    expect(match.experience('ember').reports.resist).toHaveLength(1);
   });
 
   it('from a burst reaches everyone inside it, the caster included', () => {
