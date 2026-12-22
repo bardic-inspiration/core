@@ -8,7 +8,7 @@ import { readRecords, stagedRecords } from '../scripts/staged.ts';
 const shipped = readRecords(new URL('../data/matches.jsonl', import.meta.url).pathname);
 const staged = readRecords(stagedRecords());
 
-describe.each(['checkers', 'junkyard'])('%s, as recorded', (ruleset) => {
+describe.each(['checkers', 'holdem', 'junkyard'])('%s, as recorded', (ruleset) => {
   const seeds = [...shipped.values()].filter((record) => record.ruleset === ruleset);
 
   it('has a staged record for every shipped one', () => {

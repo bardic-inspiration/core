@@ -24,6 +24,17 @@ export const pickAt = (seed: number, decision: number, count: number): number =>
   return ((h ^ (h >>> 13)) >>> 0) % count;
 };
 
+/** Takes option `index`, and for a ranged option a value in each range drawn by `pickAt` from the same place, so both formats take the same. */
+export function submitAt(match: Match, option: Option, index: number, seed: number, decision: number): void {
+  if (!option.ranges) return match.submit(index);
+  const values: Record<string, number> = {};
+  Object.entries(option.ranges).forEach(([name, range], at) => {
+    const steps = Math.floor((range.max - range.min) / (range.step ?? 1));
+    values[name] = range.min + pickAt(seed + 11 + at, decision, steps + 1) * (range.step ?? 1);
+  });
+  match.submit(index, values);
+}
+
 /** Plays a match to its end by `pickAt`, in either format. */
 export function playByIndex(match: Match, seed: number, staged: boolean): Played {
   const offers: Played['offers'] = [];
@@ -33,7 +44,7 @@ export function playByIndex(match: Match, seed: number, staged: boolean): Played
     offers.push({ seat: decision.seat, options: structuredClone(options) });
     const index = pickAt(seed, chosen.length, options.length);
     chosen.push(index);
-    match.submit(index);
+    submitAt(match, options[index], index, seed, chosen.length - 1);
   }
   return { offers, chosen, log: match.log, outcome: match.state.ended };
 }
@@ -110,7 +121,7 @@ export function lockstep(pair: Pair, scenario: string, seed: number, options: { 
     created(now.log, idsNow);
     const names = new Map(idsNow.map((id, at) => [id, idsWas[at]]));
     const offered = (list: readonly Option[], rename: Map<string, string>) => list.map((option) => JSON.parse(JSON.stringify(
-      { intent: option.intent, params: Object.fromEntries(Object.entries(option.params).filter(([key]) => !(options.ignore ?? []).includes(key))) },
+      { intent: option.intent, params: Object.fromEntries(Object.entries(option.params).filter(([key]) => !(options.ignore ?? []).includes(key))), ranges: option.ranges },
       (_key, value) => (typeof value === 'string' && rename.has(value) ? rename.get(value) : value),
     )));
     const left = offered(was.request().options, new Map());
@@ -124,8 +135,8 @@ export function lockstep(pair: Pair, scenario: string, seed: number, options: { 
       if (others.length > 0) index = others[pickAt(seed, decisions, others.length)];
     }
     taken[left[index].intent] = (taken[left[index].intent] ?? 0) + 1;
-    was.submit(index);
-    now.submit(index);
+    submitAt(was, was.request().options[index], index, seed, decisions);
+    submitAt(now, now.evidenceRequest().options[index], index, seed, decisions);
     decisions++;
     if (options.limit !== undefined && decisions >= options.limit) {
       return { decisions, difference: null, taken, logs: { was: was.log, now: now.log } };

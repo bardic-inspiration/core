@@ -74,15 +74,6 @@ Name the observation points, clocks, validation and end schedules. Replace
 each fixture and its records in place. Never update a golden hash to hide
 a disclosure.
 
-### Cards
-
-Hold'em reports bets, private hands and a contested showdown explicitly.
-Withdraw shown cards before the next hand. Use distinct keys for separate
-hands or explicitly clear recall when required by the game. Preserve
-range bounds, side-pot accounting and the exclusion of folded cards.
-Evaluate the scenario end after payout and concealment, including when
-there is no further prompt.
-
 ### Tactical play
 
 The 5e ruleset, maps, extensions and profiles express per-creature sight and

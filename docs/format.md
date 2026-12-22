@@ -1301,13 +1301,50 @@ differently is below; what is not there is as in the original.
   labelled `at: tick`, and is evaluated at the end of every tick, even when no
   machine acts.
 
+- **Hold 'em** (`holdem@0.5.0`). Who knows what is written out. `player` is a
+  public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
+  `acted` are public, so everyone at the table reads each other's stacks and
+  bets and whether a hand is folded; `hole` is private. The rules tell each
+  player, and no one else, their own two cards (`hole`, key `'hole'`) and the
+  reading of the hand (`strength`, key `'strength'`), which the `strength`
+  derived value works out from the hole cards and the board, and again each
+  time a card joins the board. The `board` is told to every player as it is
+  dealt, and the bet the player about to act faces is told to that player
+  before the prompt (`bets`: `bet`, `minRaise`), so the offers read
+  `reports.bets` where format 3 read `game.bet` and `game.minRaise`. A
+  behavior scores from `reports.strength` and `reports.bets`, and from the
+  public stacks and `committed` chips: a hand's strength reaches its owner
+  alone. The `fold`, `check`, `call`, `raise` and `allIn` intents name their
+  `actor` and drop their `player` param. Raise bounds, the chips each call
+  pays, side pots, and the odd chip are format 3's, as is the order of play.
+  - **A contested showdown** (more than one hand live) tells every player, the
+    folded and the live, each live hand (`hands`, one key per player, the
+    player's id, with `player` and `cards`). The folded hands are never told.
+    The pot is paid in layers as before, and then every player's `hands` are
+    withdrawn and forgotten, with no prompt in between, so the cards are face
+    up only while the pot is paid. An uncontested hand tells no one a hand.
+  - **Separate hands** share keys, and nothing outlives a hand: the next deal
+    replaces `hole`, `strength`, `board` and `bets` at their keys, and the end
+    of every hand withdraws all five reports from every player and forgets
+    `hole`, `board` and `hands` (`strength` and `bets` are `recall: false`),
+    so a player who sits a hand out holds and recalls nothing of the last, and
+    so does every player at the next hand's first prompt. The keys are not
+    per hand because recall would then grow with every hand played.
+  - **The match end** is evaluated after the pot is paid and the cards are
+    hidden: the hand's last step sets the street to `done`, runs `validate:
+    true` and `evaluateEnd: hand`, and the scenario's two ends are labelled
+    `at: hand`. The last hand of a freeze-out therefore ends the match with
+    no prompt to follow, and its log runs from the cards shown through the
+    payout and the withdrawals to the `end`.
+
 The same position gives the same moves in both formats: a port is compared with
 its original in lockstep, and over seeds 1 to 40 the records agree on the
 outcome, the decisions, the options offered, the entities made and unmade, the
 seats' intents and the signals. They differ in the log's own makeup alone: the
-`observe` and `withdraw` entries a port adds, the `perceive` entries format 3
-writes, the `link`s and `unlink`s that `on` replaces, and the ids that a public
-kind counts for itself.
+`observe`, `withdraw` and `memory` entries a port adds, the `perceive` entries
+format 3 writes, the `link`s and `unlink`s that `on` replaces, the `player`
+param of an intent that the `actor` replaces, and the ids that a public kind
+counts for itself.
 
 #### Tests of a whole project
 
