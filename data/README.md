@@ -24,6 +24,16 @@ behavior, or the runtime changes how a match plays, that match's `logHash`
 changes, and `npm run check` fails until the file is regenerated and the
 difference is committed with the change that caused it.
 
+```bash
+npm run sim:diff -- origin/main
+```
+
+This prints how the file differs from the one the branch started from, as
+Markdown for the pull request: how many records changed in each scenario, how
+many in more than their version and hash, and the outcomes before and after
+where play changed. It plays nothing. Name another base for a branch that
+didn't start from `main`.
+
 ## A record
 
 | Field | Holds |
