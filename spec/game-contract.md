@@ -74,16 +74,6 @@ Name the observation points, clocks, validation and end schedules. Replace
 each fixture and its records in place. Never update a golden hash to hide
 a disclosure.
 
-### Board and sandbox
-
-In checkers, players and pieces are [public kinds](../docs/format.md#public-kinds), so offers
-read the board directly. Report the piece that must keep jumping. The same
-position gives the same forced capture and ordered continuations. In
-junkyard, report the acting machine's parts, withdraw a lost part and
-advance the game clock by the declared tick. At the end of each tick
-validate and evaluate the scheduled stop explicitly, even when no
-machine acts.
-
 ### Cards
 
 Hold'em reports bets, private hands and a contested showdown explicitly.

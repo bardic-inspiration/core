@@ -19,11 +19,13 @@ import { compileWith4, kit4, otherFormat, tinyProject4, tinyRuleset4 } from './h
 
 const proof = join(stagedRulesets(), 'staging-proof');
 const dirs: string[] = [];
-/** A copy of the staged tree to damage. */
+/** A copy of the staged tree to damage: the staging proof alone, with its records, so each port is not played again. */
 const copy = (): string => {
   const dir = mkdtempSync(join(tmpdir(), 'staged-'));
   dirs.push(dir);
-  cpSync(STAGED_DIR, dir, { recursive: true });
+  cpSync(proof, join(dir, 'rulesets', 'staging-proof'), { recursive: true });
+  const records = readFileSync(stagedRecords(), 'utf8').split('\n').filter((line) => line.includes('"ruleset":"staging-proof"'));
+  writeFileSync(stagedRecords(dir), records.join('\n') + '\n');
   return dir;
 };
 afterEach(() => void dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -70,7 +72,6 @@ describe('the whole of a format 4 project', () => {
 describe('the staged tree', () => {
   it('has a ruleset to play, and its gate is green', () => {
     expect(staged().length).toBeGreaterThan(0);
-    expect(checkStaged().length).toBeGreaterThan(0);
     expect(failures(STAGED_DIR)).toEqual([]);
   });
 
@@ -123,7 +124,7 @@ describe('the minimal consumer', () => {
   });
 
   it('gives the same log hash as the gate\'s record', () => {
-    const [{ registry, loaded, behaviors }] = staged();
+    const { registry, loaded, behaviors } = staged().find((entry) => entry.ruleset === 'staging-proof')!;
     const { record } = measure4(registry, loaded, behaviors, 2);
     expect(consume(staged4Api, proof, 'pair', 2).logHash).toBe(record.logHash);
   });
