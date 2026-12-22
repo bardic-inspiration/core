@@ -95,6 +95,65 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Snapshot | A match at a pending decision, as plain data. |
 | Record | A summary of a finished match worked out from its log alone, with a hash of the log. |
 
+### Fact, event, observation, memory, inference, choice
+
+Six things differ, and a ruleset varies each without touching the others. A
+guard sees a masked stranger take a sword the smith owns; a bystander sees the
+same taking and has no idea who owns it.
+
+| Concept | Meaning | Example | Change one thing |
+|---|---|---|---|
+| Fact | What is true at a point in play. | The smith owns the sword. | The smith sells it without telling the guard. |
+| Event | Something that happens, with a place in the execution order and a cause. | The stranger takes possession. | The transfer succeeds unseen. Ownership stays with the smith. |
+| Observation | What the rules convey to one agent at one moment. | A masked person took the sword. | A distraction hides the taking from the guard alone. |
+| Memory | Evidence the agent recalls now, possibly incomplete or false. | The guard recalls the smith identifying the sword. | The guard forgets the encounter. The earlier observation stands. |
+| Inference | A conclusion drawn from evidence and assumptions. | The guard suspects theft. | A trusting guard assumes the stranger has permission, on the same evidence. |
+| Choice | An offered attempt a driver selects for an agent. | The guard challenges the stranger. | A different driver follows quietly, on the same evidence. |
+
+Possession and ownership are separate facts, and a taking can change one
+without the other. An event gives rise to zero, one or several observations,
+and two events can have the same apparent result. A memory or a conclusion can
+be mistaken though the observation was accurate. An observation records what the
+agent experienced then, and memory what it can recall now. Losing a memory
+leaves the observation and the event as they were, and a later change of owner
+does not update a remembered owner. A replay reproduces the three even when the
+agent never decides again.
+
+A rule can gate testimony on recall. The same transfer, three times:
+
+| Point in play | The guard recalls | Can testify? | What remains true |
+|---|---|---|---|
+| After the transfer | The smith identified the sword | Yes | The bystander saw the taking too. |
+| After forgetting the encounter | The taking alone | No | The earlier encounter still occurred. |
+| After restoration | The identification and the taking | Yes | No second transfer or sighting occurred. |
+
+The gate is the same for every driver. Without such a prerequisite, forgetting
+can change a driver's preferences while leaving the offer intact. Inference
+stays with the driver: a game that models suspicion as a condition has a rule
+establish it and define its effects for every driver, and no rule reads a
+strategy's confidence or needs the bundled driver to run. A game of digital
+poker leaves the recall of a showdown and the reading of a bet to the player. A
+game about *people playing poker* can give a character a fallible memory or a
+visible tell, and then that is the game being modeled.
+
+[`tests/stolen-sword.test.ts`](../tests/stolen-sword.test.ts) plays the theft
+whole and varies each row alone ([Paired runs](testing.md#paired-runs)).
+
+**What belongs in the language.** A distinction can matter to a game without a
+keyword of its own: the ruleset names the smith, defines ownership and decides
+what counts as theft. The language says who observes a transfer, what evidence
+survives and which later rules may use it. To weigh a new primitive, express
+two games with it and without it: can the author vary one fact in the table
+without changing unrelated rules, and can a reviewer trace the consequences
+through a match log? If existing constructs already answer both, the primitive
+adds nothing.
+
+| Responsibility | Owner |
+|---|---|
+| Apply rules, resolve chance, record causes and reproduce play from choices | Runtime |
+| Define attempts, consequences, observation, communication and any mechanical effects of knowledge | Ruleset |
+| Choose among offers, weigh evidence, predict outcomes and explain preferences | Driver |
+
 ## Components
 
 ```

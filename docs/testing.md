@@ -101,6 +101,24 @@ core exports none of it.
   disguised dragon and at a humanoid who saves, in a whole match: the offer,
   the slot spent, the die rolled, the report and the next request are the same,
   and the log names the immunity and the save.
+- [`tests/stolen-sword.test.ts`](../tests/stolen-sword.test.ts) plays a theft
+  in a test-only ruleset and varies one thing at a time: the world (a sale the
+  guard is not told of), the event (a taking nobody sees), the observation
+  (a distraction for the guard alone), the memory (a forgotten identification)
+  and the choice (two drivers, one request). Each has a control that shows the
+  change differs, in the log or in what the guard is given. Testimony is gated on
+  recall and holds for every driver: offered after the identification, not after
+  forgetting it, offered again once restored, with one transfer and one sighting
+  in the log. Two forks from one decision, one correcting what the guard recalls,
+  keep their own evidence and replay to their own logs.
+  [`tests/familiar.test.ts`](../tests/familiar.test.ts) shares a seat between a
+  wizard and a familiar: the wizard's requests are equal whether the familiar saw
+  a trap or nothing, and whichever route it saw, until a warning tells it there
+  is one, and the control that puts the route in the warning is caught there. A
+  familiar moved to another seat takes its evidence, and the wizard is given
+  nothing. A cautious and an aggressive scout forked from one decision are
+  given the same evidence and offers and choose differently, and each branch
+  replays without a behavior set.
 
 ## Tests that guard invariants
 

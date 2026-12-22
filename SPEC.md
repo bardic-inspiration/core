@@ -18,7 +18,7 @@ on that contract and adds to it. Every example here is written in format 4.
 
 | Read | For |
 |---|---|
-| [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: facts, events, observations, memory, inference and choices, with timing, replay and paired tests. |
+| [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: attempts, paired tests and what ends when a block ends. |
 | [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
@@ -51,8 +51,8 @@ and permissions intact at the same point in play.
 
 | Design question | Where to look |
 |---|---|
-| What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
-| Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
+| What happened and who knows? | [Six distinctions](docs/architecture.md#fact-event-observation-memory-inference-choice) and [agent experience](docs/format.md#reports) |
+| Who chooses and what happens after a choice? | [Control](docs/decisions.md#who-is-behind-a-seat) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
 | When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](docs/api.md#replay-and-forks) |
 | What does an author write? | [Reports](docs/format.md#reports), [recognition](docs/format.md#recognition), [recall](docs/format.md#recall) and [public kinds](docs/format.md#public-kinds) |
 | What does an engine send? | [Driver requests](docs/format.md#driver-requests) and [continuations](docs/api.md#snapshots) |
