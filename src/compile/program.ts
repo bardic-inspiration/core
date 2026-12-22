@@ -249,6 +249,11 @@ export interface Registry {
   evidenceFor?(session: Session, agentId: string): Record<string, unknown>;
   /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
   memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
+  /**
+   * Format 4: for each space rule, whether every layer it reads is public, so the public map can list where it
+   * holds. True when the space has no such rule. Absent in format 3.
+   */
+  publicRules?: { blocksMove: boolean; blocksSight: boolean };
   /** True when any field or global declares `visible`, so seats need filtered views. */
   secrets: boolean;
   /** The session whose expression is being evaluated; host functions read it. */

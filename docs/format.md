@@ -1030,6 +1030,96 @@ Why: a step scored without the map needs a report for each nearby square and
 each enemy, which made a small skirmish's log several times larger for the
 same play.
 
+### Driver requests
+
+In format 4 a driver, a person or a program, is given one request for the
+pending decision, built from the deciding agent's evidence alone. It is
+internal until the public cutover: `Match.evidenceRequest()` returns it, and
+format 3's `request()`, `Seat` and `SeatRequest` are unchanged. At the cutover
+it is `request()`, and `src/index.ts` exports its types.
+
+```ts
+type Report = { readonly key: string, readonly fields: Readonly<Record<string, Value>> }
+type Evidence = Readonly<Record<string, readonly Report[]>>
+type PublicMap = {
+  readonly grid: 'square'
+  readonly adjacency: 4 | 8
+  readonly corners: 'open' | 'closed'
+  readonly unit: number
+  readonly width: number
+  readonly height: number
+  readonly levels?: number                 // a vertical space only
+  readonly defaults: CellValues            // public layers only
+  readonly cells: readonly (Point & { readonly values: CellValues })[]
+  readonly blocksMove?: readonly Point[]
+  readonly blocksSight?: readonly Point[]
+}
+type PublicEntity = { readonly id: string, readonly fields: Readonly<Record<string, Value>> }
+type EvidenceRequest = {
+  readonly reports: Evidence
+  readonly recall: Evidence
+  readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
+  readonly actor?: string                  // the deciding agent, when its kind is public
+  readonly map?: PublicMap                 // absent without a grid
+  readonly options: readonly Option[]
+  pick(count: number): number
+}
+```
+
+- **`reports` and `recall`** list every declared report type, each in UTF-16
+  key order and empty when the agent holds nothing of it, as
+  [evidence scope](#evidence-scope) reads them. `recall` leaves out the types
+  declared `recall: false`. The request is the agent's evidence now: it does
+  not resend a withdrawn observation or a history of edits.
+- **`map`** is the [public map](#the-public-map) as the ground stands, so any
+  driver can work out what the bundled one can. `cells` lists, in the space's
+  order, only the cells whose public values differ from `defaults`.
+  `blocksMove` and `blocksSight` are present only when every layer their rule
+  reads is public, and are empty when the space has no such rule. It carries no
+  id, no places and no mention of a private layer, whose name, values and writes
+  would each disclose something. An author reports a place an agent should
+  know.
+- **`entities`** has one list for each [public kind](#public-kinds), empty when
+  none is live, in the order `all.<kind>` gives. Each entry has the public
+  fields alone. A private kind or field is not mentioned.
+- **`actor`** is the deciding agent's id when its kind is public, so it always
+  names an entry of `entities`, and is absent when the kind is private. A score
+  may read `actor` for a public kind, and a driver that has the request alone
+  must be able to work out the same score.
+- **Nothing else.** The request has no state, seat, log, diagnostic, private
+  metadata or query, and no agent or subject id except the ids of public
+  entities in `entities`, `actor` and `options`. Its lists and their nested
+  values are immutable. It has no `scores` or `chooseParams`.
+- **`pick`** draws from the deciding seat's own stream and reveals only the
+  bounded draw it is asked for. A request is stale once its decision has been
+  taken or discarded, and `pick` on a stale one raises
+  `RuleError('no-decision')` before it consumes a draw.
+
+A manual, a random and a utility driver play from this same request, and none
+keeps evidence between requests. A random driver needs only `options` and
+`pick`. The utility driver (`EvidenceUtilitySeat`) works a behavior's scores
+and parameter values out from the request alone: it rebuilds the public
+entities, the evidence and the public ground the request shows, and scores on
+them as the engine does on the pending evidence. A space with no grid has no
+`map`, so `space.width` and `space.height` read 0 for such a driver. `Match.step`'s
+format 4 counterpart is `stepEvidence`; `SeatChoice` keeps an index and, for a
+ranged option, its values. `Match.advance()` still returns the engine's
+`Decision`, with the seat and agent ids that route it. Pass the request alone to
+a player, including a manual UI.
+
+`Match.experience(agentId)` gives the engine a live agent's current
+`{ reports, recall }` without a prompt. An engine that presents transient
+reports consumes the delivery events in order, and sends a recipient only its
+own report values.
+
+`Match.explain()`, unrestricted expression evaluation, `view`, `agentView`,
+`Match.scores`, `Match.chooseParams`, state, the log and snapshots stay
+engine-only, and the engine withholds them from an untrusted client. A
+player-facing explanation of a strategy uses only the request and its own
+profile. When a wizard and a familiar share a seat, a request for one never
+holds what only the other was told. The privileged log still names the cause of
+a difference that the two requests do not show.
+
 ### Vertical space
 
 A square grid may have a third coordinate, `z`, counting whole levels up from

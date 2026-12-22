@@ -14,7 +14,8 @@ import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
-import { isStepAligned, snapToStep } from './range.ts';
+import { isStepAligned } from './range.ts';
+import { chooseValues, evidenceOf, publicEntities, publicMapOf, scoreOptions, type Evidence, type EvidenceRequest, type EvidenceSeat } from './request.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
@@ -623,6 +624,54 @@ export class Match {
     };
   }
 
+  /**
+   * What `agentId` holds and recalls now, for a live agent, with or without a prompt. Format 4, internal until the cutover.
+   */
+  experience(agentId: string): { reports: Evidence; recall: Evidence } {
+    if (!this.staged) throw new RuleError('invalid-value', 'experience is a format 4 interface');
+    const entity = this.state.entities[agentId];
+    if (!entity) throw new RuleError('missing', `"${agentId}" is not a live entity`);
+    if (!this.registry.kinds.get(entity.kind)?.agent) throw new RuleError('invalid-value', `"${agentId}" (${entity.kind}) is not an agent`);
+    return evidenceOf(this.registry, this.state, agentId);
+  }
+
+  /**
+   * What a driver is given for the pending decision, built from the deciding agent's evidence alone: its reports
+   * and recall, the public entities and map, and the options. Format 4, internal until the cutover, when it is
+   * `request()`. It goes stale when the decision is taken or discarded.
+   */
+  evidenceRequest(): EvidenceRequest {
+    const decision = this.pending;
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
+    if (!this.staged) throw new RuleError('invalid-value', 'an evidence request is a format 4 interface');
+    const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
+    const ground = this.scenario.world.ground;
+    const map = ground ? publicMapOf(this.registry, ground.mapAt(this.state.ground)) : undefined;
+    return freeze({
+      ...evidenceOf(this.registry, this.state, decision.agent),
+      entities: publicEntities(this.registry, this.state),
+      ...(kind.public ? { actor: decision.agent } : {}),
+      ...(map ? { map } : {}),
+      options: structuredClone(decision.options),
+      pick: (count: number) => {
+        if (this.pending !== decision) throw new RuleError('no-decision', 'this request is stale: its decision has been taken');
+        return this.pick(count);
+      },
+    }, true);
+  }
+
+  /** Runs to the next decision and has that seat's driver take it, from an evidence request. */
+  stepEvidence(seats: Record<string, EvidenceSeat>): Decision | null {
+    const decision = this.advance();
+    if (!decision) return null;
+    const seat = seats[decision.seat];
+    if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
+    const choice = seat.choose(this.evidenceRequest());
+    if (typeof choice === 'number') this.submit(choice);
+    else this.submit(choice.index, choice.values);
+    return decision;
+  }
+
   /** Runs to the next decision and has that seat's driver take it. Returns the decision, or null once the match has ended. */
   step(seats: Record<string, Seat>): Decision | null {
     const decision = this.advance();
@@ -662,21 +711,11 @@ export class Match {
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
-    return options.map((option) => {
-      const score = behavior.scores.get(option.intent);
-      if (!score) return 0;
-      const vars = {
-        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
-        memory,
-        ...evidence,
-      };
-      let value = Number(session.eval(score, vars));
-      for (const goal of behavior.goals) {
-        const scale = goal.scale.get(option.intent);
-        if (scale && session.eval(scale.when, vars) === true) value *= scale.factor;
-      }
-      return value;
-    });
+    return scoreOptions(behavior, session, options, (option) => ({
+      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
+      memory,
+      ...evidence,
+    }));
   }
 
   /** A behavior's chosen ranged parameter values for one option, clamped and snapped to step (ties toward min, never above max). */
@@ -684,21 +723,9 @@ export class Match {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     if (!option?.ranges) return {};
     const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
-    const exprs = behavior.chooseParam.get(option.intent);
-    const vars = exprs
-      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), memory, ...evidence }
-      : undefined;
-    const out: Record<string, number> = {};
-    for (const [key, spec] of Object.entries(option.ranges)) {
-      const expr = exprs?.get(key);
-      if (!expr) {
-        out[key] = spec.min;
-        continue;
-      }
-      const raw = Number(session.eval(expr, vars!));
-      out[key] = snapToStep(raw, spec);
-    }
-    return out;
+    return chooseValues(behavior, session, option, () => ({
+      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), memory, ...evidence,
+    }));
   }
 
   /**

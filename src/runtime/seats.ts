@@ -7,14 +7,16 @@
 
 import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
-import type { Seat, SeatChoice, SeatRequest } from './match.ts';
+import type { Option, Seat, SeatChoice, SeatRequest } from './match.ts';
+import { chooseRequestValues, scoreRequest, type EvidenceRequest, type EvidenceSeat } from './request.ts';
 import { stepCount, stepValue } from './range.ts';
 import type { Scenario } from './scenario.ts';
 
 /** Picks uniformly among the legal intents. */
-export class RandomSeat implements Seat {
+export class RandomSeat implements Seat, EvidenceSeat {
   readonly name = 'random';
-  choose(request: SeatRequest): SeatChoice {
+  /** It needs the options and the draws, so it plays a format 3 request and a format 4 one alike. */
+  choose(request: { readonly options: readonly Option[]; pick(count: number): number }): SeatChoice {
     const index = request.pick(request.options.length);
     const option = request.options[index];
     if (!option.ranges) return index;
@@ -52,6 +54,44 @@ export class UtilitySeat implements Seat {
     if (!option.ranges) return index;
     const values = request.chooseParams(this.behavior, index);
     return { index, values };
+  }
+}
+
+/**
+ * Utility scoring from a format 4 request: it works the behavior out on the request's evidence, entities, map and
+ * options alone, and keeps nothing between requests. Internal until the cutover.
+ */
+export class EvidenceUtilitySeat implements EvidenceSeat {
+  readonly behavior: BehaviorSpec;
+  readonly name: string;
+  constructor(behavior: BehaviorSpec) {
+    this.behavior = behavior;
+    this.name = behavior.name;
+  }
+  choose(request: EvidenceRequest): SeatChoice {
+    const scores = scoreRequest(this.behavior, request);
+    const valid = scores.filter((score) => !Number.isNaN(score));
+    const top = valid.length === 0
+      ? scores.map((_, index) => index)
+      : (() => {
+          const best = Math.max(...valid);
+          return scores.flatMap((score, index) => (score === best ? [index] : []));
+        })();
+    const index = top.length === 1 ? top[0] : top[request.pick(top.length)];
+    if (!request.options[index].ranges) return index;
+    return { index, values: chooseRequestValues(this.behavior, request, index) };
+  }
+}
+
+/** A person or a program that decides from the request: a manual UI hands it the request and returns the choice. */
+export class ManualSeat implements EvidenceSeat {
+  readonly name = 'manual';
+  readonly decide: (request: EvidenceRequest) => SeatChoice;
+  constructor(decide: (request: EvidenceRequest) => SeatChoice) {
+    this.decide = decide;
+  }
+  choose(request: EvidenceRequest): SeatChoice {
+    return this.decide(request);
   }
 }
 
