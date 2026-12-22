@@ -1,7 +1,7 @@
 // Control (docs/decisions.md "Who is behind a seat"): a wizard and its familiar share a seat, and a scout is driven by two
 // different strategies. A test-only ruleset, played whole. What the familiar sees reaches the wizard only through the
 // rule that conveys it; the familiar's evidence goes with it to another seat; and a driver that is swapped changes the
-// choices and nothing it was given.
+// choices and nothing it was given (INV-6).
 //
 // Builds on tests/agents.test.ts "agents that share a seat" (one pair of runs through a change of seat and a warning)
 // and tests/request.test.ts "what a seat shared by two agents is given". Here the pairs run whole matches with

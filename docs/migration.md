@@ -49,8 +49,10 @@ choice is informed.
   a score read that and nothing else, and one that would read a hidden value is
   refused when the ruleset compiles ([What an agent is told](format.md#what-an-agent-is-told)).
 - **Porting an offer or a gate.** Most of a v1.1.1 ruleset's `params` domains
-  and `gate`s read the world, so most need rewriting. `seat` is not in scope:
-  the acting agent is `actor`, and a seat field of its kind is `actor.owner`.
+  and `gate`s read the world, so most need rewriting. `seat` is not in scope.
+  The acting agent is `actor`, which an offer or a gate reads only when its kind
+  is public, and then only its public fields, such as `actor.owner` for its
+  seat. Otherwise tell the agent what its offer needs as a report.
   `game.<global>` is not in scope: have the rule `observe` the value to the
   agent as a report, or keep it in a public field of a public kind. A kind whose
   entities an offer lists, such as `all.piece`, is `public: true`, with
@@ -59,16 +61,36 @@ choice is informed.
 
   ```yaml
   # v1.1.1
-  walk:
-    params:
-      hunter: { type: hunter, in: "all.hunter.filter(h, h.owner == seat)" }
-      to: { type: cell, in: "neighbors(hunter.pos)" }
-  # format 4: the prompt names the hunter, so the intent acts for it
-  walk:
-    actor: hunter
-    params:
-      to: { type: cell, in: "neighbors(actor.pos)" }
+  kinds:
+    hunter:
+      fields: { owner: seat, pos: cell }
+  intents:
+    walk:
+      params:
+        hunter: { type: hunter, in: "all.hunter.filter(h, h.owner == seat)" }
+        to: { type: cell, in: "neighbors(hunter.pos)" }
+  # format 4: the prompt names the hunter, so the intent acts for it, and the
+  # offer reads `actor.pos` because every agent knows where the hunters are
+  kinds:
+    hunter:
+      public: true
+      agent: { seat: owner }
+      fields:
+        owner: { type: seat, public: true }
+        pos: { type: cell, public: true }
+  intents:
+    walk:
+      actor: hunter
+      params:
+        to: { type: cell, in: "neighbors(actor.pos)" }
+      effects:
+        - set: { actor.pos: to }
   ```
+
+  Where the hunters' positions are secret, keep `hunter` private and offer
+  `neighbors(reports.place[0].fields.at)` from a `place` report the rules
+  deliver, as the `step` example in [Evidence scope](format.md#evidence-scope)
+  does.
 
   The compiler refuses each leftover read at its path and names the name it
   read, so compile and follow the list.
@@ -87,13 +109,14 @@ choice is informed.
 **Timing.**
 
 - v1.1.1 ran a scenario's `end` conditions after every write, and a kind's
-  `checks` only when a scenario loaded and when an engine called
-  `match.violations()`. Both now run at **settlement**, and a failed check
-  stops the match with `RuleError('invalid-value')`. That is when a whole outer
-  action has finished ([Settlement](format.md#settlement)); `validate` and
-  `evaluateEnd` run them where a rule says so. A ruleset whose end condition
-  relied on running after every write now has it run after the action. An end that says `at:
-  <label>` runs only where an `evaluateEnd: <label>` effect asks for it.
+  `checks` when a scenario loaded, when a rule created an entity, on a
+  referee's changes, and when an engine called `match.violations()`. Both now
+  run at **settlement**, and a failed check stops the match with
+  `RuleError('invalid-value')`. That is when a whole outer action has finished
+  ([Settlement](format.md#settlement)); `validate` and `evaluateEnd` run them
+  where a rule says so. A ruleset whose end condition relied on running after
+  every write now has it run after the action. An end that says
+  `at: <label>` runs only where an `evaluateEnd: <label>` effect asks for it.
 - A suspended action resumes once, and play inside it is bounded
   ([Suspension and limits](format.md#suspension-and-limits)).
 - Vertical space: a map may declare `z` ([Vertical space](format.md#vertical-space)).
@@ -114,9 +137,8 @@ Everything below is in [`api.md`](api.md).
 
 - **Drivers.** A driver is a `Seat`, `{ name?, choose(request) }`, and its
   `SeatRequest` is evidence alone: `reports`, `recall`, `entities`, `actor`,
-  `map`, `options` and `pick(count)`. It no longer holds `seat`, `state`,
-  `scores`, `chooseParams` or a view; the deciding seat and agent are on the
-  `Decision` that `match.advance()` returns. `choose` returns a `SeatChoice`:
+  `map`, `options` and `pick(count)`. It no longer holds `seat`, `state` or
+  `scores`; the deciding seat and agent are on the `Decision` that `match.advance()` returns. `choose` returns a `SeatChoice`:
   an option's index, or `{ index, values }` for an option with `ranges`.
   `UtilitySeat` scores from that request.
   `RandomSeat`, `UtilitySeat` and `bindSeats` keep their names.
@@ -130,12 +152,12 @@ Everything below is in [`api.md`](api.md).
   frozen. `submit`'s seat-stream position, which a replay passes, is now its
   third argument, after `values`.
   `match.request()` gives the pending driver's request.
-  `match.scores` and `match.chooseParams` remain for an engine's own
+  `match.scores` remains, and `match.chooseParams` is new, for an engine's own
   inspection.
 - **Agents.** `match.adjudicate(seat, agentId, intent, params)` takes the acting
-  agent's entity id; the deciding seat comes from its declared seat field.
+  agent's entity id where it took the acting seat; the deciding seat comes from its declared seat field.
   `match.view(seat)` unions the views of the seat's live agents, and
-  `match.agentView(agentId)` gives one agent's. A viewer id shared by a live
+  the new `match.agentView(agentId)` gives one agent's. A viewer id shared by a live
   agent and a referee seat selects the agent.
 - **Replay and snapshots.** `replay` and `fork` check `log[0]` first and take
   `{ from: snapshot }`. A snapshot is restored with `Match.restore` alone:
@@ -157,9 +179,9 @@ Everything below is in [`api.md`](api.md).
 - **Records.** A match record's `logHash` is of the new log, and a record
   counts `overriddenRolls` when dice were overridden. Regenerate stored
   records with `npm run sim`.
-- **Types.** `Seat`, `SeatRequest`, `Evidence`, `Report`, `PublicMap` and
-  `PublicEntity` are exported, along with `RangeSpec`, `SeatChoice`,
-  `ReplayOptions`, `ForkOptions` and `PlayMatchOptions`.
+- **Types.** `Seat` and `SeatRequest` change as above. `Evidence`, `Report`,
+  `PublicMap`, `PublicEntity`, `RangeSpec`, `SeatChoice`, `MatchOptions`,
+  `ForkOptions`, `PlayMatchOptions` and the coverage types are new exports.
 
 ## A host
 

@@ -1,7 +1,7 @@
 // Follow the stolen sword (docs/architecture.md "Fact, event, observation, memory, inference, choice"): a
 // guard, a smith and a bystander in a test-only ruleset, played whole, with one thing varied at a time. What each
 // agent knows is its own: the same transfer is a fact, an event, an observation, a memory or a choice, and each is
-// varied alone. Every comparison has a control that shows the changed thing really differs.
+// varied alone. Every comparison has a control that shows the changed thing really differs (INV-6).
 //
 // Builds on tests/evidence.test.ts "testimony" (an offer gated on recall), tests/recall-edits.test.ts (the four
 // edits) and tests/experience.ts (paired runs). The warning, the change of seat and the scouts are in

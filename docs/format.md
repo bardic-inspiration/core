@@ -650,7 +650,8 @@ lists the declarations in `reports`.
 `observe` delivers a report to one agent, and `withdraw` takes it back. Each
 runs once at its place in an effect list, with no prompt or turn
 change needed: a ruleset can report in the opening flow before its first
-prompt, and report again before the effect that ends play.
+prompt, and report again before the effect that ends play. An agent that is
+never prompted is told what the rules tell it all the same.
 
 ```yaml
 - observe:
@@ -926,6 +927,24 @@ cost first and reports `it slips away` however the attempt went; a ruleset that
 keeps the number of dice rolled, the cost and the report alike in those cases
 gives a driver nothing to tell them apart by. A privileged log still records
 which it was.
+
+A wizard charms what looks like a humanoid, and it is a disguised dragon:
+
+1. **Offer.** The wizard may attempt the charm. Leaving the dragon out of the
+   offer would reveal the disguise.
+2. **Choice.** The wizard's driver may suspect the disguise and save the slot,
+   but a suspicion withdraws nothing, and a driver may choose a poor attempt,
+   even on purpose.
+3. **Resolution.** The rules spend the action, the slot and whatever the charm
+   consumes, and the dragon is unaffected.
+4. **Observation.** The rules can make it look like a save. No message or
+   explanation the wizard is given says why.
+
+What is hidden belongs in the resolution: a game that lets a player shoot at
+empty water offers the squares and works out what is there after the choice,
+as [Battleship](#the-rulesets) does. A rule can still require knowledge to act,
+such as knowing a destination to open a door to it, and then the offer depends
+on what the agent has been told, never on what its driver guesses.
 
 `submit` rejects an index outside the offer, and a ranged value that is missing,
 unknown, not a finite number, outside its bounds, not whole where the type is
@@ -1294,10 +1313,11 @@ same one.
   checked at every settlement: a fleet is sunk when every square of every ship
   has been struck, so the match ends with the shot whose report tells the last
   square, and with no earlier prompt or report to say that it is near. A square
-  already tried and a square off the board are not options, so choosing one by
-  index raises `RuleError('no-option')` before anything is written: no shot is
-  counted and the offer stays pending. The `hunter` behavior shoots beside a
-  square that hit, and on a checkerboard otherwise, from `reports.shot` alone.
+  already tried and a square off the board are not options, and an index
+  outside the offer raises `RuleError('no-option')` before anything is written:
+  no shot is counted and the offer stays pending. The `hunter` behavior shoots
+  beside a square that hit, and on a checkerboard otherwise, from `reports.shot`
+  alone.
   [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
   ([Paired runs](testing.md#paired-runs)).
 - **The 5e slice** (`dnd-5e-2024-slice@0.6.1`, with the `second-wind`
@@ -1359,7 +1379,9 @@ extension, a behavior set, a map and a scenario; `compileWith(base,
 extensions)` compiles it with the standard kit. A test of an older format takes
 its input from `tests/fixtures/format3/`: one small, self-contained document of
 each kind (ruleset, extension, kit, behavior set, map and scenario), and a log
-and a snapshot that core v1.1.1 wrote. `captureDecision` in
+and a snapshot that an unreleased format 3 build wrote (its seed entry says
+`core: 1.1.1`, though core v1.1.1 itself reads format 2 and puts no format in
+its log). `captureDecision` in
 [`tests/experience.ts`](../tests/experience.ts) copies every data field of the
 request (reports, recall, public entities, the actor, the public map and the
 options), so a paired run compares all of what the driver is given.

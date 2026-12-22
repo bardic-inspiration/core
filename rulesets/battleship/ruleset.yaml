@@ -13,9 +13,9 @@
 #   - `ship` is a private kind, so no agent can read its ids, its count or its
 #     fields. The only public things are the players and how many shots each has
 #     taken, which is the same whatever the shots found.
-#   - The match ends when every ship of one fleet has been hit in every cell. That is
-#     a count of hits the shooter has been told, so the end arrives no sooner than
-#     the reports let the shooter work out.
+#   - The match ends when every ship of one fleet has been hit in every cell. The end
+#     is checked once the shot has settled, so it follows the report of the last hit,
+#     and no prompt or report before it says the fleet is nearly gone.
 format: 4
 ruleset: { id: battleship, version: 0.1.0, title: Battleship }
 
@@ -52,8 +52,9 @@ kinds:
       - { that: "all.ship.filter(s, s.id != self.id && s.owner == self.owner && s.squares.exists(q, q in self.squares)).size() == 0", message: two ships of a fleet cannot share a square }
 
 reports:
-  # What a shot found, told to the shooter alone. Its key is the square, so a square is
-  # reported once, and reports are listed in key order (the key as text, so `10,2` comes before `2,1`), whatever was found.
+  # What a shot found, told to the shooter alone. Its key is the square as `x,y`, so a
+  # square is reported once, and reports are listed in key order as text (`0,5` before
+  # `1,0`, unlike board order), whatever was found.
   shot:
     recall: false
     fields: { at: cell, hit: bool }

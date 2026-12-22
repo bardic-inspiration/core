@@ -14,7 +14,7 @@ export interface Choice {
 export interface Reconstruction {
   /** The choices the live run made, in order. */
   choices: Choice[];
-  /** How many decisions were restored and forked. */
+  /** How many decisions were restored and forked, each both ways. */
   points: number;
   /** The live run, to assert about. */
   live: Signature;
@@ -125,11 +125,20 @@ export function reconstruct(registry: Registry, scenario: Scenario, seed: string
   for (const n of sampled) {
     const restored = Match.restore(registry, scenario, JSON.parse(at[n].snapshot));
     same('restoring', n, finish(restored, registry, choices, n), { ...live, requests: requests.slice(n) });
-    if (at[n].seq >= 0) {
-      const forked = fork(registry, scenario, live.log as never, at[n].seq);
-      same('forking', n, finish(forked, registry, choices, n), { ...live, requests: requests.slice(n) });
-    }
+    // Every decision taken writes its intent entry, so a decision with none is a fork that could not be made.
+    if (at[n].seq < 0) throw new Error(`forking at decision ${n} is not possible: the log has no intent entry after it`);
+    const forked = fork(registry, scenario, live.log as never, at[n].seq);
+    same('forking', n, finish(forked, registry, choices, n), { ...live, requests: requests.slice(n) });
   }
   if (stopped === null) same('replaying', null, signature(replay(registry, scenario, match.log), registry, requests, null), live);
+  else {
+    // A stopped match's log ends where the rules refused to go on, so its replay is refused there for the same reason.
+    let refused: unknown = null;
+    try { replay(registry, scenario, match.log); } catch (error) { refused = error; }
+    const reason = stopped.slice(stopped.indexOf(': ') + 2);
+    if (!(refused instanceof RuleError) || refused.code !== 'diverged' || !refused.message.includes(reason)) {
+      throw new Error(`replaying differs from the live run in its stop: ${refused instanceof Error ? refused.message : 'it was not refused'}`);
+    }
+  }
   return { choices, points: sampled.length, live };
 }

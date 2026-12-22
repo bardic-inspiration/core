@@ -14,7 +14,7 @@ Moving from v1.1.1? Read the [migration guide](migration.md).
 
 | File | Covers | Read it when |
 |---|---|---|
-| [`architecture.md`](architecture.md) | Purpose and non-goals, the invariants, the shared terms, the components, the versioned surfaces, and the quality bars | Starting out, or weighing whether a change belongs in core |
+| [`architecture.md`](architecture.md) | Purpose and non-goals, the invariants, the shared terms, the game model, the components, the versioned surfaces, and the quality bars | Starting out, or weighing whether a change belongs in core |
 | [`matches.md`](matches.md) | Compiling, playing, hidden information, referees, the log, replay, forks, the ground, and what core does not do | Changing how a match runs, or asking why it ran as it did |
 | [`format.md`](format.md) | How a ruleset, extension, behavior set, map, and scenario are written, and the log's entries | Writing or changing any document, the compiler, or the log |
 | [`decisions.md`](decisions.md) | What agents are told, seats route decisions, drivers choose and behaviors score | Changing prompts, drivers, or behaviors |
