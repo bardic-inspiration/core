@@ -6,9 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   bindSeats, compileBehaviors, compileExpression, createGridHost, fold, fork, hashLog, Match, playMatch, RandomSeat, replay,
-  stripPerception, summarize, UtilitySeat, type GameEvent, type SpaceMap,
+  stripPerception, summarize, UtilitySeat, type GameEvent, type Seat, type SpaceMap,
 } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
+import { captureDecision, firstDifference } from './experience.ts';
 import { behaviorsFor, compileWith, loadScenario, play, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 const registry = compileWith(tiny());
@@ -579,6 +580,85 @@ describe('replay and forking with a referee', () => {
       expect(fromSnapshot.log).toEqual(restored.log);
       expect(fromSnapshot.state).toEqual(restored.state);
     });
+  });
+});
+
+describe('two choices from one offer', () => {
+  /** The tiny ruleset with a second way to act, and a die in it, so the rules' stream moves too. */
+  const forked = compileWith((() => {
+    const doc = tiny();
+    doc.intents.gamble = {
+      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
+      gate: 'token.value < 3',
+      effects: [{ roll: { as: 'die', n: 1, d: 2 } }, { set: { 'token.value': 'token.value + die' } }],
+    };
+    doc.flow[0].do[0].do[0].prompt.offer = ['bump', 'gamble'];
+    return doc;
+  })());
+  // Starting from 0, neither choice can end the match at the third decision.
+  const table = loadScenario(forked, {
+    ...tinyScenario(), entities: tinyScenario().entities.map((entity: any) => ({ ...entity, fields: { ...entity.fields, value: 0 } })),
+  });
+  /** A driver that draws, as any may, and then takes the option it is told to. */
+  const taking = (index: number): Seat & { draws: number[] } => {
+    const draws: number[] = [];
+    return { draws, choose: (request) => { draws.push(request.pick(10_000)); return index; } };
+  };
+
+  it('INV-4: each branch folds, replays, and resumes without its driver, and leaves the other alone', () => {
+    const match = new Match(forked, table, 5);
+    match.step(random());
+    match.step(random());
+    const { seat } = match.advance()!;
+    const drawn = match.pick(10_000);
+    const saved = JSON.parse(JSON.stringify(match.snapshot()));
+    const at = saved.log.length;
+    expect(saved.drawn).toBeTypeOf('number');
+    expect(saved.drawn).not.toBe(saved.state.streams[seat]);
+
+    const branch = (index: number) => {
+      const branched = Match.restore(forked, table, saved);
+      branched.advance();
+      const offer = captureDecision(branched);
+      const driver = taking(index);
+      branched.step({ [seat]: driver });
+      branched.advance();
+      const chosen = branched.log.slice(at);
+      branched.run(random());
+      return { match: branched, offer, chosen, draws: driver.draws, log: JSON.stringify(branched.log) };
+    };
+    const [bump, gamble] = [branch(0), branch(1)];
+
+    expect(firstDifference([bump.offer], [gamble.offer])).toBeNull();
+    expect(firstDifference([bump.offer], [captureDecision(match)])).toBeNull();
+    // The draw made before saving is spent, not made again.
+    expect(bump.draws).toEqual([match.pick(10_000)]);
+    expect(gamble.draws).toEqual(bump.draws);
+    expect(bump.draws).not.toEqual([drawn]);
+    expect(bump.chosen[0]).toMatchObject({ t: 'intent', intent: 'bump' });
+    expect(gamble.chosen[0]).toMatchObject({ t: 'intent', intent: 'gamble' });
+    expect(bump.chosen.some((event) => event.t === 'signal')).toBe(true);
+    expect(bump.chosen.some((event) => event.t === 'roll')).toBe(false);
+    expect(gamble.chosen.some((event) => event.t === 'roll')).toBe(true);
+    expect(gamble.chosen.some((event) => event.t === 'signal')).toBe(false);
+
+    for (const [index, { match: branched, log }] of [bump, gamble].entries()) {
+      expect(branched.log.slice(0, at)).toEqual(saved.log);
+      expect(fold(branched.log)).toEqual(branched.state);
+      const replayed = replay(forked, table, branched.log);
+      expect(replayed.log).toEqual(branched.log);
+      expect(replayed.state).toEqual(branched.state);
+      expect(branch(index).log).toBe(log);
+      // From the other branch's log, the same offer and the same draws lead here too.
+      const crossed = fork(forked, table, (index === 0 ? gamble : bump).match.log, at);
+      crossed.advance();
+      expect(crossed.pick(10_000)).toBe(drawn);
+      crossed.step({ [seat]: taking(index) });
+      crossed.run(random());
+      expect(JSON.stringify(crossed.log)).toBe(log);
+    }
+    expect([bump, gamble].map(({ match: branched }) => JSON.stringify(branched.log))).toEqual([bump.log, gamble.log]);
+    expect(match.log).toEqual(saved.log);
   });
 });
 

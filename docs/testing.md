@@ -43,6 +43,36 @@ it can't talk its way past.
   ([`api.md`](api.md) "Rule coverage").
 - A flaky test is a defect to fix, not a reason to re-run CI until it passes.
 
+## Paired runs
+
+To check that a hidden fact stays hidden, play two matches that differ only
+in that fact and compare what each decision gives its driver.
+[`tests/experience.ts`](../tests/experience.ts) is the test-only helper;
+core exports none of it.
+
+- `captureDecision(match, behavior?)` copies the pending decision: every
+  data field of the request, plus, for a behavior, its score for each option
+  and its values for each ranged one. It changes nothing in the match, its
+  log, or the seat's next draw.
+- `firstDifference(left, right)` compares two lists of captured decisions
+  and returns `null`, or the first `{ index, path, left, right }`: the
+  zero-based decision, and the object keys and list indexes below it. The
+  path is empty when one run has no such decision. Lists compare in order,
+  and object keys in UTF-16 order whatever order they were written in.
+- The request's functions, `explain()`, and the log are left out. Compare
+  draws and refused submissions by making the same calls on a branch
+  restored from each run's snapshot, so the runs themselves are untouched.
+- Assert on the full log or state that the secret really differs. Otherwise
+  two equal captures prove nothing.
+- An option is permission to try, so an attempt that a secret defeats is
+  still on offer and still costs what it costs. The control in
+  [`tests/hidden.test.ts`](../tests/hidden.test.ts) guesses a hidden number:
+  the offer, the scores, a refused index, the logged choice, and the charge
+  are the same whatever the number is, and only the declared public answer
+  differs. It tests the secret in the effects, never in a gate or a domain,
+  where a candidate that reads it is left out
+  ([`decisions.md`](decisions.md) "Ask").
+
 ## Tests that guard invariants
 
 Every invariant in [`architecture.md`](architecture.md) "Invariants" that a machine can check has a
