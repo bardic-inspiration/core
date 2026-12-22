@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compileBehaviors, loadScenario, Match, RuleError, type Registry, type Scenario } from '../src/index.ts';
 import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
+import { scoreRequest } from '../src/runtime/request.ts';
 import { EvidenceUtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
 import { compileWith, tiny, tinyScenario } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
@@ -356,6 +357,29 @@ describe('the drivers', () => {
         expect(chosen.values).toEqual(match.chooseParams(eager, decision.seat, decision.options[index], decision.agent));
       }
       match.submit(index, typeof chosen === 'number' ? undefined : chosen.values);
+    }
+  });
+
+  it.each(['__proto__', 'constructor', 'toString'])('scores a report keyed %s as the engine does, and no object gains it', (name) => {
+    const registry = compile((d) => { d.intents.look.effects[0].observe.key = `'${name}'`; });
+    const eager = compileBehaviors(registry, {
+      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+      behaviors: { eager: { scores: { look: '2', wait: 'reports.tip.size() * 10 + reports.tip.map(r, r.key.size()).sum()', heft: '1' } } },
+    }).byName.get('eager')!;
+    const match = play(0, registry);
+    match.submit(intentIndex(match, 'look'));
+    // Round the table back to the wizard, which now holds the tip.
+    for (let decision = match.advance()!; decision.agent !== 'wizard'; decision = match.advance()!) {
+      if (decision.options[0].ranges) match.submit(0, { by: 0 });
+      else match.submit(intentIndex(match, 'wait'));
+    }
+    const decision = match.advance()!;
+    expect(decision.agent).toBe('wizard');
+    const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
+    expect(engine[decision.options.findIndex((o) => o.intent === 'wait')]).toBe(10 + name.length);
+    expect(scoreRequest(eager, match.evidenceRequest())).toEqual(engine);
+    for (const object of [Object.prototype, Object, Function.prototype, Object.prototype.toString]) {
+      expect(Object.hasOwn(object, 'current') || Object.hasOwn(object, 'base'), name).toBe(false);
     }
   });
 

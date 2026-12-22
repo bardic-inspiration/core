@@ -136,6 +136,17 @@ describe('declaring a contact', () => {
     expect(refused((d) => { d.intents.channel.effects.push({ let: { n: 'targets(power).size()' } }); })).toMatch(/only its effects read it/);
     expect(refused((d) => { d.intents.charm.effects.push({ let: { n: 'targets(mark).size()' } }); })).toBe('');
   });
+
+  it('leaves the words `targets(param)` inside a string as they are', () => {
+    const gate = "actor.slots > 0 && 'targets(mark)' != \"targets(x)\" && '''targets(mark)''' != r'targets(mark)'";
+    expect(refused((d) => { d.intents.charm.gate = gate; })).toBe('');
+    const registry = compile((d) => {
+      d.intents.charm.effects.push({ set: { 'game.which': "'targets(mark) ' + \"targets(x)\" + ' \\'targets(mark)'" } });
+    });
+    const match = play({}, {}, registry);
+    cast(match, 'charm', { mark: 'alpha' });
+    expect(match.state.game.which).toBe("targets(mark) targets(x) 'targets(mark)");
+  });
 });
 
 describe('an offer', () => {

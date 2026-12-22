@@ -39,6 +39,34 @@ interface Scope {
 const STRING: ValueType = { k: 'string' };
 const INT: ValueType = { k: 'int' };
 
+/**
+ * `text` with `rewrite` applied to each stretch of code between CEL string literals, and the literals kept as
+ * they are: quoted with `'`, `"`, `'''` or `"""`, raw (`r`) or bytes (`b`) prefixed, with backslash escapes.
+ */
+export function outsideStrings(text: string, rewrite: (code: string) => string): string {
+  let out = '';
+  let from = 0;
+  let i = 0;
+  while (i < text.length) {
+    const quote = text[i];
+    if (quote !== "'" && quote !== '"') {
+      i++;
+      continue;
+    }
+    // A prefix of up to two letters, `r` and `b` in either case, belongs to the literal.
+    const prefix = /(?<![\w.])[rRbB]{1,2}$/.exec(text.slice(from, i))?.[0] ?? '';
+    const start = i - prefix.length;
+    const raw = /[rR]/.test(prefix);
+    const delimiter = text.startsWith(quote.repeat(3), i) ? quote.repeat(3) : quote;
+    let end = i + delimiter.length;
+    while (end < text.length && !text.startsWith(delimiter, end)) end += !raw && text[end] === '\\' ? 2 : 1;
+    end = Math.min(text.length, end + delimiter.length);
+    out += rewrite(text.slice(from, start)) + text.slice(start, end);
+    from = i = end;
+  }
+  return out + rewrite(text.slice(from));
+}
+
 function visible(scope: Scope | undefined): Vars {
   if (!scope) return new Map();
   const vars = visible(scope.parent);
@@ -823,12 +851,15 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const text = String(source);
     // `targets(mark)` reads the entity behind a contact parameter. Where the intent has none by that name,
     // a gate or a domain for one, it stays a call that no function answers, and is refused.
-    const code = text.replace(/\btargets\s*\(\s*([A-Za-z_]\w*)\s*\)/g, (call, param: string) => vars.has(`${TARGETS}${param}`) ? `${TARGETS}${param}` : call);
+    // Only the code is rewritten: the same words inside a string literal are text.
+    const code = outsideStrings(text, (part) => part.replace(/\btargets\s*\(\s*([A-Za-z_]\w*)\s*\)/g, (call, param: string) => vars.has(`${TARGETS}${param}`) ? `${TARGETS}${param}` : call));
     const fail = (kind: CompileErrorCode, message: string) => {
       report(kind, path, `${message} (in \`${text}\`)`);
       return FAILED;
     };
-    if (/\btargets\s*\(/.test(code)) {
+    let unanswered = false;
+    outsideStrings(code, (part) => { if (/\btargets\s*\(/.test(part)) unanswered = true; return part; });
+    if (unanswered) {
       return fail('invalid', 'targets(param) names a contact parameter of the intent, and only its effects read it: not a gate, a domain or a bound');
     }
     try {

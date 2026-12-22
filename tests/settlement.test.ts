@@ -94,6 +94,25 @@ describe('settling an outer action', () => {
     expect(match.outcome).toBeNull();
   });
 
+  it('stops play at a failed check: a further advance raises it again and runs nothing more', () => {
+    const match = play((doc) => { doc.flow.push({ set: { 'game.after': '1' } }, { prompt: { agent: 'all.till[0]', offer: ['shrug'] } }); });
+    choose(match, 'a', 'short');
+    let first: unknown;
+    try {
+      match.advance();
+    } catch (caught) {
+      first = caught;
+    }
+    expect(first).toBeInstanceOf(RuleError);
+    const log = match.log.length;
+    for (const step of [() => match.advance(), () => match.author('ref', [{ set: { id: 'till1', field: 'pot', value: 5 } }]), () => match.adjudicate('ref', 'till1', 'shrug', {})]) {
+      expect(step).toThrow(first as Error);
+    }
+    expect(match.log).toHaveLength(log);
+    expect(match.state.game.after).toBe(0);
+    expect(match.outcome).toBeNull();
+  });
+
   it('checks the affected entities by entity id', () => {
     const match = play(undefined, (doc) => {
       doc.entities.unshift({ id: 'till2', kind: 'till', fields: { owner: 'a' } });

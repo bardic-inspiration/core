@@ -1221,7 +1221,9 @@ Settling:
    and then by the check's place in its kind. A failed check stops the match
    with `RuleError('invalid-value')` naming each entity and check, such as
    `till1: the till must balance`. The writes made before stay in the log. No
-   end condition is evaluated at that settlement.
+   end condition is evaluated at that settlement. Play does not go on: every
+   later `advance`, `author` or `adjudicate` raises the same error, as a failed
+   `validate` does.
 2. Evaluates the scenario's `end` conditions that have no `at`, in
    declaration order, and ends the match with the first that holds. Only when
    none holds does a flow that ran out end with `{ result: complete }`.
