@@ -600,7 +600,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space and reports, below, and compiles the other
+in format 3. Core acts on vertical space, reports and recognition, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -678,6 +678,37 @@ is never copied to write another's.
 
 Why `key` is optional on `withdraw`: a rule cannot list what an agent holds,
 so clearing last turn's legal moves would mean working out their keys again.
+
+### Recognition
+
+A report that declares a `subject` binds its `key`, for the agent it is
+delivered to, to the entity it names. The binding is private to that agent: the
+agent is given the report type, the key, and the fields, and nothing that
+names an entity. The key is whatever the ruleset writes, such as `'masked'`,
+and has nothing to do with the order entities were made in. Two agents,
+even on one seat, hold bindings of their own.
+
+Two encounters are linked only by a report that reuses a key. Delivering
+`contact` under `'masked'` and later under `'guest'` shows the observer the same
+thing whether the two were one entity or two. Reusing `'masked'` says they
+were the same, and rebinding a key to another entity says so mistakenly or
+not: either way the observer's evidence differs only by the key it was given.
+No entity id, creation entry, or allocation order is in it. A rebinding
+changes what a later capture takes, never one already taken, and a report
+the agent recalls has only its fields, so a memory holds no reference.
+
+The binding stored in `state.experience` is the entity's id with the `seq` of
+the log entry that created it. It stays while the report is current, even once
+the subject is destroyed, until the report is withdrawn or replaced. A
+withdrawn key binds nothing.
+
+[`src/runtime/recognition.ts`](../src/runtime/recognition.ts) is internal, with
+no export from the package. `contactsOf(state, agent)` lists the observer's
+contacts, each `{ report, key, fields }`. `captureBinding(state, agent, report,
+key)` copies the binding a key holds now, or returns `undefined` for a key with
+no current report. `resolveBinding(state, log, binding)` returns the live entity
+the binding was made for, or `null` when it was destroyed or when a new entity
+that reuses its id was created after it.
 
 ### Public layers
 
