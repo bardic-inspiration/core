@@ -1,4 +1,4 @@
-// Control (spec/game-ontology.md "Control"): a wizard and its familiar share a seat, and a scout is driven by two
+// Control (docs/decisions.md "Who is behind a seat"): a wizard and its familiar share a seat, and a scout is driven by two
 // different strategies. A test-only ruleset, played whole. What the familiar sees reaches the wizard only through the
 // rule that conveys it; the familiar's evidence goes with it to another seat; and a driver that is swapped changes the
 // choices and nothing it was given.

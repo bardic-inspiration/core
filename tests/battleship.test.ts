@@ -114,7 +114,7 @@ const reports = (decision: CapturedDecision) => decision.request.reports as Reco
 
 // ---- What the shooter is given --------------------------------------------------------------------------------
 
-describe('a shot at a square that holds a ship, and one that holds none', () => {
+describe('INV-6: a shot at a square that holds a ship, and one that holds none', () => {
   const s = sea();
   const [hit, miss] = pair(s, HARBOR, EMPTY);
 
@@ -275,7 +275,7 @@ const blueCells = (blue: Record<string, Square[]>): Square[] => Object.values(bl
 
 // ---- Controls: rules that do reveal --------------------------------------------------------------------------
 
-describe('a report that does reveal the ship (the controls)', () => {
+describe('INV-6: a report that does reveal the ship (the controls)', () => {
   it('is caught as a difference at the reveal and not before', () => {
     // The shot report names the ship it struck. It is the only change to the rules.
     const leaky = sea((text) => text

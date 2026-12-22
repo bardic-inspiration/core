@@ -1,4 +1,4 @@
-// Phase 3 of plan #103, end to end on one ruleset: a showdown reveals the live hands, awards the pot and hides
+// End to end on one ruleset: a showdown reveals the live hands, awards the pot and hides
 // them again with no choice between, and game time, validation, exits and observation each move on their own.
 // Two runs that differ only in a folded hand give the observer the same inputs, errors and evaluations, while
 // the privileged trace names the cause in each.

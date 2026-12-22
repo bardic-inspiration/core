@@ -265,7 +265,7 @@ function seen(who: Who[], seatOfInterest: string, plan: [string, Record<string, 
   return { seen: out, match };
 }
 
-describe('a creature it cannot see', () => {
+describe('INV-6: a creature it cannot see', () => {
   const OBSERVER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], wields: ['sword'] };
   const FOE: Who = { id: 'b', seat: 'b', side: 'red', at: [3, 2], wields: ['sword'] };
   const plan: [string, Record<string, unknown>?][] = [['move', { to: { x: 1, y: 1 } }], ['endTurn'], ['move', { to: { x: 1, y: 2 } }], ['endTurn']];
@@ -306,7 +306,7 @@ describe('a creature it cannot see', () => {
   });
 });
 
-describe('a fact it has not been told', () => {
+describe('INV-6: a fact it has not been told', () => {
   const CASTER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], knows: ['fire-bolt', 'magic-missile'] };
   const sturdy = { ac: 5, hitDice: 8 };
   const target = (change: Partial<Who>): Who => ({ id: 'b', seat: 'b', side: 'red', at: [4, 2], fields: sturdy, ...change });

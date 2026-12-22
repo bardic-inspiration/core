@@ -1,4 +1,4 @@
-// An option is permission to try (spec/game-ontology.md "An option is permission to try"). A wizard casts a charm
+// An option is permission to try (docs/format.md "Attempts"). A wizard casts a charm
 // across a whole match at a stranger who is a disguised dragon, and again at a humanoid who saves. The rules spend
 // the slot and roll a die either way, and tell the wizard the same thing, so the wizard's requests are the same all
 // the way to the end. The privileged log says which it was.
@@ -86,7 +86,7 @@ function match(stranger: Record<string, unknown>) {
 const why = (log: GameEvent[]): unknown =>
   log.filter((entry): entry is Extract<GameEvent, { t: 'global' }> => entry.t === 'global' && entry.field === 'why').at(-1)?.value;
 
-describe('a charm that cannot work', () => {
+describe('INV-6: a charm that cannot work', () => {
   const dragon = match({ humanoid: false });
   const saver = match({ warded: true });
 

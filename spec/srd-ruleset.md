@@ -216,7 +216,7 @@ Verify that each creature's offer and behavior scores come from its own
 reports, even when the seat controls both. Resolve the same attempt with a
 scripted choice and a utility driver making that choice. The effects agree
 with matching dice.
-The [disguised dragon](game-ontology.md#an-option-is-permission-to-try)
+The [disguised dragon](../docs/format.md#attempts)
 illustrates the general model and makes no ruling about a particular SRD
 spell.
 

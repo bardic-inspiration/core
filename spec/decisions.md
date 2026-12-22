@@ -269,7 +269,7 @@ Release: v2.1.0.
 - The explanation gives the named behavior's evaluation of an offer. It
   cannot establish why an external driver chose or reveal an unobserved
   outcome. With a fixed profile and identical evidence and options, the
-  [paired tests](game-ontology.md#paired-tests) require identical terms,
+  [paired tests](../docs/testing.md#paired-runs) require identical terms,
   predictions and parameter suggestions.
 
 ## Path distance

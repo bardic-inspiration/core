@@ -6,8 +6,9 @@ the new behavior is described. Core reads one format: a document, log or
 snapshot of another format is refused, and the message names both formats
 ([Older inputs](format.md#older-inputs)).
 
-Format 3 was never a release of its own on this path: v2.0.0 skips it. The
-changes of both steps are here, each once, as they stand now.
+Format 3 was never released: v2.0.0 skips it. This guide lists what v1.1.1 had
+and what replaces it. What only an unreleased format 3 build had is at the end
+([If you ran a format 3 build](#if-you-ran-a-format-3-build)).
 
 ## Everyone
 
@@ -47,6 +48,30 @@ choice is informed.
   reports it no longer holds, and the public kinds and map. An offer, a gate and
   a score read that and nothing else, and one that would read a hidden value is
   refused when the ruleset compiles ([What an agent is told](format.md#what-an-agent-is-told)).
+- **Porting an offer or a gate.** Most of a v1.1.1 ruleset's `params` domains
+  and `gate`s read the world, so most need rewriting. `seat` is not in scope:
+  the acting agent is `actor`, and a seat field of its kind is `actor.owner`.
+  `game.<global>` is not in scope: have the rule `observe` the value to the
+  agent as a report, or keep it in a public field of a public kind. A kind whose
+  entities an offer lists, such as `all.piece`, is `public: true`, with
+  `public: true` on each field the offer reads. What v1.1.1 hid with `visible`
+  is now simply private, with no `visible`. For example:
+
+  ```yaml
+  # v1.1.1
+  walk:
+    params:
+      hunter: { type: hunter, in: "all.hunter.filter(h, h.owner == seat)" }
+      to: { type: cell, in: "neighbors(hunter.pos)" }
+  # format 4: the prompt names the hunter, so the intent acts for it
+  walk:
+    actor: hunter
+    params:
+      to: { type: cell, in: "neighbors(actor.pos)" }
+  ```
+
+  The compiler refuses each leftover read at its path and names the name it
+  read, so compile and follow the list.
 - Rules give an agent knowledge with `observe`, take it away with `withdraw` and
   `forget`, and edit what it recalls with `replaceMemory`, `fabricate` and
   `restoreMemory` ([Reports](format.md#reports), [Recall](format.md#recall)).
@@ -56,22 +81,18 @@ choice is informed.
   agent knows by a report takes `contact:`, and its effects reach the entity
   with `targets(param)` ([Attempts](format.md#attempts)). A `prompt`'s `with`
   binds no entity of a private kind either.
-- `visible`, and the `aware()` function that guards a read through it, are
-  for an engine that inspects a match with `match.view` and
-  `match.agentView`. A driver never sees through them, and an offer, gate or
-  score cannot call `aware()`.
-- The `memory` variable in behavior expressions, and the memory and `perceive`
-  mechanism behind it, are gone. State what an agent should remember as a
-  report with `recall`.
+- `visible` is for an engine that inspects a match with `match.view` and
+  `match.agentView`. A driver never sees through it.
 
 **Timing.**
 
-- The `checkpoint` effect, `end[].immediate` and `limits.maxCheckpoints` are
-  gone. Kind `checks` and scenario `end` conditions
-  run at **settlement**, when a whole outer action has finished
-  ([Settlement](format.md#settlement)); `validate` and `evaluateEnd` run them
-  where a rule says so. A ruleset whose end condition relied on running
-  after every write now has it run after the action. An end that says `at:
+- v1.1.1 ran a scenario's `end` conditions after every write, and a kind's
+  `checks` only when a scenario loaded and when an engine called
+  `match.violations()`. Both now run at **settlement**, and a failed check
+  stops the match with `RuleError('invalid-value')`. That is when a whole outer
+  action has finished ([Settlement](format.md#settlement)); `validate` and
+  `evaluateEnd` run them where a rule says so. A ruleset whose end condition
+  relied on running after every write now has it run after the action. An end that says `at:
   <label>` runs only where an `evaluateEnd: <label>` effect asks for it.
 - A suspended action resumes once, and play inside it is bounded
   ([Suspension and limits](format.md#suspension-and-limits)).
@@ -99,6 +120,8 @@ Everything below is in [`api.md`](api.md).
   an option's index, or `{ index, values }` for an option with `ranges`.
   `UtilitySeat` scores from that request.
   `RandomSeat`, `UtilitySeat` and `bindSeats` keep their names.
+  A driver that read `request.scores(behavior)` wraps `new UtilitySeat(behavior)`
+  and hands it the request, or an engine scores with `match.scores`.
   A driver that sorts or edits the options it is given copies them and
   submits the original index: the decision is frozen.
 - **Deciding.** `match.advance()`, `match.submit(index, values?)`,
@@ -120,15 +143,12 @@ Everything below is in [`api.md`](api.md).
   (`rolls`, `coverage`) as its fourth argument, not a snapshot. A `Snapshot` is plain data with `format: 4`, holds the
   roll queue and any draw not yet committed, and restores in the middle of a
   nested choice. A referee's changes made while a decision is pending are
-  logged with `pending: true` so a replay reproduces them. `stripPerception` and
-  `{ ignorePerception: true }` are gone: a replay compares every entry.
-- **State.** `State` gains `kindIds` and `experience`; `checkpoints`, `checkpointsByLabel` and `memory` are
-  gone, as are `MAX_MEMORY_LENGTH` and the `AgentMemory`, `MemorySnapshot` and
-  `PerceivedAction` types.
+  logged with `pending: true` so a replay reproduces them. A replay compares
+  every entry.
+- **State.** `State` gains `kindIds` and `experience`.
   The log has `observe`, `withdraw` and `memory` (with `op` one of `forget`,
   `replaceMemory`, `fabricate` and `restoreMemory`), and the other entries that
-  [`format.md`](format.md#the-log) lists; it has no `checkpoint` or
-  `perceive`. An `intent` entry carries `agent`, and `ranged: true` when its
+  [`format.md`](format.md#the-log) lists. An `intent` entry carries `agent`, and `ranged: true` when its
   option had ranged params; a referee's entry made at a pending decision
   carries `pending: true`.
 - **Tools.** `createCoverage(registry)` tracks which rules a match ran;
@@ -158,6 +178,21 @@ of v1.1.1's six.
 `adjacent` and `cellsInRange` still answer in row order, which decides option
 order and so the log. A map that declares `z` adds a third coordinate to a cell
 ([`host.md`](host.md)).
+
+## If you ran a format 3 build
+
+An unreleased format 3 build had mechanisms that v1.1.1 never shipped, and
+format 4 has none of them. Only code written against that build needs these:
+
+- The `checkpoint` effect, `end[].immediate` and `limits.maxCheckpoints`.
+  Settlement replaces them.
+- The `memory` variable in behavior expressions, and the memory and `perceive`
+  mechanism behind it. State what an agent should remember as a report with
+  `recall`.
+- `stripPerception` and `{ ignorePerception: true }`, and the `perceive` log
+  entry.
+- `checkpoints`, `checkpointsByLabel` and `memory` on `State`, and
+  `MAX_MEMORY_LENGTH`, `AgentMemory`, `MemorySnapshot` and `PerceivedAction`.
 
 ## Checking the move
 

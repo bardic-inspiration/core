@@ -12,76 +12,16 @@ bundled AI making those choices.
 
 Start with the [architecture](docs/architecture.md) for the shared terms
 and [invariants](docs/architecture.md#invariants). The work ahead is one
-track in two releases. [v2.0.0](#v200--the-game-model) replaces how a game
-reports to its players, with format 4. [v2.1.0](#v210--the-build-out) builds
-on that contract and adds to it. Every example here is written in format 4.
+release, [v2.1.0](#v210--the-build-out), which builds on the game model the
+reference describes and adds to it. Every example here is written in format 4.
 
 | Read | For |
 |---|---|
-| [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: attempts and paired tests. |
 | [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
-## Agent perception
-
-Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
-
-**An agent experiences play only through the ruleset's perception rules.**
-At an explicit observation boundary the rules determine who perceives
-what, which identities each observer recognizes and the apparent result
-of each action, including the observer's own. A game can show the entire
-position or give two observers different impressions of the same event.
-The runtime resolves actions against authoritative state. Agents receive
-only what the rules convey, with no direct access to that state or the
-raw event log.
-
-**Test for a leak.** Run two positions that differ in a hidden fact. Hold
-the agent's prior observations, choices and seat draws fixed. Until a rule
-reveals a difference, everything the game delivers to that agent must be
-indistinguishable. At a reveal only the declared result and its visible
-consequences may differ. Compare the [whole exchange](spec/game-ontology.md#paired-tests),
-including whether a prompt occurs, option order, identifiers, parameter
-bounds, errors and explanations.
-
-An option grants permission to try. A hidden cause of failure cannot
-withdraw the offer. A rule can require knowledge to act. A driver's guess
-cannot grant that knowledge. Changing drivers leaves the agent's evidence
-and permissions intact at the same point in play.
-
-| Design question | Where to look |
-|---|---|
-| What happened and who knows? | [Six distinctions](docs/architecture.md#fact-event-observation-memory-inference-choice) and [agent experience](docs/format.md#reports) |
-| Who chooses and what happens after a choice? | [Control](docs/decisions.md#who-is-behind-a-seat) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
-| When does a rule take effect? | [Independent boundaries](docs/format.md#independent-boundaries) and [reconstruction](docs/api.md#replay-and-forks) |
-| What does an author write? | [Reports](docs/format.md#reports), [recognition](docs/format.md#recognition), [recall](docs/format.md#recall) and [public kinds](docs/format.md#public-kinds) |
-| What does an engine send? | [Driver requests](docs/format.md#driver-requests) and [continuations](docs/api.md#snapshots) |
-
 ## Objectives
-
-### v2.0.0 — the game model
-
-Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
-
-Format 4 replaces the checkpoint, driver and log contracts. The release
-requires the [evidence contract](docs/format.md#what-an-agent-is-told), [returned
-values](docs/format.md#returned-values), [vertical space](docs/format.md#vertical-space) and these
-observable results across the [paired tests](spec/game-ontology.md#paired-tests).
-
-- An author can disclose a transient event to a specific observer, mask
-  a subject and change recall without changing what happened.
-- A manual or bundled driver gets the same evidence and ordered options
-  for the acting agent. A hidden fact affects resolution without silently
-  changing what may be attempted.
-- The outer action settles after all nested choices and reactions. Earlier
-  reports, checks and exits require explicit rules. An uncalled procedure
-  cannot change the outcome.
-- The full history reproduces play, including evidence and suspended work.
-- A ruleset can declare a space with a third coordinate, and every rule,
-  map, host call and log entry that holds a cell carries it.
-- [Battleship](docs/format.md#the-rulesets) ships and passes the paired tests.
-
-`INV-1` through `INV-5` stand. The host contract keeps its four functions.
 
 ### v2.1.0 — the build-out
 

@@ -141,7 +141,7 @@ const run = (t: Table, hands: Record<number, string>, board: string, script: Scr
 const OTHERS = ['p-north', 'p-east', 'p-south'];
 const ALL = [...OTHERS, 'p-west'];
 
-describe('what the cards reach', () => {
+describe('INV-6: what the cards reach', () => {
   const t = table();
 
   it('hands each player their own cards and their own reading of them, and no one else\'s', () => {
@@ -299,7 +299,7 @@ describe('what the cards reach', () => {
   });
 });
 
-describe('a report that does reveal it (the controls)', () => {
+describe('INV-6: a report that does reveal it (the controls)', () => {
   it('shows a folded hand to the others when the showdown turns every hand up, and the pair catches it', () => {
     const leaky = table((text) => text.replace('in: "all.player.filter(p, !p.folded)"\n                do:\n                  - observe: { to: watcher', 'in: all.player\n                do:\n                  - observe: { to: watcher'));
     const left = run(leaky, { ...HANDS, 3: 'Qs Qh' }, BOARD, CONTESTED);
