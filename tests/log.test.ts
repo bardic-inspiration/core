@@ -138,12 +138,30 @@ describe('what a format 4 log holds', () => {
   });
 
   it('folds to the match state at every prefix, the empty one included, with nothing but the log', () => {
-    const match = play();
+    // The state wherever the match stops, which is before and after each change of evidence: a report and a recall
+    // edit are made before each decision, and withdrawn and forgotten after it.
+    const match = new Match(registry, load(), 'seed');
+    const stops: { length: number; state: unknown }[] = [];
+    const stop = () => stops.push({ length: match.log.length, state: structuredClone(match.state) });
+    stop();
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      stop();
+      const index = match.pick(decision.options.length);
+      match.submit(index, decision.options[index].ranges ? { power: 1 + (index % 3) } : undefined);
+      stop();
+    }
+    stop();
+    expect(new Set(stops.map(({ length }) => length)).size).toBeGreaterThan(10);
+    for (const { length, state } of stops) expect(fold(match.log.slice(0, length))).toEqual(state);
     expect(fold([])).toEqual({ ...fold([]), experience: {} });
     expect(Object.hasOwn(fold([]), 'memory')).toBe(false);
-    for (let length = 0; length <= match.log.length; length++) {
+    // Every prefix folds, and holds what its last entry says the agent has.
+    for (let length = 1; length <= match.log.length; length++) {
+      const entry = match.log[length - 1];
       const state = fold(match.log.slice(0, length));
-      expect(Object.keys(state.entities).length).toBeGreaterThanOrEqual(0);
+      if (entry.t === 'observe') expect(state.experience[entry.agent][entry.report][entry.key].current!.fields).toEqual(entry.fields);
+      if (entry.t === 'withdraw') expect(state.experience[entry.agent]?.[entry.report]?.[entry.key!]?.current).toBeUndefined();
+      if (entry.t === 'memory' && entry.op === 'forget') expect(state.experience[entry.agent]?.[entry.report]?.[entry.key!]?.edit).toEqual({});
     }
     expect(fold(match.log)).toEqual(match.state);
     const held = match.log.map((_, length) => fold(match.log.slice(0, length + 1)).experience);

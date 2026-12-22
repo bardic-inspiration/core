@@ -40,16 +40,21 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
   checkMetadata(registry, scenario, first, 'the snapshot');
   if (input.seed !== first.seed) throw diverged(`the snapshot's seed (${JSON.stringify(input.seed)}) is not its log's (${JSON.stringify(first.seed)})`);
   if (canonicalJson(fold(log!)) !== canonicalJson(input.state)) throw diverged('the snapshot\'s state is not what its log folds to');
-  const made = new Map<string, number>();
-  for (const e of log!) if (e.t === 'create') made.set(e.id, e.seq);
+  // A binding names the entry that created its entity, which may since be destroyed and its id created again.
   for (const frame of input.stack ?? []) {
     if (frame.f !== 'block') continue;
     for (const target of frame.targets ?? []) {
-      const at = target.binding && made.get(target.binding.id);
-      if (target.binding && at !== target.binding.created) {
+      const made = target.binding && log![target.binding.created];
+      if (target.binding && (made?.t !== 'create' || made.id !== target.binding.id)) {
         throw diverged(`the snapshot's binding of "${target.param}" names ${target.binding.id} as created at entry ${target.binding.created}, which its log does not hold`);
       }
     }
+  }
+  // At a pending decision the snapshot holds the offer's bindings. Without them it is a match whose offer a referee
+  // discarded, and a referee's change is then the last entry of its log, or one stopped by a failed check.
+  const stack = input.stack ?? [];
+  if (stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
+    throw diverged('the snapshot is at a pending decision, but holds no bindings for its offer (offered)');
   }
 }
 
@@ -325,7 +330,8 @@ export class Match {
       this.state = snapshot.state;
       this.log.push(...snapshot.log);
       this.stack = structuredClone(snapshot.stack);
-      this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt';
+      // Pending only if it was when saved: after a referee's change at a decision, the offer is not pending again until `advance`.
+      this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt' && snapshot.offered !== undefined;
       this.decisions = snapshot.decisions;
       this.drawn = snapshot.drawn ?? null;
       if (snapshot.stopped) this.stopped = new RuleError('invalid-value', snapshot.stopped.message);

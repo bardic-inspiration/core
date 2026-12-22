@@ -21,7 +21,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.0, title: D&D 5e (SRD 5.2) combat slice }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.1, title: D&D 5e (SRD 5.2) combat slice }
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -290,7 +290,7 @@ reports:
       slotCounts: "list<int>"
   # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
-  # withdrawn. What was last seen is recalled, until the creature is defeated or its last place is reached with
+  # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
   # nothing there. `marked` says that the next attack roll against it has Advantage.
   contact:
     subject: creature
@@ -448,7 +448,8 @@ procedures:
                     marked: "c.exposures.size() > 0"
             else:
               - withdraw: { to: who, report: contact, key: c.id }
-              - if: "recallOf(who).contact.exists(r, r.key == c.id && (c.defeated || distance(who.pos, r.fields.pos) <= 5))"
+              # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
 
@@ -704,8 +705,8 @@ procedures:
 intents:
   move:
     doc: >-
-      Move one square, paying what the square costs to enter. Leaving an enemy's reach gives it an Opportunity Attack
-      first, unless the mover has Disengaged. The enemy is told who is leaving before it is asked.
+      Move one square, paying what the square costs to enter. Leaving the reach of an enemy that can see the mover gives
+      it an Opportunity Attack first, unless the mover has Disengaged. The enemy is told who is leaving before it is asked.
     actor: creature
     params:
       to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
@@ -717,7 +718,7 @@ intents:
       - each: foe
         in: >-
           all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
-            && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach)
+            && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach && lineOfSight(c.pos, actor.pos))
         do:
           - if: "!actor.defeated"
             then:

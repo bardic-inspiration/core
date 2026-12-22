@@ -185,7 +185,10 @@ shown to a seat.
   `extensions`, `mapHash`, `scenarioHash` and `core` are compared as `replay`
   compares a log, and its `seed` must be its log's.
 - Its state is not what its log folds to, or a binding in its frames names an
-  entity its log did not create where it says.
+  entity its log did not create where it says. A binding to an entity
+  destroyed since, whose id was created again, is kept: it names the first.
+- It is at a pending decision and holds no `offered`. (After a referee's
+  change at a decision, its offer is discarded and the snapshot holds none.)
 
 The pending offer is worked out again from the restored state when `advance`
 is called, and its bindings must be the ones the snapshot holds; otherwise
@@ -234,7 +237,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 
 | Field | Holds |
 |---|---|
-| `seat`, `agent`, `options` | The deciding seat, the deciding agent's entity id, and the decision's options. |
+| `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
 | `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
 | `entities`, `actor`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |

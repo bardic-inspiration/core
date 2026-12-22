@@ -89,10 +89,10 @@ describe('the ruleset', () => {
     expect(issues(() => compileTower((d) => { delete d.space.vertical; }))).toMatch(/space\.size/);
     expect(issues(() => compileTower((d) => { delete d.space.vertical; delete d.space.size; d.space.levels = 2; }))).toMatch(/space\.levels/);
   });
-  it('is still refused in format 3', () => {
+  it('is refused in another format, which the refusal names', () => {
     const doc = fixture('tower');
     doc.format = 3;
-    expect(() => compile({ kit: standardKit, base: doc, extensions: [] })).toThrow();
+    expect(issues(() => compile({ kit: standardKit, base: doc, extensions: [] }))).toMatch(/expected format 4, received format 3/);
   });
   it('fixes the level count with levels', () => {
     const fixed = compileTower((d) => { d.space.levels = 3; });

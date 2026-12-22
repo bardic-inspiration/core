@@ -93,7 +93,7 @@ const { outcome, log } = match.run(bindSeats(scenario, behaviors));
 
 For [interactive play](docs/api.md#driving-a-match), use `match.advance()`
 and `match.submit()` to take one decision at a time. The [driver request](docs/api.md#drivers)
-uses the deciding agent's view. Keep the full log and referee view with
+holds the deciding agent's evidence alone. Keep the full log and referee view with
 the engine because they [include secrets](docs/matches.md#hidden-information).
 
 Node helpers (`readYaml`, `readProject`, `loadProject`, `simulateInWorkers`)

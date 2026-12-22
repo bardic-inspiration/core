@@ -340,7 +340,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.1 }
 behaviors:
   skirmisher:
     scores:
@@ -575,7 +575,7 @@ extends, and holds the same sections as a ruleset
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.1 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
@@ -1275,7 +1275,7 @@ same one.
     `at: hand`. The last hand of a freeze-out therefore ends the match with
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
-- **The 5e slice** (`dnd-5e-2024-slice@0.6.0`, with the `second-wind`
+- **The 5e slice** (`dnd-5e-2024-slice@0.6.1`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with
   every field public, the catalogue each creature can read, and which of them
@@ -1297,8 +1297,8 @@ same one.
     (what shows from outside: its side, position, hit points, whether it is
     prone, paralyzed, shielded, marked or able). A creature out of sight is
     withdrawn at the next telling. What was last seen is recalled, and
-    forgotten when the creature is defeated or its last place is reached with
-    nothing there. A behavior goes to the nearest enemy it can see, else to
+    forgotten when the creature is seen defeated or its last place is reached
+    with nothing there. A defeat out of sight leaves the memory as it was. A behavior goes to the nearest enemy it can see, else to
     where it last saw one, else advances on the middle of the map.
   - **What it has seen at work**, from `resist`: a damage type a creature it
     hurt took half of, told to the one that dealt the damage. A target's
@@ -1307,8 +1307,8 @@ same one.
     once it has seen the damage halved, and values darts without knowing
     whether the target could ward.
   - **What a reaction is about**, from a report told for that decision alone
-    and then withdrawn: `leaving` (the key of the creature that is leaving
-    reach, before it is asked for an Opportunity Attack), `incoming` (the
+    and then withdrawn: `leaving` (the key of the creature it can see leaving
+    its reach, before it is asked for an Opportunity Attack), `incoming` (the
     attack roll that hit, or 0 for darts, before it is asked for a ward) and
     `casting` (the key of the caster and the level of the spell, before it is
     asked for a Counterspell). A Counterspell is itself a spell, so the
