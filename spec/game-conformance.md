@@ -9,33 +9,6 @@ the change to [format 4](game-contract.md). The [timing
 tests](game-ontology.md#timing-tests) describe behavior the existing engine
 does not have, so the tasks that build it write them.
 
-## Compare exchanges
-
-Plan: #103. Task: [#104](https://github.com/bardic-inspiration/core/issues/104).
-
-`tests/experience.ts` supplies a test-only `captureDecision(match, behavior?)`
-at a pending decision and `firstDifference(left, right)` on arrays of
-captured decisions. The latter returns `null` for equality or the first
-`{ index, path, left, right }` difference, where `index` is the zero-based
-decision and `path` is a list of object keys and array indexes below it.
-A missing decision differs at its index with an empty path. Missing fields
-differ from present ones. Preserve list order, compare object keys in
-UTF-16 order and stop at the first difference.
-
-Capture every data field of the request, whatever fields it has, so the
-helper serves the current request and [its
-replacement](game-contract.md#driver-requests). For a fixed behavior, also
-capture scores and the parameter suggestions for each ranged option in offer
-order. Keep functions, the engine's explanation and the authoritative log
-outside this comparison. Use identical scripted calls on separate branches
-for draws and for invalid submissions. Compare their results or the error
-code and message. Never advance a stream as a side effect of inspection.
-
-`tests/experience.test.ts` exercises independent equal runs, changed option
-order, a changed bound, a missing prompt, a changed nested identifier and a
-changed stream position. Check that the pending decision, log and snapshot
-are unchanged by capture. No helper is exported by core.
-
 ## Attempted actions
 
 Plan: #103. Task: [#105](https://github.com/bardic-inspiration/core/issues/105).
