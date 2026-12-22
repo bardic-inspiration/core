@@ -12,10 +12,10 @@ const expr = { type: ['string', 'number', 'boolean'] };
 const name = { type: 'string', pattern: NAME };
 const exprMap = { type: 'object', propertyNames: { pattern: NAME }, additionalProperties: expr };
 const typeMap = { type: 'object', propertyNames: { pattern: NAME }, additionalProperties: { type: 'string' } };
-const closed = (properties: Record<string, unknown>, required: string[] = []) => ({
+const closed = <P extends Record<string, unknown>>(properties: P, required: string[] = []) => ({
   type: 'object', additionalProperties: false, properties, required,
 });
-const named = (value: unknown, pattern = NAME) => ({
+const named = <V>(value: V, pattern = NAME) => ({
   type: 'object', propertyNames: { pattern }, additionalProperties: value,
 });
 
@@ -230,4 +230,60 @@ export const schemas: Record<DocumentType, Record<string, unknown>> = {
   behaviorSet: behaviorSetSchema,
   map: mapSchema,
   scenario: scenarioSchema,
+};
+
+// ── Format 4 ───────────────────────────────────────────────────────────────
+// Staged: only `src/format4.ts` reads documents in it. It is derived from the
+// schemas above, so what the two formats share is written once.
+
+export const STAGED_FORMAT = 4;
+
+type Schema = Record<string, unknown>;
+
+/**
+ * Rewrites every `anyOf` over disjoint types as one schema that allows them
+ * all. Its keywords each apply to one type, so it accepts the same documents,
+ * and a refusal is about the type the author wrote instead of every branch.
+ */
+const united = (node: unknown): unknown => {
+  if (Array.isArray(node)) return node.map(united);
+  if (typeof node !== 'object' || node === null) return node;
+  const { anyOf, ...own } = node as { anyOf?: Schema[] };
+  if (anyOf) return united({ ...own, ...Object.assign({}, ...anyOf), type: anyOf.flatMap((branch) => branch.type) });
+  return Object.fromEntries(Object.entries(own).map(([key, value]) => [key, united(value)]));
+};
+
+// An effect is checked as the one its head key names, for the same reason. The head is each branch's first required key.
+const effectBranches = effect.oneOf.filter((branch) => !('checkpoint' in branch.properties));
+const stagedEffect = {
+  ...closed(Object.fromEntries(effectBranches.flatMap((branch) => Object.keys(branch.properties)).map((key) => [key, {}]))),
+  anyOf: effectBranches.map((branch) => ({ required: [branch.required[0]] })),
+  allOf: effectBranches.map((branch) => ({
+    // `at` with `set` writes the ground; `set` alone writes facts.
+    if: { required: [branch.required[0]], ...(branch.required[0] === 'set' ? { not: { required: ['at'] } } : {}) },
+    then: branch,
+  })),
+};
+
+const report = closed({ fields: typeMap, subject: name, recall: { const: false } }, ['fields']);
+const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
+
+const staged = (schema: Schema, changes: Schema = {}): Schema => {
+  const { $defs: defs, properties, ...rest } = united(schema) as { $defs?: Schema; properties: Schema };
+  return { ...(defs ? { $defs: { effect: stagedEffect } } : {}), ...rest, properties: { ...properties, format: { const: STAGED_FORMAT }, ...changes } };
+};
+
+export const stagedSchemas: Record<DocumentType, Schema> = {
+  ruleset: staged(rulesetSchema, {
+    space: closed({ ...body.space.properties, layers: stagedLayers }, ['grid']),
+    reports: named(report),
+  }),
+  extension: staged(extensionSchema, { reports: { type: ['object', 'array'] } }),
+  kit: staged(kitSchema),
+  behaviorSet: staged(behaviorSetSchema),
+  map: staged(mapSchema),
+  scenario: staged(scenarioSchema, {
+    end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: expr, outcome: exprMap }, ['when', 'outcome']) },
+    limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
+  }),
 };

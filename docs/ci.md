@@ -77,8 +77,9 @@ a rule ([`testing.md`](testing.md)).
 [`scripts/check.ts`](../scripts/check.ts) also verifies that committed
 generated artifacts match their sources without modifying files:
 
-- **Generated validators:** [`src/validators.ts`](../src/validators.ts) must
-  match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
+- **Generated validators:** [`src/validators.ts`](../src/validators.ts), and
+  [`src/validators4.ts`](../src/validators4.ts) for the staged
+  [format 4](format.md#format-4), must match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
   [`src/schemas.ts`](../src/schemas.ts); run `npm run validators` and commit it
   after changing a schema.
 - **Generated standard kit:** [`src/kit.ts`](../src/kit.ts) must match

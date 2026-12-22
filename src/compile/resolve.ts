@@ -104,7 +104,8 @@ export function compile(input: LayerInput): Registry {
   return registry;
 }
 
-function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
+/** Resolves a merged document, adding every reason to refuse it to `issues`. */
+export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
 
   // ── Names and types ──────────────────────────────────────────────────────

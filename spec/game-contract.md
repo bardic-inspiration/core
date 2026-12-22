@@ -10,43 +10,26 @@ tests. The [reference](../docs/README.md) describes the shipping interfaces.
 
 Plan: #103.
 
-`FORMAT_VERSION` is 4. The document types in `src/format.ts`, closed schemas
-in `src/schemas.ts`, generated validators and published JSON Schemas agree.
-Every input document requires `format: 4`. A mismatched version produces a
-`CompileError` at `format` naming expected and received versions before
-resolution. A missing key, unknown name, duplicate declaration, invalid
-type or reference across a closed extension boundary is a compile error
-at the offending path. Report all independent errors within the accepted
-format. Kit expansion and extension order retain their existing meaning.
+[Format 4 documents](../docs/format.md#format-4) compile on an internal path.
+At the [cutover](#public-cutover) `FORMAT_VERSION` is 4, and the document
+types in `src/format.ts`, the schemas, the generated validators and the
+published JSON Schemas agree on it.
 
-A ruleset adds `reports` beside `signals`. Each key declares one report type.
 A signal triggers reactions in the world. A report tells one observer
 something. Neither implies the other. Visibility expressions can guide what
 the author chooses to report and remain available to engine inspection. They
-grant no driver access to state. A cell layer may declare
-[`public`](#public-map). The host still supplies geometry only, with a third
-coordinate where the ruleset declares [vertical
+grant no driver access to state. The host still supplies geometry only, with a
+third coordinate where the ruleset declares [vertical
 space](../SPEC.md#vertical-space).
 
 ## Reports
 
 Plan: #103.
 
-`reports.<name>` has `fields: Record<string, string>`, an optional `subject`
-naming a kind and an optional [`recall: false`](#recall). Field types are
-bool, int, number, string, enum, cell or lists of these values. A cell has the
-coordinates its space has. No entity handles, seat references or untyped
-objects cross this boundary. For example, a shot can disclose a result while a
-contact can identify an apparent target.
-
-```yaml
-reports:
-  shot:
-    fields: { square: string, hit: bool }
-  contact:
-    subject: creature
-    fields: { description: string }
-```
+A delivery carries the fields its type
+[declares](../docs/format.md#report-declarations). A cell has the coordinates
+its space has. For example, a shot can disclose a result while a contact can
+identify an apparent target.
 
 After testing occupancy in the firing intent, deliver the result.
 
@@ -194,9 +177,8 @@ rule and the occurrence of the prompt is observable.
 
 Plan: #103.
 
-A cell layer may declare `public: true`: every agent knows its value in every
-cell, at every moment. A layer that does not say so is private, and
-`public: false` is the same as leaving it out.
+Every agent knows the value of a
+[public layer](../docs/format.md#public-layers) in every cell, at every moment.
 
 ```yaml
 space:
@@ -230,8 +212,7 @@ of `blocksMove` and resolve the collision in the intent's effects, as for any
 
 Why: a step scored without the map needs a report for each nearby square and
 each enemy, which made a small skirmish's log several times larger for the
-same play. Private is the default so that a forgotten declaration fails to
-compile instead of revealing a trap.
+same play.
 
 ## Settlement
 
@@ -262,7 +243,6 @@ A failed check stops play with `RuleError('invalid-value')` identifying the
 entity and failed check. Earlier valid writes stay in the log. Never check
 victory after a failed validation at the same settlement.
 
-`checkpoint`, `end[].immediate` and `limits.maxCheckpoints` are rejected.
 Authors use explicit writes to game clocks and named signals for elapsed
 time. A driver can age evidence only from information made available to it.
 Adding an unused declaration cannot change execution.

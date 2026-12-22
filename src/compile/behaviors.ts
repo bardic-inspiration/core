@@ -4,7 +4,7 @@
 // behavior, so a set can be swapped or varied without recompiling them.
 
 import type { BehaviorDoc, BehaviorSetDoc } from '../format.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
+import { dialectOf, type Issue } from '../validate.ts';
 import type { ValueType } from '../types.ts';
 import { versionSatisfies } from './layers.ts';
 import { CompileError, type BehaviorSpec, type Compiled, type Registry } from './program.ts';
@@ -29,10 +29,8 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
   const ids: string[] = [];
   (Array.isArray(sets) ? sets : [sets]).forEach((raw, index) => {
     const prefix = `behaviors.${index}`;
-    const formatIssue = checkFormat(prefix, raw);
-    if (formatIssue) return issues.push(formatIssue);
-    const validate = validators.behaviorSet;
-    if (!validate(raw)) return issues.push(...schemaIssues(prefix, validate.errors));
+    const refused = dialectOf(registry).refuse('behaviorSet', prefix, raw);
+    if (refused.length > 0) return issues.push(...refused);
     const doc = raw as BehaviorSetDoc;
     if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
       issues.push({ code: 'version', path: `${prefix}.ruleset`, message: `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}` });

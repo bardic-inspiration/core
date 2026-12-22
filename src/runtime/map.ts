@@ -9,7 +9,7 @@ import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, type CompileErrorCode, type Registry } from '../compile/program.ts';
 import type { MapDoc, MapPlaces } from '../format.ts';
 import type { CellValues, Point, SpaceMap } from '../lib/functions.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
+import { dialectOf, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
 import { emptyState } from './state.ts';
 
@@ -221,10 +221,8 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
  * a host is given, or a `CompileError` with every reason it was refused.
  */
 export function loadMap(registry: Registry, raw: unknown): SpaceMap {
-  const formatIssue = checkFormat('map', raw);
-  if (formatIssue) throw new CompileError([formatIssue]);
-  const validate = validators.map;
-  if (!validate(raw)) throw new CompileError(schemaIssues('map', validate.errors));
+  const refused = dialectOf(registry).refuse('map', 'map', raw);
+  if (refused.length > 0) throw new CompileError(refused);
   const doc = raw as MapDoc;
   const issues: Issue[] = [];
   const issue: Report = (code, path, message) => issues.push({ code, path: `map.${path}`, message });

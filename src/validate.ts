@@ -70,3 +70,26 @@ export function schemaIssues(prefix: string, errors: ValidationError[] | null | 
   }
   return issues;
 }
+
+/** One format's reading of a document: every structural reason to refuse it, or none. */
+export interface Dialect {
+  format: number;
+  refuse(type: DocumentType, prefix: string, raw: unknown): Issue[];
+}
+
+export const publicDialect: Dialect = {
+  format: FORMAT_VERSION,
+  refuse(type, prefix, raw) {
+    const formatIssue = checkFormat(prefix, raw);
+    if (formatIssue) return [formatIssue];
+    const validate = validators[type];
+    return validate(raw) ? [] : schemaIssues(prefix, validate.errors);
+  },
+};
+
+const dialects = new WeakMap<object, Dialect>();
+
+/** The dialect a registry's behavior sets, maps, and scenarios are read in: the one it was compiled from. */
+export const dialectOf = (registry: object): Dialect => dialects.get(registry) ?? publicDialect;
+
+export const setDialect = (registry: object, dialect: Dialect): void => void dialects.set(registry, dialect);
