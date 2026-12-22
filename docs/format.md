@@ -1590,10 +1590,14 @@ reactions:
   assigned instead. A default is worked out in the prompt's scope before
   anything is asked, so what the chosen intent does cannot change it. When no
   option was legal, `ifNone` runs first and the defaults are assigned after it.
-- An intent a referee adjudicates at a pending prompt returns to that prompt in
-  the same way. The prompt is still pending afterwards, as for any ruling, so a
-  later choice assigns the locals again, and a prompt that then has no legal
-  option assigns the defaults.
+- **A ruling's value stands in for the default.** A referee may adjudicate an
+  intent the pending prompt offers, for the agent it asks. What that intent
+  returns then replaces the default of each return it declares. The prompt is
+  still pending afterwards, as for any ruling, and asks again: a choice that
+  returns a value of its own then wins, as does another ruling, and a choice that returns nothing,
+  or a prompt with no legal option left, assigns what the ruling returned. A
+  ruling for another agent, or of an intent the prompt does not offer, returns
+  nothing to it.
 
 #### Signal returns
 

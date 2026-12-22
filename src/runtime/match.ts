@@ -131,11 +131,12 @@ type At = [block: string, index: number];
  * effects run under, which every entry they log records. The flow has none.
  * `root` marks the block of an outer action: the intent a choice
  * or ruling enters outside any unresolved action. Leaving it settles the action.
- * `toPrompt` names the intent a prompt's `as` takes returns from, and
+ * `toPrompt` names the intent a prompt's `as` takes returns from, `ruled` says a
+ * referee ruled it, so the prompt still waits, and
  * `fromReaction` marks a reaction, whose returns pass to the next one.
  */
 type Frame =
-  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; targets?: Target[]; returns?: { local: string; returned: string }[]; toPrompt?: string; fromReaction?: true }
+  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; targets?: Target[]; returns?: { local: string; returned: string }[]; toPrompt?: string; ruled?: true; fromReaction?: true }
   | { f: 'each'; at: At; items: Value[]; i: number; entered?: true }
   | { f: 'while'; at: At; entered?: true }
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number; as?: { local: string; returned: string }[] }
@@ -867,15 +868,17 @@ export class Match {
     this.drawn = null;
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
     this.coverage?.intentChosen(intentName);
-    // A ruling at a pending prompt returns to it as a choice does.
+    // A ruling of what the pending prompt asks of this agent returns to it. Any other leaves its defaults alone.
     const top = this.stack[this.stack.length - 1];
+    const answers = top?.f === 'prompt' && top.agent === agent
+      && (this.effect(top.at) as Extract<Fx, { op: 'prompt' }>).offer.includes(intentName);
     // A ruling names a contact by its key too, and the binding is the one the actor holds for it now.
     const bindings: Record<string, Binding> = {};
     for (const param of intent.params) {
       const held = param.contact && typeof clonedParams[param.name] === 'string' ? captureBinding(this.state, agent, param.contact.report, clonedParams[param.name] as string) : undefined;
       if (held) bindings[param.name] = held;
     }
-    this.enter(intent, actorSeat, clonedParams, seq, agent, wasPending && top?.f === 'prompt' ? top : undefined, bindings);
+    this.enter(intent, actorSeat, clonedParams, seq, agent, answers ? top : undefined, bindings, true);
   }
 
   private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
@@ -1131,11 +1134,18 @@ export class Match {
     for (const { local, returned } of frame.returns) this.bind(caller, local, frame.vars[returned]);
   }
 
-  /** A chosen or ruled intent has finished: what it returns, or else the default, goes to the caller of the prompt. */
+  /**
+   * A chosen or ruled intent has finished. What a choice returns, or else the default, goes to the caller of the
+   * prompt. The prompt still waits after a ruling, so what a ruling returns becomes the default.
+   */
   private returnToPrompt(frame: Extract<Frame, { f: 'block' }>): void {
     const prompt = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const fx = this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>;
     const declared = this.registry.intents.get(frame.toPrompt!)!.returns;
+    if (frame.ruled) {
+      for (const { returned } of fx.as) if (declared.has(returned)) prompt.defaults![returned] = frame.vars[returned];
+      return;
+    }
     const caller = this.stack.findLast((candidate) => candidate.f === 'block') as Extract<Frame, { f: 'block' }>;
     for (const { local, returned } of fx.as) this.bind(caller, local, declared.has(returned) ? frame.vars[returned] : prompt.defaults![returned]);
   }
@@ -1149,7 +1159,7 @@ export class Match {
     return vars;
   }
 
-  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>, bindings?: Record<string, Binding>): void {
+  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>, bindings?: Record<string, Binding>, ruled = false): void {
     // An intent chosen while an action is unresolved is part of that action.
     const root = !this.inRoot();
     const returning = prompt !== undefined && (this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>).as.length > 0;
@@ -1157,7 +1167,7 @@ export class Match {
     this.stack.push({
       f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause,
       ...(targets.length > 0 ? { targets } : {}),
-      ...(root ? { root: true as const } : {}), ...(returning ? { toPrompt: intent.name } : {}),
+      ...(root ? { root: true as const } : {}), ...(returning ? { toPrompt: intent.name, ...(ruled ? { ruled: true as const } : {}) } : {}),
     });
   }
 
