@@ -5,11 +5,10 @@
 // decision and hands the match back there, so a different choice can be
 // made.
 
-import { versionSatisfies } from '../compile/layers.ts';
 import { RuleError, type Registry } from '../compile/program.ts';
-import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
+import { canonicalJson } from '../hash.ts';
 import { dialectOf, publicDialect } from '../validate.ts';
-import { CORE_VERSION } from '../version.ts';
+import { checkMetadata } from './metadata.ts';
 import type { CoverageTracker } from './coverage.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
 import type { Scenario } from './scenario.ts';
@@ -58,84 +57,6 @@ function authored(event: GameEvent): Authored {
     case 'unlink': return { unlink: { rel: event.rel, from: event.from, to: event.to } };
     default: throw new RuleError('diverged', `entry ${event.seq} (${event.t}) is not a change a referee can author`);
   }
-}
-
-/**
- * Compares `log[0]` against the running environment. Throws `RuleError('diverged')`
- * naming every incompatible field; returns any compatible version differences so a
- * later divergence can name them too.
- */
-function checkMetadata(
-  registry: Registry,
-  scenario: Scenario,
-  first: Extract<GameEvent, { t: 'seed' }>,
-): string[] {
-  const incompatible: string[] = [];
-  const versionDiffs: string[] = [];
-
-  if (typeof first.seed !== 'string') {
-    incompatible.push(`seed (log has ${JSON.stringify(first.seed)})`);
-  }
-  const format = dialectOf(registry).format;
-  if (first.format !== format) {
-    incompatible.push(`format (log has ${first.format}, running ${format})`);
-  }
-  if (typeof first.core !== 'string' || !versionSatisfies(CORE_VERSION, first.core)) {
-    incompatible.push(`core (log has ${first.core}, running ${CORE_VERSION})`);
-  } else if (first.core !== CORE_VERSION) {
-    versionDiffs.push(`core (log has ${first.core}, running ${CORE_VERSION})`);
-  }
-
-  if (first.ruleset?.id !== registry.id) {
-    incompatible.push(`ruleset.id (log has ${first.ruleset?.id}, running ${registry.id})`);
-  }
-  if (typeof first.ruleset?.version !== 'string' || !versionSatisfies(registry.version, first.ruleset.version)) {
-    incompatible.push(`ruleset.version (log has ${first.ruleset?.version}, running ${registry.version})`);
-  } else if (first.ruleset.version !== registry.version) {
-    versionDiffs.push(`ruleset.version (log has ${first.ruleset.version}, running ${registry.version})`);
-  }
-
-  const runningExts = registry.layers.slice(1);
-  if (!Array.isArray(first.extensions)) {
-    incompatible.push(`extensions (log has ${JSON.stringify(first.extensions)}, running [${runningExts.map((ext) => ext.id).join(', ')}])`);
-  } else {
-    const loggedExts = first.extensions;
-    const validShapes = loggedExts.every((ext) => typeof ext === 'object' && ext !== null && typeof ext.id === 'string');
-    if (!validShapes) {
-      incompatible.push('extensions (log has malformed extension entry)');
-    } else {
-      const loggedIds = loggedExts.map((ext) => ext.id);
-      const runningIds = runningExts.map((ext) => ext.id);
-      if (loggedIds.length !== runningIds.length || loggedIds.some((id, i) => id !== runningIds[i])) {
-        incompatible.push(`extensions (log has [${loggedIds.join(', ')}], running [${runningIds.join(', ')}])`);
-      } else {
-        for (let i = 0; i < runningExts.length; i++) {
-          const logged = loggedExts[i];
-          const running = runningExts[i];
-          if (typeof logged.version !== 'string' || !versionSatisfies(running.version, logged.version)) {
-            incompatible.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
-          } else if (logged.version !== running.version) {
-            versionDiffs.push(`extensions.${running.id}.version (log has ${logged.version}, running ${running.version})`);
-          }
-        }
-      }
-    }
-  }
-
-  const runningMapHash = scenario.map ? hashMap(scenario.map) : null;
-  if (first.mapHash !== runningMapHash) {
-    incompatible.push(`mapHash (log has ${first.mapHash}, running ${runningMapHash})`);
-  }
-
-  const runningScenarioHash = hashScenario(scenario);
-  if (first.scenarioHash !== runningScenarioHash) {
-    incompatible.push(`scenarioHash (log has ${first.scenarioHash}, running ${runningScenarioHash})`);
-  }
-
-  if (incompatible.length > 0) {
-    throw new RuleError('diverged', `the log differs at entry 0: incompatible log metadata: ${incompatible.join('; ')}`);
-  }
-  return versionDiffs;
 }
 
 /**
