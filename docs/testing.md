@@ -64,6 +64,14 @@ core exports none of it.
   restored from each run's snapshot, so the runs themselves are untouched.
 - Assert on the full log or state that the secret really differs. Otherwise
   two equal captures prove nothing.
+- An option is permission to try, so an attempt that a secret defeats is
+  still on offer and still costs what it costs. The control in
+  [`tests/hidden.test.ts`](../tests/hidden.test.ts) guesses a hidden number:
+  the offer, the scores, a refused index, the logged choice, and the charge
+  are the same whatever the number is, and only the declared public answer
+  differs. It tests the secret in the effects, never in a gate or a domain,
+  where a candidate that reads it is left out
+  ([`decisions.md`](decisions.md) "Ask").
 
 ## Tests that guard invariants
 

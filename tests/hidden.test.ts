@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { compileBehaviors, Match, RuleError } from '../src/index.ts';
+import { captureDecision, firstDifference } from './experience.ts';
 import { compileWith, loadScenario, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 /** The tiny ruleset with a secret on each token, a secret global, and a tally kept by seat. */
@@ -254,6 +255,87 @@ describe('hidden information', () => {
     expect(() => req.scores(byName.get('thief')!)).toThrow(/game\.vault is hidden from agent "t1"/);
     const wagerIndex = decision.options.findIndex((o) => o.intent === 'wager');
     expect(() => req.chooseParams(byName.get('cheater')!, wagerIndex)).toThrow(/game\.vault is hidden from agent "t1"/);
+  });
+});
+
+describe('an attempt against a hidden value', () => {
+  /** One token guesses a hidden number. Each guess costs 1 of its value, right or wrong, and the answer is public. */
+  const guessing = (secret: number) => {
+    const doc = tiny();
+    doc.globals.secret = { type: 'int', default: 0, visible: false };
+    doc.globals.answer = { type: 'string', default: '' };
+    doc.intents = {
+      guess: {
+        params: { token: 'token', n: { type: 'int', in: '[1, 2]' } },
+        gate: 'token.value > 0',
+        effects: [
+          { set: { 'token.value': 'token.value - 1' } },
+          { if: 'n == game.secret', then: [{ set: { 'game.answer': "'right'" } }], else: [{ set: { 'game.answer': "'wrong'" } }] },
+        ],
+      },
+    };
+    doc.flow = [{ each: 't', in: "all.token.filter(x, x.id == 't1')", do: [{ prompt: { agent: 't', with: { token: 't' }, offer: ['guess'], repeat: true } }] }];
+    const registry = compileWith(doc);
+    const scenario = tinyScenario();
+    scenario.game = { secret };
+    scenario.entities[0].fields.value = 2;
+    scenario.end = [];
+    const { byName } = compileBehaviors(registry, tinyBehaviors({ fixed: { scores: { guess: 'n * 10 + token.value' } } }));
+    const match = new Match(registry, loadScenario(registry, scenario), 1);
+    match.advance();
+    return { match, behavior: byName.get('fixed')! };
+  };
+  const runs = () => [guessing(1), guessing(2)];
+  const captured = (run: ReturnType<typeof guessing>) => [captureDecision(run.match, run.behavior)];
+
+  it('offers the same guesses at the same scores whatever the secret is', () => {
+    const [one, two] = runs();
+    expect([one, two].map(({ match }) => match.state.game.secret)).toEqual([1, 2]);
+    expect(firstDifference(captured(one), captured(two))).toBeNull();
+    const [{ request, scores }] = captured(one);
+    expect(request.options).toEqual([1, 2].map((n) => ({ intent: 'guess', params: { token: 't1', n } })));
+    expect(scores).toEqual([12, 22]);
+  });
+
+  it('refuses an index that is not on offer the same way in both, and records nothing', () => {
+    const refusals = runs().map(({ match }) => {
+      const before = match.snapshot();
+      let refused: unknown;
+      try {
+        match.submit(2);
+      } catch (error) {
+        refused = error;
+      }
+      expect(refused).toBeInstanceOf(RuleError);
+      expect(match.snapshot()).toEqual(before);
+      return { code: (refused as RuleError).code, message: (refused as RuleError).message };
+    });
+    expect(refusals[0].code).toBe('no-option');
+    expect(refusals[1]).toEqual(refusals[0]);
+  });
+
+  it('charges a right and a wrong guess the same, once, and tells them apart only by the public answer', () => {
+    const [one, two] = runs();
+    const effects = [one, two].map(({ match }) => {
+      const from = match.log.length;
+      match.submit(0);
+      match.advance();
+      return match.log.slice(from);
+    });
+    const [right, wrong] = effects;
+    const choice = { t: 'intent', seat: 'a', agent: 't1', intent: 'guess', params: { token: 't1', n: 1 }, of: 2 };
+    const witnessed = { t: 'perceive', kind: 'action', by: ['t2'], actor: 't1', intent: 'guess' };
+    const cost = { t: 'set', id: 't1', field: 'value', value: 1 };
+    expect(right).toMatchObject([choice, witnessed, cost, { t: 'global', field: 'answer', value: 'right' }]);
+    expect(wrong).toMatchObject([choice, witnessed, cost, { t: 'global', field: 'answer', value: 'wrong' }]);
+    expect(right.slice(0, 3)).toEqual(wrong.slice(0, 3));
+
+    // The full results differ in the secret and the answer. The next decision differs in the answer alone.
+    expect(one.match.state).toEqual({ ...two.match.state, game: { ...two.match.state.game, secret: 1, answer: 'right' } });
+    const [next, other] = [captured(one), captured(two)];
+    expect(firstDifference(next, other)).toEqual({ index: 0, path: ['request', 'state', 'game', 'answer'], left: 'right', right: 'wrong' });
+    (other[0].request.state as { game: Record<string, unknown> }).game.answer = 'right';
+    expect(firstDifference(next, other)).toBeNull();
   });
 });
 
