@@ -9,7 +9,7 @@ import { freeze } from 'immer';
 import { RuleError, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { hashMap, hashScenario } from '../hash.ts';
-import type { HostCall } from '../lib/functions.ts';
+import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate } from './instantiate.ts';
@@ -48,7 +48,7 @@ function affectedDeps(prevState: State, event: Write | Marker): string[] {
     case 'unlink':
       return [`r:${event.rel}\u0000from\u0000${event.from}`, `r:${event.rel}\u0000to\u0000${event.to}`];
     case 'ground':
-      return [`m:${event.at.x},${event.at.y}`];
+      return [`m:${cellKey(event.at)}`];
     default:
       return [];
   }
@@ -212,7 +212,7 @@ export type Authored =
   | { create: { kind: string; id?: string; fields?: Record<string, unknown> } }
   | { set: { id: string; field: string; key?: string; value: unknown } }
   | { destroy: string }
-  | { ground: { at: [number, number] | { x: number; y: number }; layer: string; value: unknown } }
+  | { ground: { at: number[] | { x: number; y: number; z?: number }; layer: string; value: unknown } }
   | { link: { rel: string; from: string; to: string } }
   | { unlink: { rel: string; from: string; to: string } };
 
@@ -710,7 +710,7 @@ export class Match {
         if (!spec.mutable) throw new RuleError('not-allowed', `the layer "${layer}" is not mutable, so nothing can write it`);
         const reason = invalid(registry, world, scratch, spec.type, value);
         if (reason) throw new RuleError('invalid-value', `${layer}: ${reason}`);
-        const event = this.groundWrite(scratch, Array.isArray(at) ? { x: at[0], y: at[1] } : at, layer, value as Value);
+        const event = this.groundWrite(scratch, Array.isArray(at) ? (at.length === 3 ? { x: at[0], y: at[1], z: at[2] } : { x: at[0], y: at[1] }) : at, layer, value as Value);
         if (event) stage(event);
       } else if ('destroy' in change) {
         if (!scratch.entities[change.destroy]) throw new RuleError('missing', `no entity "${change.destroy}"`);
@@ -1237,17 +1237,19 @@ export class Match {
    * The write that gives a cell's layer a value, or null when it holds it
    * already. Refused off the map, and when the cell would fail a check.
    */
-  private groundWrite(state: State, at: { x: number; y: number }, layer: string, value: Value): Write | null {
+  private groundWrite(state: State, at: { x: number; y: number; z?: number }, layer: string, value: Value): Write | null {
     const { ground, space } = this.scenario.world;
     if (!ground) throw new RuleError('no-space', 'this match has no grid to write to');
-    if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x < 0 || at.y < 0 || at.x >= space.width || at.y >= space.height) {
-      throw new RuleError('no-space', `(${at.x}, ${at.y}) is off the map`);
+    const shown = at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`;
+    const level = space.levels === undefined ? at.z === undefined : Number.isInteger(at.z) && at.z! >= 0 && at.z! < space.levels;
+    if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x < 0 || at.y < 0 || at.x >= space.width || at.y >= space.height || !level) {
+      throw new RuleError('no-space', `${shown} is off the map`);
     }
     const held = ground.cellAt(state.ground, at);
     if (JSON.stringify(held[layer]) === JSON.stringify(value)) return null;
     const failed = this.registry.cellFails({ ...held, [layer]: value });
-    if (failed.length > 0) throw new RuleError('invalid-value', `(${at.x}, ${at.y}): ${failed.join('; ')}`);
-    return { t: 'ground', at: { x: at.x, y: at.y }, layer, value };
+    if (failed.length > 0) throw new RuleError('invalid-value', `${shown}: ${failed.join('; ')}`);
+    return { t: 'ground', at: at.z === undefined ? { x: at.x, y: at.y } : { x: at.x, y: at.y, z: at.z }, layer, value };
   }
 
   private checked(type: ValueType, value: Value, where: string): Value {
@@ -1329,7 +1331,7 @@ export class Match {
         }
         break;
       case 'ground': {
-        const at = dehydrate(this.evaluate(fx.at)) as { x: number; y: number };
+        const at = dehydrate(this.evaluate(fx.at)) as { x: number; y: number; z?: number };
         for (const { layer, type, value } of fx.writes) {
           if (this.state.ended) break;
           const event = this.groundWrite(this.state, at, layer, this.checked(type, dehydrate(this.evaluate(value)), value.path));

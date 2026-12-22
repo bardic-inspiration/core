@@ -66,7 +66,7 @@ Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 Format 4 replaces the checkpoint, driver and log contracts. The release
 requires the [game contract](spec/game-contract.md), [returned
-values](#returned-values), [vertical space](#vertical-space) and these
+values](#returned-values), [vertical space](docs/format.md#vertical-space) and these
 observable results across the [paired tests](spec/game-ontology.md#paired-tests).
 
 - An author can disclose a transient event to a specific observer, mask
@@ -253,107 +253,6 @@ reactions:
   (`INV-3`, `INV-4`).
 - A returned value belongs to the rules. An agent learns of it only through a
   [report](spec/game-contract.md#reports).
-
-## Vertical space
-
-Release: v2.0.0. Plan: #103.
-
-A square grid may have a third coordinate, `z`, counting whole levels up from
-0. A space that does not ask for one is **flat**, and stays as
-[`docs/format.md`](docs/format.md#space) and [`docs/host.md`](docs/host.md)
-describe it: its cells are `{ x, y }`, and nothing below reaches its rules,
-maps, or logs.
-Why: a creature in the air, a tower's floors, and a board game played on
-stacked boards all need two things to share an `x` and a `y`. Reports, the
-log, and the host contract all carry cells, so the third coordinate comes in
-with format 4, before other work is written against them.
-
-### The format
-
-```yaml
-space:
-  grid: square
-  adjacency: 8
-  unit: 5
-  vertical: true
-  size: { min: [1, 1, 1], max: [60, 60, 12] }
-  layers:
-    solid: { type: bool, default: false }
-  blocksMove: "cell.solid"
-  blocksSight: "cell.solid"
-```
-
-```yaml
-format: 4
-map: { id: tower }
-ruleset: { id: siege, version: 0.1.0 }
-legend: { ".": {}, "#": { solid: true } }
-rows:
-  - ["###", "#.#", "###"]     # level 0
-  - ["...", "...", "..."]     # level 1
-places:
-  roof: { at: [0, 0, 1], size: [3, 3, 1] }
-```
-
-- `vertical: true` gives every map of the ruleset a third dimension, `levels`,
-  beside `width` and `height`. `vertical: false` is the same as leaving it out.
-- `space.levels` fixes the count as `space.width` and `space.height` fix
-  theirs, and `size` bounds it with a third number.
-- A map gives `rows` as a list of levels, lowest first, each a picture as a
-  flat map's `rows` is, all of one size. A map without a picture gives
-  `width`, `height`, and `levels`. A scenario's inline `space` does the same.
-- A cell in plain data (state, the log, a report, a host call) is
-  `{ x, y, z }`. Where a document writes a cell as a list, it is `[x, y, z]`.
-- A place is `{ at: [x, y, z] }`, and `size: [width, height, levels]` makes it
-  a block of cells. Its loaded form carries `z`, and `levels` when it has a
-  size.
-- Expressions gain `cell(x, y, z)`, `c.z`, `c.offset(dx, dy, dz)`, and
-  `space.levels`. `c.offset(dx, dy)` stays on the level of `c`, and `c.mid(d)`
-  takes the middle of `z` as it does of `x` and `y`. Cells are equal when all
-  three coordinates are.
-- Refused at compile time (`INV-2`): `vertical: true` with a `grid` other than
-  `square`; in a vertical space, `cell(x, y)`; in a flat one, `cell(x, y, z)`,
-  `.z`, `offset` with three numbers, `space.levels`, and `levels`. A cell,
-  place, or `size` written with the wrong count of numbers for its space is
-  refused where it stands, never filled in with a level.
-
-Core gives `z` no meaning beyond position. Gravity, falling, flight, stairs,
-and what counts as a floor are the ruleset's, written with layers, gates, and
-effects. `neighbors` answers with open air unless `blocksMove` holds there.
-Why: a robot in orbit and a knight on a stair disagree about every one of
-them (`INV-1`).
-
-### The geometry
-
-The host keeps its four functions ([`docs/host.md`](docs/host.md#the-contract)).
-On a vertical map its cells carry `z`, and `SpaceMap` carries `levels`, which a
-flat map does not have. A host that can only answer flat maps can tell by it.
-
-| Question | Answer on a vertical map |
-|---|---|
-| `distance` | With adjacency 8, `max(\|dx\|, \|dy\|, \|dz\|)` steps; with adjacency 4, `\|dx\| + \|dy\| + \|dz\|`; times `unit`. |
-| `adjacent` | Every cell on the map one step away: up to 26 with adjacency 8, up to 6 with adjacency 4. |
-| `cellsInRange` | Every cell on the map within the range, levels included. |
-| `lineOfSight` | The reference host walks the line in all three coordinates, in `max(\|dx\|, \|dy\|, \|dz\|)` steps, rounding each as it rounds `x` and `y`. |
-
-- A cell is a cube: `unit` is its size in every direction.
-- Cells are ordered by ascending `z`, then `y`, then `x`, everywhere row order
-  is used. The order reaches the log through a seat's options (`INV-3`).
-- With `corners: closed`, `neighbors` leaves out a step that changes more than
-  one coordinate when a cell reached by making only some of those changes
-  blocks movement. On one level that is the rule a flat space has.
-- `compareHosts` asks its questions over every level and one level beyond the
-  map on each side.
-- A write to one cell recomputes that cell alone, as on a flat map ([cost of
-  a change](docs/architecture.md#quality-bars)).
-
-### What it is held to
-
-No shipped ruleset needs to use it. A small ruleset under `tests/fixtures/`
-does, and its matches replay, restore, and fold like any other. A vertical map
-of one level answers every geometry question as the flat map of the same rows
-does, apart from `z: 0` in its cells. The logs of flat scenarios are the same
-with and without this feature.
 
 ## Modules
 

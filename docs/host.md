@@ -65,6 +65,7 @@ over as plain data
 | `grid`, `adjacency`, `unit` | The ruleset's grid: `square`, 4 or 8, and game units per cell. `grid` is `none` for a plane with no grid: such a map has a size and places, and no host is built for it. |
 | `corners` | `open` or `closed`: whether a diagonal step may pass the corner of a cell that blocks movement. Core enforces this in `neighbors` and nothing else; `distance` and `cellsWithin` still count cells by the shortest route. |
 | `width`, `height` | The map's size in cells. |
+| `levels` | The map's size in levels, on a [vertical map](#vertical-space) only. |
 | `defaults` | The layer values of every cell not listed in `cells`. |
 | `cells` | The cells the map gives values to: `{ x, y, values }`, every layer filled in. |
 | `blocksMove`, `blocksSight` | The cells the ruleset's two space rules hold for, as `{ x, y }`, in row order. |
@@ -105,3 +106,31 @@ geometry questions over a map and a margin around it — passing `map`'s
 `blocksSight` predicate to `lineOfSight` — and returns each answer that
 differs. An engine's host that is meant to agree with the reference should
 come back with none.
+
+## Vertical space
+
+A ruleset in format 4 may declare a [vertical
+space](format.md#vertical-space). Everything above holds for it with a third
+coordinate, and nothing changes for a flat space.
+
+On a vertical map a cell is `{ x, y, z }`, with `z` running to `levels - 1`,
+and `SpaceMap` carries `levels`. A flat map has no `levels`, and its cells and
+`blocksMove`, `blocksSight`, `cells`, and places carry no `z`. A host that can
+only answer flat maps can tell by `levels`.
+
+| Question | Answer on a vertical map |
+|---|---|
+| `distance` | With adjacency 8, `max(\|dx\|, \|dy\|, \|dz\|)` steps; with adjacency 4, `\|dx\| + \|dy\| + \|dz\|`; times `unit`. |
+| `adjacent` | Every cell on the map one step away: up to 26 with adjacency 8, up to 6 with adjacency 4. |
+| `cellsInRange` | Every cell on the map within the range, levels included. |
+| `lineOfSight` | The reference host walks the line in all three coordinates, in `max(\|dx\|, \|dy\|, \|dz\|)` steps, rounding each as it rounds `x` and `y`. |
+
+- A cell is a cube: `unit` is its size in every direction.
+- `adjacent` and `cellsInRange` answer in ascending `z`, then `y`, then `x`.
+- With `corners: closed`, `neighbors` leaves out a step that changes more than
+  one coordinate when a cell reached by making only some of those changes
+  blocks movement.
+- `compareHosts` asks its questions over every level and one level beyond the
+  map on each side.
+- A vertical map of one level answers every question as the flat map of the
+  same rows does, apart from `z: 0` in its cells.

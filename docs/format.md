@@ -600,8 +600,8 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core compiles the declarations below and does not yet act on
-them.
+in format 3. Core acts on vertical space, below, and compiles the other
+declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
 and scenario. `compileBehaviors`, `loadMap`, and `loadScenario` read format 4
@@ -645,6 +645,78 @@ space:
 ```
 
 Why private is the default: a forgotten declaration must not reveal a trap.
+
+### Vertical space
+
+A square grid may have a third coordinate, `z`, counting whole levels up from
+0. A space that does not ask for one is **flat**, and is as
+[Space](#space) and [`host.md`](host.md) describe it: its cells are
+`{ x, y }`, and nothing below reaches its rules, maps, or logs. Format 3 has
+no vertical space; `vertical: true` is refused there.
+
+```yaml
+space:
+  grid: square
+  adjacency: 8
+  unit: 5
+  vertical: true
+  size: { min: [1, 1, 1], max: [60, 60, 12] }
+  layers:
+    solid: { type: bool, default: false }
+  blocksMove: "cell.solid"
+  blocksSight: "cell.solid"
+```
+
+```yaml
+format: 4
+map: { id: tower }
+ruleset: { id: siege, version: 0.1.0 }
+legend: { ".": {}, "#": { solid: true } }
+rows:
+  - ["###", "#.#", "###"]     # level 0
+  - ["...", "...", "..."]     # level 1
+places:
+  roof: { at: [0, 0, 1], size: [3, 3, 1] }
+```
+
+- `vertical: true` gives every map of the ruleset a third dimension, `levels`,
+  beside `width` and `height`. `vertical: false` is the same as leaving it out.
+  It needs `grid: square`.
+- `space.levels` fixes the count as `space.width` and `space.height` fix
+  theirs, and `size` bounds it with a third number: `min` and `max` are
+  `[width, height, levels]`.
+- A map gives `rows` as a list of levels, lowest first, each a picture as a
+  flat map's `rows` is, all of one size. A map without a picture gives
+  `width`, `height`, and `levels`. A scenario's inline `space` does the same.
+- A cell in plain data (state, the log, a report, a host call) is
+  `{ x, y, z }`. Where a document writes a cell as a list, it is `[x, y, z]`:
+  a map's `cells`, a place's `at`, and a `cell` field in a scenario. A `ground`
+  write's `at` is a cell.
+- A place is `{ at: [x, y, z] }`, and `size: [width, height, levels]` makes it
+  a block of cells. Its loaded form carries `z`, and `levels` when it has a
+  size. A cell field may name a place, which puts the entity at its corner.
+- Expressions gain `cell(x, y, z)`, `c.z`, `c.offset(dx, dy, dz)`, and
+  `space.levels`. `c.offset(dx, dy)` stays on the level of `c`, and `c.mid(d)`
+  takes the middle of `z` as it does of `x` and `y`. Cells are equal when all
+  three coordinates are. `inBounds` and `cellAt` hold a cell to its level.
+- Refused at compile time: `vertical: true` with a `grid` other than
+  `square`; in a vertical space, `cell(x, y)`; in a flat one, `cell(x, y, z)`,
+  `.z`, `offset` with three numbers, `space.levels`, and `levels`. A cell,
+  place, or `size` written with the wrong count of numbers for its space is
+  refused where it stands, never filled in with a level.
+
+Core gives `z` no meaning beyond position. Gravity, falling, flight, stairs,
+and what counts as a floor are the ruleset's, written with layers, gates, and
+effects. `neighbors` answers with open air unless `blocksMove` holds there.
+With `corners: closed`, `neighbors` leaves out a step that changes more than
+one coordinate when a cell reached by making only some of those changes
+blocks movement. On one level that is the rule a flat space has.
+
+Cells are ordered by ascending `z`, then `y`, then `x`, everywhere row order
+is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
+`adjacent` and `cellsInRange`. The order reaches the log through a seat's
+options. A write to one cell recomputes that cell alone, as on a flat map.
+How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
 
 ### Retired keys
 

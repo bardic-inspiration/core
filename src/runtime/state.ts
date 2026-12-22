@@ -3,6 +3,7 @@
 // the state from the log alone (state is the log replayed).
 
 import { produce } from 'immer';
+import { cellKey } from '../lib/functions.ts';
 
 /** A stored value: plain JSON. Entity references are ids, cells are `{ x, y }`. */
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
@@ -47,7 +48,7 @@ export interface State {
   /** Each seat's own random stream, by seat, once that seat has drawn from it. */
   streams: Record<string, number>;
   /**
-   * What play has changed on the map: for each place written, by `"x,y"`,
+   * What play has changed on the map: for each place written, by `"x,y"` (`"x,y,z"` in a vertical space),
    * the layer values it now holds. The map itself is never changed; the
    * ground at any moment is the map with this laid over it.
    */
@@ -78,7 +79,7 @@ export type Write =
   | { t: 'create'; id: string; kind: string; fields: Record<string, Value> }
   | { t: 'set'; id: string; field: string; key?: string; value: Value }
   | { t: 'destroy'; id: string }
-  | { t: 'ground'; at: { x: number; y: number }; layer: string; value: Value }
+  | { t: 'ground'; at: { x: number; y: number; z?: number }; layer: string; value: Value }
   | { t: 'link'; rel: string; from: string; to: string }
   | { t: 'unlink'; rel: string; from: string; to: string }
   | { t: 'roll'; n: number; d: number; values: number[]; rng: number; override?: true }
@@ -148,7 +149,7 @@ export function apply(state: State, event: Write | Marker): State {
         }
         break;
       case 'ground':
-        ((draft.ground ??= {})[`${event.at.x},${event.at.y}`] ??= {})[event.layer] = event.value;
+        ((draft.ground ??= {})[cellKey(event.at)] ??= {})[event.layer] = event.value;
         break;
       case 'link':
         (draft.links[event.rel] ??= []).push([event.from, event.to]);

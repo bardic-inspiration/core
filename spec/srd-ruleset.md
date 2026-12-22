@@ -230,7 +230,7 @@ Not contract. Resolve one by editing this file, then delete it here.
   ranged parameters), spikes for multi-square footprints, changing form / Wild Shape, and
   multiclass slot aggregation may surface format gaps; each is specified in
   `SPEC.md` before building the rules that depend on it.
-- **Does `dnd-5e-2024` use [vertical space](../SPEC.md#vertical-space)?** SRD
+- **Does `dnd-5e-2024` use [vertical space](../docs/format.md#vertical-space)?** SRD
   5.2 has flying, falling, and climbing. A vertical space models them as
   position, at the cost of a level in every map and offer. A flat space keeps
   height as a field on the creature. Settle it before the `combat` module,

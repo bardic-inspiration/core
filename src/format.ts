@@ -172,9 +172,12 @@ export interface SpaceDoc {
   unit?: number;
   /** Movement increment, in units. Declared for the engine; the rules spend it. */
   increment?: number;
+  /** Format 4: every map has a third dimension, `levels`. */
   vertical?: boolean;
   width?: number;
   height?: number;
+  /** Format 4, vertical only: the fixed number of levels. */
+  levels?: number;
   /** What each cell holds. A map gives the values. */
   layers?: Record<string, CellLayerDoc>;
   /** A bool expression over `cell` (its layer values): nothing can be in such a cell. The host respects it. */
@@ -182,7 +185,8 @@ export interface SpaceDoc {
   /** A bool expression over `cell`: such a cell breaks a line of sight that crosses it. The host respects it. */
   blocksSight?: Expr;
   /** The smallest and largest a map may be, each as `[width, height]`. */
-  size?: { min?: [number, number]; max?: [number, number] };
+  /** Width and height; with `vertical`, width, height, and levels (format 4). */
+  size?: { min?: number[]; max?: number[] };
   /** What every cell must pass: bool expressions over `cell`, as a kind's checks are over `self`. */
   checks?: CheckDoc[];
   /** Places every map must have, by name. */
@@ -255,10 +259,11 @@ export interface KitDoc {
 }
 
 /** Cells listed one by one: where each is, and any of the ruleset's layers. */
-export type MapCells = ({ at: [number, number] } & Record<string, unknown>)[];
+/** A cell is `[x, y]`, or `[x, y, z]` in a vertical space (format 4). */
+export type MapCells = ({ at: number[] } & Record<string, unknown>)[];
 
 /** Named places on a map: `{ gate: { at: [x, y] }, yard: { at: [x, y], size: [w, h] } }`. */
-export type MapPlaces = Record<string, { at: [number, number]; size?: [number, number] }>;
+export type MapPlaces = Record<string, { at: number[]; size?: number[] }>;
 
 /**
  * A map: one playing environment for a ruleset. The ruleset's `space` says
@@ -273,10 +278,12 @@ export interface MapDoc {
   /** The size in cells. Needed without `rows`; with them, it must agree. */
   width?: number;
   height?: number;
+  /** Format 4, vertical only: the size in levels. */
+  levels?: number;
   /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. */
   legend?: Record<string, Record<string, unknown>>;
-  /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. */
-  rows?: string[];
+  /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. In a vertical space (format 4), a list of levels, lowest first, each a list of rows. */
+  rows?: string[] | string[][];
   /** Single cells, which override the picture. */
   cells?: MapCells;
   /** Named places: a point, or with `size` an area from that corner. */
@@ -291,7 +298,7 @@ export interface ScenarioDoc {
   /** The id of the map document the scenario is played on. Give this or `space`, not both. */
   map?: string;
   /** A map written inline. Each entry of `cells` gives one cell's layer values: `{ at: [x, y], terrain: wall }`. */
-  space?: { width: number; height: number; cells?: MapCells; places?: MapPlaces };
+  space?: { width: number; height: number; levels?: number; cells?: MapCells; places?: MapPlaces };
   game?: Record<string, unknown>;
   entities?: { id?: string; kind: string; fields?: Record<string, unknown> }[];
   links?: { rel: string; from: string; to: string }[];

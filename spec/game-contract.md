@@ -20,7 +20,7 @@ something. Neither implies the other. Visibility expressions can guide what
 the author chooses to report and remain available to engine inspection. They
 grant no driver access to state. The host still supplies geometry only, with a
 third coordinate where the ruleset declares [vertical
-space](../SPEC.md#vertical-space).
+space](../docs/format.md#vertical-space).
 
 ## Reports
 
