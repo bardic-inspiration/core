@@ -1,7 +1,7 @@
 # Battleship. A game of hidden placement, written to show how little a player is
 # told. Each side's ships are the secret: the scenario places them, and nothing
-# in play reveals a ship's cells except one report to the shooter, which says
-# whether the shot hit.
+# in play reveals a ship's cells except what the shooter is told: whether each shot
+# hit, and which ship went down when one does.
 #
 # What a shooter is given, and what keeps the ships out of it:
 #   - The offer is every square of the public board the player has not shot at, in
@@ -9,15 +9,18 @@
 #     never added, removed or reordered because a ship is under it.
 #   - Whether the shot hits is worked out in the intent's effects, after the choice.
 #   - The shooter is told one `shot` report per shot, hit or miss: the square and
-#     whether it hit. Nothing says which ship, or whether it has sunk.
+#     whether it hit. Nothing says which ship a hit is on while the ship is afloat.
+#   - The shot that strikes a ship's last square sinks it, and the shooter is told so
+#     by one `sunk` report of the squares the ship covered. All of them are squares
+#     the shooter has already hit. The defender is told nothing of a shot.
 #   - `ship` is a private kind, so no agent can read its ids, its count or its
 #     fields. The only public things are the players and how many shots each has
 #     taken, which is the same whatever the shots found.
 #   - The match ends when every ship of one fleet has been hit in every cell. The end
-#     is checked once the shot has settled, so it follows the report of the last hit,
-#     and no prompt or report before it says the fleet is nearly gone.
+#     is checked once the shot has settled, so it follows the report of the last hit.
+#     A shooter can count the ships it has sunk, and is never told how many are left.
 format: 4
-ruleset: { id: battleship, version: 0.1.0, title: Battleship }
+ruleset: { id: battleship, version: 0.2.0, title: Battleship }
 
 seats: [red, blue]
 
@@ -58,6 +61,11 @@ reports:
   shot:
     recall: false
     fields: { at: cell, hit: bool }
+  # A ship the shooter has sunk, by the squares it covered. Its key is the square of
+  # the shot that sank it, so it carries no id.
+  sunk:
+    recall: false
+    fields: { cells: list<cell> }
 
 intents:
   fire:
@@ -85,6 +93,16 @@ intents:
           report: shot
           key: "string(square.x) + ',' + string(square.y)"
           with: { at: square, hit: "struck.size() > 0" }
+      - each: ship
+        in: struck
+        do:
+          - if: ship.sunk
+            then:
+              - observe:
+                  to: actor
+                  report: sunk
+                  key: "string(square.x) + ',' + string(square.y)"
+                  with: { cells: ship.cells }
 
 flow:
   - while: true

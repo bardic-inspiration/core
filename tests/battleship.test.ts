@@ -1,4 +1,5 @@
-// Battleship tells the shooter the result of a shot and nothing else (docs/format.md "The rulesets"). Each test plays a
+// Battleship tells the shooter the result of a shot, and which ship went down when one does, and nothing else
+// (docs/format.md "The rulesets"). Each test plays a
 // pair of matches that differ in one secret, the other fleet's placement, with the same shots, and compares everything
 // the shooter is given (docs/testing.md "Paired runs"): the request with its ordered targets, the scores of the
 // bundled behavior, and what a bad submission is told.
@@ -177,7 +178,7 @@ describe('a shot that strikes a different ship', () => {
   it('tells the full logs apart and the shooter nothing, through every request after the same play', () => {
     expect(struck(cruiser.match.log)).toEqual(['blue-cruiser']);
     expect(struck(patrol.match.log)).toEqual(['blue-patrol-a']);
-    // Neither ship is sunk, so no report could say more than "hit".
+    // Neither ship is sunk, so no report says more than "hit".
     for (const match of [cruiser.match, patrol.match]) expect(match.state.entities['blue-cruiser'].fields.hits).not.toEqual(match.state.entities['blue-cruiser'].fields.cells);
     // Equal through the next prompt and every one after: requests, scores and refusals, for both seats.
     expect(cruiser.seen).toHaveLength(8);
@@ -191,6 +192,42 @@ describe('a shot that strikes a different ship', () => {
     const told = (played: Played) => played.match.log.filter((entry) => entry.t === 'observe' || entry.t === 'withdraw' || entry.t === 'memory');
     expect(told(cruiser)).toHaveLength(8);
     expect(told(cruiser)).toEqual(told(patrol));
+  });
+});
+
+describe('a shot that sinks a ship', () => {
+  const s = sea();
+  // Red shoots (2, 2) and then (3, 2), and strikes a ship each time. In one placement they are the two squares of a
+  // patrol boat; in the other they are on different boats, and nothing is sunk.
+  const script: Script = [['red', [2, 2]], ['blue', [5, 5]], ['red', [3, 2]], ['blue', [4, 5]], ['red', [0, 0]]];
+  const apart = { ...HARBOR, 'blue-patrol-a': [[2, 2], [2, 3]], 'blue-patrol-b': [[3, 2], [3, 3]] } as Record<string, Square[]>;
+  const [sinks, spared] = pair(s, HARBOR, apart, script);
+
+  it('tells the shooter the ship\'s squares at that shot, and tells the two placements apart nowhere before it', () => {
+    const found = firstDifference(sinks.seen, spared.seen);
+    expect(found?.index).toBe(4);
+    expect(found?.path.slice(0, 3)).toEqual(['request', 'reports', 'sunk']);
+    expect(reports(sinks.seen[4]).sunk).toEqual([{ key: '3,2', fields: { cells: [{ x: 2, y: 2 }, { x: 3, y: 2 }] } }]);
+    expect(reports(spared.seen[4]).sunk).toEqual([]);
+    // The shots themselves are reported alike, and no ship is named.
+    expect(reports(sinks.seen[4]).shot).toEqual(reports(spared.seen[4]).shot);
+    expect(JSON.stringify(sinks.seen)).not.toMatch(/patrol|cruiser/);
+  });
+
+  it('tells the defender nothing', () => {
+    expect(firstDifference(of(sinks, 'blue'), of(spared, 'blue'))).toBeNull();
+    expect(sinks.match.experience('p-blue')).toEqual(spared.match.experience('p-blue'));
+  });
+
+  it('has the bundled behavior leave the squares beside it alone, and go on with a ship still afloat', () => {
+    const beside = (played: Played): number[] => {
+      const decision = played.seen[4];
+      return (decision.request.options as { params: { square: { x: number; y: number } } }[])
+        .flatMap(({ params: { square: { x, y } } }, at) => (Math.min(Math.abs(x - 2), Math.abs(x - 3)) + Math.abs(y - 2) === 1 ? [decision.scores![at]] : []));
+    };
+    expect(beside(sinks)).toHaveLength(6);
+    expect(Math.max(...beside(sinks))).toBeLessThan(10);
+    expect(beside(spared)).toEqual([10, 10, 10, 10, 10, 10]);
   });
 });
 
@@ -300,22 +337,6 @@ describe('INV-6: a report that does reveal the ship (the controls)', () => {
     expect(found?.path.slice(0, 4)).toEqual(['request', 'entities', 'player', 0]);
     expect([found?.left, found?.right]).toEqual([1, 0]);
   });
-
-  it('is caught when the ruleset reports a sunk ship, at the shot that sinks it', () => {
-    const leaky = sea((text) => text
-      .replace('fields: { at: cell, hit: bool }', 'fields: { at: cell, hit: bool, sunk: bool }')
-      .replace('with: { at: square, hit: "struck.size() > 0" }', 'with: { at: square, hit: "struck.size() > 0", sunk: "struck.exists(s, s.hits.size() == s.cells.size())" }'));
-    // Red shoots (2, 2) and then (3, 2), and strikes a ship each time. The patrol boat is sunk by the second in one
-    // placement; in the other the two squares are on different boats, and nothing is sunk.
-    const script: Script = [['red', [2, 2]], ['blue', [5, 5]], ['red', [3, 2]], ['blue', [4, 5]], ['red', [0, 0]]];
-    const apart = { ...HARBOR, 'blue-patrol-a': [[2, 2], [2, 3]], 'blue-patrol-b': [[3, 2], [3, 3]] } as Record<string, Square[]>;
-    const [sinks, spared] = pair(leaky, HARBOR, apart, script);
-    expect(sinks.seen.map((decision) => reports(decision).shot.map((report) => report.fields.hit))).toEqual(spared.seen.map((decision) => reports(decision).shot.map((report) => report.fields.hit)));
-    const found = firstDifference(sinks.seen, spared.seen);
-    expect(found?.index).toBe(4);
-    expect(found?.path).toEqual(['request', 'reports', 'shot', 1, 'fields', 'sunk']);
-    expect([found?.left, found?.right]).toEqual([true, false]);
-  });
 });
 
 describe('what an offer or a score may read', () => {
@@ -340,8 +361,12 @@ describe('the shipped scenarios', () => {
         const match = new Match(registry, scenario, seed);
         match.run(bindSeats(scenario, behaviors));
         expect(match.state.ended, `${name} ${seed}`).toMatchObject({ result: 'win' });
+        const all = match.log.filter((entry) => entry.t === 'observe') as (GameEvent & { agent: string; report: string; key: string })[];
+        // A ship is told of once, when it is sunk.
+        const down = Object.values(match.state.entities).filter((entity) => entity.kind === 'ship' && (entity.fields.hits as unknown[]).length === (entity.fields.cells as unknown[]).length);
+        expect(all.filter((entry) => entry.report === 'sunk')).toHaveLength(down.length);
         // Every shot was told to its shooter alone: one report each, and the player's own.
-        const told = match.log.filter((entry) => entry.t === 'observe') as (GameEvent & { agent: string; key: string })[];
+        const told = all.filter((entry) => entry.report === 'shot');
         const shots = match.log.filter((entry) => entry.t === 'intent').length;
         expect(told).toHaveLength(shots);
         for (const player of ['p-red', 'p-blue']) {

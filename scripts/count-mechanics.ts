@@ -19,15 +19,10 @@ import { loadProject, readYaml } from '../src/node.ts';
 const root = new URL('../rulesets/', import.meta.url).pathname;
 
 // Entries written by hand that a kit pattern would otherwise make, and why the
-// pattern could not serve: it cannot make a public field, and these are on a public kind.
+// pattern could not serve: it makes a relation, and an agent cannot read one.
 const BY_HAND: Record<string, { pattern: string; entries: string[] }[]> = {
   junkyard: [
-    { pattern: 'pool', entries: [
-      'field machine.charge', 'derived machine.chargeMax', 'check machine "charge must be between 0 and its maximum"',
-      'signal charge.lose', 'signal charge.gain', 'signal charge.empty', 'reaction on charge.lose', 'reaction on charge.gain',
-    ] },
     { pattern: 'slots', entries: ['derived machine.mounts', 'check machine "mounts holds at most self.sockets"'] },
-    { pattern: 'stacking', entries: ['derived machine.armor'] },
   ],
 };
 

@@ -29,7 +29,7 @@
 # working brain on a machine is reported to it, and withdrawn when the machine
 # loses it.
 format: 4
-ruleset: { id: junkyard, version: 0.5.0, title: Junkyard }
+ruleset: { id: junkyard, version: 0.5.1, title: Junkyard }
 
 # A layer may give a job to a primitive that has none, add to what falls into
 # the yard, and add things to do.
@@ -106,6 +106,11 @@ globals:
   meltAt: { type: int, default: 5, doc: A machine hotter than this burns out one of its parts. }
   placed: { type: int, default: 0, doc: "How many parts have been put somewhere. A machine lists its parts, and a pile its, in the order they were put there." }
 
+uses:
+  - { pattern: pool, with: { kind: machine, name: charge, max: "2 + 2 * self.does['battery']" } }
+  # Plates do not add up: only the thickest counts.
+  - { pattern: stacking, with: { kind: machine, name: armor, base: 0, source: "self.working.filter(p, p.job == 'armor').map(p, p.rate)", rule: max } }
+
 kinds:
   machine:
     doc: A frame standing in the yard, with whatever is bolted to it. Awake, it is a robot; asleep, a shell.
@@ -118,12 +123,9 @@ kinds:
       gauge: { type: int, default: 1, public: true, doc: "The frame's size, from 1 to 3. It takes parts rated up to this, in two sockets more than twice as many." }
       heat: { type: int, default: 0, public: true, doc: "Work turns charge into heat, and a tick sheds some." }
       born: { type: int, default: 0, public: true, doc: The tick its frame was set down on. }
-      # What a machine holds, as the pool pattern makes it.
-      charge: { type: int, init: "self.chargeMax", public: true }
+      # The pool's own field, declared again beside it because every agent can see it.
+      charge: { type: int, public: true }
     derived:
-      chargeMax: { type: int, value: "2 + 2 * self.does['battery']" }
-      # Plates do not add up: only the thickest counts.
-      armor: { type: int, value: "(0) + ((self.working.filter(p, p.job == 'armor').map(p, p.rate)).size() > 0 ? (self.working.filter(p, p.job == 'armor').map(p, p.rate)).max() : 0)" }
       sockets: { type: int, value: "2 + 2 * self.gauge" }
       mounts: { type: list<part>, doc: "The parts bolted to it, in the order they were bolted.", value: "sortBy(all.part.filter(p, p.on == self.id), all.part.filter(p, p.on == self.id).map(p, p.since))" }
       free: { type: int, doc: Empty sockets., value: "self.sockets - self.mounts.size()" }
@@ -162,7 +164,6 @@ kinds:
           all.part.filter(p, p.heldIn.exists(h, distance(h.pos, self.pos) <= 1)
             || p.mountedOn.exists(m, distance(m.pos, self.pos) <= 1 && (m.seat == self.seat || !m.awake)))
     checks:
-      - { that: "self.charge >= 0 && self.charge <= self.chargeMax", message: charge must be between 0 and its maximum }
       - { that: "self.mounts.size() <= self.sockets", message: mounts holds at most self.sockets }
       - { that: "inBounds(self.pos)", message: a machine stands in the yard }
       - { that: "all.machine.filter(m, m.pos == self.pos).size() == 1", message: two machines cannot share a square }
@@ -216,21 +217,8 @@ signals:
   machine.woke: { params: { machine: machine }, doc: A shell closed its loop. }
   machine.collapsed: { params: { machine: machine } }
   part.broke: { params: { part: part, on: machine } }
-  charge.lose: { params: { target: machine, amount: int } }
-  charge.gain: { params: { target: machine, amount: int } }
-  charge.empty: { params: { target: machine } }
 
 reactions:
-  - on: charge.lose
-    do:
-      - set: { target.charge: "max(0, target.charge - max(0, amount))" }
-      - if: "target.charge == 0"
-        then:
-          - emit: charge.empty
-            with: { target: target }
-  - on: charge.gain
-    do:
-      - set: { target.charge: "min(target.chargeMax, target.charge + max(0, amount))" }
   - on: machine.collapsed
     doc: A collapsed machine falls apart where it stands. Its frame and its parts become a pile.
     do:

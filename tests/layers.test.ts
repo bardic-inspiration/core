@@ -77,6 +77,21 @@ describe('patterns', () => {
     expect('uses' in registry.doc).toBe(false);
   });
 
+  it('emit a field a layer can make public by declaring it again', () => {
+    const using = (field?: Record<string, unknown>): any => {
+      const doc = tiny();
+      doc.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'charge', max: '6' } }];
+      doc.kinds.token.public = true;
+      if (field) doc.kinds.token.fields.charge = field;
+      doc.intents.bump.gate = 'actor.charge < actor.chargeMax';
+      return doc;
+    };
+    expect(refusal(() => compileWith(using()))).toMatch(/the field token\.charge is private/);
+    const registry = compileWith(using({ type: 'int', public: true }));
+    expect(registry.doc.kinds!.token.fields!.charge).toEqual({ type: 'int', init: 'self.chargeMax', public: true });
+    expect(refusal(() => compileWith(using({ type: 'number', public: true })))).toMatch(/declared twice with different values/);
+  });
+
   it('are type-checked after substitution, like anything else', () => {
     const doc = tiny();
     doc.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'charge', max: 'self.color' } }];
