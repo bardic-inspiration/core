@@ -74,15 +74,6 @@ Name the observation points, clocks, validation and end schedules. Replace
 each fixture and its records in place. Never update a golden hash to hide
 a disclosure.
 
-### Shared inputs
-
-The kit, test helpers, schemas and examples accept an entire format 4
-project. Keep one small, self-contained input of each kind with another
-format number for rejection tests. A minimal package consumer can load,
-drive, save and replay a game.
-The test comparator captures the new request in full, including reports,
-recall, public entities and the public map.
-
 ### Board and sandbox
 
 In checkers, players and pieces are [public kinds](../docs/format.md#public-kinds), so offers

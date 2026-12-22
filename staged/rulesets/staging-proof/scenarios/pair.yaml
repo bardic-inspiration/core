@@ -1,0 +1,17 @@
+# Two tokens, each bumped until all stand at three.
+format: 4
+scenario: { id: pair, title: Pair }
+ruleset: { id: staging-proof, version: 1.0.0 }
+map: yard
+
+seats:
+  a: { behavior: eager }
+  b: {}
+
+entities:
+  - { id: t1, kind: token, fields: { owner: a, color: red } }
+  - { id: t2, kind: token, fields: { owner: b, color: blue } }
+
+end:
+  - when: all.token.all(t, t.value >= 3)
+    outcome: { result: "'done'", turns: game.turns }

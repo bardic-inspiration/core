@@ -1,0 +1,7 @@
+# Adds a report type, so the extension path is played too.
+format: 4
+extension: { id: noted, version: 1.0.0 }
+extends: { id: staging-proof, version: 1.0.0 }
+
+reports:
+  note: { fields: { text: string } }

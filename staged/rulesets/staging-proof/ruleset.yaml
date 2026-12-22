@@ -1,0 +1,58 @@
+# A small format 4 ruleset that proves the staging: tokens bump their own
+# value up, on a three by three yard whose terrain is public. It exists so the
+# gate has something real to compile, load, play and compare, until the ports
+# arrive. The cutover deletes it (docs/format.md "The staged project").
+format: 4
+ruleset: { id: staging-proof, version: 1.0.0 }
+
+open: [reports.+]
+
+enums:
+  color: [red, blue]
+
+globals:
+  turns: { type: int, default: 0 }
+
+space:
+  grid: square
+  width: 3
+  height: 3
+  layers:
+    terrain: { type: string, default: open, public: true }
+
+kinds:
+  token:
+    agent: { seat: owner }
+    public: true
+    fields:
+      owner: seat
+      color: color
+      value: { type: int, default: 1 }
+    checks:
+      - { that: self.value >= 0, message: value cannot be negative }
+
+reports:
+  seen: { fields: { value: int } }
+
+signals:
+  bumped: { params: { token: token } }
+
+reactions:
+  - { on: bumped, do: [{ set: { game.turns: game.turns + 1 } }] }
+
+intents:
+  bump:
+    actor: token
+    effects:
+      - { set: { actor.value: actor.value + 1 } }
+      - { emit: bumped, with: { token: actor } }
+
+flow:
+  - while: "true"
+    do:
+      - each: t
+        in: all.token
+        do:
+          - observe: { to: t, report: seen, key: "'me'", with: { value: t.value } }
+          - prompt: { agent: t, offer: [bump] }
+          - withdraw: { to: t, report: seen, key: "'me'" }

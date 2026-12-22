@@ -1195,6 +1195,82 @@ is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
 options. A write to one cell recomputes that cell alone, as on a flat map.
 How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
 
+### The staged project
+
+Until the public cutover the ports are built and checked in `staged/`, beside
+the shipped format 3 files and apart from them:
+
+```
+staged/
+├── rulesets/<name>/     ruleset.yaml, extensions/, behaviors/, maps/, scenarios/
+└── matches.jsonl        the recorded matches of those rulesets, seeds 1 to 40
+```
+
+A staged ruleset is laid out as one under `rulesets/`, in format 4 throughout.
+`staged/` holds a ruleset until its port is done; nothing under it ships,
+and `rulesets/`, `data/matches.jsonl`, the package's exports, its schemas and
+its contents are format 3's, as they were.
+
+- **The gate** ([`scripts/staged.ts`](../scripts/staged.ts), run by `npm run
+  check`) compiles every staged ruleset alone and with each extension,
+  loads its behaviors, maps and scenarios, plays each scenario over seeds 1
+  to 3 and checks that its log folds to the final state, then compares each
+  log hash with the staged record. It fails for a ruleset that does not
+  compile (a document in another format is refused naming the format it
+  received), for a scenario that plays differently from its record or has
+  none, and for a staged tree with no ruleset.
+- **`npm run sim -- --staged`** plays the staged scenarios over seeds 1 to 40
+  and writes `staged/matches.jsonl`, as `npm run sim` writes
+  `data/matches.jsonl`. Run it and commit the file after an intended change
+  in play.
+- **The schemas** (`stagedSchemas`) validate each of the six document kinds of
+  a staged project, and the helpers below build one.
+- **`loadProject4`** is `loadProject` for the staged path: the format 4 kit
+  (`kit4`, the standard kit with `format: 4`) and `compileFormat4`.
+- **A minimal consumer**, `consume(api, dir, scenario, seed)`, loads a staged
+  ruleset, drives a scenario with its AI seats, saves the match as JSON
+  partway, restores it, plays on, and replays the log, reporting whether the
+  restored log equals an uninterrupted one and whether replay folds to the
+  same state. It reaches core only through `api`, with the names the
+  package exports (`loadProject`, `Match`, `bindSeats`, `replay`, `fold`,
+  `hashLog`), so the cutover hands it the installed package.
+- **A ruleset to start from**: `staged/rulesets/staging-proof` is a small
+  ruleset of every document kind: a ruleset with a public map layer and a
+  report, an extension, a behavior set, a map and a scenario. It proves the
+  staging; a port copies its layout, not its rules.
+
+**Adding a port.** Put the ruleset under `staged/rulesets/<name>/` in format
+4, run `npm run sim -- --staged`, and commit the records with it. The port
+bumps the ruleset's own version
+([`workflow.md`](workflow.md#versioned-surfaces)).
+
+**The cutover.** Moving the staging over the shipped files is three steps,
+one commit:
+
+1. Replace `rulesets/` with `staged/rulesets/`, and `data/matches.jsonl`
+   with `staged/matches.jsonl`. Delete `staged/rulesets/staging-proof`
+   first, since it is not a shipped ruleset.
+2. Delete the format 3 path (its dialect, schemas and loaders) and the
+   staging's own scaffolding: `loadProject4`, `kit4`, `scripts/staged.ts`,
+   the gate's Staged section and `sim --staged`. `consume` stays, given the
+   installed package as `api`, as the package check's consumer.
+3. Regenerate the validators, the kit, and the records together, and rerun
+   `check`.
+
+#### Tests of a whole project
+
+The test helpers in [`tests/helpers.ts`](../tests/helpers.ts) build a whole
+format 4 project: `tinyProject4()` gives a ruleset (with a public layer and a
+report), an extension, a behavior set, a map and a scenario;
+`compileWith4(base, extensions)` compiles it with `kit4()`. A refusal test of
+another format takes its input from `tests/fixtures/format3/`: one small,
+self-contained document of each kind (ruleset, extension, kit, behavior set,
+map and scenario), each valid format 3 and so refused for its format alone.
+`captureDecision` in [`tests/experience.ts`](../tests/experience.ts) copies
+every data field of the evidence request (reports, recall, public entities,
+the actor, the public map and the options), so a paired run compares all of
+what the driver is given.
+
 ### Retired keys
 
 The `checkpoint` effect, `end[].immediate`, and `limits.maxCheckpoints` are

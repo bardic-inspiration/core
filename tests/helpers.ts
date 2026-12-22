@@ -5,7 +5,9 @@ import {
   bindSeats, compile, compileBehaviors, compileExpression, loadScenario as loadScenarioWith, Match,
   type Behaviors, type BehaviorSetDoc, type Registry, type Scenario, type Seat, type State,
 } from '../src/index.ts';
+import { compileFormat4 } from '../src/format4.ts';
 import { loadKit, readMaps, readYaml } from '../src/load.ts';
+import { standardKit } from '../src/kit.ts';
 
 export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixtures/${name}.yaml`, import.meta.url), 'utf8'));
 
@@ -143,3 +145,50 @@ export function until(match: Match, seat: string, intent?: string): void {
   }
   throw new Error(`the match ended before ${seat} was asked`);
 }
+
+// ── Format 4, a whole project ──────────────────────────────────────────────
+
+/** The standard pattern kit, in format 4. */
+export const kit4 = (): any => ({ ...structuredClone(standardKit), format: 4 });
+
+/** The tiny ruleset in format 4, on a three by three grid whose terrain is public, with a report type to extend. */
+export const tinyRuleset4 = (): any => ({
+  ...tiny4(),
+  open: ['reports.+'],
+  space: { grid: 'square', width: 3, height: 3, layers: { terrain: { type: 'string', default: 'open', public: true } } },
+  reports: { seen: { fields: { value: 'int' } } },
+});
+
+/** An extension for the tiny ruleset in format 4. */
+export const tinyExtension4 = (): any => ({
+  format: 4, extension: { id: 'noted', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
+  reports: { note: { fields: { text: 'string' } } },
+});
+
+/** A behavior set for the tiny ruleset in format 4. */
+export const tinyBehaviors4 = (): any => ({ ...tinyBehaviors(), format: 4 });
+
+/** A map for the tiny ruleset. */
+export const tinyMap4 = (): any => ({
+  format: 4, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
+  legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['...', '.#.', '...'],
+});
+
+/** A scenario for the tiny ruleset on its map. */
+export const tinyScenario4 = (): any => ({ ...tinyScenario(), format: 4, map: 'yard' });
+
+/** Every document of a format 4 project, as `readProject` reads a ruleset directory. */
+export const tinyProject4 = () => ({
+  ruleset: tinyRuleset4(),
+  extensions: { noted: tinyExtension4() },
+  behaviors: { default: tinyBehaviors4() },
+  maps: { yard: tinyMap4() },
+  scenarios: { pair: tinyScenario4() },
+});
+
+/** Compiles a format 4 ruleset with the format 4 kit. */
+export const compileWith4 = (base: unknown, extensions: unknown[] = []): Registry => compileFormat4({ kit: kit4(), base, extensions });
+
+/** A small, self-contained input of another format (3), kept to test that format 4 refuses it. */
+export const otherFormat = (kind: 'ruleset' | 'extension' | 'kit' | 'behaviors' | 'map' | 'scenario'): any =>
+  parse(readFileSync(new URL(`./fixtures/format3/${kind}.yaml`, import.meta.url), 'utf8'));

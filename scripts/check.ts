@@ -10,7 +10,8 @@
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
 //      plays a shipped scenario through its entry points in plain `node`, and
 //      bundles for the browser with neither `new Function` nor `eval`;
-//   7. the minified worker bundle from src/index.ts fits within the size budget.
+//   7. the staged format 4 project under staged/ compiles, loads, plays and matches staged/matches.jsonl;
+//   8. the minified worker bundle from src/index.ts fits within the size budget.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,6 +26,7 @@ import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
+import { checkStaged } from './staged.ts';
 import { stagedSchemas } from '../src/schemas.ts';
 import { checkValidatorsFresh, STAGED_VALIDATORS_FILE } from './validators.ts';
 
@@ -206,6 +208,11 @@ async function runCheck(): Promise<number> {
     if (!(error instanceof CompileError)) throw error;
     fail(error.message);
   }
+
+  console.log('Staged');
+  const findings = checkStaged();
+  if (findings.length === 0) fail('staged/ holds no ruleset: the staged format 4 project is empty');
+  for (const finding of findings) (finding.ok ? ok : fail)(finding.text);
 
   console.log('Package');
   try {
