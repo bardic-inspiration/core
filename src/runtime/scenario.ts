@@ -7,7 +7,7 @@ import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Reg
 import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { checkFormat, schemaIssues, validators, type Issue } from '../validate.ts';
+import { dialectOf, publicDialect, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
 import { buildMap, createGround, fitsRuleset, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
@@ -35,12 +35,11 @@ export interface ScenarioOptions {
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
-  const formatIssue = checkFormat('scenario', raw);
-  if (formatIssue) throw new CompileError([formatIssue]);
+  const dialect = dialectOf(registry);
+  const refused = dialect.refuse('scenario', 'scenario', raw);
+  if (refused.length > 0) throw new CompileError(refused);
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
-  const validate = validators.scenario;
-  if (!validate(raw)) throw new CompileError(schemaIssues('scenario', validate.errors));
   const doc = raw as ScenarioDoc;
   if (doc.ruleset.id !== registry.id || !versionSatisfies(registry.version, doc.ruleset.version)) {
     issue('version', 'ruleset', `written for ${doc.ruleset.id}@${doc.ruleset.version}, but the ruleset is ${registry.id}@${registry.version}`);
@@ -166,7 +165,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
 
   const end = (doc.end ?? []).map((condition, index) => {
     if (condition.at !== undefined && !registry.checkpoints.has(condition.at)) {
-      issue('unknown', `end.${index}.at`, `unknown checkpoint label "${condition.at}"`);
+      issue('unknown', `end.${index}.at`, `unknown ${dialect === publicDialect ? 'checkpoint' : 'schedule'} label "${condition.at}"`);
     }
     const report: Issue[] = [];
     const when = registry.compileExpr(condition.when, new Map(), `scenario.end.${index}.when`, report, ['bool']);

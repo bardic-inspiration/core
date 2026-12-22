@@ -2,7 +2,8 @@
 
 How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
 written. This is format version 3 (`format: 3`); core refuses any other
-`format` value, and each ruleset carries its own `version`.
+`format` value, and each ruleset carries its own `version`. Format 4 is
+staged beside it, internal to core ([Format 4](#format-4)).
 
 Every document is YAML, checked against a JSON Schema
 ([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
@@ -591,6 +592,86 @@ keyed by checkpoint label). Any `end[].at` or `limits.maxCheckpoints` key
 naming a label the ruleset never declares is refused at compile time.
 
 An outcome need not name a winner: the junkyard's is a census.
+
+## Format 4
+
+Format 4 is internal: `compileFormat4` in
+[`src/format4.ts`](../src/format4.ts) compiles it, no entry point of the
+package reaches it, and the published schemas are format 3's. The rest of this
+document describes format 3, which every shipped ruleset is written in. This
+section says how a format 4 document differs; everything it leaves out is as
+in format 3. Core compiles the declarations below and does not yet act on
+them.
+
+Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
+and scenario. `compileBehaviors`, `loadMap`, and `loadScenario` read format 4
+documents when given a registry that `compileFormat4` made. Kit expansion and
+extension order work as in format 3.
+
+### Report declarations
+
+A ruleset adds `reports` beside `signals`. Each key declares one report type,
+a thing the rules can tell one observer:
+
+```yaml
+reports:
+  shot:
+    fields: { square: string, hit: bool }
+  contact:
+    subject: creature                        # the kind it is about
+    fields: { description: string }
+  moves:
+    recall: false                            # current evidence only
+    fields: { to: list<cell> }
+```
+
+`fields` is required. A field's type is `bool`, `int`, `number`, `string`, an
+enum, `cell`, or a list of one of these. An entity handle, a seat, a map, and
+a list of lists are refused. `subject` names a kind. `recall` may only be
+`false`; without it, a report type can be recalled. The compiled registry
+lists the declarations in `reports`.
+
+### Public layers
+
+A cell layer may say `public: true`, for a layer every agent knows in every
+cell. One that says `public: false`, or nothing, is private. The compiled
+layer says which it is.
+
+```yaml
+space:
+  layers:
+    terrain: { type: terrain, default: open, mutable: true, public: true }
+    trap: { type: bool, default: false }     # private
+```
+
+Why private is the default: a forgotten declaration must not reveal a trap.
+
+### Retired keys
+
+The `checkpoint` effect, `end[].immediate`, and `limits.maxCheckpoints` are
+refused. No effect schedules a label, so an `end[].at` is refused as unknown.
+
+### Refusals
+
+A refused document throws `CompileError`, with an issue at the path of each
+fault. For a missing or unknown key, that is the path of the key itself
+(`ruleset.reports.shot.fields`).
+
+| Fault | Code |
+|---|---|
+| A `format` that is another number, naming the expected and received versions | `format` |
+| A missing, unknown, or retired key, or a value of the wrong shape | `schema` |
+| An unknown name: a kind, an enum, a type | `unknown` |
+| A type that is not allowed there | `type` |
+| Two declarations that conflict | `duplicate` |
+| An extension's change to something the base does not mark open | `closed` |
+
+Independent faults are reported together, stage by stage. The kit, the
+ruleset, and every extension are checked against their formats and schemas
+first; then the layers are merged; then names are resolved and expressions
+checked. A stage runs only when the one before it found nothing, so another
+format is refused before any name is resolved. A fault found after the merge
+is reported at its path in the merged ruleset.
 
 ## The log
 

@@ -1,6 +1,6 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
 // and packaging that the typecheck and the tests leave out:
-//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
+//   1. src/validators.ts and src/validators4.ts match the standalone validators generated from src/schemas.ts,
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
@@ -25,7 +25,8 @@ import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
-import { checkValidatorsFresh } from './validators.ts';
+import { stagedSchemas } from '../src/schemas.ts';
+import { checkValidatorsFresh, STAGED_VALIDATORS_FILE } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
 const SEEDS = 3;
@@ -114,9 +115,9 @@ async function runCheck(): Promise<number> {
   }
 
   console.log('Validators');
-  const validatorProblem = checkValidatorsFresh();
+  const validatorProblem = checkValidatorsFresh() ?? checkValidatorsFresh(STAGED_VALIDATORS_FILE, stagedSchemas);
   if (validatorProblem) fail(validatorProblem);
-  else ok('src/validators.ts matches src/schemas.ts');
+  else ok('src/validators.ts and src/validators4.ts match src/schemas.ts');
 
   console.log('Kit');
   const kitProblem = checkKitFresh();

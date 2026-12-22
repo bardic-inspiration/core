@@ -1,16 +1,17 @@
 // Generates ahead-of-time standalone Ajv validators from `src/schemas.ts`
-// into `src/validators.ts`, so core validates every document without calling
+// into `src/validators.ts` (and its `stagedSchemas` into `src/validators4.ts`), so core validates every document without calling
 // `new Function` or `eval` at runtime (strict-CSP safe).
 //   npm run validators
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
-import { schemas } from '../src/schemas.ts';
+import { schemas, stagedSchemas } from '../src/schemas.ts';
 
 export const VALIDATORS_FILE = fileURLToPath(new URL('../src/validators.ts', import.meta.url));
+export const STAGED_VALIDATORS_FILE = fileURLToPath(new URL('../src/validators4.ts', import.meta.url));
 
 const HEADER = [
   '// @ts-nocheck',
@@ -100,17 +101,19 @@ export function checkValidatorsFresh(
   file: string = VALIDATORS_FILE,
   documentSchemas: Record<string, Record<string, unknown>> = schemas,
 ): string | null {
-  if (!existsSync(file)) return 'src/validators.ts is missing — run `npm run validators`';
+  if (!existsSync(file)) return `src/${basename(file)} is missing — run \`npm run validators\``;
   const actual = readFileSync(file, 'utf8');
   const expected = generateValidators(documentSchemas);
   if (actual !== expected) {
-    return 'src/validators.ts is out of date with src/schemas.ts — run `npm run validators` and commit it';
+    return `src/${basename(file)} is out of date with src/schemas.ts — run \`npm run validators\` and commit it`;
   }
   return null;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const source = generateValidators();
-  writeFileSync(VALIDATORS_FILE, source, 'utf8');
-  console.log(`Wrote ${VALIDATORS_FILE} (${source.length} bytes).`);
+  for (const [file, documentSchemas] of [[VALIDATORS_FILE, schemas], [STAGED_VALIDATORS_FILE, stagedSchemas]] as const) {
+    const source = generateValidators(documentSchemas);
+    writeFileSync(file, source, 'utf8');
+    console.log(`Wrote ${file} (${source.length} bytes).`);
+  }
 }
