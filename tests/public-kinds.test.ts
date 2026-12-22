@@ -365,7 +365,7 @@ describe('what changes the next offer', () => {
     expect(replay(registry, scenario, match.log).advance()!.options).toEqual(before);
   });
 
-  it('shows no agent an entity of a public kind that a rule made while the match played', () => {
+  it('numbers an entity of a public kind that a rule made while the match played in its kind, and shows it', () => {
     const registry = compile((d) => {
       d.intents.grow.effects.push({ create: { kind: 'piece', fields: { owner: 'actor.owner', pos: 'piece.pos' } } });
     });
@@ -374,6 +374,7 @@ describe('what changes the next offer', () => {
     match.submit(first.options.findIndex((o) => o.intent === 'grow'));
     match.advance();
     expect(Object.keys(match.state.entities).filter((id) => id.startsWith('piece'))).toEqual(['piece#1', 'piece#2', 'piece#3']);
+    expect(match.evidenceRequest().entities.piece.map((piece) => piece.id)).toEqual(['piece#1', 'piece#2', 'piece#3']);
   });
 });
 

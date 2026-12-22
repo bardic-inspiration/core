@@ -259,6 +259,8 @@ export class Match {
   private restoredAtPending = false;
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
+  /** Format 4: the failed check that stopped play. Every later step raises it again. */
+  private stopped: RuleError | null = null;
   private decisions = 0;
   private intents = 0;
   private awareness: Record<string, Record<string, Record<string, Value>>> = {};
@@ -410,6 +412,7 @@ export class Match {
 
   /** Runs until a seat must decide, and returns that decision; returns null once the match has ended. */
   advance(): Decision | null {
+    if (this.stopped) throw this.stopped;
     if (this.pending) return this.pending;
     this.restoredAtPending = false;
     for (let steps = 0; !this.state.ended; steps++) {
@@ -874,6 +877,7 @@ export class Match {
 
   private requireReferee(seat: string): void {
     if (!this.scenario.doc.seats[seat]?.referee) throw new RuleError('not-allowed', `seat "${seat}" is not a referee`);
+    if (this.stopped) throw this.stopped;
     if (this.state.ended) throw new RuleError('no-decision', 'the match has ended');
   }
 
@@ -1057,7 +1061,12 @@ export class Match {
       indexDeps(this.checkByDep, checkKey, deps);
       if (!ok) failed.push(`${id}: ${check.message}`);
     }
-    if (failed.length > 0) throw new RuleError('invalid-value', `${where} failed kind checks: ${failed.join('; ')}`);
+    if (failed.length > 0) {
+      const error = new RuleError('invalid-value', `${where} failed kind checks: ${failed.join('; ')}`);
+      // A failed check stops play: nothing runs after it, and no later step finds the state valid again.
+      if (this.staged) this.stopped = error;
+      throw error;
+    }
     this.dirtyChecks.clear();
   }
 

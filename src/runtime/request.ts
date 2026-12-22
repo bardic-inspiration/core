@@ -146,12 +146,17 @@ function sessionOf(registry: Registry, request: EvidenceRequest): { session: Ses
   for (const [kind, list] of Object.entries(request.entities)) {
     for (const entity of list) state.entities[entity.id] = { kind, fields: { ...entity.fields } };
   }
+  // Report types and keys are authored strings, so `toString` or `__proto__` is an own key like any other.
   const held: Record<string, Record<string, Experience>> = {};
+  const entry = <T extends object>(map: Record<string, T>, key: string): T => {
+    if (!Object.hasOwn(map, key)) Object.defineProperty(map, key, { value: {}, enumerable: true, writable: true, configurable: true });
+    return map[key];
+  };
   for (const [report, list] of Object.entries(request.reports)) {
-    for (const { key, fields } of list) ((held[report] ??= {})[key] ??= {}).current = { fields: { ...fields } };
+    for (const { key, fields } of list) entry(entry(held, report), key).current = { fields: { ...fields } };
   }
   for (const [report, list] of Object.entries(request.recall)) {
-    for (const { key, fields } of list) ((held[report] ??= {})[key] ??= {}).base = { ...fields };
+    for (const { key, fields } of list) entry(entry(held, report), key).base = { ...fields };
   }
   state.experience[agent] = held;
   let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats: [] };
