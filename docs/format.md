@@ -1447,6 +1447,40 @@ and sit at the top: setup, the flow's own effects (a round counter, a
 `turn.start`, a seat's turn), and a referee's own changes. An `end` has the
 cause of the write that brought it about.
 
+**The format 4 log.** A format 4 match's log is the full record of play and
+evidence, and it is built from fewer kinds of entry than format 3's:
+
+- Entry `0` stamps `format: 4`, with the same `core`, `ruleset`, `extensions`,
+  `mapHash` and `scenarioHash`. `hashScenario` covers the scenario's `end`
+  conditions with the schedule label (`at`) each is evaluated at, so a log
+  never replays against a scenario that ends elsewhere.
+- It holds no `perceive` and no `checkpoint` entry, and `fold` refuses one.
+  What an agent was told is `observe`, `withdraw` and `memory` entries. Its
+  state has no `memory`, `checkpoints` or `checkpointsByLabel`: what an agent
+  holds is `state.experience`.
+- An `intent` holds the `seat` and `agent` that chose, the public selection
+  (`intent` and `params`, with a ranged parameter's chosen values among them
+  and `ranged: true`), `of` (how many options were on offer), `rng` where the
+  seat committed a draw, and `cause`.
+- `replay` compares every entry it writes with the log's, whole: its fields,
+  its evidence, its `cause` and its `seq`, so order too. A difference of any
+  one field raises `RuleError('diverged')` naming the first entry that
+  differs. A changed receipt (an `observe`) fails at its own entry. What a
+  seat chose, the stream position it drew, and what a referee authored are
+  the inputs the log supplies, so a change to one that is still legal shows
+  at the first entry it changes; one that is not legal is refused at its own
+  entry. A malformed entry is an entry that differs. Replay needs no
+  behavior set and no driver, and never a driver's reasoning.
+- `fold` works on every prefix of the log, the empty one included, from the
+  entries alone: no driver, no expression run. The seed's `format` says which
+  state it builds, and an empty log is the format 4 start.
+- `hashLog` hashes every entry, evidence included. A match record's `byType`
+  counts the entry tags, `observe`, `withdraw` and `memory` among them, and
+  holds no checkpoint counters.
+- `stripPerception` and the `ignorePerception` option are format 3's: a
+  format 4 replay refuses `ignorePerception: true`. A format 4 log is
+  complete, and a copy cut from it is not replayable.
+
 **Seat streams.** Each seat has its own random stream. When a seat draws
 from it to choose, the `intent` entry carries `rng`, where the stream then
 stood, and `fold` keeps it in `state.streams`. Between `pick` and `submit`, the

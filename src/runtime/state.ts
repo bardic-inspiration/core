@@ -3,6 +3,7 @@
 // the state from the log alone (state is the log replayed).
 
 import { produce } from 'immer';
+import { RuleError } from '../compile/program.ts';
 import { cellKey } from '../lib/functions.ts';
 
 /** A stored value: plain JSON. Entity references are ids, cells are `{ x, y }`. */
@@ -119,12 +120,12 @@ export interface State {
   ground: Record<string, Record<string, Value>>;
   /** Set once, when a scenario end condition holds or the flow runs out. */
   ended: Record<string, Value> | null;
-  /** Total number of checkpoints reached in this match. */
-  checkpoints: number;
-  /** Number of checkpoints reached per label. */
-  checkpointsByLabel: Record<string, number>;
-  /** Per-agent memory, keyed by live agent entity id. */
-  memory: Record<string, AgentMemory>;
+  /** Total number of checkpoints reached in this match. Format 3 only: a format 4 state has none. */
+  checkpoints?: number;
+  /** Number of checkpoints reached per label. Format 3 only. */
+  checkpointsByLabel?: Record<string, number>;
+  /** Per-agent memory, keyed by live agent entity id. Format 3 only: a format 4 agent's memory is `experience`. */
+  memory?: Record<string, AgentMemory>;
   /** Each live agent's evidence, by agent id, then report name, then key. */
   experience: Record<string, Record<string, Record<string, Experience>>>;
 }
@@ -183,8 +184,11 @@ export type Marker =
  */
 export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[]; pending?: true };
 
-export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {}, experience: {},
+/** The state before any entry: the format 3 shape, or with `4` the format 4 shape, which has no action memory and no checkpoint counters. */
+export const emptyState = (format: 3 | 4 = 3): State => ({
+  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null,
+  ...(format === 3 ? { checkpoints: 0, checkpointsByLabel: {}, memory: {} } : {}),
+  experience: {},
 });
 
 /** Applies one event. */
@@ -213,9 +217,9 @@ export function apply(state: State, event: Write | Marker): State {
       }
       case 'destroy':
         delete draft.entities[event.id];
-        delete draft.memory[event.id];
+        if (draft.memory) delete draft.memory[event.id];
         if (Object.hasOwn(state.experience, event.id)) draft.experience = put(state.experience, event.id, undefined);
-        for (const mem of Object.values(draft.memory)) {
+        for (const mem of Object.values(draft.memory ?? {})) {
           if (mem.last[event.id] && !mem.last[event.id].whole) {
             delete mem.last[event.id];
           }
@@ -237,11 +241,12 @@ export function apply(state: State, event: Write | Marker): State {
         draft.rng = event.rng;
         break;
       case 'checkpoint':
-        draft.checkpoints += 1;
+        draft.checkpoints = (draft.checkpoints ?? 0) + 1;
+        draft.checkpointsByLabel ??= {};
         draft.checkpointsByLabel[event.label] = (draft.checkpointsByLabel[event.label] ?? 0) + 1;
         break;
       case 'perceive': {
-        const ensure = (agentId: string): AgentMemory => (draft.memory[agentId] ??= { last: {}, actions: [] });
+        const ensure = (agentId: string): AgentMemory => ((draft.memory ??= {})[agentId] ??= { last: {}, actions: [] });
         if (event.kind === 'lost') {
           const mem = ensure(event.agent);
           const rec = mem.last[event.target];
@@ -328,7 +333,18 @@ export function apply(state: State, event: Write | Marker): State {
   return (produce as (base: State, recipe: (draft: State) => void) => State)(state, recipe);
 }
 
-/** Rebuilds state from a log: no rules run, only the recorded writes. */
+/**
+ * Rebuilds state from a log: no rules run, only the recorded writes. The seed
+ * entry says which shape the state has; the empty log is the format 4 start.
+ * A format 4 log holds no `perceive` or `checkpoint` entry.
+ */
 export function fold(log: readonly GameEvent[]): State {
-  return log.reduce<State>((state, event) => apply(state, event), emptyState());
+  const first = log[0];
+  const format = first?.t === 'seed' && first.format === 3 ? 3 : 4;
+  return log.reduce<State>((state, event) => {
+    if (format === 4 && (event.t === 'perceive' || event.t === 'checkpoint')) {
+      throw new RuleError('diverged', `entry ${event.seq} (${event.t}) is not part of a format 4 log`);
+    }
+    return apply(state, event);
+  }, emptyState(format));
 }

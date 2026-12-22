@@ -150,7 +150,9 @@ must answer entry for entry as the log says; the first entry that differs is an
 error naming it. `{ until: seq }` stops before the entry at `seq`.
 `stripPerception(log)` removes all `t: 'perceive'` entries from a log, and
 `replay(registry, scenario, strippedLog, { ignorePerception: true })` replays
-all rule writes, rolls, decisions, and signals entry for entry.
+all rule writes, rolls, decisions, and signals entry for entry. Both are
+format 3's: in [format 4](format.md#the-log), which has no `perceive` entries,
+replay compares every entry, and refuses `ignorePerception`.
 
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose

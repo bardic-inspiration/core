@@ -59,32 +59,11 @@ returns it for the pending agent, `Seat.choose(request)` takes it, and format 3'
 
 Plan: #103.
 
-The seed entry stamps format 4 and the existing rule, map and scenario
-metadata. Include schedules in `hashScenario`. A change to declared report
-types requires a matching ruleset version change.
-`GameEvent` retains ordered `seq` and optional parent `cause`. Replace
-`perceive` and `checkpoint` with private entries: `observe`, `withdraw` and
-`memory` are [built](../docs/format.md#the-log).
+A change to declared report types requires a matching ruleset version change.
 
-`State.experience` replaces the previous action memory and checkpoint
-counters. It is built, with each entry storing the current report and binding, base and
-edit where present.
-Destroying an observer drops its state. The log retains earlier deliveries.
-Index private subjects by creation event so destruction cannot grant new
-access. Unrelated agents' evidence is structurally shared across writes.
-
-An `intent` logs the actual seat and agent, public selection and ranged
-values, option count, any committed draw position and cause. Private
-targets are reproducible from the prefix. Replay compares all entries
-including evidence, cause and order. A difference raises
-`RuleError('diverged')` at the first differing entry. `fold` works on
-every valid prefix, including the empty prefix, without consulting a
-driver or running expressions. `hashLog` covers all evidence. Match
-records summarize the new event tags and omit checkpoint counters.
-
-Remove `stripPerception` and `ignorePerception`. Any build-step import
-uses complete format 4 logs. Replay needs the evidence events
-to reconstruct the options. A stripped log still contains world secrets.
+Remove `stripPerception` and `ignorePerception` at the public cutover; the
+format 4 path uses neither. Any build-step import uses complete format 4
+logs. A stripped log still contains world secrets.
 
 ## Continuations
 

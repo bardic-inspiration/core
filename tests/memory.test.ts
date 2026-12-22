@@ -142,10 +142,10 @@ describe('perception and memory', () => {
       intent: 'wait',
       at: 1,
     });
-    expect(match.state.memory.b1?.actions).toEqual([
+    expect(match.state.memory!.b1?.actions).toEqual([
       { actor: 'a1', archetype: 'knight', intent: 'wait', at: 1 },
     ]);
-    expect(match.state.memory.a1?.actions ?? []).toEqual([]);
+    expect(match.state.memory!.a1?.actions ?? []).toEqual([]);
 
     // Turn 2: b1 hides its secret field (and mutates secret to 99 while hiding it)
     dec = match.advance()!;
@@ -156,7 +156,7 @@ describe('perception and memory', () => {
     // a1 should have lost b1.secret with its last perceived value (42, NOT 99)
     dec = match.advance()!;
     expect(dec.agent).toBe('a1');
-    expect(match.state.memory.a1?.last.b1).toEqual({
+    expect(match.state.memory!.a1?.last.b1).toEqual({
       whole: false,
       at: 2,
       fields: { secret: 42 },
@@ -171,9 +171,9 @@ describe('perception and memory', () => {
     // Next decision (a1): perception settles — a1 loses b1 wholly
     dec = match.advance()!;
     expect(dec.agent).toBe('a1');
-    expect(match.state.memory.a1?.last.b1?.whole).toBe(true);
-    expect(match.state.memory.a1?.last.b1?.fields.hp).toBe(8);
-    expect(match.state.memory.a1?.last.b1?.fields.secret).toBe(42);
+    expect(match.state.memory!.a1?.last.b1?.whole).toBe(true);
+    expect(match.state.memory!.a1?.last.b1?.fields.hp).toBe(8);
+    expect(match.state.memory!.a1?.last.b1?.fields.secret).toBe(42);
 
     // a1 waits; b1 acts while hidden from a1 -> no action perceive entry for a1!
     match.choose({ intent: 'wait' });
@@ -187,7 +187,7 @@ describe('perception and memory', () => {
     // Next decision (a1): perception settles — a1 sees b1 again (whole becomes false, hp/etc cleared, secret still lost!)
     dec = match.advance()!;
     expect(dec.agent).toBe('a1');
-    expect(match.state.memory.a1?.last.b1).toEqual({
+    expect(match.state.memory!.a1?.last.b1).toEqual({
       whole: false,
       at: 4,
       fields: { secret: 42 },
@@ -198,7 +198,7 @@ describe('perception and memory', () => {
     dec = match.advance()!;
     match.choose({ intent: 'showSecret' });
     dec = match.advance()!;
-    expect(match.state.memory.a1?.last.b1).toBeUndefined();
+    expect(match.state.memory!.a1?.last.b1).toBeUndefined();
 
     // fold(log) reproduces exact state including memory
     expect(fold(match.log)).toEqual(match.state);
@@ -226,20 +226,20 @@ describe('perception and memory', () => {
     match.advance();
     match.choose({ intent: 'hideChest' });
     match.advance();
-    expect(match.state.memory.a1?.last.c1?.whole).toBe(true);
-    expect(match.state.memory.b1?.last.c1?.whole).toBe(true);
+    expect(match.state.memory!.a1?.last.c1?.whole).toBe(true);
+    expect(match.state.memory!.b1?.last.c1?.whole).toBe(true);
 
     // Referee makes c1 visible to b1? No, c1.visible is viewer-independent, so instead
     // destroy c1 via referee while both a1 and b1 are unaware -> both keep their last record!
     match.author('ref', [{ destroy: 'c1' }]);
-    expect(match.state.memory.a1?.last.c1?.whole).toBe(true);
-    expect(match.state.memory.b1?.last.c1?.whole).toBe(true);
+    expect(match.state.memory!.a1?.last.c1?.whole).toBe(true);
+    expect(match.state.memory!.b1?.last.c1?.whole).toBe(true);
 
     // Destroy b1 -> b1's memory is removed from state.memory
     match.advance();
     match.choose({ intent: 'destroySelf' });
     match.advance();
-    expect(match.state.memory.b1).toBeUndefined();
+    expect(match.state.memory!.b1).toBeUndefined();
     expect(fold(match.log)).toEqual(match.state);
   });
 
@@ -273,14 +273,14 @@ describe('perception and memory', () => {
     // Before first checkpoint: clock is 0
     match.advance();
     match.choose({ intent: 'wait' });
-    expect(match.state.memory.b1?.actions[0]?.at).toBe(0);
+    expect(match.state.memory!.b1?.actions[0]?.at).toBe(0);
 
     match.advance();
     match.choose({ intent: 'hide' });
     // Now checkpoint 'round' runs: state.checkpoints becomes 1, then settlePerception runs at clock 1
     match.advance();
     expect(match.state.checkpoints).toBe(1);
-    expect(match.state.memory.a1?.last.b1?.at).toBe(1);
+    expect(match.state.memory!.a1?.last.b1?.at).toBe(1);
   });
 
   it('caps perceived actions at MAX_MEMORY_LENGTH (256), dropping oldest on overflow', () => {
@@ -296,9 +296,9 @@ describe('perception and memory', () => {
         at: i,
       });
     }
-    expect(state.memory.a1.actions.length).toBe(MAX_MEMORY_LENGTH);
-    expect(state.memory.a1.actions[0].intent).toBe('move_6');
-    expect(state.memory.a1.actions[MAX_MEMORY_LENGTH - 1].intent).toBe(`move_${MAX_MEMORY_LENGTH + 5}`);
+    expect(state.memory!.a1.actions.length).toBe(MAX_MEMORY_LENGTH);
+    expect(state.memory!.a1.actions[0].intent).toBe('move_6');
+    expect(state.memory!.a1.actions[MAX_MEMORY_LENGTH - 1].intent).toBe(`move_${MAX_MEMORY_LENGTH + 5}`);
   });
 
   it('supports Snapshot / Match.restore, fork, replay, stripPerception, and replay with ignorePerception', () => {

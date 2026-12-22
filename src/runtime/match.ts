@@ -7,7 +7,6 @@
 
 import { freeze } from 'immer';
 import { RuleError, TARGETS, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
-import { FORMAT_VERSION } from '../format.ts';
 import { hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
@@ -289,6 +288,7 @@ export class Match {
     this.scenario = scenario;
     this.seed = String(seed);
     this.staged = dialectOf(registry) !== publicDialect;
+    this.state = emptyState(this.staged ? 4 : 3);
     if (options?.coverage) this.coverage = resolveCoverageSink(registry, options.coverage);
     const snapshot = Match.restoring;
     if (snapshot) {
@@ -319,7 +319,7 @@ export class Match {
       seed: this.seed,
       rng: hashSeed(this.seed),
       core: CORE_VERSION,
-      format: FORMAT_VERSION,
+      format: dialectOf(registry).format,
       ruleset: { id: registry.id, version: registry.version },
       extensions: registry.layers.slice(1).map(({ id, version }) => ({ id, version })),
       mapHash: scenario.map ? hashMap(scenario.map) : null,
@@ -706,7 +706,7 @@ export class Match {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
     const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
-    const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
+    const memory = this.staged ? undefined : this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
     return { session, memory, evidence: (agentId !== undefined && this.registry.evidenceFor?.(session, agentId)) || {}, agentId };
   }
 
@@ -1072,7 +1072,7 @@ export class Match {
 
   /** Memory clock: `state.checkpoints` when the ruleset declares any checkpoint, else the count of `intent` entries so far. */
   private memoryClock(): number {
-    return this.registry.checkpoints.size > 0 ? this.state.checkpoints : this.intents;
+    return this.registry.checkpoints.size > 0 ? this.state.checkpoints ?? 0 : this.intents;
   }
 
   /** Evaluates a visibility check with dependency caching across perception settles. */
@@ -1098,7 +1098,7 @@ export class Match {
 
   /** Settles every live agent's awareness against what it was last aware of, emitting `perceive` entries ordered by agent id then target id. */
   private settlePerception(cause?: number): void {
-    if (!this.registry.secrets) return;
+    if (this.staged || !this.registry.secrets) return;
     const session = this.sessionNow();
     const clock = this.memoryClock();
     const liveEntities = Object.entries(this.state.entities);
@@ -1125,7 +1125,7 @@ export class Match {
         current[targetId] = fields;
       }
       const prev = this.awareness[agentId] ?? {};
-      const memLast = this.state.memory[agentId]?.last ?? {};
+      const memLast = this.state.memory?.[agentId]?.last ?? {};
       const targetIds = [...new Set([...Object.keys(prev), ...Object.keys(memLast)])].sort();
       for (const targetId of targetIds) {
         if (targetId in prev) {
@@ -1169,6 +1169,7 @@ export class Match {
 
   /** Records one `perceive` (`kind: 'action'`) entry straight after an `intent`, for every other live agent aware of the actor. */
   private recordPerceivedAction(actorId: string, intentName: string, intentSeq: number): void {
+    if (this.staged) return;
     const session = this.sessionNow();
     const by: string[] = [];
     for (const [id, entity] of Object.entries(this.state.entities)) {
@@ -1725,7 +1726,7 @@ export class Match {
       case 'checkpoint': {
         const cause = this.cause();
         // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel
-        this.record({ t: 'checkpoint', label: fx.label, count: this.state.checkpoints + 1 }, undefined, cause);
+        this.record({ t: 'checkpoint', label: fx.label, count: (this.state.checkpoints ?? 0) + 1 }, undefined, cause);
         // 2. Kind checks on created or affected live entities since the last checkpoint
         this.checkDirty(`checkpoint "${fx.label}"`, false);
         // 3. Perception settle hook
@@ -1736,8 +1737,8 @@ export class Match {
         if (!this.state.ended && this.scenario.maxCheckpoints !== undefined) {
           const limit = this.scenario.maxCheckpoints;
           const reached = typeof limit === 'number'
-            ? this.state.checkpoints >= limit
-            : (limit[fx.label] !== undefined && (this.state.checkpointsByLabel[fx.label] ?? 0) >= limit[fx.label]);
+            ? (this.state.checkpoints ?? 0) >= limit
+            : (limit[fx.label] !== undefined && (this.state.checkpointsByLabel?.[fx.label] ?? 0) >= limit[fx.label]);
           if (reached) {
             this.record({ t: 'end', outcome: { result: 'limit', limit: 'checkpoints', label: fx.label } }, undefined, cause);
           }
