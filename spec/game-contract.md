@@ -20,22 +20,24 @@ at the offending path. Report all independent errors within the accepted
 format. Kit expansion and extension order retain their existing meaning.
 
 A ruleset adds `reports` beside `signals`. Each key declares one report type.
-A signal triggers reactions in the world. A report tells one observer something.
-Neither implies the other. Visibility expressions can guide what the author
-chooses to report and remain available to engine inspection. They grant no
-driver access to state. The host still supplies geometry only, with a third
-coordinate where the ruleset declares [vertical space](../SPEC.md#vertical-space).
+A signal triggers reactions in the world. A report tells one observer
+something. Neither implies the other. Visibility expressions can guide what
+the author chooses to report and remain available to engine inspection. They
+grant no driver access to state. A cell layer may declare
+[`public`](#public-map). The host still supplies geometry only, with a third
+coordinate where the ruleset declares [vertical
+space](../SPEC.md#vertical-space).
 
 ## Reports
 
 Plan: #103.
 
-`reports.<name>` has `fields: Record<string, string>` and an optional
-`subject` naming a kind. Field types are bool, int, number, string, enum,
-cell or lists of these values. A cell has the coordinates its space has. No
-entity handles, seat references or untyped objects cross this boundary. For
-example, a shot can disclose a result while a contact can identify an
-apparent target.
+`reports.<name>` has `fields: Record<string, string>`, an optional `subject`
+naming a kind and an optional [`recall: false`](#recall). Field types are
+bool, int, number, string, enum, cell or lists of these values. A cell has the
+coordinates its space has. No entity handles, seat references or untyped
+objects cross this boundary. For example, a shot can disclose a result while a
+contact can identify an apparent target.
 
 ```yaml
 reports:
@@ -64,14 +66,17 @@ a live subject of the declared kind exactly when specified. Validate before
 writing. Invalid runtime values raise `RuleError('invalid-value')` without a
 partial delivery. Use `each` to deliver to several agents in authored order.
 
-A delivery appends an immutable observation and replaces the current
-report at the observer's `(report, key)`. It also establishes a fresh
-recall entry there. `withdraw: { to, report, key }` removes the current
-report and its targeting permission only. Withdrawing an absent report
+A delivery appends an immutable observation and replaces the current report at
+the observer's `(report, key)`. It also establishes a fresh recall entry
+there. `withdraw: { to, report, key }` removes the current report and its
+targeting permission only. Without `key` it removes every current report of
+that type from that observer, as one log entry. Withdrawing an absent report
 does nothing. Repeated observations are distinct events even when values
-match. No prompt, checkpoint, turn change or later read is needed. A
-ruleset can send initial reports in the opening flow before its first
-prompt and final reports before the effect that ends play.
+match. No prompt, checkpoint, turn change or later read is needed. A ruleset
+can send initial reports in the opening flow before its first prompt and final
+reports before the effect that ends play.
+Why `key` is optional: a rule cannot list what an agent currently holds, so
+clearing last turn's legal moves would mean working out their keys again.
 
 The author explicitly discloses the report name, key, payload, recipient's
 receipt and position in that recipient's stream. A string made from a
@@ -128,17 +133,28 @@ one active edit. The following effects take `to`, `report` and `key` as for
 
 | Effect | Transition |
 |---|---|
-| `forget: { to, report, key }` | Hide the recalled value while preserving its base. |
+| `forget: { to, report, key? }` | Hide the recalled value while preserving its base. Without `key`, do so for every recalled value of that type, as one log entry. |
 | `replaceMemory: { to, report, key, with }` | Substitute a value for a key with an observation. |
 | `fabricate: { to, report, key, with }` | Supply recall for a key with no observation. |
 | `restoreMemory: { to, report, key }` | Clear the edit. Restore the original observed value or remove a fabrication. |
 
-A new edit supersedes the active edit. Forgetting requires a recalled
-value. A replacement requires an observed base. Fabrication requires
-neither base nor edit. Restoration requires an edit. Invalid operations
-fail before writing. A fresh observation of that key supersedes the base
-and clears any edit. Earlier log prefixes never change. To retain multiple
-sightings use distinct keys.
+A new edit supersedes the active edit. Forgetting a key requires a recalled
+value. Forgetting a whole type that has none does nothing. A replacement
+requires an observed base. Fabrication requires neither base nor edit.
+Restoration requires an edit. Invalid operations fail before writing. A fresh
+observation of that key supersedes the base and clears any edit. Earlier log
+prefixes never change. To retain multiple sightings use distinct keys.
+
+A report type with `recall: false` is current evidence only. Its deliveries
+leave nothing to recall. It has no entry under `recall` or `recallOf`, and an
+expression or a recall effect that names it there fails compilation. Use it
+for what is stale once replaced, such as the legal moves of one turn.
+
+Core sets no limit on how many keys an agent holds. Recall grows with the
+distinct keys a ruleset uses, not with the length of play, so a ruleset that
+names each sighting apart also forgets them.
+Why: a limit has to drop something, and dropping an entry would silently
+change what a rule gated on recall allows.
 
 Only the resulting values are exposed. A driver cannot detect fabrication
 from a tag or a missing sequence number. Forgetting affects recall alone,
@@ -163,16 +179,59 @@ guesses, preferences or weights.
 
 Compile `prompt.with`, parameter domains and bounds, gates, helpers,
 scores, goals and parameter suggestions in evidence scope. Allow the two
-lists, immutable public constants, pure value operations and prior public
-parameters where already in scope. Reject direct or transitive reads of
-world globals, entities, effect locals, other observers, hidden geometry,
-random streams and unfiltered host queries. A private value must be
+lists, immutable public constants, the [public map](#public-map), pure value
+operations and prior public parameters where already in scope. Reject direct
+or transitive reads of world globals, entities, effect locals, other
+observers, private layers and random streams. A private value must be
 conveyed deliberately before it can bind a public parameter. In particular
 `with: { secret: game.secret }` fails compilation at the binding. An intent
 declares `actor: <agentKind>`. Check this against every prompt and ruling.
 Bind the live entity as `actor` in effects only, outside public parameters.
 Reserve that name there. Selecting whom to prompt remains an authoritative
 rule and the occurrence of the prompt is observable.
+
+## Public map
+
+Plan: #103.
+
+A cell layer may declare `public: true`: every agent knows its value in every
+cell, at every moment. A layer that does not say so is private, and
+`public: false` is the same as leaving it out.
+
+```yaml
+space:
+  layers:
+    terrain: { type: terrain, default: open, mutable: true, public: true }
+    trap: { type: bool, default: false }
+  blocksMove: "cell.terrain == 'rock'"
+  blocksSight: "cell.terrain == 'rock'"
+```
+
+In evidence scope:
+
+| Expression | Allowed |
+|---|---|
+| `distance`, cell arithmetic and `space`'s dimensions and unit | Always. They read no layer. |
+| `cellAt(c).<layer>` | When that layer is public. |
+| `inBounds`, `neighbors`, `cellsWithin` | When every layer `blocksMove` reads is public, or the space has no `blocksMove`. |
+| `lineOfSight` | When every layer `blocksSight` reads is public, or the space has no `blocksSight`. |
+
+Anything else fails compilation at the expression, naming the private layer.
+The answers come from the ground as it stands, so a write to a public layer
+is a disclosure to every agent at that write, whether or not it saw the
+cause. Its `ground` entry is the record, and no `observe` is added. An author
+who wants only some agents to learn of a change keeps the layer private and
+reports it. Rules outside evidence scope read every layer, public or not.
+
+A private layer that blocks movement closes `neighbors` to gates and scores
+altogether. For a secret wall in an otherwise public map, leave its layer out
+of `blocksMove` and resolve the collision in the intent's effects, as for any
+[attempt](#attempts).
+
+Why: a step scored without the map needs a report for each nearby square and
+each enemy, which made a small skirmish's log several times larger for the
+same play. Private is the default so that a forgotten declaration fails to
+compile instead of revealing a trap.
 
 ## Settlement
 
@@ -275,15 +334,30 @@ only the public index, parameter or bound. Engine errors stay privileged.
 
 Plan: #103.
 
-`src/index.ts` exports these types. The two evidence maps contain all
-declared report types. Lists and their nested values are immutable.
+`src/index.ts` exports these types. The two evidence maps contain all declared
+report types, `recall` without those declared `recall: false`. Lists and their
+nested values are immutable.
 
 ```ts
 type Report = { readonly key: string, readonly fields: Readonly<Record<string, Value>> }
 type Evidence = Readonly<Record<string, readonly Report[]>>
+type PublicMap = {
+  readonly grid: 'square'
+  readonly adjacency: 4 | 8
+  readonly corners: 'open' | 'closed'
+  readonly unit: number
+  readonly width: number
+  readonly height: number
+  readonly levels?: number                 // a vertical space only
+  readonly defaults: CellValues            // public layers only
+  readonly cells: readonly (Point & { readonly values: CellValues })[]
+  readonly blocksMove?: readonly Point[]
+  readonly blocksSight?: readonly Point[]
+}
 type SeatRequest = {
   readonly reports: Evidence
   readonly recall: Evidence
+  readonly map?: PublicMap                 // absent without a grid
   readonly options: readonly Option[]
   pick(count: number): number
 }
@@ -298,6 +372,14 @@ values. The engine can read current `{ reports, recall }` via
 An engine presenting transient reports consumes the delivery events in
 order, sending only the recipient's public report values. A later request
 does not resend withdrawn observations or a history of edits.
+
+`map` is the [public map](#public-map) as the ground stands, so any driver can
+work out what the bundled one can. `cells` lists, in the space's order, only
+cells whose public values differ from `defaults`. `blocksMove` and
+`blocksSight` are present only when every layer their rule reads is public,
+and empty when the space has no such rule. The map carries no id, no places
+and no mention of a private layer, whose name, values and writes would each
+disclose something. An author reports a place an agent should know.
 
 The request has no state, seat union, raw agent or subject id, log,
 diagnostic, private metadata or arbitrary query callbacks. `pick` uses
@@ -324,13 +406,14 @@ metadata. Include schedules in `hashScenario`. A change to declared report
 types requires a matching ruleset version change.
 `GameEvent` retains ordered `seq` and optional parent `cause`. Replace
 `perceive` and `checkpoint` with these private entries. Each has
-`agent`, `report` and `key` strings in addition to the fields below.
+`agent`, `report` and `key` strings in addition to the fields below. `key` is
+absent only from a `withdraw` or `forget` of a whole report type.
 
 | Tag | Additional data | Fold operation |
 |---|---|---|
-| `observe` | `fields: Record<string, Value>`, optional `subject: { id: string, created: number }` | Replace current and base values, clear edit, set private binding. |
-| `withdraw` | None | Remove current value and binding. |
-| `memory` | `op: 'forget' \| 'replaceMemory' \| 'fabricate' \| 'restoreMemory'`, `fields` only for replacement or fabrication | Apply the [recall transition](#recall). |
+| `observe` | `fields: Record<string, Value>`, optional `subject: { id: string, created: number }`, `recall: false` for a type declared so | Replace current and base values, clear edit, set private binding. With `recall: false`, replace the current value and binding alone. |
+| `withdraw` | None | Remove current value and binding. Without `key`, those of every key of that report. |
+| `memory` | `op: 'forget' \| 'replaceMemory' \| 'fabricate' \| 'restoreMemory'`, `fields` only for replacement or fabrication | Apply the [recall transition](#recall). A `forget` without `key` applies to every recalled key of that report. |
 
 `State.experience` replaces the previous action memory and checkpoint
 counters. It is keyed by live agent id, then report name and key. Each
@@ -390,8 +473,8 @@ The kit, test helpers, schemas and examples accept an entire format 4
 project. Keep one small, self-contained input of each kind with another
 format number for rejection tests. A minimal package consumer can load,
 drive, save and replay a game.
-The test comparator captures the new request in full, including reports
-and recall.
+The test comparator captures the new request in full, including reports,
+recall and the public map.
 
 ### Board and sandbox
 
@@ -413,11 +496,12 @@ there is no further prompt.
 
 ### Tactical play
 
-The 5e ruleset, maps, extensions and profiles express per-creature sight
-and reaction offers. Test a ward, an opportunity attack and a nested
-counter with restored decisions. A strategy may use a reported distance
-but cannot ask an unfiltered map about a secret. If more content is present
-at cutover, apply the same evidence and replay checks to it.
+The 5e ruleset, maps, extensions and profiles express per-creature sight and
+reaction offers. Test a ward, an opportunity attack and a nested counter with
+restored decisions. Terrain is a [public layer](#public-map), so gates and
+scores ask the map about steps, cover and sight. They cannot ask it about a
+private layer or an unreported creature. If more content is present at
+cutover, apply the same evidence and replay checks to it.
 
 ## Public cutover
 

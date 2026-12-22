@@ -8,8 +8,9 @@ This area of [the specification](../SPEC.md#v210--the-build-out) extends the
 bundled driver of [format 4](game-contract.md#driver-requests). Every
 expression a behavior set writes is an [evidence
 expression](game-contract.md#evidence-expressions): it reads the deciding
-agent's `reports` and `recall`, the option's public parameters, and public
-constants, and nothing of the state.
+agent's `reports` and `recall`, the option's public parameters, public
+constants, and the [public map](game-contract.md#public-map), and nothing
+else of the state.
 
 ## Strategy and evidence
 
@@ -316,9 +317,8 @@ space:
     from `from` to `to` (excluding `from`, including `to`), ties broken in the
     space's order; empty list if unreachable.
 - A path's expressions read the full state, so a rule that lets an agent plan
-  a route reports the cells or costs it may know. Whether an evidence
-  expression may ask for a path over public ground follows the answer to
-  [the open question on map queries](../SPEC.md#open-questions).
+  a route reports the cells or costs it may know. An evidence expression
+  can't call these functions ([Open questions](#open-questions)).
 - A path query is computed at most once per state, rule, and arguments. A
   test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
 - Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
@@ -385,6 +385,11 @@ Release: v2.1.0.
 
 Not contract. Resolve one by editing this file, then delete it here.
 
+- **May an evidence expression ask for a path?** Gates and scores may ask
+  about the [public map](game-contract.md#public-map) one step at a time. A
+  path whose `cost`, `step`, and `passable` read only public layers would
+  disclose nothing more, but most paths also price or bar occupied cells,
+  which an agent knows only from its reports.
 - **How do a ruleset's reports supply precedents?** Core keeps no list of
   perceived actions, and a recalled value carries no age or order. Does a
   behavior set map a declared report's fields to actor, intent, and age, does
