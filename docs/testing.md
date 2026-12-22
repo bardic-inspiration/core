@@ -153,6 +153,198 @@ Lessons that carry across projects:
 - **Identity tests** ("these two entry points call the *same* function")
   assert the reference itself, not merely equal output.
 
+## Evaluating the language
+
+The rules language makes two predictions, and a third check makes sure a
+person can follow the result:
+
+1. **Composing.** As authors try unfamiliar genres, more of their mechanics
+   should be expressed by what core already has.
+2. **Authoring.** An AI author should need fewer corrections to get unseen
+   rules right than with general-purpose tools.
+3. **Reading.** A human reader should be able to say, from the declarations
+   alone, who learns what and when.
+
+These are evaluations, not tests. They are **not part of the release gate**:
+`npm run check` does not run them, and a release does not wait on them
+([`ci.md`](ci.md)). A round is recorded the way
+[`evaluate`](../.agents/skills/evaluate/SKILL.md) says: fixtures, a script
+for every number, a baseline file, and the next round compared with it. Use
+that skill's "Record" section; this section says only what is specific to the
+language.
+
+Two rules hold for all three:
+
+- **Compiling is not evidence of authoring success.** A ruleset that compiles
+  and loads can still play wrongly. Only a passing behavioral test counts.
+- **Report only what was measured.** A cell with no measurement says
+  `not measured`, not an estimate.
+
+### 1. Composing rules across genres
+
+You need Node 22.6 or later, the repository installed (`npm install`), and
+about an afternoon.
+
+1. Pick the set of mechanics to sort: the rulesets under `rulesets/`, or
+   unfamiliar rule text. Write down the commit you start from
+   (`git rev-parse --short HEAD`).
+2. Split each into **mechanics**: the entries of its `ruleset.yaml`. Count
+   these kinds of entry: kinds, and each kind's fields, derived values and
+   checks; relations; signals; reactions; reports; procedures; intents.
+   Count what is written in the file and what compiles from it, so a kit
+   pattern's output is counted once, under the pattern.
+3. Sort every mechanic into exactly one bucket:
+
+   | Bucket | A mechanic goes here when |
+   |---|---|
+   | **Declared** | The ruleset wrote it, in the declarations core already has. |
+   | **Composed** | A kit pattern (`uses:`) produced it. |
+   | **By hand** | The ruleset wrote it out, and it has the shape of a kit pattern's output, because the pattern could not serve. Name the pattern and why. |
+   | **Core change** | The language could not say it, and core had to change first. Name the change (the PR) and the ruleset that needed it. |
+
+   A mechanic that is game-specific runtime code is not a bucket: it breaks
+   `INV-1` ([`architecture.md`](architecture.md) "Invariants"), so it is a
+   failure, not a count.
+4. Record one row per ruleset, and one for the set:
+
+   | Ruleset @ version | Declared | Composed | By hand | Core change | Total |
+   |---|---|---|---|---|---|
+   | example@0.1.0 | 40 | 6 | 2 | 1 | 49 |
+
+   (A row of invented numbers, to show the layout. The measured rows are
+   below.)
+5. Compare successive sets of similarly varied mechanics by the fraction
+   expressed **without a new primitive**: everything except the core-change
+   bucket. Report the fraction with the by-hand count beside it, because a
+   mechanic written out by hand is a pattern that did not fit.
+6. Save the counts as JSON from a script in the repo, with the date and
+   commit, so the next round can rerun it.
+
+#### Worked example: the five shipped rulesets
+
+Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
+2026-12-22 at commit `f630ff7` of the integration branch
+`dev/103-game-model`. Run it with
+`node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
+
+How it counts:
+
+- **Written** is the number of entries of the kinds in step 2 in the
+  ruleset's own `ruleset.yaml` (parsed with `yaml`). Extensions, behavior
+  sets, maps and scenarios are not counted.
+- **Composed** is the compiled count (`loadProject`, standard kit, no
+  extensions) minus the written count, for each kind of entry. A ruleset with
+  no `uses:` composes 0, which the script's output shows for four of the five.
+- **By hand** is a short list in the script: the written entries that spell
+  out what a pattern emits, each named. It is a judgement from reading the
+  files for the six patterns' shapes (`pool`, `budget`, `check`, `duration`,
+  `slots`, `stacking`), not a computation. Someone else could judge a
+  different entry to be a pattern's shape; the list is there to be disputed.
+  Those entries are taken out of Declared.
+- **Core change** cannot be counted from a ruleset's files. It is listed
+  below by name, from the history, not counted.
+
+| Ruleset @ version | Declared | Composed | By hand | Total |
+|---|---|---|---|---|
+| battleship@0.1.0 | 13 | 0 | 0 | 13 |
+| checkers@0.4.0 | 15 | 0 | 0 | 15 |
+| dnd-5e-2024-slice@0.6.1 | 140 | 29 | 0 | 169 |
+| holdem@0.5.0 | 41 | 0 | 0 | 41 |
+| junkyard@0.5.0 | 64 | 0 | 11 | 75 |
+| **All five** | **273** | **29** | **11** | **313** |
+
+What the table does and does not say:
+
+- Only the 5e slice uses the kit (10 `uses:` entries). All 29 composed
+  mechanics are its.
+- The junkyard writes its pool (`charge`: a field, a derived maximum, a check,
+  three signals and two reactions, 8 entries), its slots (`mounts` and the
+  check on it, 2) and its stacking (`armor`, 1) by hand, 11 in all. A kit
+  pattern cannot make a public field, and the junkyard's `machine` is a
+  public kind ([`format.md`](format.md) "Public kinds", and the junkyard's
+  entry in its ruleset notes). Of the 40 mechanics
+  that have a pattern's shape (29 composed, 11 by hand), the patterns made 29.
+  That is the whole case for or against the kit in this set, from two
+  rulesets.
+- Public kinds were added to core during this plan because Checkers needed
+  them (every piece is public, and an offer reads the board directly; #137).
+  That is one named core change. This round did not audit whether other core
+  changes in the plan were driven by a ruleset, so the Core change bucket is
+  not a complete count, and no fraction "without a new primitive" is claimed
+  for this set.
+- Declared dominates (273 of 313), but most of it was never a candidate for a
+  pattern: intents, procedures and reports are written per game. The counts
+  say how the five were written, not how much of an unseen game would be.
+- The five are the baseline. The next round selects a larger, disjoint set
+  of rulesets, counts it the same way, and compares.
+
+### 2. An AI author on unseen rules
+
+1. **Choose the cases.** Each is a short rule text for a mechanic or a game
+   the author has not seen, such as one no shipped ruleset has. Write each
+   case's **behavioral tests** from the rule text first, before choosing any
+   example.
+2. **Keep the tests independent of the examples.** The examples an author is
+   given are shipped rulesets and scenarios that are not the case. The tests
+   use other starting positions, other `{ rolls }` and other seeds
+   ([Deterministic, always](#deterministic-always)), and at least one test
+   per rule that no example exercises. Where what an observer learns matters,
+   the tests are [paired runs](#paired-runs). Keep the test files outside
+   the author's working copy and out of every message to it.
+3. **Fix the conditions.** Per case, the same rule text, the same examples,
+   the same time limit and the same number of feedback rounds for every
+   arm. An arm is one tool: core, or a comparable general-purpose one. Start
+   each author in a fresh session.
+4. **Run.** The author submits. A harness runs the tests and replies with the
+   failing test's name and message only. The author may revise, until a test
+   run passes or the feedback budget or time is spent.
+5. **Count**, for each case and arm:
+
+   | Count | Meaning |
+   |---|---|
+   | **First-pass success** | The first submission passes every behavioral test, before any feedback. |
+   | **Corrections to pass** | Submissions made after feedback, up to the first that passes. Each counts 1, however much it changed. Note whether each followed a compile error or a failing test. |
+   | **Unsolved** | The budget ended with a test still failing. |
+   | **Wrong play that compiles** | A submission that compiled and loaded, and failed a test. Count these among the corrections and among the unsolved, so a reader sees how many were wrong while looking right. |
+
+   | Case | Arm | First pass | Corrections | Unsolved | Compiled but wrong |
+   |---|---|---|---|---|---|
+   | example-case | core | no | 2 | no | 2 |
+
+   (A row of invented numbers, to show the layout. No arm has been run.)
+6. **Test outcomes and what each observer learns**: a case passes only if
+   its tests on results *and* its paired tests on what each seat is given
+   pass.
+7. Report each count with its case count, and what a count of one case can
+   say, which is little. Save the submissions, the test results and the
+   counts. They are the baseline.
+
+### 3. A human reader checking a result
+
+1. Give the reader the ruleset's declarations (and the scenario), not its
+   log, and a fixed set of choices and rolls to apply: a list of the intents
+   chosen at each decision, and the dice as `{ rolls }`.
+2. Ask, for each decision in turn: what the acting seat is offered, what each
+   other seat is told, and what changes. The reader writes this down before
+   seeing the trace.
+3. Play the same choices and rolls and print the trace
+   (`npm run play -- <ruleset> <scenario> <seed>`, or
+   [`replay`](api.md#replay-and-forks)).
+4. Compare each prediction with the trace, decision by decision, and record a
+   row for every difference:
+
+   | Decision | Seat | Predicted | Trace | Kind |
+   |---|---|---|---|---|
+   | 3 | blue | offered `fire` at 36 squares | offered 35 squares | offer |
+
+   (A row of invented values, to show the layout. No reader has been run.)
+5. **Keep every disagreement, including when the final position matches.** A
+   reader who reaches the right position by a wrong path has misread the
+   rules, and the table is where that shows. Tally by kind (offer, report,
+   state, end, roll use) and by who it was about.
+6. Report the number of decisions compared and the number that agreed, with
+   the disagreements listed in full, not a single score.
+
 ## Checking by hand
 
 If a change alters how a match plays, watch one — `npm run play -- <ruleset>
