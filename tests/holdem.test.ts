@@ -2,7 +2,8 @@
 // a flow, side pots, and hole cards that only their owner sees.
 
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, Match } from '../src/index.ts';
+import { compileBehaviors, fold, Match } from '../src/index.ts';
+import { viewOf } from '../src/runtime/session.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { choose, loadScenario, play, read as readState } from './helpers.ts';
 
@@ -140,6 +141,34 @@ describe('a hand', () => {
 });
 
 describe('hidden cards', () => {
+  it('shows a seat its own hole cards and nobody else\'s, and never the deck', () => {
+    const match = new Match(registry, scenario, 1);
+    const decision = match.advance()!;
+    for (const view of [match.view('west'), match.agentView('p-west')]) {
+      expect((view.entities['p-west'].fields.hole as number[]).length).toBe(2);
+      for (const other of ['p-north', 'p-east', 'p-south']) expect('hole' in view.entities[other].fields).toBe(false);
+      expect('deck' in view.game).toBe(false);
+      expect(view.entities['p-east'].fields.chips).toBe(990);
+      expect(Object.keys(view.experience)).toEqual([decision.agent]);
+    }
+  });
+
+  it('turns the cards of those still in face up at a showdown', () => {
+    // Everyone calls every street, so the first hand is shown down.
+    const match = new Match(registry, scenario, 2);
+    for (let decision = match.advance(); decision && match.state.game.hand === 1; decision = match.advance()) {
+      match.submit(decision.options.findIndex((option) => option.intent === 'call' || option.intent === 'check'));
+    }
+    const reveal = match.log.findIndex((event) => event.t === 'global' && event.field === 'street' && event.value === 'showdown');
+    expect(reveal).toBeGreaterThan(0);
+    // The state just before the showdown, and at it, as west sees them.
+    const before = viewOf(registry, fold(match.log.slice(0, reveal)), scenario.world, 'west');
+    const at = viewOf(registry, fold(match.log.slice(0, reveal + 1)), scenario.world, 'west');
+    expect('hole' in before.entities['p-north'].fields).toBe(false);
+    for (const id of ['p-north', 'p-east', 'p-south', 'p-west']) expect((at.entities[id].fields.hole as number[]).length).toBe(2);
+    expect('deck' in at.game).toBe(false);
+  });
+
   it('will not compile a behavior that reads another player\'s cards', () => {
     const cheat = {
       format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.5.0' },

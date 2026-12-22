@@ -46,7 +46,7 @@ private. Each branch replays without the driver that chose it.
 - An **option** is a binding whose gates all hold and whose ranged params (if
   any) have valid bounds. Domains, gates, and range bounds (`min`, `max`,
   `step`) are evaluated over the deciding agent's evidence alone
-  ([Driver requests](format.md#driver-requests)), with `seat` in scope; one
+  ([Evidence scope](format.md#evidence-scope)), which has no `seat`; one
   that would read anything hidden is refused when the ruleset compiles. A
   candidate whose range has `min > max`, `step <= 0`, or (for `int`) a
   non-whole `min`, `max`, or `step`, is omitted. Legal options with ranged params carry
@@ -117,8 +117,8 @@ private. Each branch replays without the driver that chose it.
 
 ## Evidence
 
-An agent decides on what it was told: its reports, what it recalls of
-reports it no longer holds, and the public kinds and map
+An agent decides on what it was told: the reports it holds, what it recalls
+(a report it still holds is in both), and the public kinds and map
 ([`format.md`](format.md) "Visibility"). One request serves legality
 (domains and gates) and scoring alike, and is built for the deciding agent,
 even when another agent shares its seat. If only a familiar is told of a
@@ -165,7 +165,7 @@ either behavior set: each reproduces its own log.
 ## Behaviors
 
 - A behavior gives a **score** per intent: a numeric expression over that
-  intent's params and `seat`, evaluated over the deciding agent's evidence.
+  intent's discrete params, evaluated over the deciding agent's evidence.
   An intent it does not score counts as 0.
 - A **goal** has a name, a condition, and a factor per intent. While its
   condition holds for an option, that option's score is multiplied by the

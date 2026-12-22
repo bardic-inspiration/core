@@ -21,7 +21,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.1, title: D&D 5e (SRD 5.2) combat slice }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2, title: D&D 5e (SRD 5.2) combat slice }
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -259,10 +259,10 @@ relations:
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
 reports:
-  # What a creature knows about itself that does not change during play, told once when play starts. `self` is the
-  # key under which the creature itself appears among its contacts; `weapons` and `spells` are ids.
+  # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
+  # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
+  # `weapons` and `spells` are ids. It is recalled, which is how the rules know what the creature was last told.
   known:
-    recall: false
     fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", spells: "list<string>" }
   # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
   # and before a reaction is asked of it. `slotLevels` are the levels it has a slot left in, lowest first, and
@@ -394,6 +394,32 @@ reactions:
               - let: { countered: "countered || stopped" }
 
 procedures:
+  introduce:
+    doc: >-
+      Tells a creature what it knows of itself that its own turns do not
+      change, if it has not been told or a referee has changed it since. So a
+      creature a referee adds during play is told before it is asked anything.
+    params: { who: creature }
+    do:
+      - let: { weapons: "who.wields.map(w, w.id)", spells: "who.knows.map(s, s.id)" }
+      - if: >-
+          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.speed && k.fields.hpMax == who.hpMax
+            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.nimbleEscape && k.fields.weapons == weapons && k.fields.spells == spells)
+        then:
+          - observe:
+              to: who
+              report: known
+              key: "'known'"
+              with:
+                self: who.id
+                side: who.side
+                speed: who.speed
+                hpMax: who.hpMax
+                reach: who.reach
+                nimbleEscape: who.nimbleEscape
+                weapons: weapons
+                spells: spells
+
   refresh:
     doc: >-
       Tells a creature what it can know now: its own state, and each creature
@@ -403,6 +429,8 @@ procedures:
       comes, after each thing it does, and before it is asked for a reaction.
     params: { who: creature }
     do:
+      - call: introduce
+        with: { who: who }
       - observe:
           to: who
           report: me
@@ -1044,19 +1072,8 @@ flow:
       - roll: { as: d20, d: 20 }
       # Nobody is surprised: a reaction is ready before a creature's first turn.
       - set: { combatant.initiative: "d20 + combatant.mod['dex']", combatant.reaction: combatant.reactionMax }
-      - observe:
-          to: combatant
-          report: known
-          key: "'known'"
-          with:
-            self: combatant.id
-            side: combatant.side
-            speed: combatant.speed
-            hpMax: combatant.hpMax
-            reach: combatant.reach
-            nimbleEscape: combatant.nimbleEscape
-            weapons: "combatant.wields.map(w, w.id)"
-            spells: "combatant.knows.map(s, s.id)"
+      - call: introduce
+        with: { who: combatant }
   - while: true
     do:
       - set: { game.round: "game.round + 1" }

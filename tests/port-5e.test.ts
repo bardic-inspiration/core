@@ -5,7 +5,7 @@
 import { standardKit } from '../src/kit.ts';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadMap, loadScenario, Match, type Behaviors, type GameEvent, type Registry, compile } from '../src/index.ts';
+import { compileBehaviors, loadMap, loadScenario, Match, UtilitySeat, type Behaviors, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { loadProject, readProject } from '../src/node.ts';
 import { measure, readRecords, RECORDS_FILE, RULESETS_DIR } from '../scripts/measure.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
@@ -414,5 +414,36 @@ describe('what a creature out of sight does unseen', () => {
     expect(agent(match)).toBe('m');
     expect(match.state.entities.m.fields.pos).toEqual({ x: 3, y: 2 });
     expect(match.log.filter((entry) => entry.t === 'observe' && entry.report === 'leaving')).toEqual([]);
+  });
+});
+
+describe('a behavior with no enemy in sight', () => {
+  const BOW = { id: 'bow', kind: 'weapon', fields: { name: 'Bow', ability: 'dex', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 80, longRange: 320 } };
+
+  it.each(['sniper', 'skirmisher', 'medic'])('goes to where it last saw one, though it could shoot that far (%s)', (name) => {
+    // a sees c across open ground, and then c is moved behind the wall: a still has a clear line to where c was.
+    const match = new Match(t.registry, t.scenario([
+      { id: 'a', seat: 'a', side: 'blue', at: [0, 0], wields: ['bow'] },
+      { id: 'c', seat: 'c', side: 'red', at: [4, 4], wields: ['sword'] },
+    ], { walled: true, items: [BOW] }), 1, { rolls: [20, 1] });
+    expect(agent(match)).toBe('a');
+    match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 10, y: 2 } } }]);
+    choose(match, 'a', 'endTurn');
+    while (agent(match) !== 'a') idle(match);
+    expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['a']);
+    const seat = new UtilitySeat(t.behaviors.byName.get(name)!);
+    const far = () => { const { x, y } = match.state.entities.a.fields.pos as { x: number; y: number }; return Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
+    let closest = far();
+    const from = closest;
+    for (let i = 0; i < 6 && agent(match) === 'a'; i++) {
+      const choice = seat.choose(match.request());
+      expect(typeof choice).toBe('number');
+      match.submit(choice as number);
+      closest = Math.min(closest, far());
+    }
+    // It walked up to the place, found nobody there, and no longer thinks of it.
+    expect(from).toBe(4);
+    expect(closest).toBeLessThanOrEqual(1);
+    expect((match.experience('a').recall.contact).map((contact) => contact.key)).not.toContain('c');
   });
 });

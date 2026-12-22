@@ -16,7 +16,7 @@ Three questions separate the responsibilities of a game and its players.
 | Question | Where to look |
 |---|---|
 | What is true and what happened? | The ruleset defines the facts and how they change. A scenario supplies the starting position. The runtime resolves effects and chance against the full state and records events in the [log](matches.md#the-log-replay-and-forks). |
-| What evidence does an agent have? | The ruleset declares [visibility](format.md#visibility) and the [reports](format.md#reports) its rules give an agent. The runtime hands a driver that evidence and nothing else ([decisions](decisions.md#evidence)). |
+| What evidence does an agent have? | The ruleset declares the [reports](format.md#reports) its rules give an agent and what is [public](format.md#public-kinds). The runtime hands a driver that evidence and nothing else ([decisions](decisions.md#evidence)). |
 | Who chooses? | A prompt names an agent. Its seat routes the [decision](decisions.md#ask-choose-record) to a driver. The driver can weigh evidence and make a poor choice. The rules resolve the consequences. |
 
 Two players can see the same bet and draw opposite conclusions. A belief

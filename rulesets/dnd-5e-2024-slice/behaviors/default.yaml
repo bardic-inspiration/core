@@ -6,11 +6,12 @@
 # key, which is what a `target` is), the damage types it has found a creature
 # to resist (`reports.resist`), what it last saw of a creature that has gone
 # from sight (`recall.contact`), and the public map. A creature that sees no
-# enemy goes to where it last saw one, and with none in mind advances on the
-# middle of the map.
+# enemy makes for where it last saw one, however far it can shoot, and with none
+# in mind advances on the middle of the map. The spellcasters keep their distance
+# from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.1 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
 
 behaviors:
   hunter:
@@ -52,7 +53,8 @@ behaviors:
               foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
                 : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                     cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
-                      near < 30 && next > near ? 120
+                      reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
+                        : near < 30 && next > near ? 120
                         : arms.exists(w, foes.exists(c, distance(me.pos, c.pos) <= w.maxRange && lineOfSight(me.pos, c.pos))) ? -5
                         : arms.exists(w, foes.exists(c, distance(to, c.pos) <= w.maxRange && lineOfSight(to, c.pos))) ? 60
                         : (near - next) * 2))))))
@@ -124,7 +126,8 @@ behaviors:
               foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
                 : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                     cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
-                      me.threatened && !me.disengaged ? -5
+                      reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
+                        : me.threatened && !me.disengaged ? -5
                         : near < 20 && next > near ? 150
                         : arms.exists(w, foes.exists(c, distance(me.pos, c.pos) <= w.maxRange && lineOfSight(me.pos, c.pos))) ? -5
                         : arms.exists(w, foes.exists(c, distance(to, c.pos) <= w.maxRange && lineOfSight(to, c.pos))) ? 60
@@ -178,7 +181,8 @@ behaviors:
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
               : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                   cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
-                    near < 20 && next > near ? 60
+                    reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
+                      : near < 20 && next > near ? 60
                       : foes.exists(c, distance(me.pos, c.pos) <= 60 && lineOfSight(me.pos, c.pos)) ? -5
                       : foes.exists(c, distance(to, c.pos) <= 60 && lineOfSight(to, c.pos)) ? 40
                       : (near - next) * 2)))))

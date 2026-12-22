@@ -115,6 +115,19 @@ const reports = (decision: CapturedDecision) => decision.request.reports as Reco
 
 // ---- What the shooter is given --------------------------------------------------------------------------------
 
+describe('what an engine\'s view of a seat shows', () => {
+  it('has the seat\'s own ships and none of the other fleet, by view and by agentView', () => {
+    const { registry, scenario } = sea();
+    const match = new Match(registry, scenario(), 1);
+    match.advance();
+    for (const view of [match.view('red'), match.agentView('p-red')]) {
+      const owners = Object.values(view.entities).filter((entity) => entity.kind === 'ship').map((entity) => entity.fields.owner);
+      expect(owners.length).toBeGreaterThan(0);
+      expect(new Set(owners)).toEqual(new Set(['red']));
+    }
+  });
+});
+
 describe('INV-6: a shot at a square that holds a ship, and one that holds none', () => {
   const s = sea();
   const [hit, miss] = pair(s, HARBOR, EMPTY);
