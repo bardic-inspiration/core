@@ -107,6 +107,11 @@ private. Each branch replays without the driver that chose it.
 - Choosing an index that is not an option is an error and records nothing.
 - A replay or a fork restores each seat's stream from the log, so a decision
   can be replayed without the original driver (`INV-3`, `INV-4`).
+- Two drivers can take different options from one offer. Each branch folds
+  and replays from its own log, and neither changes the other. A snapshot
+  also keeps a draw made at the pending decision, which a log does not hold
+  until the choice is made: a match restored from one draws the next number,
+  and a fork draws that one again.
 - After the choice, the runtime runs the intent's effects against the full
   state. An offered attack can miss. The `intent` records the attempt even
   when the target takes no damage.
@@ -123,7 +128,13 @@ private. Each branch replays without the driver that chose it.
   agents on that seat with viewer-independent items.
 
 The driver request uses the deciding agent's view, even when another agent
-shares its seat. Read [Hidden information](matches.md#hidden-information)
+shares its seat. If only a familiar sees a trap, the trap is in the seat's
+view and in the familiar's requests, and moving it changes nothing in the
+wizard's. When a rule gives the familiar to another seat, its awareness and
+memory go with it, and the old seat's view loses the trap. A rule that
+passes on a warning tells the wizard what the rule writes and no more.
+
+Read [Hidden information](matches.md#hidden-information)
 before exposing a view to a player.
 
 ## Memory

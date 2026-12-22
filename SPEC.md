@@ -20,7 +20,6 @@ on that contract and adds to it. Every example here is written in format 4.
 |---|---|
 | [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: facts, events, observations, memory, inference and choices, with timing, replay and paired tests. |
 | [`spec/game-contract.md`](spec/game-contract.md) | v2.0.0: format 4 declarations, evidence, drivers, settlement, the log and migration. |
-| [`spec/game-conformance.md`](spec/game-conformance.md) | v2.0.0: the test controls written before the engine changes. |
 | [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
@@ -68,7 +67,7 @@ Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 Format 4 replaces the checkpoint, driver and log contracts. The release
 requires the [game contract](spec/game-contract.md), [returned
 values](#returned-values), [vertical space](#vertical-space) and these
-observable results across the [conformance cases](spec/game-conformance.md).
+observable results across the [paired tests](spec/game-ontology.md#paired-tests).
 
 - An author can disclose a transient event to a specific observer, mask
   a subject and change recall without changing what happened.
