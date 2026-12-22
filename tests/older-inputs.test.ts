@@ -71,7 +71,7 @@ describe('an older log in replay, fork, a nonempty fold or a summary', () => {
   /** The log with a later entry no rules could make sense of: what is read first decides what is said. */
   const spoiled = (): GameEvent[] => log.map((entry, at) => (at === 2 ? ({ ...entry, t: 'nonsense' } as unknown as GameEvent) : entry));
 
-  it('is a format 3 log, written by core v1.1.1', () => {
+  it('is a format 3 log, from an unreleased build whose seed entry says core 1.1.1', () => {
     expect(log[0]).toMatchObject({ t: 'seed', format: 3, core: '1.1.1' });
   });
 

@@ -89,64 +89,38 @@ core exports none of it.
   differs. It tests the secret in the effects, never in a gate or a domain,
   where a candidate that reads it is left out
   ([`decisions.md`](decisions.md) "Ask").
-- Every comparison starts at setup and runs through the next decision after the
-  same play: the request with its options (counts, order, bound values), the
-  bundled behavior's scores and chosen parameters, and what a bad submission is
-  told. A run's log, a gap in event numbers, an id allocation counter, a random
-  stream position or a raw state hash is not what a player is given, and a player-facing error never carries more than the public
-  index or bound. Before the rules reveal something, everything is equal; at the
-  reveal, assert the exact permitted difference (a hit versus a miss), and
+- Run both with the same rules, public setup, observer and behavior, and the
+  same choices and seat draws up to the first difference the rules allow.
+- Compare everything the observer is given, in order, from setup through the
+  next decision after the same play: whether a prompt comes at all and whether
+  the match ends; the reports and recall, with their keys, which are the
+  identities the observer recognizes; the options, with their count, order,
+  entity ids, and range minima, maxima and steps; the bundled behavior's
+  scores and chosen values; and what a refused submission is told. A run's log,
+  a gap in event numbers, an id allocation counter, a random stream position or
+  a raw state hash is not what a player is given, and a player-facing error
+  never carries more than the public index or bound.
+- Before the rules reveal something, everything is equal. At the reveal, assert
+  the exact permitted difference (a hit versus a miss). Where what was told
+  stays equal, go on comparing through the next decision; where it differs,
   compare each continuation to its own expected evidence.
 - Apply the pair to a closed game and to one with a referee alike: a referee's
   privileged view is never what a driver is given.
-- Vary what the secret is. Two encounters with a masked stranger look the same
-  whether it is one person or two, until a report reuses a key
-  ([`tests/recognition.test.ts`](../tests/recognition.test.ts)). A hidden
-  creature made or not leaves the next public entity the same id and the same
-  place in its list, until a report or a write to a public field shows it
-  ([`tests/public-kinds.test.ts`](../tests/public-kinds.test.ts) "ids that core
-  assigns to a public entity").
 - Include a control in which the rules deliberately reveal the secret, and
   assert the pair catches it at the reveal and not before. A runtime that hides
   everything fails that case.
-- [`tests/battleship.test.ts`](../tests/battleship.test.ts) is the worked
-  example. A shot at a square that holds a ship and one that holds none (the
-  two positions differ only in the other fleet's placement) give the shooter the
-  same request, ordered targets and scores before the shot, and differ at the
-  reveal by the one `hit` field. A shot that strikes a different ship without
-  sinking it, with the same play after, gives the shooter equal requests
-  through the next prompt and every one after, while the logs tell the ships
-  apart (use hits that sink nothing, so no other report distinguishes them). The
-  match ends with the shot that tells the last square of a fleet, in every
-  placement. The controls report the ship, a count that moves only on a hit, and
-  a sunk ship, and are caught at the report. A shot at a square already tried
-  or off the board makes no attempt and spends nothing.
-  [`tests/spell-pair.test.ts`](../tests/spell-pair.test.ts) casts a charm at a
-  disguised dragon and at a humanoid who saves, in a whole match: the offer,
-  the slot spent, the die rolled, the report and the next request are the same,
-  and the log names the immunity and the save.
-- [`tests/junkyard-pair.test.ts`](../tests/junkyard-pair.test.ts) varies a
-  rival machine's brain in the sandbox: the other seat is given equal requests
-  through every decision, and the brain's own seat is told it, which is the
-  control.
-- [`tests/stolen-sword.test.ts`](../tests/stolen-sword.test.ts) plays a theft
-  in a test-only ruleset and varies one thing at a time: the world (a sale the
-  guard is not told of), the event (a taking nobody sees), the observation
-  (a distraction for the guard alone), the memory (a forgotten identification)
-  and the choice (two drivers, one request). Each has a control that shows the
-  change differs, in the log or in what the guard is given. Testimony is gated on
-  recall and holds for every driver: offered after the identification, not after
-  forgetting it, offered again once restored, with one transfer and one sighting
-  in the log. Two forks from one decision, one correcting what the guard recalls,
-  keep their own evidence and replay to their own logs.
-  [`tests/familiar.test.ts`](../tests/familiar.test.ts) shares a seat between a
-  wizard and a familiar: the wizard's requests are equal whether the familiar saw
-  a trap or nothing, and whichever route it saw, until a warning tells it there
-  is one, and the control that puts the route in the warning is caught there. A
-  familiar moved to another seat takes its evidence, and the wizard is given
-  nothing. A cautious and an aggressive scout forked from one decision are
-  given the same evidence and offers and choose differently, and each branch
-  replays without a behavior set.
+
+The pairs that ship:
+
+| Test | What differs | What the observer is given |
+|---|---|---|
+| [`battleship.test.ts`](../tests/battleship.test.ts) | A ship under the square or none; one ship under it or another, sinking neither | The same ordered targets, scores and refusals before the shot, and one `hit` field at it; nothing that tells the ships apart, through every later request. Controls: a report naming the ship, a count that moves only on a hit, a sunk ship. |
+| [`spell-pair.test.ts`](../tests/spell-pair.test.ts) | A charm at a disguised dragon, or at a humanoid who saves | The same offer, slot spent, die rolled, report and next request; the log names the immunity and the save. |
+| [`junkyard-pair.test.ts`](../tests/junkyard-pair.test.ts) | A rival machine's brain | Equal requests for the other seat; the brain's own seat is told it, which is the control. |
+| [`stolen-sword.test.ts`](../tests/stolen-sword.test.ts) | Each row of the [six distinctions](architecture.md#fact-event-observation-memory-inference-choice) alone, and testimony gated on recall | What the guard is given changes only where its row says; two forks keep their own evidence. |
+| [`familiar.test.ts`](../tests/familiar.test.ts) | A trap the familiar sees or none, and its route; a change of seat; two scouts' behaviors | The wizard's requests are equal until a warning; evidence moves with the familiar ([Who is behind a seat](decisions.md#who-is-behind-a-seat)). |
+| [`recognition.test.ts`](../tests/recognition.test.ts) | One masked stranger or two | The same, until a report reuses a key. |
+| [`public-kinds.test.ts`](../tests/public-kinds.test.ts) "ids that core assigns to a public entity" | A hidden creature made or not | The next public entity's id and place in its list are the same. |
 
 ## Tests that guard invariants
 
@@ -236,8 +210,7 @@ about an afternoon.
 #### Worked example: the five shipped rulesets
 
 Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
-2026-12-22 at commit `f630ff7` of the integration branch
-`dev/103-game-model`. Run it with
+2026-12-22, for the ruleset versions in the table. Run it with
 `node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
 
 How it counts:
@@ -279,10 +252,9 @@ What the table does and does not say:
   that have a pattern's shape (29 composed, 11 by hand), the patterns made 29.
   That is the whole case for or against the kit in this set, from two
   rulesets.
-- Public kinds were added to core during this plan because Checkers needed
-  them (every piece is public, and an offer reads the board directly; #137).
-  That is one named core change. This round did not audit whether other core
-  changes in the plan were driven by a ruleset, so the Core change bucket is
+- One core change is named: public kinds, which Checkers needed (every piece
+  is public, and an offer reads the board directly; #137). This round did not
+  audit whether any other core change was driven by a ruleset, so the Core change bucket is
   not a complete count, and no fraction "without a new primitive" is claimed
   for this set.
 - Declared dominates (273 of 313), but most of it was never a candidate for a
@@ -309,7 +281,9 @@ What the table does and does not say:
    arm. An arm is one tool: core, or a comparable general-purpose one. Start
    each author in a fresh session.
 4. **Run.** The author submits. A harness runs the tests and replies with the
-   failing test's name and message only. The author may revise, until a test
+   failing test's name and message only. The repository has no harness yet:
+   the first round writes one, a script that runs a case's tests against a
+   submission and prints only that. The author may revise, until a test
    run passes or the feedback budget or time is spent.
 5. **Count**, for each case and arm:
 
@@ -334,15 +308,16 @@ What the table does and does not say:
 
 ### 3. A human reader checking a result
 
-1. Give the reader the ruleset's declarations (and the scenario), not its
-   log, and a fixed set of choices and rolls to apply: a list of the intents
-   chosen at each decision, and the dice as `{ rolls }`.
+1. Play a match and keep its log from the reader
+   (`npm run play -- <ruleset> <scenario> <seed>` prints it). Give the reader
+   the ruleset's declarations and the scenario, and from the log only the
+   choices and the dice: the intent and parameters of each `intent` entry, and
+   the values of each `roll` entry.
 2. Ask, for each decision in turn: what the acting seat is offered, what each
    other seat is told, and what changes. The reader writes this down before
    seeing the trace.
-3. Play the same choices and rolls and print the trace
-   (`npm run play -- <ruleset> <scenario> <seed>`, or
-   [`replay`](api.md#replay-and-forks)).
+3. Show the reader the log, the trace of that play. The same choices give
+   the same log again through [`replay`](api.md#replay-and-forks).
 4. Compare each prediction with the trace, decision by decision, and record a
    row for every difference:
 
