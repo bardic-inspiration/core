@@ -26,21 +26,17 @@ space](../docs/format.md#vertical-space).
 
 Plan: #103.
 
-A subject report privately associates its key with an entity for this
-observer. A visible key is an authored name such as `masked`, independent
-of allocation order. Reuse across encounters asserts recognition. A new
-key asserts no link. Rebinding a key can express mistaken recognition.
-A second observer's mapping is independent even on the same seat.
-A replacement affects subsequent offers only. A remembered report carries
-no live reference.
+[Recognition is built](../docs/format.md#recognition): a subject report binds
+its key to an entity for one observer, and the observer sees the key alone.
+What follows is how a driver acts on a contact.
 
 A current contact remains an apparent target until withdrawn or replaced,
-even if its subject is destroyed. Resolve the binding captured for the
-selected option. Destruction leaves no live target and cannot redirect
-the attempt to a new entity reusing an id. The private binding therefore
-includes the subject's creation event. A rule can still spend the cost
-and report an apparent failure. A change to a pending decision by a
-referee discards its bindings and rebuilds the offer.
+even if its subject is destroyed. The driver can use only the key as a
+target. Resolve the binding captured for the selected option, so that a
+replacement after the offer cannot redirect the attempt. A rule can still
+spend the cost and report an apparent failure when the subject is gone.
+A change to a pending decision by a referee discards its bindings and
+rebuilds the offer.
 
 For example, the guard receives a contact while the bystander sees only
 the transfer. Here `stranger` is a private entity binding and the driver

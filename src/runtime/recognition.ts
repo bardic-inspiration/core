@@ -1,0 +1,51 @@
+// Recognition: what an observer is given of the entity a report is about, and
+// how a binding it captured is resolved later. Internal until the cutover.
+// An observer sees an authored key and the report's fields, never the entity.
+
+import type { GameEvent, State, Value } from './state.ts';
+
+/** A contact as its observer sees it: the report and its key, with no reference to an entity. */
+export interface Contact {
+  report: string;
+  key: string;
+  fields: Record<string, Value>;
+}
+
+/** The entity a contact pointed at when it was captured, with the log entry that created it. Never shown to a driver. */
+export interface Binding {
+  readonly id: string;
+  readonly created: number;
+}
+
+/** The current reports of `agent` that are about a subject, in the order the agent first held them. */
+export function contactsOf(state: State, agent: string): Contact[] {
+  const out: Contact[] = [];
+  for (const [report, keys] of Object.entries(state.experience[agent] ?? {})) {
+    for (const [key, entry] of Object.entries(keys)) {
+      if (entry.current?.subject) out.push({ report, key, fields: structuredClone(entry.current.fields) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The binding `agent` holds at `(report, key)` now, copied so a later rebinding
+ * or withdrawal cannot change it. Undefined when nothing current is held there,
+ * so a withdrawn key cannot bind anything.
+ */
+export function captureBinding(state: State, agent: string, report: string, key: string): Binding | undefined {
+  const subject = state.experience[agent]?.[report]?.[key]?.current?.subject;
+  return subject ? Object.freeze({ id: subject.id, created: subject.created }) : undefined;
+}
+
+/**
+ * The live entity a captured binding points at, or null. A destroyed subject
+ * leaves no target, and a new entity with the same id is not the subject,
+ * because only the entity the creation entry made counts.
+ */
+export function resolveBinding(state: State, log: readonly GameEvent[], binding: Binding): string | null {
+  if (!state.entities[binding.id]) return null;
+  let created: number | undefined;
+  for (const event of log) if (event.t === 'create' && event.id === binding.id) created = event.seq;
+  return created === binding.created ? binding.id : null;
+}
