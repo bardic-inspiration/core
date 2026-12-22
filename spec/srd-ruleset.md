@@ -62,11 +62,11 @@ level").
 
 | Level | Holds |
 |---|---|
-| System | Core itself: format 3, the runtime, the function library, the kit. |
+| System | Core itself: format 4, the runtime, the function library, the kit. |
 | Ruleset | `dnd-5e-2024` manifest and modules: kinds, relations, intents, procedures, signals, reactions, paths, the flow, the space. |
 | Extension | Changes to what `dnd-5e-2024` leaves `open`. |
 | Content | `content` documents: `shared` read-only definitions (spells, base item definitions) and `template` instances (monster stat blocks, items, character exports). |
-| Scenario | Content placements (`from`), character `slots`, map reference, seats, end conditions, checkpoint limits. |
+| Scenario | Content placements (`from`), character `slots`, map reference, seats, scheduled end conditions, limits. |
 | Match | A scenario, a seed, seat bindings, and decisions; its log. |
 
 - **Content is a level of its own.** No shipped scenario writes a stat block
@@ -91,7 +91,7 @@ listed in `ruleset.yaml`, subject to core's direct-dependency rules
 |---|---|---|
 | `core` | `[]` | Abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures. |
 | `equipment` | `[core]` | Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), weapons, weapon properties and mastery, attunement, carrying capacity, item parts. |
-| `combat` | `[core, equipment]` | `creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (on per-agent `visible`), opportunity attacks, death saves, combat flow, checkpoints (`action`, `turn`, `round`), encounter seams. |
+| `combat` | `[core, equipment]` | `creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](game-contract.md#reports) and can [recognize](game-contract.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams. |
 | `magic` | `[core, combat]` | `spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, single- and multiclass slot tables, pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds). |
 | `characters` | `[core, equipment, combat, magic]` | Play-based character creation and level-up intents (levels 1–20), species traits, backgrounds, feats, ability score improvements, spell-preparation and class-configuration presets. |
 | 12 class modules (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) | `[core, combat, characters]` (+ `magic` / `equipment` as needed) | Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`SPEC.md`](../SPEC.md) "Composed derived values"). |
@@ -151,7 +151,7 @@ isolated from each other and from lower-layer procedure bodies.
 
 ## Two modes of play
 
-- **Combat is played.** It has a scheduler (`flow`), checkpoints, seats with
+- **Combat is played.** It has a scheduler (`flow`), scheduled end conditions, seats with
   real choices, and an end, so it is tested by simulated matches as well as by
   rule tests.
 - **Noncombat rules are correct and callable, not self-playing.** Each is an
@@ -176,7 +176,7 @@ isolated from each other and from lower-layer procedure bodies.
   5.2 rule unit (one independently testable rule clause, mapped to its SRD
   chapter, `mode: combat | noncombat`, and owning `module`).
   ```yaml
-  format: 3
+  format: 4
   ruleset: { id: dnd-5e-2024 }
   units:
     - id: combat.opportunity-attack
@@ -206,18 +206,16 @@ Five layers, each catching what the others cannot:
 |---|---|
 | Rule tests | One or more per `modelled` unit: scripted decisions and known `rolls` overrides ([`docs/api.md`](../docs/api.md) "Roll overrides"; no seed-searching), asserting on the log and the state. |
 | Content conformance | Every shipped stat block's derived numbers (HP, AC, PB, saves, attack bonuses, spell DCs, passive Perception) equal the published SRD 5.2 values in self-contained conformance fixtures inside this repo (no cross-repo CI dependency on `ttrpg-library`, while preserving field compatibility). |
-| State properties | Every `kind.checks` holds at every checkpoint and after every simulated match, character-building matches included. |
+| State properties | Every `kind.checks` holds at every [settlement](game-contract.md#settlement) and after every simulated match, character-building matches included. |
 | Rule coverage | Core's `CoverageTracker` ([`docs/api.md`](../docs/api.md) "Rule coverage") runs across the test suite and reports any unexercised intent, procedure, reaction, or branch. |
 | Recorded matches | Regression in `data/matches.jsonl` (seeds 1 to 40) over scenarios chosen to span the ledger's combat units. |
 
-For rules involving concealment, check both the full result and the
-deciding creature's evidence. Give two creatures on one seat different
-lines of sight. Verify each offer and behavior score through that creature's
-view, even when the seat can see both views. Resolve the same attempt
-with a scripted choice and a utility driver making that choice. The
-effects agree with matching dice. Treat any need for subjective identities
-or false impressions as a format 3 gap. [Recognition](game-contract.md#recognition)
-belongs to format 4.
+For rules involving concealment, check both the full result and the deciding
+creature's evidence. Give two creatures on one seat different lines of sight.
+Verify that each creature's offer and behavior scores come from its own
+reports, even when the seat controls both. Resolve the same attempt with a
+scripted choice and a utility driver making that choice. The effects agree
+with matching dice.
 The [disguised dragon](game-ontology.md#an-option-is-permission-to-try)
 illustrates the general model and makes no ruling about a particular SRD
 spell.
@@ -228,7 +226,12 @@ Not contract. Resolve one by editing this file, then delete it here.
 
 - **Which additional format changes do the hard cases need?** Beyond the
   primitives already specified in [`SPEC.md`](../SPEC.md) (agents, returned
-  values, checkpoints, modules, composed derived values, content, path costs,
+  values, reports, settlement, modules, composed derived values, content, path costs,
   ranged parameters), spikes for multi-square footprints, changing form / Wild Shape, and
   multiclass slot aggregation may surface format gaps; each is specified in
   `SPEC.md` before building the rules that depend on it.
+- **Does `dnd-5e-2024` use [vertical space](../SPEC.md#vertical-space)?** SRD
+  5.2 has flying, falling, and climbing. A vertical space models them as
+  position, at the cost of a level in every map and offer. A flat space keeps
+  height as a field on the creature. Settle it before the `combat` module,
+  which owns position.

@@ -1,9 +1,8 @@
 # Brief: decisions beyond v2.1.0
 
-Plan: [#28](https://github.com/bardic-inspiration/core/issues/28).
-
-Exploratory directions beyond the [decision system](decisions.md).
-Each needs a spike and a separate design before it becomes contract.
+Exploratory directions beyond the [decision system](decisions.md). No plan
+builds them. Each needs a spike and a separate design before it becomes
+contract.
 
 These experiments concern a driver interpreting the evidence a game
 provides. Apply [agent perception](../SPEC.md#agent-perception) to every
@@ -42,9 +41,9 @@ Only evidence the rules convey can correct the guess during play.
   a subsequent match in a campaign without breaking determinism (`INV-3`).
 - **Per-agent log projection and speculative netcode.** Explore sending
   only the agent's observations and reconciling speculative client forks
-  against an authoritative server log using marked rolls. Existing
-  [`perceive` entries](../docs/decisions.md#memory) record memory changes.
-  Selecting those entries alone cannot reconstruct the agent's experience.
+  against an authoritative server log using marked rolls. The log's
+  [evidence entries](game-contract.md#authoritative-log) carry private
+  bindings and positions, so a projection sends their public values only.
 
 ## Open questions
 

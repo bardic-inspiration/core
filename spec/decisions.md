@@ -4,12 +4,12 @@ How the bundled utility driver chooses for an agent and how rules and
 drivers query path distance.
 
 Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
-This area of [the specification](../SPEC.md#v210--the-build-out) extends
-the [existing decision contract](../docs/decisions.md). It uses the
-format 3 visibility, memory and checkpoint rules. For format 4,
-[driver requests](game-contract.md#driver-requests) and
-[evidence expressions](game-contract.md#evidence-expressions) govern
-which inputs a strategy can use.
+This area of [the specification](../SPEC.md#v210--the-build-out) extends the
+bundled driver of [format 4](game-contract.md#driver-requests). Every
+expression a behavior set writes is an [evidence
+expression](game-contract.md#evidence-expressions): it reads the deciding
+agent's `reports` and `recall`, the option's public parameters, and public
+constants, and nothing of the state.
 
 ## Strategy and evidence
 
@@ -31,59 +31,66 @@ The driver scores the options the runtime has already enumerated.
 
 | Level | Supplies |
 |---|---|
-| Runtime | The agent's view, remembered evidence, ordered options, bounds, path queries and the seat's random stream. |
+| Runtime | The agent's current reports and recall, ordered options, bounds and the seat's random stream. |
 | Bundled driver | Uses core's scoring, prediction, selection and ranged-value calculations to choose from the offer. |
-| Ruleset | Visibility rules, checkpoints, path cost rules, and optional agent archetypes. |
+| Ruleset | What it reports and to whom, any clock it reports, and path cost rules. |
 | Behavior set | Helpers, considerations, response curves, profiles (preset or derived), prediction priors, ranged-value formulas, and selection modes. |
 | Scenario and the current state | Agents, seat bindings, and live inputs. |
 
-- A driver's **considerations** draw on the deciding agent's awareness and
-  memory and the driver's own predictions.
+- A driver's **considerations** draw on the deciding agent's evidence and the
+  driver's own predictions.
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
-## Remembering with decay
+## Precedents and decay
 
 Release: v2.1.0.
 
-A behavior profile configures how much of the deciding agent's memory it
-reads and how it weighs it. Neither changes what memory holds
-([`docs/decisions.md`](../docs/decisions.md)).
+A **precedent** is an action the deciding agent has evidence of: who appeared
+to act, as the key the agent knows them by, which intent it looked like, how
+old it is, and the actor's archetype and kind where the ruleset reports them.
+Precedents come from the agent's evidence alone. How a ruleset's reports
+supply them is an [open question](#open-questions); the rules below take the
+list as given, oldest first.
 
-- `memory.length`: a whole-number expression over `self`, clamped to
-  `[0, MAX_MEMORY_LENGTH]`. `memory.actions` then holds only the most recent
-  `length` entries. Default `MAX_MEMORY_LENGTH`.
-- `memory.decay`, giving each perceived action a `weight` in `[0, 1]`:
+A behavior profile configures how many precedents it reads and how it weighs
+them. Neither changes what the agent can recall.
+
+- `memory.length`: a whole-number evidence expression, clamped to
+  `[0, MAX_MEMORY_LENGTH]`. The profile reads only the most recent `length`
+  precedents. Default `MAX_MEMORY_LENGTH`.
+- `memory.decay`, giving each precedent a `weight` in `[0, 1]` from its `age`:
   - `{ kind: none }` (default): `1`;
   - `{ kind: linear, halfLife: h }`: `max(0, 1 - age / (2 * h))`;
   - `{ kind: exponential, halfLife: h }`: `pow(2, -age / h)`
     ([Deterministic math](#deterministic-math));
-  - a numeric expression over `self` and `age`, clamped to `[0, 1]`.
+  - a numeric evidence expression over `age`, clamped to `[0, 1]`.
   A literal `halfLife` must be greater than 0 (`CompileError`).
-- Each entry of `memory.actions` gains `weight: number`.
+- Age is in the units of a clock the ruleset reports. Core supplies none, so
+  time an agent was not told of never ages a precedent.
 
 ## Prediction
 
 Release: v2.1.0.
 
 - A **prediction** of another agent is a probability distribution over the
-  intents it may choose next, worked out from what the deciding agent is
-  aware of and remembers. Nothing of the other agent's is played forward.
-- **No peeking:** Prediction reads only the deciding agent's awareness,
-  memory, and profile — never another agent's hidden fields, behavior, or
-  gates.
+  intents it may choose next, worked out from the deciding agent's evidence.
+  Nothing of the other agent's is played forward.
+- **No peeking:** Prediction reads only the deciding agent's evidence and
+  profile — never another agent's fields, behavior, or gates.
 - **Priors.** A profile declares `priors`:
   - `default`: pseudo-counts per intent name (each ≥ 0);
   - `byArchetype` and `byKind`: maps from an archetype value or a kind name
     to pseudo-counts that replace `default`'s for the intents they name;
   - `precedentWeight` (`w_mem`, ≥ 0, default `1`) and `archetypeShare` (in
     `[0, 1]`, default `0`).
-  For a target `T`, `prior(i)` is `byArchetype[T's archetype][i]`, else
+  For a target `T`, whose archetype and kind are the ones reported to the
+  deciding agent, if any, `prior(i)` is `byArchetype[T's archetype][i]`, else
   `byKind[T's kind][i]`, else `default[i]`, else `0`.
-- **Counts.** `decayedCount(T, i)` is the sum of `weight` over the entries of
-  `memory.actions` (as the behavior's `length` cuts it) whose actor is `T`
-  and intent is `i`, plus `archetypeShare` times the same sum over entries
-  of other actors whose `archetype` is `T`'s.
+- **Counts.** `decayedCount(T, i)` is the sum of `weight` over the
+  precedents (as the behavior's `length` cuts them) whose actor is `T` and
+  intent is `i`, plus `archetypeShare` times the same sum over precedents
+  of other actors whose reported archetype is `T`'s.
 - **Candidates.** The intents with `prior(i) + w_mem * decayedCount(T, i) > 0`,
   at most `MAX_PREDICTED_INTENTS` of them: when there are more, those with
   the greatest value, ties broken by the registry's declaration order.
@@ -101,44 +108,44 @@ Release: v2.1.0.
   - `predictTop(target): string` — the candidate with the highest
     probability, ties broken by declaration order, or `''` when there is no
     candidate.
-  `target` is a handle to an agent the deciding agent is aware of
-  (`RuleError` otherwise). More than `MAX_PREDICTION_TARGETS` distinct
-  targets in one decision is a `RuleError`.
+  `target` is a [contact key](game-contract.md#recognition) current for the
+  deciding agent (`RuleError` otherwise), so two disguises of one agent are
+  two targets until a rule connects them. More than
+  `MAX_PREDICTION_TARGETS` distinct targets in one decision is a `RuleError`.
 - Within a profile, predictions are cached per `(decidingAgent, target)`
-  and recomputed only when the deciding agent's memory (including the
-  ages used for decay) or awareness of `target` changes. Scoring a second
-  profile on the same decision gives the same results as scoring it first.
+  and recomputed only when the deciding agent's evidence changes. Scoring a
+  second profile on the same decision gives the same results as scoring it first.
 
 ## Helpers, considerations, curves, and profiles
 
 Release: v2.1.0.
 
 ```yaml
-format: 3
+format: 4
 behaviorSet: { id: default }
-ruleset: { id: holdem, version: 0.3.0 }
+ruleset: { id: skirmish, version: 0.1.0 }
 
 helpers:
-  handStrength:
-    params: { player: player }
+  hurt:
+    params: { mark: string }
     type: number
-    value: "..."
+    value: "reports.contact.filter(r, r.key == mark).map(r, 1.0 - r.fields.health).sum()"
 
 considerations:
   targetHurt:
-    params: { target: creature }
-    input: "1.0 - double(target.hp) / double(target.hpMax)"
+    params: { mark: string }
+    input: "hurt(mark)"
     curve: { kind: linear, slope: 1.0, offset: 0.0 }
   closeThreat:
-    params: { actor: creature, to: cell }
-    input: "double(pathCost('walk', actor.pos, to)) / double(max(1, actor.speed))"
+    params: { mark: string }
+    input: "reports.contact.filter(r, r.key == mark).map(r, r.fields.turnsAway).sum()"
     curve: { kind: logistic, k: -6.0, mid: 0.5 }
 
 behaviors:
   reckless:
     extends: hunter                       # optional inheritance
     memory:
-      length: "clamp(16 + self.mod['int'] * 4, 4, 64)"
+      length: 32
       decay: { kind: exponential, halfLife: 6 }
     priors:
       default: { attack: 2.0, opportunityAttack: 1.5, move: 1.0 }
@@ -150,16 +157,15 @@ behaviors:
         combine: sum                      # `sum` (default) or `product`
         terms:
           - { use: targetHurt, weight: 2.5 }
-          - { use: expectedDamage, weight: 4.0 }
+          - { use: closeThreat, weight: 4.0 }
       endTurn: 1                          # scalar shorthand remains valid
     goals:
-      - { name: bloodied, when: "actor.hp * 2 <= actor.hpMax", scale: { attack: 1.4, move: 0.5 } }
+      - { name: bloodied, when: "reports.condition.exists(r, r.fields.health <= 0.5)", scale: { attack: 1.4, move: 0.5 } }
 ```
 
-- **Behavior-local helpers (`helpers`):** Named, typed expressions compiled
-  against the registry and evaluated through the deciding agent's view, so a
-  ruleset never has to carry AI-only derived fields (such as hold 'em's
-  `strength`).
+- **Behavior-local helpers (`helpers`):** Named, typed evidence expressions
+  called by name, so a ruleset never has to carry AI-only derived fields (such
+  as hold 'em's `strength`).
 - **Considerations (`considerations`):** Named, reusable terms shared across
   behaviors and merged behavior sets (replaced by name on merge). Each maps
   its numeric `input` expression into `[0, 1]` through a closed set of four
@@ -188,9 +194,8 @@ behaviors:
     Why: under `product`, a curved value of 0 vetoes the option, which is the
     point of choosing it; a negative weight would turn that veto into
     infinity.
-- **Weights:** A term's `weight` is a literal number or a numeric expression
-  reading only what the deciding agent is aware of or remembers (including its
-  own fields).
+- **Weights:** A term's `weight` is a literal number or a numeric evidence
+  expression.
 - **Goals:** Applied after combination in declaration order, multiplying the
   score when `when` holds ([`docs/decisions.md`](../docs/decisions.md)).
 - **Scalar shorthand:** Bare `scores: { intent: expr }` and scalar
@@ -276,7 +281,7 @@ Release: v2.1.0.
   Why: a grid's movement rules belong to the ruleset, not the runtime. 5e's
   difficult terrain and chess's sliding pieces are both routes the ruleset
   prices.
-- Rules and behaviors evaluate path cost from the same declaration:
+- A ruleset declares each kind of path once:
 
 ```yaml
 space:
@@ -300,30 +305,33 @@ space:
   optional `passable` (`bool` over `(from, to, route?, params...)`), and
   optional `state` + `nextState` carried as variable `route`. A search that
   reaches more than 8 distinct `route` values at one cell is a `RuleError`.
-- **Expression functions (available in rules, gates, and behaviors):**
+- **Expression functions**, for effects, derived values, and checks:
   - `pathCost(ruleName, from, to, ...params): int` — minimum cost from `from`
     to `to`, or `-1` if unreachable;
   - `reachable(ruleName, from, budget, ...params): list<cell>` — every cell
     reachable with total cost `<= budget` (`from` included at cost 0), ordered
-    by ascending cost, then the space's order (row order on a grid, index
-    order on points);
+    by ascending cost, then the space's order (row order on a grid, levels
+    included; index order on points);
   - `pathCells(ruleName, from, to, ...params): list<cell>` — shortest path
     from `from` to `to` (excluding `from`, including `to`), ties broken in the
     space's order; empty list if unreachable.
-- A path's expressions are evaluated in the scope of the call: through the
-  deciding agent's view in gates and behaviors, so a route plans around only
-  what the agent is aware of, and against the unfiltered state in effects.
-- A path query is computed at most once per state, view, rule, and
-  arguments. A test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
+- A path's expressions read the full state, so a rule that lets an agent plan
+  a route reports the cells or costs it may know. Whether an evidence
+  expression may ask for a path over public ground follows the answer to
+  [the open question on map queries](../SPEC.md#open-questions).
+- A path query is computed at most once per state, rule, and arguments. A
+  test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
 - Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
 
 ## Bounds
 
 Enforced by core for performance and safety (`INV-2` / `RuleError`), beside
-the bounds in [`docs/matches.md`](../docs/matches.md):
+the bounds in [`docs/matches.md`](../docs/matches.md) and
+[the game contract](game-contract.md#suspension-and-limits):
 
 | Bound | Value | Release |
 |---|---|---|
+| `MAX_MEMORY_LENGTH` | `256` precedents per profile | v2.1.0 |
 | `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | v2.1.0 |
 | `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | v2.1.0 |
 | `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | v2.1.0 |
@@ -365,10 +373,22 @@ Release: v2.1.0.
     intent-frequency vectors (L1 distance ≥ 0.25), and each fixture states
     its profiles' descriptions as inequalities between intent frequencies
     (`reckless` attacks more often than `cautious`) that hold;
-  - **Awareness improves prediction:** a more-aware agent achieves strictly
-    lower opponent-prediction Brier score (by ≥ 0.05) than a less-aware agent
-    in the same fixture;
+  - **Evidence improves prediction:** an agent the rules report more to
+    achieves strictly lower opponent-prediction Brier score (by ≥ 0.05) than
+    one they report less to in the same fixture;
   - **No dominance or ignored-info failure:** no single consideration in a
     multi-term intent holds `> 0.90` score variance share across all
     decisions, and no declared term on an exercised intent holds `0%` variance
     share across the fixture suite.
+
+## Open questions
+
+Not contract. Resolve one by editing this file, then delete it here.
+
+- **How do a ruleset's reports supply precedents?** Core keeps no list of
+  perceived actions, and a recalled value carries no age or order. Does a
+  behavior set map a declared report's fields to actor, intent, and age, does
+  the ruleset mark one report as its record of actions, or does the kit supply
+  a pattern for both? Prediction and decay can't be built until this is
+  settled. It must work for a ruleset that reports no actors, and it must not
+  make core tell an agent what the rules did not.
