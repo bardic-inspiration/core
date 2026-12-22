@@ -35,6 +35,19 @@ export const tiny = (): any => ({
   flow: [{ while: 'true', do: [{ each: 't', in: 'all.token', do: [{ prompt: { agent: 't', offer: ['bump'] } }] }] }],
 });
 
+/** The tiny ruleset in format 4, where a token acts as `actor` and its offers read evidence alone. */
+export const tiny4 = (): any => {
+  const doc = structuredClone(tiny());
+  doc.format = 4;
+  doc.intents = {
+    bump: {
+      actor: 'token',
+      effects: [{ set: { 'actor.value': 'actor.value + 1' } }, { emit: 'bumped', with: { token: 'actor' } }],
+    },
+  };
+  return doc;
+};
+
 /** A behavior set for the tiny ruleset. */
 export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { scores: { bump: 1 } } }): any => ({
   format: 3, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,

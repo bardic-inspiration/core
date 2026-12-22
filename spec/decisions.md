@@ -7,9 +7,9 @@ Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/3
 This area of [the specification](../SPEC.md#v210--the-build-out) extends the
 bundled driver of [format 4](game-contract.md#driver-requests). Every
 expression a behavior set writes is an [evidence
-expression](game-contract.md#evidence-expressions): it reads the deciding
+expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public
-constants, and the [public map](game-contract.md#public-map), and nothing
+constants, and the [public map](../docs/format.md#the-public-map), and nothing
 else of the state.
 
 ## Strategy and evidence
@@ -386,7 +386,7 @@ Release: v2.1.0.
 Not contract. Resolve one by editing this file, then delete it here.
 
 - **May an evidence expression ask for a path?** Gates and scores may ask
-  about the [public map](game-contract.md#public-map) one step at a time. A
+  about the [public map](../docs/format.md#the-public-map) one step at a time. A
   path whose `cost`, `step`, and `passable` read only public layers would
   disclose nothing more, but most paths also price or bar occupied cells,
   which an agent knows only from its reports.

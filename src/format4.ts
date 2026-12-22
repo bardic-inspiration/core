@@ -8,7 +8,7 @@ import { layer } from './compile/layers.ts';
 import { CompileError, type CellLayerSpec, type Registry, type ReportSpec } from './compile/program.ts';
 import { resolve } from './compile/resolve.ts';
 import type {
-  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, KitDoc, MapDoc, PatternDoc, RulesBody, RulesetDoc, ScenarioDoc, SpaceDoc,
+  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, IntentDoc, KitDoc, MapDoc, PatternDoc, RulesBody, RulesetDoc, ScenarioDoc, SpaceDoc,
 } from './format.ts';
 import { STAGED_FORMAT, type DocumentType } from './schemas.ts';
 import { setDialect, type Dialect, type Issue, type ValidationError, type Validator } from './validate.ts';
@@ -44,8 +44,14 @@ export interface CellLayerDoc4 extends CellLayerDoc {
   public?: boolean;
 }
 
+/** An intent of format 4. */
+export type IntentDoc4 = Staged<IntentDoc> & {
+  /** The kind of agent that acts it. Its effects bind that agent as `actor`. */
+  actor?: string;
+};
+
 export type SpaceDoc4 = Omit<SpaceDoc, 'layers'> & { layers?: Record<string, CellLayerDoc4> };
-export type RulesBody4 = Omit<Staged<RulesBody>, 'space'> & { space?: SpaceDoc4; reports?: Record<string, ReportDoc> };
+export type RulesBody4 = Omit<Staged<RulesBody>, 'space' | 'intents'> & { space?: SpaceDoc4; intents?: Record<string, IntentDoc4>; reports?: Record<string, ReportDoc> };
 export type RulesetDoc4 = RulesBody4 & Omit<RulesetDoc, keyof RulesBody>;
 export type ExtensionDoc4 = RulesBody4 & Omit<ExtensionDoc, keyof RulesBody>;
 export type KitDoc4 = Omit<KitDoc, 'patterns'> & { patterns: Record<string, Omit<PatternDoc, 'emits'> & { emits: RulesBody4 }> };

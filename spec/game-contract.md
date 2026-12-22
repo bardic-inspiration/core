@@ -72,72 +72,6 @@ declares an `identification` report. Strategy decay
 cannot change that gate. An imported agent receives no other agent's
 history merely by taking its seat.
 
-## Evidence expressions
-
-Plan: #103.
-
-In the deciding agent's expression scope, `reports.<name>` and
-`recall.<name>` are typed lists of `{ key: string, fields: ... }`, one
-entry per current or recalled key respectively. Order by key in UTF-16
-order, never by private entity id. A declared type with no entries gives
-an empty list. A rule outside a decision can query
-[`recallOf(agent).<name>`](../docs/format.md#recall), built. It cannot query a
-driver's guesses, preferences or weights.
-
-Compile `prompt.with`, parameter domains and bounds, gates, helpers,
-scores, goals and parameter suggestions in evidence scope. Allow the two
-lists, immutable public constants, the [public map](#public-map), pure value
-operations and prior public parameters where already in scope. Reject direct
-or transitive reads of world globals, entities, effect locals, other
-observers, private layers and random streams. A private value must be
-conveyed deliberately before it can bind a public parameter. In particular
-`with: { secret: game.secret }` fails compilation at the binding. An intent
-declares `actor: <agentKind>`. Check this against every prompt and ruling.
-Bind the live entity as `actor` in effects only, outside public parameters.
-Reserve that name there. Selecting whom to prompt remains an authoritative
-rule and the occurrence of the prompt is observable.
-
-## Public map
-
-Plan: #103.
-
-Every agent knows the value of a
-[public layer](../docs/format.md#public-layers) in every cell, at every moment.
-
-```yaml
-space:
-  layers:
-    terrain: { type: terrain, default: open, mutable: true, public: true }
-    trap: { type: bool, default: false }
-  blocksMove: "cell.terrain == 'rock'"
-  blocksSight: "cell.terrain == 'rock'"
-```
-
-In evidence scope:
-
-| Expression | Allowed |
-|---|---|
-| `distance`, cell arithmetic and `space`'s dimensions and unit | Always. They read no layer. |
-| `cellAt(c).<layer>` | When that layer is public. |
-| `inBounds`, `neighbors`, `cellsWithin` | When every layer `blocksMove` reads is public, or the space has no `blocksMove`. |
-| `lineOfSight` | When every layer `blocksSight` reads is public, or the space has no `blocksSight`. |
-
-Anything else fails compilation at the expression, naming the private layer.
-The answers come from the ground as it stands, so a write to a public layer
-is a disclosure to every agent at that write, whether or not it saw the
-cause. Its `ground` entry is the record, and no `observe` is added. An author
-who wants only some agents to learn of a change keeps the layer private and
-reports it. Rules outside evidence scope read every layer, public or not.
-
-A private layer that blocks movement closes `neighbors` to gates and scores
-altogether. For a secret wall in an otherwise public map, leave its layer out
-of `blocksMove` and resolve the collision in the intent's effects, as for any
-[attempt](#attempts).
-
-Why: a step scored without the map needs a report for each nearby square and
-each enemy, which made a small skirmish's log several times larger for the
-same play.
-
 ## Settlement
 
 Plan: #103.
@@ -277,7 +211,7 @@ An engine presenting transient reports consumes the delivery events in
 order, sending only the recipient's public report values. A later request
 does not resend withdrawn observations or a history of edits.
 
-`map` is the [public map](#public-map) as the ground stands, so any driver can
+`map` is the [public map](../docs/format.md#the-public-map) as the ground stands, so any driver can
 work out what the bundled one can. `cells` lists, in the space's order, only
 cells whose public values differ from `defaults`. `blocksMove` and
 `blocksSight` are present only when every layer their rule reads is public,
@@ -395,7 +329,7 @@ there is no further prompt.
 
 The 5e ruleset, maps, extensions and profiles express per-creature sight and
 reaction offers. Test a ward, an opportunity attack and a nested counter with
-restored decisions. Terrain is a [public layer](#public-map), so gates and
+restored decisions. Terrain is a [public layer](../docs/format.md#the-public-map), so gates and
 scores ask the map about steps, cover and sight. They cannot ask it about a
 private layer or an unreported creature. If more content is present at
 cutover, apply the same evidence and replay checks to it.

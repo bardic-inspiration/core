@@ -7,11 +7,11 @@
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
-import { emptyState, recalled, type Value } from '../runtime/state.ts';
+import { emptyState, recalled, type Experience, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectSelfReads } from './checks.ts';
+import { checkStatic, collectCellReads, collectSelfReads } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import {
   CompileError, RuleError,
@@ -517,6 +517,52 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }
   }
 
+  // Format 4's evidence: `reports.<name>` and `recall.<name>` are typed lists of `{ key, fields }` in UTF-16 key
+  // order, one entry per current or recalled key, empty when there are none.
+  const reportLists: Record<string, string> = {};
+  const recallLists: Record<string, string> = {};
+  const currentOf: Record<string, (session: Session, agent: string) => object[]> = {};
+  const recalledOf: Record<string, (session: Session, agent: string) => object[]> = {};
+  for (const report of registry.reports.values()) {
+    class EvidenceFields { constructor(values: Record<string, unknown>) { Object.assign(this, values); } }
+    class EvidenceEntry {
+      key: string;
+      fields: object;
+      constructor(key: string, fields: object) { this.key = key; this.fields = fields; }
+    }
+    env.registerType(`EvidenceFields.${report.name}`, {
+      ctor: EvidenceFields, fields: Object.fromEntries([...report.fields].map(([name, type]) => [name, celType(type)])),
+    } as never);
+    env.registerType(`Evidence.${report.name}`, { ctor: EvidenceEntry, fields: { key: 'string', fields: `EvidenceFields.${report.name}` } } as never);
+    const listOf = (pick: (held: Experience) => Record<string, Value> | undefined) => (session: Session, agent: string): object[] => {
+      const held = session.state.experience[agent]?.[report.name] ?? {};
+      return Object.keys(held).sort().flatMap((key) => {
+        const values = pick(held[key]);
+        if (!values) return [];
+        const hydrated = Object.fromEntries([...report.fields].map(([name, type]) => [name, session.hydrate(values[name], type)]));
+        return [new EvidenceEntry(key, new EvidenceFields(hydrated))];
+      });
+    };
+    reportLists[report.name] = `list<Evidence.${report.name}>`;
+    currentOf[report.name] = listOf((held) => held.current?.fields);
+    if (report.recall) {
+      recallLists[report.name] = `list<Evidence.${report.name}>`;
+      recalledOf[report.name] = listOf(recalled);
+    }
+  }
+  const evidenceMap = (members: Record<string, (session: Session, agent: string) => object[]>) => class {
+    constructor(session: Session, agent: string) {
+      for (const [name, list] of Object.entries(members)) {
+        Object.defineProperty(this, name, { get: () => list(session, agent), enumerable: true });
+      }
+    }
+  };
+  const Reports = evidenceMap(currentOf);
+  const Recalls = evidenceMap(recalledOf);
+  env.registerType('Reports', { ctor: Reports, fields: reportLists } as never);
+  env.registerType('Recalls', { ctor: Recalls, fields: recallLists } as never);
+  registry.evidenceFor = staged ? (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) }) : undefined;
+
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
   // Cloning closes an environment to new entries, so both scopes are clones of the bare one.
   const staticEnv = env.clone();
@@ -559,11 +605,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return new Memory(actions, new MemoryLast(byKind));
   };
 
+  // What a deciding agent can read: its evidence, the public map, the tables and the space's dimensions.
+  const evidence = env.clone();
+  evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
+    .registerVariable('tables', 'Tables');
+
   const environments = new Map<string, Environment>();
   const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, root: Environment): Environment => {
     const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
-    const key = `${root === full ? '' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
+    const key = `${root === full ? '' : root === evidence ? 'evidence;' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
     let scoped = environments.get(key);
     if (!scoped) {
       scoped = root.clone();
@@ -774,7 +825,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, path: string, expected?: string[],
-    report = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
+    report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
   ): Compiled => {
     const text = String(source);
     const fail = (code: CompileErrorCode, message: string) => {
@@ -802,7 +853,84 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       return fail(celCode(error, message), message);
     }
   };
+  // ── Evidence scope ───────────────────────────────────────────────────────
+  // A rule that shapes an offer or a score reads the deciding agent's evidence and the public map, and nothing
+  // else of the world: no `game`, `all`, entity, effect local, seat, memory or other observer. Those names are
+  // not in the environment, so a read of one, direct or through a value built from it, fails at the expression.
+  const publicLayer = (name: string): boolean => (doc.space?.layers?.[name] as { public?: boolean } | undefined)?.public === true;
+  /** The private layers a space rule reads, which close the map functions that use it. */
+  const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
+    const source = registry.space[rule];
+    if (source === undefined) return [];
+    const reads = new Set<string>();
+    collectCellReads(staticEnv.parse(String(source)).ast, reads);
+    return [...reads].filter((layerName) => !publicLayer(layerName));
+  };
+  const MAP_FUNCTIONS: Record<string, 'blocksMove' | 'blocksSight'> = {
+    inBounds: 'blocksMove', neighbors: 'blocksMove', cellsWithin: 'blocksMove', lineOfSight: 'blocksSight',
+  };
+  const checkEvidence = (
+    node: unknown, text: string, scopeEnv: Environment, path: string,
+    report: (code: CompileErrorCode, path: string, message: string) => void,
+  ): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) checkEvidence(item, text, scopeEnv, path, report);
+      return;
+    }
+    const ast = node as { op?: unknown; args?: unknown };
+    const comp = extendComprehension(ast, text, scopeEnv);
+    if (comp) {
+      checkEvidence(comp.receiver, text, scopeEnv, path, report);
+      for (const body of comp.bodies) checkEvidence(body, text, comp.innerEnv, path, report);
+      return;
+    }
+    const bind = extendBind(ast, text, scopeEnv);
+    if (bind) {
+      checkEvidence(bind.init, text, scopeEnv, path, report);
+      checkEvidence(bind.body, text, bind.innerEnv, path, report);
+      return;
+    }
+    if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && ast.args[0] in MAP_FUNCTIONS) {
+      const rule = MAP_FUNCTIONS[ast.args[0]];
+      const closed = privateReads(rule);
+      if (closed.length > 0) {
+        report('invalid', path, `${ast.args[0]} follows ${rule}, which reads the private layer "${closed[0]}" (in \`${text}\`)`);
+      }
+    }
+    const isDot = (ast.op === '.' || ast.op === '.?') && Array.isArray(ast.args) && ast.args.length === 2 && typeof ast.args[1] === 'string';
+    const isBracket = (ast.op === '[]' || ast.op === '[?]') && Array.isArray(ast.args) && ast.args.length === 2;
+    if (isDot || isBracket) {
+      const [target, index] = ast.args as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
+      if (target?.start !== undefined && target?.end !== undefined) {
+        const checked = scopeEnv.check(text.slice(target.start, target.end));
+        if (checked.valid && String(checked.type) === 'CellData') {
+          const layerName = isDot ? (ast.args as unknown[])[1] as string : index?.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
+          if (layerName === undefined) report('invalid', path, `a cell's layer must be named, not computed, in evidence (in \`${text}\`)`);
+          else if (!publicLayer(layerName)) report('invalid', path, `the layer "${layerName}" is private: an agent cannot read it (in \`${text}\`)`);
+        }
+      }
+    }
+    if (ast.args !== undefined) checkEvidence(ast.args, text, scopeEnv, path, report);
+  };
+  /** Compiles an expression in evidence scope. `vars` are the prior public parameters. */
+  const evidenceExpr = (
+    source: Expr, vars: Vars, path: string, expected?: string[],
+    report: (code: CompileErrorCode, path: string, message: string) => void = issue, prefix = 'ruleset.',
+  ): Compiled => {
+    const text = String(source);
+    return expr(source, vars, path, expected, (code, at, message) => {
+      const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
+      if (name !== undefined) {
+        report(code, at, `"${name}" is outside the agent's evidence: only reports, recall, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
+      } else report(code, at, message);
+    }, prefix, evidence, (ast, scoped) => checkEvidence(ast, text, scoped, path, report));
+  };
   registry.compileExpr = (source, vars, path, into, expected, options) => {
+    if (staged && options?.evidence) {
+      const found = new Map([...vars].filter(([name]) => name !== 'seat')) as Vars;
+      return evidenceExpr(source, found, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+    }
     const scopedVars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'> = options?.memory
       ? new Map<string, ValueType | 'CellData' | 'Memory'>([...vars, ['memory', 'Memory']])
       : vars;
@@ -1056,21 +1184,35 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         range: paramDoc.range,
       };
     });
-    const discreteVars: Vars = new Map([['seat', { k: 'seat' }]]);
+    // Format 4's offers and bounds read evidence: no `seat`, and the acting agent is bound in effects only.
+    const discreteVars: Vars = new Map(staged ? [] : [['seat', { k: 'seat' }]]);
+    const ex = (source: Expr, vars: Vars, path: string, expected?: string[]): Compiled =>
+      staged ? evidenceExpr(source, vars, path, expected) : expr(source, vars, path, expected);
     for (const param of params) {
+      if (staged && param.name === 'actor') {
+        issue('invalid', `intents.${name}.params.actor`, '"actor" is bound in effects only: declare `actor: <agentKind>` on the intent, not a parameter');
+      }
+      if (staged && param.type.k === 'ref' && param.source === undefined) {
+        issue('invalid', `intents.${name}.params.${param.name}`, 'an entity is not a public parameter: nothing in an agent\'s evidence names one');
+      }
       if (param.source !== undefined && param.range !== undefined) {
         issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
       }
       if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
     }
     const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    const actorKind = (intent as { actor?: string }).actor;
+    if (staged && actorKind !== undefined) {
+      if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
+      else spec.actor = actorKind;
+    }
     // Compile discrete `in` params first so `discreteVars` holds all discrete params (no ranged params).
     const compiledByName = new Map<string, IntentSpec['params'][number]>();
     for (const param of params) {
       if (param.source === undefined && param.range === undefined) {
         compiledByName.set(param.name, { name: param.name, type: param.type });
       } else if (param.source !== undefined && param.range === undefined) {
-        const domain = expr(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
+        const domain = ex(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
         compiledByName.set(param.name, { name: param.name, type: param.type, in: domain });
         discreteVars.set(param.name, param.type);
       }
@@ -1085,10 +1227,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         continue;
       }
       const pPath = `intents.${name}.params.${param.name}.range`;
-      const min = expr(param.range.min, discreteVars, `${pPath}.min`, ['int', 'double']);
-      const max = expr(param.range.max, discreteVars, `${pPath}.max`, ['int', 'double']);
+      const min = ex(param.range.min, discreteVars, `${pPath}.min`, ['int', 'double']);
+      const max = ex(param.range.max, discreteVars, `${pPath}.max`, ['int', 'double']);
       const step = param.range.step !== undefined
-        ? expr(param.range.step, discreteVars, `${pPath}.step`, ['int', 'double'])
+        ? ex(param.range.step, discreteVars, `${pPath}.step`, ['int', 'double'])
         : undefined;
       compiledByName.set(param.name, { name: param.name, type: param.type, range: { min, max, ...(step ? { step } : {}) } });
       effectVars.set(param.name, param.type);
@@ -1096,7 +1238,11 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const param of params) spec.params.push(compiledByName.get(param.name)!);
     // Gates are compiled against `discreteVars`, so reading any ranged param in a gate is a CompileError.
     const gates = intent.gate === undefined ? [] : Array.isArray(intent.gate) ? intent.gate : [intent.gate];
-    gates.forEach((gate, index) => spec.gates.push(expr(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
+    gates.forEach((gate, index) => spec.gates.push(ex(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
+    if (staged) {
+      effectVars.set('seat', { k: 'seat' });
+      if (spec.actor) effectVars.set('actor', { k: 'ref', kind: spec.actor });
+    }
     registry.intents.set(name, spec);
     intentScopes.set(name, effectVars);
   }
@@ -1286,6 +1432,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           }
         }
         const given = (spec.with ?? {}) as Record<string, Expr>;
+        if (staged && 'actor' in given) issue('invalid', `${path}.prompt.with.actor`, '"actor" is bound in effects only: the prompt names the agent, not a parameter');
+        const agentKindName = agent !== FAILED && agent.type.startsWith('kind.') ? agent.type.slice(5) : undefined;
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
         const menus = doc.menus ?? {};
@@ -1295,6 +1443,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           if (!intent) {
             issue('unknown', `${path}.prompt.offer`, `unknown intent "${offered}"`);
             continue;
+          }
+          if (intent.actor !== undefined && agentKindName !== undefined && agentKindName !== intent.actor) {
+            issue('type', `${path}.prompt.offer`, `intent "${offered}" is acted by a ${intent.actor}, but the prompt is for a ${agentKindName}`);
           }
           for (const param of intent.params.filter((p) => !p.in && !p.range)) {
             used.add(param.name);
@@ -1310,7 +1461,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             return [];
           }
           const wanted = withTypes.get(name)!;
-          return [{ name, type: wanted, value: expr(source, here(), `${path}.prompt.with.${name}`, [celType(wanted)]) }];
+          return [{
+            name, type: wanted,
+            value: staged ? evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]) : expr(source, here(), `${path}.prompt.with.${name}`, [celType(wanted)]),
+          }];
         });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
         out.push({

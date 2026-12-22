@@ -600,7 +600,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition and recall, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition, recall and evidence scope, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -770,6 +770,85 @@ space:
 ```
 
 Why private is the default: a forgotten declaration must not reveal a trap.
+
+### Evidence scope
+
+What shapes an offer or a score reads the deciding agent's evidence and the
+public map, and nothing else of the world. An expression in **evidence scope**
+sees:
+
+| Name | What it is |
+|---|---|
+| `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
+| `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
+| `tables`, enum values, `space` | Immutable public constants, and the space's `width`, `height`, `unit` and `levels`. |
+| The public map | [Below](#the-public-map). |
+| Earlier parameters | Those of the same intent that the expression comes after. |
+| Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. |
+
+Both lists are in UTF-16 key order, never by entity id, and are empty when the
+agent holds nothing of that type.
+
+These compile in evidence scope: `prompt.with`, a parameter's `in` and
+`range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
+`game`, `all`, `self`, `seat`, `viewer`, `memory`, entities, effect locals,
+other observers, private layers and random streams are not in the scope. A
+read of one, directly or through a value built from it, fails compilation at
+the expression, so `with: { secret: game.secret }` is refused at the binding.
+A private value reaches an agent only through a report. Rules outside evidence
+scope (effects, reactions, derived values, scenario `end`) read the whole
+world as in format 3.
+
+An intent declares the kind of agent that acts it with `actor: <agentKind>`:
+
+```yaml
+intents:
+  step:
+    actor: climber
+    params:
+      to: { type: cell, in: "neighbors(reports.place[0].fields.at)" }
+    effects:
+      - set: { actor.pos: to }
+```
+
+`actor` is the live entity in the intent's effects, and only there. A
+parameter or a `prompt.with` binding named `actor` is refused. A prompt for an
+agent of another kind than an offered intent's `actor` is refused at compile
+time, and `adjudicate` refuses a ruling for an agent of another kind. An entity
+is never a parameter: a parameter of an entity kind is refused, because
+nothing in an agent's evidence names one. Selecting whom to prompt stays an
+authoritative rule, and the prompt itself is observable.
+
+A rule outside a decision can read an agent's recall with
+`recallOf(agent).<name>` ([Recall](#recall)).
+
+### The public map
+
+Every agent knows the value of a [public layer](#public-layers) in every cell,
+at every moment. In evidence scope:
+
+| Expression | Allowed |
+|---|---|
+| `distance`, cell arithmetic and `space`'s dimensions and unit | Always. They read no layer. |
+| `cellAt(c).<layer>` | When that layer is public. |
+| `inBounds`, `neighbors`, `cellsWithin` | When every layer `blocksMove` reads is public, or the space has no `blocksMove`. |
+| `lineOfSight` | When every layer `blocksSight` reads is public, or the space has no `blocksSight`. |
+
+Anything else fails compilation at the expression, naming the private layer.
+The answers come from the ground as it stands, so a write to a public layer is
+a disclosure to every agent at that write, whether or not it saw the cause.
+Its `ground` entry is the record, and no `observe` is added: the next offer
+differs for every agent, live and replayed. A write to a private layer changes
+no agent's offer. An author who wants only some agents to learn of a change
+keeps the layer private and reports it.
+
+A private layer that blocks movement closes `neighbors` to gates and scores
+altogether. For a secret wall in an otherwise public map, leave its layer out
+of `blocksMove` and resolve the collision in the intent's effects.
+
+Why: a step scored without the map needs a report for each nearby square and
+each enemy, which made a small skirmish's log several times larger for the
+same play.
 
 ### Vertical space
 

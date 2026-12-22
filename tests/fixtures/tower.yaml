@@ -15,7 +15,7 @@ space:
   vertical: true
   size: { min: [1, 1, 1], max: [8, 8, 6] }
   layers:
-    solid: { type: bool, default: false }
+    solid: { type: bool, default: false, public: true }
     worn: { type: int, default: 0, mutable: true }
   blocksMove: "cell.solid"
   blocksSight: "cell.solid"
@@ -27,13 +27,18 @@ kinds:
       owner: seat
       pos: cell
 
+# Where a climber stands, told to that climber alone, so its steps read its own report.
+reports:
+  place:
+    fields: { at: cell }
+
 intents:
   step:
+    actor: climber
     params:
-      climber: { type: climber, in: "all.climber.filter(c, c.owner == seat)" }
-      to: { type: cell, in: "neighbors(climber.pos)" }
+      to: { type: cell, in: "neighbors(reports.place[0].fields.at)" }
     effects:
-      - set: { climber.pos: to, game.steps: game.steps + 1 }
+      - set: { actor.pos: to, game.steps: game.steps + 1 }
       - at: to
         set: { worn: cellAt(to).worn + 1 }
 
@@ -43,4 +48,5 @@ flow:
       - each: c
         in: all.climber
         do:
+          - observe: { to: c, report: place, key: "'me'", with: { at: c.pos } }
           - prompt: { agent: c, offer: [step] }

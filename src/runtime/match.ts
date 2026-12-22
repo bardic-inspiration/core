@@ -544,7 +544,7 @@ export class Match {
     }, undefined, this.cause());
     this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
-    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq);
+    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent);
   }
 
   /**
@@ -606,7 +606,7 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown } {
+  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown; evidence: Record<string, unknown> } {
     let agentId = agent;
     if (agentId !== undefined) {
       const resolved = this.resolveAgent(agentId, where);
@@ -620,19 +620,20 @@ export class Match {
     }
     const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
-    return { session, memory };
+    return { session, memory, evidence: (agentId !== undefined && this.registry.evidenceFor?.(session, agentId)) || {} };
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const { session, memory } = this.behaviorContext(seat, agent, 'scores');
+    const { session, memory, evidence } = this.behaviorContext(seat, agent, 'scores');
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
       if (!score) return 0;
       const vars = {
         ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session),
         memory,
+        ...evidence,
       };
       let value = Number(session.eval(score, vars));
       for (const goal of behavior.goals) {
@@ -647,10 +648,10 @@ export class Match {
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     if (!option?.ranges) return {};
-    const { session, memory } = this.behaviorContext(seat, agent, 'chooseParams');
+    const { session, memory, evidence } = this.behaviorContext(seat, agent, 'chooseParams');
     const exprs = behavior.chooseParam.get(option.intent);
     const vars = exprs
-      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session), memory }
+      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session), memory, ...evidence }
       : undefined;
     const out: Record<string, number> = {};
     for (const [key, spec] of Object.entries(option.ranges)) {
@@ -759,6 +760,10 @@ export class Match {
     const intent = this.registry.intents.get(intentName);
     if (!intent) throw new RuleError('missing', `the ruleset declares no intent "${intentName}"`);
     const { agent, seat: actorSeat } = this.resolveAgent(agentId, `adjudicate.${intentName}`);
+    const actorKind = this.state.entities[agent].kind;
+    if (intent.actor !== undefined && actorKind !== intent.actor) {
+      throw new RuleError('invalid-value', `adjudicate.${intentName}: the intent is acted by a ${intent.actor}, not a ${actorKind}`);
+    }
     if (params === null || typeof params !== 'object' || Array.isArray(params)) {
       throw new RuleError('invalid-value', `${intentName}: params must be an object`);
     }
@@ -780,7 +785,7 @@ export class Match {
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
     this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
-    this.enter(intent, actorSeat, clonedParams, seq);
+    this.enter(intent, actorSeat, clonedParams, seq, agent);
   }
 
   private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
@@ -1102,16 +1107,17 @@ export class Match {
     for (const { local, returned } of frame.returns) this.bind(caller, local, frame.vars[returned]);
   }
 
-  private intentVars(intent: IntentSpec, seat: string, params: Record<string, Value>): Vars {
+  private intentVars(intent: IntentSpec, seat: string, params: Record<string, Value>, agent?: string): Vars {
     const vars: Vars = { seat: { t: SEAT, v: seat } };
+    if (intent.actor !== undefined && agent !== undefined) vars.actor = { t: { k: 'ref', kind: intent.actor }, v: agent };
     for (const param of intent.params) {
       if (param.name in params) vars[param.name] = { t: param.type, v: params[param.name] };
     }
     return vars;
   }
 
-  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number): void {
-    this.stack.push({ f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params), boundary: true, cause });
+  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string): void {
+    this.stack.push({ f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause });
   }
 
   /**
@@ -1138,7 +1144,7 @@ export class Match {
       const intent = this.registry.intents.get(name)!;
       const report: IntentExplanation | undefined = explain && { intent: name, domains: [], candidates: [] };
       if (report) explain!.push(report);
-      const context: Record<string, unknown> = { seat };
+      const context: Record<string, unknown> = { seat, ...this.registry.evidenceFor?.(session, agent) };
       for (const param of intent.params) {
         if (!param.in && !param.range) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
       }
@@ -1278,8 +1284,13 @@ export class Match {
     return key as string;
   }
 
-  private bound(bindings: { name: string; type: ValueType; value: Compiled }[]): Vars {
-    return Object.fromEntries(bindings.map(({ name, type, value }) => [name, { t: type, v: dehydrate(this.evaluate(value)) }]));
+  /** Evaluates bindings. A prompt's read the deciding agent's evidence alone: `agent` supplies it. */
+  private bound(bindings: { name: string; type: ValueType; value: Compiled }[], agent?: string): Vars {
+    const session = this.sessionNow();
+    const evidence = agent === undefined ? undefined : this.registry.evidenceFor?.(session, agent);
+    return Object.fromEntries(bindings.map(({ name, type, value }) => [
+      name, { t: type, v: dehydrate(evidence ? session.eval(value, evidence) : this.evaluate(value)) },
+    ]));
   }
 
   /** Runs `observe` or `withdraw`: every value is checked before anything is written. */
@@ -1471,7 +1482,7 @@ export class Match {
         const raw = dehydrate(this.evaluate(fx.agent));
         if (typeof raw !== 'string') throw new RuleError('invalid-value', `${fx.agent.path}: expected an agent entity`);
         this.resolveAgent(raw, fx.agent.path);
-        this.stack.push({ f: 'prompt', at, agent: raw, given: this.bound(fx.with), asked: false, finished: false });
+        this.stack.push({ f: 'prompt', at, agent: raw, given: this.bound(fx.with, raw), asked: false, finished: false });
         break;
       }
       case 'done': {

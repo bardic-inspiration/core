@@ -131,6 +131,8 @@ export interface IntentSpec {
   params: ParamSpec[];
   gates: Compiled[];
   effects: string;
+  /** The kind of agent that acts it, bound as `actor` in its effects. Format 4 only. */
+  actor?: string;
 }
 
 export interface SignalSpec {
@@ -220,12 +222,14 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean },
+    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean; evidence?: boolean },
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
   globalsFor(session: Session): Record<string, unknown>;
+  /** Format 4: an agent's `reports` and `recall`, the variables evidence expressions read. Absent in format 3. */
+  evidenceFor?(session: Session, agentId: string): Record<string, unknown>;
   /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
   memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
   /** True when any field or global declares `visible`, so seats need filtered views. */

@@ -80,6 +80,11 @@ export function collectSelfReads(node: unknown, into: Set<string>): void {
   collectRootReads(node, new Set(['self']), into);
 }
 
+/** Collects every `cell.<name>` property access in a parsed CEL AST: the layers a space rule reads. */
+export function collectCellReads(node: unknown, into: Set<string>): void {
+  collectRootReads(node, new Set(['cell']), into);
+}
+
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
 function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();

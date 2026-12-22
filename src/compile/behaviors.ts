@@ -64,14 +64,15 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       const found = registry.intents.get(intent);
       if (!found) issues.push({ code: 'unknown', path, message: `unknown intent "${intent}"` });
       return found && new Map<string, ValueType>([
-        ['seat', { k: 'seat' }],
+        // Format 4 behaviors read evidence, which has no deciding seat.
+        ...(registry.evidenceFor ? [] : [['seat', { k: 'seat' }] as [string, ValueType]]),
         ...found.params.filter((param) => !param.range).map((param): [string, ValueType] => [param.name, param.type]),
       ]);
     };
     for (const [intent, source] of Object.entries(behavior.scores)) {
       const path = `behaviors.${name}.scores.${intent}`;
       const vars = scopeOf(intent, path);
-      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double'], { memory: true }));
+      if (vars) spec.scores.set(intent, registry.compileExpr(source, vars, path, issues, ['int', 'double'], { memory: true, evidence: true }));
     }
     for (const [intent, params] of Object.entries(behavior.chooseParam)) {
       const path = `behaviors.${name}.chooseParam.${intent}`;
@@ -89,7 +90,7 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
           issues.push({ code: 'invalid', path: `${path}.${paramName}`, message: `param "${paramName}" on intent "${intent}" is not ranged` });
           continue;
         }
-        paramMap.set(paramName, registry.compileExpr(source, vars, `${path}.${paramName}`, issues, ['int', 'double'], { memory: true }));
+        paramMap.set(paramName, registry.compileExpr(source, vars, `${path}.${paramName}`, issues, ['int', 'double'], { memory: true, evidence: true }));
       }
       spec.chooseParam.set(intent, paramMap);
     }
@@ -98,7 +99,7 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       for (const [intent, factor] of Object.entries(goal.scale)) {
         const path = `behaviors.${name}.goals.${index}`;
         const vars = scopeOf(intent, `${path}.scale.${intent}`);
-        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool'], { memory: true }), factor });
+        if (vars) scale.set(intent, { when: registry.compileExpr(goal.when, vars, `${path}.when`, issues, ['bool'], { memory: true, evidence: true }), factor });
       }
       spec.goals.push({ name: goal.name, scale });
     });

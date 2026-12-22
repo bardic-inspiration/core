@@ -282,6 +282,9 @@ const stagedPlaces = named(closed({ at: upTo3({ type: 'number' }), size: upTo3({
 const report = closed({ fields: typeMap, subject: name, recall: { const: false } }, ['fields']);
 const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
 
+// An intent names the kind of agent that acts it.
+const stagedIntents = named(closed({ ...body.intents.additionalProperties.properties, actor: name }, ['effects']));
+
 const stagedSpace = closed({
   ...body.space.properties, layers: stagedLayers, levels: { type: 'integer', minimum: 1 },
   size: closed({ min: upTo3({ type: 'integer', minimum: 1 }), max: upTo3({ type: 'integer', minimum: 1 }) }),
@@ -295,6 +298,7 @@ const staged = (schema: Schema, changes: Schema = {}): Schema => {
 export const stagedSchemas: Record<DocumentType, Schema> = {
   ruleset: staged(rulesetSchema, {
     space: stagedSpace,
+    intents: stagedIntents,
     reports: named(report),
   }),
   extension: staged(extensionSchema, { reports: { type: ['object', 'array'] } }),

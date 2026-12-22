@@ -9,13 +9,13 @@ import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
 import { captureBinding, contactsOf, resolveBinding } from '../src/runtime/recognition.ts';
 import { firstDifference, type CapturedDecision } from './experience.ts';
-import { tiny, tinyScenario } from './helpers.ts';
+import { tiny, tiny4, tinyScenario } from './helpers.ts';
 
 const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
 
 /** The tiny ruleset with a `contact` report about a rock, and two rocks to meet. */
 const play = (flow: any[]): Match => {
-  const doc = at4(tiny());
+  const doc = tiny4();
   doc.kinds.rock = { fields: { name: { type: 'string', default: 'rock' } } };
   doc.reports = { contact: { subject: 'rock', fields: { description: 'string' } } };
   doc.flow = [{ let: { a: "all.token.filter(t, t.id == 't1')[0]", b: "all.token.filter(t, t.id == 't3')[0]", r1: "all.rock.filter(r, r.id == 'r1')[0]", r2: "all.rock.filter(r, r.id == 'r2')[0]" } }, ...flow];

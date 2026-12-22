@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { compileExpression, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry } from '../src/index.ts';
 import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
-import { refusal, tiny, tinyScenario } from './helpers.ts';
+import { refusal, tiny, tiny4, tinyScenario } from './helpers.ts';
 
 const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
 const kit4 = at4(standardKit);
 
 const ruleset = (flow: any[]): any => {
-  const doc = at4(tiny());
+  const doc = tiny4();
   doc.reports = {
     shot: { fields: { square: 'string', hit: 'bool' } },
     moves: { recall: false, fields: { n: 'int' } },
