@@ -1,6 +1,6 @@
 # Format 4 game contract
 
-Release: v3.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
+Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 How authors deliver evidence, how drivers act on it and how engines
 reproduce play. The [game ontology](game-ontology.md) gives the behavioral
@@ -23,7 +23,8 @@ A ruleset adds `reports` beside `signals`. Each key declares one report type.
 A signal triggers reactions in the world. A report tells one observer something.
 Neither implies the other. Visibility expressions can guide what the author
 chooses to report and remain available to engine inspection. They grant no
-driver access to state. The host still supplies geometry only.
+driver access to state. The host still supplies geometry only, with a third
+coordinate where the ruleset declares [vertical space](../SPEC.md#vertical-space).
 
 ## Reports
 
@@ -31,9 +32,10 @@ Plan: #103.
 
 `reports.<name>` has `fields: Record<string, string>` and an optional
 `subject` naming a kind. Field types are bool, int, number, string, enum,
-cell or lists of these values. No entity handles, seat references or
-untyped objects cross this boundary. For example, a shot can disclose a result while a
-contact can identify an apparent target.
+cell or lists of these values. A cell has the coordinates its space has. No
+entity handles, seat references or untyped objects cross this boundary. For
+example, a shot can disclose a result while a contact can identify an
+apparent target.
 
 ```yaml
 reports:
@@ -212,7 +214,8 @@ Plan: #103.
 
 Suspend the entire outer action on a nested prompt. Before asking, deliver
 only observations already executed. Resume exactly once after submission,
-including remaining reactions in authored order and pending return values.
+including remaining reactions in authored order and pending
+[returned values](../SPEC.md#returned-values).
 A no-option branch runs its normal fallback without inventing a choice.
 
 For example, report an injury to the healer before the rescue prompt.
@@ -377,18 +380,18 @@ the damage reaction, including pending return values and a queued roll.
 Plan: #103.
 
 Port each ruleset with its own version bump and matching dependencies.
-Name the observation points, clocks, validation and end schedules. Keep
-the original fixtures and records with their release tag. Never update
-a golden hash to hide a disclosure.
+Name the observation points, clocks, validation and end schedules. Replace
+each fixture and its records in place. Never update a golden hash to hide
+a disclosure.
 
 ### Shared inputs
 
 The kit, test helpers, schemas and examples accept an entire format 4
-project. Keep small, self-contained format 3 inputs for rejection tests.
-A minimal package consumer can load, drive, save and replay a game.
+project. Keep one small, self-contained input of each kind with another
+format number for rejection tests. A minimal package consumer can load,
+drive, save and replay a game.
 The test comparator captures the new request in full, including reports
-and recall. Move format 3 characterization assertions to their format 4
-counterparts at cutover.
+and recall.
 
 ### Board and sandbox
 
@@ -425,8 +428,8 @@ agree on one format. Regenerate validators, kit and records together.
 Compare seeds 1–40 for each scenario, explain changed outcomes and verify
 raw cross-platform log equality for the browser suite. Recheck the
 [quality bars](../docs/architecture.md#quality-bars), including the cost of
-an unrelated write. The geometry host, platform constraints, rules' dice
-and separation of seat streams are unchanged.
+an unrelated write. The host's four functions, platform constraints,
+rules' dice and separation of seat streams are unchanged.
 
 | Input to the new runtime | Required result |
 |---|---|
@@ -435,8 +438,9 @@ and separation of seat streams are unchanged.
 | Older or unversioned snapshot, including `from` | Refuse before executing a frame or applying a draw. |
 | Current compatible input | Load, fold, replay or resume normally. |
 
-Retain the preceding published runtime, matching rules, documents and
-records for archival replay. The migration guide names the exact release
-tag and package version to use together. No automatic conversion, silent
-fallback, mixed-format play or rewriting historical evidence. Core's
-package version changes only in the release PR.
+The migration guide covers one step, from v1.1.1 to v2.0.0, for an author,
+an engine and a host. It includes every breaking change since v1.1.1, not
+only format 4's. Documents and logs written for v1.1.1 play on v1.1.1, which
+stays on npm. No automatic conversion, silent fallback, mixed-format play or
+rewriting historical evidence. Core's package version changes only in the
+release PR.

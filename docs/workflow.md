@@ -276,7 +276,8 @@ on npm (public, one version per release tag) with a GitHub release.
 - **Version names.** Versions are named by their tags, written in full.
   Before v1.0.0, plan #19's version was called v1.1; it is v2.0.0, because it
   breaks the host contract. Issue and PR titles from before then keep the old
-  name.
+  name. PR #108 plans the game model as v3.0.0; it is part of v2.0.0,
+  because no release came between them.
 
 ## Docs-only changes
 

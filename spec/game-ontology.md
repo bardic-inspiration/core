@@ -2,12 +2,12 @@
 
 How to distinguish what happens from what an agent experiences and chooses.
 
-Release: v3.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
+Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 These requirements apply the [perception invariant](../SPEC.md#agent-perception).
 See [Format 4](game-contract.md) for declarations, types, refusal rules
-and migration. The [additive decision system](decisions.md) retains its
-own release contract.
+and migration. The [bundled strategy](decisions.md) is one driver of a game
+modeled this way.
 
 ## Who took the sword?
 
@@ -195,7 +195,7 @@ test each continuation against its own expected evidence.
 
 | Vary | Before disclosure | At the boundary |
 |---|---|---|
-| [Battleship](../SPEC.md#fixture-rulesets-and-kit-patterns), occupied or empty square | Same shot available at the same index | Hit versus miss, with no ship identity |
+| [Battleship](../SPEC.md#battleship), occupied or empty square | Same shot available at the same index | Hit versus miss, with no ship identity |
 | Battleship, two different ships under that square | Same target list | Both report only a hit. The next request still matches. |
 | Masked stranger, same or different person in the tavern | No identifier links the encounters | Only an explicit recognition can link them, even mistakenly. |
 | Familiar sees a trap or sees nothing | Wizard's evidence is identical | A warning may reveal the trap without revealing the familiar's route. |
