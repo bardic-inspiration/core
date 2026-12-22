@@ -358,7 +358,8 @@ by `src/index.ts` or `src/kit.ts`):
 - `fold(log)` is the state a log, or any prefix of one, gives (`INV-4`).
   `apply(state, entry)` is one step of it, from `emptyState()`.
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
-  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`,
+  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`, `kindIds` (how many
+  entities of each kind were created),
   `streams` (each seat's), `ground`, `ended`, `checkpoints` (total count),
   and `checkpointsByLabel` (count per label), and `memory` (per-agent
   `{ last, actions }`, capped at `MAX_MEMORY_LENGTH`). Every value in it is a

@@ -601,7 +601,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition, recall, evidence scope, settlement, suspension and limits and returned values, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition, recall, public kinds, evidence scope, settlement, suspension and limits and returned values, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -789,6 +789,8 @@ sees:
 | Name | What it is |
 |---|---|
 | `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
+| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. |
+| `actor` | The acting agent, when its kind is public. |
 | `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
 | `tables`, enum values, `space` | Immutable public constants, and the space's `width`, `height`, `unit` and `levels`. |
 | The public map | [Below](#the-public-map). |
@@ -800,8 +802,9 @@ agent holds nothing of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
 `range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
-`game`, `all`, `self`, `seat`, `viewer`, `memory`, entities, effect locals,
-other observers, private layers and random streams are not in the scope. A
+`game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
+private layers and random streams are not in the scope, and `all` and an entity
+are in it only as [public kinds](#public-kinds) allow. A
 read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
 A private value reaches an agent only through a report. Rules outside evidence
@@ -820,16 +823,99 @@ intents:
       - set: { actor.pos: to }
 ```
 
-`actor` is the live entity in the intent's effects, and only there. A
-parameter or a `prompt.with` binding named `actor` is refused. A prompt for an
+`actor` is the live entity in the intent's effects. In evidence scope it is
+also in the domains, bounds and gates of the intent, and in the scores, goals
+and parameter suggestions for it, when its kind is [public](#public-kinds); it
+is never in `prompt.with`. A parameter or a `prompt.with` binding named `actor`
+is refused. A prompt for an
 agent of another kind than an offered intent's `actor` is refused at compile
-time, and `adjudicate` refuses a ruling for an agent of another kind. An entity
-is never a parameter: a parameter of an entity kind is refused, because
-nothing in an agent's evidence names one. Selecting whom to prompt stays an
-authoritative rule, and the prompt itself is observable.
+time, and `adjudicate` refuses a ruling for an agent of another kind. A
+parameter may have a public kind as its type, and a parameter of a private
+kind is refused, because nothing in an agent's evidence names one. Selecting
+whom to prompt stays an authoritative rule, and the prompt itself is
+observable.
 
 A rule outside a decision can read an agent's recall with
 `recallOf(agent).<name>` ([Recall](#recall)).
+
+### Public kinds
+
+A kind that says `public: true` has no hidden members. Every agent knows, at
+every moment, which of its entities are live and the id of each. A field of
+such a kind may say `public: true` too, and every agent then knows its value.
+A kind or field that says `public: false`, or nothing, is private. The compiled
+kind and field say which they are (`public` on each).
+Why: in an open game such as checkers, reporting every piece to every player
+before anyone can move one adds work and log entries and protects nothing.
+
+```yaml
+kinds:
+  player:
+    public: true
+    agent: { seat: owner }
+    fields:
+      owner: { type: seat, public: true }
+  piece:
+    public: true
+    fields:
+      owner: { type: seat, public: true }
+      pos: { type: cell, public: true }
+      mined: { type: bool, default: false }     # private
+
+intents:
+  step:
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.owner)" }
+      to: { type: cell, in: "neighbors(piece.pos)" }
+    effects:
+      - set: { piece.pos: to }
+```
+
+In [evidence scope](#evidence-scope):
+
+| Expression | Allowed |
+|---|---|
+| `all.<kind>` | When the kind is public. Its order is creation order, as elsewhere. |
+| `e.id` and `e.<field>`, for an entity `e` of a public kind | The id always, a field when it is public. |
+| `e.<derived>` | When the derived value's own expression would compile in evidence scope, with `self` as the entity: it reads only what an agent may, through any number of derived values. |
+| `actor` | When the intent's `actor` kind is public: in its domains, bounds and gates, and in the scores, goals and parameter suggestions for it. It reads as any other entity of that kind. |
+
+Anything else about an entity fails compilation at the expression, naming the
+private kind, field or derived value. That includes a link to or from a public
+entity: a relation is private. It also includes a kind or member that is
+computed, not named (`all[name]`, `e[name]`), and an entity held where its
+type is lost, as in `dyn(e)`, `[e, 1][0]` or `cond ? e : dyn(1)`, since a
+private member could be named there that the compiler cannot see. `aware` and
+`recallOf` are not in evidence scope: they read what an agent knows beyond its
+own evidence, and `recallOf(other)` would read another agent's recall. `actor`
+stays reserved, and is not in scope in `prompt.with`.
+
+- A parameter may have a public kind as its type. Its value in an option is the
+  entity's id, and effects bind the live entity. A parameter of a private kind
+  is refused, as is a list or map of entities. Such an entity is reached
+  through a contact.
+- Refused at compile time (`INV-2`): `public: true` on a field of a private
+  kind; on a field whose type names a private kind, at any depth; and on a
+  field that also has `visible`. A kind that says `public: true` may not say
+  `visible` either: a kind that hides some of its members is not public.
+- A report's fields still hold no entity, public or not. A report that needs to
+  name a public one gives its id as a string.
+- Creating or destroying a public entity, and writing a public field, are
+  disclosures to every agent at that write. The write's own log entry is the
+  record, and no `observe` is added: the next offer differs for every agent,
+  live and replayed, and for no agent when the entity or field is private.
+- An id that core assigns to a public entity counts entities of its own kind
+  alone: `piece#1`, `piece#2`, however many entities of other kinds were made
+  between them, and never reused after a destruction. A count shared with
+  private kinds would show that something hidden had been created. An id that
+  an author or a referee writes is theirs to choose, and discloses what it
+  says. Every other kind, and format 3, count every creation, as before. The
+  state keeps the count of each kind (`kindIds`).
+
+A creature that can hide, or pass for another, belongs to a private kind. One
+kind cannot be public for some of its entities.
+Why: an entity missing from a public list would be news in itself.
 
 ### The public map
 

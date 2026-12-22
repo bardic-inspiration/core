@@ -8,7 +8,7 @@ import { layer } from './compile/layers.ts';
 import { CompileError, type CellLayerSpec, type Registry, type ReportSpec } from './compile/program.ts';
 import { resolve } from './compile/resolve.ts';
 import type {
-  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, IntentDoc, KitDoc, MapDoc, PatternDoc, PromptDoc, RulesBody, RulesetDoc, ScenarioDoc, SignalDoc, SpaceDoc,
+  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, FieldDoc, IntentDoc, KindDoc, KitDoc, MapDoc, PatternDoc, PromptDoc, RulesBody, RulesetDoc, ScenarioDoc, SignalDoc, SpaceDoc,
 } from './format.ts';
 import { STAGED_FORMAT, type DocumentType } from './schemas.ts';
 import { setDialect, type Dialect, type Issue, type ValidationError, type Validator } from './validate.ts';
@@ -66,8 +66,21 @@ export type SignalDoc4 = SignalDoc & {
   returns?: Record<string, string>;
 };
 
+/** A field of a kind of format 4. */
+export type FieldDoc4 = FieldDoc & {
+  /** Whether every agent knows its value. Absent: private. */
+  public?: boolean;
+};
+
+/** A kind of format 4. */
+export type KindDoc4 = Omit<KindDoc, 'fields'> & {
+  /** Whether every agent knows, at every moment, which of its entities are live. Absent: private. */
+  public?: boolean;
+  fields?: Record<string, string | FieldDoc4>;
+};
+
 export type SpaceDoc4 = Omit<SpaceDoc, 'layers'> & { layers?: Record<string, CellLayerDoc4> };
-export type RulesBody4 = Omit<Staged<RulesBody>, 'space' | 'intents' | 'signals'> & { space?: SpaceDoc4; intents?: Record<string, IntentDoc4>; signals?: Record<string, SignalDoc4>; reports?: Record<string, ReportDoc> };
+export type RulesBody4 = Omit<Staged<RulesBody>, 'space' | 'kinds' | 'intents' | 'signals'> & { space?: SpaceDoc4; kinds?: Record<string, KindDoc4>; intents?: Record<string, IntentDoc4>; signals?: Record<string, SignalDoc4>; reports?: Record<string, ReportDoc> };
 export type RulesetDoc4 = RulesBody4 & Omit<RulesetDoc, keyof RulesBody>;
 export type ExtensionDoc4 = RulesBody4 & Omit<ExtensionDoc, keyof RulesBody>;
 export type KitDoc4 = Omit<KitDoc, 'patterns'> & { patterns: Record<string, Omit<PatternDoc, 'emits'> & { emits: RulesBody4 }> };

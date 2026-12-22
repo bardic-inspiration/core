@@ -142,7 +142,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const staticWorld = { host: undefined as never, space: { width: 0, height: 0, unit: 1 }, seats: doc.seats ?? [] };
   const fieldSpec = (name: string, raw: string | FieldDoc, path: string): FieldSpec => {
     const fieldDoc = typeof raw === 'string' ? { type: raw } : raw;
-    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`) };
+    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`), public: (fieldDoc as { public?: boolean }).public === true };
     if (fieldDoc.default !== undefined) {
       const value = normalize(spec.type, fieldDoc.default);
       const reason = invalid(registry, staticWorld, emptyState(), spec.type, value);
@@ -244,6 +244,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec: KindSpec = {
       name, fields: new Map(), derived: new Map(), traversals: new Map(), checks: [],
+      public: (kindDoc as { public?: boolean }).public === true,
       handle: undefined as never,
     };
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
@@ -287,6 +288,31 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (relation.inverse) {
       claim(to.name, relation.inverse, `${path}.inverse`);
       to.traversals.set(relation.inverse, { rel: name, side: 'to', other: from.name });
+    }
+  }
+
+  // Public kinds and fields are format 4's. A public kind has no hidden members, so nothing that hides one may
+  // be declared on it, and nothing public may name an entity of a private kind.
+  const containsRefType = (t: ValueType): boolean => t.k === 'ref' || (t.k === 'list' && containsRefType(t.of)) || (t.k === 'map' && containsRefType(t.val));
+  const namesPrivateKind = (fieldType: ValueType): string | undefined => {
+    if (fieldType.k === 'ref') return kinds.get(fieldType.kind)?.public ? undefined : fieldType.kind;
+    if (fieldType.k === 'list') return namesPrivateKind(fieldType.of);
+    if (fieldType.k === 'map') return namesPrivateKind(fieldType.val);
+    return undefined;
+  };
+  for (const [name, kindDoc] of Object.entries(kindDocs)) {
+    const kind = kinds.get(name)!;
+    if (kind.public && kindDoc.visible !== undefined) {
+      issue('invalid', `kinds.${name}.public`, `kind "${name}" is public, so it cannot also say visible: every agent knows which of its entities are live`);
+    }
+    for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
+      const spec = kind.fields.get(field)!;
+      if (!spec.public) continue;
+      const path = `kinds.${name}.fields.${field}.public`;
+      const hidden = namesPrivateKind(spec.type);
+      if (!kind.public) issue('invalid', path, `field "${field}" cannot be public: kind "${name}" is private`);
+      else if (hidden !== undefined) issue('invalid', path, `field "${field}" cannot be public: its type names the private kind "${hidden}"`);
+      else if (typeof raw !== 'string' && raw.visible !== undefined) issue('invalid', path, `field "${field}" cannot be public and also say visible`);
     }
   }
 
@@ -574,7 +600,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   // What a deciding agent can read: its evidence, the public map, the tables and the space's dimensions.
   const evidence = env.clone();
   evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
-    .registerVariable('tables', 'Tables');
+    .registerVariable('tables', 'Tables').registerVariable('all', 'All');
 
   const environments = new Map<string, Environment>();
   const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, root: Environment): Environment => {
@@ -844,13 +870,48 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const checked = scopeEnv.check(text.slice(start, end));
     return checked.valid ? String(checked.type) : undefined;
   };
-  /** Whether any node below has a type that holds a cell's layers. */
-  const holdsCell = (node: unknown, text: string, scopeEnv: Environment): boolean => {
+  /** Whether any node below has a type matching `pattern`. */
+  const holds = (node: unknown, text: string, scopeEnv: Environment, pattern: RegExp): boolean => {
     if (!node || typeof node !== 'object') return false;
-    if (Array.isArray(node)) return node.some((item) => holdsCell(item, text, scopeEnv));
-    if (/\bCellData\b/.test(typeOf(node, text, scopeEnv) ?? '')) return true;
+    if (Array.isArray(node)) return node.some((item) => holds(item, text, scopeEnv, pattern));
+    if (pattern.test(typeOf(node, text, scopeEnv) ?? '')) return true;
     const { args } = node as { args?: unknown };
-    return args !== undefined && holdsCell(args, text, scopeEnv);
+    return args !== undefined && holds(args, text, scopeEnv, pattern);
+  };
+  const CELL_TYPE = /\bCellData\b/;
+  const ENTITY_TYPE = /\b(All|kind\.[A-Za-z_]\w*)\b/;
+  /** Why a derived value cannot be read in evidence scope, or undefined when it can. Memoized; a cycle reads only what the rest of it does. */
+  const unreadable = new Map<string, string | undefined>();
+  const derivedProblem = (kindName: string, name: string): string | undefined => {
+    const key = `${kindName}.${name}`;
+    if (unreadable.has(key)) return unreadable.get(key);
+    unreadable.set(key, undefined);
+    const spec = kinds.get(kindName)!.derived.get(name)!;
+    const vars: Vars = new Map([['self', { k: 'ref', kind: kindName }]]);
+    let want = spec.type;
+    if (spec.each) {
+      vars.set(spec.each.variable, STRING);
+      want = (spec.type as { val: ValueType }).val;
+    }
+    const found: string[] = [];
+    evidenceExpr(kindDocs[kindName].derived![name].value, vars, `kinds.${kindName}.derived.${name}.value`, [celType(want)], (_code, _at, message) => found.push(message));
+    const problem = found[0]?.replace(/ \(in `[^`]*`\)$/, '');
+    unreadable.set(key, problem);
+    return problem;
+  };
+  /** Why an agent cannot read `member` of an entity of `kindName`, or undefined when it can. */
+  const memberProblem = (kindName: string, member: string): string | undefined => {
+    const kind = kinds.get(kindName)!;
+    if (!kind.public) return `the kind "${kindName}" is private`;
+    if (member === 'id') return undefined;
+    const field = kind.fields.get(member);
+    if (field) return field.public ? undefined : `the field ${kindName}.${member} is private`;
+    if (kind.derived.has(member)) {
+      const problem = derivedProblem(kindName, member);
+      return problem === undefined ? undefined : `the derived value ${kindName}.${member} cannot be read: ${problem}`;
+    }
+    if (kind.traversals.has(member)) return `the relation ${kindName}.${member} is private`;
+    return undefined;
   };
   const checkEvidence = (
     node: unknown, text: string, scopeEnv: Environment, path: string,
@@ -874,10 +935,28 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       checkEvidence(bind.body, text, bind.innerEnv, path, report);
       return;
     }
-    // A cell held where its type is lost, as in `dyn(cellAt(c))` or `[cellAt(c), 1][0]`, can be asked for any
-    // layer by a name the checker cannot see, so a cell may not be held there at all.
-    if (text.includes('cellAt') && typeOf(ast, text, scopeEnv)?.match(/\bdyn\b/) && holdsCell(ast.args, text, scopeEnv)) {
-      report('invalid', path, `a cell's layers must be named, and here its type is lost (in \`${text}\`)`);
+    const own = typeOf(ast, text, scopeEnv);
+    // A cell or an entity held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1][0]`, can be asked for
+    // any layer or member by a name the checker cannot see, so one may not be held there at all.
+    if (own !== undefined && /\bdyn\b/.test(own)) {
+      if (holds(ast.args, text, scopeEnv, CELL_TYPE)) {
+        report('invalid', path, `a cell's layers must be named, and here its type is lost (in \`${text}\`)`);
+        return;
+      }
+      if (holds(ast.args, text, scopeEnv, ENTITY_TYPE)) {
+        report('invalid', path, `an entity's members must be named, and here its type is lost (in \`${text}\`)`);
+        return;
+      }
+    }
+    // A value of a private kind, held in any way, is an entity an agent cannot know.
+    for (const named of own?.matchAll(/\bkind\.([A-Za-z_]\w*)/g) ?? []) {
+      if (!kinds.get(named[1])?.public) {
+        report('invalid', path, `the kind "${named[1]}" is private: an agent cannot read it (in \`${text}\`)`);
+        return;
+      }
+    }
+    if (ast.op === 'call' && Array.isArray(ast.args) && (ast.args[0] === 'aware' || ast.args[0] === 'recallOf')) {
+      report('invalid', path, `${ast.args[0]} reads what an agent knows beyond its own evidence, so it is not in the agent's evidence (in \`${text}\`)`);
       return;
     }
     if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && ast.args[0] in MAP_FUNCTIONS) {
@@ -891,12 +970,22 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const isBracket = (ast.op === '[]' || ast.op === '[?]') && Array.isArray(ast.args) && ast.args.length === 2;
     if (isDot || isBracket) {
       const [target, index] = ast.args as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
-      if (target?.start !== undefined && target?.end !== undefined) {
-        const checked = scopeEnv.check(text.slice(target.start, target.end));
-        if (checked.valid && String(checked.type) === 'CellData') {
-          const layerName = isDot ? (ast.args as unknown[])[1] as string : index?.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
-          if (layerName === undefined) report('invalid', path, `a cell's layer must be named, not computed, in evidence (in \`${text}\`)`);
-          else if (!publicLayer(layerName)) report('invalid', path, `the layer "${layerName}" is private: an agent cannot read it (in \`${text}\`)`);
+      const targetType = typeOf(target, text, scopeEnv);
+      const member = isDot ? (ast.args as unknown[])[1] as string : index?.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
+      if (targetType === 'CellData') {
+        if (member === undefined) report('invalid', path, `a cell's layer must be named, not computed, in evidence (in \`${text}\`)`);
+        else if (!publicLayer(member)) report('invalid', path, `the layer "${member}" is private: an agent cannot read it (in \`${text}\`)`);
+      } else if (targetType === 'All') {
+        if (member === undefined) report('invalid', path, `a kind must be named, not computed, in evidence (in \`${text}\`)`);
+        else if (kinds.has(member) && !kinds.get(member)!.public) report('invalid', path, `the kind "${member}" is private: an agent cannot list it (in \`${text}\`)`);
+      } else {
+        const kindName = /^kind\.(.+)$/.exec(targetType ?? '')?.[1];
+        if (kindName !== undefined) {
+          if (member === undefined) report('invalid', path, `a member of an entity must be named, not computed, in evidence (in \`${text}\`)`);
+          else {
+            const problem = memberProblem(kindName, member);
+            if (problem !== undefined) report('invalid', path, `${problem}: an agent cannot read it (in \`${text}\`)`);
+          }
         }
       }
     }
@@ -908,12 +997,17 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     report: (code: CompileErrorCode, path: string, message: string) => void = issue, prefix = 'ruleset.',
   ): Compiled => {
     const text = String(source);
+    const said = new Set<string>();
+    const once = (code: CompileErrorCode, at: string, message: string) => {
+      if (!said.has(message)) report(code, at, message);
+      said.add(message);
+    };
     return expr(source, vars, path, expected, (code, at, message) => {
       const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
       if (name !== undefined) {
-        report(code, at, `"${name}" is outside the agent's evidence: only reports, recall, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
-      } else report(code, at, message);
-    }, prefix, evidence, (ast, scoped) => checkEvidence(ast, text, scoped, path, report));
+        once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
+      } else once(code, at, message);
+    }, prefix, evidence, (ast, scoped) => checkEvidence(ast, text, scoped, path, once));
   };
   registry.compileExpr = (source, vars, path, into, expected, options) => {
     if (staged && options?.evidence) {
@@ -1186,8 +1280,13 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (staged && param.name === 'actor') {
         issue('invalid', `intents.${name}.params.actor`, '"actor" is bound in effects only: declare `actor: <agentKind>` on the intent, not a parameter');
       }
-      if (staged && param.type.k === 'ref' && param.source === undefined) {
-        issue('invalid', `intents.${name}.params.${param.name}`, 'an entity is not a public parameter: nothing in an agent\'s evidence names one');
+      if (staged && !(param.type.k === 'ref' && kinds.get(param.type.kind)?.public)) {
+        const hidden = namesPrivateKind(param.type) ?? (containsRefType(param.type) ? 'a list or map of entities' : undefined);
+        if (hidden !== undefined) {
+          issue('invalid', `intents.${name}.params.${param.name}`, hidden.startsWith('a ')
+            ? 'a parameter may be an entity of a public kind, not a list or map of them'
+            : `a parameter cannot be an entity of the private kind "${hidden}": a driver is never shown one`);
+        }
       }
       if (param.source !== undefined && param.range !== undefined) {
         issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
@@ -1203,7 +1302,11 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const actorKind = (intent as { actor?: string }).actor;
     if (staged && actorKind !== undefined) {
       if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
-      else spec.actor = actorKind;
+      else {
+        spec.actor = actorKind;
+        // The acting agent is in evidence when every agent knows its kind.
+        if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
+      }
     }
     // Compile discrete `in` params first so `discreteVars` holds all discrete params (no ranged params).
     const compiledByName = new Map<string, IntentSpec['params'][number]>();

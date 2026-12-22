@@ -79,82 +79,13 @@ Plan: #103.
 Authors use explicit writes to game clocks and named signals for elapsed
 time. A driver can age evidence only from information made available to it.
 
-## Public kinds
-
-Plan: #103.
-
-A kind that says `public: true` has no hidden members. Every agent knows, at
-every moment, which of its entities are live and the id of each. A field of
-such a kind may say `public: true` too, and every agent then knows its value.
-A kind or field that says `public: false`, or nothing, is private.
-Why: in an open game such as checkers, reporting every piece to every player
-before anyone can move one adds work and log entries and protects nothing.
-
-```yaml
-kinds:
-  player:
-    public: true
-    agent: { seat: seat }
-    fields:
-      seat: { type: seat, public: true }
-  piece:
-    public: true
-    fields:
-      owner: { type: seat, public: true }
-      pos: { type: cell, public: true }
-      mined: { type: bool, default: false }     # private
-
-intents:
-  step:
-    actor: player
-    params:
-      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat)" }
-      to: { type: cell, in: "neighbors(piece.pos)" }
-    effects:
-      - set: { piece.pos: to }
-```
-
-[Evidence scope](../docs/format.md#evidence-scope) gains:
-
-| Expression | Allowed |
-|---|---|
-| `all.<kind>` | When the kind is public. Its order is creation order, as elsewhere. |
-| `e.id` and `e.<field>`, for an entity `e` of a public kind | The id always, a field when it is public. |
-| `e.<derived>` | When the derived value has no `visible` and its own expression would compile in evidence scope, with `self` as the entity. |
-| `actor` | In the domains, bounds and gates of an intent, and in the scores, goals and parameter suggestions for it, when the intent's `actor` kind is public. It reads as any other entity of that kind. |
-
-Anything else about an entity fails compilation at the expression, naming the
-private kind, field or derived value. That includes a link to or from a
-public entity: a relation is private. `actor` stays reserved, and is not in
-scope in `prompt.with`.
-
-- A parameter may have a public kind as its type. Its value in an option is the
-  entity's id, and effects bind the live entity. A parameter of a private kind
-  is refused. Such an entity is reached through a [contact](#attempts).
-- Refused at compile time (`INV-2`): `public: true` on a field of a private
-  kind; on a field whose type names a private kind, at any depth; and on a
-  field that also has `visible`.
-- A report's fields still hold no entity, public or not. A report that needs to
-  name a public one gives its id as a string.
-- Creating or destroying a public entity, and writing a public field, are
-  disclosures to every agent at that write. The write's own log entry is the
-  record, and no `observe` is added.
-- An id that core assigns to a public entity counts entities of its own kind
-  alone. A count shared with private kinds would show that something hidden had
-  been created. An id that an author or a referee writes is theirs to choose,
-  and discloses what it says.
-
-A creature that can hide, or pass for another, belongs to a private kind. One
-kind cannot be public for some of its entities.
-Why: an entity missing from a public list would be news in itself.
-
 ## Attempts
 
 Plan: #103.
 
 Retain intent and discrete domain order, gate order and the existing
 numeric range and step rules. Public parameters accept only report field
-types and [public kinds](#public-kinds). A driver value never identifies an
+types and [public kinds](../docs/format.md#public-kinds). A driver value never identifies an
 entity of a private kind. Options are immutable and contain only
 `{ intent, params, ranges? }` in public values. A subject parameter uses
 `{ type: string, contact: <reportName> }`. Its domain is the ordered list
@@ -242,7 +173,7 @@ and empty when the space has no such rule. The map carries no id, no places
 and no mention of a private layer, whose name, values and writes would each
 disclose something. An author reports a place an agent should know.
 
-`entities` has one list for each [public kind](#public-kinds), empty when none
+`entities` has one list for each [public kind](../docs/format.md#public-kinds), empty when none
 is live, in the order `all.<kind>` gives. Each entry has the public fields
 alone. A private kind or field is not mentioned.
 
@@ -337,7 +268,7 @@ recall, public entities and the public map.
 
 ### Board and sandbox
 
-In checkers, players and pieces are [public kinds](#public-kinds), so offers
+In checkers, players and pieces are [public kinds](../docs/format.md#public-kinds), so offers
 read the board directly. Report the piece that must keep jumping. The same
 position gives the same forced capture and ordered continuations. In
 junkyard, report the acting machine's parts, withdraw a lost part and

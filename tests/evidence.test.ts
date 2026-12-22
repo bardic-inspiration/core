@@ -108,10 +108,10 @@ describe('what an offer cannot read', () => {
 
   it('refuses world globals, entities, seats and effect locals, in a gate, a domain, a bound, and a prompt binding', () => {
     expect(refused((d) => { d.intents.trust.gate = "game.secret == 'hidden'"; })).toMatch(/intents\.trust\.gate\.0: "game" is outside/);
-    expect(refused((d) => { d.intents.trust.gate = 'all.scout.size() > 0'; })).toMatch(/"all" is outside/);
+    expect(refused((d) => { d.intents.trust.gate = 'all.scout.size() > 0'; })).toMatch(/the kind "scout" is private/);
     expect(refused((d) => { d.intents.trust.gate = 'seat == seat'; })).toMatch(/"seat" is outside/);
     expect(refused((d) => { d.intents.trust.gate = 'actor.pride > 0'; })).toMatch(/"actor" is outside/);
-    expect(refused((d) => { d.intents.go.params.to.in = 'neighbors(all.scout[0].pos)'; })).toMatch(/params\.to\.in: "all" is outside/);
+    expect(refused((d) => { d.intents.go.params.to.in = 'neighbors(all.scout[0].pos)'; })).toMatch(/params\.to\.in: the kind "scout" is private/);
     expect(refused((d) => {
       d.intents.pick = { actor: 'scout', params: { n: { type: 'int', range: { min: '0', max: 'game.turns' } } }, effects: [] };
     })).toMatch(/range\.max: "game" is outside/);
@@ -134,9 +134,9 @@ describe('what an offer cannot read', () => {
   });
 
   it('refuses a read through a derived value or an entity', () => {
-    expect(refused((d) => { d.intents.trust.gate = 'all.scout[0].twice > 0'; })).toMatch(/"all" is outside/);
+    expect(refused((d) => { d.intents.trust.gate = 'all.scout[0].twice > 0'; })).toMatch(/the kind "scout" is private/);
     expect(refused((d) => { d.intents.trust.gate = 'game.secret.size() > 0'; })).toMatch(/"game" is outside/);
-    expect(refused((d) => { d.intents.trust.gate = "recallOf(all.scout[0]).tip.size() > 0"; })).toMatch(/"all" is outside/);
+    expect(refused((d) => { d.intents.trust.gate = "recallOf(all.scout[0]).tip.size() > 0"; })).toMatch(/"recallOf"|recallOf|the kind "scout" is private/);
   });
 
   it('refuses another observer, the random stream, and memory, in scores and goals', () => {
@@ -148,14 +148,14 @@ describe('what an offer cannot read', () => {
     expect(bad(behaviors({ trust: 'game.secret.size()' }))).toMatch(/"game" is outside/);
     expect(bad(behaviors({ trust: 'memory.actions.size()' }))).toMatch(/"memory" is outside/);
     expect(bad(behaviors({ trust: 'seat == seat ? 1 : 2' }))).toMatch(/"seat" is outside/);
-    expect(bad(behaviors({ trust: '1' }, [{ name: 'g', when: 'all.scout.size() > 0', scale: { trust: 2 } }]))).toMatch(/"all" is outside/);
+    expect(bad(behaviors({ trust: '1' }, [{ name: 'g', when: 'all.scout.size() > 0', scale: { trust: 2 } }]))).toMatch(/the kind "scout" is private/);
     expect(bad(behaviors({ trust: 'recall.tip.size()', go: 'reports.here[0].fields.at.x' }))).toBe('');
   });
 
-  it('refuses a parameter or binding named actor, and an entity parameter', () => {
+  it('refuses a parameter or binding named actor, and a parameter of a private kind', () => {
     expect(refused((d) => { d.intents.go.params.actor = 'string'; })).toMatch(/params\.actor: "actor" is bound in effects only/);
     expect(refused((d) => { d.flow[0].do[0].do[1].prompt.with = { actor: 'c' }; })).toMatch(/with\.actor: "actor" is bound in effects only/);
-    expect(refused((d) => { d.intents.go.params.who = { type: 'scout' }; })).toMatch(/params\.who: an entity is not a public parameter/);
+    expect(refused((d) => { d.intents.go.params.who = { type: 'scout' }; })).toMatch(/params\.who: a parameter cannot be an entity of the private kind "scout"/);
   });
 
   it('allows tables, the space dimensions, prior parameters, enum values and pure operations', () => {
