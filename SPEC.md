@@ -739,26 +739,16 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
-- **May evidence expressions ask about the map?** (v2.0.0, answered by the
-  format 4 spike before the evidence model is built.) [Evidence
-  expressions](spec/game-contract.md#evidence-expressions) refuse hidden
-  geometry and unfiltered host queries, and do not say whether a gate, a
-  domain, or a score may use `distance`, `neighbors`, `lineOfSight`, or
-  `cellAt` on what every player can see of the map. Without them, the rules
-  report every distance and reachable cell before each prompt. With them, the
-  spec must say what makes a map or a layer public once play writes to it.
-- **How large may an agent's evidence grow?** (v2.0.0, answered by the same
-  spike.) Current reports and [recall](spec/game-contract.md#recall) keep one
-  entry per report and key with no limit on keys, so a ruleset that names each
-  sighting apart grows its state for the whole match. Either core caps the
-  entries per agent and says which one goes first, or the ruleset forgets.
-- **Legality that depends on looking ahead** (explored by the same spike for
-  v2.0.0; settled by the chess and draughts spikes in v2.1.0). A format 4 gate
-  reads evidence, never the position, so "a move may not leave one's own king
-  in check" and "the longest capture is mandatory" are worked out by the rules
-  before the prompt and reported as the legal moves. Can effects do that with
-  existing expressions and derived values, or do they need a read-only way to
-  try a move and look?
+- **Legality that depends on looking ahead** (settled by the chess and
+  draughts spikes in v2.1.0). A format 4 gate reads evidence, never the
+  position, so the rules work the legal moves out before the prompt and
+  report them. Existing expressions do that for "a move may not leave one's
+  own king in check", as a derived value that asks who would attack the king
+  after the move, and effects do it for "the longest capture is mandatory",
+  as a search over `let` locals that logs nothing (explored in #111). Still
+  open: whether flying kings, castling, en passant, and a choice of promotion
+  fit the same way, and whether expressions need a shared, parametrized form,
+  since the check rule has to write its attack test twice.
 - **May an engine answer `cellsWithin` and `neighbors` of a point space
   itself** (Point spaces), for a map too large to scan with the metric one
   pair at a time?
