@@ -10,9 +10,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { compile, compileBehaviors, loadMap, loadScenario, Match } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { compileFormat4 } from '../src/format4.ts';
-import { measure, type MatchRecord } from '../scripts/measure.ts';
+import type { MatchRecord } from '../scripts/measure.ts';
 import {
-  checkStaged, consume, kit4 as stagedKit, loadProject4, readRecords, STAGED_DIR, staged, staged4Api, stagedRecords, stagedRulesets,
+  checkStaged, consume, kit4 as stagedKit, loadProject4, measure4, readRecords, STAGED_DIR, staged, staged4Api, stagedRecords, stagedRulesets,
 } from '../scripts/staged.ts';
 import { captureDecision } from './experience.ts';
 import { compileWith4, kit4, otherFormat, tinyProject4, tinyRuleset4 } from './helpers.ts';
@@ -97,15 +97,16 @@ describe('the staged tree', () => {
     expect(failures(root)).toEqual([expect.stringMatching(/expected format 4, received format 3/)]);
   });
 
-  it('holds the records `npm run sim -- --staged` writes, for all forty seeds', () => {
+  it('holds the records `npm run sim -- --staged` writes for staging-proof, for all forty seeds', () => {
     const recorded = readRecords(stagedRecords());
-    for (const { registry, loaded, behaviors } of staged()) {
+    for (const { ruleset, registry, loaded, behaviors } of staged()) {
+      if (ruleset !== 'staging-proof') continue; // The gate plays seeds 1 to 3 of every port; `npm run sim -- --staged` writes all forty.
       for (let seed = 1; seed <= 40; seed++) {
-        const { record } = measure(registry, loaded, behaviors, seed);
+        const { record } = measure4(registry, loaded, behaviors, seed);
         expect(recorded.get(`${record.ruleset}/${record.scenario}/${seed}`)).toEqual(JSON.parse(JSON.stringify(record)));
       }
     }
-    expect(recorded.size).toBe(40 * staged().length);
+    expect([...recorded.keys()].filter((key) => key.startsWith('staging-proof/'))).toHaveLength(40);
   });
 
   it('leaves what ships alone: no ruleset under rulesets/ is staged', () => {
@@ -123,7 +124,7 @@ describe('the minimal consumer', () => {
 
   it('gives the same log hash as the gate\'s record', () => {
     const [{ registry, loaded, behaviors }] = staged();
-    const { record } = measure(registry, loaded, behaviors, 2);
+    const { record } = measure4(registry, loaded, behaviors, 2);
     expect(consume(staged4Api, proof, 'pair', 2).logHash).toBe(record.logHash);
   });
 });

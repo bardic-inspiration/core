@@ -12,13 +12,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  bindSeats, compileBehaviors, CompileError, loadMap, loadScenario, Match, replay, fold, hashLog,
-  type Behaviors, type BehaviorSetDoc, type CompileIssue, type Registry, type Scenario,
+  compileBehaviors, CompileError, loadMap, loadScenario, Match, replay, fold, hashLog, summarize,
+  type BehaviorSpec, type Behaviors, type BehaviorSetDoc, type CompileIssue, type GameEvent, type Registry, type Scenario,
 } from '../src/index.ts';
+import { EvidenceUtilitySeat, RandomSeat } from '../src/runtime/seats.ts';
+import type { EvidenceSeat } from '../src/runtime/request.ts';
 import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
-import { measure, type MatchRecord, type Shipped } from './measure.ts';
+import type { MatchRecord, Shipped } from './measure.ts';
 
 export const STAGED_DIR = fileURLToPath(new URL('../staged', import.meta.url));
 
@@ -88,6 +90,44 @@ export function staged(root: string = STAGED_DIR): Shipped[] {
   });
 }
 
+/** The drivers a staged scenario is played with, as `consume` gets them from `api`. */
+export interface EvidenceDrivers {
+  EvidenceUtilitySeat: new (behavior: BehaviorSpec) => EvidenceSeat;
+  RandomSeat: new () => EvidenceSeat;
+}
+
+/**
+ * A driver for every seat of a staged scenario, working from the evidence request alone: a seat scores with the
+ * behavior its scenario names, and plays at random without one. An unknown behavior is refused.
+ */
+export function evidenceSeats(drivers: EvidenceDrivers, scenario: Scenario, behaviors: Behaviors): Record<string, EvidenceSeat> {
+  const issues: CompileIssue[] = [];
+  const seats = Object.fromEntries(Object.entries(scenario.doc.seats).map(([id, spec]): [string, EvidenceSeat] => {
+    if (spec.behavior === undefined) return [id, new drivers.RandomSeat()];
+    const behavior = behaviors.byName.get(spec.behavior);
+    if (!behavior) issues.push({ code: 'unknown', path: `scenario.seats.${id}.behavior`, message: `unknown behavior "${spec.behavior}"` });
+    return [id, behavior ? new drivers.EvidenceUtilitySeat(behavior) : new drivers.RandomSeat()];
+  }));
+  if (issues.length > 0) throw new CompileError(issues);
+  return seats;
+}
+
+/** Plays a staged scenario to its end from the evidence request alone, and records it, as `measure` does for a shipped one. */
+export function measure4(
+  registry: Registry, scenario: Scenario, behaviors: Behaviors, seed: number,
+): { record: MatchRecord; log: GameEvent[]; ms: number } {
+  const started = performance.now();
+  const seats = evidenceSeats({ EvidenceUtilitySeat, RandomSeat }, scenario, behaviors);
+  const match = new Match(registry, scenario, seed);
+  while (match.stepEvidence(seats));
+  const log = match.log;
+  const drivers = Object.fromEntries(Object.entries(seats).map(([id, seat]) => [id, seat.name ?? 'unknown']));
+  const record = summarize(registry, scenario, log, drivers);
+  const ms = performance.now() - started;
+  if (JSON.stringify(fold(log)) !== JSON.stringify(match.state)) throw new Error('folding the log did not give the final state');
+  return { record, log, ms };
+}
+
 /** The records of a `matches.jsonl`, by `ruleset/scenario/seed`. A missing file holds none. */
 export function readRecords(file: string): Map<string, MatchRecord> {
   const records = new Map<string, MatchRecord>();
@@ -137,7 +177,7 @@ export function checkStaged(root: string = STAGED_DIR, seeds: number = STAGED_SE
         for (let seed = 1; seed <= seeds; seed++) {
           const name = `${ruleset}/${scenario} seed ${seed}`;
           try {
-            const { record } = measure(registry, loaded, project.behaviors, seed);
+            const { record } = measure4(registry, loaded, project.behaviors, seed);
             const was = recorded.get(`${registry.id}/${record.scenario}/${seed}`);
             if (record.outcome.result === 'limit') fail(`${name}: hit the decision limit without ending`);
             else if (!was) fail(`${name}: no record in staged/matches.jsonl`);
@@ -165,13 +205,14 @@ export function checkStaged(root: string = STAGED_DIR, seeds: number = STAGED_SE
 export interface CoreApi {
   loadProject(dir: string): Project4;
   Match: typeof Match;
-  bindSeats: typeof bindSeats;
+  EvidenceUtilitySeat: EvidenceDrivers['EvidenceUtilitySeat'];
+  RandomSeat: EvidenceDrivers['RandomSeat'];
   replay: typeof replay;
   fold: typeof fold;
   hashLog: typeof hashLog;
 }
 
-export const staged4Api: CoreApi = { loadProject: loadProject4, Match, bindSeats, replay, fold, hashLog };
+export const staged4Api: CoreApi = { loadProject: loadProject4, Match, EvidenceUtilitySeat, RandomSeat, replay, fold, hashLog };
 
 export interface Consumed {
   decisions: number;
@@ -187,17 +228,17 @@ export function consume(api: CoreApi, dir: string, scenarioId: string, seed: num
   const { registry, behaviors, scenarios } = api.loadProject(dir);
   const scenario = scenarios[scenarioId];
   if (!scenario) throw new Error(`no scenario "${scenarioId}" under ${dir}`);
-  const seats = api.bindSeats(scenario, behaviors);
+  const seats = evidenceSeats(api, scenario, behaviors);
 
   const straight = new api.Match(registry, scenario, seed);
-  straight.run(seats);
+  while (straight.stepEvidence(seats));
 
   const first = new api.Match(registry, scenario, seed);
   let decisions = 0;
-  for (; decisions < 3 && first.step(seats); decisions++);
+  for (; decisions < 3 && first.stepEvidence(seats); decisions++);
   const saved = JSON.parse(JSON.stringify(first.snapshot()));
   const second = api.Match.restore(registry, scenario, saved);
-  while (second.step(seats)) decisions++;
+  while (second.stepEvidence(seats)) decisions++;
 
   const log = second.log;
   const replayed = api.replay(registry, scenario, log);

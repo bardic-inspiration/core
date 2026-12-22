@@ -1219,6 +1219,11 @@ its contents are format 3's, as they were.
   compile (a document in another format is refused naming the format it
   received), for a scenario that plays differently from its record or has
   none, and for a staged tree with no ruleset.
+- **The drivers** of a staged match are format 4's: `measure4`, which the
+  gate and `sim --staged` use, gives each seat an `EvidenceUtilitySeat` for
+  the behavior its scenario names (a `RandomSeat` without one) and plays with
+  `stepEvidence`, so a behavior scores from the evidence request alone. The
+  shipped rulesets keep format 3's `measure` and `bindSeats`.
 - **`npm run sim -- --staged`** plays the staged scenarios over seeds 1 to 40
   and writes `staged/matches.jsonl`, as `npm run sim` writes
   `data/matches.jsonl`. Run it and commit the file after an intended change
@@ -1232,7 +1237,7 @@ its contents are format 3's, as they were.
   partway, restores it, plays on, and replays the log, reporting whether the
   restored log equals an uninterrupted one and whether replay folds to the
   same state. It reaches core only through `api`, with the names the
-  package exports (`loadProject`, `Match`, `bindSeats`, `replay`, `fold`,
+  package exports (`loadProject`, `Match`, `EvidenceUtilitySeat`, `RandomSeat`, `replay`, `fold`,
   `hashLog`), so the cutover hands it the installed package.
 - **A ruleset to start from**: `staged/rulesets/staging-proof` is a small
   ruleset of every document kind: a ruleset with a public map layer and a
