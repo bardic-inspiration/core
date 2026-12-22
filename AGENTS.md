@@ -48,6 +48,10 @@ is wrong even if CI is green.
 - **Don't silently invent behavior.** If the docs, the spec, or the task is
   ambiguous or looks wrong, resolve it in the spec rather than guessing in
   code.
+- **Precedent isn't contract.** Before building on or repeating a limit, a
+  default, or a workaround, check it against the code and find the decision
+  behind it. If nobody decided it, it's an open question in `SPEC.md`, not a
+  rule.
 - **The project's invariants hold** —
   [`docs/architecture.md`](docs/architecture.md) "Invariants".
 - **`main` is complete after every merge.** A PR that changes behavior
@@ -86,7 +90,7 @@ is wrong even if CI is green.
 ├── spec/              # the spec's area files
 ├── archive/           # frozen pre-process docs — background only, never edited
 ├── .agents/skills/    # shared project skills
-├── .claude/           # Claude Code settings and hooks
+├── .claude/           # Claude Code settings and hooks; skills/ links to .agents/skills/
 └── .github/           # CI, Dependabot, issue & PR templates
 ```
 
