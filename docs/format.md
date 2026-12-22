@@ -272,8 +272,9 @@ picks who is next each time round
 
 ### Things in flight
 
-A signal returns nothing, and an intent chosen at a prompt cannot hand a
-value back to the effects that asked. When a reaction must change something
+In format 3 a signal returns nothing, and an intent chosen at a prompt cannot
+hand a value back to the effects that asked (format 4 can:
+[Returned values](#returned-values)). When a reaction must change something
 that is still being resolved, that thing is made an entity for as long as it
 is in flight:
 
@@ -600,7 +601,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition, recall and evidence scope, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition, recall, evidence scope, settlement and returned values, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -995,6 +996,98 @@ a write.
 Declaring something no rule runs changes nothing: a procedure that holds
 `validate` or `evaluateEnd` and is never called leaves the log, the state, the
 observations and every count as they were.
+
+### Returned values
+
+An intent chosen at a prompt can return values to the effects that prompted it,
+and the reactions to a signal can change values returned to what emitted it. A
+counterspell or a resistance changes a number while it is still being worked
+out, with no entity made for it and no entry added to the log. Format 3 has
+neither: it refuses the keys below.
+
+```yaml
+intents:
+  counterspell:
+    actor: creature
+    returns: { countered: bool }
+    effects:
+      - let: { countered: "!saved" }
+
+signals:
+  wound.incoming:
+    params: { target: creature, damageType: damageType }
+    returns: { amount: int }
+
+reactions:
+  - on: wound.incoming
+    when: "damageType in target.resists"
+    do:
+      - let: { amount: "floorDiv(amount, 2)" }
+```
+
+```yaml
+# At a prompt:
+- prompt:
+    agent: foe
+    offer: [counterspell, holdReaction]
+    as: { wasCountered: countered }     # local name: return name
+    default: { countered: false }       # by return name
+
+# At an emit:
+- emit: wound.incoming
+  with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+  as: { dealt: amount }
+```
+
+#### Intent returns
+
+- An intent may declare `returns`, a map of names to types. Its `effects` must
+  bind each one at their top level, with its declared type: a binding made
+  inside an `if`, `each` or `while` ends with that block, so a return bound
+  only on some paths is refused (`invalid`, at `intents.<name>.returns.<return>`).
+  A return may not share a name with one of the intent's params or with `actor`
+  or a reserved variable.
+- A `prompt` may give `as`, a map of local names to the return names it takes,
+  and `default`, a map of return names to expressions. A local is assigned in
+  the prompt's scope: it is declared there, or assigned when already bound.
+- Refused: `as` on a `repeat: true` prompt; an `as` naming a return that no
+  offered intent declares; offered intents that declare the same return with
+  different types; an `as` whose return has no `default`; a `default` that no
+  `as` takes, or of another type than the return; a local that is a reserved
+  variable.
+- When the chosen intent declares the return, its final value is assigned to
+  the local. When it does not, or when no option was legal, the default is
+  assigned instead. A default is worked out in the prompt's scope before
+  anything is asked, so what the chosen intent does cannot change it. When no
+  option was legal, `ifNone` runs first and the defaults are assigned after it.
+- An intent a referee adjudicates at a pending prompt returns to that prompt in
+  the same way. The prompt is still pending afterwards, as for any ruling, so a
+  later choice assigns the locals again, and a prompt that then has no legal
+  option assigns the defaults.
+
+#### Signal returns
+
+- A signal may declare `returns`, a map of names to types. A return may not
+  share a name with a param or with a reserved variable.
+- Every `emit` of the signal gives every param and every return in `with`. `as`
+  is optional: it maps local names to the return names it takes, which are
+  assigned in the emitter's scope once the reactions have finished.
+- Reactions run in a fixed order: the base ruleset's, then each extension's in
+  the order the extensions were given to `compile`; within one document, in
+  declaration order. A kit pattern's reactions stand where it is used.
+- A reaction's `when` and `do` see the params as emitted, whatever an earlier
+  reaction did to its own copy of them, and the current values of the returns.
+  A `let` of a return is checked against its declared type. What a reaction
+  leaves in the returns is what the next one starts from.
+- A reaction that prompts carries its returns across the decision: they are
+  part of the saved match, so a restore at that prompt gives the same result.
+
+#### What the log and the agents see
+
+Returning values adds no entry to the log. A signal's entry names its params
+only, and replay reproduces the returned values because it reproduces the
+choices and rolls they come from. A returned value belongs to the rules: an
+agent learns of it only through a [report](#reports).
 
 ### Refusals
 

@@ -100,9 +100,9 @@ export type Fx =
   | { op: 'if'; when: Compiled; then: string; else?: string }
   | { op: 'each'; as: string; type: ValueType; in: Compiled; do: string }
   | { op: 'while'; when: Compiled; do: string }
-  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string }
+  | { op: 'prompt'; agent: Compiled; with: (Binding & { type: ValueType })[]; offer: string[]; repeat: boolean; ifNone?: string; as: { local: string; returned: string; type: ValueType }[]; defaults: (Binding & { type: ValueType })[] }
   | { op: 'done' }
-  | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[] }
+  | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'checkpoint'; label: string }
   | { op: 'validate' }
@@ -135,11 +135,15 @@ export interface IntentSpec {
   effects: string;
   /** The kind of agent that acts it, bound as `actor` in its effects. Format 4 only. */
   actor?: string;
+  /** The values its effects bind for the prompt that offered it. Format 4 only; empty in format 3. */
+  returns: Map<string, ValueType>;
 }
 
 export interface SignalSpec {
   name: string;
   params: Map<string, ValueType>;
+  /** Values reactions may change for the emitter. Format 4 only; empty in format 3. */
+  returns: Map<string, ValueType>;
   reactions: { when?: Compiled; do: string }[];
 }
 

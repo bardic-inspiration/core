@@ -86,7 +86,7 @@ Plan: #103.
 Suspend the entire outer action on a nested prompt. Before asking, deliver
 only observations already executed. Resume exactly once after submission,
 including remaining reactions in authored order and pending
-[returned values](../SPEC.md#returned-values).
+[returned values](../docs/format.md#returned-values).
 A no-option branch runs its normal fallback without inventing a choice.
 
 For example, report an injury to the healer before the rescue prompt.

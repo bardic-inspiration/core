@@ -1153,7 +1153,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   // ── Signatures first, so bodies may refer to anything declared ──────────
   for (const [name, signal] of Object.entries(doc.signals ?? {})) {
-    registry.signals.set(name, { name, params: types(signal.params, `signals.${name}.params`), reactions: [] });
+    const params = types(signal.params, `signals.${name}.params`);
+    const returns = types((signal as { returns?: Record<string, string> }).returns, `signals.${name}.returns`);
+    for (const returned of returns.keys()) {
+      if (params.has(returned)) issue('duplicate', `signals.${name}.returns.${returned}`, `"${returned}" is also a param of the signal`);
+    }
+    registry.signals.set(name, { name, params, returns, reactions: [] });
   }
   for (const [name, procedure] of Object.entries(doc.procedures ?? {})) {
     registry.procedures.set(name, {
@@ -1189,7 +1194,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
     }
-    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects` };
+    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects`, returns: types((intent as { returns?: Record<string, string> }).returns, `intents.${name}.returns`) };
+    for (const returned of spec.returns.keys()) {
+      if (params.some((param) => param.name === returned) || returned === 'actor') {
+        issue('duplicate', `intents.${name}.returns.${returned}`, `"${returned}" is already bound in the intent's effects`);
+      }
+    }
     const actorKind = (intent as { actor?: string }).actor;
     if (staged && actorKind !== undefined) {
       if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
@@ -1455,10 +1465,49 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             value: staged ? evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]) : expr(source, here(), `${path}.prompt.with.${name}`, [celType(wanted)]),
           }];
         });
+        // What the offered intents return: a name each declares keeps one type.
+        const offeredReturns = new Map<string, ValueType | null>();
+        for (const offered of offer) {
+          for (const [returned, returnedType] of registry.intents.get(offered)?.returns ?? []) {
+            const known = offeredReturns.get(returned);
+            offeredReturns.set(returned, known === undefined || (known && celType(known) === celType(returnedType)) ? returnedType : null);
+          }
+        }
+        const asDoc = ((spec as { as?: Record<string, string> }).as ?? {});
+        const defaultDoc = ((spec as { default?: Record<string, Expr> }).default ?? {});
+        if (spec.repeat === true && Object.keys(asDoc).length > 0) issue('invalid', `${path}.prompt.as`, 'a prompt that repeats returns nothing: remove `as`');
+        const takenReturns = new Set(Object.values(asDoc));
+        const defaults = Object.entries(defaultDoc).flatMap(([returned, source]) => {
+          const returnedType = offeredReturns.get(returned);
+          if (!takenReturns.has(returned)) {
+            issue('unknown', `${path}.prompt.default.${returned}`, `no \`as\` takes a return named "${returned}"`);
+            return [];
+          }
+          if (!returnedType) return [];
+          // The default is worked out in the caller's scope, before the prompt.
+          return [{ name: returned, type: returnedType, value: expr(source, here(), `${path}.prompt.default.${returned}`, [celType(returnedType)]) }];
+        });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
+        const as = Object.entries(asDoc).flatMap(([local, returned]) => {
+          const returnedType = offeredReturns.get(returned);
+          if (returnedType === undefined) {
+            issue('unknown', `${path}.prompt.as.${local}`, `no offered intent returns "${returned}"`);
+            return [];
+          }
+          if (returnedType === null) {
+            issue('type', `${path}.prompt.as.${local}`, `offered intents disagree on the type of "${returned}"`);
+            return [];
+          }
+          if (!(returned in defaultDoc)) issue('invalid', `${path}.prompt.default`, `"${returned}" needs a default: it is used when no option is legal or the chosen intent does not return it`);
+          if (RESERVED_VARS.has(local)) {
+            issue('invalid', `${path}.prompt.as.${local}`, `"${local}" is a reserved name`);
+            return [];
+          }
+          return [{ local, returned, type: bind(local, celType(returnedType), `${path}.prompt.as.${local}`) }];
+        });
         out.push({
           op: 'prompt', agent, with: withBindings, offer, repeat: spec.repeat === true,
-          ifNone: spec.ifNone ? `${path}.ifNone` : undefined,
+          ifNone: spec.ifNone ? `${path}.ifNone` : undefined, as, defaults,
         });
       } else if ('done' in fx) {
         out.push({ op: 'done' });
@@ -1468,7 +1517,20 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           issue('unknown', `${path}.emit`, `unknown signal "${fx.emit}"`);
           return;
         }
-        out.push({ op: 'emit', signal: signal.name, args: bindings(fx.with, signal.params, scope, path, `signal "${signal.name}"`) });
+        const args = bindings(fx.with, new Map([...signal.params, ...signal.returns]), scope, path, `signal "${signal.name}"`);
+        const as = Object.entries((fx.as ?? {}) as Record<string, string>).flatMap(([local, returned]) => {
+          const returnedType = signal.returns.get(returned);
+          if (!returnedType) {
+            issue('unknown', `${path}.as.${local}`, `signal "${signal.name}" returns no "${returned}"`);
+            return [];
+          }
+          if (RESERVED_VARS.has(local)) {
+            issue('invalid', `${path}.as.${local}`, `"${local}" is a reserved name`);
+            return [];
+          }
+          return [{ local, returned, type: bind(local, celType(returnedType), `${path}.as.${local}`) }];
+        });
+        out.push({ op: 'emit', signal: signal.name, args, as });
       } else if ('call' in fx) {
         const procedure = registry.procedures.get(fx.call);
         if (!procedure) {
@@ -1563,7 +1625,13 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
 
   for (const [name, intent] of Object.entries(doc.intents ?? {})) {
-    block(intent.effects, undefined, `intents.${name}.effects`, intentScopes.get(name));
+    const scope = block(intent.effects, undefined, `intents.${name}.effects`, intentScopes.get(name));
+    // The effects bind a return at their top level or not at all: a block's own bindings end with it.
+    for (const [returned, returnedType] of registry.intents.get(name)!.returns) {
+      const bound = scope.vars.get(returned);
+      if (!bound) issue('invalid', `intents.${name}.returns.${returned}`, 'is not bound on every path: bind it at the top level of the intent\'s effects');
+      else if (celType(bound) !== celType(returnedType)) issue('type', `intents.${name}.returns.${returned}`, `is bound as ${showType(bound)}, not ${showType(returnedType)}`);
+    }
   }
   for (const [name, procedure] of Object.entries(doc.procedures ?? {})) {
     const spec = registry.procedures.get(name)!;
@@ -1580,8 +1648,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       issue('unknown', `reactions.${index}.on`, `unknown signal "${reaction.on}"`);
       return;
     }
-    const when = reaction.when === undefined ? undefined : expr(reaction.when, signal.params, `reactions.${index}.when`, ['bool']);
-    block(reaction.do, undefined, `reactions.${index}.do`, signal.params);
+    const seen = new Map([...signal.params, ...signal.returns]);
+    const when = reaction.when === undefined ? undefined : expr(reaction.when, seen, `reactions.${index}.when`, ['bool']);
+    block(reaction.do, undefined, `reactions.${index}.do`, seen);
     signal.reactions.push({ when, do: `reactions.${index}.do` });
   });
   block(doc.flow ?? [], undefined, 'flow');

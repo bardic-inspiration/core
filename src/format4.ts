@@ -8,7 +8,7 @@ import { layer } from './compile/layers.ts';
 import { CompileError, type CellLayerSpec, type Registry, type ReportSpec } from './compile/program.ts';
 import { resolve } from './compile/resolve.ts';
 import type {
-  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, IntentDoc, KitDoc, MapDoc, PatternDoc, RulesBody, RulesetDoc, ScenarioDoc, SpaceDoc,
+  BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, IntentDoc, KitDoc, MapDoc, PatternDoc, PromptDoc, RulesBody, RulesetDoc, ScenarioDoc, SignalDoc, SpaceDoc,
 } from './format.ts';
 import { STAGED_FORMAT, type DocumentType } from './schemas.ts';
 import { setDialect, type Dialect, type Issue, type ValidationError, type Validator } from './validate.ts';
@@ -30,7 +30,12 @@ export interface RestoreMemoryDoc { restoreMemory: { to: string; report: string;
 export interface ValidateDoc { validate: true }
 export interface EvaluateEndDoc { evaluateEnd: string }
 
-export type EffectDoc4 = Staged<EffectDoc> | ValidateDoc | EvaluateEndDoc | ObserveDoc | WithdrawDoc | ForgetDoc | ReplaceMemoryDoc | FabricateDoc | RestoreMemoryDoc;
+/** A prompt that takes values the offered intents return, as local name to return name, with a default for each return. */
+export interface PromptDoc4 { prompt: Staged<PromptDoc> & { as?: Record<string, string>; default?: Record<string, string | number | boolean> } }
+/** An emit that takes the values its signal's reactions return, as local name to return name. */
+export interface EmitDoc4 { emit: string; with?: Record<string, string | number | boolean>; as?: Record<string, string> }
+
+export type EffectDoc4 = Staged<EffectDoc> | PromptDoc4 | EmitDoc4 | ValidateDoc | EvaluateEndDoc | ObserveDoc | WithdrawDoc | ForgetDoc | ReplaceMemoryDoc | FabricateDoc | RestoreMemoryDoc;
 
 /** One thing the rules can tell one observer. */
 export interface ReportDoc {
@@ -51,10 +56,18 @@ export interface CellLayerDoc4 extends CellLayerDoc {
 export type IntentDoc4 = Staged<IntentDoc> & {
   /** The kind of agent that acts it. Its effects bind that agent as `actor`. */
   actor?: string;
+  /** Values its effects return to the prompt that offered it, by name and type. */
+  returns?: Record<string, string>;
+};
+
+/** A signal of format 4. */
+export type SignalDoc4 = SignalDoc & {
+  /** Values its reactions return to what emitted it, by name and type. */
+  returns?: Record<string, string>;
 };
 
 export type SpaceDoc4 = Omit<SpaceDoc, 'layers'> & { layers?: Record<string, CellLayerDoc4> };
-export type RulesBody4 = Omit<Staged<RulesBody>, 'space' | 'intents'> & { space?: SpaceDoc4; intents?: Record<string, IntentDoc4>; reports?: Record<string, ReportDoc> };
+export type RulesBody4 = Omit<Staged<RulesBody>, 'space' | 'intents' | 'signals'> & { space?: SpaceDoc4; intents?: Record<string, IntentDoc4>; signals?: Record<string, SignalDoc4>; reports?: Record<string, ReportDoc> };
 export type RulesetDoc4 = RulesBody4 & Omit<RulesetDoc, keyof RulesBody>;
 export type ExtensionDoc4 = RulesBody4 & Omit<ExtensionDoc, keyof RulesBody>;
 export type KitDoc4 = Omit<KitDoc, 'patterns'> & { patterns: Record<string, Omit<PatternDoc, 'emits'> & { emits: RulesBody4 }> };

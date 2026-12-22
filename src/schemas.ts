@@ -254,8 +254,18 @@ const united = (node: unknown): unknown => {
 };
 
 // An effect is checked as the one its head key names, for the same reason. The head is each branch's first required key.
+// A prompt takes the values an offered intent returns, and an emit the values its signal's reactions return.
+const asMap = { type: 'object', propertyNames: { pattern: NAME }, additionalProperties: name };
+const stagedBranch = (branch: (typeof effect.oneOf)[number]): (typeof effect.oneOf)[number] => {
+  if ('prompt' in branch.properties) {
+    const { properties } = branch.properties.prompt as unknown as { properties: Schema };
+    return closed({ prompt: closed({ ...properties, as: asMap, default: exprMap }, ['agent', 'offer']) }, ['prompt']) as never;
+  }
+  if ('emit' in branch.properties) return closed({ emit: branch.properties.emit, with: exprMap, as: asMap }, ['emit']) as never;
+  return branch;
+};
 const effectBranches = [
-  ...effect.oneOf.filter((branch) => !('checkpoint' in branch.properties)),
+  ...effect.oneOf.filter((branch) => !('checkpoint' in branch.properties)).map(stagedBranch),
   // The effects that deliver and withdraw a report.
   closed({ observe: closed({ to: expr, report: name, key: expr, with: exprMap, subject: expr }, ['to', 'report', 'key', 'with']) }, ['observe']),
   closed({ withdraw: closed({ to: expr, report: name, key: expr }, ['to', 'report']) }, ['withdraw']),
@@ -286,7 +296,10 @@ const report = closed({ fields: typeMap, subject: name, recall: { const: false }
 const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
 
 // An intent names the kind of agent that acts it.
-const stagedIntents = named(closed({ ...body.intents.additionalProperties.properties, actor: name }, ['effects']));
+const stagedIntents = named(closed({ ...body.intents.additionalProperties.properties, actor: name, returns: typeMap }, ['effects']));
+
+// A signal's reactions return values to what emitted it.
+const stagedSignals = named(closed({ ...body.signals.additionalProperties.properties, returns: typeMap }), DOTTED);
 
 const stagedSpace = closed({
   ...body.space.properties, layers: stagedLayers, levels: { type: 'integer', minimum: 1 },
@@ -302,6 +315,7 @@ export const stagedSchemas: Record<DocumentType, Schema> = {
   ruleset: staged(rulesetSchema, {
     space: stagedSpace,
     intents: stagedIntents,
+    signals: stagedSignals,
     reports: named(report),
   }),
   extension: staged(extensionSchema, { reports: { type: ['object', 'array'] } }),
