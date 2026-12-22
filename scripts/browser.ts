@@ -1,5 +1,5 @@
 // Plays every shipped scenario in a Web Worker in headless Chromium and in
-// Node, checks that both write the same logs, and prints the timings.
+// Node, checks that both write the same raw logs, entry for entry, and prints the timings.
 //   npm run browser -- [--seeds 10]
 
 import { runJob } from './browser/job.ts';
@@ -20,7 +20,7 @@ try {
     const job = shippedJob(ruleset, scenario, seeds);
     const node = runJob(job);
     const worker = await browser.run(job);
-    const same = node.matches.every((match, index) => match.logHash === worker.matches[index].logHash);
+    const same = node.matches.every((match, index) => JSON.stringify(match.log) === JSON.stringify(worker.matches[index].log));
     failed ||= !same;
     rows.push({
       scenario: `${ruleset}/${scenario}`,

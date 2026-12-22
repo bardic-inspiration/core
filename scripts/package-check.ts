@@ -4,7 +4,8 @@
 //   2. runs `npm pack --ignore-scripts` and verifies tarball contents match `package.json`;
 //   3. installs the tarball offline into a separate temp directory;
 //   4. imports every entry point in plain `node` (no type stripping, no bundler)
-//      to compile and play a shipped scenario and run `simulateInWorkers`;
+//      to compile and play a shipped scenario, drive it with the `consume` example
+//      (`scripts/consume.ts`), and run `simulateInWorkers`;
 //   5. bundles the installed main entry and `./kit` for the browser and asserts
 //      neither `new Function` nor `eval` nor Node built-ins appear (INV-5);
 //   6. typechecks a consumer TypeScript file against the installed declarations.
@@ -15,7 +16,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build as esbuild } from 'esbuild';
+import { build as esbuild, transform } from 'esbuild';
 import { buildPackage } from './build.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -307,14 +308,19 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
       'utf8',
     );
 
+    // The consumer example, transpiled alone: it imports only types from the sources, so it runs in plain `node`.
+    const consumer = await transform(readFileSync(join(REPO_ROOT, 'scripts', 'consume.ts'), 'utf8'), { loader: 'ts', format: 'esm' });
+    writeFileSync(join(installDir, 'consume.mjs'), consumer.code, 'utf8');
+
     const verifyScript = join(installDir, 'verify.mjs');
     writeFileSync(
       verifyScript,
       [
         "import assert from 'node:assert/strict';",
-        "import { bindSeats, compile, compileBehaviors, fold, loadScenario, playMatch } from '@bardic-inspiration/core';",
+        "import { Match, bindSeats, compile, compileBehaviors, fold, hashLog, loadScenario, playMatch, replay } from '@bardic-inspiration/core';",
+        "import { consume } from './consume.mjs';",
         "import { standardKit } from '@bardic-inspiration/core/kit';",
-        "import { readProject, simulateInWorkers } from '@bardic-inspiration/core/node';",
+        "import { loadProject, readProject, simulateInWorkers } from '@bardic-inspiration/core/node';",
         "import rulesetSchema from '@bardic-inspiration/core/schemas/ruleset.json' with { type: 'json' };",
         "import extensionSchema from '@bardic-inspiration/core/schemas/extension.json' with { type: 'json' };",
         "import kitSchema from '@bardic-inspiration/core/schemas/kit.json' with { type: 'json' };",
@@ -340,6 +346,12 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
         "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps });",
         'const { record, log, match } = playMatch(registry, scenario, 1, bindSeats(scenario, behaviors));',
         'assert.deepEqual(fold(log), match.state);',
+        '',
+        '// The consumer example, through the installed package alone: save midway, restore, play on, replay.',
+        `const consumed = consume({ loadProject, Match, bindSeats, replay, fold, hashLog }, ${JSON.stringify(rulesetPath)}, 'worg-vs-scout', 1);`,
+        'assert.equal(consumed.restored, true);',
+        'assert.equal(consumed.replayed, true);',
+        'assert.equal(consumed.logHash, record.logHash);',
         '',
         'const workerResults = [];',
         `for await (const res of simulateInWorkers({ setup: ${JSON.stringify(setupFile)}, seeds: [1], workers: 1 })) {`,

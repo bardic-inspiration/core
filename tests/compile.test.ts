@@ -31,20 +31,20 @@ describe('compile', () => {
   // Each case breaks the minimal ruleset one way and names the reason it must be refused for.
   const refusals: [string, (doc: any) => void, RegExp][] = [
     ['an unknown top-level key', (d) => { d.rules = {}; }, /unknown key "rules"/],
-    ['an unsupported format version', (d) => { d.format = 1; }, /format 1 is not supported/],
+    ['an unsupported format version', (d) => { d.format = 1; }, /expected format 4, received format 1/],
     ['an unknown effect', (d) => { d.intents.bump.effects.push({ teleport: 'token' }); }, /intents\.bump\.effects/],
     ['an unknown field type', (d) => { d.kinds.token.fields.value = 'integer'; }, /unknown type "integer"/],
     ['a reserved kind name', (d) => { d.kinds.string = {}; }, /reserved type name/],
     ['a default of the wrong type', (d) => { d.kinds.token.fields.value.default = 'one'; }, /"one" is not a valid int/],
     ['an address that does not exist', (d) => { d.kinds.token.derived.double.value = 'self.valeu * 2'; }, /No such key: valeu/],
     ['a derived value of the wrong type', (d) => { d.kinds.token.derived.double.value = '"two"'; }, /is string, but int is needed/],
-    ['a syntax error in an expression', (d) => { d.intents.bump.gate = 'token.value <'; }, /intents\.bump\.gate/],
-    ['a gate that is not a bool', (d) => { d.intents.bump.gate = 'token.value + 1'; }, /is int, but bool is needed/],
-    ['an unknown function', (d) => { d.intents.bump.gate = 'lucky(token.value)'; }, /intents\.bump\.gate/],
-    ['an unbound variable', (d) => { d.intents.bump.gate = 'other.value < 3'; }, /Unknown variable: other/],
-    ['a write of the wrong type', (d) => { d.intents.bump.effects[0].set['token.value'] = '"more"'; }, /is string, but int is needed/],
-    ['a write to an undeclared address', (d) => { d.intents.bump.effects[0] = { set: { 'token.weight': 1 } }; }, /no such address "token\.weight"/],
-    ['a write to a derived value', (d) => { d.intents.bump.effects[0] = { set: { 'token.double': 4 } }; }, /"double" is derived/],
+    ['a syntax error in an expression', (d) => { d.intents.bump.gate = '1 <'; }, /intents\.bump\.gate/],
+    ['a gate that is not a bool', (d) => { d.intents.bump.gate = '1 + 1'; }, /is int, but bool is needed/],
+    ['an unknown function', (d) => { d.intents.bump.gate = 'lucky(1)'; }, /intents\.bump\.gate/],
+    ['a gate that reads outside the agent\'s evidence', (d) => { d.intents.bump.gate = 'other.value < 3'; }, /"other" is outside the agent's evidence/],
+    ['a write of the wrong type', (d) => { d.intents.bump.effects[0].set['actor.value'] = '"more"'; }, /is string, but int is needed/],
+    ['a write to an undeclared address', (d) => { d.intents.bump.effects[0] = { set: { 'actor.weight': 1 } }; }, /no such address "actor\.weight"/],
+    ['a write to a derived value', (d) => { d.intents.bump.effects[0] = { set: { 'actor.double': 4 } }; }, /"double" is derived/],
     ['a write to an undeclared global', (d) => { d.reactions[0].do[0] = { set: { 'game.score': 1 } }; }, /no such address "game\.score"/],
     ['an unknown signal', (d) => { d.intents.bump.effects[1].emit = 'bounced'; }, /unknown signal "bounced"/],
     ['a missing signal argument', (d) => { delete d.intents.bump.effects[1].with; }, /signal "bumped" needs "token"/],
@@ -52,7 +52,7 @@ describe('compile', () => {
     ['a reaction to an unknown signal', (d) => { d.reactions[0].on = 'bounced'; }, /unknown signal "bounced"/],
     ['a prompt offering an unknown intent', (d) => { d.flow[0].do[0].do[0].prompt.offer = ['pass']; }, /unknown intent "pass"/],
     ['a prompt agent that is not an agent kind', (d) => { d.flow[0].do[0].do[0].prompt.agent = 'game.turns'; }, /must evaluate to a declared agent kind/],
-    ['a prompt that does not give a needed param', (d) => { delete d.intents.bump.params.token.in; }, /needs "token" given/],
+    ['a prompt that does not give a needed param', (d) => { d.intents.bump.params = { amount: 'int' }; }, /needs "amount" given/],
     ['a create that leaves out a required field', (d) => { d.reactions[0].do.push({ create: { kind: 'token', fields: { owner: 'token.owner' } } }); }, /token needs "color"/],
     ['a create of an unknown kind', (d) => { d.reactions[0].do.push({ create: { kind: 'coin' } }); }, /unknown kind "coin"/],
     ['an unknown relation', (d) => { d.reactions[0].do.push({ link: { rel: 'holds', from: 'token', to: 'token' } }); }, /unknown relation "holds"/],
@@ -62,7 +62,6 @@ describe('compile', () => {
     ['a pattern missing a param', (d) => { d.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'hp' } }]; }, /pattern "pool" needs "max"/],
     ['a pattern given an unknown param', (d) => { d.uses = [{ pattern: 'check', with: { name: 'test', dice: 3 } }]; }, /has no param "dice"/],
     ['a relation to an unknown kind', (d) => { d.relations = { holds: { from: 'token', to: 'bag' } }; }, /unknown kind "bag"/],
-    ['vertical space, which format 3 does not have', (d) => { d.space = { grid: 'square', vertical: true }; }, /vertical space is a format 4 feature/],
     ['a mixed-type table', (d) => { d.tables = { odd: { a: 1, b: 'two' } }; }, /table entries must share one type/],
   ];
 
@@ -75,7 +74,7 @@ describe('compile', () => {
   it('reports every problem at once, each with its path', () => {
     const doc = tiny();
     doc.kinds.token.derived.double.value = 'self.valeu * 2';
-    doc.intents.bump.gate = 'token.value + 1';
+    doc.intents.bump.gate = '1 + 1';
     const message = refusal(() => compileWith(doc));
     expect(message).toMatch(/ruleset\.kinds\.token\.derived\.double\.value/);
     expect(message).toMatch(/ruleset\.intents\.bump\.gate\.0/);
@@ -224,7 +223,7 @@ describe('compile-time static checks', () => {
       doc.procedures = {
         finish: { params: {}, do: [{ done: true }] },
       };
-      doc.intents.pass = { params: {}, effects: [{ call: 'finish' }] };
+      doc.intents.pass = { actor: 'token', params: {}, effects: [{ call: 'finish' }] };
       doc.intents.bump.effects.push({ done: true });
       doc.flow = [{ prompt: { agent: 'all.token.first()', offer: ['bump', 'pass'], repeat: true } }];
       expect(() => compileWith(doc)).not.toThrow();
@@ -378,7 +377,7 @@ describe('scenario', () => {
 
   it('holds a ruleset with fixed seats to exactly those seats', () => {
     const checkers = loadRuleset('checkers');
-    const doc = { format: 3, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.3.0' }, seats: { red: {}, green: {} } };
+    const doc = { format: 4, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.4.0' }, seats: { red: {}, green: {} } };
     expect(refusal(() => loadScenario(checkers, doc))).toMatch(/fixes the seats as red, black/);
   });
 });

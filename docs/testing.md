@@ -26,6 +26,8 @@ it can't talk its way past.
   compiles every one, loads every map and scenario, plays every scenario, and
   compares play with the recorded matches in `data/` before the tests run
   ([`scripts/check.ts`](../scripts/check.ts)).
+- A golden hash or a recorded match is never updated to hide a disclosure:
+  regenerate one only for a change in play that was meant.
 - Test names state the behavior: "returns an empty list when the input is
   empty", not "test_parse_2".
 - Shared test data lives in one fixtures directory. For each surface, provide

@@ -1,5 +1,5 @@
 // Generates ahead-of-time standalone Ajv validators from `src/schemas.ts`
-// into `src/validators.ts` (and its `stagedSchemas` into `src/validators4.ts`), so core validates every document without calling
+// into `src/validators.ts`, so core validates every document without calling
 // `new Function` or `eval` at runtime (strict-CSP safe).
 //   npm run validators
 
@@ -8,10 +8,9 @@ import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
-import { schemas, stagedSchemas } from '../src/schemas.ts';
+import { schemas } from '../src/schemas.ts';
 
 export const VALIDATORS_FILE = fileURLToPath(new URL('../src/validators.ts', import.meta.url));
-export const STAGED_VALIDATORS_FILE = fileURLToPath(new URL('../src/validators4.ts', import.meta.url));
 
 const HEADER = [
   '// @ts-nocheck',
@@ -69,6 +68,8 @@ export function generateValidators(documentSchemas: Record<string, Record<string
     allErrors: true,
     allowUnionTypes: true,
     strict: false,
+    // A schema that is referred to is compiled once, to a function the others call, and not copied into each.
+    inlineRefs: false,
     code: { source: true, esm: true, lines: true },
   });
   const mapping: Record<string, string> = {};
@@ -111,9 +112,7 @@ export function checkValidatorsFresh(
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  for (const [file, documentSchemas] of [[VALIDATORS_FILE, schemas], [STAGED_VALIDATORS_FILE, stagedSchemas]] as const) {
-    const source = generateValidators(documentSchemas);
-    writeFileSync(file, source, 'utf8');
-    console.log(`Wrote ${file} (${source.length} bytes).`);
-  }
+  const source = generateValidators(schemas);
+  writeFileSync(VALIDATORS_FILE, source, 'utf8');
+  console.log(`Wrote ${VALIDATORS_FILE} (${source.length} bytes).`);
 }

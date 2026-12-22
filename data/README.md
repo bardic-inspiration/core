@@ -12,8 +12,6 @@ npm run sim
 npm run sim -- --seeds 200 --only holdem/four-handed --logs
 ```
 
-`--staged` plays the staged format 4 rulesets instead, over the same seeds, and
-writes [`staged/matches.jsonl`](../staged/matches.jsonl) in place of this file.
 `--only` plays one scenario and prints its summary without touching the file.
 `--logs` also writes each match's full event log to `data/logs/`, which is
 not committed.

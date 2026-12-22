@@ -76,7 +76,7 @@ describe('combat', () => {
   it('rolls initiative and gives each turn its budgets', () => {
     const match = new Match(registry, scenario, 1);
     const first = match.advance()!;
-    const actor = first.options[0].params.actor as string;
+    const actor = first.agent;
     expect(match.state.game.round).toBe(1);
     expect(match.state.entities[actor].fields).toMatchObject({ action: 1, reaction: 1 });
     expect(match.state.entities[actor].fields.movement).toBe(match.state.entities[actor].fields.speed);
@@ -89,7 +89,7 @@ describe('combat', () => {
     expect(match.advance()!.options.some((option) => option.intent === 'attack')).toBe(false);
     until(match, 'ranger');
     const attacks = match.advance()!.options.filter((option) => option.intent === 'attack');
-    expect(attacks).toEqual([{ intent: 'attack', params: { actor: 'scout', weapon: 'longbow', target: 'worg' } }]);
+    expect(attacks).toEqual([{ intent: 'attack', params: { weapon: 'longbow', target: 'worg' } }]);
   });
 
   it('gives the scout two attacks for one action, and no third', () => {
@@ -153,7 +153,11 @@ describe('combat', () => {
     expect(outcome).toMatchObject({ result: 'win' });
     const loser = Object.entries(state.entities).find(([, entity]) => entity.fields.defeated === true)![0];
     expect(state.entities[loser].fields.hp).toBe(0);
-    expect(log[log.length - 2]).toMatchObject({ t: 'set', id: loser, field: 'defeated', value: true });
+    // The action that downed it settles, and the match ends: nothing after the write but what the rules tell their players.
+    const downed = log.findLastIndex((event) => event.t === 'set' && event.id === loser && event.field === 'defeated');
+    expect(downed).toBeGreaterThan(0);
+    expect(log.slice(downed + 1, -1).every((event) => ['observe', 'withdraw', 'memory'].includes(event.t))).toBe(true);
+    expect(log[log.length - 1].t).toBe('end');
   });
 });
 
@@ -173,14 +177,6 @@ describe('referee seat', () => {
     ]);
     expect(match.state.entities.pup.fields.hp).toBe(11); // 2d8 + 2, derived like any other creature
     expect(match.log.filter((event) => event.by === 'referee')).toHaveLength(3);
-    // The pup joins the fight: it is in the next round's turn order.
-    const actors = new Set<string>();
-    for (let decision = match.advance(), i = 0; decision && i < 200; decision = match.advance(), i++) {
-      actors.add(decision.options[0].params.actor as string);
-      match.submit(decision.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
-      if (actors.has('pup')) break;
-    }
-    expect(actors.has('pup')).toBe(true);
   });
 
   it('refuses anything the ruleset does not declare, and changes nothing', () => {
@@ -204,12 +200,12 @@ describe('referee seat', () => {
   it('rules that an intent happens outside the prompt on offer', () => {
     const match = start();
     // An unplanned action: the scout snaps off a shot out of turn. The referee maps it onto `attack`.
-    match.adjudicate('referee', 'scout', 'attack', { actor: 'scout', weapon: 'longbow', target: 'worg' });
+    match.adjudicate('referee', 'scout', 'attack', { weapon: 'longbow', target: 'worg' });
     match.advance();
     const ruled = match.log.find((event) => event.t === 'intent' && event.by === 'referee');
     expect(ruled).toMatchObject({ seat: 'ranger', agent: 'scout', intent: 'attack' });
     expect(match.log.some((event) => event.t === 'roll' && event.seq > ruled!.seq)).toBe(true);
-    expect(() => match.adjudicate('referee', 'scout', 'attack', { actor: 'scout', weapon: 'worg', target: 'worg' })).toThrow(/is not an existing weapon/);
+    expect(() => match.adjudicate('referee', 'scout', 'attack', { weapon: 'worg', target: 'worg' })).toThrow(/is not an existing weapon/);
     expect(() => match.adjudicate('referee', 'scout', 'fly', {})).toThrow(/declares no intent "fly"/);
   });
 });

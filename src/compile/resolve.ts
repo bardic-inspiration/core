@@ -20,7 +20,7 @@ import {
   TARGETS,
 } from './program.ts';
 
-// The shapes of format 4's report declarations and effects, which `src/format4.ts` documents.
+// The shapes of report declarations and the effects that deliver and edit them, which `src/format.ts` documents.
 interface ReportDoc { fields: Record<string, string>; subject?: string; recall?: false }
 interface ObserveDoc { observe: { to: Expr; report: string; key: Expr; with: Record<string, Expr>; subject?: Expr } }
 interface WithdrawDoc { withdraw: { to: Expr; report: string; key?: Expr } }
@@ -191,14 +191,11 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
-  // Vertical space is format 4's. Format 3 stays flat.
-  const staged = (doc as { format?: number }).format === 4;
-  const vertical = staged && registry.space.vertical === true && registry.space.grid === 'square';
-  if (registry.space.vertical === true && !staged) issue('invalid', 'space.vertical', 'vertical space is a format 4 feature');
-  else if (registry.space.vertical === true && registry.space.grid !== 'square') issue('invalid', 'space.vertical', 'vertical space needs a square grid');
+  const vertical = registry.space.vertical === true && registry.space.grid === 'square';
+  if (registry.space.vertical === true && registry.space.grid !== 'square') issue('invalid', 'space.vertical', 'vertical space needs a square grid');
   if (!vertical && registry.space.levels !== undefined) issue('invalid', 'space.levels', 'a flat space has no levels: declare vertical: true');
   // Without a grid a space is a plane: it has a unit, a size, places, and a standard map, and nothing about cells.
   const gridless = ['grid', 'unit', 'size', 'places', 'map'];
@@ -233,10 +230,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }
     const reason = invalid(registry, staticWorld, emptyState(), layerType, layerDoc.default);
     if (reason) issue('type', `${path}.default`, reason);
-    registry.cellLayers.set(name, { name, type: layerType, default: layerDoc.default as Value, mutable: layerDoc.mutable === true });
+    registry.cellLayers.set(name, { name, type: layerType, default: layerDoc.default as Value, mutable: layerDoc.mutable === true, public: layerDoc.public === true });
   }
 
-  // Report declarations are format 4's; format 3 has none and refuses the key.
+  // Report declarations.
   const SCALAR_FIELDS = new Set<ValueType['k']>(['bool', 'int', 'number', 'string', 'enum', 'cell']);
   for (const [name, report] of Object.entries((doc as { reports?: Record<string, ReportDoc> }).reports ?? {})) {
     const path = `reports.${name}`;
@@ -320,7 +317,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }
   }
 
-  // Public kinds and fields are format 4's. A public kind has no hidden members, so nothing that hides one may
+  // A public kind has no hidden members, so nothing that hides one may
   // be declared on it, and nothing public may name an entity of a private kind.
   const containsRefType = (t: ValueType): boolean => t.k === 'ref' || (t.k === 'list' && containsRefType(t.of)) || (t.k === 'map' && containsRefType(t.val));
   const namesPrivateKind = (fieldType: ValueType): string | undefined => {
@@ -460,71 +457,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerType('Space', { ctor: Space, fields: { width: 'int', height: 'int', unit: 'int', ...(vertical ? { levels: 'int' } : {}) } } as never);
   env.registerType('Tables', { ctor: Tables, fields: tableTypes } as never);
 
-  // Per-agent memory types (exposed to behavior expressions only, never to rules/gates/domains/derived/end).
-  class MemoryAction {
-    actor: string;
-    archetype: string;
-    intent: string;
-    at: bigint;
-    age: bigint;
-    constructor(actor: string, archetype: string, intent: string, at: bigint, age: bigint) {
-      this.actor = actor;
-      this.archetype = archetype;
-      this.intent = intent;
-      this.at = at;
-      this.age = age;
-    }
-  }
-  env.registerType('MemoryAction', {
-    ctor: MemoryAction,
-    fields: { actor: 'string', archetype: 'string', intent: 'string', at: 'int', age: 'int' },
-  } as never);
-  const memoryFieldsCtors = new Map<string, new (values: Record<string, unknown>) => object>();
-  const memoryRecordCtors = new Map<string, new (id: string, whole: boolean, at: bigint, age: bigint, fields: object) => object>();
-  const memoryLastFields: Record<string, string> = {};
-  for (const [kindName, spec] of kinds) {
-    class MemoryFields {
-      constructor(values: Record<string, unknown>) { Object.assign(this, values); }
-    }
-    class MemoryRecord {
-      id: string;
-      whole: boolean;
-      at: bigint;
-      age: bigint;
-      fields: object;
-      constructor(id: string, whole: boolean, at: bigint, age: bigint, fields: object) {
-        this.id = id;
-        this.whole = whole;
-        this.at = at;
-        this.age = age;
-        this.fields = fields;
-      }
-    }
-    memoryFieldsCtors.set(kindName, MemoryFields);
-    memoryRecordCtors.set(kindName, MemoryRecord);
-    const kindFieldTypes = Object.fromEntries([...spec.fields].map(([fname, fspec]) => [fname, celType(fspec.type)]));
-    env.registerType(`MemoryFields.${kindName}`, { ctor: MemoryFields, fields: kindFieldTypes } as never);
-    env.registerType(`MemoryRecord.${kindName}`, {
-      ctor: MemoryRecord,
-      fields: { id: 'string', whole: 'bool', at: 'int', age: 'int', fields: `MemoryFields.${kindName}` },
-    } as never);
-    memoryLastFields[kindName] = `list<MemoryRecord.${kindName}>`;
-  }
-  class MemoryLast {
-    constructor(byKind: Record<string, object[]>) { Object.assign(this, byKind); }
-  }
-  class Memory {
-    actions: MemoryAction[];
-    last: MemoryLast;
-    constructor(actions: MemoryAction[], last: MemoryLast) {
-      this.actions = actions;
-      this.last = last;
-    }
-  }
-  env.registerType('MemoryLast', { ctor: MemoryLast, fields: memoryLastFields } as never);
-  env.registerType('Memory', { ctor: Memory, fields: { actions: 'list<MemoryAction>', last: 'MemoryLast' } } as never);
-
-  // Format 4's evidence: `reports.<name>` and `recall.<name>` are typed lists of `{ key, fields }` in UTF-16 key
+  // The evidence: `reports.<name>` and `recall.<name>` are typed lists of `{ key, fields }` in UTF-16 key
   // order, one entry per current or recalled key, empty when there are none. `recallOf(agent)` is the same
   // `recall`, for a rule outside a decision. A report type that leaves nothing to recall has no member there,
   // so naming it fails the build.
@@ -582,7 +515,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }) as never);
     }
   }
-  registry.evidenceFor = staged ? (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) }) : undefined;
+  registry.evidenceFor = (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) });
 
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
   // Cloning closes an environment to new entries, so both scopes are clones of the bare one.
@@ -596,43 +529,13 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
     tables: celTables, seats: session.world.seats,
   });
-  registry.memoryFor = (session, agentId, clock, entityKinds) => {
-    const mem = session.state.memory?.[agentId];
-    const actions = (mem?.actions ?? []).map((a) => new MemoryAction(
-      a.actor, a.archetype, a.intent, BigInt(a.at), BigInt(clock - a.at),
-    ));
-    const byKind: Record<string, object[]> = {};
-    for (const kindName of kinds.keys()) byKind[kindName] = [];
-    if (mem) {
-      const targetIds = Object.keys(mem.last).sort();
-      for (const targetId of targetIds) {
-        const rec = mem.last[targetId];
-        const kindName = session.state.entities[targetId]?.kind ?? entityKinds?.get(targetId);
-        if (!kindName) continue;
-        const spec = kinds.get(kindName);
-        if (!spec) continue;
-        const hydratedFields: Record<string, unknown> = {};
-        for (const [fname, fval] of Object.entries(rec.fields)) {
-          const fspec = spec.fields.get(fname);
-          if (fspec) hydratedFields[fname] = session.hydrate(fval, fspec.type);
-        }
-        const FieldsCtor = memoryFieldsCtors.get(kindName)!;
-        const RecordCtor = memoryRecordCtors.get(kindName)!;
-        byKind[kindName].push(new RecordCtor(
-          targetId, rec.whole, BigInt(rec.at), BigInt(clock - rec.at), new FieldsCtor(hydratedFields),
-        ));
-      }
-    }
-    return new Memory(actions, new MemoryLast(byKind));
-  };
-
   // What a deciding agent can read: its evidence, the public map, the tables and the space's dimensions.
   const evidence = env.clone();
   evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('all', 'All');
 
   const environments = new Map<string, Environment>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, root: Environment): Environment => {
+  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
     const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
     const key = `${root === full ? '' : root === evidence ? 'evidence;' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
@@ -845,7 +748,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
-    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'>, path: string, expected?: string[],
+    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
   ): Compiled => {
     const text = String(source);
@@ -898,7 +801,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     collectCellReads(ast, reads);
     return [...reads].filter((layerName) => !publicLayer(layerName));
   };
-  if (staged) registry.publicRules = { blocksMove: privateReads('blocksMove').length === 0, blocksSight: privateReads('blocksSight').length === 0 };
+  registry.publicRules = { blocksMove: privateReads('blocksMove').length === 0, blocksSight: privateReads('blocksSight').length === 0 };
   const MAP_FUNCTIONS: Record<string, 'blocksMove' | 'blocksSight'> = {
     inBounds: 'blocksMove', neighbors: 'blocksMove', cellsWithin: 'blocksMove', lineOfSight: 'blocksSight',
   };
@@ -1049,14 +952,11 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }, prefix, evidence, (ast, scoped) => checkEvidence(ast, text, scoped, path, once));
   };
   registry.compileExpr = (source, vars, path, into, expected, options) => {
-    if (staged && options?.evidence) {
+    if (options?.evidence) {
       const found = new Map([...vars].filter(([name]) => name !== 'seat')) as Vars;
       return evidenceExpr(source, found, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
     }
-    const scopedVars: ReadonlyMap<string, ValueType | 'CellData' | 'Memory'> = options?.memory
-      ? new Map<string, ValueType | 'CellData' | 'Memory'>([...vars, ['memory', 'Memory']])
-      : vars;
-    return expr(source, scopedVars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+    return expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
   };
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
@@ -1312,15 +1212,14 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         contact: (paramDoc as { contact?: string }).contact,
       };
     });
-    // Format 4's offers and bounds read evidence: no `seat`, and the acting agent is bound in effects only.
-    const discreteVars: Vars = new Map(staged ? [] : [['seat', { k: 'seat' }]]);
-    const ex = (source: Expr, vars: Vars, path: string, expected?: string[]): Compiled =>
-      staged ? evidenceExpr(source, vars, path, expected) : expr(source, vars, path, expected);
+    // Offers and bounds read evidence: no `seat`, and the acting agent is bound in effects only.
+    const discreteVars: Vars = new Map();
+    const ex = (source: Expr, vars: Vars, path: string, expected?: string[]): Compiled => evidenceExpr(source, vars, path, expected);
     for (const param of params) {
-      if (staged && param.name === 'actor') {
+      if (param.name === 'actor') {
         issue('invalid', `intents.${name}.params.actor`, '"actor" is bound in effects only: declare `actor: <agentKind>` on the intent, not a parameter');
       }
-      if (staged && !(param.type.k === 'ref' && kinds.get(param.type.kind)?.public)) {
+      if (!(param.type.k === 'ref' && kinds.get(param.type.kind)?.public)) {
         const hidden = namesPrivateKind(param.type) ?? (containsRefType(param.type) ? 'a list or map of entities' : undefined);
         if (hidden !== undefined) {
           issue('invalid', `intents.${name}.params.${param.name}`, hidden.startsWith('a ')
@@ -1346,21 +1245,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
     }
-    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects`, returns: types((intent as { returns?: Record<string, string> }).returns, `intents.${name}.returns`) };
+    const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects`, actor: intent.actor, returns: types(intent.returns, `intents.${name}.returns`) };
     for (const returned of spec.returns.keys()) {
       if (params.some((param) => param.name === returned) || returned === 'actor') {
         issue('duplicate', `intents.${name}.returns.${returned}`, `"${returned}" is already bound in the intent's effects`);
       }
     }
-    const actorKind = (intent as { actor?: string }).actor;
-    if (staged && actorKind !== undefined) {
-      if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
-      else {
-        spec.actor = actorKind;
-        // The acting agent is in evidence when every agent knows its kind.
-        if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
-      }
-    }
+    const actorKind = intent.actor;
+    if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
+    // The acting agent is in evidence when every agent knows its kind.
+    else if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
     // A contact is offered by its key, and a rule in the effects asks `targets(param)` for the entity behind it.
     const contactOf = (report: string | undefined): { contact?: { report: string; subject: string } } => {
       const subject = report === undefined ? undefined : registry.reports.get(report)?.subject;
@@ -1403,10 +1297,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     // Gates are compiled against `discreteVars`, so reading any ranged param in a gate is a CompileError.
     const gates = intent.gate === undefined ? [] : Array.isArray(intent.gate) ? intent.gate : [intent.gate];
     gates.forEach((gate, index) => spec.gates.push(ex(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
-    if (staged) {
-      effectVars.set('seat', { k: 'seat' });
-      if (spec.actor) effectVars.set('actor', { k: 'ref', kind: spec.actor });
-    }
+    effectVars.set('seat', { k: 'seat' });
+    if (kinds.get(spec.actor)?.agent) effectVars.set('actor', { k: 'ref', kind: spec.actor });
     registry.intents.set(name, spec);
     intentScopes.set(name, effectVars);
   }
@@ -1596,7 +1488,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           }
         }
         const given = (spec.with ?? {}) as Record<string, Expr>;
-        if (staged && 'actor' in given) issue('invalid', `${path}.prompt.with.actor`, '"actor" is bound in effects only: the prompt names the agent, not a parameter');
+        if ('actor' in given) issue('invalid', `${path}.prompt.with.actor`, '"actor" is bound in effects only: the prompt names the agent, not a parameter');
         const agentKindName = agent !== FAILED && agent.type.startsWith('kind.') ? agent.type.slice(5) : undefined;
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
@@ -1627,7 +1519,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           const wanted = withTypes.get(name)!;
           return [{
             name, type: wanted,
-            value: staged ? evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]) : expr(source, here(), `${path}.prompt.with.${name}`, [celType(wanted)]),
+            value: evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]),
           }];
         });
         // What the offered intents return: a name each declares keeps one type.
@@ -1780,10 +1672,6 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const label = (fx as unknown as { evaluateEnd: string }).evaluateEnd;
         registry.schedules.add(label);
         out.push({ op: 'evaluateEnd', label });
-      } else if ('checkpoint' in fx) {
-        const label = fx.checkpoint === true ? 'default' : fx.checkpoint;
-        registry.checkpoints.add(label);
-        out.push({ op: 'checkpoint', label });
       }
     });
     return scope;

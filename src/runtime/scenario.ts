@@ -7,7 +7,7 @@ import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Reg
 import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
-import { dialectOf, publicDialect, type Issue } from '../validate.ts';
+import { refuse, type Issue } from '../validate.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
@@ -22,9 +22,8 @@ export interface Scenario {
   mapAt(state: State): SpaceMap | undefined;
   /** The writes that build the starting state, in order. */
   setup: Write[];
-  end: { at?: string; immediate?: boolean; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
+  end: { at?: string; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
-  maxCheckpoints?: number | Record<string, number>;
 }
 
 export interface ScenarioOptions {
@@ -35,8 +34,7 @@ export interface ScenarioOptions {
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
-  const dialect = dialectOf(registry);
-  const refused = dialect.refuse('scenario', 'scenario', raw);
+  const refused = refuse('scenario', 'scenario', raw);
   if (refused.length > 0) throw new CompileError(refused);
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `scenario.${path}`, message });
@@ -170,8 +168,8 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   }
 
   const end = (doc.end ?? []).map((condition, index) => {
-    if (condition.at !== undefined && !(dialect === publicDialect ? registry.checkpoints : registry.schedules).has(condition.at)) {
-      issue('unknown', `end.${index}.at`, `unknown ${dialect === publicDialect ? 'checkpoint' : 'schedule'} label "${condition.at}"`);
+    if (condition.at !== undefined && !registry.schedules.has(condition.at)) {
+      issue('unknown', `end.${index}.at`, `unknown schedule label "${condition.at}"`);
     }
     const report: Issue[] = [];
     const when = registry.compileExpr(condition.when, new Map(), `scenario.end.${index}.when`, report, ['bool']);
@@ -181,20 +179,10 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     issues.push(...report);
     return {
       ...(condition.at === undefined ? {} : { at: condition.at }),
-      ...(condition.immediate === undefined ? {} : { immediate: condition.immediate }),
       when,
       outcome,
     };
   });
-
-  const maxCheckpoints = doc.limits?.maxCheckpoints;
-  if (maxCheckpoints !== undefined && typeof maxCheckpoints === 'object') {
-    for (const label of Object.keys(maxCheckpoints)) {
-      if (!registry.checkpoints.has(label)) {
-        issue('unknown', `limits.maxCheckpoints.${label}`, `unknown checkpoint label "${label}"`);
-      }
-    }
-  }
 
   if (issues.length > 0) throw new CompileError(issues);
   const ground = world.ground;
@@ -202,6 +190,5 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   return {
     doc, world, map, mapAt, end, setup,
     maxDecisions: doc.limits?.maxDecisions ?? 10000,
-    ...(maxCheckpoints === undefined ? {} : { maxCheckpoints }),
   };
 }

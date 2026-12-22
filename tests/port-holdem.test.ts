@@ -1,68 +1,19 @@
-// The hold 'em port plays the rules format 3's hold 'em does, and tells each player what a player at the table would
-// see and nothing more (docs/format.md "The staged project"; "The ports"). The first half compares it with the
-// original; the second plays pairs of matches that differ in one secret and compares what every other player is told.
+// Hold 'em tells each player what a player at the table would see and nothing more (docs/format.md "The rulesets").
+// It plays chosen hands, and plays pairs of matches that differ in one secret and compares what every other player is
+// told.
 
+import { standardKit } from '../src/kit.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadMap, loadScenario, Match, type GameEvent, type Option } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compileBehaviors, loadMap, loadScenario, Match, type GameEvent, type Option, compile } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
 import { RULESETS_DIR } from '../scripts/measure.ts';
-import { kit4, STAGED_DIR } from '../scripts/staged.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
-import { entriesOf, lockstep, pairOf, playBoth } from './ports.ts';
+import { entriesOf } from './helpers.ts';
 
-const DIR = join(STAGED_DIR, 'rulesets', 'holdem');
-const pair = pairOf('holdem');
-const SEEDS = Array.from({ length: 20 }, (_, at) => at + 1);
-
-describe('hold \'em in format 4, against format 3', () => {
-  it('offers the same moves at the same positions, with the same raise bounds, over a range of seeds', () => {
-    let raises = 0;
-    let decisions = 0;
-    for (const seed of SEEDS) {
-      const found = lockstep(pair, 'four-handed', seed, { ignore: ['player'], limit: 400 });
-      expect(found.difference).toBeNull();
-      decisions += found.decisions;
-      raises += found.taken.raise ?? 0;
-    }
-    // The comparison reached raises, all-ins and more than one hand.
-    expect(raises).toBeGreaterThan(20);
-    expect(decisions).toBeGreaterThan(600);
-  });
-
-  it('plays whole matches the same way: same outcome, rolls, signals (so side pots), chips and ends', () => {
-    let pots = 0;
-    for (const seed of SEEDS) {
-      const { was, now } = playBoth(pair, 'four-handed', seed);
-      expect(now.outcome).toEqual(was.outcome);
-      expect(now.chosen).toEqual(was.chosen);
-      expect(now.offers.map((offer) => offer.options.map((option) => ({ ...option, params: { ...option.params, player: undefined } }))))
-        .toEqual(was.offers.map((offer) => offer.options.map((option) => ({ ...option, params: { ...option.params, player: undefined } }))));
-      for (const type of ['create', 'set', 'global', 'roll', 'signal', 'end']) expect(entriesOf(now.log, type)).toEqual(entriesOf(was.log, type));
-      pots += entriesOf(now.log, 'signal').length;
-    }
-    expect(pots).toBeGreaterThan(SEEDS.length);
-  });
-
-  it('differs in the intent entries by the `player` param the actor replaces, and in what it adds and drops', () => {
-    const { was, now } = playBoth(pair, 'four-handed', 1);
-    const bare = (log: GameEvent[]) => entriesOf(log, 'intent').map((entry) => {
-      const { params, ...rest } = entry as { params: Record<string, unknown> };
-      const { player: _player, ...others } = params;
-      return { ...rest, params: others };
-    });
-    expect(bare(now.log)).toEqual(bare(was.log));
-    expect(entriesOf(was.log, 'intent').every((entry) => 'player' in (entry as { params: object }).params)).toBe(true);
-    expect(entriesOf(now.log, 'intent').every((entry) => !('player' in (entry as { params: object }).params))).toBe(true);
-    // Format 3 writes `perceive` entries; format 4 writes the reports and what is taken back.
-    expect(was.log.some((entry) => entry.t === 'observe')).toBe(false);
-    expect(now.log.some((entry) => entry.t === 'perceive')).toBe(false);
-    for (const type of ['observe', 'withdraw', 'memory']) expect(now.log.some((entry) => entry.t === type)).toBe(true);
-  });
-});
+const DIR = join(RULESETS_DIR, 'holdem');
 
 // ---- Playing chosen hands -------------------------------------------------------------------------------------
 
@@ -87,13 +38,13 @@ function dealing(hands: Record<number, string>, board: string, deck: number[] = 
 }
 
 interface Table {
-  registry: ReturnType<typeof compileFormat4>;
+  registry: ReturnType<typeof compile>;
   behaviors: ReturnType<typeof compileBehaviors>;
   scenario: (change?: (doc: any) => void) => ReturnType<typeof loadScenario>;
   doc: any;
 }
 
-/** The staged ruleset, optionally with its text changed, and its four-handed scenario. */
+/** The ruleset, optionally with its text changed, and its four-handed scenario. */
 function table(change?: (text: string) => string): Table {
   const docs = readProject(DIR);
   let text = readFileSync(join(DIR, 'ruleset.yaml'), 'utf8');
@@ -102,7 +53,7 @@ function table(change?: (text: string) => string): Table {
     expect(changed).not.toBe(text);
     text = changed;
   }
-  const registry = compileFormat4({ kit: kit4(), base: parse(text), extensions: [] });
+  const registry = compile({ kit: standardKit, base: parse(text), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const maps = { [loadMap(registry, docs.maps.table).id!]: docs.maps.table };
   const base = docs.scenarios['four-handed'];
@@ -336,7 +287,7 @@ describe('what the cards reach', () => {
     const match = new Match(t.registry, t.scenario((doc) => stopAfter(2)(doc)), 1, { rolls: dealing({ ...HANDS, 3: 'Qs Qh' }, BOARD) });
     for (const [seat, step] of CONTESTED) act(match, seat, step);
     const decision = match.advance()!;
-    const request = match.evidenceRequest();
+    const request = match.request();
     expect(request.recall.hands).toEqual([]);
     expect(request.reports.hands).toEqual([]);
     expect(request.reports.board).toEqual([]);
@@ -372,38 +323,31 @@ describe('a report that does reveal it (the controls)', () => {
     const match = new Match(keeps.registry, keeps.scenario(stopAfter(2)), 1, { rolls: dealing({ ...HANDS, 3: 'Qs Qh' }, BOARD) });
     for (const [seat, step] of CONTESTED) act(match, seat, step);
     match.advance();
-    expect(match.evidenceRequest().recall.hands).toHaveLength(3);
+    expect(match.request().recall.hands).toHaveLength(3);
   });
 });
 
 // ---- Side pots, against the original --------------------------------------------------------------------------
 
 describe('side pots', () => {
-  it('pays a main pot and a side pot to different players as format 3 does', () => {
+  it('pays a main pot and a side pot to different players', () => {
     const board = BOARD;
     const hands = { 0: 'Kc Kd', 1: 'As Ah', 2: '7h 2d' };
     const dealt = dealing(hands, board);
-    const doc = (format: 3 | 4) => (edit: any): void => {
-      edit.entities = edit.entities.slice(0, 3).map((entity: any, at: number) => ({ ...entity, fields: { ...entity.fields, chips: [100, 50, 200][at] } }));
-      edit.seats = Object.fromEntries(Object.entries(edit.seats).slice(0, 3));
-      edit.end = [{ ...(format === 4 ? { at: 'hand' } : {}), when: "game.street == 'done' && game.hand >= 1", outcome: { result: "'time'", hands: 'game.hand' } }];
+    const edit = (doc: any): void => {
+      doc.entities = doc.entities.slice(0, 3).map((entity: any, at: number) => ({ ...entity, fields: { ...entity.fields, chips: [100, 50, 200][at] } }));
+      doc.seats = Object.fromEntries(Object.entries(doc.seats).slice(0, 3));
+      doc.end = [{ at: 'hand', when: "game.street == 'done' && game.hand >= 1", outcome: { result: "'time'", hands: 'game.hand' } }];
     };
     // The button raises all in, the short stack calls all in, and the big blind calls.
     const script: Script = [['north', ['raise', 'max']], ['east', 'call'], ['south', 'call']];
-    const was = new Match(pair.shipped.registry, (() => {
-      const d = structuredClone(pair.shipped.scenarios['four-handed'].doc) as any;
-      doc(3)(d);
-      return loadScenario(pair.shipped.registry, d, { maps: { table: readProject(join(RULESETS_DIR, 'holdem')).maps.table } });
-    })(), 1, { rolls: dealt });
     const t = table();
-    const now = new Match(t.registry, t.scenario(doc(4)), 1, { rolls: dealt });
-    for (const [seat, step] of script) { act(was, seat, step); act(now, seat, step); }
-    expect(was.advance()).toBeNull();
-    expect(now.advance()).toBeNull();
-    const wins = (match: Match) => entriesOf(match.log, 'signal').map((entry) => (entry as { args: object }).args);
-    expect(wins(now)).toEqual(wins(was));
+    const match = new Match(t.registry, t.scenario(edit), 1, { rolls: dealt });
+    for (const [seat, step] of script) act(match, seat, step);
+    expect(match.advance()).toBeNull();
+    const wins = entriesOf(match.log, 'signal').map((entry) => (entry as { args: object }).args);
     // East's aces win the main pot of three stacks of 50, and north's kings the side pot of two stacks of 50.
-    expect(wins(now)).toEqual([{ player: 'p-east', amount: 150 }, { player: 'p-north', amount: 100 }]);
-    for (const id of ['p-north', 'p-east', 'p-south']) expect(now.state.entities[id].fields.chips).toBe(was.state.entities[id].fields.chips);
+    expect(wins).toEqual([{ player: 'p-east', amount: 150 }, { player: 'p-north', amount: 100 }]);
+    expect(['p-north', 'p-east', 'p-south'].map((id) => match.state.entities[id].fields.chips)).toEqual([100, 150, 100]);
   });
 });

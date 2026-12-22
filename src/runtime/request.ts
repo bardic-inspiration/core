@@ -1,6 +1,5 @@
-// The format 4 driver request: what a person or a program choosing for an
-// agent is given, built from that agent's evidence alone. Internal until the
-// public cutover, when it replaces format 3's `SeatRequest`.
+// The driver request: what a person or a program choosing for an agent is
+// given, built from that agent's evidence alone.
 //
 // A request is plain, deeply frozen data and one draw (`pick`). It holds no
 // state, log, seat or agent id of a private entity, and no query. A driver
@@ -35,7 +34,7 @@ export type PublicMap = {
 };
 export type PublicEntity = { readonly id: string; readonly fields: Readonly<Record<string, Value>> };
 
-export interface EvidenceRequest {
+export interface SeatRequest {
   readonly reports: Evidence;
   readonly recall: Evidence;
   /** One list for each public kind, in the order `all.<kind>` gives. */
@@ -48,10 +47,11 @@ export interface EvidenceRequest {
   pick(count: number): number;
 }
 
-/** Anything that can fill a seat from a format 4 request: a person, a bundled strategy, external software. */
-export interface EvidenceSeat {
+/** Anything that can fill a seat from a request: a person, a bundled strategy, external software. */
+export interface Seat {
+  /** What drives the seat, for a match record: a behavior's name, `random`, a player. */
   readonly name?: string;
-  choose(request: EvidenceRequest): SeatChoice;
+  choose(request: SeatRequest): SeatChoice;
 }
 
 const deep = <T>(value: T): T => freeze(structuredClone(value), true);
@@ -140,7 +140,7 @@ export function chooseValues(behavior: BehaviorSpec, session: Session, option: O
 }
 
 /** What a request shows, as a session of its own: the public entities, the evidence, the public ground. Nothing is kept between requests. */
-function sessionOf(registry: Registry, request: EvidenceRequest): { session: Session; agent: string } {
+function sessionOf(registry: Registry, request: SeatRequest): { session: Session; agent: string } {
   const agent = request.actor ?? '\u0000agent';
   const state = emptyState();
   for (const [kind, list] of Object.entries(request.entities)) {
@@ -176,7 +176,7 @@ function sessionOf(registry: Registry, request: EvidenceRequest): { session: Ses
   return { session: new Session(registry, state, world), agent };
 }
 
-function varsFor(registry: Registry, request: EvidenceRequest, session: Session, agent: string, evidence: Record<string, unknown>, option: Option): Record<string, unknown> {
+function varsFor(registry: Registry, request: SeatRequest, session: Session, agent: string, evidence: Record<string, unknown>, option: Option): Record<string, unknown> {
   const intent = registry.intents.get(option.intent)!;
   const vars: Record<string, unknown> = { ...evidence };
   if (intent.actor !== undefined && request.actor !== undefined) vars.actor = session.hydrate(request.actor, { k: 'ref', kind: intent.actor });
@@ -187,7 +187,7 @@ function varsFor(registry: Registry, request: EvidenceRequest, session: Session,
 }
 
 /** A behavior's utility for each option of a request, worked out from the request alone. */
-export function scoreRequest(behavior: BehaviorSpec, request: EvidenceRequest): number[] {
+export function scoreRequest(behavior: BehaviorSpec, request: SeatRequest): number[] {
   const { registry } = behavior;
   const { session, agent } = sessionOf(registry, request);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
@@ -195,7 +195,7 @@ export function scoreRequest(behavior: BehaviorSpec, request: EvidenceRequest): 
 }
 
 /** The ranged parameter values a behavior chooses for option `index` of a request, worked out from the request alone. */
-export function chooseRequestValues(behavior: BehaviorSpec, request: EvidenceRequest, index: number): Record<string, number> {
+export function chooseRequestValues(behavior: BehaviorSpec, request: SeatRequest, index: number): Record<string, number> {
   const { registry } = behavior;
   const { session, agent } = sessionOf(registry, request);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};

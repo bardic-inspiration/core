@@ -2,12 +2,10 @@
 // flight, with no entity made for it and nothing added to the log.
 
 import { describe, expect, it } from 'vitest';
-import { compile as compilePublic, loadScenario as loadScenarioWith, Match, replay, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compile as compileRuleset, loadScenario as loadScenarioWith, Match, replay, type Registry } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { choose, refusal, tiny } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /** One unit, one global each for what the rules hand back. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
@@ -57,7 +55,7 @@ const scenarioDoc = (): any => ({
   entities: [{ id: 'u1', kind: 'unit', fields: { owner: 'a' } }],
   end: [{ when: 'false', outcome: { result: "'never'" } }],
 });
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 const start = (change?: (doc: any) => void): { match: Match; registry: Registry } => {
   const registry = compile(change);
   return { registry, match: new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed') };
@@ -196,17 +194,6 @@ describe('prompt as and default', () => {
     expect(refusal(() => compile(asking(['pick'], { as: { game: 'n' } })))).toMatch(/"game" is a reserved name/);
   });
 
-  it('is a format 4 key: format 3 refuses it', () => {
-    const base = tiny();
-    base.flow = [{ prompt: { agent: 'all.token[0]', offer: ['bump'], as: { n: 'n' } } }];
-    expect(refusal(() => compilePublic({ base }))).toMatch(/as/);
-    const intents = tiny();
-    intents.intents.bump.returns = { n: 'int' };
-    expect(refusal(() => compilePublic({ base: intents }))).toMatch(/returns/);
-    const signals = tiny();
-    signals.signals.bumped.returns = { n: 'int' };
-    expect(refusal(() => compilePublic({ base: signals }))).toMatch(/returns/);
-  });
 });
 
 describe('signal returns', () => {
@@ -220,7 +207,7 @@ describe('signal returns', () => {
   it('runs an extension\'s reactions after the base\'s', () => {
     const extension = { format: 4, extension: { id: 'double', version: '1.0.0' }, extends: { id: 'flight', version: '1.0.0' }, reactions: [{ on: 'hit', do: [{ let: { amount: 'amount * 2' } }] }] };
     const base = ruleset(striking((doc) => { doc.open = ['reactions']; }));
-    const registry = compileFormat4({ kit: kit4, base, extensions: [extension] });
+    const registry = compileRuleset({ kit: standardKit, base, extensions: [extension] });
     const match = new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed');
     choose(match, 'a', 'strike');
     // (10 / 2 + 1) * 2: doubling first would have made it 11.

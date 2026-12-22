@@ -3,13 +3,11 @@
 // attempt is under way. A failed attempt looks the same whatever the reason.
 
 import { describe, expect, it } from 'vitest';
-import { loadScenario, Match, replay, RuleError, type Registry, type Scenario } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { loadScenario, Match, replay, RuleError, type Registry, type Scenario, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { refusal } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /**
  * A mage who meets two figures, `blue` (f2) and `alpha` (f1), delivered in that order. A charm needs a humanoid
@@ -79,7 +77,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 
 type Figure = Record<string, unknown>;
 /** The scenario, with the secrets of `alpha`'s figure (f1) and `blue`'s (f2) as given. */

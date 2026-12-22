@@ -4,12 +4,10 @@
 // the privileged trace names the cause in each.
 
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadScenario, Match, RuleError, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compileBehaviors, loadScenario, Match, RuleError, type Registry, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /** `b` folds or stays in; the folded hand is never shown. `forget` hides the shown cards from recall too. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
@@ -46,7 +44,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 /** `folded` is b's hand when it folds, which no one is shown. */
 const start = (registry: Registry, folded: number | null, end: any[] = []): Match => new Match(registry, loadScenario(registry, {
   format: 4, scenario: { id: 'one' }, ruleset: { id: 'showdown', version: '1.0.0' }, seats: { a: {}, b: {} },

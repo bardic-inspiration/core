@@ -5,8 +5,8 @@ How to distinguish what happens from what an agent experiences and chooses.
 Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 These requirements apply the [perception invariant](../SPEC.md#agent-perception).
-See [Format 4](game-contract.md) for declarations, types, refusal rules
-and migration. The [bundled strategy](decisions.md) is one driver of a game
+See [the format](../docs/format.md#what-an-agent-is-told) for declarations,
+types and refusal rules, and the [migration guide](../docs/migration.md). The [bundled strategy](decisions.md) is one driver of a game
 modeled this way.
 
 ## Who took the sword?

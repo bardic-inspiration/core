@@ -1,5 +1,5 @@
 // Recognition: what an observer is given of the entity a report is about, and
-// how a binding it captured is resolved later. Internal until the cutover.
+// how a binding it captured is resolved later.
 // An observer sees an authored key and the report's fields, never the entity.
 
 import { heldOf, own, type GameEvent, type State, type Value } from './state.ts';

@@ -9,7 +9,7 @@ import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, type CompileErrorCode, type Registry } from '../compile/program.ts';
 import type { MapDoc, MapPlaces } from '../format.ts';
 import { cellKey as key, rowOrder, type CellValues, type Point, type SpaceMap } from '../lib/functions.ts';
-import { dialectOf, type Issue } from '../validate.ts';
+import { refuse, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
 import { emptyState } from './state.ts';
 
@@ -250,7 +250,7 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
  * a host is given, or a `CompileError` with every reason it was refused.
  */
 export function loadMap(registry: Registry, raw: unknown): SpaceMap {
-  const refused = dialectOf(registry).refuse('map', 'map', raw);
+  const refused = refuse('map', 'map', raw);
   if (refused.length > 0) throw new CompileError(refused);
   const doc = raw as MapDoc;
   const issues: Issue[] = [];

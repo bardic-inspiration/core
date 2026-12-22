@@ -11,16 +11,17 @@ const registry = loadRuleset('dnd-5e-2024-slice');
 const shipped = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'pack-ambush');
 
 /** The scenario with some creatures moved; everyone else stays where the file puts them. */
-const arranged = (positions: Record<string, [number, number]>) => {
+const arranged = (positions: Record<string, [number, number]>, change: (doc: any) => void = () => {}) => {
   const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/pack-ambush.yaml') as any;
   for (const entity of doc.entities) if (entity.id in positions) entity.fields.pos = positions[entity.id];
+  change(doc);
   return loadScenario(registry, doc, { maps: readMaps('dnd-5e-2024-slice') });
 };
 
 /** Passes every decision until `actor` has its turn, and returns that decision. */
 const turnOf = (match: Match, actor: string): Decision => {
   for (let decision = match.advance(); decision; decision = match.advance()) {
-    if (decision.options.some((option) => option.intent === 'endTurn' && option.params.actor === actor)) return decision;
+    if (decision.agent === actor && decision.options.some((option) => option.intent === 'endTurn')) return decision;
     match.submit(decision.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
   }
   throw new Error(`the match ended before ${actor} had a turn`);
@@ -48,7 +49,7 @@ describe('the scenario', () => {
     const deciders = new Map<string, Set<string>>();
     for (const event of log) {
       if (event.t !== 'intent') continue;
-      deciders.set(event.seat, (deciders.get(event.seat) ?? new Set()).add(event.params.actor as string));
+      deciders.set(event.seat, (deciders.get(event.seat) ?? new Set()).add(event.agent));
     }
     expect([...deciders.keys()].sort()).toEqual(['goblins', 'healer', 'pack', 'ranger', 'sentry', 'vanguard']);
     // A creature that falls before its first turn never decides anything.
@@ -163,13 +164,15 @@ describe('behaviors', () => {
     const match = new Match(registry, shipped, 1);
     turnOf(match, 'acolyte');
     expect(best(match, 'medic').option.intent).not.toBe('cast');
-    match.author('referee', [{ set: { id: 'tough', field: 'hp', value: 5 } }]);
-    expect(best(match, 'medic').option).toEqual({ intent: 'cast', params: { actor: 'acolyte', spell: 'healing-word', slot: 1, target: 'tough' } });
-    take(match, 'cast', { spell: 'healing-word', target: 'tough' });
-    match.advance();
+    // A creature scores on what it has been told, so the ally is bloodied from the start.
+    const hurt = new Match(registry, arranged({}, (doc) => { doc.entities.find((entity: any) => entity.id === 'tough').fields.hp = 5; }), 1);
+    turnOf(hurt, 'acolyte');
+    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', slot: 1, target: 'tough' } });
+    take(hurt, 'cast', { spell: 'healing-word', target: 'tough' });
+    hurt.advance();
     // 2d4 + 2, as a Bonus Action: the action is still there for Sacred Flame.
-    expect(match.state.entities.tough.fields.hp).toBeGreaterThanOrEqual(9);
-    expect(match.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, slots: { 1: 1 } });
+    expect(hurt.state.entities.tough.fields.hp).toBeGreaterThanOrEqual(9);
+    expect(hurt.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, slots: { 1: 1 } });
   });
 
   it('has the defender advance, but not far from the ally it guards', () => {
@@ -187,12 +190,12 @@ describe('behaviors', () => {
   });
 
   it('has the pack go for whoever is down', () => {
-    const match = new Match(registry, arranged({ 'wolf-a': [6, 7] }), 1); // next to the tough, the guard, and the acolyte
+    // Next to the tough, the guard, and the acolyte, with the tough already down: the wolf sees that it is prone.
+    const match = new Match(registry, arranged({ 'wolf-a': [6, 7] }, (doc) => {
+      doc.entities.push({ id: 'down', kind: 'effect', fields: { condition: 'prone', source: 'wolf-a' } });
+      doc.links.push({ rel: 'affects', from: 'down', to: 'tough' });
+    }), 1);
     turnOf(match, 'wolf-a');
-    match.author('referee', [
-      { create: { id: 'down', kind: 'effect', fields: { condition: 'prone', source: 'wolf-a' } } },
-      { link: { rel: 'affects', from: 'down', to: 'tough' } },
-    ]);
     expect(best(match, 'packHunter').option).toMatchObject({ intent: 'attack', params: { target: 'tough' } });
   });
 });

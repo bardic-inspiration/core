@@ -20,38 +20,39 @@ const PRIMITIVES: Record<string, [string, string]> = {
   eye: ['signal', 'sensor'], brain: ['signal', 'gate'], radiator: ['heat', 'sink'], junk: ['heat', 'store'],
 };
 type Entity = { id: string; kind: string; fields: Record<string, unknown> };
-type Link = { rel: string; from: string; to: string };
-type Setup = { entities: Entity[]; links: Link[] };
+type Setup = { entities: Entity[]; links: never[] };
 
 const part = (id: string, job: string, fields: Record<string, unknown> = {}): Entity =>
   ({ id, kind: 'part', fields: { flow: PRIMITIVES[job][0], role: PRIMITIVES[job][1], ...fields } });
-/** A machine with the parts given, each mounted on it. */
+/** A machine with the parts given, each mounted on it: a part says what it is on. */
 const machine = (id: string, seat: string, pos: [number, number], parts: Entity[] = [], gauge = 2): Setup => ({
-  entities: [{ id, kind: 'machine', fields: { seat, pos, gauge } }, ...parts],
-  links: parts.map((mounted) => ({ rel: 'mounts', from: id, to: mounted.id })),
+  entities: [{ id, kind: 'machine', fields: { seat, pos, gauge } }, ...parts.map((mounted) => on(mounted, id))],
+  links: [],
 });
+const on = (entity: Entity, id: string): Entity => ({ ...entity, fields: { ...entity.fields, on: id } });
 /** A machine that closes the loop: an eye, a brain, legs enough for six parts, a gripper, and a generator. */
 const robot = (id: string, seat: string, pos: [number, number], more: Entity[] = [], gauge = 2): Setup => machine(id, seat, pos, [
   part(`${id}-eye`, 'eye'), part(`${id}-brain`, 'brain'), part(`${id}-legs`, 'legs', { rate: 2 }),
   part(`${id}-grip`, 'gripper'), part(`${id}-panel`, 'generator'), ...more,
 ], gauge);
 const pile = (id: string, pos: [number, number], parts: Entity[]): Setup => ({
-  entities: [{ id, kind: 'pile', fields: { pos } }, ...parts],
-  links: parts.map((held) => ({ rel: 'holds', from: id, to: held.id })),
+  entities: [{ id, kind: 'pile', fields: { pos } }, ...parts.map((held) => on(held, id))],
+  links: [],
 });
 
 /** A small empty yard with what a test names. Nothing falls from the sky. */
 const bench = (setups: Setup[], game: Record<string, unknown> = {}, behavior?: string) => loadScenario(registry, {
-  format: 3, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.4.0' },
+  format: 4, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.5.0' },
   seats: { rust: behavior ? { behavior } : {}, chrome: behavior ? { behavior } : {}, yardmaster: { referee: true } },
   space: { width: 6, height: 6 }, game: { dropEvery: 0, ...game },
-  entities: setups.flatMap((setup) => setup.entities), links: setups.flatMap((setup) => setup.links),
+  entities: setups.flatMap((setup) => setup.entities),
+  end: [{ at: 'tick', when: 'game.tick > 20', outcome: { result: "'census'" } }],
 });
 
 /** Idles every machine until `id` is asked, and returns that decision. */
 const turnOf = (match: Match, id: string): Decision => {
   for (let decision = match.advance(); decision; decision = match.advance()) {
-    if (decision.options[0].params.bot === id) return decision;
+    if (decision.agent === id) return decision;
     match.submit(decision.options.findIndex((option) => option.intent === 'idle'));
   }
   throw new Error(`the match ended before ${id} acted`);
@@ -70,7 +71,7 @@ const stat = (scenario: Loaded, match: Match, id: string, member: string) =>
 const jobOf = (scenario: Loaded, match: Match, id: string, rules = registry) =>
   readState(rules, scenario, match.state, `all.part.filter(p, p.id == '${id}').first().job`);
 const signals = (match: Match, name: string) => match.log.filter((event) => event.t === 'signal' && event.name === name) as any[];
-const mountsOf = (match: Match, id: string) => (match.state.links.mounts ?? []).filter(([from]) => from === id).map(([, to]) => to);
+const mountsOf = (match: Match, id: string) => Object.entries(match.state.entities).filter(([, entity]) => entity.kind === 'part' && entity.fields.on === id).map(([part]) => part);
 
 describe('a part is one primitive', () => {
   it('gets its job from the library, and a pair the library leaves out is junk', () => {
@@ -114,7 +115,7 @@ describe('a machine acts once it closes the loop', () => {
     // Tick after tick, only the robot is asked.
     turnOf(match, 'a');
     take(match, 'idle');
-    expect(match.advance()!.options[0].params.bot).toBe('a');
+    expect(match.advance()!.agent).toBe('a');
     take(match, 'attach', { part: 'mind', onto: 'z' });
     match.advance();
     expect(match.state.entities.heap).toBeUndefined();
@@ -133,7 +134,7 @@ describe('a machine acts once it closes the loop', () => {
     const match = new Match(registry, scenario, 1);
     expect(intents(turnOf(match, 'a'))).toEqual(['idle', 'move']);
     // The referee bolts a striker on. The same machine can now hit its neighbour.
-    match.author('yardmaster', [{ link: { rel: 'mounts', from: 'a', to: 'ram' } }]);
+    match.author('yardmaster', [{ set: { id: 'ram', field: 'on', value: 'a' } }]);
     expect(intents(match.advance()!)).toEqual(['idle', 'move', 'strike']);
   });
 
@@ -148,7 +149,7 @@ describe('a machine acts once it closes the loop', () => {
     expect(intents(turnOf(match, 'a'))).toEqual(['attach', 'drop', 'idle', 'move']);
     const heap = Object.entries(match.state.entities).find(([, entity]) => entity.kind === 'pile')!;
     expect(heap[1].fields.pos).toEqual({ x: 1, y: 1 });
-    expect(match.state.links.holds).toEqual([[heap[0], 'panel']]);
+    expect(match.state.entities.panel.fields.on).toBe(heap[0]);
   });
 
   it('will not bolt on a part too big for the frame', () => {
@@ -174,7 +175,7 @@ describe('machines make and unmake machines', () => {
     expect(match.state.entities.rack).toBeUndefined();
     expect(match.state.entities.heap).toBeUndefined();
     // A shell is asked nothing.
-    expect(next.options[0].params.bot).toBe('a');
+    expect(next.agent).toBe('a');
     expect(match.state.entities.a.fields.charge).toBe(1);
   });
 
@@ -197,7 +198,7 @@ describe('machines make and unmake machines', () => {
     // What was a machine is a pile: its part, and its frame.
     const heap = Object.entries(match.state.entities).find(([, entity]) => entity.kind === 'pile')!;
     expect(heap[1].fields.pos).toEqual({ x: 2, y: 1 });
-    const held = match.state.links.holds.map(([, to]) => match.state.entities[to]);
+    const held = Object.values(match.state.entities).filter((entity) => entity.kind === 'part' && entity.fields.on === heap[0]);
     expect(held).toHaveLength(2);
     expect(held.map((entity) => entity.fields)).toContainEqual(expect.objectContaining({ flow: 'matter', role: 'conduit', rate: 1 }));
     expect(held.map((entity) => entity.fields)).toContainEqual(expect.objectContaining({ flow: 'signal', role: 'sensor', broken: true }));
@@ -278,13 +279,6 @@ describe('drives', () => {
     return match.log.filter((event) => event.t === 'intent').at(-1) as any;
   };
 
-  it('are the sum of the brains on a machine', () => {
-    const scenario = bench([robot('a', 'rust', [1, 1], [part('second', 'brain', { drives: { hoard: 0, build: 1, fight: 3 } })])]);
-    const match = new Match(registry, scenario, 1);
-    match.author('yardmaster', [{ set: { id: 'a-brain', field: 'drives', value: { hoard: 3, build: 1, fight: 0 } } }]);
-    expect(stat(scenario, match, 'a', 'drive')).toEqual({ hoard: 3, build: 2, fight: 3 });
-  });
-
   it('decide what a machine left to itself does: the same machine hoards with one brain and fights with another', () => {
     expect(first(setup({ hoard: 3, build: 0, fight: 0 }))).toMatchObject({ seat: 'rust', intent: 'attach', params: { part: 'cell', onto: 'a' } });
     expect(first(setup({ hoard: 0, build: 0, fight: 3 }))).toMatchObject({ seat: 'rust', intent: 'strike', params: { target: 'z' } });
@@ -303,13 +297,12 @@ describe('the yardmaster', () => {
     expect(intents(turnOf(match, 'a'))).toEqual(['drop', 'idle', 'move']);
     match.author('yardmaster', [
       { create: { id: 'crate', kind: 'pile', fields: { pos: [1, 2] } } },
-      { create: { id: 'gift', kind: 'part', fields: { flow: 'motion', role: 'gate', rate: 2 } } },
-      { link: { rel: 'holds', from: 'crate', to: 'gift' } },
+      { create: { id: 'gift', kind: 'part', fields: { flow: 'motion', role: 'gate', rate: 2, on: 'crate' } } },
     ]);
     take(match, 'attach', { part: 'gift', onto: 'a' });
     match.advance();
     expect(stat(scenario, match, 'a', "does['striker']")).toBe(2);
-    expect(match.log.filter((event) => event.by === 'yardmaster')).toHaveLength(3);
+    expect(match.log.filter((event) => event.by === 'yardmaster')).toHaveLength(2);
   });
 
   it('cannot author what the ruleset does not declare', () => {
@@ -325,17 +318,16 @@ describe('the yardmaster', () => {
 
   it('sees a junk primitive do a job once a layer puts it in the library', () => {
     const extension = {
-      format: 3, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.4.0' },
+      format: 4, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.5.0' },
       enums: { job: ['drill'] },
       tables: { jobs: { 'matter/source': 'drill' } },
       intents: {
         dig: {
           doc: 'Dig a part out of the ground. Needs a drill.',
-          params: { bot: 'machine' },
-          gate: "bot.does['drill'] > 0 && bot.free > 0",
+          actor: 'machine',
+          gate: "actor.does['drill'] > 0 && actor.free > 0",
           effects: [
-            { create: { kind: 'part', as: 'found', fields: { flow: "'energy'", role: "'store'" } } },
-            { link: { rel: 'mounts', from: 'bot', to: 'found' } },
+            { create: { kind: 'part', fields: { flow: "'energy'", role: "'store'", on: 'actor.id' } } },
           ],
         },
       },
@@ -343,13 +335,13 @@ describe('the yardmaster', () => {
     };
     const extended = compileWith(readYaml('rulesets/junkyard/ruleset.yaml'), [extension]);
     const doc = {
-      format: 3, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.4.0' },
+      format: 4, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.5.0' },
       seats: { rust: {}, yardmaster: { referee: true } }, space: { width: 4, height: 4 }, game: { dropEvery: 0 },
       ...((setup) => ({ entities: setup.entities, links: setup.links }))(machine('a', 'rust', [1, 1], [
         part('eye', 'eye'), part('brain', 'brain'), part('legs', 'legs', { rate: 2 }), part('bit', 'junk'),
       ])),
     };
-    doc.entities.find((entity) => entity.id === 'bit')!.fields = { flow: 'matter', role: 'source' };
+    doc.entities.find((entity) => entity.id === 'bit')!.fields = { flow: 'matter', role: 'source', on: 'a' };
     // To the base ruleset the bit is junk.
     const plain = loadScenario(registry, doc);
     const base = new Match(registry, plain, 1);

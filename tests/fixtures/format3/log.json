@@ -1,0 +1,76 @@
+[
+ {
+  "t": "seed",
+  "seed": "1",
+  "rng": 1428125071,
+  "core": "1.1.1",
+  "format": 3,
+  "ruleset": {
+   "id": "other",
+   "version": "1.0.0"
+  },
+  "extensions": [],
+  "mapHash": "f5e3188e",
+  "scenarioHash": "55418d30",
+  "seq": 0
+ },
+ {
+  "t": "global",
+  "field": "turns",
+  "value": 0,
+  "seq": 1
+ },
+ {
+  "t": "create",
+  "id": "t1",
+  "kind": "token",
+  "fields": {
+   "owner": "a"
+  },
+  "seq": 2
+ },
+ {
+  "t": "intent",
+  "seat": "a",
+  "agent": "t1",
+  "intent": "pass",
+  "params": {
+   "token": "t1"
+  },
+  "of": 1,
+  "seq": 3
+ },
+ {
+  "t": "intent",
+  "seat": "a",
+  "agent": "t1",
+  "intent": "pass",
+  "params": {
+   "token": "t1"
+  },
+  "of": 1,
+  "seq": 4
+ },
+ {
+  "t": "intent",
+  "seat": "a",
+  "agent": "t1",
+  "intent": "pass",
+  "params": {
+   "token": "t1"
+  },
+  "of": 1,
+  "seq": 5
+ },
+ {
+  "t": "intent",
+  "seat": "a",
+  "agent": "t1",
+  "intent": "pass",
+  "params": {
+   "token": "t1"
+  },
+  "of": 1,
+  "seq": 6
+ }
+]

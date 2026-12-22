@@ -4,7 +4,7 @@
 import { versionSatisfies } from '../compile/layers.ts';
 import { RuleError, type Registry } from '../compile/program.ts';
 import { hashMap, hashScenario } from '../hash.ts';
-import { dialectOf } from '../validate.ts';
+import { FORMAT_VERSION } from '../format.ts';
 import { CORE_VERSION } from '../version.ts';
 import type { Scenario } from './scenario.ts';
 import type { GameEvent } from './state.ts';
@@ -27,9 +27,8 @@ export function checkMetadata(
   if (typeof first.seed !== 'string') {
     incompatible.push(`seed (${noun} has ${JSON.stringify(first.seed)})`);
   }
-  const format = dialectOf(registry).format;
-  if (first.format !== format) {
-    incompatible.push(`format (${noun} has ${first.format}, running ${format})`);
+  if (first.format !== FORMAT_VERSION) {
+    incompatible.push(`format (${noun} has ${first.format}, running ${FORMAT_VERSION})`);
   }
   if (typeof first.core !== 'string' || !versionSatisfies(CORE_VERSION, first.core)) {
     incompatible.push(`core (${noun} has ${first.core}, running ${CORE_VERSION})`);

@@ -5,7 +5,7 @@ drivers query path distance.
 
 Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 This area of [the specification](../SPEC.md#v210--the-build-out) extends the
-bundled driver of [format 4](game-contract.md#driver-requests). Every
+bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
 expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public

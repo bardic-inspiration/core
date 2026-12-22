@@ -4,6 +4,7 @@
 
 import { produce } from 'immer';
 import { RuleError } from '../compile/program.ts';
+import { FORMAT_VERSION } from '../format.ts';
 import { cellKey } from '../lib/functions.ts';
 
 /** A stored value: plain JSON. Entity references are ids, cells are `{ x, y }`. */
@@ -12,27 +13,6 @@ export type Value = null | boolean | number | string | Value[] | { [key: string]
 export interface Entity {
   kind: string;
   fields: Record<string, Value>;
-}
-
-/** Maximum number of perceived actions retained per agent. */
-export const MAX_MEMORY_LENGTH = 256;
-
-export interface MemorySnapshot {
-  whole: boolean;
-  at: number;
-  fields: Record<string, Value>;
-}
-
-export interface PerceivedAction {
-  actor: string;
-  archetype: string;
-  intent: string;
-  at: number;
-}
-
-export interface AgentMemory {
-  last: Record<string, MemorySnapshot>;
-  actions: PerceivedAction[];
 }
 
 /** A report an agent holds now, with the entity it is privately about, if any. */
@@ -120,12 +100,6 @@ export interface State {
   ground: Record<string, Record<string, Value>>;
   /** Set once, when a scenario end condition holds or the flow runs out. */
   ended: Record<string, Value> | null;
-  /** Total number of checkpoints reached in this match. Format 3 only: a format 4 state has none. */
-  checkpoints?: number;
-  /** Number of checkpoints reached per label. Format 3 only. */
-  checkpointsByLabel?: Record<string, number>;
-  /** Per-agent memory, keyed by live agent entity id. Format 3 only: a format 4 agent's memory is `experience`. */
-  memory?: Record<string, AgentMemory>;
   /** Each live agent's evidence, by agent id, then report name, then key. */
   experience: Record<string, Record<string, Record<string, Experience>>>;
 }
@@ -150,10 +124,6 @@ export type Write =
   | { t: 'link'; rel: string; from: string; to: string }
   | { t: 'unlink'; rel: string; from: string; to: string }
   | { t: 'roll'; n: number; d: number; values: number[]; rng: number; override?: true }
-  | { t: 'checkpoint'; label: string; count: number }
-  | { t: 'perceive'; kind: 'lost'; agent: string; target: string; whole: boolean; fields: Record<string, Value>; at: number }
-  | { t: 'perceive'; kind: 'seen'; agent: string; target: string; whole: boolean; fields: string[]; at: number }
-  | { t: 'perceive'; kind: 'action'; by: string[]; actor: string; archetype: string; intent: string; at: number }
   | {
       t: 'observe'; agent: string; report: string; key: string; fields: Record<string, Value>;
       subject?: { id: string; created: number }; recall?: false;
@@ -177,17 +147,15 @@ export type Marker =
 /**
  * One log entry. `cause` is the `seq` of the intent or signal it ran under;
  * setup, the flow's own effects, and a referee's changes have none. `by`
- * marks an entry a referee seat authored rather than a rule (except on
- * `perceive` `action` entries, where `by` lists perceiving agents). `pending`
+ * marks an entry a referee seat authored rather than a rule. `pending`
  * is true on a referee's entry when it was made while a decision was pending,
  * so replay advances to that prompt before re-applying it.
  */
-export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[]; pending?: true };
+export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string; pending?: true };
 
-/** The state before any entry: the format 3 shape, or with `4` the format 4 shape, which has no action memory and no checkpoint counters. */
-export const emptyState = (format: 3 | 4 = 3): State => ({
+/** The state before any entry. */
+export const emptyState = (): State => ({
   entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null,
-  ...(format === 3 ? { checkpoints: 0, checkpointsByLabel: {}, memory: {} } : {}),
   experience: {},
 });
 
@@ -217,13 +185,7 @@ export function apply(state: State, event: Write | Marker): State {
       }
       case 'destroy':
         delete draft.entities[event.id];
-        if (draft.memory) delete draft.memory[event.id];
         if (Object.hasOwn(state.experience, event.id)) draft.experience = put(state.experience, event.id, undefined);
-        for (const mem of Object.values(draft.memory ?? {})) {
-          if (mem.last[event.id] && !mem.last[event.id].whole) {
-            delete mem.last[event.id];
-          }
-        }
         for (const rel of Object.keys(draft.links)) {
           draft.links[rel] = draft.links[rel].filter(([from, to]) => from !== event.id && to !== event.id);
         }
@@ -240,50 +202,6 @@ export function apply(state: State, event: Write | Marker): State {
       case 'roll':
         draft.rng = event.rng;
         break;
-      case 'checkpoint':
-        draft.checkpoints = (draft.checkpoints ?? 0) + 1;
-        draft.checkpointsByLabel ??= {};
-        draft.checkpointsByLabel[event.label] = (draft.checkpointsByLabel[event.label] ?? 0) + 1;
-        break;
-      case 'perceive': {
-        const ensure = (agentId: string): AgentMemory => ((draft.memory ??= {})[agentId] ??= { last: {}, actions: [] });
-        if (event.kind === 'lost') {
-          const mem = ensure(event.agent);
-          const rec = mem.last[event.target];
-          if (rec) {
-            rec.whole = rec.whole || event.whole;
-            rec.at = event.at;
-            for (const [k, v] of Object.entries(event.fields)) rec.fields[k] = v;
-          } else {
-            mem.last[event.target] = { whole: event.whole, at: event.at, fields: { ...event.fields } };
-          }
-        } else if (event.kind === 'seen') {
-          const mem = ensure(event.agent);
-          const rec = mem.last[event.target];
-          if (rec) {
-            if (event.whole) rec.whole = false;
-            for (const f of event.fields) delete rec.fields[f];
-            if (!rec.whole && Object.keys(rec.fields).length === 0) {
-              delete mem.last[event.target];
-            }
-          }
-        } else if (event.kind === 'action') {
-          const entry: PerceivedAction = {
-            actor: event.actor,
-            archetype: event.archetype,
-            intent: event.intent,
-            at: event.at,
-          };
-          for (const agentId of event.by) {
-            const mem = ensure(agentId);
-            mem.actions.push({ ...entry });
-            if (mem.actions.length > MAX_MEMORY_LENGTH) {
-              mem.actions.splice(0, mem.actions.length - MAX_MEMORY_LENGTH);
-            }
-          }
-        }
-        break;
-      }
       // Report keys are authored strings, so these rebuild what they change rather than write through the draft.
       case 'observe': {
         const held = heldOf(state, event.agent, event.report);
@@ -328,23 +246,22 @@ export function apply(state: State, event: Write | Marker): State {
         break;
       case 'signal':
         break;
+      default:
+        // An entry of a kind this format has none of: perception and checkpoints went with format 3.
+        throw new RuleError('diverged', `entry ${(event as { seq?: number }).seq} (${(event as { t: string }).t}) is not part of a format ${FORMAT_VERSION} log`);
     }
   };
   return (produce as (base: State, recipe: (draft: State) => void) => State)(state, recipe);
 }
 
 /**
- * Rebuilds state from a log: no rules run, only the recorded writes. The seed
- * entry says which shape the state has; the empty log is the format 4 start.
- * A format 4 log holds no `perceive` or `checkpoint` entry.
+ * Rebuilds state from a log: no rules run, only the recorded writes. A log of another format is refused at its seed,
+ * before any later entry is applied. The empty log is the start.
  */
 export function fold(log: readonly GameEvent[]): State {
   const first = log[0];
-  const format = first?.t === 'seed' && first.format === 3 ? 3 : 4;
-  return log.reduce<State>((state, event) => {
-    if (format === 4 && (event.t === 'perceive' || event.t === 'checkpoint')) {
-      throw new RuleError('diverged', `entry ${event.seq} (${event.t}) is not part of a format 4 log`);
-    }
-    return apply(state, event);
-  }, emptyState(format));
+  if (first?.t === 'seed' && first.format !== FORMAT_VERSION) {
+    throw new RuleError('diverged', `the log differs at entry 0: it is a format ${JSON.stringify(first.format)} log, and this core reads format ${FORMAT_VERSION}`);
+  }
+  return log.reduce<State>(apply, emptyState());
 }

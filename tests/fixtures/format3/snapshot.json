@@ -1,0 +1,136 @@
+{
+ "seed": "1",
+ "state": {
+  "entities": {
+   "t1": {
+    "kind": "token",
+    "fields": {
+     "owner": "a"
+    }
+   }
+  },
+  "links": {},
+  "game": {
+   "turns": 0
+  },
+  "rng": 1428125071,
+  "nextId": 2,
+  "kindIds": {
+   "token": 1
+  },
+  "streams": {},
+  "ground": {},
+  "ended": null,
+  "checkpoints": 0,
+  "checkpointsByLabel": {},
+  "memory": {},
+  "experience": {}
+ },
+ "stack": [
+  {
+   "f": "block",
+   "block": "flow",
+   "pc": 1,
+   "vars": {},
+   "boundary": true
+  },
+  {
+   "f": "while",
+   "at": [
+    "flow",
+    0
+   ],
+   "entered": true
+  },
+  {
+   "f": "block",
+   "block": "flow.0.do",
+   "pc": 1,
+   "vars": {},
+   "boundary": false
+  },
+  {
+   "f": "each",
+   "at": [
+    "flow.0.do",
+    0
+   ],
+   "items": [
+    "t1"
+   ],
+   "i": 1,
+   "entered": true
+  },
+  {
+   "f": "block",
+   "block": "flow.0.do.0.do",
+   "pc": 1,
+   "vars": {
+    "t": {
+     "t": {
+      "k": "ref",
+      "kind": "token"
+     },
+     "v": "t1"
+    }
+   },
+   "boundary": false
+  },
+  {
+   "f": "prompt",
+   "at": [
+    "flow.0.do.0.do",
+    0
+   ],
+   "agent": "t1",
+   "given": {},
+   "asked": false,
+   "finished": false
+  }
+ ],
+ "log": [
+  {
+   "t": "seed",
+   "seed": "1",
+   "rng": 1428125071,
+   "core": "1.1.1",
+   "format": 3,
+   "ruleset": {
+    "id": "other",
+    "version": "1.0.0"
+   },
+   "extensions": [],
+   "mapHash": "f5e3188e",
+   "scenarioHash": "55418d30",
+   "seq": 0
+  },
+  {
+   "t": "global",
+   "field": "turns",
+   "value": 0,
+   "seq": 1
+  },
+  {
+   "t": "create",
+   "id": "t1",
+   "kind": "token",
+   "fields": {
+    "owner": "a"
+   },
+   "seq": 2
+  },
+  {
+   "t": "intent",
+   "seat": "a",
+   "agent": "t1",
+   "intent": "pass",
+   "params": {
+    "token": "t1"
+   },
+   "of": 1,
+   "seq": 3
+  }
+ ],
+ "decisions": 1,
+ "awareness": {}
+}

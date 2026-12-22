@@ -4,17 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   compileBehaviors, fold, hashLog, hashScenario, loadScenario as loadScenarioWith, Match, replay, RuleError, summarize,
-  type GameEvent, type Registry, type Scenario,
-} from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+  type GameEvent, type Registry, type Scenario, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /** Two scouts that report, charge by a ranged amount, are told and told to forget, and a stop scheduled by label. */
 const ruleset = (): any => ({
   format: 4,
-  ruleset: { id: 'log4', version: '1.0.0' },
+  ruleset: { id: 'logged', version: '1.0.0' },
   kinds: { scout: { agent: { seat: 'owner' }, fields: { owner: 'seat', pride: { type: 'int', default: 1 } } } },
   reports: { here: { fields: { pride: 'int' } }, tip: { fields: { text: 'string' } } },
   signals: { noise: {} },
@@ -45,7 +42,7 @@ const ruleset = (): any => ({
 });
 
 const scenarioDoc = (at = 'round'): any => ({
-  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'log4', version: '1.0.0' },
+  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'logged', version: '1.0.0' },
   seats: { a: {}, b: {}, ref: { referee: true } },
   entities: [
     { id: 's1', kind: 'scout', fields: { owner: 'a' } },
@@ -55,7 +52,7 @@ const scenarioDoc = (at = 'round'): any => ({
   limits: { maxDecisions: 30 },
 });
 
-const registry: Registry = compileFormat4({ kit: kit4, base: ruleset(), extensions: [] });
+const registry: Registry = compile({ kit: standardKit, base: ruleset(), extensions: [] });
 const load = (at?: string): Scenario => loadScenarioWith(registry, scenarioDoc(at));
 
 /** Plays the match through, taking each decision by a draw from its seat's stream. */
@@ -93,11 +90,11 @@ describe('the seed entry', () => {
   it('stamps format 4 with the rule, map and scenario metadata', () => {
     const [seed] = play().log;
     expect(seed).toMatchObject({
-      t: 'seed', seed: 'seed', format: 4, ruleset: { id: 'log4', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: hashScenario(load()),
+      t: 'seed', seed: 'seed', format: 4, ruleset: { id: 'logged', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: hashScenario(load()),
     });
   });
 
-  it('is refused by a log that says another format, and a format 4 log by a format 3 reader', () => {
+  it('is refused by a log that says another format', () => {
     const log = structuredClone(play().log);
     (log[0] as any).format = 3;
     expect(diverged(() => replay(registry, load(), log))).toMatch(/format \(log has 3, running 4\)/);
@@ -105,7 +102,7 @@ describe('the seed entry', () => {
 
   it('hashes the end schedules of a scenario', () => {
     expect(hashScenario(load('round'))).not.toBe(hashScenario(loadScenarioWith(registry, { ...scenarioDoc(), end: [{ when: 'all.scout.exists(s, s.pride >= 6)', outcome: { winner: "'someone'" } }] })));
-    const other = compileFormat4({ kit: kit4, base: ((): any => { const d = ruleset(); d.flow[0].do[1] = { evaluateEnd: 'later' }; return d; })(), extensions: [] });
+    const other = compile({ kit: standardKit, base: ((): any => { const d = ruleset(); d.flow[0].do[1] = { evaluateEnd: 'later' }; return d; })(), extensions: [] });
     const later = loadScenarioWith(other, scenarioDoc('later'));
     expect(hashScenario(later)).not.toBe(hashScenario(load('round')));
     const log = play().log;
@@ -116,7 +113,7 @@ describe('the seed entry', () => {
 describe('what a format 4 log holds', () => {
   it('has no perceive or checkpoint entry, and a state with no action memory or checkpoint counters', () => {
     const match = play();
-    expect(match.log.some((entry) => entry.t === 'perceive' || entry.t === 'checkpoint')).toBe(false);
+    expect(match.log.some((entry) => ['perceive', 'checkpoint'].includes(entry.t))).toBe(false);
     for (const key of ['memory', 'checkpoints', 'checkpointsByLabel']) {
       expect(Object.hasOwn(match.state, key)).toBe(false);
       expect(Object.hasOwn(fold(match.log), key)).toBe(false);
@@ -153,9 +150,9 @@ describe('what a format 4 log holds', () => {
     expect(held.some((experience) => Object.keys(experience).length > 0)).toBe(true);
   });
 
-  it('refuses a perceive or checkpoint entry in a format 4 log', () => {
+  it('refuses an entry of a kind format 4 has not, such as a checkpoint, in fold and in replay', () => {
     const log = structuredClone(play().log);
-    log.splice(3, 0, { t: 'checkpoint', label: 'x', count: 1, seq: 3 } as GameEvent);
+    log.splice(3, 0, { t: 'checkpoint', label: 'x', count: 1, seq: 3 } as unknown as GameEvent);
     expect(() => fold(log)).toThrow(RuleError);
     expect(diverged(() => replay(registry, load(), log))).toMatch(/entry 3/);
   });
@@ -256,11 +253,5 @@ describe('replay', () => {
     expect(diverged(() => replay(registry, load(), dropped))).toMatch(/entry 5\b/);
     const extra = [...log, { ...log[log.length - 1], seq: log.length }];
     expect(diverged(() => replay(registry, load(), extra))).toMatch(/entry \d+/);
-  });
-
-  it('has no use for the format 3 perception options', () => {
-    const log = play().log;
-    expect(() => replay(registry, load(), log, { ignorePerception: true })).toThrow(/format 3/);
-    expect(replay(registry, load(), log, { ignorePerception: false }).log).toEqual(log);
   });
 });

@@ -2,12 +2,10 @@
 // then finishes once; play that never reaches an end stops at a fixed point.
 
 import { describe, expect, it } from 'vitest';
-import { loadScenario as loadScenarioWith, Match, RuleError, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { loadScenario as loadScenarioWith, Match, RuleError, type Registry, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { choose } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 const healer = "all.unit.filter(u, u.id == 'healer')[0]";
 const party = "all.unit.filter(u, u.id == 'ally')[0]";
@@ -56,7 +54,7 @@ const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   return doc;
 };
 const play = (rules?: (doc: any) => void, scenario?: (doc: any) => void): Match => {
-  const registry: Registry = compileFormat4({ kit: kit4, base: ruleset(rules), extensions: [] });
+  const registry: Registry = compile({ kit: standardKit, base: ruleset(rules), extensions: [] });
   return new Match(registry, loadScenarioWith(registry, scenarioDoc(scenario)), 'seed');
 };
 const tags = (match: Match, ...of: string[]) => match.log.filter((entry) => of.includes(entry.t));

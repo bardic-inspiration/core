@@ -4,7 +4,7 @@
 // that refuse anything else, and `docs/format.md` describes them in prose.
 
 /** The format version this build of core reads. Rulesets are versioned separately. */
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 
 /** A CEL expression. YAML may give a bare number or boolean; the compiler stringifies it. */
 export type Expr = string | number | boolean;
@@ -13,6 +13,7 @@ export type Expr = string | number | boolean;
  * Who may see a kind, field, or global: a bool expression over `viewer` (the
  * deciding agent, when the ruleset declares one agent kind) and `self` (on a
  * kind or field), or a map keyed by agent kind (with optional `default: true | false`).
+ * It guides what the rules report and what an engine's inspection shows; it gives a driver no access to state.
  */
 export type VisibleDoc = Expr | Record<string, Expr>;
 
@@ -25,6 +26,12 @@ export interface FieldDoc {
   /** Who may see the value. Absent: every agent sees it. */
   visible?: VisibleDoc;
   doc?: string;
+}
+
+/** A field of a kind. */
+export interface KindFieldDoc extends FieldDoc {
+  /** Whether every agent knows its value. Absent: private. */
+  public?: boolean;
 }
 
 export interface DerivedDoc {
@@ -43,7 +50,7 @@ export interface CheckDoc {
 export interface AgentDoc {
   /** A declared field of type `seat` on this kind. */
   seat: string;
-  /** Optional string or enum expression over `self`, for prediction. */
+  /** Optional string or enum expression over `self`, evaluated and checked against the kind's fields. */
   archetype?: Expr;
 }
 
@@ -52,7 +59,9 @@ export interface KindDoc {
   agent?: AgentDoc;
   /** Who may see instances of this kind. Absent: every agent sees them. */
   visible?: VisibleDoc;
-  fields?: Record<string, string | FieldDoc>;
+  /** Whether every agent knows, at every moment, which of its entities are live. Absent: private. */
+  public?: boolean;
+  fields?: Record<string, string | KindFieldDoc>;
   derived?: Record<string, DerivedDoc>;
   checks?: CheckDoc[];
 }
@@ -77,6 +86,8 @@ export interface ParamDoc {
   in?: Expr;
   /** Numeric bounds for a ranged scalar param (`int` or `number`). */
   range?: RangeDoc;
+  /** A string whose domain is the keys of this report that the actor holds. */
+  contact?: string;
 }
 
 export interface IntentDoc {
@@ -84,11 +95,27 @@ export interface IntentDoc {
   params?: Record<string, string | ParamDoc>;
   gate?: Expr | Expr[];
   effects: EffectDoc[];
+  /** The kind of agent that acts it. Its effects bind that agent as `actor`. */
+  actor: string;
+  /** Values its effects return to the prompt that offered it, by name and type. */
+  returns?: Record<string, string>;
 }
 
 export interface SignalDoc {
   params?: Record<string, string>;
+  /** Values its reactions return to what emitted it, by name and type. */
+  returns?: Record<string, string>;
   doc?: string;
+}
+
+/** One thing the rules can tell one observer. */
+export interface ReportDoc {
+  /** Types by name: bool, int, number, string, an enum, cell, or a list of one of these. */
+  fields: Record<string, string>;
+  /** The kind of the entity a report of this type is about. The observer never sees which entity it is. */
+  subject?: string;
+  /** `false`: current evidence only, leaving nothing to recall. */
+  recall?: false;
 }
 
 export interface ReactionDoc {
@@ -112,6 +139,10 @@ export interface PromptDoc {
   offer: string[];
   repeat?: boolean;
   ifNone?: EffectDoc[];
+  /** Takes the values the offered intent returns, as local name to return name. */
+  as?: Record<string, string>;
+  /** What each of those is when no option was legal. */
+  default?: Record<string, string | number | boolean>;
 }
 
 /** The closed set of effects. Each is an object with exactly one head key. */
@@ -129,9 +160,16 @@ export type EffectDoc =
   | { while: Expr; do: EffectDoc[] }
   | { prompt: PromptDoc }
   | { done: true }
-  | { emit: string; with?: Record<string, Expr> }
+  | { emit: string; with?: Record<string, Expr>; as?: Record<string, string> }
   | { call: string; with?: Record<string, Expr>; as?: Record<string, string> }
-  | { checkpoint: string | true };
+  | { observe: { to: string; report: string; key: string; with: Record<string, Expr>; subject?: string } }
+  | { withdraw: { to: string; report: string; key?: string } }
+  | { forget: { to: string; report: string; key?: string } }
+  | { replaceMemory: { to: string; report: string; key: string; with: Record<string, Expr> } }
+  | { fabricate: { to: string; report: string; key: string; with: Record<string, Expr> } }
+  | { restoreMemory: { to: string; report: string; key: string } }
+  | { validate: true }
+  | { evaluateEnd: string };
 
 export interface GoalDoc {
   name: string;
@@ -155,6 +193,8 @@ export interface CellLayerDoc {
   default: unknown;
   /** Whether play may write it. Absent or false: the map's value stands for the whole match. */
   mutable?: boolean;
+  /** Whether every agent knows the layer's value in every cell. Absent: private. */
+  public?: boolean;
   doc?: string;
 }
 
@@ -172,11 +212,11 @@ export interface SpaceDoc {
   unit?: number;
   /** Movement increment, in units. Declared for the engine; the rules spend it. */
   increment?: number;
-  /** Format 4: every map has a third dimension, `levels`. */
+  /** Every map has a third dimension, `levels`. */
   vertical?: boolean;
   width?: number;
   height?: number;
-  /** Format 4, vertical only: the fixed number of levels. */
+  /** Vertical only: the fixed number of levels. */
   levels?: number;
   /** What each cell holds. A map gives the values. */
   layers?: Record<string, CellLayerDoc>;
@@ -184,8 +224,7 @@ export interface SpaceDoc {
   blocksMove?: Expr;
   /** A bool expression over `cell`: such a cell breaks a line of sight that crosses it. The host respects it. */
   blocksSight?: Expr;
-  /** The smallest and largest a map may be, each as `[width, height]`. */
-  /** Width and height; with `vertical`, width, height, and levels (format 4). */
+  /** The smallest and largest a map may be, each as `[width, height]`, or `[width, height, levels]` with `vertical`. */
   size?: { min?: number[]; max?: number[] };
   /** What every cell must pass: bool expressions over `cell`, as a kind's checks are over `self`. */
   checks?: CheckDoc[];
@@ -217,6 +256,8 @@ export interface RulesBody {
   /** Named lists of intents a prompt can offer, so a layer can add an intent to a prompt it does not own. */
   menus?: Record<string, string[]>;
   flow?: EffectDoc[];
+  /** What the rules can tell one observer, by type. */
+  reports?: Record<string, ReportDoc>;
 }
 
 export interface RulesetDoc extends RulesBody {
@@ -258,8 +299,7 @@ export interface KitDoc {
   patterns: Record<string, PatternDoc>;
 }
 
-/** Cells listed one by one: where each is, and any of the ruleset's layers. */
-/** A cell is `[x, y]`, or `[x, y, z]` in a vertical space (format 4). */
+/** Cells listed one by one: where each is, and any of the ruleset's layers. A cell is `[x, y]`, or `[x, y, z]` in a vertical space. */
 export type MapCells = ({ at: number[] } & Record<string, unknown>)[];
 
 /** Named places on a map: `{ gate: { at: [x, y] }, yard: { at: [x, y], size: [w, h] } }`. */
@@ -278,11 +318,11 @@ export interface MapDoc {
   /** The size in cells. Needed without `rows`; with them, it must agree. */
   width?: number;
   height?: number;
-  /** Format 4, vertical only: the size in levels. */
+  /** Vertical only: the size in levels. */
   levels?: number;
   /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. */
   legend?: Record<string, Record<string, unknown>>;
-  /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. In a vertical space (format 4), a list of levels, lowest first, each a list of rows. */
+  /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. In a vertical space, a list of levels, lowest first, each a list of rows. */
   rows?: string[] | string[][];
   /** Single cells, which override the picture. */
   cells?: MapCells;
@@ -303,6 +343,6 @@ export interface ScenarioDoc {
   entities?: { id?: string; kind: string; fields?: Record<string, unknown> }[];
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */
-  end?: { at?: string; immediate?: boolean; when: Expr; outcome: Record<string, Expr> }[];
-  limits?: { maxDecisions?: number; maxCheckpoints?: number | Record<string, number> };
+  end?: { at?: string; when: Expr; outcome: Record<string, Expr> }[];
+  limits?: { maxDecisions?: number };
 }

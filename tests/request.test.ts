@@ -2,15 +2,13 @@
 // engine's own view kept apart from it.
 
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadScenario, Match, RuleError, type Registry, type Scenario } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compileBehaviors, loadScenario, Match, RuleError, type Registry, type Scenario, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { scoreRequest } from '../src/runtime/request.ts';
-import { EvidenceUtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
+import { UtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
 import { compileWith, tiny, tinyScenario } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /**
  * Two seers of seat `a` (a wizard and its familiar, who share it), one of seat `b`, and two pieces of a public
@@ -72,7 +70,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 
 /** `secret` varies what only the engine knows. */
 const scenarioDoc = (secret = 0): any => ({
@@ -110,7 +108,7 @@ describe('the request', () => {
   it('is the deciding agent\'s evidence, the public entities, the public map and the options, with a draw', () => {
     const match = play();
     match.advance();
-    const request = match.evidenceRequest();
+    const request = match.request();
     expect(Object.keys(request).sort()).toEqual(['entities', 'map', 'options', 'pick', 'recall', 'reports']);
     expect(request.reports).toEqual({ tip: [], fleeting: [], here: [] });
     expect(request.recall).toEqual({ tip: [], here: [] });
@@ -120,7 +118,7 @@ describe('the request', () => {
   it('has no state, log, seat, query or privileged method, and no agent id of a private agent', () => {
     const match = play();
     match.advance();
-    const request = match.evidenceRequest();
+    const request = match.request();
     for (const name of ['state', 'log', 'seat', 'agent', 'scores', 'chooseParams', 'explain', 'view', 'diagnostics']) expect(request).not.toHaveProperty(name);
     const text = JSON.stringify(request);
     for (const secret of ['wizard', 'familiar', 'rival', 'ghost', 'mined', 'secret', 'trap']) expect(text).not.toContain(secret);
@@ -134,7 +132,7 @@ describe('the request', () => {
     match.submit(intentIndex(match, 'wait'));
     const decision = match.advance()!;
     expect(decision.agent).toBe('player#1');
-    const request = match.evidenceRequest();
+    const request = match.request();
     expect(request.actor).toBe('player#1');
     expect(request.entities.player.map((e) => e.id)).toContain(request.actor);
   });
@@ -142,14 +140,14 @@ describe('the request', () => {
   it('is immutable throughout', () => {
     const match = play();
     match.advance();
-    const request = match.evidenceRequest() as any;
+    const request = match.request() as any;
     expect(() => { request.options.push({}); }).toThrow(TypeError);
     expect(() => { request.entities.piece[0].fields.weight = 9; }).toThrow(TypeError);
     expect(() => { request.map.cells[0].values.rock = false; }).toThrow(TypeError);
     expect(() => { request.options[0].params.x = 1; }).toThrow(TypeError);
     match.submit(intentIndex(match, 'look'));
     match.advance();
-    const held = match.evidenceRequest() as any;
+    const held = match.request() as any;
     expect(() => { held.reports.tip[0].fields.text = 'x'; }).toThrow(TypeError);
   });
 });
@@ -158,7 +156,7 @@ describe('the public entities', () => {
   it('lists each public kind\'s live entities in the order all.<kind> gives, with their public fields alone', () => {
     const match = play();
     match.advance();
-    expect(match.evidenceRequest().entities).toEqual({
+    expect(match.request().entities).toEqual({
       player: [{ id: 'player#1', fields: { owner: 'a' } }],
       piece: [
         { id: 'piece#1', fields: { owner: 'a', pos: { x: 0, y: 0 }, weight: 2 } },
@@ -175,7 +173,7 @@ describe('the public entities', () => {
     expect(decision.options[index].ranges).toBeDefined();
     match.submit(index, { by: 2 });
     match.advance();
-    expect(match.evidenceRequest().entities.piece[0].fields.weight).toBe(4);
+    expect(match.request().entities.piece[0].fields.weight).toBe(4);
   });
 });
 
@@ -183,7 +181,7 @@ describe('the public map', () => {
   it('holds public layers alone, where the ground differs from its defaults, in the space\'s order', () => {
     const match = play();
     match.advance();
-    const { map } = match.evidenceRequest();
+    const { map } = match.request();
     expect(map).toEqual({
       grid: 'square', adjacency: 4, corners: 'open', unit: 5, width: 4, height: 3, defaults: { rock: false },
       cells: [{ x: 3, y: 0, values: { rock: true } }, { x: 1, y: 1, values: { rock: true } }],
@@ -197,10 +195,10 @@ describe('the public map', () => {
   it('has blocksSight when only public layers decide it, and empty lists when the space has no such rule', () => {
     const open = play(0, compile((d) => { d.space.blocksSight = 'cell.rock'; }));
     open.advance();
-    expect(open.evidenceRequest().map!.blocksSight).toEqual([{ x: 3, y: 0 }, { x: 1, y: 1 }]);
+    expect(open.request().map!.blocksSight).toEqual([{ x: 3, y: 0 }, { x: 1, y: 1 }]);
     const none = play(0, compile((d) => { delete d.space.blocksMove; delete d.space.blocksSight; }));
     none.advance();
-    expect(none.evidenceRequest().map).toMatchObject({ blocksMove: [], blocksSight: [] });
+    expect(none.request().map).toMatchObject({ blocksMove: [], blocksSight: [] });
   });
 
   it('follows a write to a public layer, and does not change for a private one', () => {
@@ -210,10 +208,10 @@ describe('the public map', () => {
     });
     const match = play(0, registry);
     match.advance();
-    const before = match.evidenceRequest().map!;
+    const before = match.request().map!;
     match.submit(intentIndex(match, 'dig'));
     match.advance();
-    const after = match.evidenceRequest().map!;
+    const after = match.request().map!;
     expect(after.cells.map((c) => `${c.x},${c.y}`)).toEqual(['3,0', '0,1', '1,1']);
     expect(after.blocksMove).toHaveLength(3);
     expect(JSON.stringify({ ...after, cells: [], blocksMove: [] })).toBe(JSON.stringify({ ...before, cells: [], blocksMove: [] }));
@@ -228,7 +226,7 @@ describe('a pair of runs that differ in a secret', () => {
     for (let i = 0; i < 12; i++) {
       if (!match.advance()) break;
       seen.push(captureDecision(match));
-      match.stepEvidence(seats);
+      match.step(seats);
     }
     return seen;
   };
@@ -259,20 +257,20 @@ describe('what a seat shared by two agents is given', () => {
     match.advance();
     match.submit(intentIndex(match, 'wait'));
     expect(match.advance()!.agent).toBe('familiar');
-    expect(match.evidenceRequest().reports.tip).toEqual([]);
+    expect(match.request().reports.tip).toEqual([]);
     match.submit(intentIndex(match, 'look'));
     match.advance();
     expect(match.experience('familiar').reports.tip).toEqual([{ key: 't', fields: { text: 'sighted' } }]);
     expect(match.experience('wizard').reports.tip).toEqual([]);
     expect(match.experience('rival').reports.tip).toEqual([]);
     expect(match.advance()!.agent).toBe('rival');
-    expect(match.evidenceRequest().reports.tip).toEqual([]);
+    expect(match.request().reports.tip).toEqual([]);
     match.submit(intentIndex(match, 'wait'));
     expect(match.advance()!.agent).toBe('player#1');
     match.submit(0, { by: 0 });
     expect(match.advance()!.agent).toBe('wizard');
-    expect(match.evidenceRequest().reports.tip).toEqual([]);
-    expect(match.evidenceRequest().recall.tip).toEqual([]);
+    expect(match.request().reports.tip).toEqual([]);
+    expect(match.request().recall.tip).toEqual([]);
   });
 
   it('gives the engine an agent\'s evidence without a prompt, and refuses a stranger', () => {
@@ -298,16 +296,16 @@ describe('pick', () => {
     const [a, b] = [play(), play()];
     a.advance();
     b.advance();
-    const stale = a.evidenceRequest();
+    const stale = a.request();
     a.submit(intentIndex(a, 'wait'));
     b.submit(intentIndex(b, 'wait'));
     expect(a.advance()!.agent).toBe('familiar');
     b.advance();
     expect(code(() => stale.pick(2))).toBe('no-decision');
-    const [first, second] = [a.evidenceRequest().pick(1000), b.evidenceRequest().pick(1000)];
+    const [first, second] = [a.request().pick(1000), b.request().pick(1000)];
     expect(first).toBe(second);
     a.submit(intentIndex(a, 'wait'));
-    expect(code(() => a.evidenceRequest().pick(2))).toBe('no-decision');
+    expect(code(() => a.request().pick(2))).toBe('no-decision');
   });
 });
 
@@ -332,9 +330,9 @@ describe('the drivers', () => {
       const index = request.options.length - 1;
       return request.options[index].ranges ? { index, values: { by: 1 } } : index;
     });
-    for (const seat of [manual, new RandomSeat(), new EvidenceUtilitySeat(set.byName.get('eager')!)]) {
+    for (const seat of [manual, new RandomSeat(), new UtilitySeat(set.byName.get('eager')!)]) {
       const match = play(0, registry);
-      for (let i = 0; i < 12; i++) match.stepEvidence({ a: seat, b: seat });
+      for (let i = 0; i < 12; i++) match.step({ a: seat, b: seat });
       expect(match.log.filter((e) => e.t === 'intent')).toHaveLength(12);
     }
     expect([...new Set(seen)].sort()).toEqual(['actor,entities,map,options,pick,recall,reports', 'entities,map,options,pick,recall,reports']);
@@ -345,11 +343,11 @@ describe('the drivers', () => {
     const set = behaviors(registry);
     const eager = set.byName.get('eager')!;
     const match = play(0, registry);
-    const seat = new EvidenceUtilitySeat(eager);
+    const seat = new UtilitySeat(eager);
     for (let i = 0; i < 8; i++) {
       const decision = match.advance()!;
       const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
-      const request = match.evidenceRequest();
+      const request = match.request();
       const chosen = seat.choose(request);
       const index = typeof chosen === 'number' ? chosen : chosen.index;
       expect(engine[index]).toBe(Math.max(...engine));
@@ -377,7 +375,7 @@ describe('the drivers', () => {
     expect(decision.agent).toBe('wizard');
     const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
     expect(engine[decision.options.findIndex((o) => o.intent === 'wait')]).toBe(10 + name.length);
-    expect(scoreRequest(eager, match.evidenceRequest())).toEqual(engine);
+    expect(scoreRequest(eager, match.request())).toEqual(engine);
     for (const object of [Object.prototype, Object, Function.prototype, Object.prototype.toString]) {
       expect(Object.hasOwn(object, 'current') || Object.hasOwn(object, 'base'), name).toBe(false);
     }
@@ -385,21 +383,11 @@ describe('the drivers', () => {
 
   it('keeps no evidence between requests', () => {
     const registry = compile();
-    const seat = new EvidenceUtilitySeat(behaviors(registry).byName.get('eager')!);
+    const seat = new UtilitySeat(behaviors(registry).byName.get('eager')!);
     const match = play(0, registry);
     match.advance();
-    const first = seat.choose(match.evidenceRequest());
-    expect(seat.choose(match.evidenceRequest())).toEqual(first);
+    const first = seat.choose(match.request());
+    expect(seat.choose(match.request())).toEqual(first);
     expect(Object.keys(seat).sort()).toEqual(['behavior', 'name']);
-  });
-});
-
-describe('format 3', () => {
-  it('keeps its request, and has no evidence request', () => {
-    const registry = compileWith(tiny());
-    const match = new Match(registry, loadScenario(registry, tinyScenario()), 'seed');
-    match.advance();
-    expect(code(() => match.evidenceRequest())).toBe('invalid-value');
-    expect(Object.keys(match.request()).sort()).toEqual(['agent', 'chooseParams', 'options', 'pick', 'scores', 'seat', 'state']);
   });
 });

@@ -2,17 +2,14 @@
 // effect list, and each agent's evidence rebuilt from the log alone.
 
 import { describe, expect, it } from 'vitest';
-import { apply, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { apply, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { choose, refusal, tiny, tiny4, tinyScenario } from './helpers.ts';
+import { choose, refusal, tiny, tinyScenario } from './helpers.ts';
 
-const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
-const kit4 = at4(standardKit);
 
 /** The tiny ruleset with three reports, a rock to be about, and `flow` as its flow. */
 const ruleset = (flow: any[], change: (doc: any) => void = () => {}): any => {
-  const doc = tiny4();
+  const doc = tiny();
   doc.kinds.rock = { fields: { name: { type: 'string', default: 'rock' } } };
   doc.reports = {
     shot: { fields: { square: 'string', hit: 'bool' } },
@@ -26,12 +23,12 @@ const ruleset = (flow: any[], change: (doc: any) => void = () => {}): any => {
   return doc;
 };
 const scenarioDoc = (): any => {
-  const doc = at4(tinyScenario());
+  const doc = structuredClone(tinyScenario());
   doc.entities.push({ id: 't3', kind: 'token', fields: { owner: 'a', color: 'red' } }, { id: 'r1', kind: 'rock' });
   return doc;
 };
 const build = (flow: any[], change?: (doc: any) => void): { registry: Registry; match: Match } => {
-  const registry = compileFormat4({ kit: kit4, base: ruleset(flow, change), extensions: [] });
+  const registry = compile({ kit: standardKit, base: ruleset(flow, change), extensions: [] });
   return { registry, match: new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed') };
 };
 const finish = (flow: any[], change?: (doc: any) => void): Match => {
@@ -128,7 +125,7 @@ describe('what observe refuses', () => {
 });
 
 describe('what the compiler refuses', () => {
-  const refused = (flow: any[]) => refusal(() => compileFormat4({ kit: kit4, base: ruleset(flow), extensions: [] }));
+  const refused = (flow: any[]) => refusal(() => compile({ kit: standardKit, base: ruleset(flow), extensions: [] }));
   const all = "all.token[0]";
   it.each([
     ['an unknown report', [{ observe: { to: all, report: 'nope', key: "'k'", with: {} } }], /ruleset\.flow\.0\.observe\.report/],
@@ -145,11 +142,6 @@ describe('what the compiler refuses', () => {
     expect(refused(flow)).toMatch(message);
   });
 
-  it('refuses the effects in format 3', () => {
-    const doc = tiny();
-    doc.flow = [{ observe: { to: 'all.token[0]', report: 'shot', key: "'k'", with: {} } }];
-    expect(refusal(() => compileFormat4({ kit: standardKit, base: doc, extensions: [] }))).toMatch(/format/);
-  });
 });
 
 describe('withdraw', () => {

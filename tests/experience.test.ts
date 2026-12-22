@@ -12,15 +12,16 @@ type Change = (doc: any, scenario: any) => void;
 const start = (change: Change = () => {}, seed = 1): { match: Match; behavior: BehaviorSpec } => {
   const doc = tiny();
   doc.intents.wager = {
-    params: { token: 'token', amount: { type: 'int', range: { min: 1, max: 10 } } },
-    effects: [{ set: { 'token.value': 'token.value + 1' } }],
+    actor: 'token',
+    params: { amount: { type: 'int', range: { min: 1, max: 10 } } },
+    effects: [{ set: { 'actor.value': 'actor.value + 1' } }],
   };
-  doc.flow[0].do[0].do[0].prompt = { agent: 't', with: { token: 't' }, offer: ['bump', 'wager'] };
+  doc.flow[0].do[0].do[0].prompt = { agent: 't', offer: ['bump', 'wager'] };
   const scenario = tinyScenario();
   change(doc, scenario);
   const registry = compileWith(doc);
   const behaviors = compileBehaviors(registry, tinyBehaviors({
-    sizer: { scores: { bump: 'token.value', wager: 2 }, chooseParam: { wager: { amount: 4 } } },
+    sizer: { scores: { bump: 1, wager: 2 }, chooseParam: { wager: { amount: 4 } } },
   }));
   return { match: new Match(registry, loadScenario(registry, scenario), seed), behavior: behaviors.byName.get('sizer')! };
 };
@@ -40,7 +41,7 @@ describe('capturing a decision', () => {
   it('holds every data field of the request, with the behavior\'s scores and suggestions', () => {
     const { match, behavior } = start();
     match.advance();
-    const { scores: _scores, chooseParams: _chooseParams, pick: _pick, ...data } = match.request();
+    const { pick: _pick, ...data } = match.request();
     expect(captureDecision(match)).toEqual({ request: data });
     expect(captureDecision(match, behavior)).toEqual({
       request: data, scores: [1, 2], suggestions: [{ index: 1, values: { amount: 4 } }],
@@ -100,36 +101,18 @@ describe('the first difference', () => {
 
   it('names a changed range at the decision where it first applies', () => {
     const tighter = capture((doc) => {
-      doc.intents.wager.params.amount.range.max = "token.id == 't2' ? 9 : 10";
+      doc.intents.wager.params.amount.range.max = 9;
     });
     expect(firstDifference(capture(), tighter))
-      .toEqual({ index: 1, path: ['request', 'options', 1, 'ranges', 'amount', 'max'], left: 10, right: 9 });
+      .toEqual({ index: 0, path: ['request', 'options', 1, 'ranges', 'amount', 'max'], left: 10, right: 9 });
   });
 
-  it('names a changed id nested in an option', () => {
-    const renamed = capture((_doc, scenario) => { scenario.entities[1].id = 't9'; }, 2).slice(1);
-    const difference = firstDifference(capture(undefined, 2).slice(1), renamed);
-    expect(difference).toEqual({ index: 0, path: ['request', 'agent'], left: 't2', right: 't9' });
-    // Below the agent, the option's own parameter differs too.
+  it('names a changed value nested in an option', () => {
     const left = capture(undefined, 2)[1];
     const right = structuredClone(left);
-    (right.request.options as any)[0].params.token = 't9';
+    (right.request.options as any)[1].ranges.amount.min = 2;
     expect(firstDifference([left], [right]))
-      .toEqual({ index: 0, path: ['request', 'options', 0, 'params', 'token'], left: 't2', right: 't9' });
-  });
-
-  it('names a changed stream position, once the decision that drew has been made', () => {
-    const run = (draws: number): CapturedDecision[] => {
-      const { match } = start();
-      match.advance();
-      for (let i = 0; i < draws; i++) match.pick(2);
-      const first = captureDecision(match);
-      match.submit(0);
-      match.advance();
-      return [first, captureDecision(match)];
-    };
-    expect(firstDifference(run(1), run(1))).toBeNull();
-    expect(firstDifference(run(1), run(2))).toMatchObject({ index: 1, path: ['request', 'state', 'streams', 'a'] });
+      .toEqual({ index: 0, path: ['request', 'options', 1, 'ranges', 'amount', 'min'], left: 1, right: 2 });
   });
 
   it('names changed scores and suggestions', () => {

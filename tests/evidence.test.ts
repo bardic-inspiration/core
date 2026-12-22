@@ -3,13 +3,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  compileBehaviors, loadScenario as loadScenarioWith, Match, replay, RuleError, type Behaviors, type Registry, type Scenario,
-} from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+  compileBehaviors, loadScenario as loadScenarioWith, Match, replay, RuleError, type Behaviors, type Registry, type Scenario, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { refusal } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /** Two scouts on a 3 by 3 map. A rock is public and a trap is not. A scout is told where it stands and what it was told. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
@@ -61,7 +58,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 const scenarioDoc = (): any => ({
   format: 4, scenario: { id: 'pair' }, ruleset: { id: 'ev', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
   space: { width: 3, height: 3, cells: [] },

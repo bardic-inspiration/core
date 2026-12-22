@@ -2,13 +2,11 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  compile as compileFormat3, compileBehaviors, loadScenario as loadScenarioWith, Match, replay, type Behaviors, type Registry, type Scenario,
+  compile as compileRuleset, compileBehaviors, loadScenario as loadScenarioWith, Match, replay, type Behaviors, type Registry, type Scenario,
 } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
 import { standardKit } from '../src/kit.ts';
 import { refusal, tiny } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /**
  * Two players and their pieces on a 3 by 3 board. A player and a piece are public; a piece's owner, place and
@@ -66,7 +64,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 
 const scenarioDoc = (more: any[] = []): any => ({
   format: 4, scenario: { id: 'pair' }, ruleset: { id: 'pk', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
@@ -97,16 +95,6 @@ describe('declaring what is public', () => {
     expect([...fields].map(([name, spec]) => `${name}:${spec.public}`)).toEqual(['owner:true', 'pos:true', 'weight:true', 'mined:false']);
     expect(compile((d) => { d.kinds.piece.public = false; d.kinds.piece.fields.pos.public = false; d.kinds.piece.fields.owner.public = false; d.kinds.piece.fields.weight.public = false; d.intents = {}; d.flow = []; })
       .kinds.get('piece')!.public).toBe(false);
-  });
-
-  it('is a format 4 key', () => {
-    const doc = tiny();
-    doc.kinds.token.public = true;
-    expect(refusal(() => compileFormat3({ base: doc }))).toMatch(/unknown key "public"/);
-    doc.kinds.token.public = undefined;
-    doc.kinds.token.fields.value = { type: 'int', default: 1, public: true };
-    expect(refusal(() => compileFormat3({ base: doc }))).toMatch(/unknown key "public"/);
-    expect(refusal(() => compile((d) => { d.kinds.piece.public = 'yes'; }))).toMatch(/public/);
   });
 
   it('refuses a public field of a private kind, naming it', () => {
@@ -374,7 +362,7 @@ describe('what changes the next offer', () => {
     match.submit(first.options.findIndex((o) => o.intent === 'grow'));
     match.advance();
     expect(Object.keys(match.state.entities).filter((id) => id.startsWith('piece'))).toEqual(['piece#1', 'piece#2', 'piece#3']);
-    expect(match.evidenceRequest().entities.piece.map((piece) => piece.id)).toEqual(['piece#1', 'piece#2', 'piece#3']);
+    expect(match.request().entities.piece.map((piece) => piece.id)).toEqual(['piece#1', 'piece#2', 'piece#3']);
   });
 });
 
@@ -426,14 +414,4 @@ describe('ids that core assigns to a public entity', () => {
     expect(Object.keys(match.state.entities).filter((id) => id.startsWith('ghost'))).toEqual(['ghost#5', 'ghost#6']);
   });
 
-  it('leave format 3 ids alone', () => {
-    const doc = tiny();
-    const registry = compileFormat3({ base: doc });
-    const match = new Match(registry, loadScenarioWith(registry, {
-      format: 3, scenario: { id: 'x' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
-      entities: [{ kind: 'token', fields: { owner: 'a', color: 'red' } }, { kind: 'token', fields: { owner: 'a', color: 'red' } }],
-      end: [{ when: 'false', outcome: {} }],
-    }), 'seed');
-    expect(Object.keys(match.state.entities)).toEqual(['token#1', 'token#2']);
-  });
 });

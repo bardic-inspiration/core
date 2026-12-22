@@ -1,8 +1,8 @@
-# A tiny tick-driven fixture: bots salvage parts from a pile and split into
+# A tiny tick-driven fixture: bots salvage parts from a heap and split into
 # new bots, so state grows during play. It has no grid, no turns, and no
 # combat, and is the smallest ruleset with a tick scheduler and the slots and
 # stacking patterns. The full version of the idea is rulesets/junkyard.
-format: 3
+format: 4
 ruleset: { id: ticker, version: 0.1.0 }
 
 uses:
@@ -15,41 +15,48 @@ uses:
 
 globals:
   tick: { type: int, default: 0 }
-  scrap: { type: int, default: 6 }
 
 kinds:
+  # A bot says how many sockets it has and how many are full, so an offer can read them; the parts are its own.
   bot:
+    public: true
     agent:
       seat: seat
     fields:
       seat: seat
-      sockets: { type: int, default: 2 }
+      sockets: { type: int, default: 2, public: true }
+      held: { type: int, default: 0, public: true }
   part:
     fields:
       power: int
       armor: int
+  heap:
+    public: true
+    fields:
+      scrap: { type: int, default: 6, public: true }
 
 intents:
   salvage:
-    params: { bot: bot }
-    gate: "game.scrap > 0 && bot.mounts.size() < bot.sockets"
+    actor: bot
+    gate: "all.heap.first().scrap > 0 && actor.held < actor.sockets"
     effects:
       - roll: { as: power, d: 6 }
       - roll: { as: armor, d: 4 }
       - create: { kind: part, as: found, fields: { power: power, armor: armor } }
-      - link: { rel: mounts, from: bot, to: found }
-      - set: { game.scrap: "game.scrap - 1" }
+      - link: { rel: mounts, from: actor, to: found }
+      - let: { pile: "all.heap.first()" }
+      - set: { pile.scrap: "pile.scrap - 1", actor.held: "actor.held + 1" }
   split:
-    params:
-      bot: bot
-      part: { type: part, in: bot.mounts }
-    gate: "bot.mounts.size() == bot.sockets && all.bot.size() < 4"
+    actor: bot
+    gate: "actor.held == actor.sockets && all.bot.size() < 4"
     effects:
-      - create: { kind: bot, as: child, fields: { seat: bot.seat } }
-      - unlink: { rel: mounts, from: bot, to: part }
-      - link: { rel: mounts, from: child, to: part }
+      - let: { moved: "actor.mounts.first()" }
+      - create: { kind: bot, as: child, fields: { seat: actor.seat, held: 1 } }
+      - unlink: { rel: mounts, from: actor, to: moved }
+      - link: { rel: mounts, from: child, to: moved }
+      - set: { actor.held: "actor.held - 1" }
   idle:
-    params: { bot: bot }
+    actor: bot
     effects: []
 
 flow:
@@ -61,5 +68,4 @@ flow:
         do:
           - prompt:
               agent: bot
-              with: { bot: bot }
               offer: [salvage, split, idle]

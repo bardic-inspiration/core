@@ -3,7 +3,7 @@
 // the input to `resolve.ts`.
 
 import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
-import { publicDialect, type Dialect, type Issue } from '../validate.ts';
+import { refuse, type Issue } from '../validate.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>
@@ -159,39 +159,33 @@ export interface Layered {
 }
 
 /** Validates each document's structure and merges them. Issues are collected, never thrown. */
-export function layer(input: LayerInput, issues: Issue[], dialect: Dialect = publicDialect): Layered | undefined {
+export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   const structure = (which: 'ruleset' | 'extension' | 'kit', doc: unknown, prefix: string): boolean => {
-    const found = dialect.refuse(which, prefix, doc);
+    const found = refuse(which, prefix, doc);
     issues.push(...found);
     return found.length === 0;
   };
-  const staged = dialect !== publicDialect;
 
-  if (staged) {
-    // A fault in one document does not hide another's.
-    if (input.kit !== undefined) structure('kit', input.kit, 'kit');
-    structure('ruleset', input.base, 'ruleset');
-    (input.extensions ?? []).forEach((raw, index) => structure('extension', raw, `extensions.${index}`));
-    if (issues.length > 0) return undefined;
-  } else {
-    if (input.kit !== undefined && !structure('kit', input.kit, 'kit')) return undefined;
-    if (!structure('ruleset', input.base, 'ruleset')) return undefined;
-  }
+  // A fault in one document does not hide another's.
+  if (input.kit !== undefined) structure('kit', input.kit, 'kit');
+  structure('ruleset', input.base, 'ruleset');
+  (input.extensions ?? []).forEach((raw, index) => structure('extension', raw, `extensions.${index}`));
+  if (issues.length > 0) return undefined;
+
   const kit = input.kit as KitDoc | undefined;
   const base = input.base as RulesetDoc;
   const { format, ruleset, open = [], ...baseBody } = base;
-  const merged = expandPatterns(baseBody, kit, 'ruleset', issues, staged ? 'ruleset' : '') as Record<string, Json>;
+  const merged = expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>;
   const layers = [{ id: ruleset.id, version: ruleset.version }];
 
   (input.extensions ?? []).forEach((raw, index) => {
     const prefix = `extensions.${index}`;
-    if (!staged && !structure('extension', raw, prefix)) return;
     const { format: _format, extension, extends: wants, ...body } = raw as ExtensionDoc;
     if (wants.id !== ruleset.id || !versionSatisfies(ruleset.version, wants.version)) {
       issues.push({ code: 'version', path: `${prefix}.extends`, message: `extends ${wants.id}@${wants.version}, but the base is ${ruleset.id}@${ruleset.version}` });
       return;
     }
-    const expanded = expandPatterns(body, kit, prefix, issues, staged ? prefix : '') as Record<string, Json>;
+    const expanded = expandPatterns(body, kit, prefix, issues, prefix) as Record<string, Json>;
     mergeExtension(merged, expanded, open, '', prefix, issues);
     layers.push({ id: extension.id, version: extension.version });
   });

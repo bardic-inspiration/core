@@ -77,9 +77,8 @@ a rule ([`testing.md`](testing.md)).
 [`scripts/check.ts`](../scripts/check.ts) also verifies that committed
 generated artifacts match their sources without modifying files:
 
-- **Generated validators:** [`src/validators.ts`](../src/validators.ts), and
-  [`src/validators4.ts`](../src/validators4.ts) for the staged
-  [format 4](format.md#format-4), must match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
+- **Generated validators:** [`src/validators.ts`](../src/validators.ts)
+  must match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
   [`src/schemas.ts`](../src/schemas.ts); run `npm run validators` and commit it
   after changing a schema.
 - **Generated standard kit:** [`src/kit.ts`](../src/kit.ts) must match
@@ -88,17 +87,14 @@ generated artifacts match their sources without modifying files:
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
   match current play and contain no record with `overriddenRolls`; run
   `npm run sim` and commit it after an intended change in play.
-- **Staged format 4 project:** every ruleset under
-  [`staged/`](../staged) compiles, loads and plays over seeds 1 to 3, and
-  must match [`staged/matches.jsonl`](../staged/matches.jsonl); run
-  `npm run sim -- --staged` and commit it after an intended change in play
-  ([`format.md`](format.md#the-staged-project)).
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside
   the repo; verifies the tarball contents; imports every entry point in plain
   `node` (no type stripping, no bundler) to play a shipped scenario and run
-  `simulateInWorkers`; bundles the installed main entry and `./kit` for the
+  `simulateInWorkers`; plays a shipped scenario through the `consume` example
+  ([`scripts/consume.ts`](../scripts/consume.ts)), restoring and replaying it
+  and matching the recorded log hash; bundles the installed main entry and `./kit` for the
   browser to confirm neither `new Function` nor `eval` appears (`INV-5`); and
   typechecks a downstream TypeScript consumer against the emitted declarations.
 - **Worker bundle size:** [`scripts/check.ts`](../scripts/check.ts) builds the

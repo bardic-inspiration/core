@@ -1,7 +1,7 @@
 // Finds every shipped scenario and plays it with its AI seats, timed. The
 // record itself is core's (`src/record.ts`).
 
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindSeats, fold, playMatch, type Behaviors, type GameEvent, type MatchRecord, type Registry, type Scenario } from '../src/index.ts';
@@ -47,3 +47,18 @@ export const extensionsOf = (ruleset: string): string[] => Object.keys(readProje
 
 /** The behavior sets of a ruleset, by name. */
 export const behaviorSetsOf = (ruleset: string): string[] => Object.keys(readProject(join(RULESETS_DIR, ruleset)).behaviors);
+
+/** The records of a `matches.jsonl`, by `ruleset/scenario/seed`. A missing file holds none. */
+export function readRecords(file: string): Map<string, MatchRecord> {
+  const records = new Map<string, MatchRecord>();
+  if (!existsSync(file)) return records;
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    const record = JSON.parse(line) as MatchRecord;
+    records.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
+  }
+  return records;
+}
+
+/** The recorded matches, `data/matches.jsonl`. */
+export const RECORDS_FILE = fileURLToPath(new URL('../data/matches.jsonl', import.meta.url));

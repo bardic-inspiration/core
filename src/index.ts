@@ -20,13 +20,14 @@ export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
 export { Match, findOptions } from './runtime/match.ts';
 export type {
-  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, Seat, SeatChoice, SeatRequest, Snapshot,
+  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, SeatChoice, Snapshot,
 } from './runtime/match.ts';
+export type { Evidence, PublicEntity, PublicMap, Report, Seat, SeatRequest } from './runtime/request.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
-export { replay, fork, stripPerception } from './runtime/replay.ts';
+export { replay, fork } from './runtime/replay.ts';
 export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';
-export { apply, emptyState, fold, MAX_MEMORY_LENGTH } from './runtime/state.ts';
-export type { AgentMemory, Entity, GameEvent, MemorySnapshot, PerceivedAction, State, Value } from './runtime/state.ts';
+export { apply, emptyState, fold } from './runtime/state.ts';
+export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
 export { hashSeed, nextRandom, rollDice } from './runtime/rng.ts';
 export { hashMap, hashScenario } from './hash.ts';
 export { createCoverage } from './runtime/coverage.ts';

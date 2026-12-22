@@ -2,7 +2,7 @@
 // ruleset's `space`, and the 5e slice's square grid played on one.
 
 import { describe, expect, it } from 'vitest';
-import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, replay, type SpaceMap } from '../src/index.ts';
+import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, RandomSeat, replay, type SpaceMap } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps, readYaml } from '../src/load.ts';
 import { compileWith, loadScenario, play, refusal, tiny, tinyScenario } from './helpers.ts';
 
@@ -12,17 +12,18 @@ const gridded = (change: (doc: any) => void = () => {}) => {
   doc.enums.terrain = ['open', 'wall', 'mud'];
   doc.space = {
     grid: 'square', adjacency: 8, unit: 5,
-    layers: { terrain: { type: 'terrain', default: 'open' }, height: { type: 'int', default: 0 } },
+    layers: { terrain: { type: 'terrain', default: 'open', public: true }, height: { type: 'int', default: 0, public: true } },
     blocksMove: "cell.terrain == 'wall'",
     blocksSight: "cell.terrain == 'wall' || cell.height >= 2",
   };
-  doc.kinds.token.fields.pos = 'cell';
+  doc.kinds.token.public = true;
+  doc.kinds.token.fields.pos = { type: 'cell', public: true };
   change(doc);
   return doc;
 };
 const yard = (change: (doc: any) => void = () => {}) => {
   const doc: any = {
-    format: 3, map: { id: 'yard', title: 'Yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
+    format: 4, map: { id: 'yard', title: 'Yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
     legend: { '.': {}, '#': { terrain: 'wall' }, '~': { terrain: 'mud', height: 2 } },
     rows: ['.#.', '~..', '...'],
     cells: [{ at: [2, 1], height: 1 }],
@@ -85,9 +86,10 @@ describe('map documents', () => {
   it('plays the same match as the same map written inline', () => {
     const stepping = compileWith(gridded((d) => {
       d.intents.step = {
-        params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' }, to: { type: 'cell', in: 'neighbors(token.pos)' } },
+        actor: 'token',
+        params: { to: { type: 'cell', in: 'neighbors(actor.pos)' } },
         gate: ["cellAt(to).terrain != 'mud'", '!all.token.exists(t, t.pos == to)'],
-        effects: [{ set: { 'token.pos': 'to' } }],
+        effects: [{ set: { 'actor.pos': 'to' } }],
       };
       d.flow[0].do[0].do[0].prompt.offer = ['step', 'bump'];
     }));
@@ -188,7 +190,7 @@ describe('the 5e square grid', () => {
       if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0], initiative: 1 });
     }
     const map = {
-      format: 3, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.5.0' },
+      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.6.0' },
       legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [row, '............'],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
@@ -343,11 +345,13 @@ describe('mutable layers', () => {
     d.space.layers.terrain.mutable = true;
     d.space.checks = [{ that: "cell.terrain != 'mud' || cell.height > 0", message: 'mud lies on raised ground' }];
     d.intents.wall = {
-      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' }, to: { type: 'cell', in: 'neighbors(token.pos)' } },
+      actor: 'token',
+      params: { to: { type: 'cell', in: 'neighbors(actor.pos)' } },
       gate: '!all.token.exists(t, t.pos == to)',
       effects: [{ at: 'to', set: { terrain: "'wall'" } }],
     };
     d.intents.clear = {
+      actor: 'token',
       params: { to: { type: 'cell', in: "range(3).map(x, cell(x, 0)).filter(c, cellAt(c).terrain == 'wall')" } },
       effects: [{ at: 'to', set: { terrain: "'open'" } }],
     };
@@ -368,7 +372,7 @@ describe('mutable layers', () => {
     ['a layer the ruleset keeps fixed', (d) => { d.intents.wall.effects = [{ at: 'to', set: { height: 1 } }]; }, /set\.height: the layer "height" is not mutable, so play cannot write it/],
     ['a layer the ruleset does not declare', (d) => { d.intents.wall.effects = [{ at: 'to', set: { cover: 1 } }]; }, /set\.cover: the ruleset declares no such cell layer/],
     ['a value of the wrong type', (d) => { d.intents.wall.effects = [{ at: 'to', set: { terrain: '3' } }]; }, /set\.terrain: is int, but string is needed/],
-    ['somewhere that is not a cell', (d) => { d.intents.wall.effects = [{ at: 'token', set: { terrain: "'wall'" } }]; }, /\.at: is .*, but Cell is needed/],
+    ['somewhere that is not a cell', (d) => { d.intents.wall.effects = [{ at: 'actor', set: { terrain: "'wall'" } }]; }, /\.at: is .*, but Cell is needed/],
   ])('refuses a rule that writes %s', (_, breakIt, reason) => {
     expect(refusal(() => compileWith(digging(breakIt)))).toMatch(reason);
   });
@@ -472,7 +476,7 @@ describe('a 5e spell that changes the ground', () => {
       if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1] });
     }
     const lane = {
-      format: 3, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.5.0' },
+      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.6.0' },
       legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['.......#', '........', '......#.'],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });
@@ -480,7 +484,7 @@ describe('a 5e spell that changes the ground', () => {
     for (let decision = match.advance(); decision; decision = match.advance()) {
       const cast = decision.options.findIndex((option) => option.intent === 'castGround');
       if (cast >= 0) {
-        expect(decision.options[cast].params).toMatchObject({ actor: 'rime', spell: 'grease', slot: 1, at: { x: 6, y: 1 } });
+        expect(decision.options[cast].params).toMatchObject({ spell: 'grease', slot: 1, at: { x: 6, y: 1 } });
         match.submit(cast);
         break;
       }
@@ -498,10 +502,15 @@ describe('a 5e spell that changes the ground', () => {
     expect(on.map!.cells).toHaveLength(2);
   });
 
-  it('is cast in recorded play, and those matches replay', () => {
-    const seed = [1, 2, 3, 4, 5, 6, 7, 8].find((candidate) => play(registry, duel, candidate).log.some((entry) => entry.t === 'ground'))!;
+  it('is cast in play, and those matches replay', () => {
+    // The shipped behaviors never open with Grease (they cannot see that a dart would be warded), so play at random.
+    const playAtRandom = (seed: number) => {
+      const match = new Match(registry, duel, seed);
+      return { match, log: match.run({ ember: new RandomSeat(), rime: new RandomSeat() }).log };
+    };
+    const seed = Array.from({ length: 40 }, (_, at) => at + 1).find((candidate) => playAtRandom(candidate).log.some((entry) => entry.t === 'ground'))!;
     expect(seed).toBeDefined();
-    const { log, match } = play(registry, duel, seed);
+    const { log, match } = playAtRandom(seed);
     expect(replay(registry, duel, log).log).toEqual(log);
     expect(fold(log)).toEqual(match.state);
     expect(Object.keys(match.state.ground).length).toBeGreaterThan(0);
