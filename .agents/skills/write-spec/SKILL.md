@@ -39,8 +39,12 @@ rulesets, docs.
 - Measure what can be measured instead of estimating it.
 - Read [`docs/architecture.md`](../../../docs/architecture.md) "Invariants" and
   the docs the goal touches. The design must hold every invariant.
+- Test each limit, default, or workaround the design would inherit against the
+  code, and trace who decided it ([`AGENTS.md`](../../../AGENTS.md) "Hard
+  rules", "Precedent isn't contract").
 
-Done when every item in scope appears in the inventory with its consumers.
+Done when every item in scope appears in the inventory with its consumers, and
+every inherited limit is confirmed, disproved, or listed for step 3.
 "Most of them" is not done.
 
 ### 2. Audit
@@ -62,7 +66,9 @@ Collect every choice the spec can't make for itself, and every place the spec
 is silent or looks wrong ([`AGENTS.md`](../../../AGENTS.md) "When in doubt").
 Anything that touches an invariant, the host contract, or the exported API
 counts. Ask about each one before writing, one per message. Decide everything
-else yourself, and record the call in the spec.
+else yourself, and record the call in the spec with a `Why:` that says it is
+yours, so a later session knows it can be revisited. A stand-in, chosen only to
+keep moving, goes under "Open questions" instead.
 
 ### 4. Write the design into the spec
 
@@ -72,6 +78,8 @@ file, in the present tense, each section naming the plan issue:
 - **What** it is and why, in terms of who uses it.
 - **Shape**: exact names, types, file paths, and format keys wherever new.
 - **Not changing**: what is left alone, and why.
+- **Makes false**: the existing `docs/` statements this will contradict, for
+  the task that builds it to correct.
 - **Open questions**: anything unresolved. A task that depends on one is left
   out of the plan until the question is answered.
 

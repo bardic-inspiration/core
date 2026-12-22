@@ -40,7 +40,9 @@ the plan with `sub_issue_write`, and read a plan's progress with
 
 ## Skills
 
-Project skills live in [`.agents/skills/`](.agents/skills/).
+Project skills live in [`.agents/skills/`](.agents/skills/), where any agent
+can use them. `.claude/skills` is a symlink to it, so that Claude Code loads
+them; edit them only in `.agents/skills/`.
 
 | Skill | When |
 |---|---|
@@ -49,4 +51,5 @@ Project skills live in [`.agents/skills/`](.agents/skills/).
 | [`write-spec`](.agents/skills/write-spec/SKILL.md) | A goal is clear — write its design into the spec and file a plan with ordered, one-PR sub-issues, ready for `next-subissue`. |
 | [`next-subissue`](.agents/skills/next-subissue/SKILL.md) | Build the next open task of a plan, in its listed order, as a PR into an integration branch, and watch it to green. |
 | [`sentinel`](.agents/skills/sentinel/SKILL.md) | Run a whole plan unattended (`/sentinel #<plan> /next-subissue`): one worker per task, each PR merged into an integration branch after `check`, an Opus review, then the final PR to `main` for the owner. |
+| [`review-build`](.agents/skills/review-build/SKILL.md) | A PR or integration branch is ready for review — run beside `/code-review` to catch unchecked claims, dropped behavior, stale docs, lost rules, and unsettled calls. |
 | [`evaluate`](.agents/skills/evaluate/SKILL.md) | Score a spike, ruleset, or feature against criteria with fixtures and measurements, recording each round as a baseline with checkable goals. |

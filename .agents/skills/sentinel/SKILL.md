@@ -1,6 +1,6 @@
 ---
 name: sentinel
-description: Orchestrate a whole plan unattended. Starts one worker session per sub-issue in the plan's order, verifies and merges each PR into an integration branch, closes the sub-issue, then starts an Opus review session and opens the final PR to main. Use when invoked as "/sentinel #ISSUE /worker-skill" (for example "/sentinel #43 /next-subissue"), or when asked to run a plan's sub-issues end to end.
+description: 'Orchestrate a whole plan unattended. Starts one worker session per sub-issue in the plan''s order, verifies and merges each PR into an integration branch, closes the sub-issue, then starts an Opus review session and opens the final PR to main. Use when invoked as "/sentinel #ISSUE /worker-skill" (for example "/sentinel #43 /next-subissue"), or when asked to run a plan''s sub-issues end to end.'
 ---
 
 # Sentinel
@@ -58,7 +58,8 @@ If the parent or worker skill is missing, ask one plain question.
    > parent says. Branch from `origin/<branch>` and open the PR against it. Do
    > not merge the PR; the orchestrator merges it. Already merged: <list>. Run
    > `npm run check` locally, fix failures, and say in the PR description that
-   > it passed.
+   > it passed. Record any choice you flag for the owner as an open question in
+   > `SPEC.md`, in the same PR.
 
    Then `send_later` for the first check.
 4. **On each check.** `get_session` on the worker, and list open PRs with base
@@ -79,7 +80,8 @@ If the parent or worker skill is missing, ask one plain question.
      on the next check, stop and report.
 5. **Review.** When no sub-issue is open, start one session with model
    `claude-opus-5-5`, effort `medium`, same source, prompt: "code review
-   <branch> against #<parent> and the spec sections it builds. fix errors",
+   <branch> against #<parent> and the spec sections it builds, then run
+   /review-build on it. fix errors",
    plus the integration-branch override, "push fixes through a PR from a new
    branch into <branch>, run `npm run check` locally, don't merge it", and "if
    you find no errors, open no PR". Treat its PR like a worker's (step 4 gate
@@ -101,8 +103,9 @@ Stop, leave the branch as it is, and report when: the parent has no ordered
 sub-issue list, a sub-issue's dependency is open and not next, a PR fails the
 gate three times, a worker produces no PR, or a worker's change would need a
 spec decision ([`AGENTS.md`](../../../AGENTS.md) "When in doubt") or risks an
-invariant. Anything else a worker flags is merged to the integration branch and
-listed in the final PR, where the owner reviews it.
+invariant. Anything else a worker flags is merged to the integration branch,
+recorded as an open question in `SPEC.md`, and listed in the final PR, where the
+owner reviews it.
 
 PRs the owner adds to the integration branch mid-run are merged by sentinel
 only when the owner asks.
