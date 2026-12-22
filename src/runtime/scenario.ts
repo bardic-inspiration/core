@@ -170,7 +170,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   }
 
   const end = (doc.end ?? []).map((condition, index) => {
-    if (condition.at !== undefined && !registry.checkpoints.has(condition.at)) {
+    if (condition.at !== undefined && !(dialect === publicDialect ? registry.checkpoints : registry.schedules).has(condition.at)) {
       issue('unknown', `end.${index}.at`, `unknown ${dialect === publicDialect ? 'checkpoint' : 'schedule'} label "${condition.at}"`);
     }
     const report: Issue[] = [];

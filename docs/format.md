@@ -940,7 +940,61 @@ How the host answers on a vertical map is in [`host.md`](host.md#vertical-space)
 ### Retired keys
 
 The `checkpoint` effect, `end[].immediate`, and `limits.maxCheckpoints` are
-refused. No effect schedules a label, so an `end[].at` is refused as unknown.
+refused. Settlement and the two effects below take their place.
+
+### Settlement
+
+A kind's `checks` and the scenario's `end` conditions are not run after each
+write. They run when a whole outer action has settled, and where a rule says
+so.
+
+A **root action** starts with a choice or a referee ruling taken outside any
+unresolved action. The intents, calls, signals and reactions it runs, and the
+choices they ask for, are part of that root. It settles when all of that work
+has returned and the surrounding flow is about to resume. Each iteration of a
+repeating top-level `prompt` is a new root. A match also settles once after
+setup, once when the flow runs out, and when a referee's batch commits outside
+a root. A match settles at most once at each of these, and never after it has
+ended.
+
+Settling:
+
+1. Checks the live entities that changed since the last check, by entity id
+   and then by the check's place in its kind. A failed check stops the match
+   with `RuleError('invalid-value')` naming each entity and check, such as
+   `till1: the till must balance`. The writes made before stay in the log. No
+   end condition is evaluated at that settlement.
+2. Evaluates the scenario's `end` conditions that have no `at`, in
+   declaration order, and ends the match with the first that holds. Only when
+   none holds does a flow that ran out end with `{ result: complete }`.
+
+A write, then, may leave an entity unbalanced for as long as the action runs:
+a debit and its credit are checked together, after both. A match that is
+waiting on a choice inside a root has not settled, so a victory that already
+holds waits for it. A referee's batch while a root is suspended is still
+validated whole and refused as a whole when any entity fails, but it ends
+nothing. Creating an entity, a value's type, a reference, and a write to a
+cell stay checked as they happen.
+
+```yaml
+- set: { actor.stack: actor.stack - 5 }
+- set: { actor.pot: actor.pot + 5 }
+- validate: true             # check the till now, with both writes in
+- evaluateEnd: payout        # evaluate the ends labelled `payout`
+```
+
+`validate: true` runs the checks of step 1 alone, at that place.
+`evaluateEnd: label` evaluates just the `end` conditions whose `at` is that
+label, in declaration order, and ends the match with the first that holds. A
+condition with an `at` runs only there; one without runs only at settlement.
+`label` is a literal name. A scenario whose `end[].at` no `evaluateEnd` in the
+ruleset names is refused at that `end.<n>.at`, as an unknown schedule label.
+Neither effect advances time, delivers evidence, writes to the log, or undoes
+a write.
+
+Declaring something no rule runs changes nothing: a procedure that holds
+`validate` or `evaluateEnd` and is never called leaves the log, the state, the
+observations and every count as they were.
 
 ### Refusals
 

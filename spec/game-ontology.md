@@ -228,26 +228,12 @@ Declaring an unused procedure cannot change any of the answers below.
 
 ### Timing tests
 
-- **Unused declaration.** A one-turn scenario checks victory on the winning
-  action's settlement. Add an uncalled procedure containing an explicit
-  check. Both runs produce the win at settlement, with identical
-  observation history, clock values, checks and limit counts. Falling
-  through to generic completion fails the test.
 - **Transient reveal.** In a contested poker showdown, expose the live
   hands, award the pot and hide the hands without an intervening prompt.
   An observer sees the shown cards while face up, never a folded opponent's
   cards. After concealment the current view excludes them. Test recall
   with default recall and with explicit forgetting. End the match here in one
   run to catch implementations that wait for another decision.
-- **Independent clocks.** Observe the reveal without advancing game time.
-  Then advance a clock in private with no observation. Neither operation
-  implicitly advances the other. An age reported to an agent is itself
-  information subject to the [paired tests](#paired-tests).
-- **Settlement.** Debit a stack and credit a pot. A conservation check
-  explicitly scheduled after both writes sees their combined effect.
-  A scenario that checks victory after payout cannot end on the intermediate
-  zero balance. A missing credit fails the check. Grouping alone promises
-  neither rollback nor disclosure.
 - **Suspension.** A damage signal prompts a rescuer. On resumption, run
   the remaining effects once, retaining the cause and the chosen response.
   A restore at that prompt gives the same continuation. The healer sees

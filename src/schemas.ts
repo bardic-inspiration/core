@@ -264,6 +264,9 @@ const effectBranches = [
   closed({ replaceMemory: closed({ to: expr, report: name, key: expr, with: exprMap }, ['to', 'report', 'key', 'with']) }, ['replaceMemory']),
   closed({ fabricate: closed({ to: expr, report: name, key: expr, with: exprMap }, ['to', 'report', 'key', 'with']) }, ['fabricate']),
   closed({ restoreMemory: closed({ to: expr, report: name, key: expr }, ['to', 'report', 'key']) }, ['restoreMemory']),
+  // The effects that check or end the match before the outer action settles.
+  closed({ validate: { const: true } }, ['validate']),
+  closed({ evaluateEnd: { type: 'string', minLength: 1 } }, ['evaluateEnd']),
 ];
 const stagedEffect = {
   ...closed(Object.fromEntries(effectBranches.flatMap((branch) => Object.keys(branch.properties)).map((key) => [key, {}]))),
