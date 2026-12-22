@@ -18,6 +18,7 @@ worked examples:
 | [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
 | [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
+| [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and nothing about which ship or whether it sank. |
 
 [The rulesets](#the-rulesets) says who is told what in each.
 
@@ -1212,7 +1213,7 @@ How the host answers on a vertical map is in [`host.md`](host.md#vertical-space)
 
 ### The rulesets
 
-The four shipped rulesets are the worked examples of who knows what. Each
+The five shipped rulesets are the worked examples of who knows what. Each
 carries its own version, and its behavior set, maps and scenarios carry the
 same one.
 
@@ -1275,6 +1276,30 @@ same one.
     `at: hand`. The last hand of a freeze-out therefore ends the match with
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
+- **Battleship** (`battleship@0.1.0`). The ships are the secret, and a shooter
+  is told the result of a shot and nothing else. `player` is a public kind:
+  its seat and `shots`, the number of shots it has taken, are public, and the
+  count goes up by one for every shot whatever it finds. `ship` is a private
+  kind (its owner, its `cells`, the `hits` struck so far, and a derived `sunk`),
+  so no agent can read a ship, count the ships or learn an id, and the
+  scenario places them. The board is a 6 by 6 sea with a public standard map and
+  no layers. The seats alternate, one `fire` prompt each. The offer of `fire` is
+  every square of the board the shooter has not been told about, in board
+  order, and reads the shooter's own `shot` reports alone: a ship never adds,
+  removes or reorders a square. Whether the shot struck a ship is worked out in
+  the effects, after the choice. The shooter is then told one `shot` report
+  (`recall: false`, key `x,y`, fields `at` and `hit`), whether it hit or missed.
+  No report says which ship, or that it is sunk, no signal or public count
+  does, and the opponent is told nothing of a shot. The scenario's two ends are
+  checked at every settlement: a fleet is sunk when every square of every ship
+  has been struck, so the match ends with the shot whose report tells the last
+  square, and with no earlier prompt or report to say that it is near. A square
+  already tried and a square off the board are not options, so choosing one by
+  index raises `RuleError('no-option')` before anything is written: no shot is
+  counted and the offer stays pending. The `hunter` behavior shoots beside a
+  square that hit, and on a checkerboard otherwise, from `reports.shot` alone.
+  [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
+  ([Paired runs](testing.md#paired-runs)).
 - **The 5e slice** (`dnd-5e-2024-slice@0.6.1`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with

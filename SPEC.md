@@ -79,7 +79,7 @@ observable results across the [paired tests](spec/game-ontology.md#paired-tests)
 - The full history reproduces play, including evidence and suspended work.
 - A ruleset can declare a space with a third coordinate, and every rule,
   map, host call and log entry that holds a cell carries it.
-- [Battleship](#battleship) ships and passes the paired tests.
+- [Battleship](docs/format.md#the-rulesets) ships and passes the paired tests.
 
 `INV-1` through `INV-5` stand. The host contract keeps its four functions.
 
@@ -381,28 +381,6 @@ slots:
   not its whole campaign; what play changed travels as `carry` fields, held
   only by `kind.checks`. A ruleset fix that makes an old build illegal
   refuses that character's import, naming the step.
-
-## Battleship
-
-Release: v2.0.0. Plan: #103.
-
-A fixture ruleset that tests [agent perception](#agent-perception) with
-alternating shots and hidden placements supplied by the scenario. No
-simultaneous setup is needed. It ships with agents, a behavior set, scenarios,
-and recorded matches played by `check`.
-
-Apply the [paired tests](spec/game-ontology.md#paired-tests) to the shooter.
-
-- **Hit or miss.** Compare two positions that differ only in the opposing
-  fleet's hidden placement. Before the shot, the shooter receives the same
-  reports and ordered target options in both, even when the same shot hits in
-  one and misses in the other. At the reveal, the shooter learns the result
-  the ruleset declares.
-- **Which ship.** The same shot strikes a different ship in each position. If
-  both reports say only “hit”, the shooter still receives identical
-  information even though the full logs distinguish the ships. Use
-  non-sinking hits so no other report distinguishes them. Check the next offer
-  after the same intervening play.
 
 ## Fixture rulesets and kit patterns
 

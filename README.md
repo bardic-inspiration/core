@@ -67,6 +67,7 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 | [Texas Hold 'Em](rulesets/holdem/ruleset.yaml) | Private cards, public bets and a choice of how much to raise. |
 | [D&D 5e combat slice](rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, reactions, spells, and conditions on a grid. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
+| [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss and nothing else. |
 
 ## Usage
 
