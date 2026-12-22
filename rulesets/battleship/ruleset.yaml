@@ -20,7 +20,7 @@
 #     is checked once the shot has settled, so it follows the report of the last hit.
 #     A shooter can count the ships it has sunk, and is never told how many are left.
 format: 4
-ruleset: { id: battleship, version: 0.2.0, title: Battleship }
+ruleset: { id: battleship, version: 0.2.1, title: Battleship }
 
 seats: [red, blue]
 
@@ -43,6 +43,8 @@ kinds:
       shots: { type: int, default: 0, public: true, doc: "Shots taken. It goes up by one for every shot, whatever the shot finds." }
   ship:
     # Private by default: no agent can read a ship, count the ships, or learn their ids.
+    # `visible` keeps the other fleet out of an engine's view of a seat as well.
+    visible: "viewer.seat == self.owner"
     fields:
       owner: { type: seat, doc: The seat whose ship it is. }
       cells: { type: "list<cell>", doc: The squares it covers. }

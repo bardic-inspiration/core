@@ -44,7 +44,7 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   saying why. Among them: a `create` whose instance fails a kind check, a
   settlement where a live entity fails a kind check, a value of the wrong
   type, a write to a cell off the map or one that leaves the cell failing a
-  check, a read of a value hidden from the deciding agent, a `roll` of fewer
+  check, a `roll` of fewer
   than zero dice or of a die with no sides, a `done` outside any prompt, and
   a flow that runs a million steps without reaching a decision.
 - A kind's checks are enforced when an instance is created, after a
@@ -86,8 +86,10 @@ contract and a worked example.
 - The full log contains setup and hidden writes.
 
 **What an engine can share.** A view filters declared game data. It still
-carries runtime details such as `rng`, `streams`, and `nextId`. Entity references use match ids. When the ruleset has no secrets,
-the view can be the state itself. Treat these as engine interfaces. A client
+carries runtime details such as `rng`, `streams`, and `nextId`. Entity
+references use match ids. A view leaves out only what a `visible` hides, not
+what is merely private. When a ruleset says `visible` nowhere, the view is the
+state itself, every agent's reports included. Treat these as engine interfaces. A client
 that must keep secrets needs a deliberate selection of player-visible data.
 Keep the full log, snapshots, referee tools and gate diagnostics private.
 
@@ -139,8 +141,9 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   layers in its state; the ground is the map with those laid over it.
 - Expressions answer from the ground as it stands, so a write takes effect
   from the next expression on.
-- A grid host answers pure geometry and is built once per map in
-  `loadScenario`. A write to one cell updates only that cell's overlay and
+- A grid host answers pure geometry. A match's is built once per map, in
+  `loadScenario`; the bundled strategy [builds its
+  own](host.md#when-a-strategy-measures) for each decision. A write to one cell updates only that cell's overlay and
   recomputes `blocksMove` and `blocksSight` for that cell alone.
 - `scenario.mapAt(state)` is materialized lazily and memoized by
   `state.ground` identity, returning the same object for the same

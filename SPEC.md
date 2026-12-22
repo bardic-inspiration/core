@@ -450,3 +450,55 @@ file.
 - **May an engine answer `cellsWithin` and `neighbors` of a point space
   itself** (Point spaces), for a map too large to scan with the metric one
   pair at a time?
+- **What the bundled strategy measures a point space with** (Point spaces).
+  The metric's factory is called once, with the starting map. A
+  strategy, though, works from a request alone and builds its geometry from the
+  public map for each decision ([`docs/host.md`](docs/host.md#when-a-strategy-measures)),
+  and `PublicMap` has no form for a space of points.
+
+### Built, but not decided
+
+Each of these is how core behaves and how the docs describe it. The session
+that built it chose it because the design was silent or loose, and nobody has
+decided it. Settle them before v2.0.0 is released, because changing most of them
+afterwards would break a document or an engine.
+
+- **May a view show what is private?** `match.view` and `match.agentView` leave
+  out only what a `visible` hides
+  ([Visibility](docs/format.md#visibility)). A private kind or field that says
+  no `visible` is shown to every seat. So are other agents' reports, when the
+  ruleset says `visible` nowhere, as the 5e slice and the junkyard do.
+- **When ends and checks run** ([Settlement](docs/format.md#settlement), #132).
+  An end with a label runs only at its `evaluateEnd`, never at a settlement. A
+  write the flow makes itself is not checked until the next settlement.
+- **Where a return must be bound** ([Intent
+  returns](docs/format.md#intent-returns), #135). Only a binding at the top level
+  of an effect list counts, so a return bound in both branches of an `if` is
+  refused. The design asked for a binding on every execution path.
+- **May a reaction assign a signal's param?** ([Signal
+  returns](docs/format.md#signal-returns), #135). The design called params
+  immutable. A `let` of one compiles, and changes that reaction's own copy only.
+- **What evidence scope leaves out** ([Evidence
+  scope](docs/format.md#evidence-scope), #124, #137). `seat`, `memory`, `aware`
+  and `recallOf` are refused. A public kind may not say `visible`, and a param
+  cannot be a list or map of entities.
+- **What a contact gives the rules** ([Attempts](docs/format.md#attempts),
+  #138). `targets` is readable only in the intent's effects, and a ruling binds
+  the entity behind the key when the ruling is made.
+- **What replay takes as given** ([The log](docs/format.md#the-log), #149).
+  Ranged values, a seat's draw position and a referee's changes are inputs. A
+  log whose draw position alone was altered replays without an error unless a
+  later draw of that seat shows it.
+- **Does `agent.archetype` stay in the format?** ([Kinds](docs/format.md#kinds),
+  #156). It is checked when a ruleset compiles, and nothing reads it. The v2.1.0
+  design reads an archetype only where a report gives it.
+- **Do an engine's inspection calls stay as they are?** (#156). `view`,
+  `agentView`, `scores` and `chooseParams` stay on `Match`, and `UtilitySeat`
+  keeps its name though it now takes evidence.
+- **What the shipped rulesets tell** ([The
+  rulesets](docs/format.md#the-rulesets), #152, #153, #154). In the junkyard a
+  part's drives are the one private thing, and `game.tick` starts at 1. In hold
+  'em every hand reuses the same report keys, recall is cleared between hands,
+  and the bet is reported only to the player about to act. In the 5e slice a
+  contact's key is the creature's id, sight is line of sight alone, and weapons
+  and spells are public kinds.

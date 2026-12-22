@@ -77,7 +77,7 @@ Always in scope:
 | `all` | Every live entity by kind: `all.creature` is a list. |
 | `tables` | The tables. |
 | `seats` | The match's seat ids in the ruleset's declared order, or in UTF-16 code unit order if the ruleset leaves seats open. The order of keys in the scenario has no effect. |
-| `space` | `width`, `height`, `unit`. |
+| `space` | `width`, `height`, `unit`, and `levels` in a [vertical space](#vertical-space). |
 
 An entity reads its fields, derived values, and relations as members:
 `actor.hp`, `actor.mod['dex']`, `actor.wields` (a list), and `actor.id`.
@@ -157,7 +157,10 @@ globals:
   kind or supplying `default: true | false`). A bare `visible: true | false`
   works with any number of agent kinds.
 - `visible` always evaluates against the unfiltered state. Without it, every
-  agent sees the item. The rules themselves always see everything.
+  view shows the item, a private kind or field included: being private keeps
+  it out of an agent's evidence, not out of a view. A field that is a secret
+  says `visible` too when an engine shows views to players. The rules
+  themselves always see everything.
 - **Whole-entity hiding:** When `kind.visible` evaluates to `false` for agent
   `A`, the entity is absent from `all.<kind>` and relation traversals in `A`'s
   view, and omitted (along with any links referencing it) from
@@ -183,8 +186,7 @@ to inspect it:
   an agent's view, where reading something hidden throws `RuleError` (code
   `hidden`) unless guarded by `aware`.
 - `Match.scores(behavior, seat, options, agent?)` and `Match.chooseParams` work
-  a behavior out through the deciding agent's view, as a driver that is handed
-  the whole match would.
+  a behavior out on the deciding agent's evidence, as the bundled driver does.
 
 The event log is not filtered.
 
@@ -286,7 +288,7 @@ flow:
         do:
           - emit: turn.start
             with: { actor: actor }
-          - prompt: { agent: actor, with: { actor: actor }, offer: [turn], repeat: true }
+          - prompt: { agent: actor, offer: [turn], repeat: true }
 ```
 
 `offer` lists intents or menus. With `repeat`, the seat is asked again after
@@ -341,7 +343,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.1 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
 behaviors:
   skirmisher:
     scores:
@@ -494,9 +496,9 @@ map, and a map can be drawn, changed, or swapped without touching who stands
 on it.
 
 ```yaml
-format: 3
+format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -593,7 +595,7 @@ extends, and holds the same sections as a ruleset
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.1 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
@@ -897,7 +899,7 @@ A parameter offers a contact by its key with `contact: <report>`, on a
 intents:
   charm:
     actor: creature
-    gate: actor.slots > 0
+    gate: "reports.me[0].fields.slots > 0"      # what the rules told it of itself
     params:
       mark: { type: string, contact: contact }
     effects:
@@ -1175,7 +1177,9 @@ own report values.
 
 `Match.explain()`, unrestricted expression evaluation, `view`, `agentView`,
 `Match.scores`, `Match.chooseParams`, state, the log and snapshots stay
-engine-only, and the engine withholds them from an untrusted client. A
+engine-only, and the engine withholds them from an untrusted client. So is the
+message of an error a rule raises in play, which can name what is hidden: only
+the message of a refused submission is written for a player. A
 player-facing explanation of a strategy uses only the request and its own
 profile. When a wizard and a familiar share a seat, a request for one never
 holds what only the other was told. The privileged log still names the cause of
@@ -1290,7 +1294,7 @@ same one.
   advanced at the end of the tick, followed by `validate: true` and
   `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
   at the end of every tick, even when no machine acts.
-- **Hold 'em** (`holdem@0.5.0`). Who knows what is written out. `player` is a
+- **Hold 'em** (`holdem@0.5.1`). Who knows what is written out. `player` is a
   public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
   `acted` are public, so everyone at the table reads each other's stacks and
   bets and whether a hand is folded; `hole` is private. The rules tell each
@@ -1302,7 +1306,9 @@ same one.
   before the prompt (`bets`: `bet`, `minRaise`), so the offers read
   `reports.bets`. A behavior scores from `reports.strength` and
   `reports.bets`, and from the public stacks and `committed` chips: a hand's
-  strength reaches its owner alone.
+  strength reaches its owner alone. `hole` and `deck` also say `visible`, so an
+  engine's [view](#visibility) of a seat shows its own cards, those still in at
+  a showdown, and never the deck.
   - **A contested showdown** (more than one hand live) tells every player, the
     folded and the live, each live hand (`hands`, one key per player, the
     player's id, with `player` and `cards`). The folded hands are never told.
@@ -1322,13 +1328,14 @@ same one.
     `at: hand`. The last hand of a freeze-out therefore ends the match with
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
-- **Battleship** (`battleship@0.2.0`). The ships are the secret, and a shooter
+- **Battleship** (`battleship@0.2.1`). The ships are the secret, and a shooter
   is told the result of a shot and nothing else. `player` is a public kind:
   its seat and `shots`, the number of shots it has taken, are public, and the
   count goes up by one for every shot whatever it finds. `ship` is a private
   kind (its owner, its `cells`, the `hits` struck so far, and a derived `sunk`),
   so no agent can read a ship, count the ships or learn an id, and the
-  scenario places them. The board is a 6 by 6 sea with a public standard map and
+  scenario places them. It says `visible` to its owner alone, so an engine's
+  [view](#visibility) of a seat has none of the other fleet. The board is a 6 by 6 sea with a public standard map and
   no layers. The seats alternate, one `fire` prompt each. The offer of `fire` is
   every square of the board the shooter has not been told about, in board
   order, and reads the shooter's own `shot` reports alone: a ship never adds,
@@ -1350,7 +1357,7 @@ same one.
   those two reports alone.
   [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
   ([Paired runs](testing.md#paired-runs)).
-- **The 5e slice** (`dnd-5e-2024-slice@0.6.1`, with the `second-wind`
+- **The 5e slice** (`dnd-5e-2024-slice@0.6.2`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with
   every field public, the catalogue each creature can read, and which of them
@@ -1360,9 +1367,9 @@ same one.
   (`lineOfSight`). A `target` is a `string` parameter offered as a
   [contact](#attempts), found in the effects with `targets(target)`. A
   creature knows:
-  - **Itself**, from `known` (told once, before play: its side, speed, hit
-    point maximum, reach, whether it has Nimble Escape, the ids of its weapons
-    and spells, and its own key) and `me` (its position, hit points, budgets,
+  - **Itself**, from `known` (told before play, and again only when a referee
+    has changed it: its side, speed, hit point maximum, reach, whether it has
+    Nimble Escape, the ids of its weapons and spells, and its own key) and `me` (its position, hit points, budgets,
     Armor Class, conditions, spell slots, and whether it could ward). `me` is
     told again when its turn comes, after each thing it does (an intent ends
     by telling its actor), and before a reaction is asked of it, so that no
@@ -1373,8 +1380,11 @@ same one.
     prone, paralyzed, shielded, marked or able). A creature out of sight is
     withdrawn at the next telling. What was last seen is recalled, and
     forgotten when the creature is seen defeated or its last place is reached
-    with nothing there. A defeat out of sight leaves the memory as it was. A behavior goes to the nearest enemy it can see, else to
-    where it last saw one, else advances on the middle of the map.
+    with nothing there. A defeat out of sight leaves the memory as it was. With
+    no enemy in sight a behavior makes for where it last saw one, and with none
+    in mind for the middle of the map. The two spellcasters keep their distance
+    from where they last saw one instead, and a skirmisher down to half its hit
+    points stays where it is.
   - **What it has seen at work**, from `resist`: a damage type a creature it
     hurt took half of, told to the one that dealt the damage. A target's
     resistances, its slots and whether it could ward are never told, so a
@@ -1399,7 +1409,8 @@ same one.
   scenario's round limit is labelled `at: round` and the flow evaluates it at
   the top of each round. The match ends when no enemy is left standing, once
   the action that defeated it has settled. A creature a referee authors
-  mid-play is not told its own state, so it takes no turn.
+  mid-play is told what it knows of itself before it is first asked anything,
+  and takes its turn from the next round.
 
 #### Tests of a whole project
 
@@ -1684,7 +1695,7 @@ One entry per event, numbered by `seq`:
 | `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
 | `observe`, `withdraw` | A report delivered, or taken back ([Reports](#reports)). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
 | `memory` | A [recall edit](#recall). It has `op` (`forget`, `replaceMemory`, `fabricate` or `restoreMemory`), `agent`, `report`, `key` (absent only from a `forget` of a whole type) and, for a replacement or fabrication, `fields`. |
-| `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, optional `ranged` (chosen ranged parameter values), and `of`, how many legal intents it chose among. |
+| `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, and `of`, how many legal intents it chose among. `ranged: true` says that `params` also holds the values chosen for ranged parameters, and `rng` where the seat's stream stood when it drew. |
 | `signal` | A signal emitted. |
 
 Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`

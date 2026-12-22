@@ -177,6 +177,34 @@ describe('referee seat', () => {
     ]);
     expect(match.state.entities.pup.fields.hp).toBe(11); // 2d8 + 2, derived like any other creature
     expect(match.log.filter((event) => event.by === 'referee')).toHaveLength(3);
+    // The pup joins the fight: it is in the next round's turn order, and can use what it was given.
+    const actors = new Set<string>();
+    for (let decision = match.advance(), i = 0; decision && i < 200; decision = match.advance(), i++) {
+      actors.add(decision.agent);
+      if (actors.has('pup')) break;
+      match.submit(decision.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
+    }
+    expect(actors.has('pup')).toBe(true);
+    expect(match.request().reports.known).toMatchObject([{ fields: { self: 'pup', side: 'monsters', speed: 40, weapons: ['nip'] } }]);
+  });
+
+  it('tells a creature what it knows of itself once, and again when a referee changes it', () => {
+    const match = start();
+    const told = (id: string) => match.log.filter((event) => event.t === 'observe' && event.agent === id && event.report === 'known').length;
+    const pass = () => match.submit(match.advance()!.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
+    for (let i = 0; i < 6; i++) pass();
+    match.advance();
+    expect([told('worg'), told('scout')]).toEqual([1, 1]);
+    match.author('referee', [
+      { create: { id: 'club', kind: 'weapon', fields: { name: 'Club', ability: 'str', dice: 1, die: 4, damageType: 'bludgeoning' } } },
+      { unlink: { rel: 'wields', from: 'scout', to: 'longbow' } },
+      { link: { rel: 'wields', from: 'scout', to: 'club' } },
+    ]);
+    for (let i = 0; i < 6; i++) pass();
+    while (match.advance()!.agent !== 'scout') pass();
+    expect([told('worg'), told('scout')]).toEqual([1, 2]);
+    expect((match.request().reports.known[0].fields.weapons as string[])).toContain('club');
+    expect((match.request().reports.known[0].fields.weapons as string[])).not.toContain('longbow');
   });
 
   it('refuses anything the ruleset does not declare, and changes nothing', () => {

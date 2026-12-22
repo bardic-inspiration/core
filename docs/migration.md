@@ -36,16 +36,17 @@ Everything below is in [`format.md`](format.md).
   `seat` field. A `prompt` names `agent:` (an expression for an agent) where it
   named `seat:`. Every intent declares `actor:`, the kind of agent that acts it,
   and its effects bind that agent as `actor`.
-- An intent may declare `returns`, and a reaction or `call` may use what it
-  returns ([Returned values](format.md#returned-values)).
+- An intent may declare `returns`, which the `prompt` that offered it takes with
+  `as`, and a signal may declare `returns`, which its reactions change and the
+  `emit` takes ([Returned values](format.md#returned-values)).
 - A param may be **ranged**: `range: { min, max, step? }`. A behavior chooses
   its value with `chooseParam`, and `Option.ranges` carries the bounds.
 
 **What an agent is told.** This replaces `visible` as the way an agent's
 choice is informed.
 
-- A choice is made on **evidence**: the agent's reports, what it recalls of
-  reports it no longer holds, and the public kinds and map. An offer, a gate and
+- A choice is made on **evidence**: the reports the agent holds, what it recalls
+  (a report it still holds is in both), and the public kinds and map. An offer, a gate and
   a score read that and nothing else, and one that would read a hidden value is
   refused when the ruleset compiles ([What an agent is told](format.md#what-an-agent-is-told)).
 - **Porting an offer or a gate.** Most of a v1.1.1 ruleset's `params` domains
@@ -57,7 +58,9 @@ choice is informed.
   agent as a report, or keep it in a public field of a public kind. A kind whose
   entities an offer lists, such as `all.piece`, is `public: true`, with
   `public: true` on each field the offer reads. What v1.1.1 hid with `visible`
-  is now simply private, with no `visible`. For example:
+  is private by saying nothing, and no offer can read it. Keep its `visible` if
+  you show `match.view` or `match.agentView` to a player: a view hides nothing
+  else. A field that says `public: true` may not say `visible`. For example:
 
   ```yaml
   # v1.1.1
@@ -119,16 +122,17 @@ choice is informed.
   `at: <label>` runs only where an `evaluateEnd: <label>` effect asks for it.
 - A suspended action resumes once, and play inside it is bounded
   ([Suspension and limits](format.md#suspension-and-limits)).
-- Vertical space: a map may declare `z` ([Vertical space](format.md#vertical-space)).
+- Vertical space: a ruleset's `space` may say `vertical: true`, and its maps then
+  have `levels` and its cells a `z` ([Vertical space](format.md#vertical-space)).
 
 **Documents and kit.**
 
 - `kit/patterns.yaml` and the standard patterns are format 4.
 - A behavior set is format 4. It reads reports, public entities and the public
   map in place of the view. The shipped behavior sets show how.
-- The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.0,
-  `junkyard` 0.5.1, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0.
-  `battleship` 0.2.0 is new in format 4. A ruleset or extension of your own
+- The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.1,
+  `junkyard` 0.5.1, `dnd-5e-2024-slice` 0.6.2 and `second-wind` 0.2.0.
+  `battleship` 0.2.1 is new in format 4. A ruleset or extension of your own
   carries its own `version`.
 
 ## An engine
@@ -189,8 +193,11 @@ Everything below is in [`api.md`](api.md).
 
 Everything below is in [`host.md`](host.md).
 
-The host is geometry alone: four pure functions, built once per map, in place
-of v1.1.1's six.
+The host is geometry alone: four pure functions of one map, in place of
+v1.1.1's six. `loadScenario` calls the factory once per map, and the bundled
+strategy calls it again while a match is played, at least once for each decision
+it takes, with the public map: no `id`, no `places`, public layers alone
+([When a strategy measures](host.md#when-a-strategy-measures)).
 
 | v1.1.1 | Now |
 |---|---|
@@ -200,7 +207,7 @@ of v1.1.1's six.
 | `distance(a, b)` | Unchanged. |
 
 `adjacent` and `cellsInRange` still answer in row order, which decides option
-order and so the log. A map that declares `z` adds a third coordinate to a cell
+order and so the log. On a vertical map, which has `levels`, a cell has a `z`
 ([`host.md`](host.md)).
 
 ## If you ran a format 3 build

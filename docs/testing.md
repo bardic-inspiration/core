@@ -87,7 +87,7 @@ core exports none of it.
   the offer, the scores, a refused index, the logged choice, and the charge
   are the same whatever the number is, and only the declared public answer
   differs. It tests the secret in the effects, never in a gate or a domain,
-  where a candidate that reads it is left out
+  which do not compile when they read one
   ([`decisions.md`](decisions.md) "Ask").
 - Run both with the same rules, public setup, observer and behavior, and the
   same choices and seat draws up to the first difference the rules allow.
@@ -232,12 +232,12 @@ How it counts:
 
 | Ruleset @ version | Declared | Composed | By hand | Total |
 |---|---|---|---|---|
-| battleship@0.2.0 | 14 | 0 | 0 | 14 |
+| battleship@0.2.1 | 14 | 0 | 0 | 14 |
 | checkers@0.4.0 | 15 | 0 | 0 | 15 |
-| dnd-5e-2024-slice@0.6.1 | 140 | 29 | 0 | 169 |
-| holdem@0.5.0 | 41 | 0 | 0 | 41 |
+| dnd-5e-2024-slice@0.6.2 | 141 | 29 | 0 | 170 |
+| holdem@0.5.1 | 41 | 0 | 0 | 41 |
 | junkyard@0.5.1 | 65 | 8 | 2 | 75 |
-| **All five** | **275** | **37** | **2** | **314** |
+| **All five** | **276** | **37** | **2** | **315** |
 
 What the table does and does not say:
 
@@ -256,7 +256,7 @@ What the table does and does not say:
   audit whether any other core change was driven by a ruleset, so the Core change bucket is
   not a complete count, and no fraction "without a new primitive" is claimed
   for this set.
-- Declared dominates (275 of 314), but most of it was never a candidate for a
+- Declared dominates (276 of 315), but most of it was never a candidate for a
   pattern: intents, procedures and reports are written per game. The counts
   say how the five were written, not how much of an unseen game would be.
 - The five are the baseline. The next round selects a larger, disjoint set
@@ -339,7 +339,7 @@ would settle. A round is recorded as above, and none of them gates a release.
 
 | Experiment | What a round would settle |
 |---|---|
-| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's six patterns serve them or only the 5e slice; whether the junkyard's by-hand count (a pattern cannot make a public field) is one case or a rule. |
+| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's six patterns serve them or only the 5e slice; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
 | **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |

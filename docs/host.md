@@ -7,8 +7,9 @@ a match is in [`api.md`](api.md).
 ## The contract
 
 Core holds the rules of space and asks the host for pure grid geometry. The
-host is four functions ([`SpaceHost`](../src/lib/functions.ts)), built **once
-per map** in `loadScenario`. Core owns `blocksMove`, `blocksSight`, `corners`,
+host is four functions ([`SpaceHost`](../src/lib/functions.ts)). A match's is
+built **once per map** in `loadScenario`, and a strategy [builds its
+own](#when-a-strategy-measures). Core owns `blocksMove`, `blocksSight`, `corners`,
 and cell layer lookups (`cellAt`), laying the live ground over the host's
 geometry answers.
 
@@ -78,8 +79,8 @@ const scenario = loadScenario(registry, doc, { host: (map) => myGeometryHost(map
 ### When play changes the map
 
 A ruleset may let play write a cell's layers (`mutable` in
-[`format.md`](format.md#what-play-may-change)). The host is built **once per
-map** in `loadScenario` and is never rebuilt when play writes a cell. When a
+[`format.md`](format.md#what-play-may-change)). The match's host is never
+rebuilt when play writes a cell. When a
 match writes a cell, core updates only that cell's overlay and recomputes
 `blocksMove` and `blocksSight` for that cell alone, passing the live
 sight-blocking predicate to `host.lineOfSight` as needed.

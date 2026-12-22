@@ -60,11 +60,11 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.advance()`, `match.submit(index, values?)`, `match.choose(query, values?)`, `match.step(seats)` | The next decision (`null` once the match has ended), taking one by index or by intent query (with `values` when the option has `ranges`), or both with a driver. |
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
-| `match.view(seat)` | The state as a seat may know it (union of its live agents' awareness plus viewer-independent items; unfiltered for a referee). |
-| `match.agentView(agentId)` | The state as one live agent may know it (omitting hidden entities, links, fields, and globals). |
+| `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
+| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
-| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated through the deciding agent's view. |
+| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
@@ -100,11 +100,11 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 of every offered intent, legal or not:
 
 - `intents[].domains`: each evaluation of a param's `in` list, with the
-  params bound before it (`given`), its size (or `hidden` when it reads a
-  value hidden from the deciding agent), and the host calls it made.
+  params bound before it (`given`), its size, and the host calls it made.
 - `intents[].candidates`: each binding, whether it is `legal`, its index
   among the decision's options when it is, and every gate in order: its
-  source, `pass`, `fail`, `hidden`, or `error`, and the host calls it made.
+  source, `pass`, `fail`, or `error`, and the host calls it made. The types also
+  allow `hidden`, which no offer that compiles gives.
 
 A host call is `{ fn, args, result }` in plain values, such as
 `{ fn: 'lineOfSight', args: [{ x: 2, y: 6 }, { x: 9, y: 6 }], result: false }`.

@@ -12,7 +12,7 @@
 # live hands to every player until the pot is paid. A folded hand is never shown.
 # Every hand's reports are withdrawn, and forgotten, when the hand is over.
 format: 4
-ruleset: { id: holdem, version: 0.5.0, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.5.1, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -36,7 +36,7 @@ globals:
   button: { type: int, default: -1, doc: The chair of the dealer button. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
-  deck: { type: list<int>, default: [], doc: "The cards not yet dealt. It is never reported: it would give away the hole cards." }
+  deck: { type: list<int>, default: [], visible: false, doc: "The cards not yet dealt. It is never reported: it would give away the hole cards." }
   bet: { type: int, default: 0, doc: What each player must have staked this street to stay in. }
   minRaise: { type: int, default: 0, doc: The size of the last full raise; a raise must be at least as big. }
   last: { type: int, default: 0, doc: The chair that acted last; play passes to its left. }
@@ -50,7 +50,12 @@ kinds:
       seat: { type: seat, public: true }
       chair: { type: int, public: true, doc: "Position at the table, clockwise from 0." }
       chips: { type: int, public: true }
-      hole: { type: "list<int>", default: [], doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones." }
+      hole:
+        type: list<int>
+        default: []
+        doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
+        # What an engine's view of a seat shows. No offer or score can read it.
+        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
       staked: { type: int, default: 0, public: true, doc: Chips put in on this street. }
       committed: { type: int, default: 0, public: true, doc: "Chips put in on this hand and not yet awarded." }
       folded: { type: bool, default: false, public: true }
