@@ -20,8 +20,8 @@ what an agent perceives, what the game remembers, which options are
 offered or how the rules resolve them. A human or another program can
 choose without evaluating a profile. Replay requires no behavior set.
 
-The [game ontology](game-ontology.md#what-survives-the-encounter)
-separately specifies games in which knowledge or forgetting has a
+The [game model](../docs/architecture.md#fact-event-observation-memory-inference-choice)
+separately describes games in which knowledge or forgetting has a
 mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.

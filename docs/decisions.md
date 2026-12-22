@@ -131,6 +131,37 @@ more.
 inspects a match. Read [Hidden information](matches.md#hidden-information)
 before exposing one to a player.
 
+### Who is behind a seat
+
+An agent is the perspective in play, and a seat routes its decision to a
+driver: a person, a bundled behavior or external software. Every decision
+carries the acting agent's perspective, so a wizard and its familiar can share
+a seat and be given different requests. A game with a single player
+perspective can give the player one agent that directs many pieces. What the
+familiar sees reaches the wizard only through a rule that conveys it, as a
+warning does: the wizard is told what the rule writes, and not the familiar's
+route. Moving the familiar to another seat before its next prompt moves its
+evidence with it and gives the wizard none. If the familiar sends a message, the
+recipient learns what the rule conveys, which can differ from the sighting.
+
+The runtime controls what it delivers for each decision, and the bundled driver
+keeps one agent's private information apart from another's. An external driver
+or a person can remember another decision made through the same seat, and
+keeping them from using it takes the controller's cooperation. A referee's
+privileged view stays outside player decisions.
+
+A behavior is a replaceable driver and a way to test a model. A missing
+observation is a rules question; how much danger a scout tolerates is a
+strategy question. Swapping drivers changes the choices and nothing the drivers
+are given, and replaying recorded choices needs no behavior set. To test it,
+[fork](api.md#replay-and-forks) at a scout's decision and bind a cautious
+behavior on one branch and an aggressive one on the other. Give the scout both
+cover and a clear shot, so that different choices are possible. Compare the
+evidence and the ordered offers before either chooses, measure movement and
+attacks as well as wins, and replay each branch's recorded choices without
+either behavior set: each reproduces its own log.
+[`tests/familiar.test.ts`](../tests/familiar.test.ts) does this.
+
 ## Behaviors
 
 - A behavior gives a **score** per intent: a numeric expression over that
