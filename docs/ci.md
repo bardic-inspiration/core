@@ -88,6 +88,11 @@ generated artifacts match their sources without modifying files:
 - **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
   match current play and contain no record with `overriddenRolls`; run
   `npm run sim` and commit it after an intended change in play.
+- **Staged format 4 project:** every ruleset under
+  [`staged/`](../staged) compiles, loads and plays over seeds 1 to 3, and
+  must match [`staged/matches.jsonl`](../staged/matches.jsonl); run
+  `npm run sim -- --staged` and commit it after an intended change in play
+  ([`format.md`](format.md#the-staged-project)).
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside
