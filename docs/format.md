@@ -601,7 +601,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition, recall, evidence scope, settlement and returned values, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition, recall, evidence scope, settlement, suspension and limits and returned values, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -996,6 +996,50 @@ a write.
 Declaring something no rule runs changes nothing: a procedure that holds
 `validate` or `evaluateEnd` and is never called leaves the log, the state, the
 observations and every count as they were.
+
+### Suspension and limits
+
+A prompt inside an action, such as a reaction asking a healer to rescue,
+suspends the whole outer action: everything it has not yet run waits on the
+stack, with its variables, its pending
+[returned values](#returned-values) and its cause. Suspending checks
+nothing and discloses nothing. Only what already ran before the prompt has
+been delivered, so a report made before it is held by its observer and a
+report after it is not.
+
+After the choice, the rest of the action runs once, in authored order: the
+remaining effects of the reaction, the reactions after it, and the effects of
+the outer intent, each under the cause it had, with the response chosen. A restore at that prompt
+continues in the same way. A prompt with no legal option records no choice
+and runs its `ifNone`, then the action goes on. Ending the match, as an
+`evaluateEnd` whose end condition holds does, stops the remaining work,
+reports not yet delivered included.
+
+```yaml
+reactions:
+  - on: damaged
+    do:
+      - observe: { to: healer, report: injury, key: "'hp'", with: { hp: game.hp } }
+      - prompt: { agent: healer, offer: [rescue, decline] }
+      - observe: { to: party, report: result, key: "'hp'", with: { hp: game.hp } }
+```
+
+Here the healer sees the injury before choosing and the party sees the
+result after. If the strike's own effects then call a unit defeated unless it
+was rescued, a rescue prevents the defeat, and declining gives exactly one
+defeat, after the second report.
+
+Format 3 has the same suspension and the same two bounds. Two bounds stop play that never reaches an end. Neither is an authored end
+condition, and a scenario's round or hand limits stay ordinary ends.
+
+- **Step guard.** One call to `advance` runs at most 1,000,000 interpreter
+  steps and then throws `RuleError('limit')`. No report, clock change,
+  signal, procedure return or empty prompt resets the count, only a
+  decision. A reaction that triggers itself without one stops at the same
+  step on every run.
+- **Decision cap.** A match takes at most `limits.maxDecisions` decisions
+  (10,000 when the scenario gives none). Needing another at the cap logs
+  `end` with `{ result: limit }` before any driver is asked.
 
 ### Returned values
 
