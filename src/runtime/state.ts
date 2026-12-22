@@ -46,6 +46,14 @@ export interface Experience {
   current?: HeldReport;
   /** The last observed fields. Absent for a report type that is current evidence only. */
   base?: Record<string, Value>;
+  /** The one active edit to what is recalled: `forget` hides it, `fields` replaces or fabricates it. */
+  edit?: { fields?: Record<string, Value> };
+}
+
+/** The values recalled at one key: an edit's, or else the base. Undefined when nothing is recalled. */
+export function recalled(entry: Experience | undefined): Record<string, Value> | undefined {
+  if (!entry) return undefined;
+  return entry.edit ? entry.edit.fields : entry.base;
 }
 
 export interface State {
@@ -108,6 +116,9 @@ export type Write =
       subject?: { id: string; created: number }; recall?: false;
     }
   | { t: 'withdraw'; agent: string; report: string; key?: string }
+  | { t: 'memory'; op: 'forget'; agent: string; report: string; key?: string }
+  | { t: 'memory'; op: 'replaceMemory' | 'fabricate'; agent: string; report: string; key: string; fields: Record<string, Value> }
+  | { t: 'memory'; op: 'restoreMemory'; agent: string; report: string; key: string }
   | { t: 'end'; outcome: Record<string, Value> };
 
 /**
@@ -228,7 +239,10 @@ export function apply(state: State, event: Write | Marker): State {
       case 'observe': {
         const entry = (((draft.experience[event.agent] ??= {})[event.report] ??= {})[event.key] ??= {});
         entry.current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
-        if (event.recall !== false) entry.base = event.fields;
+        if (event.recall !== false) {
+          entry.base = event.fields;
+          delete entry.edit;
+        }
         break;
       }
       case 'withdraw': {
@@ -238,7 +252,20 @@ export function apply(state: State, event: Write | Marker): State {
           const entry = reports[key];
           if (!entry) continue;
           delete entry.current;
-          if (entry.base === undefined) delete reports[key];
+          if (entry.base === undefined && entry.edit === undefined) delete reports[key];
+        }
+        if (Object.keys(reports).length === 0) delete draft.experience[event.agent][event.report];
+        if (Object.keys(draft.experience[event.agent]).length === 0) delete draft.experience[event.agent];
+        break;
+      }
+      case 'memory': {
+        const reports = (draft.experience[event.agent] ??= {})[event.report] ??= {};
+        const keys = event.key === undefined ? Object.keys(reports).filter((key) => recalled(reports[key]) !== undefined) : [event.key];
+        for (const key of keys) {
+          const entry = reports[key] ??= {};
+          if (event.op === 'restoreMemory') delete entry.edit;
+          else entry.edit = event.op === 'forget' ? {} : { fields: event.fields };
+          if (entry.current === undefined && entry.base === undefined && entry.edit === undefined) delete reports[key];
         }
         if (Object.keys(reports).length === 0) delete draft.experience[event.agent][event.report];
         if (Object.keys(draft.experience[event.agent]).length === 0) delete draft.experience[event.agent];

@@ -7,7 +7,7 @@
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
-import { emptyState, type Value } from '../runtime/state.ts';
+import { emptyState, recalled, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
@@ -23,6 +23,8 @@ import {
 interface ReportDoc { fields: Record<string, string>; subject?: string; recall?: false }
 interface ObserveDoc { observe: { to: Expr; report: string; key: Expr; with: Record<string, Expr>; subject?: Expr } }
 interface WithdrawDoc { withdraw: { to: Expr; report: string; key?: Expr } }
+type MemoryOp = 'forget' | 'replaceMemory' | 'fabricate' | 'restoreMemory';
+interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string, Expr> }
 
 /** Names an effect may not bind: the globals every expression sees. */
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
@@ -466,6 +468,54 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   env.registerType('MemoryLast', { ctor: MemoryLast, fields: memoryLastFields } as never);
   env.registerType('Memory', { ctor: Memory, fields: { actions: 'list<MemoryAction>', last: 'MemoryLast' } } as never);
+
+  // `recallOf(agent).<report>`: what an agent recalls, typed per report and in UTF-16 key order. A report
+  // type that leaves nothing to recall has no member, so naming it fails the build.
+  const recallable = [...registry.reports.values()].filter((report) => report.recall);
+  if (recallable.length > 0) {
+    const recalledMembers: Record<string, string> = {};
+    const lists: Record<string, (session: Session, agent: string) => object[]> = {};
+    for (const report of recallable) {
+      const Fields = class { constructor(values: Record<string, unknown>) { Object.assign(this, values); } };
+      class Entry {
+        key: string;
+        fields: object;
+        constructor(key: string, fields: object) { this.key = key; this.fields = fields; }
+      }
+      env.registerType(`RecalledFields.${report.name}`, {
+        ctor: Fields, fields: Object.fromEntries([...report.fields].map(([name, type]) => [name, celType(type)])),
+      } as never);
+      env.registerType(`Recalled.${report.name}`, { ctor: Entry, fields: { key: 'string', fields: `RecalledFields.${report.name}` } } as never);
+      recalledMembers[report.name] = `list<Recalled.${report.name}>`;
+      lists[report.name] = (session, agent) => {
+        const held = session.state.experience[agent]?.[report.name] ?? {};
+        return Object.keys(held).sort().flatMap((key) => {
+          const values = recalled(held[key]);
+          if (!values) return [];
+          const hydrated = Object.fromEntries([...report.fields].map(([name, type]) => [name, session.hydrate(values[name], type)]));
+          return [new Entry(key, new Fields(hydrated))];
+        });
+      };
+    }
+    class RecallOf {
+      constructor(session: Session, agent: string) {
+        Object.defineProperty(this, '$s', { value: session, enumerable: false });
+        for (const [name, list] of Object.entries(lists)) {
+          Object.defineProperty(this, name, { get: () => list(session, agent), enumerable: true });
+        }
+      }
+    }
+    env.registerType('RecallOf', { ctor: RecallOf, fields: recalledMembers } as never);
+    for (const spec of kinds.values()) {
+      if (!spec.agent) continue;
+      env.registerFunction(`recallOf(kind.${spec.name}): RecallOf`, ((agent: { id: string }) => {
+        const session = registry.active;
+        if (!session) throw new RuleError('expression', 'recallOf: no match is being played');
+        if (!session.state.entities[agent.id]) throw new RuleError('invalid-value', 'recallOf needs a live agent');
+        return new RecallOf(session, agent.id);
+      }) as never);
+    }
+  }
 
   // The space rules are worked out once per map, before any match: they see a cell and the tables, and no state.
   // Cloning closes an environment to new entries, so both scopes are clones of the bare one.
@@ -1325,6 +1375,34 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         else if (report && subject !== undefined) subjectCode = expr(subject, here(), `${here_}.subject`, [`kind.${report.subject}`]);
         if (report && key !== undefined && to !== FAILED && key !== FAILED) {
           out.push({ op: 'observe', to, report: report.name, key, fields, ...(subjectCode && subjectCode !== FAILED ? { subject: subjectCode } : {}) });
+        }
+      } else if ('forget' in fx || 'replaceMemory' in fx || 'fabricate' in fx || 'restoreMemory' in fx) {
+        const op = (['forget', 'replaceMemory', 'fabricate', 'restoreMemory'] as const).find((name) => name in fx) as MemoryOp;
+        const spec = (fx as unknown as Record<MemoryOp, MemoryDoc>)[op];
+        const here_ = `${path}.${op}`;
+        const report = registry.reports.get(spec.report);
+        if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
+        else if (!report.recall) issue('invalid', `${here_}.report`, `report "${report.name}" is current evidence only: nothing is recalled`);
+        const to = expr(spec.to, here(), `${here_}.to`);
+        if (to !== FAILED && !(to.type.startsWith('kind.') && kinds.get(to.type.slice(5))?.agent)) {
+          issue('type', `${here_}.to`, `${op}.to must evaluate to a declared agent kind, got ${to.type}`);
+        }
+        const key = spec.key === undefined ? undefined : expr(spec.key, here(), `${here_}.key`, ['string']);
+        const fields: { name: string; value: Compiled }[] = [];
+        if (report && spec.with) {
+          for (const [field, source] of Object.entries(spec.with)) {
+            const wanted = report.fields.get(field);
+            if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
+            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+          }
+          for (const field of report.fields.keys()) {
+            if (!(field in spec.with)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
+          }
+        }
+        if (report?.recall && to !== FAILED && key !== FAILED) {
+          if (op === 'forget') out.push({ op, to, report: report.name, ...(key === undefined ? {} : { key }) });
+          else if (key !== undefined && op === 'restoreMemory') out.push({ op, to, report: report.name, key });
+          else if (key !== undefined && op !== 'restoreMemory') out.push({ op, to, report: report.name, key, fields });
         }
       } else if ('checkpoint' in fx) {
         const label = fx.checkpoint === true ? 'default' : fx.checkpoint;

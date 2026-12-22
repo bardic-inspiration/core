@@ -106,7 +106,10 @@ export type Fx =
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'checkpoint'; label: string }
   | { op: 'observe'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[]; subject?: Compiled }
-  | { op: 'withdraw'; to: Compiled; report: string; key?: Compiled };
+  | { op: 'withdraw'; to: Compiled; report: string; key?: Compiled }
+  | { op: 'forget'; to: Compiled; report: string; key?: Compiled }
+  | { op: 'replaceMemory' | 'fabricate'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[] }
+  | { op: 'restoreMemory'; to: Compiled; report: string; key: Compiled };
 
 export interface ParamRangeSpec {
   min: Compiled;

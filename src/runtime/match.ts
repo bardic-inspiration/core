@@ -18,7 +18,7 @@ import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, invalid, viewOf, type DerivedCache } from './session.ts';
-import { apply, emptyState, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { apply, emptyState, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 function affectedDeps(prevState: State, event: Write | Marker): string[] {
   switch (event.t) {
@@ -1324,6 +1324,45 @@ export class Match {
     });
   }
 
+  /** Runs `forget`, `replaceMemory`, `fabricate` or `restoreMemory`: what is observed stays, and an invalid edit writes nothing. */
+  private edit(fx: Extract<Fx, { op: 'forget' | 'replaceMemory' | 'fabricate' | 'restoreMemory' }>): void {
+    if (this.state.ended) return;
+    const spec = this.registry.reports.get(fx.report)!;
+    const agent = dehydrate(this.evaluate(fx.to));
+    const entity = typeof agent === 'string' ? this.state.entities[agent] : undefined;
+    if (typeof agent !== 'string' || !entity || !this.registry.kinds.get(entity.kind)?.agent) {
+      throw new RuleError('invalid-value', `${fx.to.path}: ${fx.op} needs a live agent`);
+    }
+    const key = fx.key === undefined ? undefined : dehydrate(this.evaluate(fx.key));
+    if (fx.key !== undefined && (typeof key !== 'string' || key === '')) {
+      throw new RuleError('invalid-value', `${fx.key.path}: a report key is a nonempty string`);
+    }
+    const held = this.state.experience[agent]?.[fx.report] ?? {};
+    const entry = key === undefined ? undefined : held[key as string];
+    const fail = (why: string): never => { throw new RuleError('invalid-value', `${fx.to.path}: ${fx.op} of "${fx.report}"${key === undefined ? '' : ` at "${key}"`} needs ${why}`); };
+    if (fx.op === 'forget') {
+      if (key === undefined) {
+        // Hiding nothing writes nothing.
+        if (!Object.values(held).some((each) => recalled(each) !== undefined)) return;
+      } else if (recalled(entry) === undefined) fail('a recalled value');
+      this.write({ t: 'memory', op: 'forget', agent, report: fx.report, ...(key === undefined ? {} : { key: key as string }) });
+      return;
+    }
+    if (fx.op === 'restoreMemory') {
+      if (!entry?.edit) fail('an edit to clear');
+      this.write({ t: 'memory', op: 'restoreMemory', agent, report: fx.report, key: key as string });
+      return;
+    }
+    if (fx.op === 'replaceMemory' && entry?.base === undefined) fail('an observed value to replace');
+    const given = new Map(fx.fields.map(({ name, value }) => [name, value]));
+    const fields: Record<string, Value> = {};
+    for (const [name, type] of spec.fields) {
+      const value = given.get(name)!;
+      fields[name] = this.checked(type, dehydrate(this.evaluate(value)), value.path);
+    }
+    this.write({ t: 'memory', op: fx.op, agent, report: fx.report, key: key as string, fields });
+  }
+
   private execute(fx: Fx, frame: Extract<Frame, { f: 'block' }>): void {
     const at: At = [frame.block, frame.pc - 1];
     switch (fx.op) {
@@ -1462,6 +1501,12 @@ export class Match {
       case 'observe':
       case 'withdraw':
         this.report(fx);
+        break;
+      case 'forget':
+      case 'replaceMemory':
+      case 'fabricate':
+      case 'restoreMemory':
+        this.edit(fx);
         break;
       case 'checkpoint': {
         const cause = this.cause();
