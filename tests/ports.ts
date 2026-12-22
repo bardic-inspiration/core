@@ -101,9 +101,11 @@ export interface Lockstep {
  * Plays a pair of matches in lockstep, both taking the option at the same index, and stops at the first decision
  * where the seat or the options offered differ. Ids that each format gives an entity it creates (format 3 counts every
  * creation, format 4 each kind's own) are compared by creation order, and `ignore` names the params one side lacks.
- * Prefers an intent other than `avoid` seven times in eight, so a game that would idle away does not.
+ * Prefers an intent other than `avoid` seven times in eight, so a game that would idle away does not. With `unordered`,
+ * the two offers are compared as sets and the option taken is the same one of the offer sorted by its own text, for a
+ * port that lists the same moves in another order (contacts, which come in key order).
  */
-export function lockstep(pair: Pair, scenario: string, seed: number, options: { ignore?: string[]; avoid?: string; limit?: number } = {}): Lockstep {
+export function lockstep(pair: Pair, scenario: string, seed: number, options: { ignore?: string[]; avoid?: string; limit?: number; unordered?: boolean; each?: (at: { was: Match; now: Match; decision: number; seat: string; agent: string; leftOrder: number[]; rightOrder: number[] }) => void } = {}): Lockstep {
   const was = new Match(pair.shipped.registry, pair.shipped.scenarios[scenario], seed);
   const now = new Match(pair.port.registry, pair.port.scenarios[scenario], seed);
   const idsWas: string[] = [];
@@ -126,17 +128,25 @@ export function lockstep(pair: Pair, scenario: string, seed: number, options: { 
     )));
     const left = offered(was.request().options, new Map());
     const right = offered(now.evidenceRequest().options, names);
-    if (a.seat !== b.seat || JSON.stringify(left) !== JSON.stringify(right)) {
-      return { decisions, difference: { at: decisions, was: { seat: a.seat, options: left }, now: { seat: b.seat, options: right } }, taken, logs: { was: was.log, now: now.log } };
+    // The order each side takes its options in: as offered, or by their own text.
+    const order = (list: unknown[]): number[] => {
+      const at = list.map((_option, index) => index);
+      return options.unordered ? at.sort((x, y) => (JSON.stringify(list[x]) < JSON.stringify(list[y]) ? -1 : JSON.stringify(list[x]) > JSON.stringify(list[y]) ? 1 : x - y)) : at;
+    };
+    const [leftOrder, rightOrder] = [order(left), order(right)];
+    if (a.seat !== b.seat || JSON.stringify(leftOrder.map((at) => left[at])) !== JSON.stringify(rightOrder.map((at) => right[at]))) {
+      return { decisions, difference: { at: decisions, was: { seat: a.seat, options: leftOrder.map((at) => left[at]) }, now: { seat: b.seat, options: rightOrder.map((at) => right[at]) } }, taken, logs: { was: was.log, now: now.log } };
     }
-    let index = pickAt(seed, decisions, left.length);
+    options.each?.({ was, now, decision: decisions, seat: a.seat, agent: b.agent, leftOrder, rightOrder });
+    let place = pickAt(seed, decisions, left.length);
     if (options.avoid && pickAt(seed + 7, decisions, 8) !== 0) {
-      const others = left.flatMap((option, at) => (option.intent === options.avoid ? [] : [at]));
-      if (others.length > 0) index = others[pickAt(seed, decisions, others.length)];
+      const others = leftOrder.flatMap((at, rank) => (left[at].intent === options.avoid ? [] : [rank]));
+      if (others.length > 0) place = others[pickAt(seed, decisions, others.length)];
     }
-    taken[left[index].intent] = (taken[left[index].intent] ?? 0) + 1;
-    submitAt(was, was.request().options[index], index, seed, decisions);
-    submitAt(now, now.evidenceRequest().options[index], index, seed, decisions);
+    const [indexWas, indexNow] = [leftOrder[place], rightOrder[place]];
+    taken[left[indexWas].intent] = (taken[left[indexWas].intent] ?? 0) + 1;
+    submitAt(was, was.request().options[indexWas], indexWas, seed, decisions);
+    submitAt(now, now.evidenceRequest().options[indexNow], indexNow, seed, decisions);
     decisions++;
     if (options.limit !== undefined && decisions >= options.limit) {
       return { decisions, difference: null, taken, logs: { was: was.log, now: now.log } };
