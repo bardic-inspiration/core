@@ -1,0 +1,13 @@
+# How the Battleship AI seats play. Both read the shooter's own `shot` reports and nothing else.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: battleship, version: 0.1.0 }
+
+behaviors:
+  hunter:
+    doc: Shoots beside a square that hit, and otherwise on a checkerboard of squares.
+    scores:
+      fire: >-
+        reports.shot.exists(r, r.fields.hit && abs(r.fields.at.x - square.x) + abs(r.fields.at.y - square.y) == 1)
+          ? 10
+          : ((square.x + square.y) % 2 == 0 ? 2 : 1)

@@ -195,7 +195,7 @@ test each continuation against its own expected evidence.
 
 | Vary | Before disclosure | At the boundary |
 |---|---|---|
-| [Battleship](../SPEC.md#battleship), occupied or empty square | Same shot available at the same index | Hit versus miss, with no ship identity |
+| [Battleship](../docs/format.md#the-rulesets), occupied or empty square | Same shot available at the same index | Hit versus miss, with no ship identity |
 | Battleship, two different ships under that square | Same target list | Both report only a hit. The next request still matches. |
 | Masked stranger, same or different person in the tavern | No identifier links the encounters | Only an explicit recognition can link them, even mistakenly. |
 | Familiar sees a trap or sees nothing | Wizard's evidence is identical | A warning may reveal the trap without revealing the familiar's route. |

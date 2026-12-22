@@ -74,6 +74,33 @@ core exports none of it.
   differs. It tests the secret in the effects, never in a gate or a domain,
   where a candidate that reads it is left out
   ([`decisions.md`](decisions.md) "Ask").
+- Every comparison starts at setup and runs through the next decision after the
+  same play: the request with its options (counts, order, bound values), the
+  bundled behavior's scores and chosen parameters, and what a bad submission is
+  told. A run's log, a gap in event numbers or a raw state hash is not what a
+  player is given, and a player-facing error never carries more than the public
+  index or bound. Before the rules reveal something, everything is equal; at the
+  reveal, assert the exact permitted difference (a hit versus a miss), and
+  compare each continuation to its own expected evidence.
+- Include a control in which the rules deliberately reveal the secret, and
+  assert the pair catches it at the reveal and not before. A runtime that hides
+  everything fails that case.
+- [`tests/battleship.test.ts`](../tests/battleship.test.ts) is the worked
+  example. A shot at a square that holds a ship and one that holds none (the
+  two positions differ only in the other fleet's placement) give the shooter the
+  same request, ordered targets and scores before the shot, and differ at the
+  reveal by the one `hit` field. A shot that strikes a different ship without
+  sinking it, with the same play after, gives the shooter equal requests
+  through the next prompt and every one after, while the logs tell the ships
+  apart (use hits that sink nothing, so no other report distinguishes them). The
+  match ends with the shot that tells the last square of a fleet, in every
+  placement. The controls report the ship, a count that moves only on a hit, and
+  a sunk ship, and are caught at the report. A shot at a square already tried
+  or off the board makes no attempt and spends nothing.
+  [`tests/spell-pair.test.ts`](../tests/spell-pair.test.ts) casts a charm at a
+  disguised dragon and at a humanoid who saves, in a whole match: the offer,
+  the slot spent, the die rolled, the report and the next request are the same,
+  and the log names the immunity and the save.
 
 ## Tests that guard invariants
 

@@ -83,8 +83,9 @@ choice is informed.
 - A behavior set is format 4. It reads reports, public entities and the public
   map in place of the view. The shipped behavior sets show how.
 - The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.0,
-  `junkyard` 0.5.0, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0. A
-  ruleset or extension of your own carries its own `version`.
+  `junkyard` 0.5.0, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0.
+  `battleship` 0.1.0 is new in format 4. A ruleset or extension of your own
+  carries its own `version`.
 
 ## An engine
 
