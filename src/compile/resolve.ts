@@ -17,6 +17,7 @@ import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
   type ProcedureSpec, type Registry, type ReportSpec, type SetTarget, type SignalSpec, type VisibleSpec,
+  TARGETS,
 } from './program.ts';
 
 // The shapes of format 4's report declarations and effects, which `src/format4.ts` documents.
@@ -820,13 +821,19 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
   ): Compiled => {
     const text = String(source);
-    const fail = (code: CompileErrorCode, message: string) => {
-      report(code, path, `${message} (in \`${text}\`)`);
+    // `targets(mark)` reads the entity behind a contact parameter. Where the intent has none by that name,
+    // a gate or a domain for one, it stays a call that no function answers, and is refused.
+    const code = text.replace(/\btargets\s*\(\s*([A-Za-z_]\w*)\s*\)/g, (call, param: string) => vars.has(`${TARGETS}${param}`) ? `${TARGETS}${param}` : call);
+    const fail = (kind: CompileErrorCode, message: string) => {
+      report(kind, path, `${message} (in \`${text}\`)`);
       return FAILED;
     };
+    if (/\btargets\s*\(/.test(code)) {
+      return fail('invalid', 'targets(param) names a contact parameter of the intent, and only its effects read it: not a gate, a domain or a bound');
+    }
     try {
       const scoped = envFor(vars, root);
-      const checked = scoped.check(text);
+      const checked = scoped.check(code);
       if (!checked.valid) {
         const message = String(checked.error?.message ?? 'invalid expression').split('\n')[0];
         return fail(celCode(checked.error, message), message);
@@ -836,8 +843,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
-      const parsed = scoped.parse(text);
-      checkAwareCalls(parsed.ast, text, scoped, path, report);
+      const parsed = scoped.parse(code);
+      checkAwareCalls(parsed.ast, code, scoped, path, report);
       onAst?.(parsed.ast, scoped);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
@@ -1270,6 +1277,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         type: type(paramDoc.type, `intents.${name}.params.${param}.type`),
         source: paramDoc.in,
         range: paramDoc.range,
+        contact: (paramDoc as { contact?: string }).contact,
       };
     });
     // Format 4's offers and bounds read evidence: no `seat`, and the acting agent is bound in effects only.
@@ -1286,10 +1294,23 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           issue('invalid', `intents.${name}.params.${param.name}`, hidden.startsWith('a ')
             ? 'a parameter may be an entity of a public kind, not a list or map of them'
             : `a parameter cannot be an entity of the private kind "${hidden}": a driver is never shown one`);
+        } else {
+          // A driver's value is as plain as a report's: a seat or a map has no place in an option.
+          const item = param.type.k === 'list' ? param.type.of : param.type;
+          if (!SCALAR_FIELDS.has(item.k)) {
+            issue('type', `intents.${name}.params.${param.name}`, `a parameter holds a bool, int, number, string, enum, cell, an entity of a public kind, or a list of one of these, not a ${showType(param.type)}`);
+          }
         }
       }
       if (param.source !== undefined && param.range !== undefined) {
         issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
+      }
+      if (param.contact !== undefined) {
+        const reportSpec = registry.reports.get(param.contact);
+        if (param.type.k !== 'string') issue('type', `intents.${name}.params.${param.name}.contact`, 'a contact is offered by its key: the parameter must be a string');
+        else if (!reportSpec) issue('unknown', `intents.${name}.params.${param.name}.contact`, `unknown report "${param.contact}"`);
+        else if (reportSpec.subject === undefined) issue('invalid', `intents.${name}.params.${param.name}.contact`, `the report "${param.contact}" has no subject, so it has no contacts`);
+        if (param.range !== undefined) issue('invalid', `intents.${name}.params.${param.name}`, 'a contact parameter cannot have a range');
       }
       if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
     }
@@ -1308,14 +1329,19 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
       }
     }
+    // A contact is offered by its key, and a rule in the effects asks `targets(param)` for the entity behind it.
+    const contactOf = (report: string | undefined): { contact?: { report: string; subject: string } } => {
+      const subject = report === undefined ? undefined : registry.reports.get(report)?.subject;
+      return report !== undefined && subject !== undefined ? { contact: { report, subject } } : {};
+    };
     // Compile discrete `in` params first so `discreteVars` holds all discrete params (no ranged params).
     const compiledByName = new Map<string, IntentSpec['params'][number]>();
     for (const param of params) {
       if (param.source === undefined && param.range === undefined) {
-        compiledByName.set(param.name, { name: param.name, type: param.type });
+        compiledByName.set(param.name, { name: param.name, type: param.type, ...contactOf(param.contact) });
       } else if (param.source !== undefined && param.range === undefined) {
         const domain = ex(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
-        compiledByName.set(param.name, { name: param.name, type: param.type, in: domain });
+        compiledByName.set(param.name, { name: param.name, type: param.type, in: domain, ...contactOf(param.contact) });
         discreteVars.set(param.name, param.type);
       }
     }
@@ -1338,6 +1364,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       effectVars.set(param.name, param.type);
     }
     for (const param of params) spec.params.push(compiledByName.get(param.name)!);
+    // Only the effects read the entity behind a contact, as a list of zero or one.
+    for (const param of spec.params) {
+      if (param.contact) effectVars.set(`${TARGETS}${param.name}`, { k: 'list', of: { k: 'ref', kind: param.contact.subject } });
+    }
     // Gates are compiled against `discreteVars`, so reading any ranged param in a gate is a CompileError.
     const gates = intent.gate === undefined ? [] : Array.isArray(intent.gate) ? intent.gate : [intent.gate];
     gates.forEach((gate, index) => spec.gates.push(ex(gate, discreteVars, `intents.${name}.gate.${index}`, ['bool'])));
@@ -1549,7 +1579,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           if (intent.actor !== undefined && agentKindName !== undefined && agentKindName !== intent.actor) {
             issue('type', `${path}.prompt.offer`, `intent "${offered}" is acted by a ${intent.actor}, but the prompt is for a ${agentKindName}`);
           }
-          for (const param of intent.params.filter((p) => !p.in && !p.range)) {
+          for (const param of intent.params.filter((p) => !p.in && !p.range && !p.contact)) {
             used.add(param.name);
             const known = withTypes.get(param.name);
             if (!(param.name in given)) issue('invalid', `${path}.prompt`, `intent "${offered}" needs "${param.name}" given`);

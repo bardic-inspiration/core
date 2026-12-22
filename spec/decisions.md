@@ -109,7 +109,7 @@ Release: v2.1.0.
   - `predictTop(target): string` — the candidate with the highest
     probability, ties broken by declaration order, or `''` when there is no
     candidate.
-  `target` is a [contact key](game-contract.md#recognition) current for the
+  `target` is a [contact key](../docs/format.md#recognition) current for the
   deciding agent (`RuleError` otherwise), so two disguises of one agent are
   two targets until a rule connects them. More than
   `MAX_PREDICTION_TARGETS` distinct targets in one decision is a `RuleError`.

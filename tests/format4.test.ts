@@ -99,10 +99,10 @@ describe('a format 4 project', () => {
   const shipped = ['checkers', 'holdem', 'dnd-5e-2024-slice'].map((name) => ({ name, docs: readProject(fileURLToPath(new URL(`../rulesets/${name}`, import.meta.url))) }));
 
   it.each(shipped)('refuses $name only where an offer reads more than the agent\'s evidence', ({ docs }) => {
-    // A format 3 ruleset's gates and domains read the whole world. Each fault is evidence scope's, none a retired key.
+    // A format 3 ruleset's gates and domains read the whole world, and its intents name no actor. Each fault is one of those, none a retired key.
     const issues = issuesOf(() => compileFormat4({ kit: kit4, base: at4(docs.ruleset), extensions: Object.values(docs.extensions).map(at4) }));
     expect(issues.length).toBeGreaterThan(0);
-    for (const issue of issues) expect(issue.message).toMatch(/outside the agent's evidence|not a public parameter|private|bound in effects only/);
+    for (const issue of issues) expect(issue.message).toMatch(/outside the agent's evidence|not a public parameter|private|bound in effects only|missing key "actor"|a parameter holds/);
   });
 
   it.each(shipped)('reads the maps, scenarios and behavior sets of $name once they say format 4', ({ docs }) => {
@@ -313,9 +313,13 @@ describe('types, schemas, and generated validators', () => {
     for (const [type, list] of Object.entries(docs) as [DocumentType, any[]][]) {
       const generated = (standalone as unknown as Record<DocumentType, (doc: unknown) => boolean>)[type];
       const [now, next] = [ajv.compile(schemas[type]), ajv.compile(stagedSchemas[type])];
+      // Format 4 alone requires every intent to name its actor, so a document is given one before it is compared.
+      const acted = (doc: any): any => ({ ...at4(doc), ...(doc.intents && typeof doc.intents === 'object' && !Array.isArray(doc.intents)
+        ? { intents: Object.fromEntries(Object.entries(doc.intents).map(([key, intent]: [string, any]) => [key, intent && typeof intent === 'object' && !Array.isArray(intent) ? { actor: 'token', ...intent } : intent])) }
+        : {}) });
       const verdicts = list.map((doc) => {
-        const verdict = generated(at4(doc));
-        expect(verdict, JSON.stringify(doc)).toBe(next(at4(doc)));
+        const verdict = generated(acted(doc));
+        expect(verdict, JSON.stringify(doc)).toBe(next(acted(doc)));
         expect(verdict, JSON.stringify(doc)).toBe(now(doc));
         return verdict;
       });

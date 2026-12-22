@@ -299,7 +299,17 @@ const stagedKinds = united(named(closed({ ...body.kinds.additionalProperties.pro
 const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
 
 // An intent names the kind of agent that acts it.
-const stagedIntents = named(closed({ ...body.intents.additionalProperties.properties, actor: name, returns: typeMap }, ['effects']));
+// A parameter may offer the keys of a contact: a report about a subject.
+const stagedParams = named({
+  anyOf: [
+    { type: 'string' },
+    closed({
+      ...(body.intents.additionalProperties.properties.params.additionalProperties.anyOf[1] as { properties: object }).properties,
+      contact: name,
+    }, ['type']),
+  ],
+});
+const stagedIntents = named(closed({ ...body.intents.additionalProperties.properties, params: stagedParams, actor: name, returns: typeMap }, ['effects', 'actor']));
 
 // A signal's reactions return values to what emitted it.
 const stagedSignals = named(closed({ ...body.signals.additionalProperties.properties, returns: typeMap }), DOTTED);

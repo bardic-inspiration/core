@@ -6,7 +6,7 @@
 // decision and resumed.
 
 import { freeze } from 'immer';
-import { RuleError, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
+import { RuleError, TARGETS, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
@@ -18,6 +18,7 @@ import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
+import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
 import { dialectOf, publicDialect } from '../validate.ts';
 import { apply, emptyState, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
@@ -98,11 +99,18 @@ type At = [block: string, index: number];
  * `fromReaction` marks a reaction, whose returns pass to the next one.
  */
 type Frame =
-  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; returns?: { local: string; returned: string }[]; toPrompt?: string; fromReaction?: true }
+  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; targets?: Target[]; returns?: { local: string; returned: string }[]; toPrompt?: string; fromReaction?: true }
   | { f: 'each'; at: At; items: Value[]; i: number; entered?: true }
   | { f: 'while'; at: At; entered?: true }
   | { f: 'emit'; signal: string; args: Vars; i: number; seq: number; as?: { local: string; returned: string }[] }
   | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean; defaults?: Vars; none?: true };
+
+/** What `targets(param)` reads in an intent's effects: the entity a contact pointed at when its option was offered. Never shown to a driver. */
+interface Target {
+  param: string;
+  kind: string;
+  binding?: Binding;
+}
 
 /** Bounds for a ranged scalar parameter, evaluated in the deciding agent's view. */
 export interface RangeSpec {
@@ -244,6 +252,8 @@ export class Match {
   private session: Session | null = null;
   private readonly views = new Map<string, Session>();
   private pending: Decision | null = null;
+  /** The entity behind each contact of each option of a pending decision. Only the engine holds it: a driver sees the options alone. */
+  private readonly offerBindings = new WeakMap<Decision, (Record<string, Binding> | undefined)[]>();
   /** True when restored from a snapshot taken at a pending prompt before `advance` has re-enumerated it. */
   private restoredAtPending = false;
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
@@ -478,7 +488,8 @@ export class Match {
           }
           const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
           this.settlePerception(this.cause());
-          const options = this.enumerate(top, fx, seat, agent);
+          const caught: Record<string, Binding>[] = [];
+          const options = this.enumerate(top, fx, seat, agent, undefined, caught);
           if (options.length === 0) {
             if (top.asked) {
               this.stack.pop();
@@ -503,6 +514,7 @@ export class Match {
           // Drivers share this offer with submit and the recorded intent. A restored
           // prompt also retains any draws made before it was saved.
           this.pending = freeze({ seat, agent, options }, true);
+          this.offerBindings.set(this.pending, caught);
           return this.pending;
         }
       }
@@ -567,7 +579,7 @@ export class Match {
     }, undefined, this.cause());
     this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
-    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent, frame);
+    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent, frame, this.offerBindings.get(decision)?.[index]);
   }
 
   /**
@@ -812,7 +824,13 @@ export class Match {
     this.coverage?.intentChosen(intentName);
     // A ruling at a pending prompt returns to it as a choice does.
     const top = this.stack[this.stack.length - 1];
-    this.enter(intent, actorSeat, clonedParams, seq, agent, wasPending && top?.f === 'prompt' ? top : undefined);
+    // A ruling names a contact by its key too, and the binding is the one the actor holds for it now.
+    const bindings: Record<string, Binding> = {};
+    for (const param of intent.params) {
+      const held = param.contact && typeof clonedParams[param.name] === 'string' ? captureBinding(this.state, agent, param.contact.report, clonedParams[param.name] as string) : undefined;
+      if (held) bindings[param.name] = held;
+    }
+    this.enter(intent, actorSeat, clonedParams, seq, agent, wasPending && top?.f === 'prompt' ? top : undefined, bindings);
   }
 
   private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
@@ -1152,6 +1170,11 @@ export class Match {
       const frame = this.stack[i];
       if (frame.f !== 'block') continue;
       for (const [name, value] of Object.entries(frame.vars)) vars[name] ??= value;
+      // What a contact pointed at when it was offered, if that entity is still the one and still live.
+      for (const target of frame.targets ?? []) {
+        const id = target.binding ? resolveBinding(this.state, this.log, target.binding) : null;
+        vars[`${TARGETS}${target.param}`] ??= { t: { k: 'list', of: { k: 'ref', kind: target.kind } }, v: id === null ? [] : [id] };
+      }
       if (frame.boundary) break;
     }
     return vars;
@@ -1212,12 +1235,14 @@ export class Match {
     return vars;
   }
 
-  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>): void {
+  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>, bindings?: Record<string, Binding>): void {
     // An intent chosen while an action is unresolved is part of that action.
     const root = this.staged && !this.inRoot();
     const returning = prompt !== undefined && (this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>).as.length > 0;
+    const targets: Target[] = intent.params.flatMap((param) => param.contact ? [{ param: param.name, kind: param.contact.subject, ...(bindings?.[param.name] ? { binding: bindings[param.name] } : {}) }] : []);
     this.stack.push({
       f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause,
+      ...(targets.length > 0 ? { targets } : {}),
       ...(root ? { root: true as const } : {}), ...(returning ? { toPrompt: intent.name } : {}),
     });
   }
@@ -1236,7 +1261,7 @@ export class Match {
    * With `explain`, every binding is reported there, legal or not, in a
    * session of its own with the host's answers traced.
    */
-  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[]): Option[] {
+  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[], offered?: Record<string, Binding>[]): Option[] {
     const session = explain
       ? new Session(this.registry, this.state, this.scenario.world, this.registry.secrets ? agent : undefined)
       : this.sessionFor(agent);
@@ -1259,10 +1284,12 @@ export class Match {
       // The acting agent is in evidence when every agent knows its kind.
       if (intent.actor !== undefined && this.registry.kinds.get(intent.actor)?.public) context.actor = session.handle(agent, intent.actor);
       for (const param of intent.params) {
-        if (!param.in && !param.range) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
+        if (!param.in && !param.range && !param.contact) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
       }
       const bound = () => Object.fromEntries(intent.params.filter((param) => param.name in context).map((param) => [param.name, dehydrate(context[param.name])]));
-      const open = intent.params.filter((param) => param.in);
+      const open = intent.params.filter((param) => param.in || param.contact);
+      // The entity each chosen contact pointed at, as it stands now. It travels with the option, never in it.
+      const caught: Record<string, Binding> = {};
       const ranged = intent.params.filter((param) => param.range);
       const evalRanges = (): Record<string, RangeSpec> | null => {
         if (ranged.length === 0) return {};
@@ -1309,6 +1336,7 @@ export class Match {
             const ranges = evalRanges();
             if (ranges === null) return;
             options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges } : {}) });
+            offered?.push({ ...caught });
             return;
           }
           const gates = intent.gates.map((gate): GateResult => {
@@ -1325,7 +1353,10 @@ export class Match {
           const gatesPass = gates.every((gate) => gate.result === 'pass');
           const ranges = gatesPass ? traced(evalRanges).value : null;
           const legal = gatesPass && ranges !== null;
-          if (legal) options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges: ranges! } : {}) });
+          if (legal) {
+            options.push({ intent: name, params: bound(), ...(ranged.length > 0 ? { ranges: ranges! } : {}) });
+            offered?.push({ ...caught });
+          }
           report.candidates.push({
             params: bound(),
             ...(legal && ranged.length > 0 ? { ranges: ranges! } : {}),
@@ -1338,7 +1369,14 @@ export class Match {
         const param = open[index];
         let domain: { value: unknown[]; calls: HostCall[] };
         try {
-          domain = traced(() => session.eval(param.in!, context) as unknown[]);
+          // A contact's domain is the keys the agent holds, in list order, which `in` can only narrow.
+          domain = traced(() => {
+            if (!param.contact) return session.eval(param.in!, context) as unknown[];
+            const keys = contactKeys(this.state, agent, param.contact.report);
+            if (!param.in) return keys;
+            const named = new Set(session.eval(param.in, context) as unknown[]);
+            return keys.filter((key) => named.has(key));
+          });
         } catch (error) {
           if (error instanceof RuleError && error.code === 'hidden') {
             report?.domains.push({ param: param.name, given: bound(), size: 0, hidden: true, calls: [] });
@@ -1349,9 +1387,14 @@ export class Match {
         report?.domains.push({ param: param.name, given: bound(), size: domain.value.length, calls: domain.calls });
         for (const candidate of domain.value) {
           context[param.name] = candidate;
+          if (param.contact) {
+            const held = captureBinding(this.state, agent, param.contact.report, candidate as string);
+            if (held) caught[param.name] = held;
+          }
           fill(index + 1);
         }
         delete context[param.name];
+        delete caught[param.name];
       };
       fill(0);
     }

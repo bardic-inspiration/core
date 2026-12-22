@@ -22,40 +22,6 @@ grant no driver access to state. The host still supplies geometry only, with a
 third coordinate where the ruleset declares [vertical
 space](../docs/format.md#vertical-space).
 
-## Recognition
-
-Plan: #103.
-
-[Recognition is built](../docs/format.md#recognition): a subject report binds
-its key to an entity for one observer, and the observer sees the key alone.
-What follows is how a driver acts on a contact.
-
-A current contact remains an apparent target until withdrawn or replaced,
-even if its subject is destroyed. The driver can use only the key as a
-target. Resolve the binding captured for the selected option, so that a
-replacement after the offer cannot redirect the attempt. A rule can still
-spend the cost and report an apparent failure when the subject is gone.
-A change to a pending decision by a referee discards its bindings and
-rebuilds the offer.
-
-For example, the guard receives a contact while the bystander sees only
-the transfer. Here `stranger` is a private entity binding and the driver
-can use only the key `masked` as a target.
-
-```yaml
-- observe:
-    to: guard
-    report: contact
-    key: "'masked'"
-    subject: stranger
-    with: { description: "'a person in a mask'" }
-- withdraw: { to: guard, report: contact, key: "'masked'" }
-```
-
-After withdrawal the guard can recall the description but cannot target
-the absent figure. A second encounter under the key `guest` discloses no
-identity link.
-
 ## Recall
 
 Plan: #103.
@@ -78,47 +44,6 @@ Plan: #103.
 
 Authors use explicit writes to game clocks and named signals for elapsed
 time. A driver can age evidence only from information made available to it.
-
-## Attempts
-
-Plan: #103.
-
-Retain intent and discrete domain order, gate order and the existing
-numeric range and step rules. Public parameters accept only report field
-types and [public kinds](../docs/format.md#public-kinds). A driver value never identifies an
-entity of a private kind. Options are immutable and contain only
-`{ intent, params, ranges? }` in public values. A subject parameter uses
-`{ type: string, contact: <reportName> }`. Its domain is the ordered list
-of current keys of that subject report. An optional `in` restricts it to
-a subset, preserving the list order. Unknown or duplicate keys cannot add
-targets. Refuse `contact` on any other type or a report without a subject.
-In effects, `targets(param)` returns a typed list of zero or one live
-entities from the captured private binding. Never test its length in a gate.
-
-```yaml
-intents:
-  charm:
-    actor: creature
-    params:
-      mark: { type: string, contact: contact }
-    effects:
-      - set: { actor.slots: "actor.slots - 1" }
-      - each: target
-        in: "targets(mark)"
-        do:
-          - if: "target.humanoid"
-            then:
-              - emit: charm.attempted
-                with: { target: target }
-```
-
-This excerpt assumes a prompt with an available slot. The rule separately
-reports the apparent result. An immune target and a saving target can
-produce the same report. A rejected index or ranged value has no world
-effect, commits no draw and preserves the pending offer. A valid failed
-attempt logs the choice and runs its costs exactly once. Late failure
-cannot retroactively invalidate it. Invalid player submissions report
-only the public index, parameter or bound. Engine errors stay privileged.
 
 ## Driver requests
 
