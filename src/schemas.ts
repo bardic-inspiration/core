@@ -259,6 +259,11 @@ const effectBranches = [
   // The effects that deliver and withdraw a report.
   closed({ observe: closed({ to: expr, report: name, key: expr, with: exprMap, subject: expr }, ['to', 'report', 'key', 'with']) }, ['observe']),
   closed({ withdraw: closed({ to: expr, report: name, key: expr }, ['to', 'report']) }, ['withdraw']),
+  // The effects that edit what an agent recalls.
+  closed({ forget: closed({ to: expr, report: name, key: expr }, ['to', 'report']) }, ['forget']),
+  closed({ replaceMemory: closed({ to: expr, report: name, key: expr, with: exprMap }, ['to', 'report', 'key', 'with']) }, ['replaceMemory']),
+  closed({ fabricate: closed({ to: expr, report: name, key: expr, with: exprMap }, ['to', 'report', 'key', 'with']) }, ['fabricate']),
+  closed({ restoreMemory: closed({ to: expr, report: name, key: expr }, ['to', 'report', 'key']) }, ['restoreMemory']),
 ];
 const stagedEffect = {
   ...closed(Object.fromEntries(effectBranches.flatMap((branch) => Object.keys(branch.properties)).map((key) => [key, {}]))),

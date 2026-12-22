@@ -22,7 +22,12 @@ type Staged<T> = T extends { checkpoint: unknown } ? never : T extends object ? 
 export interface ObserveDoc { observe: { to: string; report: string; key: string; with: Record<string, string | number | boolean>; subject?: string } }
 export interface WithdrawDoc { withdraw: { to: string; report: string; key?: string } }
 
-export type EffectDoc4 = Staged<EffectDoc> | ObserveDoc | WithdrawDoc;
+export interface ForgetDoc { forget: { to: string; report: string; key?: string } }
+export interface ReplaceMemoryDoc { replaceMemory: { to: string; report: string; key: string; with: Record<string, string | number | boolean> } }
+export interface FabricateDoc { fabricate: { to: string; report: string; key: string; with: Record<string, string | number | boolean> } }
+export interface RestoreMemoryDoc { restoreMemory: { to: string; report: string; key: string } }
+
+export type EffectDoc4 = Staged<EffectDoc> | ObserveDoc | WithdrawDoc | ForgetDoc | ReplaceMemoryDoc | FabricateDoc | RestoreMemoryDoc;
 
 /** One thing the rules can tell one observer. */
 export interface ReportDoc {

@@ -600,7 +600,7 @@ Format 4 is internal: `compileFormat4` in
 package reaches it, and the published schemas are format 3's. The rest of this
 document describes format 3, which every shipped ruleset is written in. This
 section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports and recognition, below, and compiles the other
+in format 3. Core acts on vertical space, reports, recognition and recall, below, and compiles the other
 declarations without yet acting on them.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
@@ -671,7 +671,8 @@ Withdrawing what is not held writes nothing. What the agent can recall stays.
 The report an agent holds, and what it last observed, are in `state.experience`,
 by agent id, report name, and key. Each entry has `current` (`fields`, and the
 `subject` as `{ id, created }`, the id with the `seq` of the entry that
-created the entity) and `base` (the observed `fields`). A report type declared
+created the entity), `base` (the observed `fields`), and `edit`, the active
+[recall edit](#recall), if any. A report type declared
 `recall: false` has no `base`, and its entries say `recall: false`. Destroying
 an observer drops its evidence and leaves the log, and one agent's evidence
 is never copied to write another's.
@@ -709,6 +710,51 @@ key)` copies the binding a key holds now, or returns `undefined` for a key with
 no current report. `resolveBinding(state, log, binding)` returns the live entity
 the binding was made for, or `null` when it was destroyed or when a new entity
 that reuses its id was created after it.
+
+### Recall
+
+An agent recalls the `base` it last observed at a `(report, key)`, unless an
+`edit` changes it. Four effects edit what is recalled and nothing else: what
+was observed stays in the log and in `current`, and no world event is needed
+for a false memory. Each takes `to` and `report` as `observe` does, and `key`
+a nonempty string. Their payloads obey the report's field types, and none
+takes a subject.
+
+```yaml
+- forget: { to: guard, report: contact, key: "'masked'" }
+- replaceMemory: { to: guard, report: shot, key: "'a'", with: { square: "'b'", hit: 'false' } }
+- fabricate: { to: guard, report: shot, key: "'c'", with: { square: "'c'", hit: 'true' } }
+- restoreMemory: { to: guard, report: shot, key: "'a'" }
+```
+
+| Effect | Needs | Result |
+|---|---|---|
+| `forget: { to, report, key? }` | A recalled value at `key` | Hides it. The base stays. Without `key`, it hides every recalled value of that type, as one entry, and writes nothing when there are none. |
+| `replaceMemory: { to, report, key, with }` | An observed base at `key` | Recalls `with` instead. |
+| `fabricate: { to, report, key, with }` | Nothing | Recalls `with` at `key`, whether or not anything was observed. |
+| `restoreMemory: { to, report, key }` | An edit at `key` | Clears it: the observed value is recalled again, and a fabrication is gone. |
+
+A new edit supersedes the active one, so a key has at most one. An edit that
+needs what is not there, or an invalid value, key, or agent, raises
+`RuleError('invalid-value')` before anything is written. A later `observe` at
+the key replaces the base and clears the edit. Each edit appends one `memory`
+entry. To keep several sightings, use distinct keys.
+
+A report type with `recall: false` leaves nothing to recall, so the compiler
+refuses an edit that names it, and `recallOf` has no member for it. Core sets
+no limit on how many keys an agent holds and never drops one by itself: recall
+grows with the keys a ruleset uses, not with the length of play. A limit would
+have to drop an entry, and that would silently change what a rule gated on
+recall allows.
+
+Forgetting changes recall alone. To make the current report invisible, also
+`withdraw` it. What is recalled is exposed only as values: a fabricated one is
+the same as an observed one, with no tag and no sequence number to tell them apart.
+
+`recallOf(agent).<report>` reads what an agent recalls, for a live agent: a list
+of `{ key, fields }`, typed by the report, in UTF-16 key order and never by entity
+id. A report with nothing recalled gives an empty list. Naming a report that is
+unknown or declared `recall: false` fails compilation.
 
 ### Public layers
 
@@ -832,6 +878,7 @@ One entry per event, numbered by `seq`:
 |---|---|
 | `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
 | `observe`, `withdraw` | A report delivered, or taken back, in a ruleset of [format 4](#reports). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
+| `memory` | A [recall edit](#recall). It has `op` (`forget`, `replaceMemory`, `fabricate` or `restoreMemory`), `agent`, `report`, `key` (absent only from a `forget` of a whole type) and, for a replacement or fabrication, `fields`. |
 | `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, optional `ranged` (chosen ranged parameter values), and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
 

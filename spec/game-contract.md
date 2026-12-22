@@ -60,38 +60,12 @@ identity link.
 
 Plan: #103.
 
-Each agent has a base of observed values and, per `(report, key)`, at most
-one active edit. The following effects take `to`, `report` and `key` as for
-`observe`. Payloads obey the same field types. Edits never supply a subject.
-
-| Effect | Transition |
-|---|---|
-| `forget: { to, report, key? }` | Hide the recalled value while preserving its base. Without `key`, do so for every recalled value of that type, as one log entry. |
-| `replaceMemory: { to, report, key, with }` | Substitute a value for a key with an observation. |
-| `fabricate: { to, report, key, with }` | Supply recall for a key with no observation. |
-| `restoreMemory: { to, report, key }` | Clear the edit. Restore the original observed value or remove a fabrication. |
-
-A new edit supersedes the active edit. Forgetting a key requires a recalled
-value. Forgetting a whole type that has none does nothing. A replacement
-requires an observed base. Fabrication requires neither base nor edit.
-Restoration requires an edit. Invalid operations fail before writing. A fresh
-observation of that key supersedes the base and clears any edit. Earlier log
-prefixes never change. To retain multiple sightings use distinct keys.
-
-A report type with `recall: false` is current evidence only. Its deliveries
-leave nothing to recall. It has no entry under `recall` or `recallOf`, and an
-expression or a recall effect that names it there fails compilation. Use it
-for what is stale once replaced, such as the legal moves of one turn.
-
-Core sets no limit on how many keys an agent holds. Recall grows with the
-distinct keys a ruleset uses, not with the length of play, so a ruleset that
-names each sighting apart also forgets them.
-Why: a limit has to drop something, and dropping an entry would silently
-change what a rule gated on recall allows.
+The effects that edit recall and the transitions they make are
+[built](../docs/format.md#recall), as is `recallOf`. What remains is how
+recall is read.
 
 Only the resulting values are exposed. A driver cannot detect fabrication
-from a tag or a missing sequence number. Forgetting affects recall alone,
-so withdraw the current report too if it must no longer be visible.
+from a tag or a missing sequence number.
 A rule can gate testimony on recalled identification, for example with
 `recall.identification.exists(r, r.key == 'sword')` when the author
 declares an `identification` report. Strategy decay
@@ -106,9 +80,9 @@ In the deciding agent's expression scope, `reports.<name>` and
 `recall.<name>` are typed lists of `{ key: string, fields: ... }`, one
 entry per current or recalled key respectively. Order by key in UTF-16
 order, never by private entity id. A declared type with no entries gives
-an empty list. A rule outside a decision can explicitly query
-`recallOf(agent).<name>` for a live agent. It cannot query a driver's
-guesses, preferences or weights.
+an empty list. A rule outside a decision can query
+[`recallOf(agent).<name>`](../docs/format.md#recall), built. It cannot query a
+driver's guesses, preferences or weights.
 
 Compile `prompt.with`, parameter domains and bounds, gates, helpers,
 scores, goals and parameter suggestions in evidence scope. Allow the two
@@ -335,18 +309,12 @@ The seed entry stamps format 4 and the existing rule, map and scenario
 metadata. Include schedules in `hashScenario`. A change to declared report
 types requires a matching ruleset version change.
 `GameEvent` retains ordered `seq` and optional parent `cause`. Replace
-`perceive` and `checkpoint` with private entries: `observe` and `withdraw` are
-[built](../docs/format.md#the-log), and this one remains. It has `agent`,
-`report` and `key` strings in addition to the fields below. `key` is absent
-only from a `forget` of a whole report type.
-
-| Tag | Additional data | Fold operation |
-|---|---|---|
-| `memory` | `op: 'forget' \| 'replaceMemory' \| 'fabricate' \| 'restoreMemory'`, `fields` only for replacement or fabrication | Apply the [recall transition](#recall). A `forget` without `key` applies to every recalled key of that report. |
+`perceive` and `checkpoint` with private entries: `observe`, `withdraw` and
+`memory` are [built](../docs/format.md#the-log).
 
 `State.experience` replaces the previous action memory and checkpoint
-counters. It is built for current reports and bases; an edit remains. Each
-entry stores the current report and binding, base and edit where present.
+counters. It is built, with each entry storing the current report and binding, base and
+edit where present.
 Destroying an observer drops its state. The log retains earlier deliveries.
 Index private subjects by creation event so destruction cannot grant new
 access. Unrelated agents' evidence is structurally shared across writes.
