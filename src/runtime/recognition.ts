@@ -2,7 +2,7 @@
 // how a binding it captured is resolved later. Internal until the cutover.
 // An observer sees an authored key and the report's fields, never the entity.
 
-import type { GameEvent, State, Value } from './state.ts';
+import { heldOf, own, type GameEvent, type State, type Value } from './state.ts';
 
 /** A contact as its observer sees it: the report and its key, with no reference to an entity. */
 export interface Contact {
@@ -17,12 +17,18 @@ export interface Binding {
   readonly created: number;
 }
 
-/** The current reports of `agent` that are about a subject, in the order the agent first held them. */
+/**
+ * The current reports of `agent` that are about a subject, by report name and then key, each in UTF-16
+ * order: never in the order they were delivered, which a withdrawal and a new delivery would change.
+ */
 export function contactsOf(state: State, agent: string): Contact[] {
   const out: Contact[] = [];
-  for (const [report, keys] of Object.entries(state.experience[agent] ?? {})) {
-    for (const [key, entry] of Object.entries(keys)) {
-      if (entry.current?.subject) out.push({ report, key, fields: structuredClone(entry.current.fields) });
+  const reports = own(state.experience, agent) ?? {};
+  for (const report of Object.keys(reports).sort()) {
+    const keys = heldOf(state, agent, report)!;
+    for (const key of Object.keys(keys).sort()) {
+      const current = keys[key].current;
+      if (current?.subject) out.push({ report, key, fields: structuredClone(current.fields) });
     }
   }
   return out;
@@ -34,7 +40,7 @@ export function contactsOf(state: State, agent: string): Contact[] {
  * so a withdrawn key cannot bind anything.
  */
 export function captureBinding(state: State, agent: string, report: string, key: string): Binding | undefined {
-  const subject = state.experience[agent]?.[report]?.[key]?.current?.subject;
+  const subject = own(heldOf(state, agent, report), key)?.current?.subject;
   return subject ? Object.freeze({ id: subject.id, created: subject.created }) : undefined;
 }
 

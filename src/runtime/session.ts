@@ -108,6 +108,9 @@ function containsRef(type: ValueType): boolean {
   return false;
 }
 
+/** The dependency a read of what `agent` holds or recalls of `report` records. */
+export const experienceDep = (agent: string, report: string): string => `x:${agent}\u0000${report}`;
+
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
   private readonly derivedByDep: Map<string, Set<string>> | null;

@@ -53,6 +53,17 @@ describe('what an observer is given', () => {
     expect(firstDifference([seen(recognized, 't1')], [seen(strangers, 't1')])).toMatchObject({ path: ['request', 'contacts', 0, 'key'] });
   });
 
+  it('lists contacts in UTF-16 key order, whatever order they were delivered in', () => {
+    const keys = (match: Match) => contactsOf(match.state, 't1').map((contact) => contact.key);
+    const ahead = play([meet('a', 'masked', 'r1'), meet('a', 'guest', 'r2'), meet('a', '10', 'r1'), meet('a', '9', 'r2')]);
+    const behind = play([meet('a', '9', 'r2'), meet('a', 'guest', 'r2'), meet('a', 'masked', 'r1'), meet('a', '10', 'r1')]);
+    expect(keys(ahead)).toEqual(['10', '9', 'guest', 'masked']);
+    expect(firstDifference([seen(ahead, 't1')], [seen(behind, 't1')])).toBeNull();
+    // A key withdrawn and delivered again keeps its place.
+    expect(keys(play([meet('a', 'masked', 'r1'), meet('a', 'guest', 'r2'), { withdraw: { to: 'a', report: 'contact', key: "'guest'" } }, meet('a', 'guest', 'r2')])))
+      .toEqual(['guest', 'masked']);
+  });
+
   it('leaves out reports with no subject', () => {
     expect(contactsOf(fold([]), 't1')).toEqual([]);
   });
