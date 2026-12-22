@@ -114,7 +114,7 @@ The pairs that ship:
 
 | Test | What differs | What the observer is given |
 |---|---|---|
-| [`battleship.test.ts`](../tests/battleship.test.ts) | A ship under the square or none; one ship under it or another, sinking neither | The same ordered targets, scores and refusals before the shot, and one `hit` field at it; nothing that tells the ships apart, through every later request. Controls: a report naming the ship, a count that moves only on a hit, a sunk ship. |
+| [`battleship.test.ts`](../tests/battleship.test.ts) | A ship under the square or none; one ship under it or another, sinking neither; a second hit that sinks a ship or strikes another | The same ordered targets, scores and refusals before the shot, and one `hit` field at it; nothing that tells the ships apart, through every later request. At the hit that sinks a ship, its squares, told to the shooter alone. Controls: a report naming the ship, a count that moves only on a hit. |
 | [`spell-pair.test.ts`](../tests/spell-pair.test.ts) | A charm at a disguised dragon, or at a humanoid who saves | The same offer, slot spent, die rolled, report and next request; the log names the immunity and the save. |
 | [`junkyard-pair.test.ts`](../tests/junkyard-pair.test.ts) | A rival machine's brain | Equal requests for the other seat; the brain's own seat is told it, which is the control. |
 | [`stolen-sword.test.ts`](../tests/stolen-sword.test.ts) | Each row of the [six distinctions](architecture.md#fact-event-observation-memory-inference-choice) alone, and testimony gated on recall | What the guard is given changes only where its row says; two forks keep their own evidence. |
@@ -220,7 +220,7 @@ How it counts:
   sets, maps and scenarios are not counted.
 - **Composed** is the compiled count (`loadProject`, standard kit, no
   extensions) minus the written count, for each kind of entry. A ruleset with
-  no `uses:` composes 0, which the script's output shows for four of the five.
+  no `uses:` composes 0, which the script's output shows for three of the five.
 - **By hand** is a short list in the script: the written entries that spell
   out what a pattern emits, each named. It is a judgement from reading the
   files for the six patterns' shapes (`pool`, `budget`, `check`, `duration`,
@@ -232,24 +232,23 @@ How it counts:
 
 | Ruleset @ version | Declared | Composed | By hand | Total |
 |---|---|---|---|---|
-| battleship@0.1.0 | 13 | 0 | 0 | 13 |
+| battleship@0.2.0 | 14 | 0 | 0 | 14 |
 | checkers@0.4.0 | 15 | 0 | 0 | 15 |
 | dnd-5e-2024-slice@0.6.1 | 140 | 29 | 0 | 169 |
 | holdem@0.5.0 | 41 | 0 | 0 | 41 |
-| junkyard@0.5.0 | 64 | 0 | 11 | 75 |
-| **All five** | **273** | **29** | **11** | **313** |
+| junkyard@0.5.1 | 65 | 8 | 2 | 75 |
+| **All five** | **275** | **37** | **2** | **314** |
 
 What the table does and does not say:
 
-- Only the 5e slice uses the kit (10 `uses:` entries). All 29 composed
-  mechanics are its.
-- The junkyard writes its pool (`charge`: a field, a derived maximum, a check,
-  three signals and two reactions, 8 entries), its slots (`mounts` and the
-  check on it, 2) and its stacking (`armor`, 1) by hand, 11 in all. A kit
-  pattern cannot make a public field, and the junkyard's `machine` is a
-  public kind ([`format.md`](format.md) "Public kinds", and the junkyard's
-  entry in its ruleset notes). Of the 40 mechanics
-  that have a pattern's shape (29 composed, 11 by hand), the patterns made 29.
+- Two rulesets use the kit: the 5e slice (10 `uses:` entries, 29 composed
+  mechanics) and the junkyard (2 entries, 8 composed: its `charge` pool and its
+  `armor` stacking). The junkyard declares the pool's field again to make it
+  public, so that field counts as declared.
+- The junkyard writes its slots by hand (`mounts` and the check on it, 2). The
+  `slots` pattern makes a relation, and an agent cannot read one
+  ([`format.md`](format.md) "Patterns"). Of the 39 mechanics
+  that have a pattern's shape (37 composed, 2 by hand), the patterns made 37.
   That is the whole case for or against the kit in this set, from two
   rulesets.
 - One core change is named: public kinds, which Checkers needed (every piece
@@ -257,7 +256,7 @@ What the table does and does not say:
   audit whether any other core change was driven by a ruleset, so the Core change bucket is
   not a complete count, and no fraction "without a new primitive" is claimed
   for this set.
-- Declared dominates (273 of 313), but most of it was never a candidate for a
+- Declared dominates (275 of 314), but most of it was never a candidate for a
   pattern: intents, procedures and reports are written per game. The counts
   say how the five were written, not how much of an unseen game would be.
 - The five are the baseline. The next round selects a larger, disjoint set

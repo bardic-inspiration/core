@@ -22,7 +22,7 @@ export { Match, findOptions } from './runtime/match.ts';
 export type {
   Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, SeatChoice, Snapshot,
 } from './runtime/match.ts';
-export type { Evidence, PublicEntity, PublicMap, Report, Seat, SeatRequest } from './runtime/request.ts';
+export type { Evidence, PublicEntity, PublicGrid, PublicMap, PublicPlane, Report, Seat, SeatRequest } from './runtime/request.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
 export { replay, fork } from './runtime/replay.ts';
 export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';

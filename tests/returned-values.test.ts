@@ -115,9 +115,75 @@ describe('a prompt takes what the chosen intent returns', () => {
     const { match } = start(asking(['pick', 'hold']));
     match.advance();
     match.adjudicate('ref', 'u1', 'pick', {});
+    // The prompt still asks. The choice returns nothing, so what the ruling returned stands.
+    expect(match.advance()!.options.map((option) => option.intent)).toEqual(['pick', 'hold']);
+    choose(match, 'a', 'hold');
+    finish(match);
+    expect(match.state.game.got).toBe(7);
+  });
+
+  it('lets a ruling stand when it leaves no option legal, after ifNone', () => {
+    const { match } = start((doc) => {
+      asking(['once'], { ifNone: [{ set: { 'game.note': '5' } }] })(doc);
+      doc.kinds.unit.public = true;
+      doc.kinds.unit.fields.ready = { type: 'bool', default: true, public: true };
+      doc.intents.once = { actor: 'unit', gate: 'actor.ready', returns: { n: 'int' }, effects: [{ set: { 'actor.ready': 'false' } }, { let: { n: '7' } }] };
+    });
     match.advance();
-    const flow = match.snapshot().stack[0] as { vars: Record<string, { v: unknown }> };
-    expect(flow.vars.n.v).toBe(7);
+    match.adjudicate('ref', 'u1', 'once', {});
+    finish(match);
+    expect(match.state.game).toMatchObject({ note: 5, got: 7 });
+  });
+
+  it('gives way to a later ruling, and to a choice that returns a value', () => {
+    for (const [last, got] of [['hold', 20], ['pick', 7]] as const) {
+      const { match } = start(asking(['pick', 'bless', 'hold']));
+      match.advance();
+      match.adjudicate('ref', 'u1', 'pick', {});
+      match.advance();
+      match.adjudicate('ref', 'u1', 'bless', {});
+      choose(match, 'a', last);
+      finish(match);
+      expect(match.state.game.got).toBe(got);
+    }
+  });
+
+  it('counts a ruling made after a referee has changed the match at the same prompt', () => {
+    const { match } = start(asking(['pick', 'hold']));
+    match.advance();
+    match.author('ref', [{ create: { kind: 'unit', id: 'u9', fields: { owner: 'a' } } }]);
+    match.adjudicate('ref', 'u1', 'pick', {});
+    choose(match, 'a', 'hold');
+    finish(match);
+    expect(match.state.game.got).toBe(7);
+  });
+
+  it('keeps the default when the ruling returns nothing, is not on offer, or is for another agent', () => {
+    for (const [agent, intent] of [['u1', 'hold'], ['u1', 'bless'], ['u2', 'pick']] as const) {
+      const registry = compile(asking(['pick', 'hold']));
+      const doc = scenarioDoc();
+      doc.entities.push({ id: 'u2', kind: 'unit', fields: { owner: 'a' } });
+      const match = new Match(registry, loadScenarioWith(registry, doc), 'seed');
+      match.advance();
+      match.adjudicate('ref', agent, intent, {});
+      choose(match, 'a', 'hold');
+      finish(match);
+      expect(match.state.game.got, `${agent} ${intent}`).toBe(3);
+    }
+  });
+
+  it('carries a ruling through a restore and a replay', () => {
+    const { match, registry } = start(asking(['pick', 'hold']));
+    match.advance();
+    match.adjudicate('ref', 'u1', 'pick', {});
+    match.advance();
+    const restored = Match.restore(registry, match.scenario, JSON.parse(JSON.stringify(match.snapshot())));
+    for (const each of [match, restored]) {
+      choose(each, 'a', 'hold');
+      finish(each);
+      expect(each.state.game.got).toBe(7);
+    }
+    expect(replay(registry, match.scenario, match.log).state).toEqual(match.state);
   });
 
   it('adds no entry to the log', () => {

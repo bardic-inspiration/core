@@ -1,6 +1,6 @@
 # The sea: 6 by 6, with nothing in its cells. Ships are placed by the scenario.
 format: 4
 map: { id: board, title: The sea }
-ruleset: { id: battleship, version: 0.1.0 }
+ruleset: { id: battleship, version: 0.2.0 }
 width: 6
 height: 6

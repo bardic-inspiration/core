@@ -107,6 +107,17 @@ geometry questions over a map and a margin around it — passing `map`'s
 differs. An engine's host that is meant to agree with the reference should
 come back with none.
 
+### When a strategy measures
+
+The bundled strategy (`UtilitySeat`) scores from a driver's request alone, so it
+builds a host of its own from the [public map](format.md#the-public-map) the
+request shows. `bindSeats` and `simulate` have it use the factory `loadScenario`
+was given, which is then also called while a match is played, at least once for
+each decision the strategy takes. That map has no `id` and no `places`, and holds
+public layers alone. A factory answers from the map it is handed: one that
+answers from what it knows of the real map would tell a strategy what the rules
+do not.
+
 ## Vertical space
 
 A ruleset in format 4 may declare a [vertical

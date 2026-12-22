@@ -2,7 +2,7 @@
 # from the other player. The scenario is where the secret is placed.
 format: 4
 scenario: { id: harbor, title: Harbor }
-ruleset: { id: battleship, version: 0.1.0 }
+ruleset: { id: battleship, version: 0.2.0 }
 
 seats:
   red: { behavior: hunter }

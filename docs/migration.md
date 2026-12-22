@@ -127,8 +127,8 @@ choice is informed.
 - A behavior set is format 4. It reads reports, public entities and the public
   map in place of the view. The shipped behavior sets show how.
 - The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.0,
-  `junkyard` 0.5.0, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0.
-  `battleship` 0.1.0 is new in format 4. A ruleset or extension of your own
+  `junkyard` 0.5.1, `dnd-5e-2024-slice` 0.6.1 and `second-wind` 0.2.0.
+  `battleship` 0.2.0 is new in format 4. A ruleset or extension of your own
   carries its own `version`.
 
 ## An engine
@@ -140,7 +140,9 @@ Everything below is in [`api.md`](api.md).
   `map`, `options` and `pick(count)`. It no longer holds `seat`, `state` or
   `scores`; the deciding seat and agent are on the `Decision` that `match.advance()` returns. `choose` returns a `SeatChoice`:
   an option's index, or `{ index, values }` for an option with `ranges`.
-  `UtilitySeat` scores from that request.
+  `UtilitySeat` scores from that request, and measures with the host the
+  scenario was loaded with when `bindSeats` or `simulate` makes it. One made
+  directly takes it as `new UtilitySeat(behavior, { host })`.
   `RandomSeat`, `UtilitySeat` and `bindSeats` keep their names.
   A driver that read `request.scores(behavior)` wraps `new UtilitySeat(behavior)`
   and hands it the request, or an engine scores with `match.scores`.
@@ -180,7 +182,7 @@ Everything below is in [`api.md`](api.md).
   counts `overriddenRolls` when dice were overridden. Regenerate stored
   records with `npm run sim`.
 - **Types.** `Seat` and `SeatRequest` change as above. `Evidence`, `Report`,
-  `PublicMap`, `PublicEntity`, `RangeSpec`, `SeatChoice`, `MatchOptions`,
+  `PublicMap`, `PublicGrid`, `PublicPlane`, `PublicEntity`, `RangeSpec`, `SeatChoice`, `MatchOptions`,
   `ForkOptions`, `PlayMatchOptions` and the coverage types are new exports.
 
 ## A host

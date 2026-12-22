@@ -248,8 +248,11 @@ A request carries evidence alone: nothing hidden reaches a driver
 match.
 
 - `new RandomSeat()` picks uniformly.
-- `new UtilitySeat(behavior)` takes the option `behavior` scores highest,
-  and picks among ties. A behavior is `behaviors.byName.get(name)`.
+- `new UtilitySeat(behavior, { host }?)` takes the option `behavior` scores
+  highest, and picks among ties. A behavior is `behaviors.byName.get(name)`.
+  `host` is the engine's own host factory, as `loadScenario` takes it, so that
+  the driver measures as the engine does; without it the driver uses the
+  reference host. `bindSeats` and `simulate` pass the scenario's.
 - `bindSeats(scenario, behaviors, bind?)` gives a driver for every seat: the
   behavior name or `Seat` that `bind` gives it, else the behavior its
   scenario names, else a `RandomSeat`. An unknown seat or behavior is
@@ -511,7 +514,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
-| `Evidence`, `Report`, `PublicEntity`, `PublicMap` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
+| `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |

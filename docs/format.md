@@ -18,7 +18,7 @@ worked examples:
 | [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
 | [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
-| [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and nothing about which ship or whether it sank. |
+| [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and which ship went down when one does. |
 
 [The rulesets](#the-rulesets) says who is told what in each.
 
@@ -554,6 +554,23 @@ The compiler substitutes `${param}` in the pattern's `emits` and merges the
 result into the layer. The output is ordinary declarations, checked like any
 other. Two declarations that disagree are a conflict.
 
+A layer may also add to what a pattern emits by declaring it again: maps merge
+key by key, and a key both give must agree. That is how a pattern's field
+becomes [public](#public-kinds), since the pattern itself does not say:
+
+```yaml
+uses:
+  - { pattern: pool, with: { kind: machine, name: charge, max: "10" } }
+kinds:
+  machine:
+    fields:
+      charge: { type: int, public: true }   # the pool's field, and its `init`
+```
+
+A derived value a pattern emits needs nothing: an agent can read it when it can
+read everything the value is worked out from. A relation cannot be public, so
+what the `slots` pattern makes is out of an agent's reach.
+
 ## Layers
 
 A base ruleset lists what extensions may change:
@@ -1077,7 +1094,14 @@ returns it for the pending decision, `Seat.choose(request)` takes it, and
 ```ts
 type Report = { readonly key: string, readonly fields: Readonly<Record<string, Value>> }
 type Evidence = Readonly<Record<string, readonly Report[]>>
-type PublicMap = {
+type PublicMap = PublicGrid | PublicPlane
+type PublicPlane = {                        // a space with no grid
+  readonly grid: 'none'
+  readonly unit: number
+  readonly width: number
+  readonly height: number
+}
+type PublicGrid = {
   readonly grid: 'square'
   readonly adjacency: 4 | 8
   readonly corners: 'open' | 'closed'
@@ -1096,7 +1120,7 @@ type SeatRequest = {
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
   readonly actor?: string                  // the deciding agent, when its kind is public
-  readonly map?: PublicMap                 // absent without a grid
+  readonly map?: PublicMap                 // absent when the ruleset declares no space
   readonly options: readonly Option[]
   pick(count: number): number
 }
@@ -1114,7 +1138,8 @@ type SeatRequest = {
   reads is public, and are empty when the space has no such rule. It carries no
   id, no places and no mention of a private layer, whose name, values and writes
   would each disclose something. An author reports a place an agent should
-  know.
+  know. On a plane with no grid it is `{ grid: 'none', unit, width, height }`
+  and nothing else.
 - **`entities`** has one list for each [public kind](#public-kinds), empty when
   none is live, in the order `all.<kind>` gives. Each entry has the public
   fields alone. A private kind or field is not mentioned.
@@ -1136,8 +1161,8 @@ keeps evidence between requests. A random driver needs only `options` and
 `pick`. The utility driver (`UtilitySeat`) works a behavior's scores
 and parameter values out from the request alone: it rebuilds the public
 entities, the evidence and the public ground the request shows, and scores on
-them as the engine does on the pending evidence. A space with no grid has no
-`map`, so `space.width` and `space.height` read 0 for such a driver.
+them as the engine does on the pending evidence. It measures with the engine's
+own [host](host.md) when it is given one, built from the map the request shows.
 `Match.step(seats)` hands each seat's driver its request and takes the
 choice; `SeatChoice` is an index and, for a ranged option, its values. `Match.advance()` still returns the engine's
 `Decision`, with the seat and agent ids that route it. Pass the request alone to
@@ -1248,7 +1273,7 @@ same one.
   blocked` and the scenario's `blocked` end is labelled `at: blocked`, so the
   other player does not move first. The game of forty quiet king moves ends
   when the move that makes it is done.
-- **Junkyard** (`junkyard@0.5.0`). The yard is in the open: `machine`, `part`
+- **Junkyard** (`junkyard@0.5.1`). The yard is in the open: `machine`, `part`
   and `pile` are public kinds, the ground layer is public, and what a part is
   `on` (the machine it is bolted to, or the pile it lies in) is a public
   field. `mounts`, `holds`, `mountedOn` and `heldIn` are derived from it, in
@@ -1257,9 +1282,11 @@ same one.
   by the part, with its three drives): when the match starts, when a brain is
   bolted on or mended, and withdrawn when it is taken off, broken or burnt, so
   the acting machine's behavior scores from `reports.brain`. Each acting
-  machine is told `meltAt` by the `limit` report before it is asked. The pool,
-  slots and stacking patterns are written out by hand, since a pattern cannot
-  make a public field. The clock is `game.tick`, which starts at 1 and is
+  machine is told `meltAt` by the `limit` report before it is asked. Its
+  `charge` is the pool pattern, with the field [declared public beside
+  it](#patterns), and its `armor` is the stacking pattern. What it `mounts` is
+  written out where the slots pattern would serve, because that pattern makes a
+  relation, and an agent cannot read one. The clock is `game.tick`, which starts at 1 and is
   advanced at the end of the tick, followed by `validate: true` and
   `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
   at the end of every tick, even when no machine acts.
@@ -1295,7 +1322,7 @@ same one.
     `at: hand`. The last hand of a freeze-out therefore ends the match with
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
-- **Battleship** (`battleship@0.1.0`). The ships are the secret, and a shooter
+- **Battleship** (`battleship@0.2.0`). The ships are the secret, and a shooter
   is told the result of a shot and nothing else. `player` is a public kind:
   its seat and `shots`, the number of shots it has taken, are public, and the
   count goes up by one for every shot whatever it finds. `ship` is a private
@@ -1308,16 +1335,19 @@ same one.
   removes or reorders a square. Whether the shot struck a ship is worked out in
   the effects, after the choice. The shooter is then told one `shot` report
   (`recall: false`, key `x,y`, fields `at` and `hit`), whether it hit or missed.
-  No report says which ship, or that it is sunk, no signal or public count
-  does, and the opponent is told nothing of a shot. The scenario's two ends are
+  Nothing says which ship a hit is on while it is afloat. The shot that strikes
+  a ship's last square adds one `sunk` report (`recall: false`, the same key,
+  field `cells`): the squares the ship covered, every one of which the shooter
+  has hit. It names no ship and counts none, and the opponent is told nothing of
+  a shot. The scenario's two ends are
   checked at every settlement: a fleet is sunk when every square of every ship
   has been struck, so the match ends with the shot whose report tells the last
-  square, and with no earlier prompt or report to say that it is near. A square
+  square, and nothing earlier says how many ships are left. A square
   already tried and a square off the board are not options, and an index
   outside the offer raises `RuleError('no-option')` before anything is written:
   no shot is counted and the offer stays pending. The `hunter` behavior shoots
-  beside a square that hit, and on a checkerboard otherwise, from `reports.shot`
-  alone.
+  beside a hit on a ship it has not sunk, and on a checkerboard otherwise, from
+  those two reports alone.
   [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
   ([Paired runs](testing.md#paired-runs)).
 - **The 5e slice** (`dnd-5e-2024-slice@0.6.1`, with the `second-wind`
@@ -1590,10 +1620,14 @@ reactions:
   assigned instead. A default is worked out in the prompt's scope before
   anything is asked, so what the chosen intent does cannot change it. When no
   option was legal, `ifNone` runs first and the defaults are assigned after it.
-- An intent a referee adjudicates at a pending prompt returns to that prompt in
-  the same way. The prompt is still pending afterwards, as for any ruling, so a
-  later choice assigns the locals again, and a prompt that then has no legal
-  option assigns the defaults.
+- **A ruling's value stands in for the default.** A referee may adjudicate an
+  intent the pending prompt offers, for the agent it asks. What that intent
+  returns then replaces the default of each return it declares. The prompt is
+  still pending afterwards, as for any ruling, and asks again: a choice that
+  returns a value of its own then wins, as does another ruling, and a choice that returns nothing,
+  or a prompt with no legal option left, assigns what the ruling returned. A
+  ruling for another agent, or of an intent the prompt does not offer, returns
+  nothing to it.
 
 #### Signal returns
 

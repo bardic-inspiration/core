@@ -151,13 +151,11 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
 
 What core does not do.
 
-- Space is a two-dimensional square grid, or a plane with no grid.
-  `space.vertical` is refused.
+- Space is a square grid, flat or [vertical](format.md#vertical-space), or a
+  plane with no grid.
 - A plane with no grid has a size and places. No rule can ask a spatial
   question of it, and no host is built for it.
 - The two space rules read one cell's layers and nothing else.
-- An intent chosen at a prompt returns no value to the effects that
-  prompted it, and a signal returns none to what emitted it.
 - A log does not hold its map; it holds what play changed on it.
 - A write to one key of a map-typed global logs `{ t: 'global', field, key, value }` and `apply` updates only `draft.game[field][key]`; a whole-map write logs `{ t: 'global', field, value }`.
 - Core tracks read dependencies for cached derived values, scenario end conditions, settlement kind checks, and evidence settling so unaffected entries are carried across state transitions and only expressions whose dependencies changed are re-evaluated.
