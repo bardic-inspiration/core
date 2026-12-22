@@ -94,13 +94,15 @@ type At = [block: string, index: number];
  * effects run under, which every entry they log records. The flow has none.
  * In format 4, `root` marks the block of an outer action: the intent a choice
  * or ruling enters outside any unresolved action. Leaving it settles the action.
+ * `toPrompt` names the intent a prompt's `as` takes returns from, and
+ * `fromReaction` marks a reaction, whose returns pass to the next one.
  */
 type Frame =
-  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; returns?: { local: string; returned: string }[] }
+  | { f: 'block'; block: string; pc: number; vars: Vars; boundary: boolean; cause?: number; root?: true; returns?: { local: string; returned: string }[]; toPrompt?: string; fromReaction?: true }
   | { f: 'each'; at: At; items: Value[]; i: number; entered?: true }
   | { f: 'while'; at: At; entered?: true }
-  | { f: 'emit'; signal: string; args: Vars; i: number; seq: number }
-  | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean };
+  | { f: 'emit'; signal: string; args: Vars; i: number; seq: number; as?: { local: string; returned: string }[] }
+  | { f: 'prompt'; at: At; agent: string; given: Vars; asked: boolean; finished: boolean; defaults?: Vars; none?: true };
 
 /** Bounds for a ranged scalar parameter, evaluated in the deciding agent's view. */
 export interface RangeSpec {
@@ -454,6 +456,8 @@ export class Match {
           const reactions = this.registry.signals.get(top.signal)!.reactions;
           if (top.i >= reactions.length) {
             this.stack.pop();
+            const caller = this.stack.findLast((frame) => frame.f === 'block') as Extract<Frame, { f: 'block' }>;
+            for (const { local, returned } of top.as ?? []) this.bind(caller, local, top.args[returned]);
             break;
           }
           const index = top.i++;
@@ -461,24 +465,29 @@ export class Match {
           this.coverage?.reactionTriggered(top.signal, index);
           if (reaction.when && this.sessionNow().eval(reaction.when, this.hydrated(top.args)) !== true) break;
           this.coverage?.reactionMatched(top.signal, index);
-          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: structuredClone(top.args), boundary: true, cause: top.seq });
+          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: structuredClone(top.args), boundary: true, cause: top.seq, fromReaction: true });
           break;
         }
         case 'prompt': {
           const fx = this.effect(top.at) as Extract<Fx, { op: 'prompt' }>;
-          if (top.finished || (top.asked && !fx.repeat)) {
+          if (top.finished || top.none || (top.asked && !fx.repeat)) {
             this.stack.pop();
+            // No option was legal: the defaults come after `ifNone`.
+            if (top.none) this.giveDefaults(top, fx);
             break;
           }
           const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
           this.settlePerception(this.cause());
           const options = this.enumerate(top, fx, seat, agent);
           if (options.length === 0) {
-            this.stack.pop();
-            if (!top.asked) {
-              this.coverage?.promptBranch(`${top.at[0]}.${top.at[1]}`, false);
-              if (fx.ifNone) this.push(fx.ifNone);
+            if (top.asked) {
+              this.stack.pop();
+              break;
             }
+            this.coverage?.promptBranch(`${top.at[0]}.${top.at[1]}`, false);
+            if (fx.as.length > 0) top.none = true;
+            else this.stack.pop();
+            if (fx.ifNone) this.push(fx.ifNone);
             break;
           }
           if (this.decisions >= this.scenario.maxDecisions) {
@@ -558,7 +567,7 @@ export class Match {
     }, undefined, this.cause());
     this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
-    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent);
+    this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent, frame);
   }
 
   /**
@@ -801,7 +810,9 @@ export class Match {
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
     this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
-    this.enter(intent, actorSeat, clonedParams, seq, agent);
+    // A ruling at a pending prompt returns to it as a choice does.
+    const top = this.stack[this.stack.length - 1];
+    this.enter(intent, actorSeat, clonedParams, seq, agent, wasPending && top?.f === 'prompt' ? top : undefined);
   }
 
   private resolveAgent(agentId: string, where: string): { agent: string; seat: string } {
@@ -1172,9 +1183,24 @@ export class Match {
   private leave(frame: Extract<Frame, { f: 'block' }>): void {
     this.stack.pop();
     if (frame.root) this.settle(frame.cause);
+    if (frame.toPrompt !== undefined) this.returnToPrompt(frame);
+    if (frame.fromReaction) {
+      // What a reaction left in the returns is what the next one starts from. Params stay as they were emitted.
+      const emit = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'emit' }>;
+      for (const name of this.registry.signals.get(emit.signal)!.returns.keys()) emit.args[name] = frame.vars[name];
+    }
     if (!frame.returns) return;
     const caller = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'block' }>;
     for (const { local, returned } of frame.returns) this.bind(caller, local, frame.vars[returned]);
+  }
+
+  /** A chosen or ruled intent has finished: what it returns, or else the default, goes to the caller of the prompt. */
+  private returnToPrompt(frame: Extract<Frame, { f: 'block' }>): void {
+    const prompt = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
+    const fx = this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>;
+    const declared = this.registry.intents.get(frame.toPrompt!)!.returns;
+    const caller = this.stack.findLast((candidate) => candidate.f === 'block') as Extract<Frame, { f: 'block' }>;
+    for (const { local, returned } of fx.as) this.bind(caller, local, declared.has(returned) ? frame.vars[returned] : prompt.defaults![returned]);
   }
 
   private intentVars(intent: IntentSpec, seat: string, params: Record<string, Value>, agent?: string): Vars {
@@ -1186,10 +1212,23 @@ export class Match {
     return vars;
   }
 
-  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string): void {
+  private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>): void {
     // An intent chosen while an action is unresolved is part of that action.
     const root = this.staged && !this.inRoot();
-    this.stack.push({ f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause, ...(root ? { root: true as const } : {}) });
+    const returning = prompt !== undefined && (this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>).as.length > 0;
+    this.stack.push({
+      f: 'block', block: intent.effects, pc: 0, vars: this.intentVars(intent, seat, params, agent), boundary: true, cause,
+      ...(root ? { root: true as const } : {}), ...(returning ? { toPrompt: intent.name } : {}),
+    });
+  }
+
+  /** Gives the caller of a prompt the defaults for what no intent returned. Its frame is already off the stack. */
+  private giveDefaults(prompt: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, only?: Set<string>): void {
+    const caller = this.stack.findLast((frame) => frame.f === 'block') as Extract<Frame, { f: 'block' }>;
+    for (const { local, returned } of fx.as) {
+      if (only && !only.has(returned)) continue;
+      this.bind(caller, local, prompt.defaults![returned]);
+    }
   }
 
   /**
@@ -1554,7 +1593,9 @@ export class Match {
         const raw = dehydrate(this.evaluate(fx.agent));
         if (typeof raw !== 'string') throw new RuleError('invalid-value', `${fx.agent.path}: expected an agent entity`);
         this.resolveAgent(raw, fx.agent.path);
-        this.stack.push({ f: 'prompt', at, agent: raw, given: this.bound(fx.with, raw), asked: false, finished: false });
+        // A default is worked out here, in the caller's scope, before anything is asked.
+        const defaults = this.bound(fx.defaults);
+        this.stack.push({ f: 'prompt', at, agent: raw, given: this.bound(fx.with, raw), asked: false, finished: false, ...(fx.as.length > 0 ? { defaults } : {}) });
         break;
       }
       case 'done': {
@@ -1565,11 +1606,13 @@ export class Match {
       }
       case 'emit': {
         const args = this.bound(fx.args);
+        const returns = this.registry.signals.get(fx.signal)!.returns;
+        // The log says what was emitted. What the reactions return is not an entry of its own.
         const seq = this.record(
-          { t: 'signal', name: fx.signal, args: Object.fromEntries(Object.entries(args).map(([name, { v }]) => [name, v])) },
+          { t: 'signal', name: fx.signal, args: Object.fromEntries(Object.entries(args).filter(([name]) => !returns.has(name)).map(([name, { v }]) => [name, v])) },
           undefined, this.cause(),
         );
-        this.stack.push({ f: 'emit', signal: fx.signal, args, i: 0, seq });
+        this.stack.push({ f: 'emit', signal: fx.signal, args, i: 0, seq, ...(fx.as.length > 0 ? { as: fx.as.map(({ local, returned }) => ({ local, returned })) } : {}) });
         break;
       }
       case 'call': {

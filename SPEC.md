@@ -66,7 +66,7 @@ Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 Format 4 replaces the checkpoint, driver and log contracts. The release
 requires the [game contract](spec/game-contract.md), [returned
-values](#returned-values), [vertical space](docs/format.md#vertical-space) and these
+values](docs/format.md#returned-values), [vertical space](docs/format.md#vertical-space) and these
 observable results across the [paired tests](spec/game-ontology.md#paired-tests).
 
 - An author can disclose a transient event to a specific observer, mask
@@ -164,96 +164,6 @@ the performance targets are measured and reported, never gated on time
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
 
-## Returned values
-
-Release: v2.0.0. Plan: #103.
-
-An intent chosen at a prompt can return values to the effects that prompted
-it, and reactions to a signal can transform values returned to what emitted
-the signal.
-Why: without it, everything a reaction or mid-resolution choice changes in
-flight must be created and destroyed as an entity for the purpose, at two log
-entries each. Chess's promotion returns a piece kind; 5e's Counterspell and
-damage reduction return values to the spell or attack in flight.
-
-### Intent returns (`prompt ... as`)
-
-```yaml
-intents:
-  counterspell:
-    actor: creature
-    returns: { countered: bool }
-    effects:
-      - let: { countered: "!saved" }
-
-# At the prompt site:
-- prompt:
-    agent: foe
-    offer: [counterspell, holdReaction]
-    as: { wasCountered: countered }
-    default: { countered: false }
-```
-
-- An intent may declare `returns: Record<string, ValueType>`. Its `effects`
-  block must bind every declared return variable on every execution path
-  before finishing (checked at compile time, `INV-2`).
-- A `prompt` may declare `as: Record<string, string>` (local variable name to
-  intent return name) and `default: Record<string, Expr>` (keyed by return
-  name).
-- Refused at compile time (`INV-2`):
-  - `as` on a `repeat: true` prompt;
-  - `as` naming a return that no offered intent declares, or two offered
-    intents declaring the same return name with different types;
-  - `prompt.default` omitting a return named in `as` (needed when no option is
-    legal, or when the chosen intent does not declare it);
-  - `as` binding a reserved variable name.
-- At runtime, if the chosen intent declares the return, its final bound value
-  is assigned to the caller's local variable. If the chosen intent omits that
-  return, or if no option was legal (after `ifNone` runs, if any), the
-  matching `default` expression (evaluated in the caller's scope before the
-  prompt pushed) is assigned.
-- An intent a referee adjudicates at a pending prompt returns to it the same
-  way.
-
-### Signal returns (`emit ... as`)
-
-```yaml
-signals:
-  wound.incoming:
-    params: { target: creature, damageType: damageType }
-    returns: { amount: int }
-
-reactions:
-  - on: wound.incoming
-    when: "damageType in target.resists"
-    do:
-      - let: { amount: "floorDiv(amount, 2)" }
-
-# At the emit site:
-- emit: wound.incoming
-  with: { target: target, damageType: damageType, amount: "max(0, amount)" }
-  as: { dealt: amount }
-```
-
-- A signal may declare `returns: Record<string, ValueType>`. Return names may
-  not collide with `params` names or reserved variables (`INV-2`).
-- Every `emit` of that signal must pass initial values for all `params` and
-  all `returns` in `with:`. `as:` is optional.
-- Reactions run in a fixed order: the base ruleset's, then each extension's,
-  in the order the extensions were given to `compile`; within one document, in
-  declaration order (a kit pattern's reactions stand where it is used). Each
-  reaction's `when` and `do` see `params` (immutable) and the current values
-  of `returns` (mutable via `let`, type-checked against the declared return
-  type).
-- Each reaction's final `returns` values become the input `returns` values of
-  the next reaction. When all reactions finish, `emit`'s `as` binds the final
-  values into the emitter's scope. A reaction that prompts carries its
-  `returns` across the decision.
-- Return passing adds no log entries; `replay` reproduces it deterministically
-  (`INV-3`, `INV-4`).
-- A returned value belongs to the rules. An agent learns of it only through a
-  [report](docs/format.md#reports).
-
 ## Modules
 
 Release: v2.1.0. Plan: #35.
@@ -304,7 +214,7 @@ game with variant rule sets, are the same shape.
   as two classes) and make each module readable from its own `requires` list.
 - **Module order.** The topological order of `requires`, ties broken by
   `base.modules` order. Within the base ruleset it orders the reactions to one
-  signal ([Signal returns](#signal-returns-emit--as)) and the sources of a
+  signal ([Signal returns](docs/format.md#signal-returns)) and the sources of a
   composed derived value (`INV-3`).
 
 ## Composed derived values
