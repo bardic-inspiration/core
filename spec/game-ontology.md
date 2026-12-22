@@ -1,7 +1,7 @@
 # Game ontology
 
-How an attempt is offered and resolved, how paired tests compare what an agent
-is given, and what ends when a block ends.
+How an attempt is offered and resolved, and how paired tests compare what an
+agent is given.
 
 Release: v2.0.0. Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
@@ -77,34 +77,3 @@ test each continuation against its own expected evidence.
 These tests apply equally to closed games and games with a referee. Include
 a positive control in which the rules deliberately reveal the secret.
 A runtime that hides everything fails that case.
-
-## What ends when a block ends?
-
-The runtime tracks execution order, including a nested reaction that pauses
-for a choice and resumes. The ruleset gives that completion meaning in
-the game. Returning from a procedure need not advance time, expose
-intermediate writes, validate a position or end a match.
-
-Format 4 retires the standalone checkpoint. Authors can attach
-different meanings to the same moment or schedule them separately.
-Prefer existing blocks, calls and named signals wherever they suffice.
-Declaring an unused procedure cannot change any of the answers below.
-
-| Question | Independent rule |
-|---|---|
-| What runs next? | Blocks and calls establish order and scope. A prompt suspends execution. |
-| What happened in play? | A named signal such as `hand.completed` can carry the cause and details of an occurrence. |
-| When does an agent observe? | Observe shown cards while they are face up, even if nobody chooses before they are hidden. |
-| How much game time passes? | A hand, round or tick advances only the clocks the rules give it. A strategy can age evidence separately. |
-| When must state be valid? | A chip transfer can conserve the total across two writes. A check after both writes does not imply rollback. |
-| When can play end? | A scenario can evaluate victory after the hand settles. Revealing cards alone need not trigger it. |
-| What bounds execution? | Runtime limits still protect play that never reaches a game-defined boundary. |
-
-### Timing tests
-
-- **Transient reveal.** In a contested poker showdown, expose the live
-  hands, award the pot and hide the hands without an intervening prompt.
-  An observer sees the shown cards while face up, never a folded opponent's
-  cards. After concealment the current view excludes them. Test recall
-  with default recall and with explicit forgetting. End the match here in one
-  run to catch implementations that wait for another decision.
