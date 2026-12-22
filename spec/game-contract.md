@@ -74,6 +74,7 @@ type SeatRequest = {
   readonly reports: Evidence
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
+  readonly actor?: string                  // the deciding agent, when its kind is public
   readonly map?: PublicMap                 // absent without a grid
   readonly options: readonly Option[]
   pick(count: number): number
@@ -102,8 +103,13 @@ disclose something. An author reports a place an agent should know.
 is live, in the order `all.<kind>` gives. Each entry has the public fields
 alone. A private kind or field is not mentioned.
 
+`actor` is the deciding agent's id when its kind is public, so it always names
+an entry in `entities`. It is absent when the kind is private.
+Why: a score may read `actor` for a public kind, and a driver that has the
+request alone must be able to work out the same score.
+
 The request has no state, seat union, agent id or subject id, except the ids of
-public entities in `entities` and `options`. It has no log,
+public entities in `entities`, `actor` and `options`. It has no log,
 diagnostic, private metadata or arbitrary query callbacks. `pick` uses
 the deciding seat's independent stream. It reveals only the requested
 bounded draw. A stale request cannot draw for a different decision.
