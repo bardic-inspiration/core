@@ -235,11 +235,3 @@ Declaring an unused procedure cannot change any of the answers below.
   cards. After concealment the current view excludes them. Test recall
   with default recall and with explicit forgetting. End the match here in one
   run to catch implementations that wait for another decision.
-
-## Replay and forks
-
-Check a prefix before and after each change of evidence. Restoring a pending decision preserves
-its offers, apparent identities, recall and suspended work. Fork before a
-correction and apply it on one branch only. The other branch retains its
-own evidence. Repeating the original choices and draws reproduces the
-original continuation, including observations made after the last prompt.

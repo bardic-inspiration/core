@@ -164,6 +164,46 @@ Replaying a recorded override consumes the corresponding dice from the
 snapshot's queue. A fork inherits any remaining dice unless it supplies its
 own `rolls`.
 
+#### Snapshots in format 4
+
+A format 3 snapshot is as it was. A format 4 `Snapshot` is plain data (it
+survives a JSON round trip) and holds `format: 4`, the seed, the full log and
+the state that log folds to, the execution frames with the open root and the
+bindings of any contact an intent's effects are working on, the decision
+count, an uncommitted seat draw (`drawn`), the dice still queued (`rolls`),
+and, while a decision is pending, the entity behind each contact of each
+option (`offered`, one entry per option, `null` where it has none). The
+report, recall and recognition data travel in the state. A driver object, a
+strategy cache or anything else a driver keeps never does. A snapshot is
+privileged: it may hold private bindings, so it is kept with the log, not
+shown to a seat.
+
+`Match.restore` checks before it runs anything, and raises
+`RuleError('diverged')` when:
+
+- `format` is not `4`: a format 3 snapshot, or one with no format, is refused
+  naming the snapshot and the expected format.
+- Its seed entry is not this match: `format`, `ruleset` id and version,
+  `extensions`, `mapHash`, `scenarioHash` and `core` are compared as `replay`
+  compares a log, and its `seed` must be its log's.
+- Its state is not what its log folds to, or a binding in its frames names an
+  entity its log did not create where it says.
+
+The pending offer is worked out again from the restored state when `advance`
+is called, and its bindings must be the ones the snapshot holds; otherwise
+`advance` raises `diverged`. A `replay` or `fork` given `{ from: snapshot }`
+also refuses a snapshot whose log is not a prefix of the log it replays, entry
+for entry, before any decision is asked. A referee's `author` or `adjudicate`
+at the pending decision discards the offer and the bindings it held.
+
+A match stopped by a failed check stays stopped: its snapshot holds the error
+as `stopped` (its `message`), and a restored match raises it again, as
+`invalid-value`, from every step. A match restored, or forked, and given the original choices and
+draws plays out the original continuation, inside a nested choice too: after a
+seat draw, and in a reaction with a value in flight and dice queued. A branch
+shares nothing with its source, so correcting a memory on one leaves the
+other's evidence as it was.
+
 ### Roll overrides
 
 `new Match(registry, scenario, seed, { rolls })` and

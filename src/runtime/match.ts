@@ -7,7 +7,7 @@
 
 import { freeze } from 'immer';
 import { RuleError, TARGETS, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
-import { hashMap, hashScenario } from '../hash.ts';
+import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
@@ -20,7 +20,38 @@ import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
 import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
 import { dialectOf, publicDialect } from '../validate.ts';
-import { apply, emptyState, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { checkMetadata } from './metadata.ts';
+import { apply, emptyState, fold, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+
+/**
+ * Refuses a format 4 snapshot that is not the match it claims to be, before anything runs: its format, its seed
+ * metadata, and that its state and the bindings in its frames are what its own log folds to.
+ */
+function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapshot): void {
+  const diverged = (message: string) => new RuleError('diverged', message);
+  const input = snapshot as Partial<Snapshot> | null;
+  if (input === null || typeof input !== 'object') throw diverged('the snapshot is not a format 4 snapshot: expected an object holding format 4');
+  if (input.format !== 4) {
+    throw diverged(`the snapshot is not a format 4 snapshot: it has ${input.format === undefined ? 'no format' : `format ${JSON.stringify(input.format)}`}, expected format 4`);
+  }
+  const log = input.log;
+  const first = Array.isArray(log) ? log[0] : undefined;
+  if (first?.t !== 'seed') throw diverged('the snapshot is not a format 4 snapshot: its log does not start with its seed');
+  checkMetadata(registry, scenario, first, 'the snapshot');
+  if (input.seed !== first.seed) throw diverged(`the snapshot's seed (${JSON.stringify(input.seed)}) is not its log's (${JSON.stringify(first.seed)})`);
+  if (canonicalJson(fold(log!)) !== canonicalJson(input.state)) throw diverged('the snapshot\'s state is not what its log folds to');
+  const made = new Map<string, number>();
+  for (const e of log!) if (e.t === 'create') made.set(e.id, e.seq);
+  for (const frame of input.stack ?? []) {
+    if (frame.f !== 'block') continue;
+    for (const target of frame.targets ?? []) {
+      const at = target.binding && made.get(target.binding.id);
+      if (target.binding && at !== target.binding.created) {
+        throw diverged(`the snapshot's binding of "${target.param}" names ${target.binding.id} as created at entry ${target.binding.created}, which its log does not hold`);
+      }
+    }
+  }
+}
 
 function affectedDeps(prevState: State, event: Write | Marker): string[] {
   switch (event.t) {
@@ -223,6 +254,12 @@ export interface Snapshot {
   /** Uncommitted seat stream position after pick() at this prompt. */
   drawn?: number;
   rolls?: number[];
+  /** Format 4 only. The snapshot's format. */
+  format?: 4;
+  /** Format 4 only. The failed check that stopped play: a restored match stays stopped. */
+  stopped?: { message: string };
+  /** Format 4 only. The entity behind each contact of each option of the pending decision, by option; null where an option has none. */
+  offered?: (Record<string, Binding> | null)[];
 }
 
 /** A change a referee seat authors directly. Each must still be an instance of what the ruleset declares. */
@@ -256,6 +293,8 @@ export class Match {
   private readonly offerBindings = new WeakMap<Decision, (Record<string, Binding> | undefined)[]>();
   /** True when restored from a snapshot taken at a pending prompt before `advance` has re-enumerated it. */
   private restoredAtPending = false;
+  /** Format 4: the bindings a snapshot held for the pending offer, until `advance` has re-enumerated it and found them the same. */
+  private restoredOffer: (Record<string, Binding> | null)[] | null = null;
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
   /** Format 4: the failed check that stopped play. Every later step raises it again. */
@@ -298,6 +337,10 @@ export class Match {
       this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt';
       this.decisions = snapshot.decisions;
       this.drawn = snapshot.drawn ?? null;
+      if (this.staged) {
+        if (snapshot.stopped) this.stopped = new RuleError('invalid-value', snapshot.stopped.message);
+        this.restoredOffer = snapshot.offered ?? null;
+      }
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
       if (snapshot.rolls) this.rolls = [...snapshot.rolls];
@@ -348,14 +391,21 @@ export class Match {
    * a restored match plays on exactly as the original would have.
    */
   snapshot(): Snapshot {
+    const offer = this.pending ? this.offerBindings.get(this.pending) : this.restoredOffer;
     return structuredClone({
       seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions, awareness: this.awareness,
       ...(this.drawn === null ? {} : { drawn: this.drawn }),
       ...(this.rolls.length > 0 ? { rolls: this.rolls } : {}),
+      ...(this.staged ? {
+        format: 4 as const,
+        ...(this.stopped ? { stopped: { message: this.stopped.message } } : {}),
+        ...(offer ? { offered: offer.map((bindings) => bindings ?? null) } : {}),
+      } : {}),
     });
   }
 
   static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot, options?: { coverage?: CoverageTracker }): Match {
+    if (dialectOf(registry) !== publicDialect) checkSnapshot(registry, scenario, snapshot);
     Match.restoring = structuredClone(snapshot);
     try {
       return new Match(registry, scenario, snapshot.seed, options);
@@ -494,6 +544,14 @@ export class Match {
           this.settlePerception(this.cause());
           const caught: Record<string, Binding>[] = [];
           const options = this.enumerate(top, fx, seat, agent, undefined, caught);
+          if (this.restoredOffer) {
+            const held = this.restoredOffer;
+            this.restoredOffer = null;
+            const now = options.map((_, i) => caught[i] ?? null);
+            if (canonicalJson(held) !== canonicalJson(now)) {
+              throw new RuleError('diverged', 'the snapshot\'s pending offer disagrees with the evidence its log holds: the bindings it carries are not the ones the actor holds');
+            }
+          }
           if (options.length === 0) {
             if (top.asked) {
               this.stack.pop();
@@ -810,6 +868,7 @@ export class Match {
     const wasPending = this.pending !== null || this.restoredAtPending;
     this.pending = null;
     this.restoredAtPending = false;
+    this.restoredOffer = null;
     this.drawn = null;
     for (const event of events) this.record(event, seat, undefined, wasPending);
     // A batch outside an outer action settles on commit. While one is suspended, victory waits for it.
@@ -848,6 +907,7 @@ export class Match {
     const wasPending = this.pending !== null || this.restoredAtPending;
     this.pending = null;
     this.restoredAtPending = false;
+    this.restoredOffer = null;
     this.drawn = null;
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
     this.recordPerceivedAction(agent, intentName, seq);

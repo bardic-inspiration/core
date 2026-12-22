@@ -65,29 +65,6 @@ Remove `stripPerception` and `ignorePerception` at the public cutover; the
 format 4 path uses neither. Any build-step import uses complete format 4
 logs. A stripped log still contains world secrets.
 
-## Continuations
-
-Plan: #103.
-
-`Snapshot` requires `format: 4`, full log and matching state, seed,
-execution frames, open root and pending decision bindings, decision
-count, any uncommitted draw and remaining roll overrides. It retains
-report, recall and recognition data through the state. No driver object
-or strategy cache travels in a snapshot.
-
-Before executing or restoring, validate the format and seed metadata,
-including scenario and map hashes, ruleset and extension identity and
-compatible versions. Reject a legacy, missing or mismatched format with
-`RuleError('diverged')` identifying the input and expected format.
-A snapshot offered to replay or fork must match the source log prefix.
-A restored offer, its private bindings and the evidence must agree with
-that prefix. Reject inconsistent state or bindings before asking a driver.
-
-Fork only at a decision. Restore and reselect the original option to
-obtain the same continuation with the same inputs. A branch that corrects
-a memory must not alter the original. Test after a seat draw and inside
-the damage reaction, including pending return values and a queued roll.
-
 ## Fixture migration
 
 Plan: #103.

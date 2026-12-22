@@ -159,6 +159,9 @@ guarantee under design.
 - A snapshot is taken while a decision is pending. A match restored from
   one plays on as the original would have. `replay` and `fork` may start
   from a snapshot of the same log.
+  In format 4 a restore or a fork checks the snapshot against its own log, and
+  against the log it replays, before it runs anything
+  ([snapshots](api.md#snapshots-in-format-4)).
 - A record is worked out from a log alone, and only from the log of a match
   that has ended. It holds nothing that differs between two runs of the same
   seed.
