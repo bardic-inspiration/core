@@ -9,7 +9,7 @@ import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { dialectOf, publicDialect, type Issue } from '../validate.ts';
 import { instantiate } from './instantiate.ts';
-import { buildMap, createGround, fitsRuleset, listedCells, loadMap } from './map.ts';
+import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
 
@@ -56,7 +56,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats };
   const play = (on: SpaceMap) => {
     map = on;
-    world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit }, seats };
+    world = { host: noSpace, space: { width: on.width, height: on.height, unit: on.unit, ...(on.levels === undefined ? {} : { levels: on.levels }) }, seats };
     if (on.grid !== 'square') return;
     // The geometry host is built once per map; live ground overlays cell values and blocking in O(1).
     world.host = (options.host ?? createGridHost)(on);
@@ -86,13 +86,19 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     const height = doc.space?.height ?? registry.space.height;
     if (width === undefined || height === undefined) issue('invalid', 'space', 'the ruleset has a space, so the scenario must name a map or give a width and height');
     else if (registry.space.grid === 'none' && doc.space?.cells) issue('invalid', 'space.cells', 'the ruleset has no grid, so its maps have no cells');
-    else if (fitsRuleset(registry, width, height, issue, 'space')) {
-      const before = issues.length;
-      const content = { cells: listedCells(doc.space?.cells, 'space.cells'), places: doc.space?.places, placesPath: 'space.places' };
-      const built = buildMap(registry, width, height, content, issue);
-      // A refused map is never handed to a host.
-      if (issues.length === before) play(built);
-      else world = { host: noSpace, space: { width, height, unit: built.unit }, seats };
+    else if (doc.space?.levels !== undefined && !isVertical(registry)) issue('invalid', 'space.levels', 'the ruleset is flat, so its maps have no levels');
+    else if (isVertical(registry) && (doc.space?.levels ?? registry.space.levels) === undefined) {
+      issue('invalid', 'space', 'the ruleset has a vertical space, so the scenario must name a map or give a width, a height, and levels');
+    } else {
+      const levels = isVertical(registry) ? (doc.space?.levels ?? registry.space.levels) : undefined;
+      if (fitsRuleset(registry, width, height, issue, 'space', levels)) {
+        const before = issues.length;
+        const content = { cells: listedCells(doc.space?.cells, 'space.cells'), places: doc.space?.places, placesPath: 'space.places' };
+        const built = buildMap(registry, width, height, content, issue, undefined, levels);
+        // A refused map is never handed to a host.
+        if (issues.length === before) play(built);
+        else world = { host: noSpace, space: { width, height, unit: built.unit, ...(levels === undefined ? {} : { levels }) }, seats };
+      }
     }
   } else if (doc.space) issue('invalid', 'space', 'the ruleset declares no space');
 
@@ -122,7 +128,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
       if (typeof value !== 'string' || registry.kinds.get(kind)?.fields.get(name)?.type.k !== 'cell') return [name, value];
       const place = map?.places[value];
       if (!place) issue('unknown', `${path}.fields.${name}`, `the map has no place called "${value}"`);
-      return [name, place ? [place.x, place.y] : value];
+      return [name, place ? (place.z === undefined ? [place.x, place.y] : [place.x, place.y, place.z]) : value];
     }));
 
   (doc.entities ?? []).forEach((entity, index) => {

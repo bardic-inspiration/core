@@ -62,7 +62,7 @@ describe('compile', () => {
     ['a pattern missing a param', (d) => { d.uses = [{ pattern: 'pool', with: { kind: 'token', name: 'hp' } }]; }, /pattern "pool" needs "max"/],
     ['a pattern given an unknown param', (d) => { d.uses = [{ pattern: 'check', with: { name: 'test', dice: 3 } }]; }, /has no param "dice"/],
     ['a relation to an unknown kind', (d) => { d.relations = { holds: { from: 'token', to: 'bag' } }; }, /unknown kind "bag"/],
-    ['vertical movement, which core does not support yet', (d) => { d.space = { grid: 'square', vertical: true }; }, /vertical movement is not supported/],
+    ['vertical space, which format 3 does not have', (d) => { d.space = { grid: 'square', vertical: true }; }, /vertical space is a format 4 feature/],
     ['a mixed-type table', (d) => { d.tables = { odd: { a: 1, b: 'two' } }; }, /table entries must share one type/],
   ];
 

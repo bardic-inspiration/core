@@ -265,8 +265,17 @@ const stagedEffect = {
   })),
 };
 
+// Vertical space: a cell, a place, and a size have the coordinates of their space, two or three. Whether the count fits is checked against the ruleset.
+const upTo3 = (items: Schema, minItems = 2): Schema => ({ type: 'array', items, minItems, maxItems: 3 });
+const stagedCells = { type: 'array', items: { ...cells.items, properties: { at: upTo3({ type: 'integer' }) } } };
+const stagedPlaces = named(closed({ at: upTo3({ type: 'number' }), size: upTo3({ type: 'number', exclusiveMinimum: 0 }) }, ['at']));
 const report = closed({ fields: typeMap, subject: name, recall: { const: false } }, ['fields']);
 const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
+
+const stagedSpace = closed({
+  ...body.space.properties, layers: stagedLayers, levels: { type: 'integer', minimum: 1 },
+  size: closed({ min: upTo3({ type: 'integer', minimum: 1 }), max: upTo3({ type: 'integer', minimum: 1 }) }),
+}, ['grid']);
 
 const staged = (schema: Schema, changes: Schema = {}): Schema => {
   const { $defs: defs, properties, ...rest } = united(schema) as { $defs?: Schema; properties: Schema };
@@ -275,14 +284,19 @@ const staged = (schema: Schema, changes: Schema = {}): Schema => {
 
 export const stagedSchemas: Record<DocumentType, Schema> = {
   ruleset: staged(rulesetSchema, {
-    space: closed({ ...body.space.properties, layers: stagedLayers }, ['grid']),
+    space: stagedSpace,
     reports: named(report),
   }),
   extension: staged(extensionSchema, { reports: { type: ['object', 'array'] } }),
   kit: staged(kitSchema),
   behaviorSet: staged(behaviorSetSchema),
-  map: staged(mapSchema),
+  map: staged(mapSchema, {
+    levels: { type: 'integer', minimum: 1 },
+    rows: { type: 'array', minItems: 1, items: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } }] } },
+    cells: stagedCells, places: stagedPlaces,
+  }),
   scenario: staged(scenarioSchema, {
+    space: closed({ width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 }, levels: { type: 'integer', minimum: 1 }, cells: stagedCells, places: stagedPlaces }, ['width', 'height']),
     end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: expr, outcome: exprMap }, ['when', 'outcome']) },
     limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
   }),

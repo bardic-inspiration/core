@@ -6,7 +6,7 @@
 
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
-import { plain, registerFunctions, tracedHost, type Cell } from '../lib/functions.ts';
+import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, type Value } from '../runtime/state.ts';
 import { invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
@@ -158,7 +158,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     blocks: new Map<string, Fx[]>(), checkpoints: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
-  if (registry.space.vertical) issue('invalid', 'space.vertical', 'vertical movement is not supported by this core yet');
+  // Vertical space is format 4's. Format 3 stays flat.
+  const staged = (doc as { format?: number }).format === 4;
+  const vertical = staged && registry.space.vertical === true && registry.space.grid === 'square';
+  if (registry.space.vertical === true && !staged) issue('invalid', 'space.vertical', 'vertical space is a format 4 feature');
+  else if (registry.space.vertical === true && registry.space.grid !== 'square') issue('invalid', 'space.vertical', 'vertical space needs a square grid');
+  if (!vertical && registry.space.levels !== undefined) issue('invalid', 'space.levels', 'a flat space has no levels: declare vertical: true');
   // Without a grid a space is a plane: it has a unit, a size, places, and a standard map, and nothing about cells.
   const gridless = ['grid', 'unit', 'size', 'places', 'map'];
   for (const key of Object.keys(doc.space ?? {})) {
@@ -168,10 +173,18 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   const { size } = registry.space;
   if (size) {
-    const [least, most] = [size.min ?? [1, 1], size.max ?? [Infinity, Infinity]];
-    if (least[0] > most[0] || least[1] > most[1]) issue('invalid', 'space.size', 'the smallest map is larger than the largest');
-    const fixed = [registry.space.width, registry.space.height];
-    if (fixed.some((side, i) => side !== undefined && (side < least[i] || side > most[i]))) issue('invalid', 'space.size', 'the fixed width and height are outside these bounds');
+    const count = vertical ? 3 : 2;
+    const sizes = [size.min, size.max].filter((bound): bound is number[] => bound !== undefined);
+    if (sizes.some((bound) => bound.length !== count)) {
+      issue('invalid', 'space.size', vertical ? 'the size of a vertical space is three numbers: width, height, and levels' : 'the size of a flat space is two numbers: width and height');
+    } else {
+      const [least, most] = [size.min ?? Array(count).fill(1), size.max ?? Array(count).fill(Infinity)];
+      if (least.some((low, i) => low > most[i])) issue('invalid', 'space.size', 'the smallest map is larger than the largest');
+      const fixed = vertical ? [registry.space.width, registry.space.height, registry.space.levels] : [registry.space.width, registry.space.height];
+      if (fixed.some((side, i) => side !== undefined && (side < least[i] || side > most[i]))) {
+        issue('invalid', 'space.size', `the fixed ${vertical ? 'width, height, and levels are' : 'width and height are'} outside these bounds`);
+      }
+    }
   }
 
   for (const [name, layerDoc] of Object.entries(registry.space.layers ?? {})) {
@@ -261,22 +274,23 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       host: registry.trace ? tracedHost(session.host, registry.trace) : session.host,
       width: session.world.space.width,
       height: session.world.space.height,
+      levels: session.world.space.levels,
       corners: ground.corners,
-      blocksMove: (cell: { x: number; y: number }) => {
-        session.noteDep(`m:${cell.x},${cell.y}`);
+      blocksMove: (cell: Point) => {
+        session.noteDep(`m:${cellKey(cell)}`);
         return ground.blocksMove(overlay, cell);
       },
-      blocksSight: (cell: { x: number; y: number }) => {
-        session.noteDep(`m:${cell.x},${cell.y}`);
+      blocksSight: (cell: Point) => {
+        session.noteDep(`m:${cellKey(cell)}`);
         return ground.blocksSight(overlay, cell);
       },
-      cellAt: (cell: { x: number; y: number }) => {
-        session.noteDep(`m:${cell.x},${cell.y}`);
+      cellAt: (cell: Point) => {
+        session.noteDep(`m:${cellKey(cell)}`);
         return ground.cellAt(overlay, cell);
       },
     };
   };
-  registerFunctions(env, spaceNow);
+  registerFunctions(env, spaceNow, vertical);
 
   // A cell's layer values, typed from the declarations, so `cellAt(c).terain` fails the build.
   class CellData {
@@ -292,7 +306,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
-    if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height) throw new RuleError('no-space', `cellAt: (${at.x}, ${at.y}) is off the map`);
+    if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height || (ctx.levels !== undefined && (at.z! < 0 || at.z! >= ctx.levels))) {
+      throw new RuleError('no-space', `cellAt: ${at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`} is off the map`);
+    }
     return registry.cellData(ctx.cellAt(at));
   }) as never);
 
@@ -346,6 +362,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     width: (self) => BigInt(self.$s.world.space.width),
     height: (self) => BigInt(self.$s.world.space.height),
     unit: (self) => BigInt(self.$s.world.space.unit),
+    ...(vertical ? { levels: (self: { $s: Session }) => BigInt(self.$s.world.space.levels!) } : {}),
   });
   class Tables {}
   const celTables = new Tables() as Record<string, unknown>;
@@ -357,7 +374,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   env.registerType('Game', { ctor: Game, fields: Object.fromEntries([...globals].map(([name, spec]) => [name, celType(spec.type)])) } as never);
   env.registerType('All', { ctor: All, fields: Object.fromEntries([...kinds.keys()].map((name) => [name, `list<kind.${name}>`])) } as never);
-  env.registerType('Space', { ctor: Space, fields: { width: 'int', height: 'int', unit: 'int' } } as never);
+  env.registerType('Space', { ctor: Space, fields: { width: 'int', height: 'int', unit: 'int', ...(vertical ? { levels: 'int' } : {}) } } as never);
   env.registerType('Tables', { ctor: Tables, fields: tableTypes } as never);
 
   // Per-agent memory types (exposed to behavior expressions only, never to rules/gates/domains/derived/end).

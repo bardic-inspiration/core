@@ -1,0 +1,46 @@
+# A vertical fixture: climbers step through a tower of several levels, and
+# wear down each floor they stand on. Format 4, the only format with height.
+format: 4
+ruleset: { id: tower, version: 0.1.0 }
+
+seats: [a, b]
+
+globals:
+  steps: { type: int, default: 0 }
+
+space:
+  grid: square
+  adjacency: 8
+  unit: 5
+  vertical: true
+  size: { min: [1, 1, 1], max: [8, 8, 6] }
+  layers:
+    solid: { type: bool, default: false }
+    worn: { type: int, default: 0, mutable: true }
+  blocksMove: "cell.solid"
+  blocksSight: "cell.solid"
+
+kinds:
+  climber:
+    agent: { seat: owner }
+    fields:
+      owner: seat
+      pos: cell
+
+intents:
+  step:
+    params:
+      climber: { type: climber, in: "all.climber.filter(c, c.owner == seat)" }
+      to: { type: cell, in: "neighbors(climber.pos)" }
+    effects:
+      - set: { climber.pos: to, game.steps: game.steps + 1 }
+      - at: to
+        set: { worn: cellAt(to).worn + 1 }
+
+flow:
+  - while: "true"
+    do:
+      - each: c
+        in: all.climber
+        do:
+          - prompt: { agent: c, offer: [step] }
