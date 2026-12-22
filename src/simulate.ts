@@ -137,7 +137,7 @@ export function prepareSimulation(options: SimulateOptions): PreparedSimulation 
         bound = Object.fromEntries(nonRefereeSeats.map((id) => [id, new RandomSeat()]));
       } else if (typeof spec === 'string') {
         const behavior = behaviors.byName.get(spec);
-        if (behavior) bound = Object.fromEntries(nonRefereeSeats.map((id) => [id, new UtilitySeat(behavior)]));
+        if (behavior) bound = Object.fromEntries(nonRefereeSeats.map((id) => [id, new UtilitySeat(behavior, { host: scenario.host })]));
       } else if (isSeat(spec)) {
         bound = Object.fromEntries(nonRefereeSeats.map((id) => [id, spec]));
       } else {

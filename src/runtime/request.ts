@@ -10,7 +10,7 @@
 import { freeze } from 'immer';
 import type { BehaviorSpec, Registry } from '../compile/program.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
-import { rowOrder, type CellValues, type Point, type SpaceMap } from '../lib/functions.ts';
+import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
 import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
@@ -19,7 +19,10 @@ import { emptyState, recalled, type Experience, type State, type Value } from '.
 
 export type Report = { readonly key: string; readonly fields: Readonly<Record<string, Value>> };
 export type Evidence = Readonly<Record<string, readonly Report[]>>;
-export type PublicMap = {
+/** A map as every agent knows it. A plane with no grid has a size and nothing else. */
+export type PublicMap = PublicGrid | PublicPlane;
+export type PublicPlane = { readonly grid: 'none'; readonly unit: number; readonly width: number; readonly height: number };
+export type PublicGrid = {
   readonly grid: 'square';
   readonly adjacency: 4 | 8;
   readonly corners: 'open' | 'closed';
@@ -85,8 +88,8 @@ export function publicEntities(registry: Registry, state: State): Record<string,
 }
 
 /** The map as every agent knows it: public layers alone, where the ground differs from its defaults, in the space's order. */
-export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap | undefined {
-  if (map.grid !== 'square') return undefined;
+export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap {
+  if (map.grid === 'none') return deep({ grid: 'none' as const, unit: map.unit, width: map.width, height: map.height });
   const layers = (registry.space.layers ?? {}) as Record<string, { public?: boolean }>;
   const shown = [...registry.cellLayers.keys()].filter((name) => layers[name]?.public === true);
   const project = (values: CellValues): CellValues => Object.fromEntries(shown.map((name) => [name, values[name]])) as CellValues;
@@ -139,8 +142,11 @@ export function chooseValues(behavior: BehaviorSpec, session: Session, option: O
   return out;
 }
 
+/** Builds the geometry a map is measured with, as `loadScenario` takes it. */
+export type HostFactory = (map: SpaceMap) => SpaceHost;
+
 /** What a request shows, as a session of its own: the public entities, the evidence, the public ground. Nothing is kept between requests. */
-function sessionOf(registry: Registry, request: SeatRequest): { session: Session; agent: string } {
+function sessionOf(registry: Registry, request: SeatRequest, host: HostFactory): { session: Session; agent: string } {
   const agent = request.actor ?? '\u0000agent';
   const state = emptyState();
   for (const [kind, list] of Object.entries(request.entities)) {
@@ -161,7 +167,8 @@ function sessionOf(registry: Registry, request: SeatRequest): { session: Session
   state.experience[agent] = held;
   let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats: [] };
   const shown = request.map;
-  if (shown) {
+  if (shown?.grid === 'none') world = { host: noSpace, space: { width: shown.width, height: shown.height, unit: shown.unit }, seats: [] };
+  else if (shown) {
     const map: SpaceMap = {
       grid: 'square', adjacency: shown.adjacency, corners: shown.corners, unit: shown.unit, width: shown.width, height: shown.height,
       ...(shown.levels === undefined ? {} : { levels: shown.levels }), defaults: { ...shown.defaults },
@@ -169,7 +176,7 @@ function sessionOf(registry: Registry, request: SeatRequest): { session: Session
       blocksMove: [...(shown.blocksMove ?? [])], blocksSight: [...(shown.blocksSight ?? [])], places: {},
     };
     world = {
-      host: createGridHost(map), ground: createGround(registry, map), seats: [],
+      host: host(map), ground: createGround(registry, map), seats: [],
       space: { width: map.width, height: map.height, unit: map.unit, ...(map.levels === undefined ? {} : { levels: map.levels }) },
     };
   }
@@ -187,17 +194,17 @@ function varsFor(registry: Registry, request: SeatRequest, session: Session, age
 }
 
 /** A behavior's utility for each option of a request, worked out from the request alone. */
-export function scoreRequest(behavior: BehaviorSpec, request: SeatRequest): number[] {
+export function scoreRequest(behavior: BehaviorSpec, request: SeatRequest, host: HostFactory = createGridHost): number[] {
   const { registry } = behavior;
-  const { session, agent } = sessionOf(registry, request);
+  const { session, agent } = sessionOf(registry, request, host);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
   return scoreOptions(behavior, session, request.options, (option) => varsFor(registry, request, session, agent, evidence, option));
 }
 
 /** The ranged parameter values a behavior chooses for option `index` of a request, worked out from the request alone. */
-export function chooseRequestValues(behavior: BehaviorSpec, request: SeatRequest, index: number): Record<string, number> {
+export function chooseRequestValues(behavior: BehaviorSpec, request: SeatRequest, index: number, host: HostFactory = createGridHost): Record<string, number> {
   const { registry } = behavior;
-  const { session, agent } = sessionOf(registry, request);
+  const { session, agent } = sessionOf(registry, request, host);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
   const option = request.options[index];
   return chooseValues(behavior, session, option, () => varsFor(registry, request, session, agent, evidence, option));

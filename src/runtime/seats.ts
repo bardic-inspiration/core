@@ -8,7 +8,7 @@
 import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
 import type { SeatChoice } from './match.ts';
-import { chooseRequestValues, scoreRequest, type Seat, type SeatRequest } from './request.ts';
+import { chooseRequestValues, scoreRequest, type HostFactory, type Seat, type SeatRequest } from './request.ts';
 import { stepCount, stepValue } from './range.ts';
 import type { Scenario } from './scenario.ts';
 
@@ -38,12 +38,15 @@ export class RandomSeat implements Seat {
 export class UtilitySeat implements Seat {
   readonly behavior: BehaviorSpec;
   readonly name: string;
-  constructor(behavior: BehaviorSpec) {
+  readonly #host?: HostFactory;
+  /** `host` is the engine's own geometry, called with the map a request shows. Absent: the reference grid host. */
+  constructor(behavior: BehaviorSpec, options: { host?: HostFactory } = {}) {
     this.behavior = behavior;
     this.name = behavior.name;
+    this.#host = options.host;
   }
   choose(request: SeatRequest): SeatChoice {
-    const scores = scoreRequest(this.behavior, request);
+    const scores = scoreRequest(this.behavior, request, this.#host);
     const valid = scores.filter((score) => !Number.isNaN(score));
     const top = valid.length === 0
       ? scores.map((_, index) => index)
@@ -53,7 +56,7 @@ export class UtilitySeat implements Seat {
         })();
     const index = top.length === 1 ? top[0] : top[request.pick(top.length)];
     if (!request.options[index].ranges) return index;
-    return { index, values: chooseRequestValues(this.behavior, request, index) };
+    return { index, values: chooseRequestValues(this.behavior, request, index, this.#host) };
   }
 }
 
@@ -86,7 +89,7 @@ export function bindSeats(scenario: Scenario, behaviors: Behaviors, bind: Record
     if (typeof chosen !== 'string') return [id, chosen];
     const behavior = behaviors.byName.get(chosen);
     if (!behavior) issues.push({ code: 'unknown', path: id in bind ? `bind.${id}` : `scenario.seats.${id}.behavior`, message: `unknown behavior "${chosen}"` });
-    return [id, behavior ? new UtilitySeat(behavior) : new RandomSeat()];
+    return [id, behavior ? new UtilitySeat(behavior, { host: scenario.host }) : new RandomSeat()];
   }));
   if (issues.length > 0) throw new CompileError(issues);
   return seats;

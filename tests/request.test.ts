@@ -2,11 +2,15 @@
 // engine's own view kept apart from it.
 
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadScenario, Match, RuleError, type Registry, type Scenario, compile as compileRuleset } from '../src/index.ts';
+import {
+  bindSeats, compile as compileRuleset, compileBehaviors, createGridHost, loadScenario, Match, RuleError, simulate,
+  type PublicGrid, type Registry, type Scenario, type Seat, type SpaceHost, type SpaceMap,
+} from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { scoreRequest } from '../src/runtime/request.ts';
 import { UtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
-import { compileWith, tiny, tinyScenario } from './helpers.ts';
+import { loadRuleset, loadScenarioFile, readMaps } from '../src/load.ts';
+import { behaviorsFor, compileWith, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
 
@@ -177,6 +181,13 @@ describe('the public entities', () => {
   });
 });
 
+/** The pending request's map, which this ruleset lays on a grid. */
+const grid = (match: Match): PublicGrid => {
+  const { map } = match.request();
+  if (map?.grid !== 'square') throw new Error('expected a square grid');
+  return map;
+};
+
 describe('the public map', () => {
   it('holds public layers alone, where the ground differs from its defaults, in the space\'s order', () => {
     const match = play();
@@ -195,7 +206,7 @@ describe('the public map', () => {
   it('has blocksSight when only public layers decide it, and empty lists when the space has no such rule', () => {
     const open = play(0, compile((d) => { d.space.blocksSight = 'cell.rock'; }));
     open.advance();
-    expect(open.request().map!.blocksSight).toEqual([{ x: 3, y: 0 }, { x: 1, y: 1 }]);
+    expect(grid(open).blocksSight).toEqual([{ x: 3, y: 0 }, { x: 1, y: 1 }]);
     const none = play(0, compile((d) => { delete d.space.blocksMove; delete d.space.blocksSight; }));
     none.advance();
     expect(none.request().map).toMatchObject({ blocksMove: [], blocksSight: [] });
@@ -208,10 +219,10 @@ describe('the public map', () => {
     });
     const match = play(0, registry);
     match.advance();
-    const before = match.request().map!;
+    const before = grid(match);
     match.submit(intentIndex(match, 'dig'));
     match.advance();
-    const after = match.request().map!;
+    const after = grid(match);
     expect(after.cells.map((c) => `${c.x},${c.y}`)).toEqual(['3,0', '0,1', '1,1']);
     expect(after.blocksMove).toHaveLength(3);
     expect(JSON.stringify({ ...after, cells: [], blocksMove: [] })).toBe(JSON.stringify({ ...before, cells: [], blocksMove: [] }));
@@ -389,5 +400,83 @@ describe('the drivers', () => {
     const first = seat.choose(match.request());
     expect(seat.choose(match.request())).toEqual(first);
     expect(Object.keys(seat).sort()).toEqual(['behavior', 'name']);
+  });
+});
+
+describe('a space with no grid', () => {
+  /** A plane of 12 by 8 units, where a score reads the size and nothing else can be asked. */
+  const plane = () => {
+    const doc = tiny();
+    doc.space = { grid: 'none', unit: 2 };
+    const registry = compileRuleset({ base: doc });
+    const scenario = loadScenario(registry, { ...tinyScenario(), space: { width: 12, height: 8, places: { pot: { at: [3, 3] } } } });
+    const set = compileBehaviors(registry, [tinyBehaviors({ eager: { scores: { bump: 'space.width * 100 + space.height * 10 + space.unit' } } })]);
+    return { registry, scenario, eager: set.byName.get('eager')! };
+  };
+
+  it('shows its size, and the bundled strategy scores with it as the engine does', () => {
+    const { registry, scenario, eager } = plane();
+    const match = new Match(registry, scenario, 1);
+    const decision = match.advance()!;
+    const request = match.request();
+    expect(request.map).toEqual({ grid: 'none', unit: 2, width: 12, height: 8 });
+    expect(Object.isFrozen(request.map)).toBe(true);
+    expect(scoreRequest(eager, request)).toEqual([1282]);
+    expect(match.scores(eager, decision.seat, decision.options)).toEqual([1282]);
+  });
+
+  it('has no map when the ruleset declares no space', () => {
+    const registry = compileRuleset({ base: tiny() });
+    const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
+    match.advance();
+    expect(match.request()).not.toHaveProperty('map');
+  });
+});
+
+describe('an engine with its own geometry', () => {
+  /** Straight-line distance, where the reference host counts a diagonal as one step. */
+  const straight = (map: SpaceMap): SpaceHost => ({
+    ...createGridHost(map), distance: (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y)) * map.unit,
+  });
+  const registry = loadRuleset('dnd-5e-2024-slice');
+  const maps = readMaps('dnd-5e-2024-slice');
+  const doc = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'mage-duel').doc;
+  const scenario = loadScenario(registry, doc, { maps, host: straight });
+  const set = behaviorsFor(registry);
+
+  /** How many decisions the bundled strategy took an option the engine scores below its best. */
+  const misjudged = (seats: Record<string, Seat>): number => {
+    const match = new Match(registry, scenario, 'x');
+    let count = 0;
+    for (let at = 0; at < 60; at++) {
+      const decision = match.advance();
+      if (!decision) break;
+      const scores = match.scores(set.byName.get(scenario.doc.seats[decision.seat].behavior!)!, decision.seat, decision.options);
+      const choice = seats[decision.seat].choose(match.request());
+      const index = typeof choice === 'number' ? choice : choice.index;
+      if (scores[index] < Math.max(...scores)) count++;
+      match.submit(index, typeof choice === 'number' ? undefined : choice.values);
+    }
+    return count;
+  };
+
+  it('is what the bundled strategy measures with, so it scores as the engine does', () => {
+    expect(misjudged(bindSeats(scenario, set))).toBe(0);
+    // The control: with the reference host it misjudges the same match.
+    const reference = Object.fromEntries(Object.entries(scenario.doc.seats).flatMap(([id, { behavior }]) => (behavior ? [[id, new UtilitySeat(set.byName.get(behavior)!)]] : [])));
+    expect(misjudged(reference)).toBeGreaterThan(0);
+  });
+
+  it('is what a batch measures with, and is given the public map alone', () => {
+    const given: SpaceMap[] = [];
+    const watched = loadScenario(registry, doc, { maps, host: (map) => { given.push(map); return straight(map); } });
+    expect(given).toHaveLength(1);
+    const behavior = Object.values(doc.seats)[0].behavior!;
+    for (const _ of simulate({ registry, scenarios: [watched], drivers: { one: behavior }, behaviors: set, seeds: 1 }));
+    expect(given.length).toBeGreaterThan(1);
+    for (const map of given.slice(1)) {
+      expect(map).not.toHaveProperty('id');
+      expect(map.places).toEqual({});
+    }
   });
 });

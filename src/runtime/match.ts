@@ -678,13 +678,12 @@ export class Match {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
-    const ground = this.scenario.world.ground;
-    const map = ground ? publicMapOf(this.registry, ground.mapAt(this.state.ground)) : undefined;
+    const map = this.scenario.mapAt(this.state);
     return freeze({
       ...evidenceOf(this.registry, this.state, decision.agent),
       entities: publicEntities(this.registry, this.state),
       ...(kind.public ? { actor: decision.agent } : {}),
-      ...(map ? { map } : {}),
+      ...(map ? { map: publicMapOf(this.registry, map) } : {}),
       options: structuredClone(decision.options),
       pick: (count: number) => {
         if (this.pending !== decision) throw new RuleError('no-decision', 'this request is stale: its decision has been taken');

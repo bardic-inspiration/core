@@ -166,7 +166,9 @@ describe('INV-6: what the cards reach', () => {
       const entities = request.entities as { player: { id: string; fields: Record<string, unknown> }[] };
       expect(entities.player.map((entry) => entry.id)).toEqual(ALL.map((id) => id));
       for (const entry of entities.player) expect(Object.keys(entry.fields).sort()).toEqual(['acted', 'chair', 'chips', 'committed', 'folded', 'seat', 'staked']);
-      expect(Object.keys(request).sort()).toEqual(['actor', 'entities', 'options', 'recall', 'reports']);
+      expect(Object.keys(request).sort()).toEqual(['actor', 'entities', 'map', 'options', 'recall', 'reports']);
+      // The table is a plane: its size, and nothing on it.
+      expect(request.map).toEqual({ grid: 'none', unit: 1, width: 12, height: 8 });
       expect(JSON.stringify(request)).not.toContain('deck');
       for (const option of request.options as Option[]) expect(Object.keys(option.params)).not.toContain('player');
     }

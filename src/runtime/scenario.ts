@@ -20,6 +20,8 @@ export interface Scenario {
   map?: SpaceMap;
   /** The map as it stands in a state: with what play has changed laid over it. For drawing any point of a match. */
   mapAt(state: State): SpaceMap | undefined;
+  /** The engine's host factory, when it gave one: the bundled strategy measures with it too. */
+  host?: (map: SpaceMap) => SpaceHost;
   /** The writes that build the starting state, in order. */
   setup: Write[];
   end: { at?: string; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
@@ -189,6 +191,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   const mapAt = (at: State) => (ground ? ground.mapAt(at.ground) : map);
   return {
     doc, world, map, mapAt, end, setup,
+    ...(options.host ? { host: options.host } : {}),
     maxDecisions: doc.limits?.maxDecisions ?? 10000,
   };
 }
