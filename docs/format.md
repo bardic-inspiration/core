@@ -1337,14 +1337,96 @@ differently is below; what is not there is as in the original.
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
 
-The same position gives the same moves in both formats: a port is compared with
-its original in lockstep, and over seeds 1 to 40 the records agree on the
-outcome, the decisions, the options offered, the entities made and unmade, the
-seats' intents and the signals. They differ in the log's own makeup alone: the
-`observe`, `withdraw` and `memory` entries a port adds, the `perceive` entries
-format 3 writes, the `link`s and `unlink`s that `on` replaces, the `player`
-param of an intent that the `actor` replaces, and the ids that a public kind
-counts for itself.
+- **The 5e slice** (`dnd-5e-2024-slice@0.6.0`, with the `second-wind`
+  extension at `0.2.0`). Every creature decides on what it has been told. A
+  `creature` is a private kind. `weapon` and `spell` are public kinds with
+  every field public, the catalogue each creature can read, and which of them
+  a creature wields or knows is its own `known` report, offered in the order the
+  catalogue was made, where format 3 offered them in the order they were linked
+  (the same in these scenarios). `terrain` is a public
+  layer, so every offer and score asks the map about steps (`neighbors`,
+  `cellAt`) and sight (`lineOfSight`). The intents name their `actor`, and a
+  `target` is a `string` parameter offered as a [contact](#attempts), found
+  in the effects with `targets(target)`. A creature knows:
+  - **Itself**, from `known` (told once, before play: its side, speed, hit
+    point maximum, reach, whether it has Nimble Escape, the ids of its weapons
+    and spells, and its own key) and `me` (its position, hit points, budgets,
+    Armor Class, conditions, spell slots, and whether it could ward). `me` is
+    told again when its turn comes, after each thing it does (an intent ends
+    by telling its actor), and before a reaction is asked of it, so that no
+    offer is made on a position the rules have since changed.
+  - **Whom it can see**, from `contact`: one for each creature in line of
+    sight that is not defeated, itself included, keyed by the creature's id
+    (what shows from outside: its side, position, hit points, whether it is
+    prone, paralyzed, shielded, marked or able). A creature out of sight is
+    withdrawn at the next telling. What was last seen is recalled, and
+    forgotten when the creature is defeated or its last place is reached with
+    nothing there. A behavior goes to the nearest enemy it can see, else to
+    where it last saw one, else advances on the middle of the map.
+  - **What it has seen at work**, from `resist`: a damage type a creature it
+    hurt took half of, told to the one that dealt the damage. A target's
+    resistances, its slots and whether it could ward are never told, so the
+    behaviors that read them in format 3 (the artillery's value of a fire spell
+    against a creature that resists fire, and of darts against one that could
+    ward) now read `resist` and nothing for the ward.
+  - **What a reaction is about**, from a report told for that decision alone
+    and then withdrawn: `leaving` (the key of the creature that is leaving
+    reach, before it is asked for an Opportunity Attack), `incoming` (the
+    attack roll that hit, or 0 for darts, before it is asked for a ward) and
+    `casting` (the key of the caster and the level of the spell, before it is
+    asked for a Counterspell). A Counterspell is itself a spell, so the
+    creatures it can be answered by are told and asked in the same way, and a
+    restore at any of these decisions continues the same way.
+  - **Returned values** stand where format 3 made an entity to carry a number.
+    `wound.incoming` returns the `amount` that a resistance halves, and
+    `spell.cast` returns whether it was `countered`, which the `counterspell`
+    intent returns when its saving throw fails. The `wound` and `casting`
+    kinds are gone, and with them their `create` and `destroy` entries, and
+    the `harm` procedure now says who dealt the damage.
+  The `second-wind` extension adds a `wind` report, how many it has left, told
+  at the start of each of the creature's turns and after it uses one.
+  The scenario's round limit is labelled `at: round` and the flow evaluates it
+  at the top of each round, as format 3 did when the round began. The match
+  ends when no enemy is left standing, once the action that defeated it has
+  settled.
+- **Where it differs from format 3.** Over seeds 1 to 40 the records do not
+  agree on the outcome: a creature scores from what it can know, so the same
+  behavior plays another game. What agrees is the rules. Played in lockstep
+  from the same seed, taking the same option at each decision, the two formats
+  offer the same moves at every position (compared as sets, since contacts are
+  listed in key order and format 3 listed creatures in the order they were
+  made), roll the same dice, and write the same to the creatures, the ground
+  and the end. Where a behavior scores an option differently, the cause is
+  one of five, each of them something a creature could not know or a choice
+  that depended on the order of the list:
+  - the damage type of a spell is resisted by its target, and the caster has
+    not seen it halved (`cast`, `castAt`);
+  - the target of darts could ward (`cast`);
+  - an enemy is out of sight, so a score that closes on, keeps from or counts
+    the enemy reads what is in sight or recalled;
+  - an ally is out of sight, so a score that counts or stays with allies reads
+    those in sight;
+  - a tie in `sortBy` goes to the creature first in key order, where it went
+    to the first made (`defender`, `packHunter`).
+
+  The log is larger and slower to play: a creature is told its own state and
+  each creature it can see before it decides. Over seeds 1 to 20, a decision takes 1,564 bytes of log
+  in `mage-duel` (format 3: 815), 2,665 in `pack-ambush` (772) and 1,463 in
+  `worg-vs-scout` (649), and a match takes 2.4 to 3.7 times as long to play.
+  Nearly all the added entries are the `observe` entries of these tellings; the
+  rest of the log is as before. The time is spent reading them: a `reports`
+  list is built, key by key, each time an expression reads it, and a score
+  reads it several times for each option.
+
+For checkers, junkyard and hold 'em, the same position gives the same moves
+in both formats: a port is compared with its original in lockstep, and over
+seeds 1 to 40 the records agree on the outcome, the decisions, the options
+offered, the entities made and unmade, the seats' intents and the signals. They
+differ in the log's own makeup alone: the `observe`, `withdraw` and `memory`
+entries a port adds, the `perceive` entries format 3 writes, the `link`s and
+`unlink`s that `on` replaces, the `player` param of an intent that the `actor`
+replaces, and the ids that a public kind counts for itself. The 5e slice
+differs as its entry says.
 
 #### Tests of a whole project
 

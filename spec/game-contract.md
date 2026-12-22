@@ -74,15 +74,6 @@ Name the observation points, clocks, validation and end schedules. Replace
 each fixture and its records in place. Never update a golden hash to hide
 a disclosure.
 
-### Tactical play
-
-The 5e ruleset, maps, extensions and profiles express per-creature sight and
-reaction offers. Test a ward, an opportunity attack and a nested counter with
-restored decisions. Terrain is a [public layer](../docs/format.md#the-public-map), so gates and
-scores ask the map about steps, cover and sight. They cannot ask it about a
-private layer or an unreported creature. If more content is present at
-cutover, apply the same evidence and replay checks to it.
-
 ## Public cutover
 
 Plan: #103.
@@ -90,7 +81,9 @@ Plan: #103.
 The published package, schemas, kit and Node and browser entry points
 agree on one format. Regenerate validators, kit and records together.
 Compare seeds 1–40 for each scenario, explain changed outcomes and verify
-raw cross-platform log equality for the browser suite. Recheck the
+raw cross-platform log equality for the browser suite. If more content is
+present at cutover than the ports cover, apply the same evidence and replay
+checks to it. Recheck the
 [quality bars](../docs/architecture.md#quality-bars), including the cost of
 an unrelated write. The host's four functions, platform constraints,
 rules' dice and separation of seat streams are unchanged.
