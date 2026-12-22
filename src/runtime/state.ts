@@ -107,6 +107,8 @@ export interface State {
   rng: number;
   /** Counter for generated entity ids. */
   nextId: number;
+  /** How many entities of each kind were ever created, which a public kind's generated ids count. */
+  kindIds: Record<string, number>;
   /** Each seat's own random stream, by seat, once that seat has drawn from it. */
   streams: Record<string, number>;
   /**
@@ -182,7 +184,7 @@ export type Marker =
 export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[]; pending?: true };
 
 export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {}, experience: {},
+  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {}, experience: {},
 });
 
 /** Applies one event. */
@@ -200,6 +202,7 @@ export function apply(state: State, event: Write | Marker): State {
       case 'create':
         draft.entities[event.id] = { kind: event.kind, fields: event.fields };
         draft.nextId += 1;
+        draft.kindIds[event.kind] = (draft.kindIds[event.kind] ?? 0) + 1;
         break;
       case 'set': {
         const entity = draft.entities[event.id];

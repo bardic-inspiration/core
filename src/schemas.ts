@@ -293,6 +293,9 @@ const upTo3 = (items: Schema, minItems = 2): Schema => ({ type: 'array', items, 
 const stagedCells = { type: 'array', items: { ...cells.items, properties: { at: upTo3({ type: 'integer' }) } } };
 const stagedPlaces = named(closed({ at: upTo3({ type: 'number' }), size: upTo3({ type: 'number', exclusiveMinimum: 0 }) }, ['at']));
 const report = closed({ fields: typeMap, subject: name, recall: { const: false } }, ['fields']);
+// A kind and a field may say whether every agent knows them.
+const stagedField = united({ anyOf: [{ type: 'string' }, closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' }, public: { type: 'boolean' } }, ['type'])] });
+const stagedKinds = united(named(closed({ ...body.kinds.additionalProperties.properties, public: { type: 'boolean' }, fields: named(stagedField) })));
 const stagedLayers = named(closed({ ...body.space.properties.layers.additionalProperties.properties, public: { type: 'boolean' } }, ['type', 'default']));
 
 // An intent names the kind of agent that acts it.
@@ -314,6 +317,7 @@ const staged = (schema: Schema, changes: Schema = {}): Schema => {
 export const stagedSchemas: Record<DocumentType, Schema> = {
   ruleset: staged(rulesetSchema, {
     space: stagedSpace,
+    kinds: stagedKinds,
     intents: stagedIntents,
     signals: stagedSignals,
     reports: named(report),

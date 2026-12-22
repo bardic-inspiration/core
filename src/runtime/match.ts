@@ -12,7 +12,7 @@ import { hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
-import { instantiate } from './instantiate.ts';
+import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned, snapToStep } from './range.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
@@ -629,7 +629,7 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown; evidence: Record<string, unknown> } {
+  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown; evidence: Record<string, unknown>; agentId?: string } {
     let agentId = agent;
     if (agentId !== undefined) {
       const resolved = this.resolveAgent(agentId, where);
@@ -643,18 +643,18 @@ export class Match {
     }
     const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     const memory = this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
-    return { session, memory, evidence: (agentId !== undefined && this.registry.evidenceFor?.(session, agentId)) || {} };
+    return { session, memory, evidence: (agentId !== undefined && this.registry.evidenceFor?.(session, agentId)) || {}, agentId };
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const { session, memory, evidence } = this.behaviorContext(seat, agent, 'scores');
+    const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
     return options.map((option) => {
       const score = behavior.scores.get(option.intent);
       if (!score) return 0;
       const vars = {
-        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session),
+        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
         memory,
         ...evidence,
       };
@@ -671,10 +671,10 @@ export class Match {
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     if (!option?.ranges) return {};
-    const { session, memory, evidence } = this.behaviorContext(seat, agent, 'chooseParams');
+    const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
     const exprs = behavior.chooseParam.get(option.intent);
     const vars = exprs
-      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params), session), memory, ...evidence }
+      ? { ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), memory, ...evidence }
       : undefined;
     const out: Record<string, number> = {};
     for (const [key, spec] of Object.entries(option.ranges)) {
@@ -720,7 +720,7 @@ export class Match {
     };
     for (const change of changes) {
       if ('create' in change) {
-        const id = change.create.id ?? `${change.create.kind}#${scratch.nextId}`;
+        const id = change.create.id ?? newEntityId(registry, scratch, change.create.kind);
         stage({ t: 'create', id, kind: change.create.kind, fields: instantiate(registry, world, scratch, change.create.kind, id, change.create.fields ?? {}) });
       } else if ('set' in change) {
         const { id, field, key, value } = change.set;
@@ -1256,6 +1256,8 @@ export class Match {
       const report: IntentExplanation | undefined = explain && { intent: name, domains: [], candidates: [] };
       if (report) explain!.push(report);
       const context: Record<string, unknown> = { seat, ...this.registry.evidenceFor?.(session, agent) };
+      // The acting agent is in evidence when every agent knows its kind.
+      if (intent.actor !== undefined && this.registry.kinds.get(intent.actor)?.public) context.actor = session.handle(agent, intent.actor);
       for (const param of intent.params) {
         if (!param.in && !param.range) context[param.name] = session.hydrate(frame.given[param.name].v, param.type);
       }
@@ -1555,7 +1557,7 @@ export class Match {
       }
       case 'create': {
         const given = Object.fromEntries(fx.fields.map(({ name, value }) => [name, dehydrate(this.evaluate(value))]));
-        const id = `${fx.kind}#${this.state.nextId}`;
+        const id = newEntityId(this.registry, this.state, fx.kind);
         const event: Write = { t: 'create', id, kind: fx.kind, fields: instantiate(this.registry, this.scenario.world, this.state, fx.kind, id, given) };
         const failed = new Session(this.registry, apply(this.state, event), this.scenario.world).failedChecks(id);
         if (failed.length > 0) throw new RuleError('invalid-value', `cannot create ${fx.kind}: ${failed.join('; ')}`);

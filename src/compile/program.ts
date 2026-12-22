@@ -39,6 +39,8 @@ export interface FieldSpec {
   init?: Compiled;
   /** Who may see the value; absent when every agent may. */
   visible?: VisibleSpec;
+  /** Whether every agent knows the value, in a public kind. Format 4; always false in format 3. */
+  public: boolean;
 }
 
 export interface DerivedSpec {
@@ -63,6 +65,8 @@ export interface AgentSpec {
 export interface KindSpec {
   name: string;
   agent?: AgentSpec;
+  /** Whether every agent knows, at every moment, which of its entities are live. Format 4; always false in format 3. */
+  public: boolean;
   /** Who may see instances of this kind; absent when every agent may. */
   visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;

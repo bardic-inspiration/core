@@ -8,7 +8,7 @@ import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { dialectOf, publicDialect, type Issue } from '../validate.ts';
-import { instantiate } from './instantiate.ts';
+import { instantiate, newEntityId } from './instantiate.ts';
 import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
@@ -132,7 +132,7 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     }));
 
   (doc.entities ?? []).forEach((entity, index) => {
-    const id = entity.id ?? `${entity.kind}#${state.nextId}`;
+    const id = entity.id ?? newEntityId(registry, state, entity.kind);
     try {
       const fields = placed(entity.kind, entity.fields ?? {}, `entities.${index}`);
       write({ t: 'create', id, kind: entity.kind, fields: instantiate(registry, world, state, entity.kind, id, fields) });

@@ -66,6 +66,8 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       return found && new Map<string, ValueType>([
         // Format 4 behaviors read evidence, which has no deciding seat.
         ...(registry.evidenceFor ? [] : [['seat', { k: 'seat' }] as [string, ValueType]]),
+        // The acting agent is in evidence when every agent knows its kind.
+        ...(found.actor !== undefined && registry.kinds.get(found.actor)?.public ? [['actor', { k: 'ref', kind: found.actor }] as [string, ValueType]] : []),
         ...found.params.filter((param) => !param.range).map((param): [string, ValueType] => [param.name, param.type]),
       ]);
     };
