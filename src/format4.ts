@@ -5,13 +5,12 @@
 
 import type { LayerInput } from './compile/layers.ts';
 import { layer } from './compile/layers.ts';
-import { CompileError, type CellLayerSpec, type Registry } from './compile/program.ts';
+import { CompileError, type CellLayerSpec, type Registry, type ReportSpec } from './compile/program.ts';
 import { resolve } from './compile/resolve.ts';
 import type {
   BehaviorSetDoc, CellLayerDoc, EffectDoc, ExtensionDoc, KitDoc, MapDoc, PatternDoc, RulesBody, RulesetDoc, ScenarioDoc, SpaceDoc,
 } from './format.ts';
 import { STAGED_FORMAT, type DocumentType } from './schemas.ts';
-import { parseType, showType, type ValueType } from './types.ts';
 import { setDialect, type Dialect, type Issue, type ValidationError, type Validator } from './validate.ts';
 import * as validators from './validators4.ts';
 
@@ -20,7 +19,10 @@ import * as validators from './validators4.ts';
 /** A shape of the public format with its `checkpoint` effect taken out, at any depth. */
 type Staged<T> = T extends { checkpoint: unknown } ? never : T extends object ? { [K in keyof T]: Staged<T[K]> } : T;
 
-export type EffectDoc4 = Staged<EffectDoc>;
+export interface ObserveDoc { observe: { to: string; report: string; key: string; with: Record<string, string | number | boolean>; subject?: string } }
+export interface WithdrawDoc { withdraw: { to: string; report: string; key?: string } }
+
+export type EffectDoc4 = Staged<EffectDoc> | ObserveDoc | WithdrawDoc;
 
 /** One thing the rules can tell one observer. */
 export interface ReportDoc {
@@ -101,15 +103,6 @@ const dialect: Dialect = {
 
 // ── The registry ───────────────────────────────────────────────────────────
 
-export interface ReportSpec {
-  name: string;
-  fields: Map<string, ValueType>;
-  /** The kind of its subject; absent when it has none. */
-  subject?: string;
-  /** Whether a delivery leaves something to recall. */
-  recall: boolean;
-}
-
 export interface CellLayerSpec4 extends CellLayerSpec {
   /** Whether every agent knows its value in every cell. */
   public: boolean;
@@ -117,35 +110,6 @@ export interface CellLayerSpec4 extends CellLayerSpec {
 
 export interface Registry4 extends Registry {
   cellLayers: Map<string, CellLayerSpec4>;
-  reports: Map<string, ReportSpec>;
-}
-
-const SCALAR_FIELDS = new Set<ValueType['k']>(['bool', 'int', 'number', 'string', 'enum', 'cell']);
-
-function resolveReports(doc: RulesetDoc4, issues: Issue[]): Map<string, ReportSpec> {
-  const names = { enums: new Set(Object.keys(doc.enums ?? {})), kinds: new Set(Object.keys(doc.kinds ?? {})) };
-  const reports = new Map<string, ReportSpec>();
-  for (const [name, report] of Object.entries(doc.reports ?? {})) {
-    const path = `ruleset.reports.${name}`;
-    const fields = new Map<string, ValueType>();
-    for (const [field, text] of Object.entries(report.fields)) {
-      const at = `${path}.fields.${field}`;
-      try {
-        const type = parseType(text, names);
-        const item = type.k === 'list' ? type.of : type;
-        if (SCALAR_FIELDS.has(item.k)) fields.set(field, type);
-        else issues.push({ code: 'type', path: at, message: `a report field holds a bool, int, number, string, enum, cell, or a list of one of these, not a ${showType(type)}` });
-      } catch (error) {
-        const { message } = error as Error;
-        issues.push({ code: message.startsWith('unknown type') ? 'unknown' : 'type', path: at, message });
-      }
-    }
-    if (report.subject !== undefined && !names.kinds.has(report.subject)) {
-      issues.push({ code: 'unknown', path: `${path}.subject`, message: `unknown kind "${report.subject}"` });
-    }
-    reports.set(name, { name, fields, ...(report.subject === undefined ? {} : { subject: report.subject }), recall: report.recall !== false });
-  }
-  return reports;
 }
 
 /**
@@ -159,7 +123,6 @@ export function compileFormat4(input: LayerInput): Registry4 {
   if (!layered || issues.length > 0) throw new CompileError(issues);
   const registry = resolve(layered, issues) as Registry4;
   const doc = layered.doc as RulesetDoc4;
-  registry.reports = resolveReports(doc, issues);
   for (const [name, spec] of registry.cellLayers) {
     registry.cellLayers.set(name, { ...spec, public: doc.space!.layers![name].public === true });
   }

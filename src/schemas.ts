@@ -254,7 +254,12 @@ const united = (node: unknown): unknown => {
 };
 
 // An effect is checked as the one its head key names, for the same reason. The head is each branch's first required key.
-const effectBranches = effect.oneOf.filter((branch) => !('checkpoint' in branch.properties));
+const effectBranches = [
+  ...effect.oneOf.filter((branch) => !('checkpoint' in branch.properties)),
+  // The effects that deliver and withdraw a report.
+  closed({ observe: closed({ to: expr, report: name, key: expr, with: exprMap, subject: expr }, ['to', 'report', 'key', 'with']) }, ['observe']),
+  closed({ withdraw: closed({ to: expr, report: name, key: expr }, ['to', 'report']) }, ['withdraw']),
+];
 const stagedEffect = {
   ...closed(Object.fromEntries(effectBranches.flatMap((branch) => Object.keys(branch.properties)).map((key) => [key, {}]))),
   anyOf: effectBranches.map((branch) => ({ required: [branch.required[0]] })),

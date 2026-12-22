@@ -55,7 +55,7 @@ and permissions intact at the same point in play.
 | What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
 | Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
 | When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](spec/game-ontology.md#replay-and-forks) |
-| What does an author write? | [Reports](spec/game-contract.md#reports), [recognition](spec/game-contract.md#recognition) and [recall](spec/game-contract.md#recall) |
+| What does an author write? | [Reports](docs/format.md#reports), [recognition](spec/game-contract.md#recognition) and [recall](spec/game-contract.md#recall) |
 | What does an engine send? | [Driver requests](spec/game-contract.md#driver-requests) and [continuations](spec/game-contract.md#continuations) |
 
 ## Objectives
@@ -252,7 +252,7 @@ reactions:
 - Return passing adds no log entries; `replay` reproduces it deterministically
   (`INV-3`, `INV-4`).
 - A returned value belongs to the rules. An agent learns of it only through a
-  [report](spec/game-contract.md#reports).
+  [report](docs/format.md#reports).
 
 ## Modules
 
@@ -350,7 +350,7 @@ kinds:
   viewer whenever any source reads something hidden from it, as any derived
   value is ([`docs/matches.md`](docs/matches.md) "Hidden information"). A
   deciding agent learns the value only through a
-  [report](spec/game-contract.md#reports).
+  [report](docs/format.md#reports).
 - Why: a class feature that changes how a number is worked out (Unarmored
   Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
   derived value another module owns, which [Modules](#modules) refuses. A

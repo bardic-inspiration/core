@@ -252,6 +252,8 @@ export class Match {
   private readonly checkByDep = new Map<string, Set<string>>();
   private readonly dirtyChecks = new Set<string>();
   private readonly visCache = new Map<string, { result: boolean; deps: Set<string>; dirty: boolean }>();
+  /** The log entry that created each entity, by id. */
+  private readonly createdAt = new Map<string, number>();
   private readonly visByDep = new Map<string, Set<string>>();
   readonly seed: string;
   readonly registry: Registry;
@@ -273,7 +275,12 @@ export class Match {
       this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
       this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
       if (snapshot.rolls) this.rolls = [...snapshot.rolls];
-      for (const e of snapshot.log) if (e.t === 'create') this.entityKinds.set(e.id, e.kind);
+      for (const e of snapshot.log) {
+        if (e.t === 'create') {
+          this.entityKinds.set(e.id, e.kind);
+          this.createdAt.set(e.id, e.seq);
+        }
+      }
       for (const [id, entity] of Object.entries(this.state.entities)) {
         const checks = registry.kinds.get(entity.kind)?.checks;
         if (checks) for (let i = 0; i < checks.length; i++) this.dirtyChecks.add(`${id}\u0000${i}`);
@@ -858,7 +865,10 @@ export class Match {
       ...(by ? { by } : {}),
       ...(pending ? { pending: true as const } : {}),
     } as GameEvent;
-    if (event.t === 'create') this.entityKinds.set(event.id, event.kind);
+    if (event.t === 'create') {
+      this.entityKinds.set(event.id, event.kind);
+      this.createdAt.set(event.id, entry.seq);
+    }
     if (event.t === 'intent') this.intents += 1;
     const prevState = this.state;
     this.state = apply(this.state, entry);
@@ -1272,6 +1282,48 @@ export class Match {
     return Object.fromEntries(bindings.map(({ name, type, value }) => [name, { t: type, v: dehydrate(this.evaluate(value)) }]));
   }
 
+  /** Runs `observe` or `withdraw`: every value is checked before anything is written. */
+  private report(fx: Extract<Fx, { op: 'observe' | 'withdraw' }>): void {
+    if (this.state.ended) return;
+    const spec = this.registry.reports.get(fx.report)!;
+    const agent = dehydrate(this.evaluate(fx.to));
+    const entity = typeof agent === 'string' ? this.state.entities[agent] : undefined;
+    if (typeof agent !== 'string' || !entity || !this.registry.kinds.get(entity.kind)?.agent) {
+      throw new RuleError('invalid-value', `${fx.to.path}: ${fx.op} needs a live agent`);
+    }
+    const key = fx.key === undefined ? undefined : dehydrate(this.evaluate(fx.key));
+    if (fx.key !== undefined && (typeof key !== 'string' || key === '')) {
+      throw new RuleError('invalid-value', `${fx.key.path}: a report key is a nonempty string`);
+    }
+    if (fx.op === 'withdraw') {
+      const held = this.state.experience[agent]?.[fx.report] ?? {};
+      const keys = key === undefined ? Object.keys(held) : [key as string];
+      // Withdrawing nothing writes nothing.
+      if (!keys.some((each) => held[each]?.current)) return;
+      this.write({ t: 'withdraw', agent, report: fx.report, ...(key === undefined ? {} : { key: key as string }) });
+      return;
+    }
+    const given = new Map(fx.fields.map(({ name, value }) => [name, value]));
+    const fields: Record<string, Value> = {};
+    for (const [name, type] of spec.fields) {
+      const value = given.get(name)!;
+      fields[name] = this.checked(type, dehydrate(this.evaluate(value)), value.path);
+    }
+    let subject: { id: string; created: number } | undefined;
+    if (fx.subject) {
+      const id = dehydrate(this.evaluate(fx.subject));
+      const created = typeof id === 'string' ? this.createdAt.get(id) : undefined;
+      if (typeof id !== 'string' || !this.state.entities[id] || created === undefined || this.state.entities[id].kind !== spec.subject) {
+        throw new RuleError('invalid-value', `${fx.subject.path}: a ${spec.subject} report needs a live ${spec.subject} as its subject`);
+      }
+      subject = { id, created };
+    }
+    this.write({
+      t: 'observe', agent, report: fx.report, key: key as string, fields,
+      ...(subject ? { subject } : {}), ...(spec.recall ? {} : { recall: false as const }),
+    });
+  }
+
   private execute(fx: Fx, frame: Extract<Frame, { f: 'block' }>): void {
     const at: At = [frame.block, frame.pc - 1];
     switch (fx.op) {
@@ -1407,6 +1459,10 @@ export class Match {
         });
         break;
       }
+      case 'observe':
+      case 'withdraw':
+        this.report(fx);
+        break;
       case 'checkpoint': {
         const cause = this.cause();
         // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel

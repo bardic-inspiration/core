@@ -34,6 +34,20 @@ export interface AgentMemory {
   actions: PerceivedAction[];
 }
 
+/** A report an agent holds now, with the entity it is privately about, if any. */
+export interface HeldReport {
+  fields: Record<string, Value>;
+  /** The subject and the log entry that created it, so a destroyed subject's id grants nothing. */
+  subject?: { id: string; created: number };
+}
+
+/** What one agent has for one `(report, key)`: the current report, and what it observed last, to recall. */
+export interface Experience {
+  current?: HeldReport;
+  /** The last observed fields. Absent for a report type that is current evidence only. */
+  base?: Record<string, Value>;
+}
+
 export interface State {
   /** Every live entity by id, in creation order. */
   entities: Record<string, Entity>;
@@ -61,6 +75,8 @@ export interface State {
   checkpointsByLabel: Record<string, number>;
   /** Per-agent memory, keyed by live agent entity id. */
   memory: Record<string, AgentMemory>;
+  /** Each live agent's evidence, by agent id, then report name, then key. */
+  experience: Record<string, Record<string, Record<string, Experience>>>;
 }
 
 export type Write =
@@ -87,6 +103,11 @@ export type Write =
   | { t: 'perceive'; kind: 'lost'; agent: string; target: string; whole: boolean; fields: Record<string, Value>; at: number }
   | { t: 'perceive'; kind: 'seen'; agent: string; target: string; whole: boolean; fields: string[]; at: number }
   | { t: 'perceive'; kind: 'action'; by: string[]; actor: string; archetype: string; intent: string; at: number }
+  | {
+      t: 'observe'; agent: string; report: string; key: string; fields: Record<string, Value>;
+      subject?: { id: string; created: number }; recall?: false;
+    }
+  | { t: 'withdraw'; agent: string; report: string; key?: string }
   | { t: 'end'; outcome: Record<string, Value> };
 
 /**
@@ -110,7 +131,7 @@ export type Marker =
 export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string | string[]; pending?: true };
 
 export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {},
+  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, streams: {}, ground: {}, ended: null, checkpoints: 0, checkpointsByLabel: {}, memory: {}, experience: {},
 });
 
 /** Applies one event. */
@@ -139,6 +160,7 @@ export function apply(state: State, event: Write | Marker): State {
       case 'destroy':
         delete draft.entities[event.id];
         delete draft.memory[event.id];
+        delete draft.experience[event.id];
         for (const mem of Object.values(draft.memory)) {
           if (mem.last[event.id] && !mem.last[event.id].whole) {
             delete mem.last[event.id];
@@ -201,6 +223,25 @@ export function apply(state: State, event: Write | Marker): State {
             }
           }
         }
+        break;
+      }
+      case 'observe': {
+        const entry = (((draft.experience[event.agent] ??= {})[event.report] ??= {})[event.key] ??= {});
+        entry.current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
+        if (event.recall !== false) entry.base = event.fields;
+        break;
+      }
+      case 'withdraw': {
+        const reports = draft.experience[event.agent]?.[event.report];
+        if (!reports) break;
+        for (const key of event.key === undefined ? Object.keys(reports) : [event.key]) {
+          const entry = reports[key];
+          if (!entry) continue;
+          delete entry.current;
+          if (entry.base === undefined) delete reports[key];
+        }
+        if (Object.keys(reports).length === 0) delete draft.experience[event.agent][event.report];
+        if (Object.keys(draft.experience[event.agent]).length === 0) delete draft.experience[event.agent];
         break;
       }
       case 'end':

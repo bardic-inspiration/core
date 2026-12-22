@@ -22,52 +22,6 @@ grant no driver access to state. The host still supplies geometry only, with a
 third coordinate where the ruleset declares [vertical
 space](../docs/format.md#vertical-space).
 
-## Reports
-
-Plan: #103.
-
-A delivery carries the fields its type
-[declares](../docs/format.md#report-declarations). A cell has the coordinates
-its space has. For example, a shot can disclose a result while a contact can
-identify an apparent target.
-
-After testing occupancy in the firing intent, deliver the result.
-
-```yaml
-- observe:
-    to: actor
-    report: shot
-    key: square
-    with: { square: square, hit: occupied }
-```
-
-`observe: { to, report, key, with, subject? }` executes once at its position
-in an effect list. Evaluate `to` (one live agent), `key` (nonempty string),
-each field in `with` and any `subject` in the authoritative effect scope.
-`report` is a literal name. Require exactly the declared fields and require
-a live subject of the declared kind exactly when specified. Validate before
-writing. Invalid runtime values raise `RuleError('invalid-value')` without a
-partial delivery. Use `each` to deliver to several agents in authored order.
-
-A delivery appends an immutable observation and replaces the current report at
-the observer's `(report, key)`. It also establishes a fresh recall entry
-there. `withdraw: { to, report, key }` removes the current report and its
-targeting permission only. Without `key` it removes every current report of
-that type from that observer, as one log entry. Withdrawing an absent report
-does nothing. Repeated observations are distinct events even when values
-match. No prompt, checkpoint, turn change or later read is needed. A ruleset
-can send initial reports in the opening flow before its first prompt and final
-reports before the effect that ends play.
-Why `key` is optional: a rule cannot list what an agent currently holds, so
-clearing last turn's legal moves would mean working out their keys again.
-
-The author explicitly discloses the report name, key, payload, recipient's
-receipt and position in that recipient's stream. A string made from a
-secret is a disclosure too. The compiler cannot infer which such strings
-are intentional. Use the [paired tests](game-ontology.md#paired-tests)
-to check the authored policy. No automatic report includes log positions,
-causes, match ids, hidden writes or timestamps.
-
 ## Recognition
 
 Plan: #103.
@@ -385,18 +339,17 @@ The seed entry stamps format 4 and the existing rule, map and scenario
 metadata. Include schedules in `hashScenario`. A change to declared report
 types requires a matching ruleset version change.
 `GameEvent` retains ordered `seq` and optional parent `cause`. Replace
-`perceive` and `checkpoint` with these private entries. Each has
-`agent`, `report` and `key` strings in addition to the fields below. `key` is
-absent only from a `withdraw` or `forget` of a whole report type.
+`perceive` and `checkpoint` with private entries: `observe` and `withdraw` are
+[built](../docs/format.md#the-log), and this one remains. It has `agent`,
+`report` and `key` strings in addition to the fields below. `key` is absent
+only from a `forget` of a whole report type.
 
 | Tag | Additional data | Fold operation |
 |---|---|---|
-| `observe` | `fields: Record<string, Value>`, optional `subject: { id: string, created: number }`, `recall: false` for a type declared so | Replace current and base values, clear edit, set private binding. With `recall: false`, replace the current value and binding alone. |
-| `withdraw` | None | Remove current value and binding. Without `key`, those of every key of that report. |
 | `memory` | `op: 'forget' \| 'replaceMemory' \| 'fabricate' \| 'restoreMemory'`, `fields` only for replacement or fabrication | Apply the [recall transition](#recall). A `forget` without `key` applies to every recalled key of that report. |
 
 `State.experience` replaces the previous action memory and checkpoint
-counters. It is keyed by live agent id, then report name and key. Each
+counters. It is built for current reports and bases; an edit remains. Each
 entry stores the current report and binding, base and edit where present.
 Destroying an observer drops its state. The log retains earlier deliveries.
 Index private subjects by creation event so destruction cannot grant new
