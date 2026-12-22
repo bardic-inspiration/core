@@ -327,7 +327,7 @@ space:
 
 Enforced by core for performance and safety (`INV-2` / `RuleError`), beside
 the bounds in [`docs/matches.md`](../docs/matches.md) and
-[the game contract](game-contract.md#suspension-and-limits):
+[`docs/format.md`](../docs/format.md#suspension-and-limits):
 
 | Bound | Value | Release |
 |---|---|---|

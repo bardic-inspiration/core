@@ -79,29 +79,6 @@ Plan: #103.
 Authors use explicit writes to game clocks and named signals for elapsed
 time. A driver can age evidence only from information made available to it.
 
-## Suspension and limits
-
-Plan: #103.
-
-Suspend the entire outer action on a nested prompt. Before asking, deliver
-only observations already executed. Resume exactly once after submission,
-including remaining reactions in authored order and pending
-[returned values](../docs/format.md#returned-values).
-A no-option branch runs its normal fallback without inventing a choice.
-
-For example, report an injury to the healer before the rescue prompt.
-After the response, report the resulting health to the party. A successful
-rescue prevents ordinary defeat. Declining produces one defeat after the
-second report. An explicit earlier exit stops the remaining work, including
-any pending reports. Suspension itself performs no check or disclosure.
-
-Keep the independent step guard of 1,000,000 interpreter steps per advance
-and the scenario decision cap (default 10,000). Exhausting the step guard
-raises `RuleError('limit')`. Needing another decision at the cap logs a
-terminal limit before requesting a driver. No report, clock change,
-signal, procedure return or empty prompt resets the step guard. Scenario
-limits on rounds or hands are ordinary authored end conditions.
-
 ## Public kinds
 
 Plan: #103.

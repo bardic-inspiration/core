@@ -235,14 +235,6 @@ Declaring an unused procedure cannot change any of the answers below.
   cards. After concealment the current view excludes them. Test recall
   with default recall and with explicit forgetting. End the match here in one
   run to catch implementations that wait for another decision.
-- **Suspension.** A damage signal prompts a rescuer. On resumption, run
-  the remaining effects once, retaining the cause and the chosen response.
-  A restore at that prompt gives the same continuation. The healer sees
-  the initial injury, the party sees the settled result and defeat waits
-  for the outer action unless explicitly scheduled [earlier](game-contract.md#settlement).
-- **Runaway execution.** A reaction that repeatedly triggers itself
-  without a decision, time advance or observation still reaches a finite
-  runtime bound. Repeating the run stops at the same point.
 
 ## Replay and forks
 
