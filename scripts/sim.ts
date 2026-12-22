@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CompileError } from '../src/index.ts';
 import { measure, shipped, type MatchRecord } from './measure.ts';
-import { staged, stagedRecords } from './staged.ts';
+import { measure4, staged, stagedRecords } from './staged.ts';
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => {
@@ -35,7 +35,7 @@ try {
     const played: MatchRecord[] = [];
     let ms = 0;
     for (let seed = 1; seed <= seeds; seed++) {
-      const result = measure(registry, loaded, behaviors, seed);
+      const result = (isStaged ? measure4 : measure)(registry, loaded, behaviors, seed);
       played.push(result.record);
       ms += result.ms;
       if (args.includes('--logs')) {

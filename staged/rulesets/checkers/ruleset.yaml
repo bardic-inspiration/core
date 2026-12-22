@@ -1,0 +1,128 @@
+# English draughts. A closed game written in the open-game format: nothing is
+# authored during play, and the scenario declares the end. Everything on the
+# board is public, so an offer reads the board directly; the one thing an agent
+# is told is the piece that must keep jumping.
+format: 4
+ruleset: { id: checkers, version: 0.4.0, title: Checkers (English draughts) }
+
+seats: [red, black]
+
+# The board is the ruleset's standard map, maps/board.yaml, and every scenario is played on it.
+space:
+  grid: square
+  adjacency: 8
+  size: { min: [8, 8], max: [8, 8] }
+  map: { standard: board, only: true }
+
+globals:
+  chain: { type: string, default: "", doc: "The piece that must keep jumping, if any." }
+  blocked: { type: string, default: "", doc: The seat that had no legal move. }
+  quiet: { type: int, default: 0, doc: King moves since the last capture or man move. }
+
+kinds:
+  player:
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+  piece:
+    public: true
+    fields:
+      owner: { type: seat, public: true }
+      pos: { type: cell, public: true }
+      king: { type: bool, default: false, public: true }
+    derived:
+      forward: { type: int, value: "self.owner == 'red' ? 1 : -1" }
+      farRow: { type: int, value: "self.owner == 'red' ? space.height - 1 : 0" }
+      steps:
+        type: list<cell>
+        doc: The empty squares this piece can step to.
+        value: >-
+          [self.pos.offset(1, 1), self.pos.offset(-1, 1), self.pos.offset(1, -1), self.pos.offset(-1, -1)]
+          .filter(t, inBounds(t)
+            && (self.king || (t.y - self.pos.y) * self.forward > 0)
+            && !all.piece.exists(p, p.pos == t))
+      jumps:
+        type: list<cell>
+        doc: The squares this piece can land on by jumping an enemy.
+        value: >-
+          [self.pos.offset(2, 2), self.pos.offset(-2, 2), self.pos.offset(2, -2), self.pos.offset(-2, -2)]
+          .filter(t, inBounds(t)
+            && (self.king || (t.y - self.pos.y) * self.forward > 0)
+            && !all.piece.exists(p, p.pos == t)
+            && all.piece.exists(p, p.pos == self.pos.mid(t) && p.owner != self.owner))
+    checks:
+      - that: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
+        message: a piece stands on a dark square of the board
+      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
+        message: two pieces cannot share a square
+
+reports:
+  # The piece that must keep jumping, told to the player whose chain it is.
+  chain:
+    fields: { piece: string }
+
+intents:
+  jump:
+    doc: Capture by jumping. A piece that can jump again must.
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat && (reports.chain.size() == 0 || p.id == reports.chain[0].fields.piece))" }
+      to: { type: cell, in: piece.jumps }
+    effects:
+      - each: captured
+        in: "all.piece.filter(p, p.pos == piece.pos.mid(to))"
+        do:
+          - destroy: captured
+      - set: { piece.pos: to, game.quiet: 0 }
+      - if: "!piece.king && to.y == piece.farRow"
+        then:
+          - set: { piece.king: true, game.chain: "''" }
+          - withdraw: { to: actor, report: chain }
+          - done: true
+        else:
+          - if: "piece.jumps.size() > 0"
+            then:
+              - set: { game.chain: piece.id }
+              - observe: { to: actor, report: chain, key: "'chain'", with: { piece: piece.id } }
+            else:
+              - set: { game.chain: "''" }
+              - withdraw: { to: actor, report: chain }
+              - done: true
+
+  step:
+    doc: Move one square diagonally. Not allowed while any capture is available.
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat)" }
+      to: { type: cell, in: piece.steps }
+    gate:
+      - "reports.chain.size() == 0"
+      - "!all.piece.exists(p, p.owner == actor.seat && p.jumps.size() > 0)"
+    effects:
+      - set: { game.quiet: "piece.king ? game.quiet + 1 : 0" }
+      - set: { piece.pos: to }
+      - if: "!piece.king && to.y == piece.farRow"
+        then:
+          - set: { piece.king: true }
+      - done: true
+
+flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
+  - while: true
+    do:
+      - each: player
+        in: all.player
+        do:
+          - prompt:
+              agent: player
+              offer: [jump, step]
+              repeat: true
+              ifNone:
+                - set: { game.blocked: player.seat }
+                # The game ends here, before the other player's turn: the player who cannot move has lost.
+                - evaluateEnd: blocked

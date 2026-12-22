@@ -1219,6 +1219,11 @@ its contents are format 3's, as they were.
   compile (a document in another format is refused naming the format it
   received), for a scenario that plays differently from its record or has
   none, and for a staged tree with no ruleset.
+- **The drivers** of a staged match are format 4's: `measure4`, which the
+  gate and `sim --staged` use, gives each seat an `EvidenceUtilitySeat` for
+  the behavior its scenario names (a `RandomSeat` without one) and plays with
+  `stepEvidence`, so a behavior scores from the evidence request alone. The
+  shipped rulesets keep format 3's `measure` and `bindSeats`.
 - **`npm run sim -- --staged`** plays the staged scenarios over seeds 1 to 40
   and writes `staged/matches.jsonl`, as `npm run sim` writes
   `data/matches.jsonl`. Run it and commit the file after an intended change
@@ -1232,7 +1237,7 @@ its contents are format 3's, as they were.
   partway, restores it, plays on, and replays the log, reporting whether the
   restored log equals an uninterrupted one and whether replay folds to the
   same state. It reaches core only through `api`, with the names the
-  package exports (`loadProject`, `Match`, `bindSeats`, `replay`, `fold`,
+  package exports (`loadProject`, `Match`, `EvidenceUtilitySeat`, `RandomSeat`, `replay`, `fold`,
   `hashLog`), so the cutover hands it the installed package.
 - **A ruleset to start from**: `staged/rulesets/staging-proof` is a small
   ruleset of every document kind: a ruleset with a public map layer and a
@@ -1256,6 +1261,53 @@ one commit:
    installed package as `api`, as the package check's consumer.
 3. Regenerate the validators, the kit, and the records together, and rerun
    `check`.
+
+#### The ports
+
+A port is a staged ruleset that plays the rules of its format 3 original, and
+leaves the original as it ships. Each takes its own version bump, and its
+behavior set, map and scenarios carry the same version. What a port does
+differently is below; what is not there is as in the original.
+
+- **Checkers** (`checkers@0.4.0`). `player` and `piece` are public kinds, with
+  every field public, so each offer reads the board directly: a piece's
+  `steps`, `jumps` and the forced capture are derived from public fields. The
+  piece that must keep jumping is told to the player whose chain it is, as the
+  `chain` report (key `'chain'`, the piece's id), delivered when a jump leaves
+  another jump to make and withdrawn when the chain ends. The `jump` offer
+  reads that report and the `step` gate reads that it is absent, as format 3
+  read `game.chain`. The authoritative `game.chain` stays in the world. A
+  player with no legal move ends the game at once: the `ifNone` of the prompt
+  runs `evaluateEnd: blocked` and the scenario's `blocked` end is labelled
+  `at: blocked`, so the other player does not move first. The game of
+  forty quiet king moves ends when the move that makes it is done, so
+  the log holds that move's position write, which format 3, ending on the
+  `quiet` write, leaves out.
+- **Junkyard** (`junkyard@0.5.0`). The yard is in the open: `machine`, `part`
+  and `pile` are public kinds, the ground layer is public, and what a part is
+  `on` (the machine it is bolted to, or the pile it lies in) is a public field,
+  where format 3 had the `mounts` and `holds` relations. `mounts`, `holds`,
+  `mountedOn` and `heldIn` are derived from it, in the order the parts were put
+  there (`since`), as the relations listed them. A part's `drives` stay private.
+  A working brain is reported to the machine it is on (`brain`, keyed by the
+  part, with its three drives): when the match starts, when a brain is bolted
+  on or mended, and withdrawn when it is taken off, broken or burnt, so the
+  acting machine's behavior scores from `reports.brain`. Each acting machine is
+  told `meltAt` by the `limit` report before it is asked. The pool, slots and
+  stacking patterns are written out by hand, since a pattern cannot make a
+  public field. Every intent names its `actor` and drops its `bot` param.
+  The clock is `game.tick`, which starts at 1 and is advanced at the end of the
+  tick, followed by `validate: true` and `evaluateEnd: tick`: the census end is
+  labelled `at: tick`, and is evaluated at the end of every tick, even when no
+  machine acts.
+
+The same position gives the same moves in both formats: a port is compared with
+its original in lockstep, and over seeds 1 to 40 the records agree on the
+outcome, the decisions, the options offered, the entities made and unmade, the
+seats' intents and the signals. They differ in the log's own makeup alone: the
+`observe` and `withdraw` entries a port adds, the `perceive` entries format 3
+writes, the `link`s and `unlink`s that `on` replaces, and the ids that a public
+kind counts for itself.
 
 #### Tests of a whole project
 
