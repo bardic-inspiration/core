@@ -199,6 +199,7 @@ test each continuation against its own expected evidence.
 | Battleship, two different ships under that square | Same target list | Both report only a hit. The next request still matches. |
 | Masked stranger, same or different person in the tavern | No identifier links the encounters | Only an explicit recognition can link them, even mistakenly. |
 | Familiar sees a trap or sees nothing | Wizard's evidence is identical | A warning may reveal the trap without revealing the familiar's route. |
+| A hidden creature is created or not | The next public entity gets the same id and place in its list | Only a report or a public write can show it. |
 
 These tests apply equally to closed games and games with a referee. Include
 a positive control in which the rules deliberately reveal the secret.
