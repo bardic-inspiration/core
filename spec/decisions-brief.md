@@ -5,7 +5,7 @@ builds them. Each needs a spike and a separate design before it becomes
 contract.
 
 These experiments concern a driver interpreting the evidence a game
-provides. Apply [agent perception](../SPEC.md#agent-perception) to every
+provides. Apply [agent perception](../docs/architecture.md#invariants) (`INV-6`) to every
 input. A driver may reason about a hidden card or an opponent's intent.
 Checking the guess against the full log belongs to offline analysis.
 Only evidence the rules convey can correct the guess during play.

@@ -92,11 +92,20 @@ core exports none of it.
 - Every comparison starts at setup and runs through the next decision after the
   same play: the request with its options (counts, order, bound values), the
   bundled behavior's scores and chosen parameters, and what a bad submission is
-  told. A run's log, a gap in event numbers or a raw state hash is not what a
-  player is given, and a player-facing error never carries more than the public
+  told. A run's log, a gap in event numbers, an id allocation counter, a random
+  stream position or a raw state hash is not what a player is given, and a player-facing error never carries more than the public
   index or bound. Before the rules reveal something, everything is equal; at the
   reveal, assert the exact permitted difference (a hit versus a miss), and
   compare each continuation to its own expected evidence.
+- Apply the pair to a closed game and to one with a referee alike: a referee's
+  privileged view is never what a driver is given.
+- Vary what the secret is. Two encounters with a masked stranger look the same
+  whether it is one person or two, until a report reuses a key
+  ([`tests/recognition.test.ts`](../tests/recognition.test.ts)). A hidden
+  creature made or not leaves the next public entity the same id and the same
+  place in its list, until a report or a write to a public field shows it
+  ([`tests/public-kinds.test.ts`](../tests/public-kinds.test.ts) "ids that core
+  assigns to a public entity").
 - Include a control in which the rules deliberately reveal the secret, and
   assert the pair catches it at the reveal and not before. A runtime that hides
   everything fails that case.
@@ -116,6 +125,10 @@ core exports none of it.
   disguised dragon and at a humanoid who saves, in a whole match: the offer,
   the slot spent, the die rolled, the report and the next request are the same,
   and the log names the immunity and the save.
+- [`tests/junkyard-pair.test.ts`](../tests/junkyard-pair.test.ts) varies a
+  rival machine's brain in the sandbox: the other seat is given equal requests
+  through every decision, and the brain's own seat is told it, which is the
+  control.
 - [`tests/stolen-sword.test.ts`](../tests/stolen-sword.test.ts) plays a theft
   in a test-only ruleset and varies one thing at a time: the world (a sale the
   guard is not told of), the event (a taking nobody sees), the observation
@@ -344,6 +357,19 @@ What the table does and does not say:
    state, end, roll use) and by who it was about.
 6. Report the number of decisions compared and the number that agreed, with
    the disagreements listed in full, not a single score.
+
+### Open experiments
+
+The language experiments still open, in one place. Each says what a round
+would settle. A round is recorded as above, and none of them gates a release.
+
+| Experiment | What a round would settle |
+|---|---|
+| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's six patterns serve them or only the 5e slice; whether the junkyard's by-hand count (a pattern cannot make a public field) is one case or a rule. |
+| **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
+| **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
+| **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |
+| **Legality that looks ahead.** Write flying kings, castling, en passant and a choice of promotion as format 4 documents; the open question is in [`SPEC.md`](../SPEC.md) "Open questions". | Whether the rules' existing expressions and effects reach them, or the language needs a shared, parametrized expression, since the check rule writes its attack test twice. |
 
 ## Checking by hand
 

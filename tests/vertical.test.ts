@@ -244,6 +244,37 @@ describe('a match', () => {
     expect(map.blocksMove).toEqual(scenario.map!.blocksMove);
   });
 
+  it('hands the host cells of three coordinates, and writes none of two into the log', () => {
+    const asked: unknown[] = [];
+    const spy = (map: SpaceMap) => {
+      const grid = createGridHost(map);
+      const note = <T extends unknown[]>(...cells: T) => { asked.push(...cells.filter((cell) => typeof cell === 'object')); };
+      return {
+        distance: (x: any, y: any) => { note(x, y); return grid.distance(x, y); },
+        adjacent: (x: any) => { note(x); return grid.adjacent(x); },
+        cellsInRange: (x: any, range: number) => { note(x); return grid.cellsInRange(x, range); },
+        lineOfSight: (x: any, y: any, blocked: any) => { note(x, y); return grid.lineOfSight(x, y, blocked); },
+      };
+    };
+    const spied = loadScenarioWith(tower, scenarioDoc(), { maps: { keep: mapDoc() }, host: spy });
+    const match = new Match(tower, spied, 'seed');
+    match.run({ a: { choose: (r) => r.options.length - 1 }, b: { choose: () => 0 } });
+    expect(asked.length).toBeGreaterThan(0);
+    for (const cell of asked) expect(cell).toMatchObject({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) });
+    // Every cell the log holds past the seed entry has all three numbers, whether it is a value or a write.
+    const cells: Record<string, unknown>[] = [];
+    const walk = (value: unknown) => {
+      if (!value || typeof value !== 'object') return;
+      const record = value as Record<string, unknown>;
+      if ('x' in record && 'y' in record) cells.push(record);
+      for (const inner of Object.values(record)) walk(inner);
+    };
+    match.log.slice(1).forEach(walk);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell).toMatchObject({ z: expect.any(Number) });
+    expect(JSON.stringify(match.log.slice(1))).not.toMatch(/\[\d+,\d+\]/);
+  });
+
   it('refuses an entity cell of the wrong count', () => {
     expect(issues(() => load(scenarioDoc((d) => { d.entities[0].fields.pos = [1, 1]; })))).toMatch(/entities\.0/);
     expect(issues(() => loadScenarioWith(tower, scenarioDoc((d) => { delete d.map; d.space = { width: 2, height: 2, cells: [] }; })))).toMatch(/scenario\.space/);

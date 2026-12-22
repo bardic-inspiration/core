@@ -53,7 +53,7 @@ kinds:
 
 reports:
   # What a shot found, told to the shooter alone. Its key is the square, so a square is
-  # reported once and the list is in board order whatever was found.
+  # reported once, and reports are listed in key order (the key as text, so `10,2` comes before `2,1`), whatever was found.
   shot:
     recall: false
     fields: { at: cell, hit: bool }

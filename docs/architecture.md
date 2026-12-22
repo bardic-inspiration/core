@@ -59,6 +59,20 @@ green.
 - **`INV-5` — Host-agnostic.** Nothing reachable from `src/index.ts` or
   `src/kit.ts` imports Node or touches the file system; core runs unchanged in
   a browser or a Web Worker, and writes the same logs there as in Node.
+- **`INV-6` — Agents perceive only what the rules convey.** An agent
+  experiences play only through the ruleset's reports, recognition and recall.
+  The runtime resolves actions against the authoritative state, and a driver
+  receives evidence and ordered options, never that state or the log. An option
+  is permission to try: a hidden cause of failure cannot withdraw the offer, a
+  rule can require knowledge to act, and a driver's guess cannot grant it.
+  Changing drivers leaves an agent's evidence and permissions as they were at
+  the same point in play. **The test for a leak:** run two positions that
+  differ in a hidden fact, with the agent's prior observations, choices and
+  seat draws held fixed. Until a rule reveals the difference, everything the
+  game delivers to that agent is indistinguishable (whether a prompt occurs, option order,
+  identifiers, parameter bounds, errors and explanations); at a reveal only the declared result
+  and its visible consequences differ ([paired runs](testing.md#paired-runs),
+  [attempts](format.md#attempts)).
 
 ## Concepts
 

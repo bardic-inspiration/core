@@ -1,4 +1,4 @@
-// Follow the stolen sword (spec/game-ontology.md "Who took the sword?" and "Experience belongs to an agent"): a
+// Follow the stolen sword (docs/architecture.md "Fact, event, observation, memory, inference, choice"): a
 // guard, a smith and a bystander in a test-only ruleset, played whole, with one thing varied at a time. What each
 // agent knows is its own: the same transfer is a fact, an event, an observation, a memory or a choice, and each is
 // varied alone. Every comparison has a control that shows the changed thing really differs.
