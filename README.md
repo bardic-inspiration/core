@@ -30,7 +30,7 @@ available to a player supports a convincing strategy. Replay needs only
 the recorded inputs and the game, so you can inspect a hand without the
 strategy that played it.
 
-The [language design](SPEC.md#how-to-evaluate-the-language) aims to make
+The [language design](docs/testing.md#evaluating-the-language) aims to make
 unfamiliar rules easy for AI authors to express accurately and easy for
 people to review. One practical test is whether a reader can predict what
 each player learns, then verify that prediction against a match trace.

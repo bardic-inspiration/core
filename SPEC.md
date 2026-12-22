@@ -125,32 +125,6 @@ that uses it.
 Why: 5e is the largest ruleset shaping the format, and nothing else stops
 its vocabulary from becoming core's.
 
-### How to evaluate the language
-
-Plan: #103.
-
-The design makes two predictions. As authors try unfamiliar genres, more
-mechanics should compose from existing rules. AI authors should need fewer
-corrections to get unseen mechanics right than with general-purpose tools.
-Human reviewers also need to be able to follow the result. These are
-evaluation criteria, separate from the release gate.
-
-- **Can authors compose rules across genres?** For each unfamiliar mechanic,
-  record what existing declarations express directly, what composes from
-  patterns and what needs a change to core. Compare successive sets of
-  similarly varied mechanics by the fraction expressed without a new
-  primitive. A game-specific runtime branch always fails `INV-1`.
-- **Can an AI author get unseen rules right?** Give fresh sessions the same
-  rule text, examples, time and feedback budget, using core or comparable
-  general-purpose tools. Keep independent behavioral tests out of the
-  examples. Compare first-pass success, corrections to pass and unsolved
-  cases, including incorrect play that compiles. Test outcomes and what
-  each observer learns.
-- **Can a human check the result?** Given the declarations and a fixed set
-  of choices and rolls, ask who learns what and when. Compare the reader's
-  predictions with the [trace](docs/api.md#replay-and-forks).
-  Record disagreements even when the final position is correct.
-
 ### No browser in the gate
 
 No release here makes `check` depend on a browser. Logs are the same in
