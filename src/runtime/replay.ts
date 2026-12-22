@@ -7,7 +7,6 @@
 
 import { RuleError, type Registry } from '../compile/program.ts';
 import { canonicalJson } from '../hash.ts';
-import { dialectOf, publicDialect } from '../validate.ts';
 import { checkMetadata } from './metadata.ts';
 import type { CoverageTracker } from './coverage.ts';
 import { Match, type Authored, type Option, type Snapshot } from './match.ts';
@@ -21,21 +20,9 @@ export interface ReplayOptions {
   from?: Snapshot;
   /** Passive rule coverage tracker; accumulates across replays without altering play. */
   coverage?: CoverageTracker;
-  /** Ignore `t: 'perceive'` entries when comparing against the log, so a stripped log replays entry for entry. */
-  ignorePerception?: boolean;
-}
-
-/** Returns a copy of `log` with all `t: 'perceive'` entries removed. */
-export function stripPerception(log: readonly GameEvent[]): GameEvent[] {
-  return log.filter((entry) => entry.t !== 'perceive');
 }
 
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
-const sameIgnoringSeq = (a: GameEvent, b: GameEvent) => {
-  const { seq: _sa, cause: ca, ...restA } = a;
-  const { seq: _sb, cause: cb, ...restB } = b;
-  return (ca !== undefined) === (cb !== undefined) && same(restA, restB);
-};
 const sameOption = (option: Option, event: { intent: string; params: Record<string, unknown>; ranged?: true }) => {
   if (option.intent !== event.intent) return false;
   if (!option.ranges) return !event.ranged && same(option.params, event.params);
@@ -75,9 +62,6 @@ export interface ForkOptions {
 
 export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
   const until = options.until ?? log.length;
-  const staged = dialectOf(registry) !== publicDialect;
-  if (staged && options.ignorePerception === true) throw new RuleError('invalid-value', 'ignorePerception is a format 3 option: a format 4 log holds no perception to ignore');
-  const ignorePerception = options.ignorePerception === true;
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
   const first = log[0];
   if (first?.t !== 'seed') throw new RuleError('diverged', 'the log differs at entry 0: a log starts with its seed');
@@ -91,13 +75,12 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   const match = options.from
     ? Match.restore(registry, scenario, options.from, matchOptions)
     : new Match(registry, scenario, first.seed, matchOptions);
-  const matchLen = ignorePerception ? match.log.filter((e) => e.t !== 'perceive').length : match.log.length;
-  if (matchLen > until) throw diverged(`the snapshot is already past entry ${until}`);
+  if (match.log.length > until) throw diverged(`the snapshot is already past entry ${until}`);
   if (match.log[0]?.t !== 'seed' || match.log[0].seed !== first.seed || match.log[0].rng !== first.rng) {
     throw diverged(`the replay parts from the log at entry 0: the rules wrote ${JSON.stringify(match.log[0])}, the log has ${JSON.stringify(first)}`);
   }
 
-  if (staged && !options.from) {
+  if (!options.from) {
     // Every field of the seed entry is compared; only a compatible version may differ.
     const unversioned = (entry: Extract<GameEvent, { t: 'seed' }>) => {
       const { core: _core, ruleset, extensions, ...rest } = entry;
@@ -114,11 +97,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   const check = () => {
     for (; checked < match.log.length; checked++) {
       const produced = match.log[checked];
-      if (ignorePerception && produced.t === 'perceive') continue;
-      if (ignorePerception) {
-        while (logIndex < until && log[logIndex].t === 'perceive') logIndex++;
-      }
-      if (logIndex >= until || !(ignorePerception ? sameIgnoringSeq(produced, log[logIndex]) : same(produced, log[logIndex]))) {
+      if (logIndex >= until || !same(produced, log[logIndex])) {
         throw diverged(`the replay parts from the log at entry ${logIndex}: the rules wrote ${JSON.stringify(produced)}, the log has ${JSON.stringify(log[logIndex] ?? null)}`);
       }
       logIndex++;
@@ -128,10 +107,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
 
   match.setReplayRoll((_at, n, d) => {
     check();
-    let idx = logIndex;
-    if (ignorePerception) {
-      while (idx < until && log[idx].t === 'perceive') idx++;
-    }
+    const idx = logIndex;
     const entry = log[idx];
     if (entry?.t !== 'roll' || !entry.override) return null;
     if (entry.n !== n || entry.d !== d || !Array.isArray(entry.values) || entry.values.length !== n) {
@@ -148,10 +124,6 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
   try {
     let decision = null as ReturnType<Match['advance']>;
     while (logIndex < until) {
-      if (ignorePerception && log[logIndex].t === 'perceive') {
-        logIndex++;
-        continue;
-      }
       const at = logIndex;
       try {
         const before = match.log.length;
@@ -191,8 +163,8 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         }
         check();
       } catch (error) {
-        // In format 4 an entry the rules refuse, or that is malformed, is an entry that differs.
-        if (!staged || (error instanceof RuleError && error.code === 'diverged')) throw error;
+        // An entry the rules refuse, or that is malformed, is an entry that differs.
+        if ((error instanceof RuleError && error.code === 'diverged')) throw error;
         throw diverged(`the log differs at entry ${at}: the rules refuse it (${error instanceof Error ? error.message : String(error)})`);
       }
     }

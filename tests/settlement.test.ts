@@ -2,12 +2,10 @@
 // evaluated then, or where the rules say so with `validate` and `evaluateEnd`.
 
 import { describe, expect, it } from 'vitest';
-import { loadScenario as loadScenarioWith, Match, RuleError, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { loadScenario as loadScenarioWith, Match, RuleError, type Registry, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { choose, refusal } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 const debit = { set: { 'actor.stack': 'actor.stack - 5' } };
 const credit = { set: { 'actor.pot': 'actor.pot + 5' } };
@@ -51,7 +49,7 @@ const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   change(doc);
   return doc;
 };
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 const play = (rules?: (doc: any) => void, scenario?: (doc: any) => void): Match => {
   const registry = compile(rules);
   return new Match(registry, loadScenarioWith(registry, scenarioDoc(scenario)), 'seed');

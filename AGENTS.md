@@ -81,7 +81,6 @@ is wrong even if CI is green.
 ├── rulesets/          # one directory per ruleset: ruleset, scenarios, maps, extensions, behaviors
 ├── scripts/           # play, sim, browser, and check.ts (part of the gate)
 ├── tests/             # vitest suites and test-only fixtures
-├── staged/            # format 4 rulesets and their records, until the cutover
 ├── data/              # recorded matches, checked by the gate
 ├── docs/              # what is built (index: docs/README.md), and the protocol docs (routing table below)
 ├── spec/              # the spec's area files
@@ -146,7 +145,6 @@ build step. The published npm package runs on Node 22 or later with plain `node`
 | Run one test file, or a few | `npx vitest run tests/<name>.test.ts` |
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
-| Regenerate the staged format 4 records | `npm run sim -- --staged` |
 | Regenerate the standalone document validators | `npm run validators` |
 | Regenerate `src/kit.ts` from `kit/patterns.yaml` | `npm run kit` |
 | Benchmark compile time, decision latency, and peak heap in Node | `npm run bench` |

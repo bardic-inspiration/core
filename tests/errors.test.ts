@@ -114,14 +114,7 @@ describe('RuleError codes', () => {
     const registry = compileWith(doc);
     const scenario = loadScenario(registry, tinyScenario());
     const match = new Match(registry, scenario, 1);
-    const decision = match.advance()!;
-
-    const behaviors = compileBehaviors(registry, tinyBehaviors({
-      peeker: { scores: { bump: 'all.token.map(t, t.secret).sum()' } },
-      thief: { scores: { bump: 'game.vault' } },
-    }));
-    expectRuleError(() => match.scores(behaviors.byName.get('peeker')!, decision.seat, decision.options), 'hidden');
-    expectRuleError(() => match.scores(behaviors.byName.get('thief')!, decision.seat, decision.options), 'hidden');
+    match.advance();
 
     const expr = compileExpression(registry, 'game.vault');
     expectRuleError(() => expr.evaluate(match.state, scenario, { viewer: 't1' }), 'hidden');
@@ -142,7 +135,7 @@ describe('RuleError codes', () => {
     expectRuleError(() => match.author('ref', [{ ground: { at: [0, 0], layer: 'lava', value: 1 } }]), 'missing');
     expectRuleError(() => match.author('ref', [{ link: { rel: 'holds', from: 't1', to: 't2' } }]), 'missing');
     expectRuleError(() => match.adjudicate('ref', 't1', 'fly', {}), 'missing');
-    expectRuleError(() => match.adjudicate('ref', 'nobody', 'bump', { token: 't1' }), 'missing');
+    expectRuleError(() => match.adjudicate('ref', 'nobody', 'bump', {}), 'missing');
     const expr = compileExpression(registry, 'game.turns');
     expectRuleError(() => expr.evaluate(match.state, scenario, { viewer: 'nobody' }), 'missing');
   });
@@ -150,6 +143,7 @@ describe('RuleError codes', () => {
   it('uses invalid-value for bad types, out-of-range rolls, and failed kind checks', () => {
     const doc = tiny();
     doc.intents.badRoll = {
+      actor: 'token',
       params: {},
       effects: [{ roll: { as: 'r', n: 1, d: 0 } }],
     };
@@ -161,7 +155,7 @@ describe('RuleError codes', () => {
 
     expectRuleError(() => match.author('ref', [{ set: { id: 't1', field: 'value', value: 'bad' } }]), 'invalid-value');
     expectRuleError(() => match.author('ref', [{ set: { id: 't1', field: 'value', value: -5 } }]), 'invalid-value');
-    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { token: 'nope' }), 'invalid-value');
+    expectRuleError(() => match.adjudicate('ref', 't1', 'bump', { nope: 1 }), 'invalid-value');
     const expr = compileExpression(registry, 'n + 1', { vars: { n: 'int' } });
     expectRuleError(() => expr.evaluate(match.state, scenario, { vars: { n: 'x' } }), 'invalid-value');
 
@@ -190,7 +184,7 @@ describe('RuleError codes', () => {
     const doneScen = tinyScenario();
     doneScen.seats.ref = { referee: true };
     const doneMatch = new Match(doneReg, loadScenario(doneReg, doneScen), 1);
-    doneMatch.adjudicate('ref', 't1', 'bump', { token: 't1' });
+    doneMatch.adjudicate('ref', 't1', 'bump', {});
     expectRuleError(() => doneMatch.advance(), 'not-allowed');
   });
 
@@ -203,10 +197,10 @@ describe('RuleError codes', () => {
   });
 
   it('uses ambiguous-option when choosing by intent matches more than one option', () => {
-    const registry = compileWith(tiny());
-    const sDoc = tinyScenario();
-    sDoc.entities.push({ id: 't3', kind: 'token', fields: { owner: 'a', color: 'blue' } });
-    const match = new Match(registry, loadScenario(registry, sDoc), 1);
+    const doc = tiny();
+    doc.intents.bump.params = { by: { type: 'int', in: '[1, 2]' } };
+    const registry = compileWith(doc);
+    const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
     match.advance();
     expectRuleError(() => match.choose({ intent: 'bump' }), 'ambiguous-option');
   });
@@ -311,13 +305,13 @@ describe('CompileError issue codes', () => {
 
     const extIssues = expectCompileError(() => compile({
       base: tiny(),
-      extensions: [{ format: 3, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: true }],
+      extensions: [{ format: 4, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: true }],
     }), 'schema');
     expect(extIssues.some((i) => i.code === 'schema' && i.message.includes('mystery'))).toBe(true);
 
     const kitIssues = expectCompileError(() => compile({
       base: tiny(),
-      kit: { format: 3, kit: { id: 'k', version: '1.0.0' }, patterns: {}, bogus: true },
+      kit: { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: {}, bogus: true },
     }), 'schema');
     expect(kitIssues.some((i) => i.code === 'schema' && i.message.includes('bogus'))).toBe(true);
 
@@ -326,7 +320,7 @@ describe('CompileError issue codes', () => {
     expect(behIssues.some((i) => i.code === 'schema' && i.message.includes('stray'))).toBe(true);
 
     const mapIssues = expectCompileError(() => loadMap(registry, {
-      format: 3, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2, surprise: true,
+      format: 4, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2, surprise: true,
     }), 'schema');
     expect(mapIssues.some((i) => i.code === 'schema' && i.message.includes('surprise'))).toBe(true);
 
@@ -364,7 +358,7 @@ describe('CompileError issue codes', () => {
     expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), extensions: ['missing-ext'] }), 'version');
     expectCompileError(() => compile({
       base: tiny(),
-      extensions: [{ format: 3, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
+      extensions: [{ format: 4, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
     }), 'version');
   });
 
@@ -408,7 +402,7 @@ describe('CompileError issue codes', () => {
 
   it('uses type for expressions or values of the wrong type', () => {
     const badGate = tiny();
-    badGate.intents.bump.gate = 'token.value + 1';
+    badGate.intents.bump.gate = '1 + 1';
     expectCompileError(() => compileWith(badGate), 'type');
 
     const badDefault = tiny();
@@ -428,7 +422,7 @@ describe('CompileError issue codes', () => {
 
   it('uses closed when an extension changes a path the base keeps closed', () => {
     const ext = {
-      format: 3,
+      format: 4,
       extension: { id: 'sneaky', version: '1.0.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       globals: { bonus: { type: 'int', default: 1 } },

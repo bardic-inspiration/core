@@ -1,157 +1,36 @@
-// The 5e slice port plays the rules format 3's does, and each creature acts on what it has been told: its own state, the
-// creatures it can see, and what a reaction tells it (docs/format.md "The staged project"; "The ports"). The first half
-// compares it with the original over a range of seeds, in lockstep, and says what differs and why. The second half
-// plays a ward, an opportunity attack and a nested counter from a restore at their decisions, and pairs of matches that
-// differ in one thing a creature cannot see.
+// In the 5e slice each creature acts on what it has been told: its own state, the creatures it can see, and what a
+// reaction tells it (docs/format.md "The rulesets"). These plays a ward, an opportunity attack and a nested counter from
+// a restore at their decisions, and pairs of matches that differ in one thing a creature cannot see.
 
+import { standardKit } from '../src/kit.ts';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadMap, loadScenario, Match, type Behaviors, type GameEvent, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
-import { readProject } from '../src/node.ts';
-import { kit4, loadProject4, measure4, readRecords, STAGED_DIR, stagedRecords } from '../scripts/staged.ts';
+import { compileBehaviors, loadMap, loadScenario, Match, type Behaviors, type GameEvent, type Registry, compile } from '../src/index.ts';
+import { loadProject, readProject } from '../src/node.ts';
+import { measure, readRecords, RECORDS_FILE, RULESETS_DIR } from '../scripts/measure.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
-import { entriesOf, lockstep, pairOf } from './ports.ts';
-import { choose } from './helpers.ts';
+import { choose, entriesOf, play } from './helpers.ts';
 
 const NAME = 'dnd-5e-2024-slice';
-const DIR = join(STAGED_DIR, 'rulesets', NAME);
-const pair = pairOf(NAME);
+const DIR = join(RULESETS_DIR, NAME);
+const project = loadProject(DIR);
 
-// ---- Against format 3 ---------------------------------------------------------------------------------------------
-
-type Cause = 'a resistance it has not seen' | 'a ward it cannot know of' | 'an enemy out of sight' | 'an ally out of sight' | 'a tie broken by key order';
-
-interface Survey {
-  scenario: string;
-  seed: number;
-  decisions: number;
-  difference: unknown;
-  taken: Record<string, number>;
-  logs: { was: GameEvent[]; now: GameEvent[] };
-  scores: { compared: number; differing: Partial<Record<Cause, number>>; unexplained: string[] };
-}
-
-const RUNS: [string, number][] = [['worg-vs-scout', 6], ['mage-duel', 4], ['pack-ambush', 3]];
-const surveys: Survey[] = [];
-let surveyed = false;
-
-/** Plays each scenario in lockstep with format 3 over a range of seeds, once, and compares what each behavior scores. */
-function survey(): Survey[] {
-  if (surveyed) return surveys;
-  surveyed = true;
-  for (const [scenario, count] of RUNS) {
-    for (let seed = 1; seed <= count; seed++) {
-      const scores: Survey['scores'] = { compared: 0, differing: {}, unexplained: [] };
-      const found = lockstep(pair, scenario, seed, {
-        // Format 3 passes the acting creature, the roll that hit it and the spell cast as parameters, and a Counterspell
-        // names the caster. Format 4 says each of these in a report.
-        ignore: ['actor', 'total', 'casting', 'caster'],
-        // Contacts are offered in key order, where format 3 offered creatures in the order they were made.
-        unordered: true,
-        each: ({ was, now, seat, leftOrder, rightOrder }) => {
-          const named = (pair.shipped.scenarios[scenario] as { doc: { seats: Record<string, { behavior?: string }> } }).doc.seats[seat].behavior;
-          if (!named) return;
-          const decision = now.advance()!;
-          const options = was.request().options;
-          const before = was.request().scores(pair.shipped.behaviors.byName.get(named)!);
-          const after = now.scores(pair.port.behaviors.byName.get(named)!, decision.seat, decision.options, decision.agent);
-          const contacts = now.evidenceRequest().reports.contact;
-          const kn = now.evidenceRequest().reports.known[0].fields;
-          const alive = Object.entries(was.state.entities).filter(([, entity]) => entity.kind === 'creature' && !entity.fields.defeated);
-          const sees = (side: (value: string) => boolean) => alive.filter(([, entity]) => side(entity.fields.side as string)).length
-            - contacts.filter((contact) => side(contact.fields.side as string)).length;
-          leftOrder.forEach((place, rank) => {
-            scores.compared++;
-            const [a, b] = [before[place], after[rightOrder[rank]]];
-            if (a === b) return;
-            const option = options[place];
-            const spell = option.params.spell === undefined ? undefined : was.state.entities[option.params.spell as string]?.fields;
-            const resisted = (id: string) => ((was.state.entities[id]?.fields.resists ?? []) as string[]).includes(spell?.damageType as string);
-            let cause: Cause | undefined;
-            if (option.intent === 'cast' && spell?.form === 'darts') cause = 'a ward it cannot know of';
-            else if (option.intent === 'cast' && resisted(option.params.target as string)) cause = 'a resistance it has not seen';
-            else if (option.intent === 'castAt' && alive.some(([id]) => resisted(id))) cause = 'a resistance it has not seen';
-            else if (sees((side) => side !== kn.side) > 0) cause = 'an enemy out of sight';
-            else if (sees((side) => side === kn.side) > 0) cause = 'an ally out of sight';
-            // `sortBy` keeps the order it is given for equal keys: creation order in format 3, key order here.
-            else if (['defender', 'packHunter'].includes(named) && option.intent === 'move') cause = 'a tie broken by key order';
-            if (cause) scores.differing[cause] = (scores.differing[cause] ?? 0) + 1;
-            else scores.unexplained.push(`${scenario}#${seed} ${named} ${JSON.stringify(option)}: ${a} -> ${b}`);
-          });
-        },
-      });
-      surveys.push({ scenario, seed, decisions: found.decisions, difference: found.difference, taken: found.taken, logs: found.logs, scores });
+describe('the 5e slice', () => {
+  it('makes no entity for damage or a spell in flight: the damage and the spell are returned values', () => {
+    expect([...project.registry.kinds.keys()].filter((kind) => ['wound', 'casting'].includes(kind))).toEqual([]);
+    expect(project.registry.signals.get('wound.incoming')!.returns.get('amount')).toBeDefined();
+    expect(project.registry.signals.get('spell.cast')!.returns.get('countered')).toBeDefined();
+    for (const [scenario, loaded] of Object.entries(project.scenarios)) {
+      const { log } = play(project.registry, loaded, 1);
+      const kinds = new Set(log.filter((event) => event.t === 'create').map((event) => (event as { kind: string }).kind));
+      expect(kinds.has('wound'), scenario).toBe(false);
+      expect(kinds.has('casting'), scenario).toBe(false);
     }
-  }
-  return surveys;
-}
-
-describe('the 5e slice in format 4, against format 3', () => {
-  it('offers the same moves at every position, in every scenario, over a range of seeds', () => {
-    const taken: Record<string, number> = {};
-    let decisions = 0;
-    for (const run of survey()) {
-      expect(run.difference).toBeNull();
-      decisions += run.decisions;
-      for (const [intent, n] of Object.entries(run.taken)) taken[intent] = (taken[intent] ?? 0) + n;
-    }
-    expect(decisions).toBeGreaterThan(6000);
-    // The comparison reached every kind of reaction, and the spells.
-    for (const intent of ['attack', 'cast', 'castAt', 'castStep', 'move', 'opportunityAttack', 'castWard', 'counterspell']) {
-      expect(taken[intent] ?? 0, `${intent} in ${JSON.stringify(taken)}`).toBeGreaterThan(0);
-    }
-  }, 600000);
-
-  it('rolls the same dice, and writes the same to the creatures, the ground and the end', () => {
-    for (const run of survey()) {
-      const creatures = new Set((pair.shipped.scenarios[run.scenario].doc.entities ?? []).filter((entity) => entity.kind === 'creature').map((entity) => entity.id));
-      const writes = (log: GameEvent[]) => entriesOf(log, 'set').filter((entry) => creatures.has((entry as { id: string }).id));
-      expect(entriesOf(run.logs.now, 'roll')).toEqual(entriesOf(run.logs.was, 'roll'));
-      expect(writes(run.logs.now)).toEqual(writes(run.logs.was));
-      expect(entriesOf(run.logs.now, 'ground')).toEqual(entriesOf(run.logs.was, 'ground'));
-      expect(entriesOf(run.logs.now, 'end', ['seq'])).toEqual(entriesOf(run.logs.was, 'end', ['seq']));
-      // What lasts is made and unmade the same; only the ids differ, since format 3 counted the wounds and castings it made.
-      const lasting = (log: GameEvent[]) => entriesOf(log, 'create', ['id']).filter((entry) => ['effect', 'exposure'].includes((entry as { kind: string }).kind));
-      expect(lasting(run.logs.now)).toEqual(lasting(run.logs.was));
-    }
-  }, 600000);
-
-  it('makes no entity for damage or a spell in flight, where format 3 made a `wound` and a `casting`', () => {
-    for (const run of survey()) {
-      const kinds = (log: GameEvent[]) => new Set(entriesOf(log, 'create').map((entry) => (entry as { kind: string }).kind));
-      expect(kinds(run.logs.now).has('wound')).toBe(false);
-      expect(kinds(run.logs.now).has('casting')).toBe(false);
-    }
-    expect([...pair.port.registry.kinds.keys()].filter((kind) => ['wound', 'casting'].includes(kind))).toEqual([]);
-    expect(pair.port.registry.signals.get('wound.incoming')!.returns.get('amount')).toBeDefined();
-    expect(pair.port.registry.signals.get('spell.cast')!.returns.get('countered')).toBeDefined();
-    // Format 3 made some of each.
-    const made = survey().flatMap((run) => entriesOf(run.logs.was, 'create').map((entry) => (entry as { kind: string }).kind));
-    expect(made).toContain('wound');
-    expect(made).toContain('casting');
-  }, 600000);
-
-  it('scores the same everywhere a creature could know what format 3 read, and differs only for what it could not', () => {
-    const differing: Partial<Record<Cause, number>> = {};
-    let compared = 0;
-    for (const run of survey()) {
-      expect(run.scores.unexplained).toEqual([]);
-      compared += run.scores.compared;
-      for (const [cause, n] of Object.entries(run.scores.differing)) differing[cause as Cause] = (differing[cause as Cause] ?? 0) + n;
-    }
-    expect(compared).toBeGreaterThan(60000);
-    // Every cause is real: some score is different because of it.
-    for (const cause of ['a resistance it has not seen', 'a ward it cannot know of', 'an enemy out of sight', 'an ally out of sight', 'a tie broken by key order'] as Cause[]) {
-      expect(differing[cause], cause).toBeGreaterThan(0);
-    }
-    // And it is a small part of what is scored.
-    expect(Object.values(differing).reduce((sum, n) => sum + n!, 0) / compared).toBeLessThan(0.1);
-  }, 600000);
+  });
 });
 
 describe('the 5e slice, as recorded', () => {
-  const records = [...readRecords(stagedRecords()).values()].filter((record) => record.ruleset === NAME);
+  const records = [...readRecords(RECORDS_FILE).values()].filter((record) => record.ruleset === NAME);
 
   it('has a record for every scenario and seed, and every match ends', () => {
     expect(records).toHaveLength(120);
@@ -188,7 +67,7 @@ interface Table {
 
 function table(): Table {
   const docs = readProject(DIR);
-  const registry = compileFormat4({ kit: kit4(), base: docs.ruleset, extensions: [] });
+  const registry = compile({ kit: standardKit, base: docs.ruleset, extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
     format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.6.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
@@ -242,8 +121,8 @@ function continuesFromARestore(match: Match, then: (match: Match) => void): Matc
   return restored;
 }
 
-const reportsOf = (match: Match, name: string) => match.evidenceRequest().reports[name] as { key: string; fields: Record<string, unknown> }[];
-const optionsOf = (match: Match) => match.evidenceRequest().options.map((option) => `${option.intent}${JSON.stringify(option.params)}`);
+const reportsOf = (match: Match, name: string) => match.request().reports[name] as { key: string; fields: Record<string, unknown> }[];
+const optionsOf = (match: Match) => match.request().options.map((option) => `${option.intent}${JSON.stringify(option.params)}`);
 
 describe('a ward', () => {
   // Initiative: the soldier goes first. A natural 12 and a +5 bonus is a 17: a hit on Armor Class 10 that is not a 20.
@@ -475,12 +354,12 @@ describe('a fact it has not been told', () => {
 });
 
 describe('the Second Wind extension', () => {
-  const project = loadProject4(DIR, { extensions: ['second-wind'] });
+  const project = loadProject(DIR, { extensions: ['second-wind'] });
 
   it('adds an intent that reads its own report, and the seats that score it use it', () => {
     let taken = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      const { log } = measure4(project.registry, project.scenarios['worg-vs-scout'], project.behaviors, seed);
+      const { log } = measure(project.registry, project.scenarios['worg-vs-scout'], project.behaviors, seed);
       const winds = entriesOf(log, 'intent').filter((entry) => (entry as { intent: string }).intent === 'secondWind');
       taken += winds.length;
       // It is told how many it has left at the start of each of its turns and after it uses one, and nobody else is.

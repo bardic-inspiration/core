@@ -36,11 +36,7 @@ people to review. One practical test is whether a reader can predict what
 each player learns, then verify that prediction against a match trace.
 
 See the [architecture](docs/architecture.md) for how this works today.
-The [specification](SPEC.md#agent-perception) develops the model further,
-including what a player learns from a failed attempt and how an agent
-can remember something that never happened. The [format 4 design](spec/game-contract.md)
-and [implementation plan](https://github.com/bardic-inspiration/core/issues/103)
-describe the next major contract.
+Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 
 ## Features
 

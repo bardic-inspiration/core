@@ -2,19 +2,17 @@
 // expressions, the log, and the host; and flat spaces exactly as they were.
 
 import { describe, expect, it } from 'vitest';
-import { compareHosts, compileExpression, createGridHost, fold, loadMap, Match, replay, type Registry, type Scenario, type SpaceMap } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compareHosts, compileExpression, createGridHost, fold, loadMap, Match, replay, type Registry, type Scenario, type SpaceMap, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { loadScenario as loadScenarioWith } from '../src/index.ts';
 import { fixture, refusal } from './helpers.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
-const compile4 = (change: (doc: any) => void = () => {}) => {
+const compileTower = (change: (doc: any) => void = () => {}) => {
   const doc = fixture('tower');
   change(doc);
-  return compileFormat4({ kit: kit4, base: doc, extensions: [] });
+  return compile({ kit: standardKit, base: doc, extensions: [] });
 };
-const tower = compile4();
+const tower = compileTower();
 const mapDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
     format: 4, map: { id: 'keep' }, ruleset: { id: 'tower', version: '0.1.0' },
@@ -76,7 +74,7 @@ describe('a vertical map', () => {
   });
 
   it('refuses levels in a flat ruleset, and a picture of levels', () => {
-    const flat = compile4((d: any) => { delete d.space.vertical; delete d.space.size; });
+    const flat = compileTower((d: any) => { delete d.space.vertical; delete d.space.size; });
     expect(issues(() => loadMap(flat, mapDoc((d) => { delete d.places; })))).toMatch(/map\.rows/);
     expect(issues(() => loadMap(flat, { ...mapDoc(), rows: ['...'], legend: { '.': {} }, levels: 2, places: {} }))).toMatch(/map\.levels/);
   });
@@ -84,20 +82,20 @@ describe('a vertical map', () => {
 
 describe('the ruleset', () => {
   it('refuses vertical on a grid that is not square, and a fixed level count out of bounds', () => {
-    expect(issues(() => compile4((d) => { d.space.grid = 'none'; }))).toMatch(/space\.vertical/);
-    expect(issues(() => compile4((d) => { d.space.levels = 9; }))).toMatch(/space\.size/);
+    expect(issues(() => compileTower((d) => { d.space.grid = 'none'; }))).toMatch(/space\.vertical/);
+    expect(issues(() => compileTower((d) => { d.space.levels = 9; }))).toMatch(/space\.size/);
   });
   it('refuses three-number size in a flat ruleset, and a level count', () => {
-    expect(issues(() => compile4((d) => { delete d.space.vertical; }))).toMatch(/space\.size/);
-    expect(issues(() => compile4((d) => { delete d.space.vertical; delete d.space.size; d.space.levels = 2; }))).toMatch(/space\.levels/);
+    expect(issues(() => compileTower((d) => { delete d.space.vertical; }))).toMatch(/space\.size/);
+    expect(issues(() => compileTower((d) => { delete d.space.vertical; delete d.space.size; d.space.levels = 2; }))).toMatch(/space\.levels/);
   });
   it('is still refused in format 3', () => {
     const doc = fixture('tower');
     doc.format = 3;
-    expect(() => compileFormat4({ kit: kit4, base: doc, extensions: [] })).toThrow();
+    expect(() => compile({ kit: standardKit, base: doc, extensions: [] })).toThrow();
   });
   it('fixes the level count with levels', () => {
-    const fixed = compile4((d) => { d.space.levels = 3; });
+    const fixed = compileTower((d) => { d.space.levels = 3; });
     expect(loadMap(fixed, mapDoc()).levels).toBe(3);
     expect(issues(() => loadMap(fixed, mapDoc((d) => { d.rows.pop(); d.places = { roof: { at: [0, 0, 1], size: [3, 3, 1] }, gate: { at: [1, 1, 1] } }; })))).toMatch(/fixes the grid size/);
   });
@@ -121,7 +119,7 @@ describe('expressions', () => {
 
   it('refuses the wrong dimension at compile time', () => {
     expect(issues(() => run('cell(1, 2)'))).toMatch(/expression/);
-    const flat = compile4((d: any) => { delete d.space.vertical; delete d.space.size; });
+    const flat = compileTower((d: any) => { delete d.space.vertical; delete d.space.size; });
     for (const source of ['cell(1, 2, 3)', 'c.z', 'c.offset(1, 0, 1)', 'space.levels']) {
       expect(issues(() => run(source, flat)), source).toMatch(/expression/);
     }
@@ -190,7 +188,7 @@ describe('the reference host', () => {
 
 describe('corners: closed', () => {
   it('leaves out a step past a blocking cell reached by making only some of its changes', () => {
-    const closed = compile4((d) => { d.space.corners = 'closed'; });
+    const closed = compileTower((d) => { d.space.corners = 'closed'; });
     const doc = mapDoc((d) => { d.rows = [['...', '...', '...'], ['...', '...', '...'], ['...', '...', '...']]; d.cells = [{ at: [2, 1, 1], solid: true }]; });
     const scenario = loadScenarioWith(closed, scenarioDoc((s) => { s.entities[1].fields.pos = [0, 0, 0]; }), { maps: { keep: doc } });
     const state = start(closed, scenario);
@@ -198,7 +196,7 @@ describe('corners: closed', () => {
     // From (1,1,0), the step to (2,1,1) is the blocked cell; steps to (2,0,1), (2,2,1) pass only past (2,1,0) and (1,0,1) / (1,2,1), which are open.
     expect(near('cell(1, 1, 0)')).not.toContainEqual([2, 1, 1]);
     // From (1,0,1) to (2,1,1)'s neighbor (2,0,... ) is still reachable; from (1,0,0) the step to (2,1,1) goes past the blocked cell's face only when some partial step is blocked.
-    const open = compile4();
+    const open = compileTower();
     const openScenario = loadScenarioWith(open, scenarioDoc((s) => { s.entities[1].fields.pos = [0, 0, 0]; }), { maps: { keep: doc } });
     const openNear = compileExpression(open, 'neighbors(cell(1, 0, 0)).map(n, [n.x, n.y, n.z])').evaluate(start(open, openScenario), openScenario) as number[][];
     const closedNear = near('cell(1, 0, 0)');

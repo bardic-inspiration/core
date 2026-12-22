@@ -7,9 +7,9 @@
 # them, and the scavenger's is the one meant for it. Nobody wins: after 80
 # ticks the scenario takes a census. A yardmaster seat can author new scrap
 # while the match runs.
-format: 3
+format: 4
 scenario: { id: yard, title: The yard }
-ruleset: { id: junkyard, version: 0.4.0 }
+ruleset: { id: junkyard, version: 0.5.0 }
 
 seats:
   rust: { behavior: wired }
@@ -33,41 +33,41 @@ entities:
   - { id: hulk, kind: machine, fields: { seat: wild, pos: [8, 8], gauge: 3 } }
 
   # What each starts with.
-  - { id: r-eye, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: r-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 3, build: 1, fight: 0 } } }
-  - { id: r-legs, kind: part, fields: { flow: motion, role: source, rate: 2 } }
-  - { id: r-grip, kind: part, fields: { flow: matter, role: gate } }
-  - { id: r-panel, kind: part, fields: { flow: energy, role: source } }
+  - { id: r-eye, kind: part, fields: { flow: signal, role: sensor, on: rust-1 } }
+  - { id: r-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 3, build: 1, fight: 0 }, on: rust-1 } }
+  - { id: r-legs, kind: part, fields: { flow: motion, role: source, rate: 2, on: rust-1 } }
+  - { id: r-grip, kind: part, fields: { flow: matter, role: gate, on: rust-1 } }
+  - { id: r-panel, kind: part, fields: { flow: energy, role: source, on: rust-1 } }
 
-  - { id: m-eye, kind: part, fields: { flow: signal, role: sensor, rate: 2 } }
-  - { id: m-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 1, build: 3, fight: 0 } } }
-  - { id: m-legs, kind: part, fields: { flow: motion, role: source, rate: 2 } }
-  - { id: m-grip, kind: part, fields: { flow: matter, role: gate } }
-  - { id: m-panel, kind: part, fields: { flow: energy, role: source } }
-  - { id: m-weld, kind: part, fields: { flow: matter, role: converter } }
+  - { id: m-eye, kind: part, fields: { flow: signal, role: sensor, rate: 2, on: moss-1 } }
+  - { id: m-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 1, build: 3, fight: 0 }, on: moss-1 } }
+  - { id: m-legs, kind: part, fields: { flow: motion, role: source, rate: 2, on: moss-1 } }
+  - { id: m-grip, kind: part, fields: { flow: matter, role: gate, on: moss-1 } }
+  - { id: m-panel, kind: part, fields: { flow: energy, role: source, on: moss-1 } }
+  - { id: m-weld, kind: part, fields: { flow: matter, role: converter, on: moss-1 } }
 
-  - { id: c-eye, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: c-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 0, fight: 2 } } }
-  - { id: c-legs, kind: part, fields: { flow: motion, role: source, rate: 2 } }
-  - { id: c-ram, kind: part, fields: { flow: motion, role: gate } }
-  - { id: c-grip, kind: part, fields: { flow: matter, role: gate } }
-  - { id: c-panel, kind: part, fields: { flow: energy, role: source } }
+  - { id: c-eye, kind: part, fields: { flow: signal, role: sensor, on: chrome-1 } }
+  - { id: c-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 0, fight: 2 }, on: chrome-1 } }
+  - { id: c-legs, kind: part, fields: { flow: motion, role: source, rate: 2, on: chrome-1 } }
+  - { id: c-ram, kind: part, fields: { flow: motion, role: gate, on: chrome-1 } }
+  - { id: c-grip, kind: part, fields: { flow: matter, role: gate, on: chrome-1 } }
+  - { id: c-panel, kind: part, fields: { flow: energy, role: source, on: chrome-1 } }
 
-  - { id: p-eye, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: p-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 2, fight: 1 } } }
-  - { id: p-legs, kind: part, fields: { flow: motion, role: source, rate: 2 } }
-  - { id: p-grip, kind: part, fields: { flow: matter, role: gate } }
-  - { id: p-panel, kind: part, fields: { flow: energy, role: source } }
+  - { id: p-eye, kind: part, fields: { flow: signal, role: sensor, on: pip } }
+  - { id: p-brain, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 2, fight: 1 }, on: pip } }
+  - { id: p-legs, kind: part, fields: { flow: motion, role: source, rate: 2, on: pip } }
+  - { id: p-grip, kind: part, fields: { flow: matter, role: gate, on: pip } }
+  - { id: p-panel, kind: part, fields: { flow: energy, role: source, on: pip } }
 
-  - { id: s-eye, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: s-ram, kind: part, fields: { flow: motion, role: gate } }
-  - { id: s-panel, kind: part, fields: { flow: energy, role: source } }
+  - { id: s-eye, kind: part, fields: { flow: signal, role: sensor, on: sentry } }
+  - { id: s-ram, kind: part, fields: { flow: motion, role: gate, on: sentry } }
+  - { id: s-panel, kind: part, fields: { flow: energy, role: source, on: sentry } }
 
-  - { id: h-plate, kind: part, fields: { flow: motion, role: sink, rate: 3 } }
-  - { id: h-ram, kind: part, fields: { flow: motion, role: gate, rate: 3, broken: true } }
-  - { id: h-cell, kind: part, fields: { flow: energy, role: store, rate: 2 } }
-  - { id: h-legs, kind: part, fields: { flow: motion, role: source, rate: 3 } }
-  - { id: h-fins, kind: part, fields: { flow: heat, role: sink, rate: 2 } }
+  - { id: h-plate, kind: part, fields: { flow: motion, role: sink, rate: 3, on: hulk } }
+  - { id: h-ram, kind: part, fields: { flow: motion, role: gate, rate: 3, broken: true, on: hulk } }
+  - { id: h-cell, kind: part, fields: { flow: energy, role: store, rate: 2, on: hulk } }
+  - { id: h-legs, kind: part, fields: { flow: motion, role: source, rate: 3, on: hulk } }
+  - { id: h-fins, kind: part, fields: { flow: heat, role: sink, rate: 2, on: hulk } }
 
   # Scrap lying about.
   - { id: heap-1, kind: pile, fields: { pos: [3, 2] } }
@@ -78,102 +78,41 @@ entities:
   - { id: heap-6, kind: pile, fields: { pos: [12, 10] } }
   - { id: heap-7, kind: pile, fields: { pos: [6, 11] } }
   - { id: heap-8, kind: pile, fields: { pos: [1, 5] } }
-  - { id: s1, kind: part, fields: { flow: matter, role: conduit, rate: 2 } }
-  - { id: s2, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: s3, kind: part, fields: { flow: energy, role: source } }
-  - { id: s4, kind: part, fields: { flow: energy, role: store } }
-  - { id: s5, kind: part, fields: { flow: matter, role: conduit } }
-  - { id: s6, kind: part, fields: { flow: matter, role: gate } }
-  - { id: s7, kind: part, fields: { flow: energy, role: source } }
-  - { id: s8, kind: part, fields: { flow: signal, role: sensor } }
-  - { id: s9, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 2, fight: 0 } } }
-  - { id: s10, kind: part, fields: { flow: motion, role: gate, rate: 2 } }
-  - { id: s11, kind: part, fields: { flow: energy, role: store, rate: 2 } }
-  - { id: s12, kind: part, fields: { flow: heat, role: store } }
-  - { id: s13, kind: part, fields: { flow: motion, role: source, rate: 2 } }
-  - { id: s14, kind: part, fields: { flow: matter, role: gate } }
-  - { id: s15, kind: part, fields: { flow: motion, role: sink } }
-  - { id: s16, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 0, build: 1, fight: 3 } } }
-  - { id: s17, kind: part, fields: { flow: energy, role: source, rate: 2 } }
-  - { id: s18, kind: part, fields: { flow: motion, role: sink, rate: 2 } }
-  - { id: s19, kind: part, fields: { flow: matter, role: conduit, rate: 2 } }
-  - { id: s20, kind: part, fields: { flow: motion, role: source } }
-  - { id: s21, kind: part, fields: { flow: energy, role: converter } }
-  - { id: s22, kind: part, fields: { flow: signal, role: sensor, rate: 2 } }
-  - { id: s23, kind: part, fields: { flow: matter, role: conduit } }
-  - { id: s24, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 3, build: 3, fight: 0 } } }
-  - { id: s25, kind: part, fields: { flow: energy, role: source } }
-  - { id: s26, kind: part, fields: { flow: signal, role: conduit } }
-  - { id: s27, kind: part, fields: { flow: matter, role: gate } }
-  - { id: s28, kind: part, fields: { flow: motion, role: source } }
-  - { id: s29, kind: part, fields: { flow: heat, role: sink } }
-  - { id: s30, kind: part, fields: { flow: signal, role: sensor } }
-
-links:
-  - { rel: mounts, from: rust-1, to: r-eye }
-  - { rel: mounts, from: rust-1, to: r-brain }
-  - { rel: mounts, from: rust-1, to: r-legs }
-  - { rel: mounts, from: rust-1, to: r-grip }
-  - { rel: mounts, from: rust-1, to: r-panel }
-  - { rel: mounts, from: moss-1, to: m-eye }
-  - { rel: mounts, from: moss-1, to: m-brain }
-  - { rel: mounts, from: moss-1, to: m-legs }
-  - { rel: mounts, from: moss-1, to: m-grip }
-  - { rel: mounts, from: moss-1, to: m-panel }
-  - { rel: mounts, from: moss-1, to: m-weld }
-  - { rel: mounts, from: chrome-1, to: c-eye }
-  - { rel: mounts, from: chrome-1, to: c-brain }
-  - { rel: mounts, from: chrome-1, to: c-legs }
-  - { rel: mounts, from: chrome-1, to: c-ram }
-  - { rel: mounts, from: chrome-1, to: c-grip }
-  - { rel: mounts, from: chrome-1, to: c-panel }
-  - { rel: mounts, from: pip, to: p-eye }
-  - { rel: mounts, from: pip, to: p-brain }
-  - { rel: mounts, from: pip, to: p-legs }
-  - { rel: mounts, from: pip, to: p-grip }
-  - { rel: mounts, from: pip, to: p-panel }
-  - { rel: mounts, from: sentry, to: s-eye }
-  - { rel: mounts, from: sentry, to: s-ram }
-  - { rel: mounts, from: sentry, to: s-panel }
-  - { rel: mounts, from: hulk, to: h-plate }
-  - { rel: mounts, from: hulk, to: h-ram }
-  - { rel: mounts, from: hulk, to: h-cell }
-  - { rel: mounts, from: hulk, to: h-legs }
-  - { rel: mounts, from: hulk, to: h-fins }
-  - { rel: holds, from: heap-1, to: s1 }
-  - { rel: holds, from: heap-1, to: s2 }
-  - { rel: holds, from: heap-1, to: s3 }
-  - { rel: holds, from: heap-1, to: s4 }
-  - { rel: holds, from: heap-2, to: s5 }
-  - { rel: holds, from: heap-2, to: s6 }
-  - { rel: holds, from: heap-2, to: s7 }
-  - { rel: holds, from: heap-2, to: s8 }
-  - { rel: holds, from: heap-2, to: s9 }
-  - { rel: holds, from: heap-3, to: s10 }
-  - { rel: holds, from: heap-3, to: s11 }
-  - { rel: holds, from: heap-3, to: s12 }
-  - { rel: holds, from: heap-4, to: s13 }
-  - { rel: holds, from: heap-4, to: s14 }
-  - { rel: holds, from: heap-4, to: s15 }
-  - { rel: holds, from: heap-4, to: s16 }
-  - { rel: holds, from: heap-5, to: s17 }
-  - { rel: holds, from: heap-5, to: s18 }
-  - { rel: holds, from: heap-5, to: s19 }
-  - { rel: holds, from: heap-6, to: s20 }
-  - { rel: holds, from: heap-6, to: s21 }
-  - { rel: holds, from: heap-6, to: s22 }
-  - { rel: holds, from: heap-6, to: s23 }
-  - { rel: holds, from: heap-7, to: s24 }
-  - { rel: holds, from: heap-7, to: s25 }
-  - { rel: holds, from: heap-7, to: s26 }
-  - { rel: holds, from: heap-8, to: s27 }
-  - { rel: holds, from: heap-8, to: s28 }
-  - { rel: holds, from: heap-8, to: s29 }
-  - { rel: holds, from: heap-8, to: s30 }
+  - { id: s1, kind: part, fields: { flow: matter, role: conduit, rate: 2, on: heap-1 } }
+  - { id: s2, kind: part, fields: { flow: signal, role: sensor, on: heap-1 } }
+  - { id: s3, kind: part, fields: { flow: energy, role: source, on: heap-1 } }
+  - { id: s4, kind: part, fields: { flow: energy, role: store, on: heap-1 } }
+  - { id: s5, kind: part, fields: { flow: matter, role: conduit, on: heap-2 } }
+  - { id: s6, kind: part, fields: { flow: matter, role: gate, on: heap-2 } }
+  - { id: s7, kind: part, fields: { flow: energy, role: source, on: heap-2 } }
+  - { id: s8, kind: part, fields: { flow: signal, role: sensor, on: heap-2 } }
+  - { id: s9, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 2, build: 2, fight: 0 }, on: heap-2 } }
+  - { id: s10, kind: part, fields: { flow: motion, role: gate, rate: 2, on: heap-3 } }
+  - { id: s11, kind: part, fields: { flow: energy, role: store, rate: 2, on: heap-3 } }
+  - { id: s12, kind: part, fields: { flow: heat, role: store, on: heap-3 } }
+  - { id: s13, kind: part, fields: { flow: motion, role: source, rate: 2, on: heap-4 } }
+  - { id: s14, kind: part, fields: { flow: matter, role: gate, on: heap-4 } }
+  - { id: s15, kind: part, fields: { flow: motion, role: sink, on: heap-4 } }
+  - { id: s16, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 0, build: 1, fight: 3 }, on: heap-4 } }
+  - { id: s17, kind: part, fields: { flow: energy, role: source, rate: 2, on: heap-5 } }
+  - { id: s18, kind: part, fields: { flow: motion, role: sink, rate: 2, on: heap-5 } }
+  - { id: s19, kind: part, fields: { flow: matter, role: conduit, rate: 2, on: heap-5 } }
+  - { id: s20, kind: part, fields: { flow: motion, role: source, on: heap-6 } }
+  - { id: s21, kind: part, fields: { flow: energy, role: converter, on: heap-6 } }
+  - { id: s22, kind: part, fields: { flow: signal, role: sensor, rate: 2, on: heap-6 } }
+  - { id: s23, kind: part, fields: { flow: matter, role: conduit, on: heap-6 } }
+  - { id: s24, kind: part, fields: { flow: signal, role: gate, drives: { hoard: 3, build: 3, fight: 0 }, on: heap-7 } }
+  - { id: s25, kind: part, fields: { flow: energy, role: source, on: heap-7 } }
+  - { id: s26, kind: part, fields: { flow: signal, role: conduit, on: heap-7 } }
+  - { id: s27, kind: part, fields: { flow: matter, role: gate, on: heap-8 } }
+  - { id: s28, kind: part, fields: { flow: motion, role: source, on: heap-8 } }
+  - { id: s29, kind: part, fields: { flow: heat, role: sink, on: heap-8 } }
+  - { id: s30, kind: part, fields: { flow: signal, role: sensor, on: heap-8 } }
 
 # An open game has no winner. The scenario only says when to stop and what to count.
 end:
-  - when: "game.tick > 80"
+  - at: tick
+    when: "game.tick > 80"
     outcome:
       result: "'census'"
       machines: "all.machine.size()"

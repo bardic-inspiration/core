@@ -210,12 +210,12 @@ describe('simulate', () => {
     expect(withMatch.match?.log).toEqual(expected.log);
   });
 
-  it('reports kind check violations when verify is true and skips them when verify is false', () => {
-    // A ruleset whose intent sets value to -1, violating `self.value >= 0`.
+  it('reports a kind check that fails as the error that stopped the match, whether or not verify is set', () => {
+    // A ruleset whose intent sets value to -1, violating `self.value >= 0`. The action settles, the check fails, play stops.
     const ruleset = tiny();
     ruleset.intents.drop = {
-      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
-      effects: [{ set: { 'token.value': '-1' } }],
+      actor: 'token',
+      effects: [{ set: { 'actor.value': '-1' } }],
     };
     ruleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['drop'] } }];
     const registry = compile({ base: ruleset });
@@ -224,33 +224,20 @@ describe('simulate', () => {
       end: [{ when: 'all.token.exists(t, t.value < 0)', outcome: { result: "'done'" } }],
     });
 
-    const [verified] = [...simulate({
-      registry,
-      scenarios: [scenario],
-      drivers: { r: 'random' },
-      seeds: [1],
-    })];
-    expect(verified.error).toBeUndefined();
-    expect(verified.record).toBeDefined();
-    expect(verified.failures).toEqual(['t1: value cannot be negative']);
-
-    const [unverified] = [...simulate({
-      registry,
-      scenarios: [scenario],
-      drivers: { r: 'random' },
-      seeds: [1],
-      verify: false,
-    })];
-    expect(unverified.failures).toEqual([]);
-    expect(unverified.record).toBeDefined();
+    for (const verify of [true, false]) {
+      const [result] = [...simulate({ registry, scenarios: [scenario], drivers: { r: 'random' }, seeds: [1], verify })];
+      expect(result.error).toMatchObject({ code: 'invalid-value' });
+      expect(result.error?.message).toMatch(/t1: value cannot be negative/);
+      expect(result.record).toBeUndefined();
+    }
   });
 
   it('captures RuleError without stopping the batch and omits record', () => {
     const ruleset = tiny();
     ruleset.intents.crash = {
-      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
+      actor: 'token',
       // Divide by zero on seed 1 via a roll, or deterministic expression error
-      effects: [{ set: { 'token.value': '1 / 0' } }],
+      effects: [{ set: { 'actor.value': '1 / 0' } }],
     };
     ruleset.flow = [{ prompt: { agent: 'all.token.first()', offer: ['crash'] } }];
     const registry = compile({ base: ruleset });
@@ -473,7 +460,7 @@ describe('aggregate', () => {
     const registry = compileWith(tiny());
     const scenario = loadScenario(registry, tinyScenario());
     const record = summarize(registry, scenario, [
-      { seq: 0, t: 'seed', seed: '1', rng: 0, core: CORE_VERSION, format: 3, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: '00000000' },
+      { seq: 0, t: 'seed', seed: '1', rng: 0, core: CORE_VERSION, format: 4, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: '00000000' },
       { seq: 1, t: 'intent', seat: 'a', agent: 'p1', intent: 'a_b', params: {}, of: 3 },
       { seq: 2, t: 'signal', name: 'a_b', args: {} },
       { seq: 3, t: 'intent', seat: 'a', agent: 'p1', intent: 'aB', params: {}, of: 3 },

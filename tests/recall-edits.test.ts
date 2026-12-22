@@ -1,16 +1,13 @@
 // Editing what an agent recalls: forget, replace, fabricate and restore, with what was observed left in the log.
 
 import { describe, expect, it } from 'vitest';
-import { compileExpression, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { compileExpression, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { refusal, tiny, tiny4, tinyScenario } from './helpers.ts';
+import { refusal, tiny, tinyScenario } from './helpers.ts';
 
-const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
-const kit4 = at4(standardKit);
 
 const ruleset = (flow: any[]): any => {
-  const doc = tiny4();
+  const doc = tiny();
   doc.reports = {
     shot: { fields: { square: 'string', hit: 'bool' } },
     moves: { recall: false, fields: { n: 'int' } },
@@ -18,9 +15,9 @@ const ruleset = (flow: any[]): any => {
   doc.flow = flow;
   return doc;
 };
-const scenarioDoc = (): any => at4(tinyScenario());
+const scenarioDoc = (): any => structuredClone(tinyScenario());
 const build = (flow: any[]): { registry: Registry; match: Match } => {
-  const registry = compileFormat4({ kit: kit4, base: ruleset(flow), extensions: [] });
+  const registry = compile({ kit: standardKit, base: ruleset(flow), extensions: [] });
   return { registry, match: new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed') };
 };
 
@@ -162,14 +159,14 @@ describe('a rule that reads recall', () => {
   it('sees each edit in a derived value read before and after it', () => {
     const base = doc((d) => { d.kinds.token.derived.recalls = { type: 'int', value: 'recallOf(self).shot.size()' }; },
       [note, shot('k'), note, forget('k'), note, restore('k'), note, fabricate('f'), note, { withdraw: { to: 'a', report: 'shot', key: "'k'" } }, note]);
-    const registry = compileFormat4({ kit: kit4, base, extensions: [] });
+    const registry = compile({ kit: standardKit, base, extensions: [] });
     const match = new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed');
     expect(match.advance()).toBeNull();
     expect(match.state.game.seen).toEqual([0, 1, 0, 1, 2, 2]);
   });
 
   it('ends play once what is recalled meets an end condition', () => {
-    const registry = compileFormat4({ kit: kit4, base: doc(() => {}, [{ set: { 'game.turns': '1' } }, shot('k'), { evaluateEnd: 'recalled' }, { set: { 'game.turns': '2' } }]), extensions: [] });
+    const registry = compile({ kit: standardKit, base: doc(() => {}, [{ set: { 'game.turns': '1' } }, shot('k'), { evaluateEnd: 'recalled' }, { set: { 'game.turns': '2' } }]), extensions: [] });
     const scenario = scenarioDoc();
     scenario.end = [{ at: 'recalled', when: 'recallOf(all.token[0]).shot.size() > 0', outcome: { turns: 'game.turns' } }];
     const match = new Match(registry, loadScenarioWith(registry, scenario), 'seed');
@@ -179,8 +176,8 @@ describe('a rule that reads recall', () => {
 });
 
 describe('a type with no recall', () => {
-  const refused = (op: string) => refusal(() => compileFormat4({
-    kit: kit4,
+  const refused = (op: string) => refusal(() => compile({
+    kit: standardKit,
     base: ruleset([{ let: { a: A } }, { [op]: { to: 'a', report: 'moves', key: "'k'", ...(op === 'replaceMemory' || op === 'fabricate' ? { with: { n: '1' } } : {}) } }]),
     extensions: [],
   }));

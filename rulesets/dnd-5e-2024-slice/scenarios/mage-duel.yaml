@@ -8,9 +8,9 @@
 # numbers follow SRD 5.2 (Fire Bolt, Ray of Frost, Magic Missile, Shield,
 # Scorching Ray, Hold Person, Misty Step, Counterspell, Fireball), written
 # from the published spells and not yet checked against ttrpg-library.
-format: 3
+format: 4
 scenario: { id: mage-duel, title: Mage duel }
-ruleset: { id: dnd-5e-2024-slice, version: 0.5.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.0 }
 
 seats:
   ember: { behavior: artillery }
@@ -103,7 +103,8 @@ end:
       rounds: game.round
       slotsLeft: "all.creature.filter(c, !c.defeated).map(c, c.slotLevels.map(l, c.slots[string(l)]).sum()).sum()"
   # The duel can stall once the slots are gone and neither can reach the other.
-  - when: "game.round > 30"
+  - at: round
+    when: "game.round > 30"
     outcome: { result: "'draw'", rounds: game.round }
 
 limits: { maxDecisions: 6000 }

@@ -39,7 +39,7 @@ export interface FieldSpec {
   init?: Compiled;
   /** Who may see the value; absent when every agent may. */
   visible?: VisibleSpec;
-  /** Whether every agent knows the value, in a public kind. Format 4; always false in format 3. */
+  /** Whether every agent knows the value, in a public kind. */
   public: boolean;
 }
 
@@ -65,7 +65,7 @@ export interface AgentSpec {
 export interface KindSpec {
   name: string;
   agent?: AgentSpec;
-  /** Whether every agent knows, at every moment, which of its entities are live. Format 4; always false in format 3. */
+  /** Whether every agent knows, at every moment, which of its entities are live. */
   public: boolean;
   /** Who may see instances of this kind; absent when every agent may. */
   visible?: VisibleSpec;
@@ -108,7 +108,6 @@ export type Fx =
   | { op: 'done' }
   | { op: 'emit'; signal: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
   | { op: 'call'; procedure: string; args: (Binding & { type: ValueType })[]; as: { local: string; returned: string; type: ValueType }[] }
-  | { op: 'checkpoint'; label: string }
   | { op: 'validate' }
   | { op: 'evaluateEnd'; label: string }
   | { op: 'observe'; to: Compiled; report: string; key: Compiled; fields: { name: string; value: Compiled }[]; subject?: Compiled }
@@ -133,7 +132,7 @@ export interface ParamSpec {
   in?: Compiled;
   /** Numeric range for a ranged scalar param (`int` or `number`). */
   range?: ParamRangeSpec;
-  /** A string param whose domain is the keys of the actor's current reports of this type, which are about a subject of this kind. Format 4 only. */
+  /** A string param whose domain is the keys of the actor's current reports of this type, which are about a subject of this kind. */
   contact?: { report: string; subject: string };
 }
 
@@ -142,16 +141,16 @@ export interface IntentSpec {
   params: ParamSpec[];
   gates: Compiled[];
   effects: string;
-  /** The kind of agent that acts it, bound as `actor` in its effects. Format 4 only. */
-  actor?: string;
-  /** The values its effects bind for the prompt that offered it. Format 4 only; empty in format 3. */
+  /** The kind of agent that acts it, bound as `actor` in its effects. */
+  actor: string;
+  /** The values its effects bind for the prompt that offered it. */
   returns: Map<string, ValueType>;
 }
 
 export interface SignalSpec {
   name: string;
   params: Map<string, ValueType>;
-  /** Values reactions may change for the emitter. Format 4 only; empty in format 3. */
+  /** Values reactions may change for the emitter. */
   returns: Map<string, ValueType>;
   reactions: { when?: Compiled; do: string }[];
 }
@@ -179,6 +178,8 @@ export interface CellLayerSpec {
   default: Value;
   /** Whether play may write it. */
   mutable: boolean;
+  /** Whether every agent knows its value in every cell. */
+  public: boolean;
 }
 
 export interface AddressInfo {
@@ -222,11 +223,9 @@ export interface Registry {
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
   blocks: Map<string, Fx[]>;
-  /** Every report type the ruleset declares. Empty in format 3. */
+  /** Every report type the ruleset declares. */
   reports: Map<string, ReportSpec>;
-  /** Every checkpoint label declared by the ruleset. */
-  checkpoints: Set<string>;
-  /** Format 4: every `end[].at` label an `evaluateEnd` effect names. Empty in format 3. */
+  /** Every `end[].at` label an `evaluateEnd` effect names. */
   schedules: Set<string>;
   /** Every fact the ruleset allows to exist, by address. */
   addresses: Map<string, AddressInfo>;
@@ -239,21 +238,16 @@ export interface Registry {
    */
   compileExpr(
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
-    issues: CompileIssue[], expected?: string[], options?: { memory?: boolean; evidence?: boolean },
+    issues: CompileIssue[], expected?: string[], options?: { evidence?: boolean },
   ): Compiled;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
   globalsFor(session: Session): Record<string, unknown>;
-  /** Format 4: an agent's `reports` and `recall`, the variables evidence expressions read. Absent in format 3. */
-  evidenceFor?(session: Session, agentId: string): Record<string, unknown>;
-  /** The `memory` variable seen by behavior expressions for `agentId` at `clock`. */
-  memoryFor(session: Session, agentId: string, clock: number, entityKinds?: ReadonlyMap<string, string>): unknown;
-  /**
-   * Format 4: for each space rule, whether every layer it reads is public, so the public map can list where it
-   * holds. True when the space has no such rule. Absent in format 3.
-   */
-  publicRules?: { blocksMove: boolean; blocksSight: boolean };
+  /** An agent's `reports` and `recall`, the variables evidence expressions read. */
+  evidenceFor(session: Session, agentId: string): Record<string, unknown>;
+  /** For each space rule, whether every layer it reads is public, so the public map can list where it holds. True when the space has no such rule. */
+  publicRules: { blocksMove: boolean; blocksSight: boolean };
   /** True when any field or global declares `visible`, so seats need filtered views. */
   secrets: boolean;
   /** The session whose expression is being evaluated; host functions read it. */

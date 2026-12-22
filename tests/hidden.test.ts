@@ -4,7 +4,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { compileBehaviors, Match, RuleError } from '../src/index.ts';
-import { captureDecision, firstDifference } from './experience.ts';
 import { compileWith, loadScenario, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 /** The tiny ruleset with a secret on each token, a secret global, and a tally kept by seat. */
@@ -46,57 +45,7 @@ describe('hidden information', () => {
     expect(match.agentView('t1')).toBe(match.state);
   });
 
-  it('scores a behavior through the deciding agent\'s own view, so reading a secret is an error', () => {
-    const match = start();
-    const decision = match.advance()!;
-    expect(decision.seat).toBe('a');
-    expect(decision.agent).toBe('t1');
-    const { byName } = compileBehaviors(match.registry, tinyBehaviors({
-      honest: { scores: { bump: 'token.secret' } },
-      guarded: { scores: { bump: "all.token.filter(t, aware(t, 'secret')).map(t, t.secret).sum()" } },
-      peeker: { scores: { bump: 'all.token.map(t, t.secret).sum()' } },
-      thief: { scores: { bump: 'game.vault' } },
-    }));
-    expect(match.scores(byName.get('honest')!, 'a', decision.options)).toEqual([7]);
-    expect(match.scores(byName.get('guarded')!, 'a', decision.options)).toEqual([7]);
-    expect(() => match.scores(byName.get('peeker')!, 'a', decision.options)).toThrow(RuleError);
-    expect(() => match.scores(byName.get('peeker')!, 'a', decision.options)).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
-    expect(() => match.scores(byName.get('thief')!, 'a', decision.options)).toThrow(/game\.vault is hidden from agent "t1"/);
-  });
-
-  it('omits candidates whose gates or domains read hidden values and reports them as hidden in explain()', () => {
-    // A gate that reads another agent's secret omits that candidate and reports `hidden` in explain().
-    const doc = secretive((d) => {
-      d.intents.peek = {
-        params: { target: { type: 'token', in: 'all.token' } },
-        gate: 'target.secret > 0',
-        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
-      };
-      d.intents.vaulted = {
-        params: { n: { type: 'int', in: '[game.vault]' } },
-        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
-      };
-      d.flow[0].while = 'game.turns < 1';
-      d.flow[0].do[0].do[0].prompt.offer = ['bump', 'peek', 'vaulted'];
-    });
-    const match = start(doc);
-    const decision = match.advance()!;
-    // t1 can peek t1 (own secret), not t2 (hidden); vaulted's domain reads hidden game.vault.
-    expect(decision.options.filter((o) => o.intent === 'peek')).toEqual([{ intent: 'peek', params: { target: 't1' } }]);
-    expect(decision.options.filter((o) => o.intent === 'vaulted')).toEqual([]);
-
-    const explanation = match.explain();
-    expect(explanation.agent).toBe('t1');
-    const peekExplain = explanation.intents.find((i) => i.intent === 'peek')!;
-    const t2Candidate = peekExplain.candidates.find((c) => c.params.target === 't2')!;
-    expect(t2Candidate.legal).toBe(false);
-    expect(t2Candidate.gates[0].result).toBe('hidden');
-    const vaultedExplain = explanation.intents.find((i) => i.intent === 'vaulted')!;
-    expect(vaultedExplain.domains[0].hidden).toBe(true);
-    expect(vaultedExplain.domains[0].size).toBe(0);
-  });
-
-  it('supports whole-entity hiding, relation filtering, self-existence, and SeatRequest.state as agentView', () => {
+  it('supports whole-entity hiding, relation filtering, and self-existence', () => {
     const doc = tiny();
     // Two tokens on seat a: t1 and t3. Only t1 can see hidden props; t3 cannot.
     doc.kinds.token.visible = 'false'; // Even with kind.visible: false, an agent is always aware of itself!
@@ -135,15 +84,9 @@ describe('hidden information', () => {
     // Seat view for 'empty' (no live agents) sees only viewer-independent items (none of token/prop here).
     const vEmpty = match.view('empty');
     expect(Object.keys(vEmpty.entities)).toEqual([]);
-
-    // SeatRequest.state is match.agentView(decision.agent), not match.view(decision.seat).
-    match.advance();
-    const req = match.request();
-    expect(req.agent).toBe('t1');
-    expect(Object.keys(req.state.entities).sort()).toEqual(['p1', 't1']);
   });
 
-  it('supports multi-agent-kind visible maps with default and checks aware(e, field) at compile time', () => {
+  it('supports multi-agent-kind visible maps with a default', () => {
     const doc = tiny();
     doc.kinds.drone = {
       agent: { seat: 'owner' },
@@ -172,21 +115,6 @@ describe('hidden information', () => {
       ...doc,
       kinds: { ...doc.kinds, token: { ...doc.kinds.token, fields: { ...doc.kinds.token.fields, secret: { type: 'int', default: 7, visible: { token: 'viewer == self' } } } } },
     }))).toMatch(/missing: drone/);
-
-    // Refuses aware(e, 'nonexistent') at compile time.
-    expect(refusal(() => compileWith(secretive((d) => {
-      d.intents.bump.gate = "aware(token, 'nonexistent')";
-    })))).toMatch(/kind "token" has no field or derived value "nonexistent"/);
-
-    // Refuses aware(c, 'bogusField') when c is bound via cel.bind.
-    expect(refusal(() => compileWith(secretive((d) => {
-      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'bogusField'))";
-    })))).toMatch(/kind "token" has no field or derived value "bogusField"/);
-
-    // Accepts aware(c, 'secret') when c is bound via cel.bind.
-    expect(refusal(() => compileWith(secretive((d) => {
-      d.intents.bump.gate = "cel.bind(c, all.token.first(), aware(c, 'secret'))";
-    })))).toBe('');
   });
 
   it('refuses a visibility rule that is not a yes or no, or that reads what is out of scope', () => {
@@ -194,149 +122,10 @@ describe('hidden information', () => {
       .toMatch(/kinds\.token\.fields\.secret\.visible: is int, but bool is needed/);
     expect(refusal(() => compileWith(secretive((doc) => { doc.globals.vault.visible = 'self.owner == viewer'; }))))
       .toMatch(/globals\.vault\.visible/);
-    expect(refusal(() => compileWith(secretive((doc) => { doc.intents.bump.params.viewer = 'seat'; }))))
+    expect(refusal(() => compileWith(secretive((doc) => { doc.intents.bump.params = { viewer: 'string' }; }))))
       .toMatch(/"viewer" is a reserved name/);
   });
 
-  it('enforces agent visibility in enumerate, explain, scores, and chooseParams even when the deciding seat is a referee', () => {
-    const doc = secretive((d) => {
-      d.intents.peek = {
-        params: { target: { type: 'token', in: 'all.token' } },
-        gate: 'target.secret > 0',
-        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
-      };
-      d.intents.vaulted = {
-        params: { n: { type: 'int', in: '[game.vault]' } },
-        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
-      };
-      d.intents.wager = {
-        params: { amount: { type: 'int', range: { min: 1, max: 10, step: 1 } } },
-        effects: [{ set: { 'game.turns': 'game.turns + 1' } }],
-      };
-      d.flow[0].while = 'game.turns < 1';
-      d.flow[0].do[0].do[0].prompt.offer = ['bump', 'peek', 'vaulted', 'wager'];
-    });
-    const registry = compileWith(doc);
-    const sDoc = tinyScenario();
-    sDoc.seats = { ref: { referee: true }, b: {} };
-    sDoc.entities[0].fields.owner = 'ref';
-    const match = new Match(registry, loadScenario(registry, sDoc), 1);
-
-    // match.view('ref') remains unfiltered for the referee seat itself.
-    expect(match.view('ref')).toBe(match.state);
-
-    const decision = match.advance()!;
-    expect(decision.seat).toBe('ref');
-    expect(decision.agent).toBe('t1');
-
-    // SeatRequest.state hides secrets from t1.
-    const req = match.request();
-    expect('secret' in req.state.entities.t2.fields).toBe(false);
-    expect('vault' in req.state.game).toBe(false);
-
-    // enumerate() omits candidates whose gates or domains read hidden values.
-    expect(decision.options.filter((o) => o.intent === 'peek')).toEqual([{ intent: 'peek', params: { target: 't1' } }]);
-    expect(decision.options.filter((o) => o.intent === 'vaulted')).toEqual([]);
-
-    // explain() reports hidden gates and domains as hidden.
-    const explanation = match.explain();
-    const peekExplain = explanation.intents.find((i) => i.intent === 'peek')!;
-    expect(peekExplain.candidates.find((c) => c.params.target === 't2')!.gates[0].result).toBe('hidden');
-    const vaultedExplain = explanation.intents.find((i) => i.intent === 'vaulted')!;
-    expect(vaultedExplain.domains[0].hidden).toBe(true);
-
-    // scores() and chooseParams() evaluate through t1's view and reject hidden reads.
-    const { byName } = compileBehaviors(match.registry, tinyBehaviors({
-      peeker: { scores: { bump: 'all.token.map(t, t.secret).sum()' } },
-      thief: { scores: { bump: 'game.vault' } },
-      cheater: { chooseParam: { wager: { amount: 'game.vault' } } },
-    }));
-    expect(() => req.scores(byName.get('peeker')!)).toThrow(/token\.secret of "t2" is hidden from agent "t1"/);
-    expect(() => req.scores(byName.get('thief')!)).toThrow(/game\.vault is hidden from agent "t1"/);
-    const wagerIndex = decision.options.findIndex((o) => o.intent === 'wager');
-    expect(() => req.chooseParams(byName.get('cheater')!, wagerIndex)).toThrow(/game\.vault is hidden from agent "t1"/);
-  });
-});
-
-describe('an attempt against a hidden value', () => {
-  /** One token guesses a hidden number. Each guess costs 1 of its value, right or wrong, and the answer is public. */
-  const guessing = (secret: number) => {
-    const doc = tiny();
-    doc.globals.secret = { type: 'int', default: 0, visible: false };
-    doc.globals.answer = { type: 'string', default: '' };
-    doc.intents = {
-      guess: {
-        params: { token: 'token', n: { type: 'int', in: '[1, 2]' } },
-        gate: 'token.value > 0',
-        effects: [
-          { set: { 'token.value': 'token.value - 1' } },
-          { if: 'n == game.secret', then: [{ set: { 'game.answer': "'right'" } }], else: [{ set: { 'game.answer': "'wrong'" } }] },
-        ],
-      },
-    };
-    doc.flow = [{ each: 't', in: "all.token.filter(x, x.id == 't1')", do: [{ prompt: { agent: 't', with: { token: 't' }, offer: ['guess'], repeat: true } }] }];
-    const registry = compileWith(doc);
-    const scenario = tinyScenario();
-    scenario.game = { secret };
-    scenario.entities[0].fields.value = 2;
-    scenario.end = [];
-    const { byName } = compileBehaviors(registry, tinyBehaviors({ fixed: { scores: { guess: 'n * 10 + token.value' } } }));
-    const match = new Match(registry, loadScenario(registry, scenario), 1);
-    match.advance();
-    return { match, behavior: byName.get('fixed')! };
-  };
-  const runs = () => [guessing(1), guessing(2)];
-  const captured = (run: ReturnType<typeof guessing>) => [captureDecision(run.match, run.behavior)];
-
-  it('offers the same guesses at the same scores whatever the secret is', () => {
-    const [one, two] = runs();
-    expect([one, two].map(({ match }) => match.state.game.secret)).toEqual([1, 2]);
-    expect(firstDifference(captured(one), captured(two))).toBeNull();
-    const [{ request, scores }] = captured(one);
-    expect(request.options).toEqual([1, 2].map((n) => ({ intent: 'guess', params: { token: 't1', n } })));
-    expect(scores).toEqual([12, 22]);
-  });
-
-  it('refuses an index that is not on offer the same way in both, and records nothing', () => {
-    const refusals = runs().map(({ match }) => {
-      const before = match.snapshot();
-      let refused: unknown;
-      try {
-        match.submit(2);
-      } catch (error) {
-        refused = error;
-      }
-      expect(refused).toBeInstanceOf(RuleError);
-      expect(match.snapshot()).toEqual(before);
-      return { code: (refused as RuleError).code, message: (refused as RuleError).message };
-    });
-    expect(refusals[0].code).toBe('no-option');
-    expect(refusals[1]).toEqual(refusals[0]);
-  });
-
-  it('charges a right and a wrong guess the same, once, and tells them apart only by the public answer', () => {
-    const [one, two] = runs();
-    const effects = [one, two].map(({ match }) => {
-      const from = match.log.length;
-      match.submit(0);
-      match.advance();
-      return match.log.slice(from);
-    });
-    const [right, wrong] = effects;
-    const choice = { t: 'intent', seat: 'a', agent: 't1', intent: 'guess', params: { token: 't1', n: 1 }, of: 2 };
-    const witnessed = { t: 'perceive', kind: 'action', by: ['t2'], actor: 't1', intent: 'guess' };
-    const cost = { t: 'set', id: 't1', field: 'value', value: 1 };
-    expect(right).toMatchObject([choice, witnessed, cost, { t: 'global', field: 'answer', value: 'right' }]);
-    expect(wrong).toMatchObject([choice, witnessed, cost, { t: 'global', field: 'answer', value: 'wrong' }]);
-    expect(right.slice(0, 3)).toEqual(wrong.slice(0, 3));
-
-    // The full results differ in the secret and the answer. The next decision differs in the answer alone.
-    expect(one.match.state).toEqual({ ...two.match.state, game: { ...two.match.state.game, secret: 1, answer: 'right' } });
-    const [next, other] = [captured(one), captured(two)];
-    expect(firstDifference(next, other)).toEqual({ index: 0, path: ['request', 'state', 'game', 'answer'], left: 'right', right: 'wrong' });
-    (other[0].request.state as { game: Record<string, unknown> }).game.answer = 'right';
-    expect(firstDifference(next, other)).toBeNull();
-  });
 });
 
 describe('a write to a computed map key', () => {
@@ -357,7 +146,7 @@ describe('a write to a computed map key', () => {
   it('writes an entry of an entity\'s map, as a keyed event', () => {
     const doc = secretive((d) => {
       d.kinds.token.fields.marks = { type: 'map<color,int>', default: { red: 0, blue: 0 } };
-      d.intents.bump.effects.push({ set: { 'token.marks[token.color]': 'token.marks[token.color] + 1' } });
+      d.intents.bump.effects.push({ set: { 'actor.marks[actor.color]': 'actor.marks[actor.color] + 1' } });
     });
     const match = start(doc);
     match.advance();
@@ -368,16 +157,16 @@ describe('a write to a computed map key', () => {
   });
 
   it('refuses a key on something that is not a map, and a key of the wrong type', () => {
-    expect(refusal(() => compileWith(secretive((d) => { d.intents.bump.effects.push({ set: { 'token.value[seat]': 1 } }); }))))
+    expect(refusal(() => compileWith(secretive((d) => { d.intents.bump.effects.push({ set: { 'actor.value[seat]': 1 } }); }))))
       .toMatch(/"value" has no keys/);
-    expect(refusal(() => compileWith(secretive((d) => { d.intents.bump.effects.push({ set: { 'game.tally[token.value]': 1 } }); }))))
+    expect(refusal(() => compileWith(secretive((d) => { d.intents.bump.effects.push({ set: { 'game.tally[actor.value]': 1 } }); }))))
       .toMatch(/is int, but string is needed/);
   });
 
   it('refuses, when the write runs, a key the map\'s enum does not have', () => {
     const doc = secretive((d) => {
       d.kinds.token.fields.marks = { type: 'map<color,int>', default: { red: 0, blue: 0 } };
-      d.intents.bump.effects.push({ set: { 'token.marks[seat]': 1 } });
+      d.intents.bump.effects.push({ set: { 'actor.marks[seat]': 1 } });
     });
     const match = start(doc);
     match.advance();
@@ -401,13 +190,14 @@ describe('view and scores validation', () => {
     const match = start();
     const decision = match.advance()!;
     const { byName } = compileBehaviors(match.registry, tinyBehaviors({
-      honest: { scores: { bump: 'token.secret' } },
+      steady: { scores: { bump: 1 } },
     }));
-    const honest = byName.get('honest')!;
+    const steady = byName.get('steady')!;
+    expect(match.scores(steady, 'a', decision.options)).toEqual([1]);
 
     // Pending decision is for seat 'a' (t1), not seat 'b'.
-    expect(() => match.scores(honest, 'b', decision.options)).toThrow(RuleError);
-    expect(() => match.scores(honest, 'a', decision.options, 'missing')).toThrow(RuleError);
-    expect(() => match.scores(honest, 'a', decision.options, 't2')).toThrow(RuleError);
+    expect(() => match.scores(steady, 'b', decision.options)).toThrow(RuleError);
+    expect(() => match.scores(steady, 'a', decision.options, 'missing')).toThrow(RuleError);
+    expect(() => match.scores(steady, 'a', decision.options, 't2')).toThrow(RuleError);
   });
 });

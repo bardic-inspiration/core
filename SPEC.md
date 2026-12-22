@@ -19,7 +19,6 @@ on that contract and adds to it. Every example here is written in format 4.
 | Read | For |
 |---|---|
 | [`spec/game-ontology.md`](spec/game-ontology.md) | v2.0.0: facts, events, observations, memory, inference and choices, with timing, replay and paired tests. |
-| [`spec/game-contract.md`](spec/game-contract.md) | v2.0.0: format 4 declarations, evidence, drivers, settlement, the log and migration. |
 | [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
@@ -55,8 +54,8 @@ and permissions intact at the same point in play.
 | What happened and who knows? | [Six distinctions](spec/game-ontology.md#who-took-the-sword) and [agent experience](spec/game-ontology.md#experience-belongs-to-an-agent) |
 | Who chooses and what happens after a choice? | [Control](spec/game-ontology.md#control) and [attempts](spec/game-ontology.md#an-option-is-permission-to-try) |
 | When does a rule take effect? | [Independent boundaries](spec/game-ontology.md#what-ends-when-a-block-ends) and [reconstruction](docs/api.md#replay-and-forks) |
-| What does an author write? | [Reports](docs/format.md#reports), [recognition](docs/format.md#recognition), [recall](spec/game-contract.md#recall) and [public kinds](docs/format.md#public-kinds) |
-| What does an engine send? | [Driver requests](spec/game-contract.md#driver-requests) and [continuations](docs/api.md#snapshots-in-format-4) |
+| What does an author write? | [Reports](docs/format.md#reports), [recognition](docs/format.md#recognition), [recall](docs/format.md#recall) and [public kinds](docs/format.md#public-kinds) |
+| What does an engine send? | [Driver requests](docs/format.md#driver-requests) and [continuations](docs/api.md#snapshots) |
 
 ## Objectives
 
@@ -65,7 +64,7 @@ and permissions intact at the same point in play.
 Plan: [#103](https://github.com/bardic-inspiration/core/issues/103).
 
 Format 4 replaces the checkpoint, driver and log contracts. The release
-requires the [game contract](spec/game-contract.md), [returned
+requires the [evidence contract](docs/format.md#what-an-agent-is-told), [returned
 values](docs/format.md#returned-values), [vertical space](docs/format.md#vertical-space) and these
 observable results across the [paired tests](spec/game-ontology.md#paired-tests).
 
@@ -78,8 +77,6 @@ observable results across the [paired tests](spec/game-ontology.md#paired-tests)
   reports, checks and exits require explicit rules. An uncalled procedure
   cannot change the outcome.
 - The full history reproduces play, including evidence and suspended work.
-  The runtime [refuses](spec/game-contract.md#public-cutover) documents,
-  logs and snapshots of any other format.
 - A ruleset can declare a space with a third coordinate, and every rule,
   map, host call and log entry that holds a cell carries it.
 - [Battleship](#battleship) ships and passes the paired tests.

@@ -1,6 +1,6 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
 // and packaging that the typecheck and the tests leave out:
-//   1. src/validators.ts and src/validators4.ts match the standalone validators generated from src/schemas.ts,
+//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
@@ -10,8 +10,7 @@
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
 //      plays a shipped scenario through its entry points in plain `node`, and
 //      bundles for the browser with neither `new Function` nor `eval`;
-//   7. the staged format 4 project under staged/ compiles, loads, plays and matches staged/matches.jsonl;
-//   8. the minified worker bundle from src/index.ts fits within the size budget.
+//   7. the minified worker bundle from src/index.ts fits within the size budget.
 //   npm run check
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -26,9 +25,7 @@ import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
-import { checkStaged } from './staged.ts';
-import { stagedSchemas } from '../src/schemas.ts';
-import { checkValidatorsFresh, STAGED_VALIDATORS_FILE } from './validators.ts';
+import { checkValidatorsFresh } from './validators.ts';
 
 /** How many seeds of each scenario are replayed against the recorded data. */
 const SEEDS = 3;
@@ -117,9 +114,9 @@ async function runCheck(): Promise<number> {
   }
 
   console.log('Validators');
-  const validatorProblem = checkValidatorsFresh() ?? checkValidatorsFresh(STAGED_VALIDATORS_FILE, stagedSchemas);
+  const validatorProblem = checkValidatorsFresh();
   if (validatorProblem) fail(validatorProblem);
-  else ok('src/validators.ts and src/validators4.ts match src/schemas.ts');
+  else ok('src/validators.ts matches src/schemas.ts');
 
   console.log('Kit');
   const kitProblem = checkKitFresh();
@@ -208,11 +205,6 @@ async function runCheck(): Promise<number> {
     if (!(error instanceof CompileError)) throw error;
     fail(error.message);
   }
-
-  console.log('Staged');
-  const findings = checkStaged();
-  if (findings.length === 0) fail('staged/ holds no ruleset: the staged format 4 project is empty');
-  for (const finding of findings) (finding.ok ? ok : fail)(finding.text);
 
   console.log('Package');
   try {

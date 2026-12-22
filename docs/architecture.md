@@ -16,7 +16,7 @@ Three questions separate the responsibilities of a game and its players.
 | Question | Where to look |
 |---|---|
 | What is true and what happened? | The ruleset defines the facts and how they change. A scenario supplies the starting position. The runtime resolves effects and chance against the full state and records events in the [log](matches.md#the-log-replay-and-forks). |
-| What evidence does an agent have? | The ruleset declares [visibility](format.md#hidden-information). The runtime evaluates an agent's view and tracks [memory](decisions.md#memory) at specific times. |
+| What evidence does an agent have? | The ruleset declares [visibility](format.md#visibility) and the [reports](format.md#reports) its rules give an agent. The runtime hands a driver that evidence and nothing else ([decisions](decisions.md#evidence)). |
 | Who chooses? | A prompt names an agent. Its seat routes the [decision](decisions.md#ask-choose-record) to a driver. The driver can weigh evidence and make a poor choice. The rules resolve the consequences. |
 
 Two players can see the same bet and draw opposite conclusions. A belief
@@ -26,9 +26,7 @@ as a field changed by a reaction. The rules never query a behavior's score.
 
 A closed game fixes what can be done and lets the scenario define an end.
 An open game can admit referee changes or run without a winner. Either can
-hide information. The [specification](../SPEC.md#agent-perception) describes
-the broader design for agent experience beyond the current visibility and
-memory mechanisms.
+hide information.
 
 **Non-goals:**
 
@@ -75,7 +73,7 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Kit, pattern | The kit holds named templates; a ruleset or extension uses a pattern with arguments, and it expands into ordinary declarations. |
 | Registry | A compiled ruleset with its extensions: every declaration resolved, every expression type-checked, every address listed. |
 | Entity | An instance of a kind, with an id. |
-| State | The facts at a point in play, including entities, links, globals, ground, memory, counters, random streams and any outcome. |
+| State | The facts at a point in play, including entities, links, globals, ground, each agent's reports, counters, random streams and any outcome. |
 | Event | An occurrence in the match log, such as a write, a roll, a choice or a signal. An event can occur without any player seeing it. |
 | Space | A ruleset's declaration of what a map can be, and the two rules the host respects on it. |
 | Map | One playing environment for a ruleset: a document of its own, never changed by play. |
@@ -83,8 +81,8 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Host | The engine's geometry: four pure functions of one map. |
 | Scenario | Who is seated, which entities are in play and where they stand, on which map, and when the match ends. |
 | Agent | An instance of an agent kind. It has a perspective and a field naming its seat. |
-| Awareness | What is visible to an agent in the current state. |
-| Memory | The last values an agent lost sight of and the actions it perceived, subject to [retention rules](decisions.md#memory). |
+| Report | A record the rules give an agent, with a key and fields, that it holds, recalls or loses ([`format.md`](format.md#reports)). |
+| Evidence | What a driver's request carries: the agent's reports, what it recalls, and the public kinds and map. |
 | Seat | A named place in the scenario that routes decisions for its agents. A referee seat can also author changes and make rulings. |
 | Driver | A person or program choosing for a seat. The [driver API](api.md#drivers) calls a software driver a `Seat`. |
 | Behavior, behavior set | A utility driver's scoring and parameter choices, and the document that defines them against a registry. |
@@ -132,7 +130,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 3 |
+| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |
@@ -171,7 +169,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Cost of a change.** State updates do work proportional to what changed,
   not to the whole match: a ground write touches only the written cell, `set`
   updates only the changed entity's affected derived values and indexes, and
-  perception/memory updates only agents that can perceive the event. Held by
+  report updates only the agents the rules tell. Held by
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:

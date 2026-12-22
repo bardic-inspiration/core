@@ -14,25 +14,25 @@ import { CORE_VERSION } from '../version.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned } from './range.ts';
-import { chooseValues, evidenceOf, publicEntities, publicMapOf, scoreOptions, type Evidence, type EvidenceRequest, type EvidenceSeat } from './request.ts';
+import { chooseValues, evidenceOf, publicEntities, publicMapOf, scoreOptions, type Evidence, type Seat, type SeatRequest } from './request.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
 import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
-import { dialectOf, publicDialect } from '../validate.ts';
+import { FORMAT_VERSION } from '../format.ts';
 import { checkMetadata } from './metadata.ts';
 import { apply, emptyState, fold, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 /**
- * Refuses a format 4 snapshot that is not the match it claims to be, before anything runs: its format, its seed
+ * Refuses a snapshot that is not the match it claims to be, before anything runs: its format, its seed
  * metadata, and that its state and the bindings in its frames are what its own log folds to.
  */
 function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapshot): void {
   const diverged = (message: string) => new RuleError('diverged', message);
   const input = snapshot as Partial<Snapshot> | null;
-  if (input === null || typeof input !== 'object') throw diverged('the snapshot is not a format 4 snapshot: expected an object holding format 4');
-  if (input.format !== 4) {
-    throw diverged(`the snapshot is not a format 4 snapshot: it has ${input.format === undefined ? 'no format' : `format ${JSON.stringify(input.format)}`}, expected format 4`);
+  if (input === null || typeof input !== 'object') throw diverged(`the snapshot is not a format ${FORMAT_VERSION} snapshot: expected an object holding format ${FORMAT_VERSION}`);
+  if (input.format !== FORMAT_VERSION) {
+    throw diverged(`the snapshot is not a format ${FORMAT_VERSION} snapshot: it has ${input.format === undefined ? 'no format' : `format ${JSON.stringify(input.format)}`}, expected format ${FORMAT_VERSION}`);
   }
   const log = input.log;
   const first = Array.isArray(log) ? log[0] : undefined;
@@ -124,7 +124,7 @@ type At = [block: string, index: number];
 /**
  * A block frame carries `cause`: the `seq` of the intent or signal its
  * effects run under, which every entry they log records. The flow has none.
- * In format 4, `root` marks the block of an outer action: the intent a choice
+ * `root` marks the block of an outer action: the intent a choice
  * or ruling enters outside any unresolved action. Leaving it settles the action.
  * `toPrompt` names the intent a prompt's `as` takes returns from, and
  * `fromReaction` marks a reaction, whose returns pass to the next one.
@@ -250,15 +250,14 @@ export interface Snapshot {
   stack: Frame[];
   log: GameEvent[];
   decisions: number;
-  awareness?: Record<string, Record<string, Record<string, Value>>>;
   /** Uncommitted seat stream position after pick() at this prompt. */
   drawn?: number;
   rolls?: number[];
-  /** Format 4 only. The snapshot's format. */
-  format?: 4;
-  /** Format 4 only. The failed check that stopped play: a restored match stays stopped. */
+  /** The snapshot's format. */
+  format: typeof FORMAT_VERSION;
+  /** The failed check that stopped play: a restored match stays stopped. */
   stopped?: { message: string };
-  /** Format 4 only. The entity behind each contact of each option of the pending decision, by option; null where an option has none. */
+  /** The entity behind each contact of each option of the pending decision, by option; null where an option has none. */
   offered?: (Record<string, Binding> | null)[];
 }
 
@@ -293,16 +292,13 @@ export class Match {
   private readonly offerBindings = new WeakMap<Decision, (Record<string, Binding> | undefined)[]>();
   /** True when restored from a snapshot taken at a pending prompt before `advance` has re-enumerated it. */
   private restoredAtPending = false;
-  /** Format 4: the bindings a snapshot held for the pending offer, until `advance` has re-enumerated it and found them the same. */
+  /** The bindings a snapshot held for the pending offer, until `advance` has re-enumerated it and found them the same. */
   private restoredOffer: (Record<string, Binding> | null)[] | null = null;
   /** Where the deciding seat's stream stands after its draws for the pending decision; null when it has not drawn. */
   private drawn: number | null = null;
-  /** Format 4: the failed check that stopped play. Every later step raises it again. */
+  /** The failed check that stopped play. Every later step raises it again. */
   private stopped: RuleError | null = null;
   private decisions = 0;
-  private intents = 0;
-  private awareness: Record<string, Record<string, Record<string, Value>>> = {};
-  private readonly entityKinds = new Map<string, string>();
   private rolls: number[] = [];
   private replayRoll: ((at: number, n: number, d: number) => number[] | null) | null = null;
   private readonly coverage: CoverageSink | null = null;
@@ -312,12 +308,8 @@ export class Match {
   private readonly checkDeps = new Map<string, Set<string>>();
   private readonly checkByDep = new Map<string, Set<string>>();
   private readonly dirtyChecks = new Set<string>();
-  private readonly visCache = new Map<string, { result: boolean; deps: Set<string>; dirty: boolean }>();
   /** The log entry that created each entity, by id. */
   private readonly createdAt = new Map<string, number>();
-  private readonly visByDep = new Map<string, Set<string>>();
-  /** Format 4: state is checked and victory evaluated at settlement, not after each write. */
-  private readonly staged: boolean;
   readonly seed: string;
   readonly registry: Registry;
   readonly scenario: Scenario;
@@ -326,8 +318,7 @@ export class Match {
     this.registry = registry;
     this.scenario = scenario;
     this.seed = String(seed);
-    this.staged = dialectOf(registry) !== publicDialect;
-    this.state = emptyState(this.staged ? 4 : 3);
+    this.state = emptyState();
     if (options?.coverage) this.coverage = resolveCoverageSink(registry, options.coverage);
     const snapshot = Match.restoring;
     if (snapshot) {
@@ -337,16 +328,11 @@ export class Match {
       this.restoredAtPending = this.stack[this.stack.length - 1]?.f === 'prompt';
       this.decisions = snapshot.decisions;
       this.drawn = snapshot.drawn ?? null;
-      if (this.staged) {
-        if (snapshot.stopped) this.stopped = new RuleError('invalid-value', snapshot.stopped.message);
-        this.restoredOffer = snapshot.offered ?? null;
-      }
-      this.intents = snapshot.log.filter((e) => e.t === 'intent').length;
-      this.awareness = snapshot.awareness ? structuredClone(snapshot.awareness) : {};
+      if (snapshot.stopped) this.stopped = new RuleError('invalid-value', snapshot.stopped.message);
+      this.restoredOffer = snapshot.offered ?? null;
       if (snapshot.rolls) this.rolls = [...snapshot.rolls];
       for (const e of snapshot.log) {
         if (e.t === 'create') {
-          this.entityKinds.set(e.id, e.kind);
           this.createdAt.set(e.id, e.seq);
         }
       }
@@ -362,17 +348,15 @@ export class Match {
       seed: this.seed,
       rng: hashSeed(this.seed),
       core: CORE_VERSION,
-      format: dialectOf(registry).format,
+      format: FORMAT_VERSION,
       ruleset: { id: registry.id, version: registry.version },
       extensions: registry.layers.slice(1).map(({ id, version }) => ({ id, version })),
       mapHash: scenario.map ? hashMap(scenario.map) : null,
       scenarioHash: hashScenario(scenario),
     });
     for (const event of scenario.setup) this.record(event);
-    this.settlePerception();
     this.stack.push({ f: 'block', block: 'flow', pc: 0, vars: {}, boundary: true });
-    if (this.staged) this.settle();
-    else this.checkEnd();
+    this.settle();
   }
 
   /** @internal */
@@ -393,19 +377,17 @@ export class Match {
   snapshot(): Snapshot {
     const offer = this.pending ? this.offerBindings.get(this.pending) : this.restoredOffer;
     return structuredClone({
-      seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions, awareness: this.awareness,
+      seed: this.seed, state: this.state, stack: this.stack, log: this.log, decisions: this.decisions,
       ...(this.drawn === null ? {} : { drawn: this.drawn }),
       ...(this.rolls.length > 0 ? { rolls: this.rolls } : {}),
-      ...(this.staged ? {
-        format: 4 as const,
-        ...(this.stopped ? { stopped: { message: this.stopped.message } } : {}),
-        ...(offer ? { offered: offer.map((bindings) => bindings ?? null) } : {}),
-      } : {}),
+      format: FORMAT_VERSION,
+      ...(this.stopped ? { stopped: { message: this.stopped.message } } : {}),
+      ...(offer ? { offered: offer.map((bindings) => bindings ?? null) } : {}),
     });
   }
 
   static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot, options?: { coverage?: CoverageTracker }): Match {
-    if (dialectOf(registry) !== publicDialect) checkSnapshot(registry, scenario, snapshot);
+    checkSnapshot(registry, scenario, snapshot);
     Match.restoring = structuredClone(snapshot);
     try {
       return new Match(registry, scenario, snapshot.seed, options);
@@ -424,7 +406,7 @@ export class Match {
     return Object.keys(this.state.entities).flatMap((id) => session.failedChecks(id).map((message) => `${id}: ${message}`));
   }
 
-  /** What `seat` may know: the union of its live agents' awareness plus viewer-independent items. A referee sees everything. */
+  /** What `seat` may know: the union of what its live agents may see under the ruleset's `visible` rules, plus viewer-independent items. A referee sees everything. */
   view(seat: string): State {
     if (!Object.hasOwn(this.scenario.doc.seats, seat)) {
       throw new RuleError('missing', `seat "${seat}" does not exist in this match`);
@@ -470,7 +452,7 @@ export class Match {
       const top = this.stack[this.stack.length - 1];
       if (!top) {
         // Generic completion is recorded only after settlement finds no winner.
-        if (this.staged) this.settle();
+        this.settle();
         if (!this.state.ended) this.record({ t: 'end', outcome: { result: 'complete' } });
         break;
       }
@@ -541,7 +523,6 @@ export class Match {
             break;
           }
           const { agent, seat } = this.resolveAgent(top.agent, fx.agent.path);
-          this.settlePerception(this.cause());
           const caught: Record<string, Binding>[] = [];
           const options = this.enumerate(top, fx, seat, agent, undefined, caught);
           if (this.restoredOffer) {
@@ -639,7 +620,6 @@ export class Match {
       ...(option.ranges ? { ranged: true as const } : {}),
       ...(position === null ? {} : { rng: position }),
     }, undefined, this.cause());
-    this.recordPerceivedAction(decision.agent, option.intent, seq);
     this.coverage?.intentChosen(option.intent);
     this.enter(this.registry.intents.get(option.intent)!, decision.seat, params, seq, decision.agent, frame, this.offerBindings.get(decision)?.[index]);
   }
@@ -673,23 +653,10 @@ export class Match {
     return Math.floor(step.value * count);
   }
 
-  /** What a seat driver is shown for the pending decision. */
-  request(): SeatRequest {
-    const decision = this.pending;
-    if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
-    return {
-      seat: decision.seat, agent: decision.agent, options: decision.options, state: this.agentView(decision.agent),
-      scores: (behavior) => this.scores(behavior, decision.seat, decision.options, decision.agent),
-      chooseParams: (behavior, index) => this.chooseParams(behavior, decision.seat, decision.options[index], decision.agent),
-      pick: (count) => this.pick(count),
-    };
-  }
-
   /**
-   * What `agentId` holds and recalls now, for a live agent, with or without a prompt. Format 4, internal until the cutover.
+   * What `agentId` holds and recalls now, for a live agent, with or without a prompt.
    */
   experience(agentId: string): { reports: Evidence; recall: Evidence } {
-    if (!this.staged) throw new RuleError('invalid-value', 'experience is a format 4 interface');
     const entity = this.state.entities[agentId];
     if (!entity) throw new RuleError('missing', `"${agentId}" is not a live entity`);
     if (!this.registry.kinds.get(entity.kind)?.agent) throw new RuleError('invalid-value', `"${agentId}" (${entity.kind}) is not an agent`);
@@ -698,13 +665,11 @@ export class Match {
 
   /**
    * What a driver is given for the pending decision, built from the deciding agent's evidence alone: its reports
-   * and recall, the public entities and map, and the options. Format 4, internal until the cutover, when it is
-   * `request()`. It goes stale when the decision is taken or discarded.
+   * and recall, the public entities and map, and the options. It goes stale when the decision is taken or discarded.
    */
-  evidenceRequest(): EvidenceRequest {
+  request(): SeatRequest {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
-    if (!this.staged) throw new RuleError('invalid-value', 'an evidence request is a format 4 interface');
     const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
     const ground = this.scenario.world.ground;
     const map = ground ? publicMapOf(this.registry, ground.mapAt(this.state.ground)) : undefined;
@@ -719,18 +684,6 @@ export class Match {
         return this.pick(count);
       },
     }, true);
-  }
-
-  /** Runs to the next decision and has that seat's driver take it, from an evidence request. */
-  stepEvidence(seats: Record<string, EvidenceSeat>): Decision | null {
-    const decision = this.advance();
-    if (!decision) return null;
-    const seat = seats[decision.seat];
-    if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
-    const choice = seat.choose(this.evidenceRequest());
-    if (typeof choice === 'number') this.submit(choice);
-    else this.submit(choice.index, choice.values);
-    return decision;
   }
 
   /** Runs to the next decision and has that seat's driver take it. Returns the decision, or null once the match has ended. */
@@ -751,7 +704,7 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; memory: unknown; evidence: Record<string, unknown>; agentId?: string } {
+  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
     let agentId = agent;
     if (agentId !== undefined) {
       const resolved = this.resolveAgent(agentId, where);
@@ -764,17 +717,15 @@ export class Match {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
     const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
-    const memory = this.staged ? undefined : this.registry.memoryFor(session, agentId ?? '', this.memoryClock(), this.entityKinds);
-    return { session, memory, evidence: (agentId !== undefined && this.registry.evidenceFor?.(session, agentId)) || {}, agentId };
+    return { session, evidence: (agentId !== undefined && this.registry.evidenceFor(session, agentId)) || {}, agentId };
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
+    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
     return scoreOptions(behavior, session, options, (option) => ({
       ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
-      memory,
       ...evidence,
     }));
   }
@@ -783,9 +734,9 @@ export class Match {
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
     if (!option?.ranges) return {};
-    const { session, memory, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
+    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
     return chooseValues(behavior, session, option, () => ({
-      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), memory, ...evidence,
+      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
     }));
   }
 
@@ -872,8 +823,7 @@ export class Match {
     this.drawn = null;
     for (const event of events) this.record(event, seat, undefined, wasPending);
     // A batch outside an outer action settles on commit. While one is suspended, victory waits for it.
-    if (!this.staged) this.checkEnd(undefined, 'write');
-    else if (!this.inRoot()) this.settle();
+    if (!this.inRoot()) this.settle();
   }
 
   /**
@@ -910,7 +860,6 @@ export class Match {
     this.restoredOffer = null;
     this.drawn = null;
     const seq = this.record({ t: 'intent', seat: actorSeat, agent, intent: intentName, params: clonedParams }, seat, undefined, wasPending);
-    this.recordPerceivedAction(agent, intentName, seq);
     this.coverage?.intentChosen(intentName);
     // A ruling at a pending prompt returns to it as a choice does.
     const top = this.stack[this.stack.length - 1];
@@ -987,13 +936,6 @@ export class Match {
       if (checkKeys) {
         for (const key of checkKeys) this.dirtyChecks.add(key);
       }
-      const visKeys = this.visByDep.get(dep);
-      if (visKeys) {
-        for (const key of visKeys) {
-          const entry = this.visCache.get(key);
-          if (entry) entry.dirty = true;
-        }
-      }
     }
   }
 
@@ -1007,10 +949,8 @@ export class Match {
       ...(pending ? { pending: true as const } : {}),
     } as GameEvent;
     if (event.t === 'create') {
-      this.entityKinds.set(event.id, event.kind);
       this.createdAt.set(event.id, entry.seq);
     }
-    if (event.t === 'intent') this.intents += 1;
     const prevState = this.state;
     this.state = apply(this.state, entry);
     this.log.push(entry);
@@ -1020,11 +960,9 @@ export class Match {
     return entry.seq;
   }
 
-  /** A rule's write: recorded under its cause. Format 3 then checks the scenario's end conditions; format 4 waits for settlement. */
+  /** A rule's write: recorded under its cause. State is checked and victory evaluated at settlement, not after each write. */
   private write(event: Write): void {
-    const cause = this.cause();
-    this.record(event, undefined, cause);
-    if (!this.staged) this.checkEnd(cause, 'write');
+    this.record(event, undefined, this.cause());
   }
 
   /** The `seq` of the intent or signal the effects on top of the stack run under. */
@@ -1041,19 +979,13 @@ export class Match {
     this.stack.push({ f: 'block', block, pc: 0, vars, boundary: false, cause: this.cause() });
   }
 
-  private checkEnd(cause?: number, mode: 'setup' | 'write' | 'checkpoint' | 'label' = 'setup', label?: string): void {
+  /** Evaluates the scenario's ends in declaration order: the unlabelled ones, or with `label` the ones that carry it. */
+  private checkEnd(cause?: number, label?: string): void {
     if (this.state.ended) return;
-    const hasCheckpoints = this.registry.checkpoints.size > 0;
     const session = this.sessionNow();
     for (let i = 0; i < this.scenario.end.length; i++) {
       const condition = this.scenario.end[i];
-      if (mode === 'setup') {
-        if (condition.at !== undefined) continue;
-      } else if (mode === 'write') {
-        if (hasCheckpoints && condition.immediate !== true) continue;
-      } else if (mode === 'checkpoint') {
-        if (condition.at !== undefined && condition.at !== label) continue;
-      } else if (condition.at !== label) continue;
+      if (condition.at !== label) continue;
       const cached = this.endCache.get(i);
       let ok: boolean;
       if (cached && !cached.dirty) {
@@ -1078,14 +1010,14 @@ export class Match {
   }
 
   /**
-   * Format 4 settlement, once per boundary and never after a terminal result:
+   * Settlement, once per boundary and never after a terminal result:
    * the affected entities are checked, then the scenario's unlabelled ends are
    * evaluated in declaration order. A failed check raises before any end is.
    */
   private settle(cause?: number): void {
     if (this.state.ended) return;
     this.checkDirty('settlement', true);
-    this.checkEnd(cause, 'setup');
+    this.checkEnd(cause);
   }
 
   /**
@@ -1124,131 +1056,10 @@ export class Match {
     if (failed.length > 0) {
       const error = new RuleError('invalid-value', `${where} failed kind checks: ${failed.join('; ')}`);
       // A failed check stops play: nothing runs after it, and no later step finds the state valid again.
-      if (this.staged) this.stopped = error;
+      this.stopped = error;
       throw error;
     }
     this.dirtyChecks.clear();
-  }
-
-  /** Memory clock: `state.checkpoints` when the ruleset declares any checkpoint, else the count of `intent` entries so far. */
-  private memoryClock(): number {
-    return this.registry.checkpoints.size > 0 ? this.state.checkpoints ?? 0 : this.intents;
-  }
-
-  /** Evaluates a visibility check with dependency caching across perception settles. */
-  private cachedVisible(
-    session: Session,
-    cacheKey: string,
-    spec: import('../compile/program.ts').VisibleSpec | undefined,
-    agentId: string,
-    targetId: string,
-    targetKind: string,
-  ): boolean {
-    if (!spec) return true;
-    if (spec.constant !== undefined) return spec.constant;
-    const cached = this.visCache.get(cacheKey);
-    if (cached && !cached.dirty) return cached.result;
-    const deps = new Set<string>([`e:${agentId}`, `e:${targetId}`]);
-    const result = session.evalVisible(spec, agentId, targetId, targetKind, deps);
-    if (cached) unindexDeps(this.visByDep, cacheKey, cached.deps);
-    this.visCache.set(cacheKey, { result, deps, dirty: false });
-    indexDeps(this.visByDep, cacheKey, deps);
-    return result;
-  }
-
-  /** Settles every live agent's awareness against what it was last aware of, emitting `perceive` entries ordered by agent id then target id. */
-  private settlePerception(cause?: number): void {
-    if (this.staged || !this.registry.secrets) return;
-    const session = this.sessionNow();
-    const clock = this.memoryClock();
-    const liveEntities = Object.entries(this.state.entities);
-    const liveAgents = liveEntities
-      .filter(([, entity]) => this.registry.kinds.get(entity.kind)?.agent)
-      .map(([id]) => id)
-      .sort();
-    const nextAwareness: Record<string, Record<string, Record<string, Value>>> = {};
-    const events: Write[] = [];
-    for (const agentId of liveAgents) {
-      const current: Record<string, Record<string, Value>> = {};
-      for (const [targetId, entity] of liveEntities) {
-        const kind = this.registry.kinds.get(entity.kind)!;
-        const entityVis = agentId === targetId
-          ? true
-          : this.cachedVisible(session, `e:${agentId}\u0000${targetId}`, kind.visible, agentId, targetId, entity.kind);
-        if (!entityVis) continue;
-        const fields: Record<string, Value> = {};
-        for (const fspec of kind.fields.values()) {
-          if (this.cachedVisible(session, `f:${agentId}\u0000${targetId}\u0000${fspec.name}`, fspec.visible, agentId, targetId, entity.kind)) {
-            fields[fspec.name] = entity.fields[fspec.name];
-          }
-        }
-        current[targetId] = fields;
-      }
-      const prev = this.awareness[agentId] ?? {};
-      const memLast = this.state.memory?.[agentId]?.last ?? {};
-      const targetIds = [...new Set([...Object.keys(prev), ...Object.keys(memLast)])].sort();
-      for (const targetId of targetIds) {
-        if (targetId in prev) {
-          if (!(targetId in this.state.entities)) {
-            // Destroyed entity: aware agent keeps no record of it.
-          } else if (!(targetId in current)) {
-            events.push({
-              t: 'perceive', kind: 'lost', agent: agentId, target: targetId,
-              whole: true, fields: structuredClone(prev[targetId]), at: clock,
-            });
-          } else {
-            const lostFields: Record<string, Value> = {};
-            for (const [f, v] of Object.entries(prev[targetId])) {
-              if (!(f in current[targetId])) lostFields[f] = structuredClone(v);
-            }
-            if (Object.keys(lostFields).length > 0) {
-              events.push({
-                t: 'perceive', kind: 'lost', agent: agentId, target: targetId,
-                whole: false, fields: lostFields, at: clock,
-              });
-            }
-          }
-        }
-        if (targetId in memLast && targetId in current) {
-          const rec = memLast[targetId];
-          const seenWhole = rec.whole === true;
-          const seenFields = Object.keys(rec.fields).filter((f) => f in current[targetId]).sort();
-          if (seenWhole || seenFields.length > 0) {
-            events.push({
-              t: 'perceive', kind: 'seen', agent: agentId, target: targetId,
-              whole: seenWhole, fields: seenFields, at: clock,
-            });
-          }
-        }
-      }
-      nextAwareness[agentId] = current;
-    }
-    this.awareness = nextAwareness;
-    for (const event of events) this.record(event, undefined, cause);
-  }
-
-  /** Records one `perceive` (`kind: 'action'`) entry straight after an `intent`, for every other live agent aware of the actor. */
-  private recordPerceivedAction(actorId: string, intentName: string, intentSeq: number): void {
-    if (this.staged) return;
-    const session = this.sessionNow();
-    const by: string[] = [];
-    for (const [id, entity] of Object.entries(this.state.entities)) {
-      if (id === actorId) continue;
-      if (!this.registry.kinds.get(entity.kind)?.agent) continue;
-      if (!this.registry.secrets || session.entityVisible(id, actorId)) by.push(id);
-    }
-    if (by.length === 0) return;
-    by.sort();
-    const actorEntity = this.state.entities[actorId];
-    const actorKind = this.registry.kinds.get(actorEntity.kind)!;
-    const archetype = actorKind.agent?.archetype
-      ? String(session.eval(actorKind.agent.archetype, { self: session.handle(actorId, actorEntity.kind) }))
-      : '';
-    this.record(
-      { t: 'perceive', kind: 'action', by, actor: actorId, archetype, intent: intentName, at: this.memoryClock() },
-      undefined,
-      intentSeq,
-    );
   }
 
   private sessionNow(): Session {
@@ -1334,7 +1145,7 @@ export class Match {
 
   private enter(intent: IntentSpec, seat: string, params: Record<string, Value>, cause: number, agent: string, prompt?: Extract<Frame, { f: 'prompt' }>, bindings?: Record<string, Binding>): void {
     // An intent chosen while an action is unresolved is part of that action.
-    const root = this.staged && !this.inRoot();
+    const root = !this.inRoot();
     const returning = prompt !== undefined && (this.effect(prompt.at) as Extract<Fx, { op: 'prompt' }>).as.length > 0;
     const targets: Target[] = intent.params.flatMap((param) => param.contact ? [{ param: param.name, kind: param.contact.subject, ...(bindings?.[param.name] ? { binding: bindings[param.name] } : {}) }] : []);
     this.stack.push({
@@ -1781,53 +1592,10 @@ export class Match {
         this.checkDirty('validate', true);
         break;
       case 'evaluateEnd':
-        this.checkEnd(this.cause(), 'label', fx.label);
+        this.checkEnd(this.cause(), fx.label);
         break;
-      case 'checkpoint': {
-        const cause = this.cause();
-        // 1. Log entry and increment state.checkpoints / state.checkpointsByLabel
-        this.record({ t: 'checkpoint', label: fx.label, count: (this.state.checkpoints ?? 0) + 1 }, undefined, cause);
-        // 2. Kind checks on created or affected live entities since the last checkpoint
-        this.checkDirty(`checkpoint "${fx.label}"`, false);
-        // 3. Perception settle hook
-        this.settlePerception(cause);
-        // 4. Scenario end conditions matching this checkpoint
-        this.checkEnd(cause, 'checkpoint', fx.label);
-        // 5. Checkpoint limit
-        if (!this.state.ended && this.scenario.maxCheckpoints !== undefined) {
-          const limit = this.scenario.maxCheckpoints;
-          const reached = typeof limit === 'number'
-            ? (this.state.checkpoints ?? 0) >= limit
-            : (limit[fx.label] !== undefined && (this.state.checkpointsByLabel?.[fx.label] ?? 0) >= limit[fx.label]);
-          if (reached) {
-            this.record({ t: 'end', outcome: { result: 'limit', limit: 'checkpoints', label: fx.label } }, undefined, cause);
-          }
-        }
-        break;
-      }
     }
   }
 }
 
-/** What a seat is shown when it must decide. */
-export interface SeatRequest {
-  seat: string;
-  agent: string;
-  readonly options: readonly Option[];
-  state: State;
-  /** The utility a behavior gives each option. */
-  scores(behavior: BehaviorSpec): number[];
-  /** The ranged parameter values a behavior chooses for option `index`. */
-  chooseParams(behavior: BehaviorSpec, index: number): Record<string, number>;
-  /** A draw from the seat's own random stream: an integer in [0, count). */
-  pick(count: number): number;
-}
-
 export type SeatChoice = number | { index: number; values?: Record<string, number> };
-
-/** Anything that can fill a seat: a player, a scripted AI, an agent. It takes the legal intents and returns one. */
-export interface Seat {
-  /** What drives the seat, for a match record: a behavior's name, `random`, a player. */
-  readonly name?: string;
-  choose(request: SeatRequest): SeatChoice;
-}

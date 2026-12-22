@@ -1,8 +1,0 @@
-format: 4
-map: { id: yard, title: The yard }
-ruleset: { id: staging-proof, version: 1.0.0 }
-legend: { ".": {}, "#": { terrain: rock } }
-rows:
-  - "..."
-  - ".#."
-  - "..."

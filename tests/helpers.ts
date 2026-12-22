@@ -3,17 +3,16 @@ import { parse } from 'yaml';
 import { existsSync, readdirSync } from 'node:fs';
 import {
   bindSeats, compile, compileBehaviors, compileExpression, loadScenario as loadScenarioWith, Match,
-  type Behaviors, type BehaviorSetDoc, type Registry, type Scenario, type Seat, type State,
+  type Behaviors, type BehaviorSetDoc, type GameEvent, type Registry, type Scenario, type Seat, type State,
 } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
 import { loadKit, readMaps, readYaml } from '../src/load.ts';
 import { standardKit } from '../src/kit.ts';
 
 export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixtures/${name}.yaml`, import.meta.url), 'utf8'));
 
-/** A minimal valid ruleset to mutate in refusal tests. */
+/** A minimal valid ruleset to mutate in refusal tests: a token acts as `actor`, and its offers read evidence alone. */
 export const tiny = (): any => ({
-  format: 3,
+  format: 4,
   ruleset: { id: 'tiny', version: '1.0.0' },
   enums: { color: ['red', 'blue'] },
   globals: { turns: { type: 'int', default: 0 } },
@@ -29,34 +28,20 @@ export const tiny = (): any => ({
   reactions: [{ on: 'bumped', do: [{ set: { 'game.turns': 'game.turns + 1' } }] }],
   intents: {
     bump: {
-      params: { token: { type: 'token', in: 'all.token.filter(t, t.owner == seat)' } },
-      gate: 'token.value < 3',
-      effects: [{ set: { 'token.value': 'token.value + 1' } }, { emit: 'bumped', with: { token: 'token' } }],
+      actor: 'token',
+      effects: [{ set: { 'actor.value': 'actor.value + 1' } }, { emit: 'bumped', with: { token: 'actor' } }],
     },
   },
   flow: [{ while: 'true', do: [{ each: 't', in: 'all.token', do: [{ prompt: { agent: 't', offer: ['bump'] } }] }] }],
 });
 
-/** The tiny ruleset in format 4, where a token acts as `actor` and its offers read evidence alone. */
-export const tiny4 = (): any => {
-  const doc = structuredClone(tiny());
-  doc.format = 4;
-  doc.intents = {
-    bump: {
-      actor: 'token',
-      effects: [{ set: { 'actor.value': 'actor.value + 1' } }, { emit: 'bumped', with: { token: 'actor' } }],
-    },
-  };
-  return doc;
-};
-
 /** A behavior set for the tiny ruleset. */
 export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { scores: { bump: 1 } } }): any => ({
-  format: 3, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
+  format: 4, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
 });
 
 export const tinyScenario = (): any => ({
-  format: 3,
+  format: 4,
   scenario: { id: 'pair' },
   ruleset: { id: 'tiny', version: '1.0.0' },
   seats: { a: {}, b: {} },
@@ -66,6 +51,9 @@ export const tinyScenario = (): any => ({
   ],
   end: [{ when: 'all.token.all(t, t.value >= 3)', outcome: { result: "'done'", turns: 'game.turns' } }],
 });
+
+/** The standard pattern kit, as a copy to change. */
+export const kit = (): any => structuredClone(standardKit);
 
 export const compileWith = (base: unknown, extensions: unknown[] = []): Registry => compile({ kit: loadKit(), base, extensions });
 
@@ -146,49 +134,48 @@ export function until(match: Match, seat: string, intent?: string): void {
   throw new Error(`the match ended before ${seat} was asked`);
 }
 
-// ── Format 4, a whole project ──────────────────────────────────────────────
+// ── A whole project ────────────────────────────────────────────────────────
 
-/** The standard pattern kit, in format 4. */
-export const kit4 = (): any => ({ ...structuredClone(standardKit), format: 4 });
-
-/** The tiny ruleset in format 4, on a three by three grid whose terrain is public, with a report type to extend. */
-export const tinyRuleset4 = (): any => ({
-  ...tiny4(),
+/** The tiny ruleset on a three by three grid whose terrain is public, with a report type to extend. */
+export const tinyRuleset = (): any => ({
+  ...tiny(),
   open: ['reports.+'],
   space: { grid: 'square', width: 3, height: 3, layers: { terrain: { type: 'string', default: 'open', public: true } } },
   reports: { seen: { fields: { value: 'int' } } },
 });
 
-/** An extension for the tiny ruleset in format 4. */
-export const tinyExtension4 = (): any => ({
+/** An extension for the tiny ruleset. */
+export const tinyExtension = (): any => ({
   format: 4, extension: { id: 'noted', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
   reports: { note: { fields: { text: 'string' } } },
 });
 
-/** A behavior set for the tiny ruleset in format 4. */
-export const tinyBehaviors4 = (): any => ({ ...tinyBehaviors(), format: 4 });
-
 /** A map for the tiny ruleset. */
-export const tinyMap4 = (): any => ({
+export const tinyMap = (): any => ({
   format: 4, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
   legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['...', '.#.', '...'],
 });
 
 /** A scenario for the tiny ruleset on its map. */
-export const tinyScenario4 = (): any => ({ ...tinyScenario(), format: 4, map: 'yard' });
+export const tinyMapScenario = (): any => ({ ...tinyScenario(), map: 'yard' });
 
-/** Every document of a format 4 project, as `readProject` reads a ruleset directory. */
-export const tinyProject4 = () => ({
-  ruleset: tinyRuleset4(),
-  extensions: { noted: tinyExtension4() },
-  behaviors: { default: tinyBehaviors4() },
-  maps: { yard: tinyMap4() },
-  scenarios: { pair: tinyScenario4() },
+/** Every document of a project, as `readProject` reads a ruleset directory. */
+export const tinyProject = () => ({
+  ruleset: tinyRuleset(),
+  extensions: { noted: tinyExtension() },
+  behaviors: { default: tinyBehaviors() },
+  maps: { yard: tinyMap() },
+  scenarios: { pair: tinyMapScenario() },
 });
 
-/** Compiles a format 4 ruleset with the format 4 kit. */
-export const compileWith4 = (base: unknown, extensions: unknown[] = []): Registry => compileFormat4({ kit: kit4(), base, extensions });
-
-/** A small, self-contained input of another format (3), kept to test that format 4 refuses it. */
+/** A small, self-contained input of an older format (3), kept to test that this core refuses it. */
 export const otherFormat = (kind: 'ruleset' | 'extension' | 'kit' | 'behaviors' | 'map' | 'scenario'): any =>
   parse(readFileSync(new URL(`./fixtures/format3/${kind}.yaml`, import.meta.url), 'utf8'));
+
+/** The log entries of one type, without where they fell (`seq`, and the `cause` that points at one) or whatever else is dropped. */
+export const entriesOf = (log: GameEvent[], type: string, drop: string[] = []): unknown[] =>
+  log.filter((event) => event.t === type).map((event) => {
+    const { seq: _seq, cause: _cause, ...rest } = event as GameEvent & { seq?: number; cause?: number };
+    for (const key of drop) delete (rest as Record<string, unknown>)[key];
+    return rest;
+  });

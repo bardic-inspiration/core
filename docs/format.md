@@ -1,14 +1,14 @@
 # The format
 
 How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
-written. This is format version 3 (`format: 3`); core refuses any other
-`format` value, and each ruleset carries its own `version`. Format 4 is
-staged beside it, internal to core ([Format 4](#format-4)).
+written. This is format version 4 (`format: 4`); core refuses any other
+`format` value, naming the one it received ([Older inputs](#older-inputs)),
+and each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
 ([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
 the offending key named), unknown names, and ill-typed expressions are all
-refused; a minor core version adds keys to format 3 without changing its number,
+refused; a minor core version adds keys to format 4 without changing its number,
 so an older core refuses any key it does not know. The shipped rulesets are the
 worked examples:
 
@@ -16,8 +16,10 @@ worked examples:
 |---|---|
 | [checkers](../rulesets/checkers/ruleset.yaml) | A closed game: fixed seats, a forced move, a chained move. |
 | [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
-| [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information, and a scheduler that is neither rounds nor ticks. |
-| [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity carries. |
+| [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
+| [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
+
+[The rulesets](#the-rulesets) says who is told what in each.
 
 ## The model
 
@@ -31,9 +33,10 @@ and which agents can see them. The runtime starts at `flow`.
 | Relation | `relations` | A link between two kinds. Composition is entities joined by links. |
 | Global | `globals` | A fact about the match itself, read as `game.<name>`. |
 | Enum, table | `enums`, `tables` | Closed vocabularies and constant lookup data. |
-| Intent | `intents` | An action an agent can attempt, with parameters, gates and effects. |
+| Intent | `intents` | An action an agent of one kind can attempt, with parameters, gates and effects. |
 | Menu | `menus` | A named list of intents a prompt can offer. |
 | Signal, reaction | `signals`, `reactions` | A named moment, and effects that run when it is emitted. |
+| Report | `reports` | One thing the rules can tell one observer ([Reports](#reports)). |
 | Procedure | `procedures` | A reusable effect list with params and returns. |
 | Flow | `flow` | The scheduler: the effect list the match runs from the start. |
 | Space | `space` | What is spatially possible, and what each cell holds: the kind of map the ruleset is played on. |
@@ -42,8 +45,9 @@ A map, the playing environment itself, is not part of a ruleset either. The
 ruleset's `space` says what a map is made of, and a map is a document that
 fills one in ([Maps](#maps)).
 
-A utility driver scores the options with a behavior. Behavior sets are
-separate documents compiled against the ruleset
+A driver is given the evidence of the agent it chooses for and the options
+([Driver requests](#driver-requests)); a utility driver scores them with a
+behavior. Behavior sets are separate documents compiled against the ruleset
 ([Behaviors](#behaviors)).
 
 ### Types
@@ -118,17 +122,18 @@ instances can be prompted to decide, and its `seat` field (which must be a
 declared field of type `seat`) names the owning seat. `archetype`, when given,
 must type-check as `string` or an enum over the full scope (including `self`)
 and may not read (directly or transitively) any kind, field, or global with
-`visible` other than `true`. A ruleset with a `prompt` effect must declare at
-least one agent kind.
+`visible` other than `true`; nothing in the runtime reads it. A ruleset with a
+`prompt` effect must declare at least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),
-at every `checkpoint`, and `Match.violations()` runs them over the whole state.
+at every [settlement](#settlement) and `validate` effect, and
+`Match.violations()` runs them over the whole state.
 
-### Hidden information
+### Visibility
 
-A kind, a field, or a global may declare `visible` to say which agents see it:
+A kind, a field, or a global may declare `visible` to say which agents see it, for an engine that inspects a match (below):
 
 ```yaml
 kinds:
@@ -163,14 +168,24 @@ globals:
   field or derived value `f` (checked at compile time against `e`'s kind).
   Outside a view, `aware` is `true`.
 
-An agent's legal intents and a behavior's scores are worked out through that
-agent's view. In an intent's domains and gates, reading something hidden omits
-the candidate (and `Match.explain()` reports it as `hidden`); in a behavior's
-expressions, reading something hidden throws `RuleError` (code `hidden`) unless
-guarded by `aware`. `Match.agentView(agentId)` returns the state as that agent
-sees it; `Match.view(seat)` returns the union of the seat's live agents'
-awareness plus viewer-independent items (a referee seat sees all of it). The
-event log is not filtered.
+`visible` grants a driver no access to state. What a driver chooses from is
+the agent's evidence alone ([Driver requests](#driver-requests)), and an offer
+or a score that would read a hidden item is refused when the ruleset compiles
+([Evidence scope](#evidence-scope)). What the rules choose to tell an agent is
+a [report](#reports). `visible` is for an engine that holds a match and wants
+to inspect it:
+
+- `Match.agentView(agentId)` returns the state as that agent sees it, and
+  `Match.view(seat)` the union of the seat's live agents' views plus
+  viewer-independent items (a referee seat sees all of it).
+- `compileExpression(...).evaluate(state, scenario, { viewer })` reads through
+  an agent's view, where reading something hidden throws `RuleError` (code
+  `hidden`) unless guarded by `aware`.
+- `Match.scores(behavior, seat, options, agent?)` and `Match.chooseParams` work
+  a behavior out through the deciding agent's view, as a driver that is handed
+  the whole match would.
+
+The event log is not filtered.
 
 ## Relations
 
@@ -188,31 +203,42 @@ relation.
 ```yaml
 intents:
   attack:
+    actor: creature                                  # the kind of agent that acts it
     params:
-      actor: creature                                # given by the prompt
-      weapon: { type: weapon, in: actor.wields }     # enumerated
-      target: { type: creature, in: "all.creature.filter(c, c.side != actor.side)" }
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons)" }   # enumerated, from public weapons
+      target:
+        type: string
+        contact: contact                             # a key of a report about a creature
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
     gate:
-      - "distance(actor.pos, target.pos) <= weapon.maxRange"
+      - "reports.me[0].fields.action > 0 && lineOfSight(reports.me[0].fields.pos, reports.contact.filter(c, c.key == target)[0].fields.pos)"
     effects: [...]
 ```
 
-A param with `in` is enumerated over that list; later params may depend on
-earlier ones. A scalar param of type `int` or `number` may instead declare
-`range: { min, max, step? }` (declaring both `in` and `range` is refused):
-`min`, `max`, and `step` read only discrete params, `seat`, and state; for
-`int`, `min`, `max`, and `step` (defaulting to `1`) must be whole numbers; for `number`, an
-omitted `step` allows any finite value in `[min, max]`. Gates may not read
-ranged params. A param with neither `in` nor `range` is given by the prompt.
-`seat`, the deciding seat, is always bound. The legal intents are every
-discrete binding for which all gates hold and all ranges are valid.
+`actor` names the kind of agent that acts the intent, and its effects bind
+that agent as `actor` (and the deciding seat as `seat`). A param with `in` is
+enumerated over that list; later params may depend on earlier ones. A scalar
+param of type `int` or `number` may instead declare `range: { min, max, step? }`
+(declaring both `in` and `range` is refused): `min`, `max`, and `step` read only
+discrete params and evidence; for `int`, `min`, `max`, and `step` (defaulting to
+`1`) must be whole numbers; for `number`, an omitted `step` allows any finite
+value in `[min, max]`. Gates may not read ranged params. A string param may
+say `contact: <report>`, and is then offered as the keys of that report the
+actor holds ([Attempts](#attempts)). The legal intents are every discrete
+binding for which all gates hold and all ranges are valid. An intent may say
+what it `returns` to the prompt that offered it ([Returned values](#returned-values)).
+
+Offers, gates, domains and ranges are written over the acting agent's
+evidence ([Evidence scope](#evidence-scope)), so they read reports, recall,
+public kinds, the public map, tables and the size of the space, and nothing
+else.
 
 **Where to put a condition.** A gate decides whether to offer the action.
 An effect decides what the action does once chosen. For a shot that can
-miss, enumerate the cells the shooter can target and test for a hit in the
-effects. Reading hidden occupancy in the gate can remove a candidate
-([Hidden information](#hidden-information)). Scoring the shot belongs in a
-[behavior](#behaviors) if the utility driver plays.
+miss, enumerate the targets the shooter has been told of and test for a hit in
+the effects. What the shooter knows of the target is what the rules told it
+([Reports](#reports)). Scoring the shot belongs in a [behavior](#behaviors) if
+the utility driver plays.
 
 ## Effects
 
@@ -230,14 +256,17 @@ The closed set. Each effect is one of these.
 | `if: expr`, `then`, `else` | Branches. |
 | `each: name`, `in`, `do` | Runs once per item. An entity destroyed meanwhile is skipped. |
 | `while: expr`, `do` | Loops. |
-| `prompt: { agent, with, offer, repeat, ifNone }` | Asks an agent (and its owning seat) to choose among the offered intents. |
+| `prompt: { agent, with, offer, repeat, ifNone, as, default }` | Asks an agent (and its owning seat) to choose among the offered intents; `as` takes what the chosen intent returns ([Returned values](#returned-values)). |
 | `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
-| `emit: signal`, `with` | Emits a signal; its reactions run in declaration order. |
+| `emit: signal`, `with`, `as` | Emits a signal; its reactions run in declaration order; `as` takes what they return. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
-| `checkpoint: label` (or `true`) | Marks a boundary (`true` normalizes to `'default'`), logging a `checkpoint` entry, checking live entity invariants, settling perception, evaluating matching end conditions and enforcing `limits.maxCheckpoints` in [that order](matches.md#playing). |
+| `observe`, `withdraw` | Tell one agent a report, or take it back ([Reports](#reports)). |
+| `forget`, `replaceMemory`, `fabricate`, `restoreMemory` | Edit what one agent recalls ([Recall](#recall)). |
+| `validate: true` | Checks the entities that may have changed, and nothing else ([Settlement](#settlement)). |
+| `evaluateEnd: label` | Evaluates the scenario's ends that carry the label ([Settlement](#settlement)). |
 
-See [the log](#the-log) for how writes, rolls, checkpoints, signals and
-choices are recorded. A prompt with no options records no choice.
+See [the log](#the-log) for how writes, rolls, signals and choices are
+recorded. A prompt with no options records no choice.
 
 ### Prompts and the flow
 
@@ -272,31 +301,15 @@ picks who is next each time round
 
 ### Things in flight
 
-In format 3 a signal returns nothing, and an intent chosen at a prompt cannot
-hand a value back to the effects that asked (format 4 can:
-[Returned values](#returned-values)). When a reaction must change something
-that is still being resolved, that thing is made an entity for as long as it
-is in flight:
-
-```yaml
-procedures:
-  harm:
-    params: { target: creature, amount: int, damageType: damageType }
-    do:
-      - create: { kind: wound, as: wound, fields: { target: target, amount: amount, damageType: damageType } }
-      - emit: wound.incoming          # any reaction may change wound.amount
-        with: { wound: wound }
-      - let: { dealt: wound.amount }
-      - destroy: wound
-      - emit: hp.lose
-        with: { target: target, amount: dealt }
-```
-
-The 5e slice does this for damage (`wound`, which Resistance halves) and for
-spells (`casting`, which a Counterspell stops). Because the reaction hangs on
-a signal, an extension can add one without touching the procedure. A prompt
-passes facts the other way through `with`: the Shield reaction is given the
-attack roll it would have to beat.
+When a reaction must change something that is still being resolved, the
+signal returns it: the 5e slice's `wound.incoming` carries the damage in
+flight, a reaction such as Resistance halves it, and the procedure that
+emitted it takes the result with `as`; `spell.cast` carries whether a spell
+was countered. No entity is made to carry a number. See
+[Returned values](#returned-values). Because the reaction hangs on a signal,
+an extension can add one without touching the procedure. A reaction is told
+what it needs by a report: the Shield reaction is told the attack roll it would
+have to beat.
 
 ### Static checks
 
@@ -325,29 +338,30 @@ syntactic static checks on a ruleset:
 A behavior set is its own document, kept apart from the rules it plays:
 
 ```yaml
-format: 3
+format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.0 }
 behaviors:
   skirmisher:
     scores:
-      attack: "weapon.ranged ? 100 : 80"   # sees the intent's params
+      attack: "weapon.maxRange > 5 ? 100 : 80"   # sees the intent's params
       endTurn: 1
     goals:
-      - { name: stand and fight, when: "actor.hp * 2 <= actor.hpMax", scale: { move: 0 } }
+      - { name: stand and fight, when: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax", scale: { move: 0 } }
 ```
 
 `compileBehaviors(registry, sets)` checks it against a compiled ruleset: a
 score is an expression in the scope of the intent it weighs (its discrete
-params — excluding ranged params — plus `seat` and `memory`), typed like any
-other. Because the ruleset never reads a behavior, a set can be changed,
-swapped, or varied without recompiling the rules.
+params, excluding ranged params, and `actor` when the actor's kind is public),
+written over the agent's evidence alone ([Evidence scope](#evidence-scope)),
+typed like any other. Because the ruleset never reads a behavior, a set can be
+changed, swapped, or varied without recompiling the rules.
 
 A utility seat takes the highest-scoring legal intent and breaks ties with its
 own seeded stream. An intent the behavior does not score counts as 0. For
 intents with ranged parameters, a behavior may declare
 `chooseParam: { <intent>: { <param>: <expr> } }` over the intent's discrete
-params, `seat`, and `memory`; the result is clamped to `[min, max]` and snapped
+params and the evidence; the result is clamped to `[min, max]` and snapped
 to the nearest aligned step (ties toward `min`, never above `max`), defaulting
 to `min` when omitted. A goal multiplies the scores it names while its
 condition holds; its condition sees the same discrete params as the scores it
@@ -363,7 +377,9 @@ needs ([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
 A seat gets its behavior by name. The scenario names a default
 (`seats: { wild: { behavior: hunter } }`), and a run may bind any seat to
 another: `bindSeats(scenario, behaviors, { wild: 'packHunter' })`. A seat
-with neither plays at random.
+with neither plays at random. A utility seat works the scores out from the
+request it is given ([Driver requests](#driver-requests)) and keeps nothing
+between requests.
 
 Two behaviors can share a score with a YAML anchor (`cast: &spellValue ...`
 and `cast: *spellValue`). YAML merge keys (`<<`) are not read.
@@ -557,9 +573,9 @@ extends, and holds the same sections as a ruleset
 ## Scenarios
 
 ```yaml
-format: 3
+format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.4.0 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.6.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
@@ -581,33 +597,29 @@ other. A scenario that gives neither is played on the ruleset's standard
 map, when it has one.
 
 End conditions belong to the scenario; the first that holds ends the match
-with its outcome. Each entry may also give `at: <label>` (only evaluated at
-checkpoints with that label) and `immediate: true` (also evaluated after
-every write, even when the ruleset declares checkpoints). When a ruleset
-declares no `checkpoint` effects, end conditions run after setup and after
-every write; when it declares at least one, they run after setup (for
-conditions without `at`) and at matching checkpoints. A match also ends as
-`complete` when the flow runs out, or `limit` at `limits.maxDecisions` or
-`limits.maxCheckpoints` (an integer bounding total checkpoints, or a map
-keyed by checkpoint label). Any `end[].at` or `limits.maxCheckpoints` key
-naming a label the ruleset never declares is refused at compile time.
+with its outcome. An end that gives no `at` is evaluated when the match starts
+and each time an outer action [settles](#settlement); an end that gives
+`at: <label>` is evaluated only where an `evaluateEnd: <label>` effect asks
+for that label. A label no `evaluateEnd` of the ruleset names is refused at
+compile time. A match also ends as `complete` when the flow runs out, or
+`limit` at `limits.maxDecisions`.
 
 An outcome need not name a winner: the junkyard's is a census.
 
-## Format 4
+## What an agent is told
 
-Format 4 is internal: `compileFormat4` in
-[`src/format4.ts`](../src/format4.ts) compiles it, no entry point of the
-package reaches it, and the published schemas are format 3's. The rest of this
-document describes format 3, which every shipped ruleset is written in. This
-section says how a format 4 document differs; everything it leaves out is as
-in format 3. Core acts on vertical space, reports, recognition, recall, public kinds, evidence scope, attempts, settlement, suspension and limits and returned values, below, and compiles the other
-declarations without yet acting on them.
+A ruleset decides who knows what, and says so in `reports`. This part of the
+format is how: reports and what an agent recalls of them, which kinds, fields
+and layers every agent knows, what an offer or a score may read, what a driver
+is given, and when the rules settle.
+
+A signal triggers reactions in the world, and a report tells one observer
+something. Neither implies the other. A `visible` expression can guide what an
+author chooses to report, and stays available to engine inspection; it grants a
+driver no access to state.
 
 Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
-and scenario. `compileBehaviors`, `loadMap`, and `loadScenario` read format 4
-documents when given a registry that `compileFormat4` made. Kit expansion and
-extension order work as in format 3.
+and scenario.
 
 ### Report declarations
 
@@ -635,7 +647,7 @@ lists the declarations in `reports`.
 ### Reports
 
 `observe` delivers a report to one agent, and `withdraw` takes it back. Each
-runs once at its place in an effect list, with no prompt, checkpoint, or turn
+runs once at its place in an effect list, with no prompt or turn
 change needed: a ruleset can report in the opening flow before its first
 prompt, and report again before the effect that ends play.
 
@@ -710,8 +722,8 @@ the log entry that created it. It stays while the report is current, even once
 the subject is destroyed, until the report is withdrawn or replaced. A
 withdrawn key binds nothing.
 
-[`src/runtime/recognition.ts`](../src/runtime/recognition.ts) is internal, with
-no export from the package. `contactsOf(state, agent)` lists the observer's
+[`src/runtime/recognition.ts`](../src/runtime/recognition.ts) has no export from
+the package. `contactsOf(state, agent)` lists the observer's
 contacts, each `{ report, key, fields }`, by report name and then key, each in
 UTF-16 order, never in the order they were delivered. `captureBinding(state, agent, report,
 key)` copies the binding a key holds now, or returns `undefined` for a key with
@@ -770,6 +782,11 @@ id. A report with nothing recalled gives an empty list. Naming a report that is
 unknown or declared `recall: false` fails compilation. Nothing else a rule
 reads names what a driver guesses, prefers or weighs.
 
+A rule can gate testimony on what is recalled, such as
+`recall.identification.exists(r, r.key == 'sword')` when the ruleset declares an
+`identification` report. A driver's strategy cannot change that gate, and an agent
+a driver takes over receives no other agent's history by taking its seat.
+
 ### Public layers
 
 A cell layer may say `public: true`, for a layer every agent knows in every
@@ -814,7 +831,7 @@ read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
 A private value reaches an agent only through a report. Rules outside evidence
 scope (effects, reactions, derived values, scenario `end`) read the whole
-world as in format 3.
+world.
 
 Every intent declares the kind of agent that acts it with `actor: <agentKind>`,
 and one that does not is refused:
@@ -849,7 +866,7 @@ A rule outside a decision can read an agent's recall with
 An option is permission to try. It holds `{ intent, params, ranges? }` in public
 values and nothing else, and is immutable. Intents and their discrete domains
 keep their order, gates keep theirs, and a numeric range and its step follow the
-rules of format 3. A parameter holds a bool, int, number, string, enum or cell,
+rules under [Intents](#intents). A parameter holds a bool, int, number, string, enum or cell,
 a list of one of these, or an entity of a [public kind](#public-kinds), whose
 value in the option is its id. A seat, a map and an entity of a private kind are
 refused, so that a driver's value never identifies one.
@@ -991,7 +1008,7 @@ stays reserved, and is not in scope in `prompt.with`.
   between them, and never reused after a destruction. A count shared with
   private kinds would show that something hidden had been created. An id that
   an author or a referee writes is theirs to choose, and discloses what it
-  says. Every other kind, and format 3, count every creation, as before. The
+  says. Every other kind counts every creation. The
   state keeps the count of each kind (`kindIds`).
 
 A creature that can hide, or pass for another, belongs to a private kind. One
@@ -1032,11 +1049,10 @@ same play.
 
 ### Driver requests
 
-In format 4 a driver, a person or a program, is given one request for the
-pending decision, built from the deciding agent's evidence alone. It is
-internal until the public cutover: `Match.evidenceRequest()` returns it, and
-format 3's `request()`, `Seat` and `SeatRequest` are unchanged. At the cutover
-it is `request()`, and `src/index.ts` exports its types.
+A driver, a person or a program, is given one request for the pending
+decision, built from the deciding agent's evidence alone. `Match.request()`
+returns it for the pending decision, `Seat.choose(request)` takes it, and
+`src/index.ts` exports its types.
 
 ```ts
 type Report = { readonly key: string, readonly fields: Readonly<Record<string, Value>> }
@@ -1055,7 +1071,7 @@ type PublicMap = {
   readonly blocksSight?: readonly Point[]
 }
 type PublicEntity = { readonly id: string, readonly fields: Readonly<Record<string, Value>> }
-type EvidenceRequest = {
+type SeatRequest = {
   readonly reports: Evidence
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
@@ -1097,13 +1113,13 @@ type EvidenceRequest = {
 
 A manual, a random and a utility driver play from this same request, and none
 keeps evidence between requests. A random driver needs only `options` and
-`pick`. The utility driver (`EvidenceUtilitySeat`) works a behavior's scores
+`pick`. The utility driver (`UtilitySeat`) works a behavior's scores
 and parameter values out from the request alone: it rebuilds the public
 entities, the evidence and the public ground the request shows, and scores on
 them as the engine does on the pending evidence. A space with no grid has no
-`map`, so `space.width` and `space.height` read 0 for such a driver. `Match.step`'s
-format 4 counterpart is `stepEvidence`; `SeatChoice` keeps an index and, for a
-ranged option, its values. `Match.advance()` still returns the engine's
+`map`, so `space.width` and `space.height` read 0 for such a driver.
+`Match.step(seats)` hands each seat's driver its request and takes the
+choice; `SeatChoice` is an index and, for a ranged option, its values. `Match.advance()` still returns the engine's
 `Decision`, with the seat and agent ids that route it. Pass the request alone to
 a player, including a manual UI.
 
@@ -1125,8 +1141,7 @@ a difference that the two requests do not show.
 A square grid may have a third coordinate, `z`, counting whole levels up from
 0. A space that does not ask for one is **flat**, and is as
 [Space](#space) and [`host.md`](host.md) describe it: its cells are
-`{ x, y }`, and nothing below reaches its rules, maps, or logs. Format 3 has
-no vertical space; `vertical: true` is refused there.
+`{ x, y }`, and nothing below reaches its rules, maps, or logs.
 Why: a creature in the air, a tower's floors, and a board game played on
 stacked boards all need two things to share an `x` and a `y`.
 
@@ -1195,79 +1210,11 @@ is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
 options. A write to one cell recomputes that cell alone, as on a flat map.
 How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
 
-### The staged project
+### The rulesets
 
-Until the public cutover the ports are built and checked in `staged/`, beside
-the shipped format 3 files and apart from them:
-
-```
-staged/
-├── rulesets/<name>/     ruleset.yaml, extensions/, behaviors/, maps/, scenarios/
-└── matches.jsonl        the recorded matches of those rulesets, seeds 1 to 40
-```
-
-A staged ruleset is laid out as one under `rulesets/`, in format 4 throughout.
-`staged/` holds a ruleset until its port is done; nothing under it ships,
-and `rulesets/`, `data/matches.jsonl`, the package's exports, its schemas and
-its contents are format 3's, as they were.
-
-- **The gate** ([`scripts/staged.ts`](../scripts/staged.ts), run by `npm run
-  check`) compiles every staged ruleset alone and with each extension,
-  loads its behaviors, maps and scenarios, plays each scenario over seeds 1
-  to 3 and checks that its log folds to the final state, then compares each
-  log hash with the staged record. It fails for a ruleset that does not
-  compile (a document in another format is refused naming the format it
-  received), for a scenario that plays differently from its record or has
-  none, and for a staged tree with no ruleset.
-- **The drivers** of a staged match are format 4's: `measure4`, which the
-  gate and `sim --staged` use, gives each seat an `EvidenceUtilitySeat` for
-  the behavior its scenario names (a `RandomSeat` without one) and plays with
-  `stepEvidence`, so a behavior scores from the evidence request alone. The
-  shipped rulesets keep format 3's `measure` and `bindSeats`.
-- **`npm run sim -- --staged`** plays the staged scenarios over seeds 1 to 40
-  and writes `staged/matches.jsonl`, as `npm run sim` writes
-  `data/matches.jsonl`. Run it and commit the file after an intended change
-  in play.
-- **The schemas** (`stagedSchemas`) validate each of the six document kinds of
-  a staged project, and the helpers below build one.
-- **`loadProject4`** is `loadProject` for the staged path: the format 4 kit
-  (`kit4`, the standard kit with `format: 4`) and `compileFormat4`.
-- **A minimal consumer**, `consume(api, dir, scenario, seed)`, loads a staged
-  ruleset, drives a scenario with its AI seats, saves the match as JSON
-  partway, restores it, plays on, and replays the log, reporting whether the
-  restored log equals an uninterrupted one and whether replay folds to the
-  same state. It reaches core only through `api`, with the names the
-  package exports (`loadProject`, `Match`, `EvidenceUtilitySeat`, `RandomSeat`, `replay`, `fold`,
-  `hashLog`), so the cutover hands it the installed package.
-- **A ruleset to start from**: `staged/rulesets/staging-proof` is a small
-  ruleset of every document kind: a ruleset with a public map layer and a
-  report, an extension, a behavior set, a map and a scenario. It proves the
-  staging; a port copies its layout, not its rules.
-
-**Adding a port.** Put the ruleset under `staged/rulesets/<name>/` in format
-4, run `npm run sim -- --staged`, and commit the records with it. The port
-bumps the ruleset's own version
-([`workflow.md`](workflow.md#versioned-surfaces)).
-
-**The cutover.** Moving the staging over the shipped files is three steps,
-one commit:
-
-1. Replace `rulesets/` with `staged/rulesets/`, and `data/matches.jsonl`
-   with `staged/matches.jsonl`. Delete `staged/rulesets/staging-proof`
-   first, since it is not a shipped ruleset.
-2. Delete the format 3 path (its dialect, schemas and loaders) and the
-   staging's own scaffolding: `loadProject4`, `kit4`, `scripts/staged.ts`,
-   the gate's Staged section and `sim --staged`. `consume` stays, given the
-   installed package as `api`, as the package check's consumer.
-3. Regenerate the validators, the kit, and the records together, and rerun
-   `check`.
-
-#### The ports
-
-A port is a staged ruleset that plays the rules of its format 3 original, and
-leaves the original as it ships. Each takes its own version bump, and its
-behavior set, map and scenarios carry the same version. What a port does
-differently is below; what is not there is as in the original.
+The four shipped rulesets are the worked examples of who knows what. Each
+carries its own version, and its behavior set, maps and scenarios carry the
+same one.
 
 - **Checkers** (`checkers@0.4.0`). `player` and `piece` are public kinds, with
   every field public, so each offer reads the board directly: a piece's
@@ -1275,32 +1222,27 @@ differently is below; what is not there is as in the original.
   piece that must keep jumping is told to the player whose chain it is, as the
   `chain` report (key `'chain'`, the piece's id), delivered when a jump leaves
   another jump to make and withdrawn when the chain ends. The `jump` offer
-  reads that report and the `step` gate reads that it is absent, as format 3
-  read `game.chain`. The authoritative `game.chain` stays in the world. A
-  player with no legal move ends the game at once: the `ifNone` of the prompt
-  runs `evaluateEnd: blocked` and the scenario's `blocked` end is labelled
-  `at: blocked`, so the other player does not move first. The game of
-  forty quiet king moves ends when the move that makes it is done, so
-  the log holds that move's position write, which format 3, ending on the
-  `quiet` write, leaves out.
+  reads that report and the `step` gate reads that it is absent. The
+  authoritative `game.chain` stays in the world. A player with no legal move
+  ends the game at once: the `ifNone` of the prompt runs `evaluateEnd:
+  blocked` and the scenario's `blocked` end is labelled `at: blocked`, so the
+  other player does not move first. The game of forty quiet king moves ends
+  when the move that makes it is done.
 - **Junkyard** (`junkyard@0.5.0`). The yard is in the open: `machine`, `part`
   and `pile` are public kinds, the ground layer is public, and what a part is
-  `on` (the machine it is bolted to, or the pile it lies in) is a public field,
-  where format 3 had the `mounts` and `holds` relations. `mounts`, `holds`,
-  `mountedOn` and `heldIn` are derived from it, in the order the parts were put
-  there (`since`), as the relations listed them. A part's `drives` stay private.
-  A working brain is reported to the machine it is on (`brain`, keyed by the
-  part, with its three drives): when the match starts, when a brain is bolted
-  on or mended, and withdrawn when it is taken off, broken or burnt, so the
-  acting machine's behavior scores from `reports.brain`. Each acting machine is
-  told `meltAt` by the `limit` report before it is asked. The pool, slots and
-  stacking patterns are written out by hand, since a pattern cannot make a
-  public field. Every intent names its `actor` and drops its `bot` param.
-  The clock is `game.tick`, which starts at 1 and is advanced at the end of the
-  tick, followed by `validate: true` and `evaluateEnd: tick`: the census end is
-  labelled `at: tick`, and is evaluated at the end of every tick, even when no
-  machine acts.
-
+  `on` (the machine it is bolted to, or the pile it lies in) is a public
+  field. `mounts`, `holds`, `mountedOn` and `heldIn` are derived from it, in
+  the order the parts were put there (`since`). A part's `drives` stay
+  private. A working brain is reported to the machine it is on (`brain`, keyed
+  by the part, with its three drives): when the match starts, when a brain is
+  bolted on or mended, and withdrawn when it is taken off, broken or burnt, so
+  the acting machine's behavior scores from `reports.brain`. Each acting
+  machine is told `meltAt` by the `limit` report before it is asked. The pool,
+  slots and stacking patterns are written out by hand, since a pattern cannot
+  make a public field. The clock is `game.tick`, which starts at 1 and is
+  advanced at the end of the tick, followed by `validate: true` and
+  `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
+  at the end of every tick, even when no machine acts.
 - **Hold 'em** (`holdem@0.5.0`). Who knows what is written out. `player` is a
   public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
   `acted` are public, so everyone at the table reads each other's stacks and
@@ -1311,18 +1253,15 @@ differently is below; what is not there is as in the original.
   time a card joins the board. The `board` is told to every player as it is
   dealt, and the bet the player about to act faces is told to that player
   before the prompt (`bets`: `bet`, `minRaise`), so the offers read
-  `reports.bets` where format 3 read `game.bet` and `game.minRaise`. A
-  behavior scores from `reports.strength` and `reports.bets`, and from the
-  public stacks and `committed` chips: a hand's strength reaches its owner
-  alone. The `fold`, `check`, `call`, `raise` and `allIn` intents name their
-  `actor` and drop their `player` param. Raise bounds, the chips each call
-  pays, side pots, and the odd chip are format 3's, as is the order of play.
+  `reports.bets`. A behavior scores from `reports.strength` and
+  `reports.bets`, and from the public stacks and `committed` chips: a hand's
+  strength reaches its owner alone.
   - **A contested showdown** (more than one hand live) tells every player, the
     folded and the live, each live hand (`hands`, one key per player, the
     player's id, with `player` and `cards`). The folded hands are never told.
-    The pot is paid in layers as before, and then every player's `hands` are
-    withdrawn and forgotten, with no prompt in between, so the cards are face
-    up only while the pot is paid. An uncontested hand tells no one a hand.
+    The pot is paid in layers, and then every player's `hands` are withdrawn
+    and forgotten, with no prompt in between, so the cards are face up only
+    while the pot is paid. An uncontested hand tells no one a hand.
   - **Separate hands** share keys, and nothing outlives a hand: the next deal
     replaces `hole`, `strength`, `board` and `bets` at their keys, and the end
     of every hand withdraws all five reports from every player and forgets
@@ -1336,18 +1275,16 @@ differently is below; what is not there is as in the original.
     `at: hand`. The last hand of a freeze-out therefore ends the match with
     no prompt to follow, and its log runs from the cards shown through the
     payout and the withdrawals to the `end`.
-
 - **The 5e slice** (`dnd-5e-2024-slice@0.6.0`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with
   every field public, the catalogue each creature can read, and which of them
-  a creature wields or knows is its own `known` report, offered in the order the
-  catalogue was made, where format 3 offered them in the order they were linked
-  (the same in these scenarios). `terrain` is a public
-  layer, so every offer and score asks the map about steps (`neighbors`,
-  `cellAt`) and sight (`lineOfSight`). The intents name their `actor`, and a
-  `target` is a `string` parameter offered as a [contact](#attempts), found
-  in the effects with `targets(target)`. A creature knows:
+  a creature wields or knows is its own `known` report, offered in the order
+  the catalogue was made. `terrain` is a public layer, so every offer and
+  score asks the map about steps (`neighbors`, `cellAt`) and sight
+  (`lineOfSight`). A `target` is a `string` parameter offered as a
+  [contact](#attempts), found in the effects with `targets(target)`. A
+  creature knows:
   - **Itself**, from `known` (told once, before play: its side, speed, hit
     point maximum, reach, whether it has Nimble Escape, the ids of its weapons
     and spells, and its own key) and `me` (its position, hit points, budgets,
@@ -1365,10 +1302,10 @@ differently is below; what is not there is as in the original.
     where it last saw one, else advances on the middle of the map.
   - **What it has seen at work**, from `resist`: a damage type a creature it
     hurt took half of, told to the one that dealt the damage. A target's
-    resistances, its slots and whether it could ward are never told, so the
-    behaviors that read them in format 3 (the artillery's value of a fire spell
-    against a creature that resists fire, and of darts against one that could
-    ward) now read `resist` and nothing for the ward.
+    resistances, its slots and whether it could ward are never told, so a
+    behavior values a fire spell against a creature that resists fire only
+    once it has seen the damage halved, and values darts without knowing
+    whether the target could ward.
   - **What a reaction is about**, from a report told for that decision alone
     and then withdrawn: `leaving` (the key of the creature that is leaving
     reach, before it is asked for an Opportunity Attack), `incoming` (the
@@ -1377,75 +1314,43 @@ differently is below; what is not there is as in the original.
     asked for a Counterspell). A Counterspell is itself a spell, so the
     creatures it can be answered by are told and asked in the same way, and a
     restore at any of these decisions continues the same way.
-  - **Returned values** stand where format 3 made an entity to carry a number.
+  - **Returned values** carry a number that is still being resolved.
     `wound.incoming` returns the `amount` that a resistance halves, and
     `spell.cast` returns whether it was `countered`, which the `counterspell`
-    intent returns when its saving throw fails. The `wound` and `casting`
-    kinds are gone, and with them their `create` and `destroy` entries, and
-    the `harm` procedure now says who dealt the damage.
+    intent returns when its saving throw fails. The `harm` procedure says who
+    dealt the damage, so that it can tell them of a resistance.
   The `second-wind` extension adds a `wind` report, how many it has left, told
-  at the start of each of the creature's turns and after it uses one.
-  The scenario's round limit is labelled `at: round` and the flow evaluates it
-  at the top of each round, as format 3 did when the round began. The match
-  ends when no enemy is left standing, once the action that defeated it has
-  settled.
-- **Where it differs from format 3.** Over seeds 1 to 40 the records do not
-  agree on the outcome: a creature scores from what it can know, so the same
-  behavior plays another game. What agrees is the rules. Played in lockstep
-  from the same seed, taking the same option at each decision, the two formats
-  offer the same moves at every position (compared as sets, since contacts are
-  listed in key order and format 3 listed creatures in the order they were
-  made), roll the same dice, and write the same to the creatures, the ground
-  and the end. Where a behavior scores an option differently, the cause is
-  one of five, each of them something a creature could not know or a choice
-  that depended on the order of the list:
-  - the damage type of a spell is resisted by its target, and the caster has
-    not seen it halved (`cast`, `castAt`);
-  - the target of darts could ward (`cast`);
-  - an enemy is out of sight, so a score that closes on, keeps from or counts
-    the enemy reads what is in sight or recalled;
-  - an ally is out of sight, so a score that counts or stays with allies reads
-    those in sight;
-  - a tie in `sortBy` goes to the creature first in key order, where it went
-    to the first made (`defender`, `packHunter`).
-
-  The log is larger and slower to play: a creature is told its own state and
-  each creature it can see before it decides. Over seeds 1 to 20, a decision takes 1,564 bytes of log
-  in `mage-duel` (format 3: 815), 2,665 in `pack-ambush` (772) and 1,463 in
-  `worg-vs-scout` (649), and a match takes 2.4 to 3.7 times as long to play.
-  Nearly all the added entries are the `observe` entries of these tellings; the
-  rest of the log is as before. The time is spent reading them: a `reports`
-  list is built, key by key, each time an expression reads it, and a score
-  reads it several times for each option.
-
-For checkers, junkyard and hold 'em, the same position gives the same moves
-in both formats: a port is compared with its original in lockstep, and over
-seeds 1 to 40 the records agree on the outcome, the decisions, the options
-offered, the entities made and unmade, the seats' intents and the signals. They
-differ in the log's own makeup alone: the `observe`, `withdraw` and `memory`
-entries a port adds, the `perceive` entries format 3 writes, the `link`s and
-`unlink`s that `on` replaces, the `player` param of an intent that the `actor`
-replaces, and the ids that a public kind counts for itself. The 5e slice
-differs as its entry says.
+  at the start of each of the creature's turns and after it uses one. The
+  scenario's round limit is labelled `at: round` and the flow evaluates it at
+  the top of each round. The match ends when no enemy is left standing, once
+  the action that defeated it has settled. A creature a referee authors
+  mid-play is not told its own state, so it takes no turn.
 
 #### Tests of a whole project
 
 The test helpers in [`tests/helpers.ts`](../tests/helpers.ts) build a whole
-format 4 project: `tinyProject4()` gives a ruleset (with a public layer and a
-report), an extension, a behavior set, a map and a scenario;
-`compileWith4(base, extensions)` compiles it with `kit4()`. A refusal test of
-another format takes its input from `tests/fixtures/format3/`: one small,
-self-contained document of each kind (ruleset, extension, kit, behavior set,
-map and scenario), each valid format 3 and so refused for its format alone.
-`captureDecision` in [`tests/experience.ts`](../tests/experience.ts) copies
-every data field of the evidence request (reports, recall, public entities,
-the actor, the public map and the options), so a paired run compares all of
-what the driver is given.
+project: `tinyProject()` gives a ruleset (with a public layer and a report), an
+extension, a behavior set, a map and a scenario; `compileWith(base,
+extensions)` compiles it with the standard kit. A test of an older format takes
+its input from `tests/fixtures/format3/`: one small, self-contained document of
+each kind (ruleset, extension, kit, behavior set, map and scenario), and a log
+and a snapshot that core v1.1.1 wrote. `captureDecision` in
+[`tests/experience.ts`](../tests/experience.ts) copies every data field of the
+request (reports, recall, public entities, the actor, the public map and the
+options), so a paired run compares all of what the driver is given.
+
+The minimal consumer, [`scripts/consume.ts`](../scripts/consume.ts), loads a
+ruleset directory, drives a scenario with its AI seats, saves the match as JSON
+partway, restores it, plays on, and replays the log. It reaches core only
+through the names the package exports (`loadProject`, `Match`, `bindSeats`,
+`replay`, `fold`, `hashLog`), and the gate hands it the installed package.
 
 ### Retired keys
 
-The `checkpoint` effect, `end[].immediate`, and `limits.maxCheckpoints` are
-refused. Settlement and the two effects below take their place.
+A format 3 document that says `format: 4` and keeps the `checkpoint` effect,
+`end[].immediate`, or `limits.maxCheckpoints` is refused with the key named as
+one that format 4 retires. Settlement and the two effects below take their
+place. The migration guide ([`migration.md`](migration.md)) lists every change.
 
 ### Settlement
 
@@ -1461,6 +1366,9 @@ repeating top-level `prompt` is a new root. A match also settles once after
 setup, once when the flow runs out, and when a referee's batch commits outside
 a root. A match settles at most once at each of these, and never after it has
 ended.
+
+Time is what a rule writes: a game clock or a named signal. A driver ages
+evidence only from information made available to it.
 
 Settling:
 
@@ -1535,7 +1443,7 @@ result after. If the strike's own effects then call a unit defeated unless it
 was rescued, a rescue prevents the defeat, and declining gives exactly one
 defeat, after the second report.
 
-Format 3 has the same suspension and the same two bounds. Two bounds stop play that never reaches an end. Neither is an authored end
+Two bounds stop play that never reaches an end. Neither is an authored end
 condition, and a scenario's round or hand limits stay ordinary ends.
 
 - **Step guard.** One call to `advance` runs at most 1,000,000 interpreter
@@ -1552,8 +1460,7 @@ condition, and a scenario's round or hand limits stay ordinary ends.
 An intent chosen at a prompt can return values to the effects that prompted it,
 and the reactions to a signal can change values returned to what emitted it. A
 counterspell or a resistance changes a number while it is still being worked
-out, with no entity made for it and no entry added to the log. Format 3 has
-neither: it refuses the keys below.
+out, with no entity made for it and no entry added to the log.
 
 ```yaml
 intents:
@@ -1667,8 +1574,8 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `checkpoint`, `perceive`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. A `checkpoint` entry carries `label` and `count` (the new total checkpoint count). A `perceive` entry records per-agent memory updates: `kind: 'lost'` (`agent`, `target`, `whole`, `fields`, `at`), `kind: 'seen'` (`agent`, `target`, `whole`, `fields`, `at`), or `kind: 'action'` (`by`, `actor`, `archetype`, `intent`, `at`). |
-| `observe`, `withdraw` | A report delivered, or taken back, in a ruleset of [format 4](#reports). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
+| `observe`, `withdraw` | A report delivered, or taken back ([Reports](#reports)). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
 | `memory` | A [recall edit](#recall). It has `op` (`forget`, `replaceMemory`, `fabricate` or `restoreMemory`), `agent`, `report`, `key` (absent only from a `forget` of a whole type) and, for a replacement or fabrication, `fields`. |
 | `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, optional `ranged` (chosen ranged parameter values), and `of`, how many legal intents it chose among. |
 | `signal` | A signal emitted. |
@@ -1678,11 +1585,10 @@ Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
 wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
-`scenarioHash` (`hashScenario(scenario)`). On non-`perceive` entries, `by`
-names the referee seat that authored the change or ruling (on `perceive`
-`kind: 'action'` entries, `by` is `string[]`, the observing agent ids); when
-authored while a decision is pending, the entry also carries `pending: true`
-so `replay` advances to that prompt before re-applying it.
+`scenarioHash` (`hashScenario(scenario)`). `by` names the referee seat that
+authored the change or ruling; when authored while a decision is pending, the
+entry also carries `pending: true` so `replay` advances to that prompt before
+re-applying it.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a
@@ -1694,17 +1600,16 @@ and sit at the top: setup, the flow's own effects (a round counter, a
 `turn.start`, a seat's turn), and a referee's own changes. An `end` has the
 cause of the write that brought it about.
 
-**The format 4 log.** A format 4 match's log is the full record of play and
-evidence, and it is built from fewer kinds of entry than format 3's:
+**What the log holds.** A match's log is the full record of play and evidence:
 
-- Entry `0` stamps `format: 4`, with the same `core`, `ruleset`, `extensions`,
+- Entry `0` stamps `format: 4`, with the `core`, `ruleset`, `extensions`,
   `mapHash` and `scenarioHash`. `hashScenario` covers the scenario's `end`
   conditions with the schedule label (`at`) each is evaluated at, so a log
   never replays against a scenario that ends elsewhere.
-- It holds no `perceive` and no `checkpoint` entry, and `fold` refuses one.
-  What an agent was told is `observe`, `withdraw` and `memory` entries. Its
-  state has no `memory`, `checkpoints` or `checkpointsByLabel`: what an agent
-  holds is `state.experience`.
+- What an agent was told is `observe`, `withdraw` and `memory` entries, and
+  what an agent holds is `state.experience`. An entry of a kind the format has
+  not, such as a `checkpoint` or a `perceive` entry of a log written for format
+  3, is refused by `fold`.
 - An `intent` holds the `seat` and `agent` that chose, the public selection
   (`intent` and `params`, with a ranged parameter's chosen values among them
   and `ranged: true`), `of` (how many options were on offer), `rng` where the
@@ -1719,14 +1624,30 @@ evidence, and it is built from fewer kinds of entry than format 3's:
   entry. A malformed entry is an entry that differs. Replay needs no
   behavior set and no driver, and never a driver's reasoning.
 - `fold` works on every prefix of the log, the empty one included, from the
-  entries alone: no driver, no expression run. The seed's `format` says which
-  state it builds, and an empty log is the format 4 start.
+  entries alone: no driver, no expression run.
 - `hashLog` hashes every entry, evidence included. A match record's `byType`
-  counts the entry tags, `observe`, `withdraw` and `memory` among them, and
-  holds no checkpoint counters.
-- `stripPerception` and the `ignorePerception` option are format 3's: a
-  format 4 replay refuses `ignorePerception: true`. A format 4 log is
-  complete, and a copy cut from it is not replayable.
+  counts the entry tags, `observe`, `withdraw` and `memory` among them.
+- A change to a ruleset's declared report types is a change to the ruleset's
+  `version`.
+- A log is complete, and a copy cut from it is not replayable: the log keeps
+  every entry, because a log stripped of what agents were told still holds
+  world secrets.
+
+### Older inputs
+
+Input written for an earlier format is refused at every public entry point,
+and input of this format is read normally:
+
+| Input | Result |
+|---|---|
+| A ruleset, extension, behavior set, kit, scenario or map that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
+| A log of another format, in `replay`, `fork`, a nonempty `fold` or `summarize` | `RuleError('diverged')` at entry 0, the seed, before any later entry is processed. |
+| A snapshot of another format, or one that says none, to `Match.restore` or as `from` | `RuleError('diverged')` before a frame is executed or a draw applied. |
+| Current input | Loads, folds, replays, and resumes. |
+
+There is no conversion, no fallback and no play that mixes formats. Documents
+and logs written for core v1.1.1 play on v1.1.1, which stays on npm;
+[`migration.md`](migration.md) takes an author, an engine and a host from it.
 
 **Seat streams.** Each seat has its own random stream. When a seat draws
 from it to choose, the `intent` entry carries `rng`, where the stream then

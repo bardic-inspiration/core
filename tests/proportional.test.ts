@@ -26,7 +26,7 @@ describe('Work in proportion to change', () => {
     const initMap = Object.fromEntries(keys.map((k, i) => [k, i]));
 
     const ruleset: RulesetDoc = {
-      format: 3,
+      format: 4,
       ruleset: { id: 'prop-globals', version: '1.0.0' },
       globals: {
         scores: { type: 'map<string, int>', default: initMap },
@@ -39,21 +39,21 @@ describe('Work in proportion to change', () => {
       },
       intents: {
         bumpOne: {
-          params: { actor: 'actor' },
+          actor: 'actor',
           effects: [{ set: { 'game.scores["k0"]': '999' } }],
         },
         resetAll: {
-          params: { actor: 'actor' },
+          actor: 'actor',
           effects: [{ set: { 'game.scores': 'game.scores' } }],
         },
       },
       flow: [
-        { prompt: { agent: 'all.actor[0]', with: { actor: 'all.actor[0]' }, offer: ['bumpOne'] } },
+        { prompt: { agent: 'all.actor[0]', offer: ['bumpOne'] } },
       ],
     };
 
     const scenario: ScenarioDoc = {
-      format: 3,
+      format: 4,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-globals', version: '1.0.0' },
       seats: { p1: {} },
@@ -87,7 +87,7 @@ describe('Work in proportion to change', () => {
 
   it('derived values: carries unaffected cached entries across writes and recomputes only affected ones', () => {
     const ruleset: RulesetDoc = {
-      format: 3,
+      format: 4,
       ruleset: { id: 'prop-derived', version: '1.0.0' },
       globals: {
         total: { type: 'int', default: 0 },
@@ -106,23 +106,23 @@ describe('Work in proportion to change', () => {
       },
       intents: {
         sumAll: {
-          params: { actor: 'unit' },
+          actor: 'unit',
           effects: [{ set: { 'game.total': 'size(all.unit.filter(u, u.doubleHp > 18))' } }],
         },
         hurtOne: {
-          params: { actor: 'unit' },
+          actor: 'unit',
           effects: [{ set: { 'actor.hp': 'actor.hp - 1' } }],
         },
       },
       flow: [
-        { prompt: { agent: 'all.unit[0]', with: { actor: 'all.unit[0]' }, offer: ['sumAll'] } },
-        { prompt: { agent: 'all.unit[0]', with: { actor: 'all.unit[0]' }, offer: ['hurtOne'] } },
-        { prompt: { agent: 'all.unit[0]', with: { actor: 'all.unit[0]' }, offer: ['sumAll'] } },
+        { prompt: { agent: 'all.unit[0]', offer: ['sumAll'] } },
+        { prompt: { agent: 'all.unit[0]', offer: ['hurtOne'] } },
+        { prompt: { agent: 'all.unit[0]', offer: ['sumAll'] } },
       ],
     };
 
     const scenario: ScenarioDoc = {
-      format: 3,
+      format: 4,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-derived', version: '1.0.0' },
       seats: { p1: {} },
@@ -158,7 +158,7 @@ describe('Work in proportion to change', () => {
 
   it('end conditions: re-evaluates only end conditions whose read dependencies changed', () => {
     const ruleset: RulesetDoc = {
-      format: 3,
+      format: 4,
       ruleset: { id: 'prop-end', version: '1.0.0' },
       globals: {
         flagA: { type: 'bool', default: false },
@@ -173,22 +173,22 @@ describe('Work in proportion to change', () => {
       },
       intents: {
         touchUnrelated: {
-          params: { actor: 'actor' },
+          actor: 'actor',
           effects: [{ set: { 'game.unrelated': 'game.unrelated + 1' } }],
         },
         setA: {
-          params: { actor: 'actor' },
+          actor: 'actor',
           effects: [{ set: { 'game.flagA': 'true' } }],
         },
       },
       flow: [
-        { prompt: { agent: 'all.actor[0]', with: { actor: 'all.actor[0]' }, offer: ['touchUnrelated'] } },
-        { prompt: { agent: 'all.actor[0]', with: { actor: 'all.actor[0]' }, offer: ['setA'] } },
+        { prompt: { agent: 'all.actor[0]', offer: ['touchUnrelated'] } },
+        { prompt: { agent: 'all.actor[0]', offer: ['setA'] } },
       ],
     };
 
     const scenario: ScenarioDoc = {
-      format: 3,
+      format: 4,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-end', version: '1.0.0' },
       seats: { p1: {} },
@@ -223,9 +223,9 @@ describe('Work in proportion to change', () => {
     expect(match.outcome).toEqual({ winner: 'A' });
   });
 
-  it('kind checks: at a checkpoint, evaluates only checks of created or affected entities', () => {
+  it('kind checks: at settlement, evaluates only checks of created or affected entities', () => {
     const ruleset: RulesetDoc = {
-      format: 3,
+      format: 4,
       ruleset: { id: 'prop-checks', version: '1.0.0' },
       kinds: {
         unit: {
@@ -239,25 +239,22 @@ describe('Work in proportion to change', () => {
       },
       intents: {
         hurtOne: {
-          params: { actor: 'unit' },
+          actor: 'unit',
           effects: [{ set: { 'actor.hp': 'actor.hp - 1' } }],
         },
         killOne: {
-          params: { actor: 'unit' },
+          actor: 'unit',
           effects: [{ set: { 'actor.hp': '-5' } }],
         },
       },
       flow: [
-        { checkpoint: 'turn' },
-        { prompt: { agent: 'all.unit[0]', with: { actor: 'all.unit[0]' }, offer: ['hurtOne'] } },
-        { checkpoint: 'turn' },
-        { prompt: { agent: 'all.unit[0]', with: { actor: 'all.unit[0]' }, offer: ['killOne'] } },
-        { checkpoint: 'turn' },
+        { prompt: { agent: 'all.unit[0]', offer: ['hurtOne'] } },
+        { prompt: { agent: 'all.unit[0]', offer: ['killOne'] } },
       ],
     };
 
     const scenario: ScenarioDoc = {
-      format: 3,
+      format: 4,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-checks', version: '1.0.0' },
       seats: { p1: {} },
@@ -273,98 +270,19 @@ describe('Work in proportion to change', () => {
     const checkEvals = countRuns(registry.kinds.get('unit')!.checks[0].that);
     const match = new Match(registry, loaded, 1);
 
-    // First checkpoint runs before first prompt: checks all 10 created units.
+    // The match starts settled: all 10 created units are checked before the first prompt.
     const req1 = match.advance()!;
     expect(checkEvals()).toBe(10);
 
-    // Mutate only u0.hp, then hit second checkpoint: only u0 is checked (+1, not +10).
+    // Mutate only u0.hp, and when the action settles only u0 is checked (+1, not +10).
     match.choose(req1.options[0]);
     const req2 = match.advance()!;
     expect(checkEvals()).toBe(11);
 
-    // Mutate u0.hp to -5, then hit third checkpoint: still catches the violation.
+    // Mutate u0.hp to -5, and the next settlement still catches the violation.
     match.choose(req2.options[0]);
     expect(() => match.advance()).toThrow(RuleError);
     expect(checkEvals()).toBe(12);
   });
 
-  it('perception: settling awareness re-evaluates visible expressions only when their dependencies changed', () => {
-    const ruleset: RulesetDoc = {
-      format: 3,
-      ruleset: { id: 'prop-perception', version: '1.0.0' },
-      globals: {
-        unrelated: { type: 'int', default: 0 },
-      },
-      kinds: {
-        agent: {
-          agent: { seat: 'seat' },
-          fields: {
-            seat: { type: 'seat' },
-            spot: { type: 'int', default: 5 },
-          },
-        },
-        target: {
-          visible: 'self.stealth < viewer.spot',
-          fields: {
-            stealth: { type: 'int', default: 1 },
-          },
-        },
-      },
-      intents: {
-        touchUnrelated: {
-          params: { actor: 'agent' },
-          effects: [{ set: { 'game.unrelated': 'game.unrelated + 1' } }],
-        },
-        hideOne: {
-          params: { actor: 'agent' },
-          effects: [
-            { let: { t: 'all.target[0]' } },
-            { set: { 't.stealth': '10' } },
-          ],
-        },
-      },
-      flow: [
-        { prompt: { agent: 'all.agent[0]', with: { actor: 'all.agent[0]' }, offer: ['touchUnrelated'] } },
-        { checkpoint: 'turn' },
-        { prompt: { agent: 'all.agent[0]', with: { actor: 'all.agent[0]' }, offer: ['hideOne'] } },
-        { checkpoint: 'turn' },
-      ],
-    };
-
-    const scenario: ScenarioDoc = {
-      format: 3,
-      scenario: { id: 's1' },
-      ruleset: { id: 'prop-perception', version: '1.0.0' },
-      seats: { p1: {}, p2: {} },
-      entities: [
-        { id: 'a0', kind: 'agent', fields: { seat: 'p1', spot: 5 } },
-        { id: 'a1', kind: 'agent', fields: { seat: 'p2', spot: 5 } },
-        ...Array.from({ length: 10 }, (_, i) => ({
-          id: `t${i}`,
-          kind: 'target',
-          fields: { stealth: 1 },
-        })),
-      ],
-    };
-
-    const registry = compile({ base: ruleset });
-    const visEvals = countRuns(registry.kinds.get('target')!.visible!.expr!);
-    const loaded = loadScenario(registry, scenario);
-    const match = new Match(registry, loaded, 1);
-
-    // Setup settle evaluates target.visible for 2 agents x 10 targets = 20.
-    expect(visEvals()).toBe(20);
-
-    // Unrelated write + checkpoint settle: 0 visibility re-evaluations.
-    match.choose(match.advance()!.options[0]);
-    const req2 = match.advance()!;
-    expect(visEvals()).toBe(20);
-
-    // Mutate only t0.stealth + checkpoint settle: only t0 is re-evaluated for 2 agents (+2, not +20).
-    match.choose(req2.options[0]);
-    match.advance();
-    expect(visEvals()).toBe(22);
-    expect(match.state.memory!.a0.last.t0).toBeDefined();
-    expect(match.state.memory!.a1.last.t0).toBeDefined();
-  });
 });

@@ -42,7 +42,7 @@ Only evidence the rules convey can correct the guess during play.
 - **Per-agent log projection and speculative netcode.** Explore sending
   only the agent's observations and reconciling speculative client forks
   against an authoritative server log using marked rolls. The log's
-  [evidence entries](game-contract.md#authoritative-log) carry private
+  [evidence entries](../docs/format.md#the-log) carry private
   bindings and positions, so a projection sends their public values only.
 
 ## Open questions

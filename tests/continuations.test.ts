@@ -2,11 +2,9 @@
 // snapshot that is not the match it claims to be is refused before anything runs.
 
 import { describe, expect, it } from 'vitest';
-import { fork, loadScenario, Match, replay, RuleError, type Registry, type Scenario, type Snapshot } from '../src/index.ts';
-import { compileFormat4 } from '../src/format4.ts';
+import { fork, loadScenario, Match, replay, RuleError, type Registry, type Scenario, type Snapshot, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 
-const kit4 = { ...structuredClone(standardKit), format: 4 };
 
 /**
  * One mage who meets a figure, then strikes. The strike emits a hit whose amount comes back changed: a reaction
@@ -66,7 +64,7 @@ const scenarioDoc = (): any => ({
   entities: [{ id: 'm1', kind: 'mage', fields: { owner: 'a' } }, { id: 'f1', kind: 'figure', fields: { name: 'Ada' } }],
   end: [{ when: 'false', outcome: {} }],
 });
-const compile = (change?: (doc: any) => void): Registry => compileFormat4({ kit: kit4, base: ruleset(change), extensions: [] });
+const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 const start = (change?: (doc: any) => void, rolls?: number[]): { registry: Registry; scenario: Scenario; match: Match } => {
   const registry = compile(change);
   const scenario = loadScenario(registry, scenarioDoc());
@@ -100,7 +98,7 @@ describe('a snapshot', () => {
     const { match } = inReaction();
     const snapshot = match.snapshot();
     expect(snapshot.format).toBe(4);
-    expect(Object.keys(snapshot).sort()).toEqual(['decisions', 'awareness', 'format', 'log', 'offered', 'seed', 'stack', 'state'].sort());
+    expect(Object.keys(snapshot).sort()).toEqual(['decisions', 'format', 'log', 'offered', 'seed', 'stack', 'state'].sort());
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 

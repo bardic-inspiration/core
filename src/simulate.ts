@@ -5,7 +5,8 @@
 import type { Behaviors } from './compile/behaviors.ts';
 import { CompileError, RuleError, type CompileIssue, type Registry, type RuleErrorCode } from './compile/program.ts';
 import { summarize, type MatchRecord } from './record.ts';
-import { Match, type Seat } from './runtime/match.ts';
+import { Match } from './runtime/match.ts';
+import type { Seat } from './runtime/request.ts';
 import type { Scenario } from './runtime/scenario.ts';
 import { bindSeats, RandomSeat, UtilitySeat } from './runtime/seats.ts';
 import { fold, type GameEvent } from './runtime/state.ts';

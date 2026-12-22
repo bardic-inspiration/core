@@ -1,14 +1,12 @@
-// The junkyard port plays the rules format 3's junkyard does, and tells a machine what its brains want
-// (docs/format.md "The staged project").
+// The junkyard tells a machine what its brains want, and nothing else of a machine is private (docs/format.md "The rulesets").
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadScenario, Match } from '../src/index.ts';
-import { loadProject4, STAGED_DIR } from '../scripts/staged.ts';
-import { lockstep, pairOf } from './ports.ts';
+import { RULESETS_DIR } from '../scripts/measure.ts';
+import { loadProject } from '../src/node.ts';
 
-const pair = pairOf('junkyard');
-const { registry } = loadProject4(join(STAGED_DIR, 'rulesets', 'junkyard'));
+const { registry } = loadProject(join(RULESETS_DIR, 'junkyard'));
 
 const PRIMITIVES: Record<string, [string, string]> = {
   generator: ['energy', 'source'], legs: ['motion', 'source'], gripper: ['matter', 'gate'],
@@ -36,30 +34,10 @@ const idle = (match: Match) => {
   return decision;
 };
 
-describe('junkyard in format 4', () => {
-  it('offers the same moves at every position, by what each is and not by where it falls in a list', () => {
-    const taken: Record<string, number> = {};
-    for (let seed = 1; seed <= 6; seed++) {
-      const result = lockstep(pair, 'yard', seed, { avoid: 'idle', limit: 100, ignore: ['bot'] });
-      expect(result.difference).toBeNull();
-      expect(result.decisions).toBeGreaterThan(0);
-      for (const [intent, count] of Object.entries(result.taken)) taken[intent] = (taken[intent] ?? 0) + count;
-    }
-    expect(Object.keys(taken)).toEqual(expect.arrayContaining(['move', 'attach', 'drop']));
-  });
-
-  it('puts the same dice to the same use: the same rolls, in the same order, and the same intents', () => {
-    for (const seed of [1, 3]) {
-      const { logs } = lockstep(pair, 'yard', seed, { avoid: 'idle', limit: 150, ignore: ['bot'] });
-      const kinds = (log: typeof logs.was, type: string) => log.filter((event) => event.t === type);
-      expect(kinds(logs.now, 'roll').map((event) => (event as any).value)).toEqual(kinds(logs.was, 'roll').map((event) => (event as any).value));
-      expect(kinds(logs.now, 'intent').map((event) => (event as any).intent)).toEqual(kinds(logs.was, 'intent').map((event) => (event as any).intent));
-    }
-  });
-
+describe('the junkyard', () => {
   it('tells a machine what its working brains want, and takes it back when the brain goes', () => {
     const match = new Match(registry, bench([...robot('a', 'rust', [1, 1])]), 1);
-    const request = (() => { match.advance(); return match.evidenceRequest(); })();
+    const request = (() => { match.advance(); return match.request(); })();
     expect(request.reports.brain).toEqual([{ key: 'a-brain', fields: { hoard: 1, build: 2, fight: 3 } }]);
     expect(request.reports.limit).toEqual([{ key: 'melt', fields: { meltAt: 5 } }]);
     // The brain's drives are the part's own: no public entity shows them.

@@ -1,7 +1,6 @@
 // Plays every shipped scenario over a range of seeds and writes one record
 // per match to data/matches.jsonl, for later analysis.
-//   npm run sim -- [--seeds 40] [--only <ruleset>/<scenario>] [--logs] [--staged]
-// `--staged` plays the staged format 4 rulesets instead and writes staged/matches.jsonl.
+//   npm run sim -- [--seeds 40] [--only <ruleset>/<scenario>] [--logs]
 // `--only` plays a subset and prints its summary without touching the file.
 // `--logs` also writes each full event log to data/logs/ (not committed).
 
@@ -9,7 +8,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CompileError } from '../src/index.ts';
 import { measure, shipped, type MatchRecord } from './measure.ts';
-import { measure4, staged, stagedRecords } from './staged.ts';
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => {
@@ -18,7 +16,6 @@ const option = (name: string): string | undefined => {
 };
 const seeds = Number(option('seeds') ?? 40);
 const only = option('only');
-const isStaged = args.includes('--staged');
 const data = fileURLToPath(new URL('../data/', import.meta.url));
 
 /** The outcome fields that say who or what won, as one label. */
@@ -29,13 +26,13 @@ const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
 try {
   const records: MatchRecord[] = [];
   const rows: Record<string, string | number>[] = [];
-  for (const { ruleset, scenario, registry, behaviors, loaded } of (isStaged ? staged() : shipped())) {
+  for (const { ruleset, scenario, registry, behaviors, loaded } of shipped()) {
     const name = `${ruleset}/${scenario}`;
     if (only && only !== name) continue;
     const played: MatchRecord[] = [];
     let ms = 0;
     for (let seed = 1; seed <= seeds; seed++) {
-      const result = (isStaged ? measure4 : measure)(registry, loaded, behaviors, seed);
+      const result = measure(registry, loaded, behaviors, seed);
       played.push(result.record);
       ms += result.ms;
       if (args.includes('--logs')) {
@@ -60,9 +57,8 @@ try {
   console.table(rows);
   if (only) console.log('A subset was played, so the records file was left as it is.');
   else {
-    const file = isStaged ? stagedRecords() : `${data}matches.jsonl`;
-    writeFileSync(file, records.map((record) => JSON.stringify(record)).join('\n') + '\n');
-    console.log(`Wrote ${records.length} records to ${isStaged ? 'staged/matches.jsonl' : 'data/matches.jsonl'}.`);
+    writeFileSync(`${data}matches.jsonl`, records.map((record) => JSON.stringify(record)).join('\n') + '\n');
+    console.log(`Wrote ${records.length} records to data/matches.jsonl.`);
   }
 } catch (error) {
   if (!(error instanceof CompileError)) throw error;
