@@ -1395,6 +1395,32 @@ ended.
 Time is what a rule writes: a game clock or a named signal. A driver ages
 evidence only from information made available to it.
 
+#### Independent boundaries
+
+Finishing a block means only that the block has run. Whether time passes,
+writes are checked, an agent observes or the match ends is each a separate
+choice the ruleset makes, and a rule that makes one changes none of the
+others. The runtime tracks execution order, including a nested reaction that
+pauses for a choice and resumes; the ruleset gives that completion its meaning
+in the game. Prefer blocks, calls and named signals wherever they suffice.
+
+| Question | Independent rule |
+|---|---|
+| What runs next? | Blocks and calls establish order and scope. A prompt suspends execution ([Suspension and limits](#suspension-and-limits)). |
+| What happened in play? | A named signal such as `hand.completed` carries the cause and details of an occurrence. |
+| When does an agent observe? | An `observe` delivers a report while it holds, even if nobody chooses before a `withdraw` hides it again. |
+| How much game time passes? | A hand, round or tick advances only the clocks the rules give it. A strategy can age evidence separately. |
+| When must state be valid? | A transfer can conserve a total across two writes; `validate` or settlement checks after both, and a failure stops the match without rolling back. |
+| When can play end? | A scenario's end can be evaluated after a hand settles (`evaluateEnd`). Revealing cards alone triggers nothing. |
+| What bounds execution? | `limits` protect play that never reaches a game-defined boundary ([Suspension and limits](#suspension-and-limits)). |
+
+A showdown is the case that shows the independence: it reveals the live hands,
+awards the pot and hides the hands with no prompt between. An observer sees
+the cards shown while they were face up and never a folded opponent's; after
+the `withdraw` the current view excludes them, and recall keeps them unless a
+`forget` removes them. An end labelled for the showdown ends the match there,
+on the last hand too, without waiting for another decision.
+
 Settling:
 
 1. Checks the live entities that changed since the last check, by entity id

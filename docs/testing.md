@@ -45,6 +45,21 @@ it can't talk its way past.
   ([`api.md`](api.md) "Rule coverage").
 - A flaky test is a defect to fix, not a reason to re-run CI until it passes.
 
+## Reconstruction
+
+A match must be the same however it is rebuilt.
+[`tests/reconstruct.ts`](../tests/reconstruct.ts) is a test-only helper;
+core exports none of it. `reconstruct(registry, scenario, seed, options?)`
+plays one match live, then restores it at decisions through a JSON round
+trip, forks it at them with the original choices, and replays its log, and
+throws at the first way that differs in the log, the state, every agent's
+evidence, the outcome, the ends in order, what each decision offered, or the
+rule error that stopped it. It is meant for any scenario, a shipped one
+included: `options.pick` chooses, `limit` bounds a long match, and `points`
+bounds how many decisions are rebuilt, so the cost stays small.
+[`tests/reconstruction.test.ts`](../tests/reconstruction.test.ts) points it
+at a showdown, a nested rescue, a failed check, and every shipped scenario.
+
 ## Paired runs
 
 To check that a hidden fact stays hidden, play two matches that differ only
