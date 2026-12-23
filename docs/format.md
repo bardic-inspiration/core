@@ -850,9 +850,10 @@ private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A
 read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
-A private value reaches an agent only through a report. Rules outside evidence
-scope (effects, reactions, derived values, scenario `end`) read the whole
-world.
+A private value reaches an agent only through a report. That includes the
+agent's own seat, unless its kind is public and holds the seat in a public
+field. Rules outside evidence scope (effects, reactions, derived values,
+scenario `end`) read the whole world.
 
 Every intent declares the kind of agent that acts it with `actor: <agentKind>`,
 and one that does not is refused:
@@ -1030,8 +1031,9 @@ stays reserved, and is not in scope in `prompt.with`.
 
 - A parameter may have a public kind as its type. Its value in an option is the
   entity's id, and effects bind the live entity. A parameter of a private kind
-  is refused, as is a list or map of entities. Such an entity is reached
-  through a contact ([Attempts](#attempts)).
+  is refused; such an entity is reached through a contact
+  ([Attempts](#attempts)). A list or map of entities is refused too: a rule
+  that needs several asks for them one prompt at a time.
 - Refused at compile time (`INV-2`): `public: true` on a field of a private
   kind; on a field whose type names a private kind, at any depth; and on a
   field that also has `visible`. A kind that says `public: true` may not say
