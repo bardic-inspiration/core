@@ -75,42 +75,6 @@ the performance targets are measured and reported, never gated on time
 Why: a gate that needs a configured browser fails for reasons unrelated to
 the change, and a gate on wall-clock time fails at random.
 
-## Batch experiments
-
-Release: v2.0.0. No plan: one PR builds it.
-
-Two npm scripts play a scenario many times, with and without changes, and
-summarize what happened. They compile data and interpret nothing. They add to
-[batch simulation](docs/api.md#batch-simulation) and change no export, format,
-or log.
-Why: comparing matches means writing the same setup, variant, and counting
-code each time.
-
-- **An experiment** is a YAML file: a `ruleset` directory, a `scenario`,
-  `seeds` as `simulate` takes them, and optionally `variants`, `drivers`, and
-  `measures`. An unknown key, name, or path is refused with every reason
-  found, before any match is played (`INV-2`).
-- **A scenario** is one of the ruleset's, by name, or a path ending in
-  `.yaml`. Every path is read from the directory the command runs in.
-- **A variant** is a set of entity fields to replace, by entity id, or another
-  scenario to play in its place. A field is replaced whole. Without
-  `variants`, there is one, `base`: the scenario as written.
-- **A driver** is a behavior's name, `random`, or behaviors by seat. Every
-  variant is played by every driver. Without `drivers`, there is one,
-  `asWritten`: the scenario's own behaviors.
-- **A measure** is an expression read on the final state. It must be a number
-  or a bool; a bool counts as 1 or 0.
-- **`npm run batch -- <experiment.yaml> [--out <file>]`** plays the matches in
-  worker threads and writes one JSON row per match: its variant, driver, and
-  seed, its match record, its measures, and what failed. The same experiment
-  writes the same bytes. A match that fails never stops the batch, nor does a
-  measure that cannot be read.
-- **`npm run stats -- <rows.jsonl> [--json]`** summarizes the rows for each
-  variant and driver, side by side: outcomes and winners, each with its count,
-  share, and 95% interval; the mean, median, standard deviation, and range of
-  decisions, numeric outcome fields, and measures; each seat's decisions and
-  intents; and the failures.
-
 ## Modules
 
 Release: v2.1.0. Plan: #35.

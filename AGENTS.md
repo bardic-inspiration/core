@@ -83,7 +83,7 @@ is wrong even if CI is green.
 ├── src/               # core: compile/, runtime/, lib/, host/; index.ts is the entry
 ├── kit/               # the pattern kit, as data
 ├── rulesets/          # one directory per ruleset: ruleset, scenarios, maps, extensions, behaviors
-├── scripts/           # play, sim, browser, and check.ts (part of the gate)
+├── scripts/           # play, sim, batch, stats, browser, and check.ts (part of the gate)
 ├── tests/             # vitest suites and test-only fixtures
 ├── data/              # recorded matches, checked by the gate
 ├── docs/              # what is built (index: docs/README.md), and the protocol docs (routing table below)
@@ -135,6 +135,7 @@ This loop doesn't apply at all ([`docs/workflow.md`](docs/workflow.md)
 | [`docs/format.md`](docs/format.md) | Writing or changing a ruleset, behavior set, map, or scenario; changing the compiler or the log. |
 | [`docs/api.md`](docs/api.md) | Changing an export, or how an engine drives a match. |
 | [`docs/host.md`](docs/host.md) | Changing the space host contract. |
+| [`docs/batches.md`](docs/batches.md) | Comparing matches in bulk: win rates, variants of a scenario, measures. |
 
 ## Commands
 
@@ -150,6 +151,8 @@ build step. The published npm package runs on Node 22 or later with plain `node`
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
 | Print how they differ from `main`'s, as Markdown for a PR | `npm run sim:diff` |
+| Play an experiment: a scenario and its variants over many seeds | `npm run batch -- <experiment.yaml>` |
+| Summarize the matches a batch played | `npm run stats -- <rows.jsonl>` |
 | Regenerate the standalone document validators | `npm run validators` |
 | Regenerate `src/kit.ts` from `kit/patterns.yaml` | `npm run kit` |
 | Benchmark compile time, decision latency, and peak heap in Node | `npm run bench` |
