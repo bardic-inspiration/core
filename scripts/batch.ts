@@ -41,7 +41,7 @@ export interface BatchRow {
 type Mapping = Record<string, unknown>;
 const isMapping = (value: unknown): value is Mapping => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const KEYS = ['ruleset', 'scenario', 'seeds', 'variants', 'drivers', 'measures'];
+const KEYS = ['ruleset', 'extensions', 'scenario', 'seeds', 'variants', 'drivers', 'measures'];
 
 /** Reads an experiment and loads all it names. Paths are read from the working directory. Refused with every reason found. */
 export function loadExperiment(file: string): Experiment {
@@ -70,6 +70,9 @@ export function loadExperiment(file: string): Experiment {
   for (const key of ['ruleset', 'scenario']) {
     if (typeof doc[key] !== 'string') issue('invalid', key, 'must be a name or a path');
   }
+  const extensions = doc.extensions ?? [];
+  const named = Array.isArray(extensions) && extensions.every((name) => typeof name === 'string');
+  if (!named) issue('invalid', 'extensions', 'must be a list of names');
   const { seeds: given } = doc;
   const listed = Array.isArray(given) && given.every((seed) => typeof seed === 'string' || typeof seed === 'number');
   if (!listed && !(Number.isSafeInteger(given) && (given as number) >= 0)) {
@@ -85,12 +88,20 @@ export function loadExperiment(file: string): Experiment {
   const variants = section('variants', { base: {} });
   const drivers = section('drivers', { asWritten: {} });
   const sources = section('measures', {});
-  if (typeof doc.ruleset !== 'string') throw new CompileError(issues);
+  if (typeof doc.ruleset !== 'string' || !named) throw new CompileError(issues);
 
+  // Everything below is checked against the ruleset with its extensions, so it cannot be checked without them.
   const directory = doc.ruleset;
-  const loaded = attempt('ruleset', () => ({ docs: readProject(directory), ...loadProject(directory) }));
+  const docs = attempt('ruleset', () => readProject(directory));
+  if (!docs) throw new CompileError(issues);
+  const missing = extensions.flatMap((name, index) => (Object.hasOwn(docs.extensions, name) ? [] : [{ name, index }]));
+  for (const { name, index } of missing) {
+    issue('unknown', `extensions.${index}`, `no extension "${name}" in ${directory}; it has ${Object.keys(docs.extensions).join(', ') || 'none'}`);
+  }
+  if (missing.length > 0) throw new CompileError(issues);
+  const loaded = attempt('ruleset', () => loadProject(directory, { extensions }));
   if (!loaded) throw new CompileError(issues);
-  const { docs, registry, behaviors } = loaded;
+  const { registry, behaviors } = loaded;
 
   /** A scenario's document: a path when it ends in `.yaml`, else one of the ruleset's own. */
   const scenarioDoc = (name: string, path: string): unknown => {

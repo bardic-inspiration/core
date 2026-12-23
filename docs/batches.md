@@ -24,7 +24,8 @@ measures:
 
 | Key | Holds | Without it |
 |---|---|---|
-| `ruleset` | The ruleset's directory. Its extensions are not loaded. | Refused |
+| `ruleset` | The ruleset's directory. | Refused |
+| `extensions` | A list of the ruleset's extensions to play with, by file name without `.yaml`. | None: the ruleset alone |
 | `scenario` | One of the ruleset's scenarios, by name, or a path ending in `.yaml`. | Refused |
 | `seeds` | A count `n` (seeds `1` to `n`), or a list of seeds. | Refused |
 | `variants` | What to compare, by name. | One, `base`: the scenario as written |
@@ -33,6 +34,9 @@ measures:
 
 - **Paths** are read from the directory the command runs in, which is this
   repository's root under `npm run`. An absolute path can point anywhere.
+- **Extensions** are loaded in the order listed, for every variant, with the
+  behavior sets written for them. To compare play with and without one, run two
+  experiments.
 - **A variant** is one of two things:
   - entity fields to replace, by entity id. A field is replaced whole: to
     change one ability score, give all six. An empty variant changes nothing.
