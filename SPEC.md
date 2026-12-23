@@ -463,21 +463,6 @@ that built it chose it because the design was silent or loose, and nobody has
 decided it. Settle them before v2.0.0 is released, because changing most of them
 afterwards would break a document or an engine.
 
-- **May a view show what is private?** `match.view` and `match.agentView` leave
-  out only what a `visible` hides
-  ([Visibility](docs/format.md#visibility)). A private kind or field that says
-  no `visible` is shown to every seat. So are other agents' reports, when the
-  ruleset says `visible` nowhere, as the 5e slice and the junkyard do.
-- **When ends and checks run** ([Settlement](docs/format.md#settlement), #132).
-  An end with a label runs only at its `evaluateEnd`, never at a settlement. A
-  write the flow makes itself is not checked until the next settlement.
-- **Where a return must be bound** ([Intent
-  returns](docs/format.md#intent-returns), #135). Only a binding at the top level
-  of an effect list counts, so a return bound in both branches of an `if` is
-  refused. The design asked for a binding on every execution path.
-- **May a reaction assign a signal's param?** ([Signal
-  returns](docs/format.md#signal-returns), #135). The design called params
-  immutable. A `let` of one compiles, and changes that reaction's own copy only.
 - **What evidence scope leaves out** ([Evidence
   scope](docs/format.md#evidence-scope), #124, #137). `seat`, `memory`, `aware`
   and `recallOf` are refused. A public kind may not say `visible`, and a param
