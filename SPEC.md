@@ -389,6 +389,9 @@ const scenario = loadScenario(registry, doc, { maps, metric: (map) => myMetric(m
 - It is pure: the same map and indexes give the same answer every time.
 - It does not depend on the ground. The factory is called once, with the
   starting map, and never again when play writes a cell.
+- It does not depend on a private layer. `distance` is always allowed in
+  [evidence scope](docs/format.md#the-public-map), so a metric that read one
+  would tell an agent what the rules do not.
 - Core asks only about indexes on the map. An answer that is not a whole
   number of 0 or more stops the match with an error.
 - Giving `metric` for a space that is not `points`, or `host` for one that
@@ -416,7 +419,10 @@ seat's options, so it is part of the contract (`INV-3`).
 Why: the metric is all of the geometry. Blocking and layers are core's
 already ([`docs/host.md`](docs/host.md)), so a host that
 answered more could only disagree with core about them, and would have to be
-built again for every write.
+built again for every write. An engine does not answer `cellsWithin` or
+`neighbors` itself, even for a map with many cells: a search index is often
+approximate, and its answers would reach the log. Core may keep the distances
+it has asked for, since they never change during a match.
 
 Without `metric`, core uses its reference metric, which lays the points on a
 line in index order: `|a - b|`. A ruleset written for a point space plays
@@ -426,6 +432,38 @@ The map a point space loads as, from `loadMap`, `scenario.map`, and
 `scenario.mapAt(state)`, is `{ id?, grid: 'points', nearest?, count,
 defaults, cells: [{ index, values }], blocksMove: [{ index }], places:
 { name: { index } } }`, with `cells` and `blocksMove` in ascending index.
+
+### What a driver sees
+
+A request's `map` for a point space is a third form of
+[`PublicMap`](docs/format.md#driver-requests):
+
+```ts
+type PublicPoints = {
+  readonly grid: 'points'
+  readonly nearest?: number
+  readonly count: number
+  readonly defaults: CellValues            // public layers only
+  readonly cells: readonly { readonly index: number, readonly values: CellValues }[]
+  readonly blocksMove?: readonly { readonly index: number }[]
+}
+```
+
+`cells` and `blocksMove` follow the rules they follow on a grid, in ascending
+index. The form carries no distances.
+
+The bundled strategy measures with the metric the scenario built when it
+loaded, or the reference metric when the engine gave none. It does not call
+the factory again. `bindSeats` and `simulate` pass it on, and a strategy an
+engine constructs itself takes it as `new UtilitySeat(behavior, { metric })`,
+where `metric` is the built `Metric`, not the factory.
+
+Why: on a grid a strategy [builds its own
+host](docs/host.md#when-a-strategy-measures) from the public map, because
+coordinates are enough to measure with. Points have none, and the public map
+has no `id` for a factory to recognize the map by.
+
+### Checking a metric
 
 `checkMetric(metric, map)` asks the metric about every pair of cells and
 returns each answer that breaks the rules above. An engine's metric should
@@ -438,23 +476,17 @@ editing the spec, then delete it here. An area's open questions are in its
 file.
 
 - **Legality that depends on looking ahead** (settled by the chess and
-  draughts spikes in v2.1.0). A format 4 gate reads evidence, never the
-  position, so the rules work the legal moves out before the prompt and
-  report them. Existing expressions do that for "a move may not leave one's
-  own king in check", as a derived value that asks who would attack the king
-  after the move, and effects do it for "the longest capture is mandatory",
-  as a search over `let` locals that logs nothing (explored in #111). Still
-  open: whether flying kings, castling, en passant, and a choice of promotion
-  fit the same way, and whether expressions need a shared, parametrized form,
-  since the check rule has to write its attack test twice.
-- **May an engine answer `cellsWithin` and `neighbors` of a point space
-  itself** (Point spaces), for a map too large to scan with the metric one
-  pair at a time?
-- **What the bundled strategy measures a point space with** (Point spaces).
-  The metric's factory is called once, with the starting map. A
-  strategy, though, works from a request alone and builds its geometry from the
-  public map for each decision ([`docs/host.md`](docs/host.md#when-a-strategy-measures)),
-  and `PublicMap` has no form for a space of points.
+  draughts spikes in v2.1.0). "A move may not leave one's own king in check"
+  is a rules check on the board as the move would leave it: no piece there
+  attacks the king. In an open game a gate and a domain read it from
+  [public kinds](docs/format.md#public-kinds), with nothing reported. A
+  derived value lists the squares a piece may stand on without its king being
+  attacked, its own square included, so it answers both "is this move legal"
+  and "is the king in check now", and the attack test is written once.
+  Effects do "the longest capture is mandatory", as a search over `let` locals
+  that logs nothing (explored in #111). Still open: whether flying kings,
+  castling, en passant, and a choice of promotion fit the same way, and
+  whether any of them needs a shared, parametrized expression.
 
 ### Built, but not decided
 
@@ -463,10 +495,6 @@ that built it chose it because the design was silent or loose, and nobody has
 decided it. Settle them before v2.0.0 is released, because changing most of them
 afterwards would break a document or an engine.
 
-- **What evidence scope leaves out** ([Evidence
-  scope](docs/format.md#evidence-scope), #124, #137). `seat`, `memory`, `aware`
-  and `recallOf` are refused. A public kind may not say `visible`, and a param
-  cannot be a list or map of entities.
 - **What a contact gives the rules** ([Attempts](docs/format.md#attempts),
   #138). `targets` is readable only in the intent's effects, and a ruling binds
   the entity behind the key when the ruling is made.
