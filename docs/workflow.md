@@ -153,6 +153,8 @@ change. How each moves:
 - **The log** never changes silently: a change to how a match plays changes
   its `logHash`, and the gate fails until the recorded matches are
   regenerated with `npm run sim` and committed in the same PR.
+  `npm run sim:diff` then prints what changed as Markdown: paste it into the
+  PR's Testing section, and say why play changed.
 
 ## Pull requests
 
@@ -162,6 +164,11 @@ change. How each moves:
 |---|---|---|
 | Title | The commit subject on `main` | A Conventional Commits subject ([Commits](#commits)). |
 | Description | The commit body | What a reader of `git log` needs a year from now: what, why, where it came from, how it was tested, the TL;DR. No leftover template comments. |
+
+**Testing says what CI can't.** A green `gate` already shows that every test
+passed, so leave out how many there are: the count is out of date as soon as
+another PR merges. Say which tests are new, whether they failed first, and what
+was checked by hand.
 
 If review changes the approach, **update the description before merge**, so
 the record matches what landed.

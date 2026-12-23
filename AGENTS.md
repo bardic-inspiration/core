@@ -149,6 +149,7 @@ build step. The published npm package runs on Node 22 or later with plain `node`
 | Run one test file, or a few | `npx vitest run tests/<name>.test.ts` |
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
+| Print how they differ from `main`'s, as Markdown for a PR | `npm run sim:diff` |
 | Regenerate the standalone document validators | `npm run validators` |
 | Regenerate `src/kit.ts` from `kit/patterns.yaml` | `npm run kit` |
 | Benchmark compile time, decision latency, and peak heap in Node | `npm run bench` |

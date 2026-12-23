@@ -135,6 +135,7 @@ One test plays matches in headless Chromium. Install it once with
 | `npm run build` | Builds `dist/` and `schemas/` for publishing. |
 | `npm run play -- <ruleset> <scenario> <seed>` | Plays one match and prints its log. |
 | `npm run sim` | Regenerates the recorded matches in `data/`. |
+| `npm run sim:diff` | Prints how they differ from `main`'s, for a pull request. |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
 
 ## Project layout
