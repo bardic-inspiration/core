@@ -1,6 +1,7 @@
 node_modules/
 *.log
 data/logs/
+data/batches/
 
 # Build / test output
 /dist/

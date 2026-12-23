@@ -47,6 +47,8 @@
     "play": "node --experimental-strip-types --no-warnings scripts/play.ts",
     "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
     "sim:diff": "node --experimental-strip-types --no-warnings scripts/sim-diff.ts",
+    "batch": "node --experimental-strip-types --no-warnings scripts/batch.ts",
+    "stats": "node --experimental-strip-types --no-warnings scripts/stats.ts",
     "bench": "node --experimental-strip-types --no-warnings scripts/bench.ts",
     "browser": "node --experimental-strip-types --no-warnings scripts/browser.ts",
     "validators": "node --experimental-strip-types --no-warnings scripts/validators.ts",

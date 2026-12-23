@@ -20,6 +20,7 @@ Moving from v1.1.1? Read the [migration guide](migration.md).
 | [`decisions.md`](decisions.md) | What agents are told, seats route decisions, drivers choose and behaviors score | Changing prompts, drivers, or behaviors |
 | [`api.md`](api.md) | The published `@bardic-inspiration/core` package, its entry points and exports, and how an engine drives a match | Installing or embedding core, or changing an export |
 | [`host.md`](host.md) | The space host contract: what an engine implements for a map's geometry | Writing a host, or changing the contract |
+| [`batches.md`](batches.md) | Experiments: playing a scenario's variants over many seeds, and summarizing them | Comparing win rates, stat blocks, or behaviors |
 | [`data/README.md`](../data/README.md) | The recorded matches, and what a record holds | Regenerating matches, or reading a record |
 
 ## Process

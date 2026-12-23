@@ -136,6 +136,8 @@ One test plays matches in headless Chromium. Install it once with
 | `npm run play -- <ruleset> <scenario> <seed>` | Plays one match and prints its log. |
 | `npm run sim` | Regenerates the recorded matches in `data/`. |
 | `npm run sim:diff` | Prints how they differ from `main`'s, for a pull request. |
+| `npm run batch -- <experiment.yaml>` | Plays a scenario and its variants over many seeds ([`docs/batches.md`](docs/batches.md)). |
+| `npm run stats -- <rows.jsonl>` | Summarizes what a batch played. |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
 
 ## Project layout
@@ -145,7 +147,7 @@ src/        core: the compiler, the runtime, the function library, the reference
 kit/        reusable patterns for rulesets
 rulesets/   the example rulesets, with their behaviors, maps, and scenarios
 data/       recorded matches, checked by the gate
-scripts/    play, sim, browser timing, and the check
+scripts/    play, sim, batch, stats, browser timing, and the check
 tests/      the test suites
 docs/       what core does
 spec/       designs linked from SPEC.md
