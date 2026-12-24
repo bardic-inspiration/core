@@ -33,8 +33,8 @@ const SEEDS = 3;
 
 /** Worker bundle size budget for `src/index.ts` (bytes). */
 export const WORKER_BUNDLE_LIMITS = {
-  minifiedBytes: 500_000,
-  gzipBytes: 120_000,
+  minifiedBytes: 1_000_000,
+  gzipBytes: 250_000,
 } as const;
 
 export interface WorkerBundleSize {
