@@ -4,7 +4,7 @@
 # Everything on the board is public. A quiet move is read straight off the
 # board: `steps` is a derived value, a ray for a king. A capture is not: the
 # longest one is mandatory, so the rules search every route before the player is
-# asked, and tell the player the routes that take the most (`capture`). The
+# asked, and tell the player the moves that take the most (`capture`). The
 # search is breadth first over locals and logs nothing.
 format: 4
 ruleset: { id: draughts, version: 0.1.0, title: International draughts }
@@ -26,8 +26,11 @@ globals:
   first: { type: seat, default: white, doc: Who moves first. A scenario may give a position with black to move. }
   blocked: { type: string, default: "", doc: The seat that had no legal move. }
   quiet: { type: int, default: 0, doc: King moves in a row with no capture and no man moved. }
-  seen: { type: list<string>, default: [], doc: Each position that has stood since the last capture or man move. }
+  seen: { type: "map<string,int>", default: {}, doc: "How often each position has stood, while only kings have moved." }
+  none: { type: "map<string,int>", default: {}, doc: "Never written. An expression cannot write an empty map, so `seen` is cleared with this one." }
   repeated: { type: bool, default: false, doc: A position has stood three times. }
+  short: { type: int, default: 0, doc: "How many moves a king alone may still be chased for: 32, 10, or 0 when neither side is down to one king." }
+  chased: { type: int, default: 0, doc: Moves made since the pieces last changed while `short` holds. }
 
 kinds:
   player:
@@ -125,8 +128,13 @@ procedures:
                     then:
                       - let: { routes: "routes + next", movers: "movers + next.map(n, p.id)" }
               - let: { paths: next }
+      # Two routes that end on the same square having taken the same pieces are
+      # one move, and the first found is the one offered.
       - each: i
-        in: "range(routes.size())"
+        in: >-
+          range(routes.size()).filter(i, !range(i).exists(j, movers[j] == movers[i]
+            && routes[j][routes[j].size() - 1] == routes[i][routes[i].size() - 1]
+            && range(best).all(n, range(best).exists(m, routes[j][2 * m + 1] == routes[i][2 * n + 1]))))
         do:
           - observe:
               to: player
@@ -137,27 +145,48 @@ procedures:
                 path: "range((routes[i].size() - 1) / 2).map(n, routes[i][2 * n + 2])"
                 taken: "range((routes[i].size() - 1) / 2).map(n, routes[i][2 * n + 1])"
 
-  moved:
-    doc: Ends a move. Crowns a man that stops on the far row, and counts toward the draws.
-    params: { piece: piece, quiet: bool }
+  stamp:
+    doc: Counts the position as it stands, with `next` to move. The third time it stands is a draw.
+    params: { next: seat }
     do:
+      # The position as a string: whose move it is, then each piece in board order.
+      - let: { key: "next == 'white' ? 'w' : 'b'" }
+      - each: q
+        in: "sortBy(all.piece, all.piece.map(q, q.pos.y * space.width + q.pos.x))"
+        do:
+          - let: { key: "key + (q.owner == 'white' ? (q.king ? 'W' : 'w') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)" }
+      - set: { "game.seen[key]": "(key in game.seen ? game.seen[key] : 0) + 1" }
+      - if: "game.seen[key] >= 3"
+        then:
+          - set: { game.repeated: true }
+
+  moved:
+    doc: >-
+      Ends a move. Crowns a man that stops on the far row, and counts toward
+      the draws: 25 moves each of kings alone, a position that stands a third
+      time, and a king alone chased for 16 moves each by three pieces or 5 by
+      fewer.
+    params: { piece: piece, took: bool }
+    do:
+      - let: { changed: "took || (!piece.king && piece.pos.y == piece.farRow)", quiet: "piece.king && !took" }
       - if: "!piece.king && piece.pos.y == piece.farRow"
         then:
           - set: { piece.king: true }
       - if: quiet
         then:
-          - let: { key: "piece.owner" }
-          - each: q
-            in: "sortBy(all.piece, all.piece.map(q, q.pos.y * space.width + q.pos.x))"
-            do:
-              - let: { key: "key + (q.owner == 'white' ? (q.king ? 'W' : 'w') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)" }
           - set: { game.quiet: "game.quiet + 1" }
-          - set: { game.seen: "game.seen + [key]" }
-          - if: "game.seen.filter(k, k == key).size() >= 3"
-            then:
-              - set: { game.repeated: true }
+          - call: stamp
+            with: { next: "seats.filter(s, s != piece.owner).first()" }
         else:
-          - set: { game.quiet: 0, game.seen: "game.seen.filter(k, false)" }
+          - if: "game.quiet > 0"
+            then:
+              - set: { game.quiet: 0, game.seen: game.none }
+      - let:
+          short: >-
+            seats.exists(s, cel.bind(mine, all.piece.filter(q, q.owner == s), cel.bind(theirs, all.piece.filter(q, q.owner != s),
+              mine.size() == 1 && mine[0].king && theirs.exists(q, q.king) && theirs.size() <= 3)))
+              ? (all.piece.size() == 4 ? 32 : 10) : 0
+      - set: { game.chased: "changed || short == 0 ? 0 : game.chased + 1", game.short: short }
 
 intents:
   capture:
@@ -174,7 +203,7 @@ intents:
           - destroy: captured
       - set: { piece.pos: "path[path.size() - 1]" }
       - call: moved
-        with: { piece: piece, quiet: false }
+        with: { piece: piece, took: true }
 
   step:
     doc: Move without capturing. Not allowed while any capture is available.
@@ -185,10 +214,14 @@ intents:
     gate:
       - "reports.capture.size() == 0"
     effects:
-      - let: { quiet: "piece.king" }
+      # The first king move since a capture or a man's move: count the position it leaves, too.
+      - if: "piece.king && game.quiet == 0"
+        then:
+          - call: stamp
+            with: { next: piece.owner }
       - set: { piece.pos: to }
       - call: moved
-        with: { piece: piece, quiet: quiet }
+        with: { piece: piece, took: false }
 
 flow:
   - each: s

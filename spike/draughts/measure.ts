@@ -2,7 +2,7 @@
 // options with the independent generator in gen.ts.
 import { Match, fold, replay, hashLog } from '../../src/index.ts';
 import { loadRules, opening, position, type Piece } from './harness.ts';
-import { moves, type Board, type Move, type Side, type Square } from './gen.ts';
+import { distinct, moves, type Board, type Move, type Side, type Square } from './gen.ts';
 
 const registry = loadRules(process.env.RULES ?? 'ruleset.yaml');
 
@@ -33,10 +33,10 @@ const keyOf = (from: number, path: number[], taken: number[]): string => `${from
 
 export type Totals = {
   games: number; decisions: number; captures: number; kingCaptures: number; kingMoves: number; longest: number; mostRoutes: number;
-  manyRoutes: number; mismatches: number; maxExecuted: number; maxMs: number; ms: number; bytes: number; ends: Record<string, number>;
+  manyRoutes: number; merged: number; mismatches: number; maxExecuted: number; maxMs: number; ms: number; bytes: number; ends: Record<string, number>;
   entries: Record<string, number>; folded: number;
 };
-export const totals = (): Totals => ({ games: 0, decisions: 0, captures: 0, kingCaptures: 0, kingMoves: 0, longest: 0, mostRoutes: 0, manyRoutes: 0,
+export const totals = (): Totals => ({ games: 0, decisions: 0, captures: 0, kingCaptures: 0, kingMoves: 0, longest: 0, mostRoutes: 0, manyRoutes: 0, merged: 0,
   mismatches: 0, maxExecuted: 0, maxMs: 0, ms: 0, bytes: 0, ends: {}, entries: {}, folded: 0 });
 
 export function playGame(size: number, pieces: Piece[], toMove: Side, seed: number, t: Totals, maxDecisions = 400): void {
@@ -58,13 +58,21 @@ export function playGame(size: number, pieces: Piece[], toMove: Side, seed: numb
     }
     t.decisions++;
     if (decision.seat !== side) { t.mismatches++; console.log('wrong seat', seed, n); }
-    const got = decision.options.map((o: any) => {
+    // An option must be one of the generator's routes, and the options must be
+    // exactly its distinct moves: one for each start, end and set of pieces taken.
+    const routeKeys = new Set(want.map((m: Move) => keyOf(m.from, m.path, m.taken)));
+    const moveKey = (from: number, path: number[], taken: number[]): string => `${from}>${path[path.length - 1]}x${[...taken].sort((a, b) => a - b).join(',')}`;
+    const cells = (list: any[]): number[] => list.map((c) => c.y * size + c.x);
+    const got: string[] = [];
+    for (const o of decision.options as any[]) {
       const from = ids.get(o.params.piece)!;
-      return o.intent === 'capture'
-        ? keyOf(from, o.params.path.map((c: any) => c.y * size + c.x), o.params.taken.map((c: any) => c.y * size + c.x))
-        : keyOf(from, [o.params.to.y * size + o.params.to.x], []);
-    });
-    const wanted = want.map((m: Move) => keyOf(m.from, m.path, m.taken));
+      const path = o.intent === 'capture' ? cells(o.params.path) : [o.params.to.y * size + o.params.to.x];
+      const taken = o.intent === 'capture' ? cells(o.params.taken) : [];
+      if (!routeKeys.has(keyOf(from, path, taken))) { t.mismatches++; console.log('NOT A ROUTE', { size, seed, n }, o); }
+      got.push(moveKey(from, path, taken));
+    }
+    const wanted = distinct(want).map((m: Move) => moveKey(m.from, m.path, m.taken));
+    if (want.length !== wanted.length) t.merged++;
     if (got.length !== wanted.length || new Set(got).size !== got.length || [...got].sort().join('|') !== [...wanted].sort().join('|')) {
       t.mismatches++;
       if (t.mismatches < 5) console.log('MISMATCH', { size, seed, n, side }, '\n got ', [...got].sort(), '\n want', [...wanted].sort());
@@ -117,7 +125,7 @@ export function randomPosition(size: number, seed: number, kingShare: number): P
 export function report(label: string, t: Totals): void {
   console.log(`\n== ${label}`);
   console.log(`games ${t.games}, decisions ${t.decisions}, mismatches ${t.mismatches}, replayed ${t.folded}`);
-  console.log(`captures ${t.captures} (a king could capture in ${t.kingCaptures}; more than one route in ${t.manyRoutes}; longest ${t.longest}; most routes ${t.mostRoutes}); quiet decisions with a king to move ${t.kingMoves}`);
+  console.log(`captures ${t.captures} (a king could capture in ${t.kingCaptures}; more than one route in ${t.manyRoutes}; routes merged into one move in ${t.merged}; longest ${t.longest}; most routes ${t.mostRoutes}); quiet decisions with a king to move ${t.kingMoves}`);
   console.log(`ends ${JSON.stringify(t.ends)}`);
   console.log(`log ${(t.bytes / t.decisions).toFixed(0)} bytes per decision; entries ${JSON.stringify(t.entries)}`);
   console.log(`advance: mean ${(t.ms / t.decisions).toFixed(1)} ms, worst ${t.maxMs.toFixed(0)} ms; most effects executed in one advance ${t.maxExecuted} (guard 1,000,000 steps)`);

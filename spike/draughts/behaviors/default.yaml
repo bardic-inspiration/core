@@ -1,0 +1,25 @@
+# SPIKE: thrown away. Two ways to play, scored from the public board and the
+# option alone: a capture's `path` and `taken` are its parameters.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: draughts, version: 0.1.0 }
+
+behaviors:
+  runner:
+    doc: Races its men up the board to crown, and prefers the capture that ends furthest up.
+    scores:
+      capture: "100 + abs(path[path.size() - 1].y - (space.height - 1 - piece.farRow))"
+      step: "piece.king ? 1 : (to.y == piece.farRow ? 50 : 2 + abs(to.y - (space.height - 1 - piece.farRow)))"
+  keeper:
+    doc: >-
+      Keeps its back row, and will not step next to a man that could take it:
+      one diagonally beside the square, with the square behind it empty or
+      just left.
+    scores:
+      capture: "100 + (taken.exists(c, all.piece.exists(q, q.pos == c && q.king)) ? 10 : 0)"
+      step: >-
+        (all.piece.exists(q, q.owner != piece.owner && distance(q.pos, to) == 1 && q.pos.x != to.x && q.pos.y != to.y
+          && cel.bind(behind, to.offset(to.x - q.pos.x, to.y - q.pos.y),
+            inBounds(behind) && (behind == piece.pos || !all.piece.exists(r, r.pos == behind)))) ? 1 : 20)
+        + (!piece.king && piece.pos.y == space.height - 1 - piece.farRow ? 0 : 5)
+        + (!piece.king && to.y == piece.farRow ? 30 : 0)

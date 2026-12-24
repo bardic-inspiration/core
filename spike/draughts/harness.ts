@@ -17,6 +17,7 @@ export const END = [
   { at: 'blocked', when: "game.blocked != ''", outcome: { result: "'win'", winner: "seats.filter(s, s != game.blocked).first()" } },
   { when: 'game.repeated', outcome: { result: "'draw'", why: "'repetition'" } },
   { when: 'game.quiet >= 50', outcome: { result: "'draw'", why: "'quiet'" } },
+  { when: 'game.short > 0 && game.chased >= game.short', outcome: { result: "'draw'", why: "'chase'" } },
 ];
 
 /** The opening position on a board of this size: `rows` rows of men each. */
@@ -31,18 +32,18 @@ export function opening(size: number): Piece[] {
   return pieces;
 }
 
-export function scenarioDoc(size: number, pieces: Piece[], toMove: 'white' | 'black' = 'white', end: unknown[] = END): unknown {
+export function scenarioDoc(size: number, pieces: Piece[], toMove: 'white' | 'black' = 'white', game: Record<string, unknown> = {}, end: unknown[] = END): unknown {
   return {
     format: 4,
     scenario: { id: 'position' },
     ruleset: { id: 'draughts', version: '0.1.0' },
     seats: { white: {}, black: {} },
     map: size === 10 ? 'international' : 'brazilian',
-    ...(toMove === 'white' ? {} : { game: { first: 'black' } }),
+    game: { first: toMove, ...game },
     entities: pieces.map((p, i) => ({ id: `${p.owner[0]}${i}`, kind: 'piece', fields: { owner: p.owner, pos: [p.x, p.y], king: p.king } })),
     end,
   };
 }
 
-export const position = (registry: Registry, size: number, pieces: Piece[], toMove: 'white' | 'black' = 'white'): Scenario =>
-  loadScenario(registry, scenarioDoc(size, pieces, toMove), { maps });
+export const position = (registry: Registry, size: number, pieces: Piece[], toMove: 'white' | 'black' = 'white', game: Record<string, unknown> = {}): Scenario =>
+  loadScenario(registry, scenarioDoc(size, pieces, toMove, game), { maps });
