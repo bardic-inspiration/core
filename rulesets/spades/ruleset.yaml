@@ -1,0 +1,256 @@
+# SPIKE, throwaway. Partnership Spades, to find what format 4 cannot say.
+# Cards are hold 'em's integers 0 to 51: rank is `c / 4 + 2`, suit is `c % 4`,
+# and suit 3 is spades.
+#
+# Who knows what. The players, their bids, their tricks and the card each has
+# on the table are public, and so are the two partnerships' scores and bags
+# and the trick in progress (a public singleton, `trick`). A player's cards
+# are told to that player alone, in the `hand` report, and again each time
+# one is played.
+format: 4
+ruleset: { id: spades, version: 0.0.1, title: Spades (partnership) }
+
+globals:
+  target: { type: int, default: 500, doc: "A side at or past this, and ahead, wins." }
+  nil: { type: int, default: 100, doc: What a nil bid wins or loses. A blind nil is double. }
+  bagLimit: { type: int, default: 10, doc: This many bags cost a side a hundred points. }
+  blindDeficit: { type: int, default: 100, doc: A side this far behind may bid nil blind. }
+  pass: { type: int, default: 2, doc: "Cards a blind nil bidder and the partner exchange. 0 for none." }
+  hand: { type: int, default: 0, doc: Hands dealt so far. }
+  dealer: { type: int, default: -1, doc: The chair of the dealer. }
+  playing: { type: bool, default: false, doc: A hand is in progress. }
+  deck: { type: list<int>, default: [], visible: false }
+
+kinds:
+  side:
+    public: true
+    fields:
+      score: { type: int, default: 0, public: true }
+      bags: { type: int, default: 0, public: true }
+
+  trick:
+    doc: The trick in progress. One instance, made by the flow.
+    public: true
+    fields:
+      leader: { type: int, default: 0, public: true, doc: The chair that leads. }
+      led: { type: int, default: -1, public: true, doc: "The suit led, or -1 before the lead." }
+      broken: { type: bool, default: false, public: true, doc: A spade has been played this hand. }
+      gone: { type: list<int>, default: [], public: true, doc: Every card played this hand. }
+
+  player:
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+      chair: { type: int, public: true }
+      side: { type: side, public: true }
+      cards:
+        type: list<int>
+        default: []
+        visible: "viewer == self"
+      passing: { type: list<int>, default: [], visible: "viewer == self", doc: Cards set aside for the partner. }
+      bid: { type: int, default: -1, public: true, doc: "Tricks bid, 0 for nil, -1 before bidding." }
+      blind: { type: bool, default: false, public: true }
+      tricks: { type: int, default: 0, public: true }
+      played: { type: int, default: -1, public: true, doc: "The card on the table in this trick, or -1." }
+    derived:
+      power:
+        type: int
+        doc: What the card on the table is worth in this trick. The highest takes it.
+        value: >-
+          self.played < 0 ? -1
+            : self.played % 4 == 3 ? 100 + self.played / 4
+            : self.played % 4 == all.trick[0].led ? 1 + self.played / 4
+            : 0
+    checks:
+      - { that: "self.chair >= 0 && self.chair < 4", message: chairs are numbered 0 to 3 }
+      - { that: "all.player.filter(p, p.chair == self.chair).size() == 1", message: two players cannot share a chair }
+      - { that: "all.player.filter(p, p.side == self.side).size() == 2", message: a side is two players }
+      - { that: "all.player.filter(p, p.side == self.side).all(p, (p.chair - self.chair) % 2 == 0)", message: partners sit opposite }
+
+reports:
+  hand:
+    # A player's own cards, told to that player alone.
+    fields: { cards: "list<int>" }
+
+signals:
+  trick.won: { params: { player: player } }
+  hand.scored: { params: { side: side, points: int, bags: int } }
+
+procedures:
+  draw:
+    returns: { card: int }
+    do:
+      - roll: { as: pick, d: "game.deck.size()" }
+      - let: { card: "game.deck[pick - 1]" }
+      - set: { game.deck: "game.deck.filter(c, c != card)" }
+
+  dealHand:
+    do:
+      - let: { trick: "all.trick[0]" }
+      - set: { game.hand: "game.hand + 1", game.dealer: "(game.dealer + 1) % 4", game.deck: "range(52)", game.playing: true }
+      - set: { trick.leader: "(game.dealer + 1) % 4", trick.led: -1, trick.broken: false, trick.gone: "[]" }
+      - let: { order: "sortBy(all.player, all.player.map(p, (p.chair - game.dealer - 1 + 4) % 4))" }
+      - each: player
+        in: order
+        do:
+          - set: { player.cards: "[]", player.bid: -1, player.blind: false, player.tricks: 0, player.played: -1 }
+      - each: round
+        in: range(13)
+        do:
+          - each: player
+            in: order
+            do:
+              - call: draw
+                as: { card: card }
+              - set: { player.cards: "player.cards + [card]" }
+      # Bidding, once round from the dealer's left. A player whose side is far
+      # behind may bid nil blind, and is asked before being told the cards.
+      - each: player
+        in: order
+        do:
+          # The deficit is a scenario's to set, and a gate cannot read a global: the rule asks or does not.
+          - if: "all.side.exists(s, s != player.side && s.score - player.side.score >= game.blindDeficit)"
+            then:
+              - prompt: { agent: player, offer: [blindNil, look] }
+          - observe: { to: player, report: hand, key: "'hand'", with: { cards: "sortBy(player.cards, player.cards.map(c, c % 4 * 100 + c / 4))" } }
+          - if: "player.bid < 0"
+            then:
+              - prompt: { agent: player, offer: [bid] }
+      # A blind nil bidder and the partner exchange cards. Each sets its cards
+      # aside before being told what it is given.
+      - each: player
+        in: "order.filter(p, p.blind)"
+        do:
+          - let: { partner: "all.player.filter(p, p.side == player.side && p != player)[0]" }
+          - each: giver
+            in: "[player, partner]"
+            do:
+              - each: n
+                in: range(game.pass)
+                do:
+                  - prompt: { agent: giver, offer: [pass] }
+          - set:
+              player.cards: "player.cards + partner.passing"
+              partner.cards: "partner.cards + player.passing"
+          - set: { player.passing: "[]", partner.passing: "[]" }
+          - each: taker
+            in: "[player, partner]"
+            do:
+              - observe: { to: taker, report: hand, key: "'hand'", with: { cards: "sortBy(taker.cards, taker.cards.map(c, c % 4 * 100 + c / 4))" } }
+
+  playHand:
+    do:
+      - let: { trick: "all.trick[0]" }
+      - each: turn
+        in: range(13)
+        do:
+          - set: { trick.led: -1 }
+          - each: player
+            in: all.player
+            do:
+              - set: { player.played: -1 }
+          - each: i
+            in: range(4)
+            do:
+              - let: { next: "all.player.filter(p, p.chair == (trick.leader + i) % 4)[0]" }
+              - prompt: { agent: next, offer: [play] }
+          - let: { winner: "sortBy(all.player, all.player.map(p, -p.power))[0]" }
+          - set: { winner.tricks: "winner.tricks + 1", trick.leader: winner.chair }
+          - emit: trick.won
+            with: { player: winner }
+
+  scoreHand:
+    doc: >-
+      A side's contract is the bids of its members who did not bid nil. Their
+      tricks make it or not. A nil is scored by itself, and the tricks of a
+      failed nil are bags, not tricks towards the partner's bid.
+    do:
+      - each: side
+        in: all.side
+        do:
+          - let: { members: "all.player.filter(p, p.side == side)" }
+          - let:
+              contract: "members.filter(p, p.bid > 0).map(p, p.bid).sum()"
+              made: "members.filter(p, p.bid > 0).map(p, p.tricks).sum()"
+              strays: "members.filter(p, p.bid == 0).map(p, p.tricks).sum()"
+              nils: "members.filter(p, p.bid == 0).map(p, (p.tricks == 0 ? 1 : -1) * (p.blind ? 2 : 1) * game.nil).sum()"
+          - let: { over: "(contract > 0 && made >= contract ? made - contract : 0) + strays" }
+          - let: { bags: "side.bags + over" }
+          - let:
+              points: >-
+                (contract == 0 ? 0 : made >= contract ? 10 * contract : -10 * contract)
+                + over + nils - 100 * (bags / game.bagLimit)
+          - set: { side.score: "side.score + points", side.bags: "bags % game.bagLimit" }
+          - emit: hand.scored
+            with: { side: side, points: points, bags: over }
+      - each: player
+        in: all.player
+        do:
+          - set: { player.played: -1 }
+          - withdraw: { to: player, report: hand }
+          - forget: { to: player, report: hand }
+      - set: { game.playing: false }
+
+intents:
+  blindNil:
+    doc: Bid nil without looking at the cards.
+    actor: player
+    effects:
+      - set: { actor.bid: 0, actor.blind: true }
+
+  look:
+    actor: player
+    effects:
+      - set: { actor.blind: false }
+
+  bid:
+    actor: player
+    params:
+      tricks: { type: int, in: "range(14)" }
+    effects:
+      - set: { actor.bid: tricks }
+
+  pass:
+    doc: Set a card aside for the partner.
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards" }
+    effects:
+      - set: { actor.cards: "actor.cards.filter(c, c != card)", actor.passing: "actor.passing + [card]" }
+      - observe: { to: actor, report: hand, key: "'hand'", with: { cards: "sortBy(actor.cards, actor.cards.map(c, c % 4 * 100 + c / 4))" } }
+
+  play:
+    doc: >-
+      Follow the suit led when able. A spade cannot be led until one has been
+      played, unless the leader holds nothing else.
+    actor: player
+    params:
+      card:
+        type: int
+        in: >-
+          cel.bind(hand, reports.hand[0].fields.cards,
+            all.trick[0].led < 0
+              ? (all.trick[0].broken || hand.all(c, c % 4 == 3) ? hand : hand.filter(c, c % 4 != 3))
+              : (hand.exists(c, c % 4 == all.trick[0].led) ? hand.filter(c, c % 4 == all.trick[0].led) : hand))
+    effects:
+      - let: { trick: "all.trick[0]" }
+      - set: { actor.cards: "actor.cards.filter(c, c != card)", actor.played: card, trick.gone: "trick.gone + [card]" }
+      - if: "trick.led < 0"
+        then:
+          - set: { trick.led: "card % 4" }
+      - if: "card % 4 == 3"
+        then:
+          - set: { trick.broken: true }
+      - observe: { to: actor, report: hand, key: "'hand'", with: { cards: "sortBy(actor.cards, actor.cards.map(c, c % 4 * 100 + c / 4))" } }
+
+flow:
+  - create: { kind: trick }
+  - while: true
+    do:
+      - call: dealHand
+      - call: playHand
+      - call: scoreHand
+      - validate: true
+      - evaluateEnd: hand

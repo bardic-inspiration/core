@@ -1,0 +1,36 @@
+# SPIKE. North and south against east and west, to 500.
+format: 4
+scenario: { id: random, title: Four random seats }
+ruleset: { id: spades, version: 0.0.1 }
+
+seats:
+  north: {}
+  east: {}
+  south: {}
+  west: {}
+
+entities:
+  - { id: ns, kind: side }
+  - { id: ew, kind: side }
+  - { id: p-north, kind: player, fields: { seat: north, chair: 0, side: ns } }
+  - { id: p-east, kind: player, fields: { seat: east, chair: 1, side: ew } }
+  - { id: p-south, kind: player, fields: { seat: south, chair: 2, side: ns } }
+  - { id: p-west, kind: player, fields: { seat: west, chair: 3, side: ew } }
+
+end:
+  - at: hand
+    when: "!game.playing && all.side.exists(s, s.score >= game.target) && all.side[0].score != all.side[1].score"
+    outcome:
+      result: "'win'"
+      winner: "sortBy(all.side, all.side.map(s, -s.score))[0].id"
+      ns: "all.side.filter(s, s.id == 'ns')[0].score"
+      ew: "all.side.filter(s, s.id == 'ew')[0].score"
+      hands: game.hand
+  - at: hand
+    when: "!game.playing && game.hand >= 60"
+    outcome:
+      result: "'time'"
+      winner: "sortBy(all.side, all.side.map(s, -s.score))[0].id"
+      hands: game.hand
+
+limits: { maxDecisions: 20000 }

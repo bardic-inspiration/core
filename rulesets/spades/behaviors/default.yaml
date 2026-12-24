@@ -1,0 +1,24 @@
+# SPIKE. One style: bid what the hand counts, then win tricks cheaply until
+# the bid is made, and duck when the partner is winning or the bid is nil.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: spades, version: 0.0.1 }
+
+behaviors:
+  counter:
+    scores:
+      blindNil: 0
+      look: 10
+      # A nil bidder gives away high cards, and the partner low ones.
+      pass: "actor.bid == 0 ? card / 4 + (card % 4 == 3 ? 20 : 0) : 20 - card / 4"
+      bid: >-
+        cel.bind(hand, reports.hand[0].fields.cards,
+          cel.bind(count, hand.filter(c, c / 4 + 2 >= 13).size() + max(0, hand.filter(c, c % 4 == 3).size() - 3),
+            20 - abs(tricks - max(1, count))))
+      play: >-
+        cel.bind(mine, card % 4 == 3 ? 100 + card / 4 : (all.trick[0].led < 0 || card % 4 == all.trick[0].led) ? 1 + card / 4 : 0,
+          cel.bind(best, all.player.map(p, p.power).max(),
+            cel.bind(partnerWins, all.player.exists(p, p.id != actor.id && p.side.id == actor.side.id && p.power >= 0 && p.power == best),
+              actor.bid == 0 || partnerWins
+                ? (mine > best ? 1 : 100 + mine % 100)
+                : (mine > best ? 300 - mine : 100 - mine % 100))))
