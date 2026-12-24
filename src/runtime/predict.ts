@@ -17,11 +17,21 @@ export const PREDICTOR = '__predictor';
 /** What one profile has predicted for one decision, by target: each candidate's probability, the likeliest first. */
 export type Predictions = Map<string, ReadonlyMap<string, number>>;
 
-export type Predictor = (evidence: Record<string, unknown>, target: string) => ReadonlyMap<string, number>;
+/** One prediction an expression asked for: the chance `target` takes `intent`. */
+export interface PredictionAsked {
+  target: string;
+  intent: string;
+  p: number;
+}
 
-export function predictorOf(behavior: BehaviorSpec, session: Session, predictions: Predictions): Predictor {
+/** Answers `predict` (with an intent) and `predictTop` (without one: the likeliest, or `''` when none has any chance). */
+export type Predictor = (evidence: Record<string, unknown>, target: string, intent?: string) => { intent: string; p: number };
+
+export function predictorOf(
+  behavior: BehaviorSpec, session: Session, predictions: Predictions, asked?: (prediction: PredictionAsked) => void,
+): Predictor {
   let read: ReturnType<typeof readOthers> | undefined;
-  return (evidence, target) => {
+  const distribution = (evidence: Record<string, unknown>, target: string): ReadonlyMap<string, number> => {
     const cached = predictions.get(target);
     if (cached) return cached;
     read ??= readOthers(behavior, session, evidence);
@@ -55,5 +65,12 @@ export function predictorOf(behavior: BehaviorSpec, session: Session, prediction
     const found = new Map(candidates.map(([intent, value]) => [intent, value / total]));
     predictions.set(target, found);
     return found;
+  };
+  return (evidence, target, intent) => {
+    const found = distribution(evidence, target);
+    const of = intent ?? found.keys().next().value ?? '';
+    const p = found.get(of) ?? 0;
+    asked?.({ target, intent: of, p });
+    return { intent: of, p };
   };
 }

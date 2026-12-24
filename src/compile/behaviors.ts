@@ -269,11 +269,12 @@ function helperScope(
     },
   }));
   // A behavior's scoring carries its predictor beside its evidence.
-  const predicted = (target: unknown) => (frame[PREDICTOR] as Predictor)(frame, String(target));
+  const predicted = (target: unknown, intent?: unknown) =>
+    (frame[PREDICTOR] as Predictor)(frame, String(target), intent === undefined ? undefined : String(intent));
   const [predict, predictTop] = PREDICTIONS;
   functions.push(
-    { name: predict, type: { k: 'number' }, params: [{ k: 'string' }, { k: 'string' }], call: ([target, intent]) => predicted(target).get(String(intent)) ?? 0 },
-    { name: predictTop, type: { k: 'string' }, params: [{ k: 'string' }], call: ([target]) => predicted(target).keys().next().value ?? '' },
+    { name: predict, type: { k: 'number' }, params: [{ k: 'string' }, { k: 'string' }], call: ([target, intent]) => predicted(target, intent).p },
+    { name: predictTop, type: { k: 'string' }, params: [{ k: 'string' }], call: ([target]) => predicted(target).intent },
   );
   const scope = registry.evidenceScope(functions);
   const compile: ScopedCompile = (...args) => framed(scope(...args));

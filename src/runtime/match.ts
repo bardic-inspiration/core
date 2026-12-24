@@ -6,7 +6,7 @@
 // decision and resumed.
 
 import { freeze } from 'immer';
-import { RuleError, TARGETS, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
+import { RuleError, TARGETS, type BehaviorSpec, type SelectSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
 import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
@@ -14,7 +14,10 @@ import { CORE_VERSION } from '../version.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned } from './range.ts';
-import { chooseValues, evidenceOf, publicEntities, publicMapOf, scoreOptions, type Evidence, type Seat, type SeatRequest } from './request.ts';
+import {
+  chooseValues, evidenceOf, explainScores, publicEntities, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
+} from './request.ts';
+import type { PredictionAsked, Predictions } from './predict.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
 import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
@@ -249,6 +252,23 @@ export interface Explanation {
   seat: string;
   agent: string;
   intents: IntentExplanation[];
+}
+
+/** One option of a `ChoiceExplanation`. */
+export interface OptionScore extends Option, ScoreParts {
+  index: number;
+  /** The behavior's value for each ranged param of this option. */
+  chosenValues?: Record<string, number>;
+}
+
+/** How a behavior scores the pending decision: see `Match.explainChoice`. */
+export interface ChoiceExplanation {
+  seat: string;
+  agent: string;
+  selectionMode: SelectSpec['mode'];
+  options: OptionScore[];
+  /** What scoring asked `predict` and `predictTop` for, each target and intent once, in the order first asked. */
+  predictions: PredictionAsked[];
 }
 
 export interface Snapshot {
@@ -743,22 +763,53 @@ export class Match {
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
-    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
-    return scoreOptions(behavior, session, options, (option) => ({
-      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
-      ...evidence,
-    }));
+    this.requireOwn(behavior);
+    const { session, varsOf } = this.scoringContext(seat, agent, 'scores');
+    return scoreOptions(behavior, session, options, varsOf);
   }
 
   /** A behavior's chosen ranged parameter values for one option, clamped and snapped to step (ties toward min, never above max). */
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
-    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
+    this.requireOwn(behavior);
     if (!option?.ranges) return {};
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
-    return chooseValues(behavior, session, option, () => ({
-      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
+    const { session, varsOf } = this.scoringContext(seat, agent, 'chooseParams');
+    return chooseValues(behavior, session, option, () => varsOf(option));
+  }
+
+  /** How `behavior` scores the pending decision's options, term by term. It changes nothing in the match. */
+  explainChoice(behavior: BehaviorSpec): ChoiceExplanation {
+    this.requireOwn(behavior);
+    const decision = this.pending;
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
+    const { session, varsOf } = this.scoringContext(decision.seat, decision.agent, 'explainChoice');
+    const predictions: Predictions = new Map();
+    const asked = new Map<string, PredictionAsked>();
+    const parts = explainScores(behavior, session, decision.options, varsOf, predictions, (prediction) => {
+      asked.set(JSON.stringify([prediction.target, prediction.intent]), prediction);
+    });
+    const options = decision.options.map((option, index): OptionScore => ({
+      index,
+      ...structuredClone(option),
+      ...parts[index],
+      // As a driver takes one option: what its values predict is apart from what another option's do.
+      ...(option.ranges ? { chosenValues: chooseValues(behavior, session, option, () => varsOf(option), new Map(predictions)) } : {}),
     }));
+    return { seat: decision.seat, agent: decision.agent, selectionMode: behavior.select.mode, options, predictions: [...asked.values()] };
+  }
+
+  private requireOwn(behavior: BehaviorSpec): void {
+    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
+  }
+
+  /** The session a behavior's expressions run in for `seat`'s agent, and the variables each option gives them. */
+  private scoringContext(seat: string, agent: string | undefined, where: string): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
+    const { session, evidence, agentId } = this.behaviorContext(seat, agent, where);
+    return {
+      session,
+      varsOf: (option) => ({
+        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
+      }),
+    };
   }
 
   /**

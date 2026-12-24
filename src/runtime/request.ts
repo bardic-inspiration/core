@@ -10,11 +10,11 @@
 import { freeze } from 'immer';
 import type { BehaviorSpec, Registry, ScoredTerms } from '../compile/program.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
-import { applyCurve, combineTerms } from '../lib/score.ts';
+import { applyCurve, combineTerms, contributionsOf } from '../lib/score.ts';
 import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
 import { precedentsOf, type Precedent } from './precedents.ts';
-import { PREDICTOR, predictorOf, type Predictions } from './predict.ts';
+import { PREDICTOR, predictorOf, type PredictionAsked, type Predictions, type Predictor } from './predict.ts';
 import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
 import { Session, type World } from './session.ts';
@@ -113,31 +113,80 @@ export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap {
 
 // ── Scoring ────────────────────────────────────────────────────────────────
 
-function scoreTerms({ path, combine, terms }: ScoredTerms, session: Session, vars: Record<string, unknown>): number {
-  return combineTerms(combine, terms.map(({ input, curve, weight }) => ({
-    curved: applyCurve(curve, Number(session.eval(input, vars)), input.path),
-    weight: typeof weight === 'number' ? weight : Number(session.eval(weight, vars)),
-  })), path);
+/** One term of an option's score. `curved` is the input after its curve. */
+export interface TermScore {
+  name: string;
+  input: number;
+  curved: number;
+  weight: number;
+  /** Under `sum`, what it adds to the score; under `product`, to the score's natural logarithm. */
+  contribution: number;
 }
 
-/** A behavior's utility for each option, with `varsOf` giving the variables an option's expressions read. */
+/** A goal that scales the option's intent; `factor` multiplies the score while it is `active`. */
+export interface GoalScore {
+  name: string;
+  active: boolean;
+  factor: number;
+}
+
+/** How one option's score comes about. */
+export interface ScoreParts {
+  score: number;
+  combine: 'sum' | 'product' | 'scalar';
+  /** A `scalar` score has one term, `score`, holding its value; an unscored intent has none. */
+  terms: TermScore[];
+  goals: GoalScore[];
+}
+
+function scoreTerms({ path, combine, terms }: ScoredTerms, session: Session, vars: Record<string, unknown>): { value: number; terms: TermScore[] } {
+  const worked = terms.map(({ use, input, curve, weight }) => {
+    const x = Number(session.eval(input, vars));
+    return { name: use, input: x, curved: applyCurve(curve, x, input.path), weight: typeof weight === 'number' ? weight : Number(session.eval(weight, vars)) };
+  });
+  const value = combineTerms(combine, worked, path);
+  const contributions = contributionsOf(combine, worked);
+  return { value, terms: worked.map((term, at) => ({ ...term, contribution: contributions[at] })) };
+}
+
+/** One option's score under `behavior`, with its parts. `vars` carries the predictor its expressions ask. */
+function scoreOption(behavior: BehaviorSpec, session: Session, intent: string, vars: () => Record<string, unknown>, predictor: Predictor): ScoreParts {
+  const score = behavior.scores.get(intent);
+  const scored = behavior.terms.get(intent);
+  if (!score && !scored) return { score: 0, combine: 'sum', terms: [], goals: [] };
+  const given = { ...vars(), [PREDICTOR]: predictor };
+  let value: number;
+  let terms: TermScore[];
+  if (score) {
+    value = Number(session.eval(score, given));
+    terms = [{ name: 'score', input: value, curved: value, weight: 1, contribution: value }];
+  } else ({ value, terms } = scoreTerms(scored!, session, given));
+  const goals: GoalScore[] = [];
+  for (const goal of behavior.goals) {
+    const scale = goal.scale.get(intent);
+    if (!scale) continue;
+    const active = session.eval(scale.when, given) === true;
+    if (active) value *= scale.factor;
+    goals.push({ name: goal.name, active, factor: scale.factor });
+  }
+  return { score: value, combine: score ? 'scalar' : scored!.combine, terms, goals };
+}
+
+/** A behavior's score for each option with its parts, with `varsOf` giving the variables an option's expressions read. */
+export function explainScores(
+  behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>,
+  predictions: Predictions = new Map(), asked?: (prediction: PredictionAsked) => void,
+): ScoreParts[] {
+  const predictor = predictorOf(behavior, session, predictions, asked);
+  return options.map((option) => scoreOption(behavior, session, option.intent, () => varsOf(option), predictor));
+}
+
+/** A behavior's utility for each option. */
 export function scoreOptions(
   behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>,
   predictions: Predictions = new Map(),
 ): number[] {
-  const predictor = predictorOf(behavior, session, predictions);
-  return options.map((option) => {
-    const score = behavior.scores.get(option.intent);
-    const scored = behavior.terms.get(option.intent);
-    if (!score && !scored) return 0;
-    const vars = { ...varsOf(option), [PREDICTOR]: predictor };
-    let value = score ? Number(session.eval(score, vars)) : scoreTerms(scored!, session, vars);
-    for (const goal of behavior.goals) {
-      const scale = goal.scale.get(option.intent);
-      if (scale && session.eval(scale.when, vars) === true) value *= scale.factor;
-    }
-    return value;
-  });
+  return explainScores(behavior, session, options, varsOf, predictions).map((parts) => parts.score);
 }
 
 /** A behavior's chosen value for each ranged parameter of one option, clamped and snapped to step. */

@@ -194,3 +194,10 @@ either behavior set: each reproduces its own log.
   host call made. Its legal candidates are the decision's options, in order.
 - Explaining changes nothing in the match. It explains the offer. A driver's
   reasons for selecting one option are separate from those gate results.
+- [`match.explainChoice(behavior)`](api.md#explaining-a-choice) shows how a
+  named behavior scores the pending decision: each option's terms, goals,
+  ranged values and the predictions its scoring asked for. It changes nothing
+  in the match and draws from no stream. It is that behavior's evaluation of
+  the offer: it cannot establish why an external driver chose, or reveal an
+  outcome the agent has not observed. With one behavior and identical evidence
+  and options, [paired runs](testing.md#paired-runs) give equal explanations.
