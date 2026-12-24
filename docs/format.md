@@ -847,6 +847,8 @@ private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A
 read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
+So does an expression with a part whose type the compiler cannot determine: it
+cannot say what that part reads.
 A private value reaches an agent only through a report. That includes the
 agent's own seat, unless its kind is public and holds the seat in a public
 field. Rules outside evidence scope (effects, reactions, derived values,

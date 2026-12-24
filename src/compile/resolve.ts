@@ -569,108 +569,55 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return 'invalid';
   };
 
+  // ── Reading a checked expression ─────────────────────────────────────────
+  // The checker leaves its type on every node it checks, in the scope the node is in, so no part of an expression is
+  // ever cut out and checked again.
+  interface Node { op: string; args: unknown; checkedType?: { name: string } }
+  const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).op === 'string';
+  const isMember = (node: Node): boolean => node.op === '.' || node.op === '.?';
   const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
-  const extendComprehension = (
-    ast: { op?: unknown; args?: unknown }, text: string, scopeEnv: Environment,
-  ): { receiver: unknown; bodies: unknown[]; innerEnv: Environment } | null => {
-    if (ast.op !== 'rcall' || !Array.isArray(ast.args) || typeof ast.args[0] !== 'string' || !COMPREHENSIONS.has(ast.args[0])) {
-      return null;
-    }
-    const receiver = ast.args[1] as { start?: number; end?: number } | undefined;
-    const callArgs = ast.args[2] as unknown[] | undefined;
-    if (!Array.isArray(callArgs) || callArgs.length < 2) return null;
-    let innerEnv = scopeEnv;
-    if (receiver?.start !== undefined && receiver?.end !== undefined) {
-      const iterVar = callArgs[0] as { op?: unknown; args?: unknown };
-      if (iterVar?.op === 'id' && typeof iterVar.args === 'string') {
-        const recvCheck = scopeEnv.check(text.slice(receiver.start, receiver.end));
-        if (recvCheck.valid) {
-          const match = /^list<(.+)>$/.exec(String(recvCheck.type));
-          if (match) {
-            innerEnv = scopeEnv.clone();
-            innerEnv.registerVariable(iterVar.args, match[1]);
-          }
-        }
-      }
-    }
-    return { receiver, bodies: callArgs.slice(1), innerEnv };
+  /** Whether a node is a macro that binds a name for its body: a comprehension, or `cel.bind`. */
+  const binds = (node: Node): boolean => node.op === 'rcall' && (COMPREHENSIONS.has((node.args as [string])[0]) || (node.args as [string])[0] === 'bind');
+  /** The nodes directly below one, without the name a macro binds and the `cel` of `cel.bind`, which have no value of their own. */
+  const childrenOf = (node: Node): Node[] => {
+    if (!binds(node)) return (Array.isArray(node.args) ? node.args.flat() : [node.args]).filter(isNode);
+    const [method, receiver, [, ...rest]] = node.args as [string, Node, Node[]];
+    return method === 'bind' && receiver.op === 'id' && receiver.args === 'cel' ? rest : [receiver, ...rest];
   };
-  const extendBind = (
-    ast: { op?: unknown; args?: unknown }, text: string, scopeEnv: Environment,
-  ): { init: unknown; body: unknown; innerEnv: Environment } | null => {
-    if (
-      ast.op !== 'rcall' || !Array.isArray(ast.args) || ast.args[0] !== 'bind' ||
-      !ast.args[1] || typeof ast.args[1] !== 'object' ||
-      (ast.args[1] as { op?: unknown; args?: unknown }).op !== 'id' ||
-      (ast.args[1] as { op?: unknown; args?: unknown }).args !== 'cel' ||
-      !Array.isArray(ast.args[2]) || ast.args[2].length !== 3
-    ) {
-      return null;
-    }
-    const [varNode, initNode, bodyNode] = ast.args[2] as [
-      { op?: unknown; args?: unknown },
-      { start?: number; end?: number },
-      unknown,
-    ];
-    let innerEnv = scopeEnv;
-    if (varNode?.op === 'id' && typeof varNode.args === 'string' && initNode?.start !== undefined && initNode?.end !== undefined) {
-      const initCheck = scopeEnv.check(text.slice(initNode.start, initNode.end));
-      if (initCheck.valid) {
-        innerEnv = scopeEnv.clone();
-        innerEnv.registerVariable(varNode.args, String(initCheck.type));
-      }
-    }
-    return { init: initNode, body: bodyNode, innerEnv };
+  /**
+   * The CEL type of a node, or undefined when the checker gave it none. It checks only the root of the chain of names
+   * in `has(a.b.c)`, so the rest of the chain is typed from there.
+   */
+  const typeOf = (node: Node): string | undefined => {
+    if (node.checkedType) return node.checkedType.name;
+    if (!isMember(node)) return undefined;
+    const [target, member] = node.args as [Node, string];
+    const owner = typeOf(target);
+    const checked = owner === undefined ? undefined : env.clone().registerVariable('it', owner).check(`it.${member}`);
+    return checked?.valid ? String(checked.type) : undefined;
   };
+  const kindOf = (type: string | undefined): string | undefined => /^kind\.(.+)$/.exec(type ?? '')?.[1];
 
   const checkAwareCalls = (
-    node: unknown, text: string, scopeEnv: Environment, path: string,
-    report: (code: CompileErrorCode, path: string, message: string) => void,
+    node: Node, text: string, path: string, report: (code: CompileErrorCode, path: string, message: string) => void,
   ): void => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) checkAwareCalls(item, text, scopeEnv, path, report);
-      return;
-    }
-    const ast = node as { op?: unknown; args?: unknown; start?: number; end?: number };
-    const comp = extendComprehension(ast, text, scopeEnv);
-    if (comp) {
-      checkAwareCalls(comp.receiver, text, scopeEnv, path, report);
-      for (const body of comp.bodies) checkAwareCalls(body, text, comp.innerEnv, path, report);
-      return;
-    }
-    const bind = extendBind(ast, text, scopeEnv);
-    if (bind) {
-      checkAwareCalls(bind.init, text, scopeEnv, path, report);
-      checkAwareCalls(bind.body, text, bind.innerEnv, path, report);
-      return;
-    }
-    if (ast.op === 'call' && Array.isArray(ast.args) && ast.args[0] === 'aware' && Array.isArray(ast.args[1]) && ast.args[1].length === 2) {
-      const [entityArg, fieldArg] = ast.args[1] as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
-      if (fieldArg?.op !== 'value' || typeof fieldArg.args !== 'string') {
+    const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
+    if (name === 'aware' && given?.length === 2) {
+      const [entity, field] = given;
+      const kind = kinds.get(kindOf(typeOf(entity)) ?? '');
+      if (field.op !== 'value' || typeof field.args !== 'string') {
         report('invalid', path, `aware(e, field) requires a string literal field name (in \`${text}\`)`);
-      } else if (entityArg?.start !== undefined && entityArg?.end !== undefined) {
-        const entityCheck = scopeEnv.check(text.slice(entityArg.start, entityArg.end));
-        if (entityCheck.valid) {
-          const match = /^kind\.(.+)$/.exec(String(entityCheck.type));
-          if (match) {
-            const kindSpec = kinds.get(match[1]);
-            if (kindSpec && !kindSpec.fields.has(fieldArg.args) && !kindSpec.derived.has(fieldArg.args)) {
-              report('unknown', path, `kind "${kindSpec.name}" has no field or derived value "${fieldArg.args}" (in \`${text}\`)`);
-            }
-          }
-        }
+      } else if (kind && !kind.fields.has(field.args) && !kind.derived.has(field.args)) {
+        report('unknown', path, `kind "${kind.name}" has no field or derived value "${field.args}" (in \`${text}\`)`);
       }
-      checkAwareCalls(entityArg, text, scopeEnv, path, report);
-      return;
     }
-    if (ast.args !== undefined) checkAwareCalls(ast.args, text, scopeEnv, path, report);
+    for (const child of childrenOf(node)) checkAwareCalls(child, text, path, report);
   };
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
-    report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: unknown, scoped: Environment) => void,
+    report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: Node) => void,
   ): Compiled => {
     const text = String(source);
     // `targets(mark)` reads the entity behind a contact parameter. Where the intent has none by that name,
@@ -688,7 +635,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     }
     try {
       const scoped = envFor(vars, root);
-      const checked = scoped.check(code);
+      const parsed = scoped.parse(code);
+      const checked = parsed.check();
       if (!checked.valid) {
         const message = String(checked.error?.message ?? 'invalid expression').split('\n')[0];
         return fail(celCode(checked.error, message), message);
@@ -698,9 +646,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
-      const parsed = scoped.parse(code);
-      checkAwareCalls(parsed.ast, code, scoped, path, report);
-      onAst?.(parsed.ast, scoped);
+      checkAwareCalls(parsed.ast, code, path, report);
+      onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
@@ -726,21 +673,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const MAP_FUNCTIONS: Record<string, 'blocksMove' | 'blocksSight'> = {
     inBounds: 'blocksMove', neighbors: 'blocksMove', cellsWithin: 'blocksMove', lineOfSight: 'blocksSight',
   };
-  /** The CEL type of one node of `text`, or undefined when it cannot be checked alone. */
-  const typeOf = (node: unknown, text: string, scopeEnv: Environment): string | undefined => {
-    const { start, end } = (node ?? {}) as { start?: number; end?: number };
-    if (start === undefined || end === undefined) return undefined;
-    const checked = scopeEnv.check(text.slice(start, end));
-    return checked.valid ? String(checked.type) : undefined;
-  };
   /** Whether any node below has a type matching `pattern`. */
-  const holds = (node: unknown, text: string, scopeEnv: Environment, pattern: RegExp): boolean => {
-    if (!node || typeof node !== 'object') return false;
-    if (Array.isArray(node)) return node.some((item) => holds(item, text, scopeEnv, pattern));
-    if (pattern.test(typeOf(node, text, scopeEnv) ?? '')) return true;
-    const { args } = node as { args?: unknown };
-    return args !== undefined && holds(args, text, scopeEnv, pattern);
-  };
+  const holds = (node: Node, pattern: RegExp): boolean => childrenOf(node).some((child) => pattern.test(typeOf(child) ?? '') || holds(child, pattern));
   const CELL_TYPE = /\bCellData\b/;
   const ENTITY_TYPE = /\b(All|kind\.[A-Za-z_]\w*)\b/;
   /** Why a derived value cannot be read in evidence scope, or undefined when it can. Memoized; a cycle reads only what the rest of it does. */
@@ -776,83 +710,56 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (kind.traversals.has(member)) return `the relation ${kindName}.${member} is private`;
     return undefined;
   };
-  const checkEvidence = (
-    node: unknown, text: string, scopeEnv: Environment, path: string,
-    report: (code: CompileErrorCode, path: string, message: string) => void,
-  ): void => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) checkEvidence(item, text, scopeEnv, path, report);
-      return;
+  /** Refuses what an agent cannot read by one member or index access: a private layer, kind, field, derived value or relation. */
+  const checkAccess = (node: Node, refuseRead: (message: string) => void): void => {
+    const [target, index] = node.args as [Node, Node | string];
+    const targetType = typeOf(target);
+    const member = typeof index === 'string' ? index : index.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
+    if (targetType === 'CellData') {
+      if (member === undefined) refuseRead("a cell's layer must be named, not computed, in evidence");
+      else if (!publicLayer(member)) refuseRead(`the layer "${member}" is private: an agent cannot read it`);
+    } else if (targetType === 'All') {
+      if (member === undefined) refuseRead('a kind must be named, not computed, in evidence');
+      else if (kinds.has(member) && !kinds.get(member)!.public) refuseRead(`the kind "${member}" is private: an agent cannot list it`);
+    } else {
+      const kindName = kindOf(targetType);
+      if (kindName === undefined) return;
+      if (member === undefined) return refuseRead('a member of an entity must be named, not computed, in evidence');
+      const problem = memberProblem(kindName, member);
+      if (problem !== undefined) refuseRead(`${problem}: an agent cannot read it`);
     }
-    const ast = node as { op?: unknown; args?: unknown };
-    const comp = extendComprehension(ast, text, scopeEnv);
-    if (comp) {
-      checkEvidence(comp.receiver, text, scopeEnv, path, report);
-      for (const body of comp.bodies) checkEvidence(body, text, comp.innerEnv, path, report);
-      return;
-    }
-    const bind = extendBind(ast, text, scopeEnv);
-    if (bind) {
-      checkEvidence(bind.init, text, scopeEnv, path, report);
-      checkEvidence(bind.body, text, bind.innerEnv, path, report);
-      return;
-    }
-    const own = typeOf(ast, text, scopeEnv);
-    // A cell or an entity held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1][0]`, can be asked for
+  };
+  const checkEvidence = (node: Node, refuseRead: (message: string) => void): void => {
+    const below = () => { for (const child of childrenOf(node)) checkEvidence(child, refuseRead); };
+    // What a macro gives is made of what its receiver and its body give.
+    if (binds(node)) return below();
+    const own = typeOf(node);
+    // Fail closed: nothing is known of what such a node reads.
+    if (own === undefined) return refuseRead('the type of what it reads cannot be determined');
+    // A cell or an entity held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1]`, can be asked for
     // any layer or member by a name the checker cannot see, so one may not be held there at all.
-    if (own !== undefined && /\bdyn\b/.test(own)) {
-      if (holds(ast.args, text, scopeEnv, CELL_TYPE)) {
-        report('invalid', path, `a cell's layers must be named, and here its type is lost (in \`${text}\`)`);
-        return;
-      }
-      if (holds(ast.args, text, scopeEnv, ENTITY_TYPE)) {
-        report('invalid', path, `an entity's members must be named, and here its type is lost (in \`${text}\`)`);
-        return;
-      }
+    if (/\bdyn\b/.test(own)) {
+      if (holds(node, CELL_TYPE)) return refuseRead("a cell's layers must be named, and here its type is lost");
+      if (holds(node, ENTITY_TYPE)) return refuseRead("an entity's members must be named, and here its type is lost");
     }
     // A value of a private kind, held in any way, is an entity an agent cannot know.
-    for (const named of own?.matchAll(/\bkind\.([A-Za-z_]\w*)/g) ?? []) {
-      if (!kinds.get(named[1])?.public) {
-        report('invalid', path, `the kind "${named[1]}" is private: an agent cannot read it (in \`${text}\`)`);
-        return;
+    for (const named of own.matchAll(/\bkind\.([A-Za-z_]\w*)/g)) {
+      if (!kinds.get(named[1])?.public) return refuseRead(`the kind "${named[1]}" is private: an agent cannot read it`);
+    }
+    if (node.op === 'call') {
+      const [name, given] = node.args as [string, Node[]];
+      if (name === 'aware' || name === 'recallOf') return refuseRead(`${name} reads what an agent knows beyond its own evidence, so it is not in the agent's evidence`);
+      const rule = Object.hasOwn(MAP_FUNCTIONS, name) ? MAP_FUNCTIONS[name] : undefined;
+      const closed = rule === undefined ? [] : privateReads(rule);
+      if (closed.length > 0) refuseRead(`${name} follows ${rule}, which reads the private layer "${closed[0]}"`);
+      // `has(e.x)` of an `x` that nothing declares is false, whatever `e` holds: only `e` is read.
+      if (name === 'has' && isMember(given[0]) && typeOf(given[0]) === undefined) {
+        checkAccess(given[0], refuseRead);
+        return checkEvidence((given[0].args as [Node])[0], refuseRead);
       }
     }
-    if (ast.op === 'call' && Array.isArray(ast.args) && (ast.args[0] === 'aware' || ast.args[0] === 'recallOf')) {
-      report('invalid', path, `${ast.args[0]} reads what an agent knows beyond its own evidence, so it is not in the agent's evidence (in \`${text}\`)`);
-      return;
-    }
-    if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string' && ast.args[0] in MAP_FUNCTIONS) {
-      const rule = MAP_FUNCTIONS[ast.args[0]];
-      const closed = privateReads(rule);
-      if (closed.length > 0) {
-        report('invalid', path, `${ast.args[0]} follows ${rule}, which reads the private layer "${closed[0]}" (in \`${text}\`)`);
-      }
-    }
-    const isDot = (ast.op === '.' || ast.op === '.?') && Array.isArray(ast.args) && ast.args.length === 2 && typeof ast.args[1] === 'string';
-    const isBracket = (ast.op === '[]' || ast.op === '[?]') && Array.isArray(ast.args) && ast.args.length === 2;
-    if (isDot || isBracket) {
-      const [target, index] = ast.args as [{ start?: number; end?: number }, { op?: unknown; args?: unknown }];
-      const targetType = typeOf(target, text, scopeEnv);
-      const member = isDot ? (ast.args as unknown[])[1] as string : index?.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
-      if (targetType === 'CellData') {
-        if (member === undefined) report('invalid', path, `a cell's layer must be named, not computed, in evidence (in \`${text}\`)`);
-        else if (!publicLayer(member)) report('invalid', path, `the layer "${member}" is private: an agent cannot read it (in \`${text}\`)`);
-      } else if (targetType === 'All') {
-        if (member === undefined) report('invalid', path, `a kind must be named, not computed, in evidence (in \`${text}\`)`);
-        else if (kinds.has(member) && !kinds.get(member)!.public) report('invalid', path, `the kind "${member}" is private: an agent cannot list it (in \`${text}\`)`);
-      } else {
-        const kindName = /^kind\.(.+)$/.exec(targetType ?? '')?.[1];
-        if (kindName !== undefined) {
-          if (member === undefined) report('invalid', path, `a member of an entity must be named, not computed, in evidence (in \`${text}\`)`);
-          else {
-            const problem = memberProblem(kindName, member);
-            if (problem !== undefined) report('invalid', path, `${problem}: an agent cannot read it (in \`${text}\`)`);
-          }
-        }
-      }
-    }
-    if (ast.args !== undefined) checkEvidence(ast.args, text, scopeEnv, path, report);
+    if (isMember(node) || node.op === '[]' || node.op === '[?]') checkAccess(node, refuseRead);
+    below();
   };
   /** Compiles an expression in evidence scope. `vars` are the prior public parameters. */
   const evidenceExpr = (
@@ -870,7 +777,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (name !== undefined) {
         once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
       } else once(code, at, message);
-    }, prefix, evidence, (ast, scoped) => checkEvidence(ast, text, scoped, path, once));
+    }, prefix, evidence, (ast) => checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`)));
   };
   registry.compileExpr = (source, vars, path, into, expected, options) => {
     if (options?.evidence) {
