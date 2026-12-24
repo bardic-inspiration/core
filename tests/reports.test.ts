@@ -235,10 +235,10 @@ describe('evidence rebuilt from the log', () => {
   });
 
   it('keeps a report type named for an Object property apart from the property', () => {
-    const match = finish([{ let: { a: first } }, { observe: { to: 'a', report: 'constructor', key: "'k'", with: { n: '1' } } }],
-      (doc) => { doc.reports.constructor = { fields: { n: 'int' } }; });
-    expect(Object.keys(match.state.experience.t1)).toEqual(['constructor']);
-    expect(match.state.experience.t1.constructor).toEqual({ k: { current: { fields: { n: 1 } }, base: { n: 1 } } });
+    // No ruleset can declare such a name, and a log given to `fold` may still hold it.
+    const { experience } = apply(finish([]).state, { t: 'observe', agent: 't1', report: 'constructor', key: 'k', fields: { n: 1 } });
+    expect(Object.keys(experience.t1)).toEqual(['constructor']);
+    expect(experience.t1.constructor).toEqual({ k: { current: { fields: { n: 1 } }, base: { n: 1 } } });
     expect(Object.hasOwn(Object, 'k')).toBe(false);
   });
 

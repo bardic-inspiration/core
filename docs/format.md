@@ -57,6 +57,16 @@ behavior. Behavior sets are separate documents compiled against the ruleset
 name (a reference to an entity), `list<T>`, and `map<K,V>` with a string,
 seat, or enum key. A map keyed by an enum must hold every key.
 
+### Names
+
+What an author names (a kind, field, seat, parameter, local and so on) starts
+with a lowercase letter and goes on in letters, digits and `_`; a signal's name
+may join several with dots, and a scenario may give an entity an id in letters,
+digits, `_` and `-`. A name every JavaScript object already has is refused:
+`constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`,
+`toLocaleString`, `toString` and `valueOf`. An enum's values, and the keys of
+reports, maps and tables, are data and not names, so these are allowed there.
+
 ### Addresses
 
 Every fact has an address: `creature.hp`, `creature.ability.str`,

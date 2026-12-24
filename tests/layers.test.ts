@@ -190,15 +190,11 @@ describe('a key named __proto__', () => {
     expect(read(registry, scenario, state, "[tables.limits['a'], tables.limits['__proto__'], game.note['a'], game.note['__proto__']]")).toEqual([1, 2, 1, 3]);
   });
 
-  it('reads no pattern and no param that an object only inherits', () => {
+  it('reads no param that an object only inherits', () => {
     const using = (use: any) => refusal(() => compile({ kit: naming, base: { ...tiny(), uses: [use] } }));
-    expect(using({ pattern: 'toString', with: {} })).toMatch(/unknown pattern "toString"/);
     expect(using({ pattern: 'put', with: { name: 'x', toString: 1 } })).toMatch(/has no param "toString"/);
     const inherits = structuredClone(naming) as any;
     inherits.patterns.put.emits.kinds['${toString}'] = {};
     expect(refusal(() => compile({ kit: inherits, base: { ...tiny(), uses: [{ pattern: 'put', with: { name: 'x' } }] } }))).toMatch(/\$\{toString\}, which is not one of its params/);
-    const needs = structuredClone(naming) as any;
-    needs.patterns.put.params.valueOf = {};
-    expect(refusal(() => compile({ kit: needs, base: { ...tiny(), uses: [{ pattern: 'put', with: { name: 'x' } }] } }))).toMatch(/needs "valueOf"/);
   });
 });
