@@ -137,6 +137,11 @@ choice is informed.
   derived values on one kind, a `done` outside an intent that a repeating prompt
   offers, and procedures or signals that call themselves without a condition
   ([Static checks](format.md#static-checks)).
+- A name every JavaScript object already has, such as `constructor` or
+  `toString`, is refused as a name or a scenario's entity id
+  ([Names](format.md#names)), and a literal map key is refused when it is not in
+  the map's enum or among the seats the ruleset fixes
+  ([Addresses](format.md#addresses)).
 - Vertical space: a ruleset's `space` may say `vertical: true`, and its maps then
   have `levels` and its cells a `z` ([Vertical space](format.md#vertical-space)).
 
@@ -172,7 +177,8 @@ Everything below is in [`api.md`](api.md).
   `match.choose(query, values?)` and `match.step(seats)` take ranged values.
   A `Decision` holds `seat`, `agent` and `options`, and it and its options are
   frozen. `submit`'s seat-stream position, which a replay passes, is now its
-  third argument, after `values`.
+  third argument, after `values`. An index is an integer number: the string
+  `"0"` is refused with `no-option`.
   `match.request()` gives the pending driver's request.
   `match.scores` remains, and `match.chooseParams` is new, for an engine's own
   inspection. Where the ruleset says `visible`, both need the `agent` argument
