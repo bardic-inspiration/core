@@ -33,6 +33,8 @@ interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
 
 type Vars = Map<string, ValueType>;
+/** An evidence expression's variables, one of which may be named by its CEL type alone. */
+type EvidenceVars = ReadonlyMap<string, ValueType | string>;
 interface Scope {
   vars: Vars;
   parent?: Scope;
@@ -595,7 +597,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     .registerVariable('tables', 'Tables').registerVariable('all', 'All');
 
   const environments = new WeakMap<Environment, Map<string, Environment>>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
+  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment): Environment => {
     const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
     const key = entries.map(([name, cel]) => `${name}:${cel}`).join(';');
@@ -728,7 +730,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
-    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
+    source: Expr, vars: ReadonlyMap<string, ValueType | string>, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: Node) => void,
   ): Compiled => {
     const text = String(source);
@@ -905,7 +907,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   };
   /** Compiles an expression in evidence scope. `vars` are the prior public parameters. */
   const evidenceExpr = (
-    source: Expr, vars: Vars, path: string, expected?: string[],
+    source: Expr, vars: EvidenceVars, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => void = issue, prefix = 'ruleset.',
     root = evidence, onAst?: (ast: Node) => void,
   ): Compiled => {
@@ -925,7 +927,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       onAst?.(ast);
     });
   };
-  const withoutSeat = (vars: ReadonlyMap<string, ValueType>): Vars => new Map([...vars].filter(([name]) => name !== 'seat'));
+  const withoutSeat = (vars: EvidenceVars): EvidenceVars => new Map([...vars].filter(([name]) => name !== 'seat'));
   registry.compileExpr = (source, vars, path, into, expected, options) => {
     if (options?.evidence) {
       return evidenceExpr(source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '');

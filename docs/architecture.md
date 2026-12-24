@@ -284,4 +284,5 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   worker where one is installed.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions. A behavior gives an
-  intent at most 32 terms.
+  intent at most 32 terms, and reads at most 256
+  [precedents](format.md#precedents).

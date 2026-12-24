@@ -5,7 +5,7 @@
 // a set can be swapped or varied without recompiling them.
 
 import type {
-  BehaviorDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc, SelectDoc,
+  ActorsDoc, BehaviorDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc, PrecedentsDoc, ProfileMemoryDoc, SelectDoc,
 } from '../format.ts';
 import { celType, parseType, type ValueType } from '../types.ts';
 import { refuse, type Issue } from '../validate.ts';
@@ -13,7 +13,7 @@ import { findCycles } from './checks.ts';
 import { versionSatisfies } from './layers.ts';
 import {
   CompileError, RuleError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
-  type ScopedCompile, type SelectSpec, type TermSpec,
+  type ActorSpec, type DecaySpec, type MemorySpec, type PrecedentSpec, type ScopedCompile, type SelectSpec, type TermSpec,
 } from './program.ts';
 
 export interface Behaviors {
@@ -44,6 +44,7 @@ interface Profile {
   intents: Map<string, Scored>;
   chooseParam: Record<string, Record<string, Expr>>;
   goals: GoalDoc[];
+  memory?: ProfileMemoryDoc;
 }
 
 const emptyProfile = (): Profile => ({ intents: new Map(), chooseParam: {}, goals: [] });
@@ -65,11 +66,12 @@ function overlay(base: Profile, over: Profile): Profile {
     if (at < 0) goals.push(goal);
     else goals[at] = goal;
   }
-  return { extends: over.extends ?? base.extends, select: over.select ?? base.select, intents, chooseParam, goals };
+  const memory = base.memory || over.memory ? { ...base.memory, ...over.memory } : undefined;
+  return { extends: over.extends ?? base.extends, select: over.select ?? base.select, intents, chooseParam, goals, memory };
 }
 
 function profileOf(behavior: BehaviorDoc, path: string, report: Report): Profile {
-  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {} };
+  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {}, memory: behavior.memory };
   profile.goals = behavior.goals ?? [];
   for (const [intent, source] of Object.entries(behavior.scores ?? {})) profile.intents.set(intent, { at: 'scores', source });
   for (const [intent, entry] of Object.entries(behavior.intents ?? {})) {
@@ -221,12 +223,121 @@ function helperScope(registry: Registry, helpers: ReadonlyMap<string, HelperDoc>
   return compile;
 }
 
+/** An expression that is nothing but a string literal, and what it holds. */
+const LITERAL = /^\s*(?:'([^'\\]*)'|"([^"\\]*)")\s*$/;
+
+/**
+ * Compiles a set's `precedents` and `actors`. Each entry names the items of a list, and what it reads of one is
+ * compiled with that item's type, so a misspelt field is refused here.
+ */
+function compileReading(
+  registry: Registry, compile: ScopedCompile, precedents: PrecedentsDoc | undefined, actors: readonly ActorsDoc[],
+  issues: Issue[], report: Report,
+): { precedents?: PrecedentSpec; actors: ActorSpec[] } {
+  /** The list an entry reads, and the scope of one of its items; undefined when either is refused. */
+  const items = (each: string, source: Expr, path: string): { list: Compiled; type: string; vars: Map<string, string> } | undefined => {
+    if (RESERVED_PARAMS.has(each) || each === 'actor') {
+      report('invalid', `${path}.each`, `"${each}" is a reserved name`);
+      return undefined;
+    }
+    const before = issues.length;
+    const list = compile(source, new Map(), `${path}.in`, issues);
+    if (issues.length > before) return undefined;
+    const type = /^list<(.+)>$/.exec(list.type)?.[1];
+    // `T` is what an empty list literal is a list of.
+    if (type === undefined || type === 'T') {
+      report('type', `${path}.in`, `expected a list of something, not ${list.type} (in \`${list.source}\`)`);
+      return undefined;
+    }
+    return { list, type, vars: new Map([[each, type]]) };
+  };
+
+  /** Why `intent` may give something that names no intent, or undefined when it cannot. */
+  const intentProblem = (source: string, each: string, item: string): string | undefined => {
+    const literal = LITERAL.exec(source);
+    if (literal) {
+      const name = literal[1] ?? literal[2];
+      return registry.intents.has(name) ? undefined : `unknown intent "${name}"`;
+    }
+    // To an expression an enum's value is a string, so only the field's declaration says which values it can hold.
+    const reportName = /^Evidence\.(.+)$/.exec(item)?.[1];
+    const kindName = /^kind\.(.+)$/.exec(item)?.[1];
+    const read = new RegExp(`^\\s*${each}\\.${reportName === undefined ? '' : 'fields\\.'}([A-Za-z_]\\w*)\\s*$`).exec(source)?.[1];
+    const type = read === undefined ? undefined
+      : reportName !== undefined ? registry.reports.get(reportName)?.fields.get(read)
+      : registry.kinds.get(kindName ?? '')?.fields.get(read)?.type;
+    if (type?.k !== 'enum') return 'must be a string literal naming an intent, or one field of the item declared as an enum of intent names';
+    const other = registry.enums.get(type.name)!.find((value) => !registry.intents.has(value));
+    return other === undefined ? undefined : `the enum "${type.name}" has the value "${other}", which names no intent`;
+  };
+
+  let read: PrecedentSpec | undefined;
+  if (precedents) {
+    const { each, age } = precedents;
+    const found = items(each, precedents.in, 'precedents');
+    if (found) {
+      const actor = compile(precedents.actor, found.vars, 'precedents.actor', issues, ['string']);
+      const before = issues.length;
+      const intent = compile(precedents.intent, found.vars, 'precedents.intent', issues, ['string']);
+      if (issues.length === before) {
+        const problem = intentProblem(String(precedents.intent), each, found.type);
+        if (problem !== undefined) report('invalid', 'precedents.intent', `${problem} (in \`${intent.source}\`)`);
+      }
+      read = { each, in: found.list, actor, intent };
+      if (age !== undefined) read.age = compile(age, found.vars, 'precedents.age', issues, ['int', 'double']);
+    }
+  }
+
+  const listed: ActorSpec[] = [];
+  actors.forEach((entry, index) => {
+    const path = `actors.${index}`;
+    const found = items(entry.each, entry.in, path);
+    if (!found) return;
+    const text = (member: 'key' | 'archetype' | 'kind') => compile(entry[member]!, found.vars, `${path}.${member}`, issues, ['string']);
+    const spec: ActorSpec = { each: entry.each, in: found.list, key: text('key') };
+    if (entry.archetype !== undefined) spec.archetype = text('archetype');
+    if (entry.kind !== undefined) spec.kind = text('kind');
+    listed.push(spec);
+  });
+  return { precedents: read, actors: listed };
+}
+
+/** Compiles one behavior's `memory`, which reads for the agent and not for an intent. */
+function compileMemory(compile: ScopedCompile, memory: ProfileMemoryDoc, path: string, issues: Issue[], report: Report): MemorySpec {
+  const { length, decay } = memory;
+  const spec: MemorySpec = { decay: { kind: 'none' } };
+  if (length !== undefined) spec.length = compile(length, new Map(), `${path}.length`, issues, ['int']);
+  if (decay === undefined) return spec;
+  if (typeof decay !== 'object') {
+    const weight = compile(decay, new Map([['age', 'double']]), `${path}.decay`, issues, ['int', 'double']);
+    spec.decay = { kind: 'expression', weight };
+    return spec;
+  }
+  const { kind } = decay;
+  const given = 'halfLife' in decay ? decay.halfLife : undefined;
+  if (kind === 'none') {
+    if (given !== undefined) report('invalid', `${path}.decay.halfLife`, '`none` takes no `halfLife`');
+  } else if (given === undefined) {
+    report('invalid', `${path}.decay`, `\`${kind}\` needs a \`halfLife\``);
+  } else {
+    const at = `${path}.decay.halfLife`;
+    // A number written as text is as much a literal as a number.
+    const literal = typeof given === 'boolean' ? NaN : Number(given);
+    let halfLife: number | Compiled = literal;
+    if (Number.isNaN(literal)) halfLife = compile(given, new Map(), at, issues, ['int', 'double']);
+    else if (!(literal > 0 && Number.isFinite(literal))) report('invalid', at, `${given} is not a number above 0`);
+    spec.decay = { kind, halfLife, path: at };
+  }
+  return spec;
+}
+
 /**
  * Compiles behavior sets against a registry, or throws a CompileError with
  * every reason they were refused. Sets merge in the order given: a later set
  * adds behaviors, and adds to or replaces the intents and goals of earlier
  * ones (a term is replaced by its consideration, a goal by its name), and
- * replaces helpers and considerations by name.
+ * replaces helpers and considerations by name, and `precedents` and `actors`
+ * whole.
  */
 export function compileBehaviors(registry: Registry, sets: unknown | unknown[]): Behaviors {
   const issues: Issue[] = [];
@@ -235,6 +346,8 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
   const helpers = new Map<string, HelperDoc>();
   const considerations = new Map<string, ConsiderationDoc>();
   const ids: string[] = [];
+  let precedents: PrecedentsDoc | undefined;
+  let actors: ActorsDoc[] = [];
   (Array.isArray(sets) ? sets : [sets]).forEach((raw, index) => {
     const prefix = `behaviors.${index}`;
     const refused = refuse('behaviorSet', prefix, raw);
@@ -249,6 +362,8 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       }
     }
     ids.push(doc.behaviorSet.id);
+    precedents = doc.precedents ?? precedents;
+    actors = doc.actors ?? actors;
     for (const [name, helper] of Object.entries(doc.helpers ?? {})) helpers.set(name, helper);
     for (const [name, consideration] of Object.entries(doc.considerations ?? {})) considerations.set(name, consideration);
     for (const [name, behavior] of Object.entries(doc.behaviors)) {
@@ -257,6 +372,8 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
   });
 
   const compile = helperScope(registry, helpers, issues, report);
+
+  const reading = compileReading(registry, compile, precedents, actors, issues, report);
 
   /** Each consideration with its input compiled; undefined for one that was refused. */
   const inputs = new Map<string, { params: Map<string, ValueType>; input: Compiled } | undefined>();
@@ -276,7 +393,18 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     if (select.mode === 'weighted' && !Number.isFinite(select.temperature)) {
       report('invalid', `behaviors.${name}.select.temperature`, `${select.temperature} is not a finite number`);
     }
-    const spec: BehaviorSpec = { name, registry, select, scores: new Map(), terms: new Map(), chooseParam: new Map(), goals: [] };
+    const spec: BehaviorSpec = {
+      name, registry, select, scores: new Map(), terms: new Map(), chooseParam: new Map(), goals: [],
+      precedents: reading.precedents, actors: reading.actors, memory: { decay: { kind: 'none' } },
+    };
+    if (behavior.memory) {
+      const path = `behaviors.${name}.memory`;
+      if (!precedents) report('invalid', path, 'there are no precedents to read: the set has no `precedents`');
+      spec.memory = compileMemory(compile, behavior.memory, path, issues, report);
+      if (precedents && precedents.age === undefined && spec.memory.decay.kind !== 'none') {
+        report('invalid', `${path}.decay`, 'every precedent has age 0: `precedents` gives no `age`');
+      }
+    }
     /** What a score, weight or chooseParam sees: the acting agent, when its kind is public, and the intent's discrete params. */
     const scopeOf = (intent: string, path: string): Map<string, ValueType> | undefined => {
       const found = registry.intents.get(intent);

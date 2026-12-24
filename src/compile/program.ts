@@ -173,7 +173,39 @@ export interface BehaviorSpec {
   terms: Map<string, ScoredTerms>;
   chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
+  /** How the set reads precedents; absent when it reads none. */
+  precedents?: PrecedentSpec;
+  /** The entries of the set's `actors`, in the order written. */
+  actors: ActorSpec[];
+  memory: MemorySpec;
 }
+
+export interface PrecedentSpec {
+  each: string;
+  in: Compiled;
+  actor: Compiled;
+  intent: Compiled;
+  age?: Compiled;
+}
+
+export interface ActorSpec {
+  each: string;
+  in: Compiled;
+  key: Compiled;
+  archetype?: Compiled;
+  kind?: Compiled;
+}
+
+export interface MemorySpec {
+  /** Absent for `MAX_MEMORY_LENGTH`. */
+  length?: Compiled;
+  decay: DecaySpec;
+}
+
+export type DecaySpec =
+  | { kind: 'none' }
+  | { kind: 'linear' | 'exponential'; halfLife: number | Compiled; path: string }
+  | { kind: 'expression'; weight: Compiled };
 
 /** A behavior's `select`, with its temperature filled in. No `top` keeps every option. */
 export type SelectSpec = { mode: 'best' } | { mode: 'weighted'; top?: number; temperature: number };
@@ -203,7 +235,8 @@ export interface ScopeFunction {
 
 /** Compiles one expression in an evidence scope, adding to `calls` the name of every function it calls. */
 export type ScopedCompile = (
-  source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
+  // A string is a CEL type that no value type of the format names, such as an evidence entry's.
+  source: string | number | boolean, vars: ReadonlyMap<string, ValueType | string>, path: string,
   issues: CompileIssue[], expected?: string[], calls?: Set<string>,
 ) => Compiled;
 
