@@ -9,7 +9,7 @@
 # as two level 1 slots, where the stat block gives uses per day.
 format: 4
 scenario: { id: pack-ambush, title: Pack ambush }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 
 seats:
   vanguard: { behavior: defender }

@@ -21,7 +21,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2, title: D&D 5e (SRD 5.2) combat slice }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0, title: D&D 5e (SRD 5.2) combat slice }
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -255,6 +255,9 @@ kinds:
 relations:
   knows: { from: creature, to: spell, inverse: casters }
   affects: { from: effect, to: creature, inverse: effects }
+  # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
+  # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
+  sees: { from: creature, to: creature, inverse: seenBy }
 
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
@@ -423,7 +426,7 @@ procedures:
   refresh:
     doc: >-
       Tells a creature what it can know now: its own state, and each creature
-      it can see, itself included. A creature that has gone out of sight or
+      it can see, itself included, if what shows of it has changed. A creature that has gone out of sight or
       been defeated is taken back, and a memory of where it was is forgotten
       once it is known to be gone. The rules call it when the creature's turn
       comes, after each thing it does, and before it is asked for a reaction.
@@ -459,23 +462,32 @@ procedures:
         do:
           - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
             then:
-              - observe:
-                  to: who
-                  report: contact
-                  key: c.id
-                  subject: c
-                  with:
-                    side: c.side
-                    pos: c.pos
-                    hp: c.hp
-                    hpMax: c.hpMax
-                    able: c.able
-                    prone: c.prone
-                    paralyzed: c.paralyzed
-                    shielded: c.shielded
-                    marked: "c.exposures.size() > 0"
+              # Told only when it is new to the creature's sight, or says something new.
+              - if: >-
+                  !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
+                    && r.fields.pos == c.pos && r.fields.hp == c.hp && r.fields.hpMax == c.hpMax && r.fields.side == c.side
+                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed
+                    && r.fields.shielded == c.shielded && r.fields.marked == (c.exposures.size() > 0))
+                then:
+                  - observe:
+                      to: who
+                      report: contact
+                      key: c.id
+                      subject: c
+                      with:
+                        side: c.side
+                        pos: c.pos
+                        hp: c.hp
+                        hpMax: c.hpMax
+                        able: c.able
+                        prone: c.prone
+                        paralyzed: c.paralyzed
+                        shielded: c.shielded
+                        marked: "c.exposures.size() > 0"
+                  - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }
+              - unlink: { rel: sees, from: who, to: c }
               # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
               - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:

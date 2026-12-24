@@ -343,7 +343,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 behaviors:
   skirmisher:
     scores:
@@ -498,7 +498,7 @@ on it.
 ```yaml
 format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -595,7 +595,7 @@ extends, and holds the same sections as a ruleset
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
@@ -841,7 +841,8 @@ sees:
 | Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. |
 
 Both lists are in UTF-16 key order, never by entity id, and are empty when the
-agent holds nothing of that type.
+agent holds nothing of that type. Each is built once, however many expressions
+read it, until something is written to what that agent holds of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
 `range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
@@ -1359,7 +1360,7 @@ same one.
   those two reports alone.
   [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
   ([Paired runs](testing.md#paired-runs)).
-- **The 5e slice** (`dnd-5e-2024-slice@0.6.2`, with the `second-wind`
+- **The 5e slice** (`dnd-5e-2024-slice@0.7.0`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with
   every field public, the catalogue each creature can read, and which of them
@@ -1379,8 +1380,10 @@ same one.
   - **Whom it can see**, from `contact`: one for each creature in line of
     sight that is not defeated, itself included, keyed by the creature's id
     (what shows from outside: its side, position, hit points, whether it is
-    prone, paralyzed, shielded, marked or able). A creature out of sight is
-    withdrawn at the next telling. What was last seen is recalled, and
+    prone, paralyzed, shielded, marked or able). It is told when the creature
+    comes into sight and again only when something it says has changed. The
+    `sees` relation, which only the rules read, says whose contacts a creature
+    holds now. A creature out of sight is withdrawn at the next telling. What was last seen is recalled, and
     forgotten when the creature is seen defeated or its last place is reached
     with nothing there. A defeat out of sight leaves the memory as it was. With
     no enemy in sight a behavior makes for where it last saw one, and with none
