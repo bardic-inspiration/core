@@ -2,4 +2,4 @@
 // from `src/index.ts` touches Node (`INV-5`). `scripts/check.ts` verifies this
 // matches `package.json`.
 
-export const CORE_VERSION = '1.1.1';
+export const CORE_VERSION = '2.0.0';
