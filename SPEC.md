@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -27,62 +27,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
 **Makes false.** Nothing by itself. Each section lists its own.
-
-## Composed derived values
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A derived value may be composed from named sources that other modules, and
-extensions where the base leaves it `open`, add to.
-Why: a class feature that changes how a number is worked out (Unarmored
-Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
-derived value another module owns, which [Modules](docs/format.md#modules) refuses. A
-card game's hand value built from bonuses that different rules grant is
-the same shape.
-
-**Shape.**
-
-```yaml
-# modules/equipment.yaml
-kinds:
-  creature:
-    derived:
-      ac:
-        type: int
-        combine: max
-        sources:
-          worn: "10 + self.armorBonus + self.dexToAc"
-
-# modules/monk.yaml (requires equipment)
-kinds:
-  creature:
-    derived:
-      ac:
-        sources:
-          unarmoredDefense: "self.levels['monk'] > 0 && !self.armored && !self.shielded ? 10 + self.mod['dex'] + self.mod['wis'] : 0"
-```
-
-- A composed derived value declares `combine` and `sources` (name to
-  expression) in place of `value`. `combine` is `sum`, `max`, or `min` for
-  `int` and `number`, and `any` or `all` for `bool`. Each source type-checks
-  as the derived value's type.
-- The value is `combine` over every source's value, taken in order: the
-  owning module's sources, then each other module's in [module order](docs/format.md#modules), then
-  each extension's in the order given to `compile`; within one document, in
-  declaration order. (`sum` of `number` values adds in that order.)
-- Refused at compile time (`INV-2`): a composed derived value with no source
-  in its owning document; another document changing its `type` or `combine`,
-  giving it a `value`, or redeclaring a source name; an extension adding a
-  source to a derived value the base's `open` does not list.
-- In an engine's filtered views, a composed derived value is hidden from a
-  viewer whenever any source reads something hidden from it, as any derived
-  value is ([`docs/matches.md`](docs/matches.md) "Hidden information"). A
-  deciding agent learns the value only through a
-  [report](docs/format.md#reports).
-
-**Not changing.** A derived value written with `value`, and the rule that one is hidden whenever anything it reads is.
-
-**Makes false.** [`docs/format.md`](docs/format.md#kinds): a derived value is worked out from the one expression in its `value`.
 
 ## The content level
 

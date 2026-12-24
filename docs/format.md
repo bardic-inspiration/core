@@ -145,6 +145,59 @@ when an instance is created (by a scenario, a `create` effect, or a referee),
 at every [settlement](#settlement) and `validate` effect, and
 `Match.violations()` runs them over the whole state.
 
+### Composed derived values
+
+A derived value may instead be composed from named sources, which other
+[modules](#modules), and [extensions](#layers) where the base leaves it open,
+add to. A feature that changes how a number is worked out then adds a source in
+place of overwriting a declaration it does not own.
+
+```yaml
+# modules/equipment.yaml
+kinds:
+  creature:
+    derived:
+      ac:
+        type: int
+        combine: max
+        sources:
+          worn: "10 + self.armorBonus + self.dexToAc"
+
+# modules/monk.yaml (requires equipment)
+kinds:
+  creature:
+    derived:
+      ac:
+        sources:
+          unarmoredDefense: "self.levels['monk'] > 0 && !self.armored && !self.shielded ? 10 + self.mod['dex'] + self.mod['wis'] : 0"
+```
+
+A composed value has `combine` and `sources` (name to expression) in place of
+`value`, and no `each`. Each source type-checks as the value's type. `combine`
+says how their values make one:
+
+| `combine` | `type` |
+|---|---|
+| `sum`, `max`, `min` | `int`, `number` |
+| `any`, `all` | `bool` |
+
+Every source is worked out each time the value is. They are taken in order: the
+owning document's, then each other document's in the order they merge (the
+ruleset document, the modules in [module order](#modules), then the extensions
+as given to `compile`), and within one document as declared. `sum` of `number`
+values adds in that order, and an `int` sum that overflows is an error, as `+`
+is.
+
+A cycle through a source is refused as any
+[derived-value cycle](#static-checks) is. In a view, the value is hidden
+whenever any source reads something hidden.
+
+Refused at compile time (`INV-2`): a composed value with no source in the
+document that declares it; another document giving it a `value`, another `type`
+or `combine`, or a source under a name that is taken; a source added to a value
+that is not composed; and an extension adding a source that the base's `open`
+does not list.
+
 ### Visibility
 
 A kind, a field, or a global may declare `visible` to say which agents see it, for an engine that inspects a match (below):
@@ -700,6 +753,8 @@ under x: a new key, or a new item when x is a list. `*` is any one key.
 Everything else is closed. An extension names the base and version it
 extends, and holds the same sections as a ruleset
 ([example](../rulesets/dnd-5e-2024-slice/extensions/second-wind.yaml)).
+Adding a source to a [composed derived value](#composed-derived-values) is an
+addition under its `sources`, which `kinds.creature.derived.ac.sources` opens.
 
 ## Modules
 
@@ -737,6 +792,7 @@ signal ([Signal returns](#signal-returns)).
 **Adding.** A document may add to what another declares:
 
 - fields, derived values and checks to a kind;
+- sources to a [composed derived value](#composed-derived-values);
 - values to an enum, and entries to a menu;
 - reactions to a signal.
 

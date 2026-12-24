@@ -5,7 +5,7 @@
 import type { ExtensionDoc, KitDoc, ModuleDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
 import { own } from '../runtime/state.ts';
 import { refuse, type Issue } from '../validate.ts';
-import { mergeModules, orderModules, type Ownership } from './modules.ts';
+import { mergeModules, orderModules, refuseUnsourced, type Ownership } from './modules.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>
@@ -110,6 +110,47 @@ function isOpen(open: string[], path: string, change: Change): boolean {
   });
 }
 
+const isComposed = (declaration: Record<string, Json>, path: string): boolean =>
+  /^kinds\.[^.]+\.derived\.[^.]+$/.test(path) && own(declaration, 'combine') !== undefined;
+
+/**
+ * What an extension says of a composed derived value, less what it may not say however open the base: a `value`,
+ * another `type` or `combine`, or a source name that is taken.
+ */
+function onlyAdded(
+  existing: Record<string, Json>, said: Record<string, Json>, path: string, prefix: string, issues: Issue[],
+): Record<string, Json> {
+  const refuse = (at: string, message: string) => issues.push({ code: 'duplicate', path: `${prefix}.${path}.${at}`, message });
+  const added = { ...said };
+  for (const key of ['value', 'type', 'combine']) {
+    if (added[key] === undefined || equal(added[key], existing[key])) continue;
+    refuse(key, `"${key}" of a composed derived value is said by the document that declares it`);
+    delete added[key];
+  }
+  if (isObject(added.sources)) {
+    const taken = own(existing, 'sources') ?? {};
+    added.sources = Object.fromEntries(Object.entries(added.sources).filter(([name]) => {
+      if (!Object.hasOwn(taken as object, name)) return true;
+      refuse(`sources.${name}`, `source "${name}" is already declared`);
+      return false;
+    }));
+  }
+  return added;
+}
+
+/** Refuses each composed derived value of `doc` that has no source and is not yet known to. */
+function refuseAllUnsourced(doc: Record<string, Json>, prefix: string, known: Set<string>, issues: Issue[]): void {
+  for (const [kind, said] of Object.entries((doc.kinds ?? {}) as Record<string, { derived?: Record<string, Record<string, Json>> }>)) {
+    for (const [name, declaration] of Object.entries(said.derived ?? {})) {
+      const path = `kinds.${kind}.derived.${name}`;
+      if (known.has(path)) continue;
+      const before = issues.length;
+      refuseUnsourced(declaration, `${prefix}.${path}`, issues);
+      if (issues.length > before) known.add(path);
+    }
+  }
+}
+
 /** Merges an extension onto the base, refusing every change the base does not mark open. `wrote` is told each path it writes. */
 function mergeExtension(
   target: Record<string, Json>, source: Record<string, Json>, open: string[], path: string, prefix: string, issues: Issue[],
@@ -126,7 +167,8 @@ function mergeExtension(
         wrote(at);
       } else refuse('adds this');
     } else if (isObject(existing) && isObject(value)) {
-      mergeExtension(existing, value, open, at, prefix, issues, wrote);
+      const added = isComposed(existing, at) ? onlyAdded(existing, value, at, prefix, issues) : value;
+      mergeExtension(existing, added, open, at, prefix, issues, wrote);
     } else if (Array.isArray(existing) && Array.isArray(value)) {
       if (isOpen(open, at, 'append')) {
         for (const item of value) {
@@ -206,6 +248,9 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
     ? mergeModules(base, baseBody, ordered, kit, issues)
     : { body: expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>, ownership: undefined };
   const layers = [{ id: ruleset.id, version: ruleset.version }];
+  // `mergeModules` has asked each module for its own sources.
+  const unsourced = new Set<string>();
+  if (!ownership) refuseAllUnsourced(merged, 'ruleset', unsourced, issues);
 
   (input.extensions ?? []).forEach((raw, index) => {
     const prefix = `extensions.${index}`;
@@ -216,6 +261,7 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
     }
     const expanded = expandPatterns(body, kit, prefix, issues, prefix) as Record<string, Json>;
     mergeExtension(merged, expanded, open, '', prefix, issues, (path) => ownership?.authors.set(path, ''));
+    refuseAllUnsourced(merged, prefix, unsourced, issues);
     layers.push({ id: extension.id, version: extension.version });
   });
 

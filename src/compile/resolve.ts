@@ -5,7 +5,7 @@
 // reported together; any issue refuses the whole ruleset.
 
 import { Environment } from '@marcbachmann/cel-js';
-import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
+import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
 import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
 import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
@@ -13,6 +13,7 @@ import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
 import { checkStatic, collectCalls, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
+import { COMBINES, compose } from './compose.ts';
 import { authorAt, outOfReach } from './modules.ts';
 import {
   CompileError, RuleError,
@@ -36,6 +37,12 @@ interface Scope {
   vars: Vars;
   parent?: Scope;
 }
+
+/** The expressions of a derived value, each under where it is written: its `value`, or its sources in the order taken. */
+const derivedExprs = ({ combine, value, sources }: DerivedDoc): [string, Expr][] =>
+  combine === undefined
+    ? (value === undefined ? [] : [['value', value]])
+    : Object.entries(sources ?? {}).map(([name, source]) => [`sources.${name}`, source]);
 
 const STRING: ValueType = { k: 'string' };
 const INT: ValueType = { k: 'int' };
@@ -303,7 +310,20 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     for (const [derived, derivedDoc] of Object.entries(kindDoc.derived ?? {})) {
       const path = `kinds.${name}.derived.${derived}`;
       claim(name, derived, path);
-      const derivedType = type(derivedDoc.type, `${path}.type`);
+      const { combine, sources, value } = derivedDoc;
+      const composed = combine !== undefined || sources !== undefined;
+      const lacks = (key: string, what = 'a derived value') => issue('invalid', path, `${what} needs ${key}`);
+      if (derivedDoc.type === undefined) lacks('type');
+      if (!composed && value === undefined) lacks('value');
+      if (composed) {
+        if (value !== undefined) issue('invalid', `${path}.value`, 'a composed derived value takes combine and sources in place of value');
+        if (combine === undefined) lacks('combine', 'a composed derived value');
+        if (derivedDoc.each !== undefined) issue('invalid', `${path}.each`, 'a composed derived value takes no each');
+      }
+      const derivedType = derivedDoc.type === undefined ? INT : type(derivedDoc.type, `${path}.type`);
+      if (combine !== undefined && derivedDoc.type !== undefined && !COMBINES[combine].includes(derivedType.k)) {
+        issue('type', `${path}.combine`, `"${combine}" does not combine ${derivedDoc.type}: it takes ${COMBINES[combine].join(' or ')}`);
+      }
       let each: { variable: string; keys: string[] } | undefined;
       if (derivedDoc.each !== undefined) {
         if (derivedType.k === 'map' && derivedType.key.k === 'enum') {
@@ -789,8 +809,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const found: Finding[] = [];
     noting = found;
     try {
-      evidenceExpr(kindDocs[kindName].derived![name].value, vars, `kinds.${kindName}.derived.${name}.value`, [celType(want)],
-        (_code, _at, message) => found.push(message.replace(/ \(in `[^`]*`\)$/, '')));
+      for (const [part, source] of derivedExprs(kindDocs[kindName].derived![name])) {
+        evidenceExpr(source, vars, `kinds.${kindName}.derived.${name}.${part}`, [celType(want)],
+          (_code, _at, message) => found.push(message.replace(/ \(in `[^`]*`\)$/, '')));
+      }
     } finally {
       noting = undefined;
     }
@@ -1047,10 +1069,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       }
       const reads = new Set<string>();
       kindReads.set(derived, reads);
-      derivedSpec.value = expr(
-        derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
-        issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
-      );
+      const at = `kinds.${name}.derived.${derived}`;
+      const compiled = derivedExprs(derivedDoc).map(([part, source]) =>
+        expr(source, vars, `${at}.${part}`, [celType(want)], issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads)));
+      derivedSpec.value = derivedDoc.combine === undefined ? compiled[0] : compose(derivedDoc.combine, compiled, `ruleset.${at}`, celType(want));
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });

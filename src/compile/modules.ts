@@ -92,6 +92,53 @@ export function orderModules(base: RulesetDoc, given: ModuleDoc[], issues: Issue
 
 type Json = Record<string, any>;
 
+/** Refuses a composed derived value that a document declares without a source of its own. */
+export function refuseUnsourced(declaration: Json, path: string, issues: Issue[]): void {
+  if (declaration.combine === undefined || Object.keys(declaration.sources ?? {}).length > 0) return;
+  issues.push({ code: 'invalid', path, message: 'a composed derived value has no source in the document that declares it' });
+}
+
+/** What a document adds to a derived value that it does not declare. */
+interface Contribution { id: string; prefix: string; kind: string; name: string; declaration: Json }
+
+/**
+ * Adds each contribution's sources to its value, once every value is declared: the owner's sources come first, then
+ * each other document's in the order the documents merge.
+ */
+function addSources(contributions: Contribution[], kinds: Json, ownership: Ownership, issues: Issue[]): void {
+  for (const { id, prefix, kind, name, declaration } of contributions) {
+    const at = `kinds.${kind}.derived.${name}`;
+    const what = `derived value "${kind}.${name}"`;
+    const refused = (code: Issue['code'], path: string, message: string) => issues.push({ code, path: `${prefix}.${path}`, message });
+    const members = kinds[kind].derived;
+    // Nothing declares it, so what `resolve.ts` finds missing says why it is refused.
+    if (!Object.hasOwn(members, name)) {
+      members[name] = structuredClone(declaration);
+      continue;
+    }
+    const target = members[name];
+    const why = outOfReach(ownership, id, `member ${kind}.${name}`, what);
+    if (why) refused('closed', at, why);
+    const owner = who(ownership.owners.get(`member ${kind}.${name}`)!);
+    if (target.combine === undefined) {
+      refused('duplicate', at, `${what} is declared by ${owner} and is not composed, so ${who(id)} may not add to it`);
+      continue;
+    }
+    const { sources, ...said } = declaration;
+    for (const [key, given] of Object.entries(said)) {
+      if (given !== target[key]) refused('duplicate', `${at}.${key}`, `"${key}" of ${what} is said by ${owner}, and ${who(id)} may not change it`);
+    }
+    for (const [source, expression] of Object.entries(sources as Json)) {
+      const added = (target.sources ??= {});
+      if (Object.hasOwn(added, source)) refused('duplicate', `${at}.sources.${source}`, `source "${source}" of ${what} is already declared`);
+      else {
+        added[source] = expression;
+        ownership.authors.set(`${at}.sources.${source}`, id);
+      }
+    }
+  }
+}
+
 /** What the ruleset may declare by name, once among all its documents, and what a declaration of each is called. */
 const NAMED: Record<string, string> = {
   tables: 'table', globals: 'global', relations: 'relation', signals: 'signal', procedures: 'procedure', intents: 'intent', reports: 'report',
@@ -119,6 +166,7 @@ export function mergeModules(
 
   // Who may say what a kind is: the ruleset document, when it says anything of it, and otherwise the first module to name it.
   const kindSaidBy = new Map<string, string>();
+  const contributions: Contribution[] = [];
 
   for (const { id, prefix, body: written } of documents) {
     const refused = (code: Issue['code'], path: string, message: string) => issues.push({ code, path: `${prefix}.${path}`, message });
@@ -175,10 +223,17 @@ export function mergeModules(
             if (key === 'fields' || key === 'derived') {
               const members = (target[key] ??= {});
               for (const [member, declaration] of Object.entries(given as Json)) {
+                const said = declaration as Json;
+                if (key === 'derived' && said.sources !== undefined && said.value === undefined
+                  && (Object.hasOwn(members, member) || (said.type === undefined && said.combine === undefined))) {
+                  contributions.push({ id, prefix, kind: name, name: member, declaration: said });
+                  continue;
+                }
                 const what = `${key === 'fields' ? 'field' : 'derived value'} "${name}.${member}"`;
                 if (!declare(`member ${name}.${member}`, what, `${at}.${key}.${member}`)) continue;
                 authors.set(`${at}.${key}.${member}`, id);
                 members[member] = structuredClone(declaration);
+                if (key === 'derived') refuseUnsourced(said, `${prefix}.${at}.derived.${member}`, issues);
               }
             } else if (key === 'checks') {
               for (const check of given) append((target.checks ??= []), check, `${at}.checks`);
@@ -210,5 +265,6 @@ export function mergeModules(
       }
     }
   }
+  addSources(contributions, merged.kinds, ownership, issues);
   return { body: merged, ownership };
 }
