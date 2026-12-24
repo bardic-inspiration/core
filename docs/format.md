@@ -384,11 +384,9 @@ condition holds; its condition sees the same discrete params as the scores it
 scales, and a negative factor turns a score around (`move: -1` makes "towards
 the prey" into "away from it").
 
-Several sets given together merge in order. A later set adds behaviors, and
-adds to or replaces the scores and goals of earlier ones (a goal is replaced
-by its name). That is how a variant overlays the default without editing it,
-and how an extension's intents get scored: a set lists the `extensions` it
-needs ([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
+`intents` says the same as `scores` (`intents: { endTurn: 1 }`), and also
+takes [terms](#considerations). One behavior scores an intent under one of the
+two, not both.
 
 A seat gets its behavior by name. The scenario names a default
 (`seats: { wild: { behavior: hunter } }`), and a run may bind any seat to
@@ -399,6 +397,106 @@ between requests.
 
 Two behaviors can share a score with a YAML anchor (`cast: &spellValue ...`
 and `cast: *spellValue`). YAML merge keys (`<<`) are not read.
+
+### Considerations
+
+A behavior can be written from small named parts. A **helper** is an
+expression called by name. A **consideration** maps one input to `[0, 1]`. A
+**term** weighs a consideration for one intent.
+
+```yaml
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: hunt, version: 1.0.0 }
+helpers:
+  hurt:
+    params: { mark: string }
+    type: number
+    value: "reports.contact.filter(r, r.key == mark).map(r, 1.0 - r.fields.health).sum()"
+considerations:
+  targetHurt:
+    params: { mark: string }
+    input: "hurt(mark)"
+    curve: { kind: linear, slope: 1.0, offset: 0.0 }
+  nerve:
+    params: { actor: scout }
+    input: "actor.nerve"
+    curve: { kind: logistic, k: 2.0, mid: 2.0 }
+behaviors:
+  hunter:
+    intents:
+      attack:
+        combine: sum                      # `sum` (default) or `product`
+        terms:
+          - { use: targetHurt, weight: 2.5 }
+          - { use: nerve, weight: "actor.nerve" }
+      wait: 1
+  reckless:
+    extends: hunter
+    intents:
+      attack:
+        terms:
+          - { use: nerve, weight: 4.0 }
+```
+
+**Helpers.** A helper declares a `type`, a `value`, and the `params` it takes,
+in the order a call gives them. Its value is in [evidence
+scope](#evidence-scope) and sees its params and no others: `actor` is one only
+when a param is named so. Scores, weights, inputs, `chooseParam`, goals and
+other helpers call it; the ruleset cannot. A helper may not call itself,
+directly or through others, and may not take the name of a function
+expressions already have. A param or a `type` names no private kind, and a
+param is not named `reports`, `recall`, `space`, `tables`, `all`, `game`,
+`seats`, `seat`, `self`, `viewer` or `cel`.
+
+**Considerations.** An `input` is an `int` or `number` expression in evidence
+scope over the consideration's `params`. Each param is filled from the scored
+intent's param of the same name, or `actor`, and a term on an intent that has
+no such param of that type is refused. An input that is not a finite number is
+a `RuleError`. The curve turns the input `x` into a value, clamped to
+`[0, 1]`:
+
+| `curve.kind` | Parameters (literal numbers) | Value before clamping |
+|---|---|---|
+| `linear` | `slope`, `offset` | `slope * x + offset` |
+| `polynomial` | `exponent` (≥ 0), `slope?` (1), `offset?` (0), `invert?` (false) | `pow(b, exponent) * slope + offset`, where `b` is `invert ? 1 - x : x` clamped to `[0, 1]` |
+| `logistic` | `k`, `mid` | `1 / (1 + exp(-k * (x - mid)))` |
+| `step` | `threshold`, `low?` (0), `high?` (1) | `x >= threshold ? high : low` |
+
+`exp` and `pow` are core's ([Deterministic
+math](architecture.md#deterministic-math)).
+
+**Terms.** A term's `weight` is a finite number, or a numeric expression in the
+scope of the intent. An intent's terms make one score, in the order written:
+
+- `combine: sum` adds `weight * value`. Weights may be negative.
+- `combine: product` takes the weighted geometric mean, the product of
+  `pow(value, weight / total)` where `total` adds the weights, so more terms
+  cost a score nothing. A value of 0 with a weight above 0 makes the score 0.
+  A term of weight 0 has no effect, and when every weight is 0 the score is 0.
+  A weight below 0 is refused: a literal when the set compiles, a computed one
+  with a `RuleError`.
+
+An intent takes at most 32 terms in one behavior, inherited ones counted. Goals
+multiply the combined score.
+
+### Inheritance and merging
+
+`extends` names a behavior to inherit from. The child's `intents`, `scores` and
+`chooseParam` replace the parent's by name, and its goals by their `name`.
+Where both give an intent terms, a term replaces the parent's term with the
+same `use`, new ones follow, and `combine` stays the parent's unless the child
+says. A child drops a term by giving it weight 0. A cycle of `extends`, or a
+parent no set defines, is refused.
+
+Several sets given together merge in order, by the same rules: a later set adds
+behaviors, and adds to or replaces the intents, terms and goals of earlier
+ones. It replaces a helper or a consideration of the same name. That is how a
+variant overlays the default without editing it, and how an extension's intents
+get scored: a set lists the `extensions` it needs
+([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
+`extends` is read after the sets merge, so a child inherits what a later set
+changed in its parent.
 
 ## Space
 
@@ -858,7 +956,8 @@ agent holds nothing of that type. Each is built once, however many expressions
 read it, until something is written to what that agent holds of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
-`range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
+`range` bounds, gates, and every expression of a behavior set: its helpers,
+consideration inputs, scores, weights, `chooseParam` and goals.
 `game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
 private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A

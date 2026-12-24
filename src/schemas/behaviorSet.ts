@@ -1,9 +1,43 @@
 // The JSON Schema of the `behaviorSet` document type.
 
-import { format, closed, named, $expr, $exprMap, version, finish, type Schema } from './shared.ts';
+import { format, closed, named, expr, $expr, $exprMap, $name, $typeMap, version, finish, type Schema } from './shared.ts';
+
+const number = { type: 'number' };
+
+/** The four response curves, each with its parameters and those it requires. */
+const curves: [string, Record<string, unknown>, string[]][] = [
+  ['linear', { slope: number, offset: number }, ['slope', 'offset']],
+  ['polynomial', { exponent: { type: 'number', minimum: 0 }, slope: number, offset: number, invert: { type: 'boolean' } }, ['exponent']],
+  ['logistic', { k: number, mid: number }, ['k', 'mid']],
+  ['step', { threshold: number, low: number, high: number }, ['threshold']],
+];
+
+// A curve is checked as the one its `kind` names, so a refusal is about the curve the author meant.
+const curve = {
+  type: 'object',
+  required: ['kind'],
+  properties: { kind: { enum: curves.map(([kind]) => kind) } },
+  allOf: curves.map(([kind, params, required]) => ({
+    if: { properties: { kind: { const: kind } }, required: ['kind'] },
+    then: closed({ kind: {}, ...params }, ['kind', ...required]),
+  })),
+};
+
+const helper = closed({ doc: { type: 'string' }, params: $typeMap, type: { type: 'string' }, value: $expr }, ['type', 'value']);
+
+const consideration = closed({ doc: { type: 'string' }, params: $typeMap, input: $expr, curve }, ['input', 'curve']);
+
+const term = closed({ use: $name, weight: $expr }, ['use', 'weight']);
+
+// What scores an intent: an expression, or terms that each use a consideration.
+const scored = {
+  anyOf: [expr, closed({ combine: { enum: ['sum', 'product'] }, terms: { type: 'array', items: term, minItems: 1 } })],
+};
 
 const behavior = closed({
   doc: { type: 'string' },
+  extends: $name,
+  intents: named(scored),
   scores: $exprMap,
   chooseParam: named($exprMap),
   goals: {
@@ -17,6 +51,8 @@ const document = closed({
   behaviorSet: closed({ id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' }, title: { type: 'string' } }, ['id']),
   ruleset: closed({ id: { type: 'string' }, version }, ['id', 'version']),
   extensions: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+  helpers: named(helper),
+  considerations: named(consideration),
   behaviors: named(behavior),
 }, ['format', 'behaviorSet', 'ruleset', 'behaviors']);
 

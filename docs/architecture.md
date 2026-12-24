@@ -282,4 +282,5 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   each against its target, and `npm run browser` measures them in a browser
   worker where one is installed.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
-  flow at most a million steps between two decisions.
+  flow at most a million steps between two decisions. A behavior gives an
+  intent at most 32 terms.

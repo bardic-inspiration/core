@@ -176,8 +176,46 @@ export interface GoalDoc {
   scale: Record<string, number>;
 }
 
+/** A named evidence expression a behavior set's other expressions call: `name(args)`, in the order `params` declares. */
+export interface HelperDoc {
+  doc?: string;
+  params?: Record<string, string>;
+  type: string;
+  value: Expr;
+}
+
+/** Turns a consideration's input into `[0, 1]`. */
+export type CurveDoc =
+  | { kind: 'linear'; slope: number; offset: number }
+  | { kind: 'polynomial'; exponent: number; slope?: number; offset?: number; invert?: boolean }
+  | { kind: 'logistic'; k: number; mid: number }
+  | { kind: 'step'; threshold: number; low?: number; high?: number };
+
+/** One input mapped into `[0, 1]`. Each param is filled from the scored intent's param of the same name, or `actor`. */
+export interface ConsiderationDoc {
+  doc?: string;
+  params?: Record<string, string>;
+  input: Expr;
+  curve: CurveDoc;
+}
+
+export interface TermDoc {
+  /** The consideration's name. */
+  use: string;
+  weight: Expr;
+}
+
+export interface TermsDoc {
+  /** `sum` when no profile in the chain says. */
+  combine?: 'sum' | 'product';
+  terms?: TermDoc[];
+}
+
 export interface BehaviorDoc {
   doc?: string;
+  /** The behavior this one inherits from. */
+  extends?: string;
+  intents?: Record<string, Expr | TermsDoc>;
   scores?: Record<string, Expr>;
   chooseParam?: Record<string, Record<string, Expr>>;
   goals?: GoalDoc[];
@@ -282,6 +320,8 @@ export interface BehaviorSetDoc {
   ruleset: { id: string; version: string };
   /** Extensions whose intents this set scores; each must be among the registry's layers. */
   extensions?: string[];
+  helpers?: Record<string, HelperDoc>;
+  considerations?: Record<string, ConsiderationDoc>;
   behaviors: Record<string, BehaviorDoc>;
 }
 
