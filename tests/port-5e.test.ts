@@ -70,14 +70,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.6.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.7.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: Array.from({ length: 5 }, () => '.....#......'),
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.6.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.7.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5 } }),
       entities: [
@@ -123,6 +123,46 @@ function continuesFromARestore(match: Match, then: (match: Match) => void): Matc
 
 const reportsOf = (match: Match, name: string) => match.request().reports[name] as { key: string; fields: Record<string, unknown> }[];
 const optionsOf = (match: Match) => match.request().options.map((option) => `${option.intent}${JSON.stringify(option.params)}`);
+
+describe('a contact', () => {
+  const contactsTold = (match: Match, to: string, key: string) =>
+    match.log.filter((event) => event.t === 'observe' && event.agent === to && event.report === 'contact' && event.key === key);
+
+  it('is told again only when what it says has changed, and the creature still holds it', () => {
+    const match = new Match(t.registry, t.scenario([
+      { id: 'a', seat: 'a', side: 'red', at: [1, 2] }, { id: 'b', seat: 'b', side: 'blue', at: [8, 2] },
+    ]), 1, { rolls: [20, 1] });
+    expect(agent(match)).toBe('a');
+    expect(contactsTold(match, 'a', 'b')).toHaveLength(1);
+    choose(match, 'a', 'move', { to: { x: 2, y: 2 } });
+    match.advance();
+    // It moved, so its own contact changed. The other creature did nothing.
+    expect(contactsTold(match, 'a', 'a')).toHaveLength(2);
+    expect(contactsTold(match, 'a', 'b')).toHaveLength(1);
+    expect(reportsOf(match, 'contact').map((report) => report.key)).toEqual(['a', 'b']);
+    match.author('referee', [{ set: { id: 'b', field: 'hp', value: 3 } }]);
+    choose(match, 'a', 'move', { to: { x: 3, y: 2 } });
+    match.advance();
+    expect(contactsTold(match, 'a', 'b')).toHaveLength(2);
+  });
+
+  it('is told again when a creature comes back into sight unchanged', () => {
+    const match = new Match(t.registry, t.scenario([
+      { id: 'a', seat: 'a', side: 'red', at: [1, 2] }, { id: 'b', seat: 'b', side: 'blue', at: [8, 2] },
+    ]), 1, { rolls: [20, 1] });
+    match.advance();
+    const terrain = (value: string) => match.author('referee', [{ ground: { at: [5, 2], layer: 'terrain', value } }]);
+    const keys = () => reportsOf(match, 'contact').map((report) => report.key);
+    terrain('rock');
+    choose(match, 'a', 'move', { to: { x: 2, y: 2 } });
+    match.advance();
+    expect(keys()).toEqual(['a']);
+    terrain('open');
+    choose(match, 'a', 'move', { to: { x: 3, y: 2 } });
+    match.advance();
+    expect(keys()).toEqual(['a', 'b']);
+  });
+});
 
 describe('a ward', () => {
   // Initiative: the soldier goes first. A natural 12 and a +5 bonus is a 17: a hit on Armor Class 10 that is not a 20.
