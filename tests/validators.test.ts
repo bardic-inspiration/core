@@ -15,7 +15,7 @@ import { schemaIssues, validators } from '../src/validate.ts';
 import { checkValidatorsFresh, generateValidators, SRC_DIR, writeValidators } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
-const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content'];
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -163,6 +163,12 @@ describe('standalone document validators', () => {
         rows: ['..', '..'],
       },
       scenario: tinyScenario(),
+      content: {
+        format: 4,
+        content: { id: 'c', version: '1.0.0' },
+        ruleset: { id: 'tiny', version: '1.0.0' },
+        entries: { Grunt_1: { kind: 'token', fields: {}, links: [{ rel: 'near', to: 'x' }] } },
+      },
     };
 
     const invalidDocs: Record<DocumentType, unknown[]> = {
@@ -206,6 +212,12 @@ describe('standalone document validators', () => {
         { ...tinyScenario(), board: {} },
         { ...tinyScenario(), limits: { maxDecisions: 0 } },
         { format: 4, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
+      ],
+      content: [
+        { format: 2, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
+        { format: 4, content: { id: 'c' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
+        { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { 'a#1': { kind: 'token' } } },
+        { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token', checks: [] } } },
       ],
     };
 

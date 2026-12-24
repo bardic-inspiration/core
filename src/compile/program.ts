@@ -66,6 +66,8 @@ export interface KindSpec {
   agent?: AgentSpec;
   /** Whether every agent knows, at every moment, which of its entities are live. */
   public: boolean;
+  /** Whether a match has one instance of each of its entries, which nothing writes or destroys. */
+  shared: boolean;
   /** Who may see instances of this kind; absent when every agent may. */
   visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;

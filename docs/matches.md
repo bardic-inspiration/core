@@ -15,7 +15,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   only what it `requires`.
 - An extension may change only what its base lists under `open`. Two
   declarations that disagree are a conflict, not a merge.
-- An extension, a behavior set, a map, and a scenario each name the ruleset
+- An extension, a behavior set, a map, a content document, and a scenario each
+  name the ruleset
   `id` and `version` they are written for. The ruleset satisfies a wanted
   version when its major number is the same and it is not older; below
   1.0.0, the minor number must be the same too. Anything else is refused.

@@ -50,6 +50,7 @@ const kinds = united(named(closed({
   })),
   checks: { type: 'array', items: closed({ that: $expr, message: { type: 'string' } }, ['that', 'message']) },
   public: { type: 'boolean' },
+  content: { enum: ['template', 'shared'] },
 })));
 
 // An intent names the kind of agent that acts it. A parameter may offer the keys of a contact: a report about a subject.

@@ -1,6 +1,6 @@
 // The JSON Schema of the `scenario` document type.
 
-import { NOT_INHERITED, NAME, format, closed, $expr, $name, $exprMap, cells, places, version, id, finish, type Schema } from './shared.ts';
+import { ENTITY_ID, NAME, format, closed, $expr, $name, $exprMap, cells, places, version, id, finish, type Schema } from './shared.ts';
 
 const document = closed({
   format,
@@ -15,7 +15,7 @@ const document = closed({
   game: { type: 'object' },
   entities: {
     type: 'array',
-    items: closed({ id: { type: 'string', pattern: `${NOT_INHERITED}[A-Za-z][A-Za-z0-9_-]*$` }, kind: $name, fields: { type: 'object' } }, ['kind']),
+    items: closed({ id: { type: 'string', pattern: ENTITY_ID }, kind: $name, fields: { type: 'object' } }, ['kind']),
   },
   links: { type: 'array', items: closed({ rel: $name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
   end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: $expr, outcome: $exprMap }, ['when', 'outcome']) },

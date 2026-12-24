@@ -309,7 +309,7 @@ everything it replaced would have to be copied back.
   Why: `destroy` emits no signal, so a second way to end a form would leave the
   temporary hit points behind.
 
-**Not changing.** What a `shared` kind is, which [`SPEC.md`](../SPEC.md#kind-content-mode) defines.
+**Not changing.** What a `shared` kind is, which [`docs/format.md`](../docs/format.md#kinds) defines.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 

@@ -1,7 +1,7 @@
 # The format
 
-How a ruleset, a module, an extension, a kit, a behavior set, a map, and a scenario are
-written. This is format version 4 (`format: 4`); core refuses any other
+How a ruleset, a module, an extension, a kit, a behavior set, a map, a content
+document, and a scenario are written. This is format version 4 (`format: 4`); core refuses any other
 `format` value, naming the one it received ([Older inputs](#older-inputs)),
 and each ruleset carries its own `version`.
 
@@ -138,6 +138,16 @@ A kind that declares `agent: { seat }` is an **agent kind**: its instances can
 be prompted to decide, and its `seat` field (which must be a declared field of
 type `seat`) names the owning seat. A ruleset with a `prompt` effect must
 declare at least one agent kind.
+
+A kind's `content` says what a match makes of a
+[content entry](#content-documents) of it, and is `template` when unsaid:
+
+- `template`: each placement is an entity of its own.
+- `shared`: an entry is one entity of a match, which every placement refers to,
+  such as a spell's definition. So that no user of it can change it for
+  another, `compile` refuses a `set` on a field of a `shared` kind and a
+  `destroy` of one, and a referee's `set` or `destroy` of one throws
+  `RuleError` (`INV-2`).
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -866,6 +876,55 @@ written for another `id` or `version` than the ruleset's exactly, a `requires`
 that is not listed, a circular `requires` (with the path of the cycle), a second
 declaration, and a name out of reach.
 
+## Content documents
+
+A content document holds named entries, each an instance of a declared
+[kind](#kinds), written apart from the scenarios that place them.
+
+```yaml
+format: 4
+content: { id: monsters, version: 0.1.0, title: Monsters }
+ruleset: { id: dnd-5e-2024, version: 0.1.0 }
+extensions: []                     # those whose declarations the entries use
+entries:
+  worg:
+    kind: creature                 # template
+    fields: { name: Worg }
+    links:
+      - { rel: block, to: worgBlock }
+  worgBlock:
+    kind: statBlock                # shared
+    fields: { name: Worg, ac: 13, speed: 50 }
+    links:
+      - { rel: strikes, to: worgBite }
+  worgBite:
+    kind: attack                   # shared
+    fields: { name: Bite, dice: 1, die: 8 }
+```
+
+It declares no kind, field, rule or behavior. An entry id is written as an
+entity id is, and is unique across the documents loaded together.
+[`loadContent`](api.md#every-export) refuses them with a `CompileError` listing
+every reason:
+
+- the `format`, the `ruleset` it is written for, and each of its `extensions`
+  being loaded;
+- each entry's kind, field names, and the type of every value given;
+- each link's relation, the kind it joins from, and `to`, the id of an entry of
+  the kind it joins to, in any of the documents.
+
+A `shared` entry is whole: it gives every field that has no `default` or
+`init`, every [check](#kinds) of its kind holds, and it links only to `shared`
+entries, since a template has no one copy to link to. A check sees the shared
+entries, their links, and the globals' defaults; there is no map.
+
+A `template` entry may leave out any field, for its placement to give, and its
+checks are not run.
+
+A value of an entity type names a `shared` entry of that kind; in a `shared`
+entry, one written before it. A cell is given as coordinates, not as a place's
+name.
+
 ## Scenarios
 
 ```yaml
@@ -915,7 +974,7 @@ author chooses to report, and stays available to engine inspection; it grants a
 driver no access to state.
 
 Every document says `format: 4`: ruleset, module, extension, kit, behavior set,
-map, and scenario.
+map, content document, and scenario.
 
 ### Report declarations
 
@@ -1895,7 +1954,7 @@ and input of this format is read normally:
 
 | Input | Result |
 |---|---|
-| A ruleset, extension, behavior set, kit, scenario or map that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
+| A ruleset, extension, behavior set, kit, scenario, map or content document that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
 | A log of another format, in `replay`, `fork`, a nonempty `fold` or `summarize` | `RuleError('diverged')` at entry 0, the seed, before any later entry is processed. |
 | A snapshot of another format, or one that says none, to `Match.restore` or as `from` | `RuleError('diverged')` before a frame is executed or a draw applied. |
 | Current input | Loads, folds, replays, and resumes. |

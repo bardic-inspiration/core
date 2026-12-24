@@ -4,7 +4,7 @@
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
-//   3. every map and every scenario loads against its ruleset;
+//   3. every content document, map and scenario loads against its ruleset;
 //   4. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
 //   5. data/matches/ still matches how the rules play;
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build as esbuild } from 'esbuild';
 import { listedModules } from '../src/compile/modules.ts';
-import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc, type Registry } from '../src/index.ts';
+import { compile, compileBehaviors, CompileError, loadContent, loadMap, type BehaviorSetDoc, type Registry } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject, type ProjectDocs } from '../src/node.ts';
 import { CORE_VERSION } from '../src/version.ts';
@@ -98,6 +98,27 @@ export function compileDocs(docs: ProjectDocs, extensions: string[] = []): Regis
   });
 }
 
+export type ContentLoad = { documents: string[] } & ({ entries: number } | { error: string });
+
+/**
+ * Loads a project's content as `loadProject` would, once for each set of extensions its documents need, so every
+ * document is loaded. Entries of one document may link to another's.
+ */
+export function loadEveryContent(docs: ProjectDocs): ContentLoad[] {
+  const needs = Object.values(docs.content).map((doc) => [(doc as { extensions?: string[] } | null)?.extensions ?? []].flat().sort());
+  const sets = new Map(needs.map((names) => [names.join(), names]));
+  return [...sets.values()].map((names) => {
+    const documents = Object.keys(docs.content).filter((_, index) => needs[index].every((name) => names.includes(name)));
+    try {
+      const registry = compileDocs(docs, names.filter((name) => Object.hasOwn(docs.extensions, name)));
+      return { documents, entries: loadContent(registry, documents.map((name) => docs.content[name])).entries.size };
+    } catch (error) {
+      if (!(error instanceof CompileError)) throw error;
+      return { documents, error: error.message };
+    }
+  });
+}
+
 async function runCheck(): Promise<number> {
   const failures: string[] = [];
   const ok = (line: string) => console.log(`  ok    ${line}`);
@@ -160,6 +181,11 @@ async function runCheck(): Promise<number> {
           if (!(error instanceof CompileError)) throw error;
           fail(`${registry.id} behaviors/${set}: ${error.message}`);
         }
+      }
+      for (const load of loadEveryContent(docs)) {
+        const name = `${registry.id} content/${load.documents.join(', content/')}`;
+        if ('error' in load) fail(`${name}: ${load.error}`);
+        else ok(`${name}: ${load.entries} entries`);
       }
     }
 

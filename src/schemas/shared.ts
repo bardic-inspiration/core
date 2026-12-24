@@ -9,6 +9,8 @@ import { FORMAT_VERSION } from '../format.ts';
 export const NOT_INHERITED = '^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|to(Locale)?String|valueOf)$)';
 export const NAME = `${NOT_INHERITED}[a-z][A-Za-z0-9_]*$`;
 export const DOTTED = `${NOT_INHERITED}[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$`;
+/** An entity's id as a document gives it. */
+export const ENTITY_ID = `${NOT_INHERITED}[A-Za-z][A-Za-z0-9_-]*$`;
 export const format = { const: FORMAT_VERSION };
 
 export type Schema = Record<string, unknown>;

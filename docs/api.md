@@ -33,7 +33,7 @@ points can be imported:
 | `@bardic-inspiration/core` | Everything [Every export](#every-export) lists. | Node, a browser, a Web Worker |
 | `@bardic-inspiration/core/kit` | `standardKit` ([Standard kit](#standard-kit)). | Anywhere |
 | `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([Node helpers](#node-helpers)). | Node |
-| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
+| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`, `content`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
 
 Nothing reachable from `@bardic-inspiration/core` or `@bardic-inspiration/core/kit`
 imports Node (`INV-5`).
@@ -392,7 +392,8 @@ by `src/index.ts` or `src/kit.ts`):
 - `readYaml(path: string): unknown` parses one YAML file from disk.
 - `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
   like `rulesets/<name>/` — `ruleset.yaml`, and optional `modules/`,
-  `extensions/`, `behaviors/`, `maps/`, and `scenarios/` — from any path. Each
+  `extensions/`, `behaviors/`, `maps/`, `scenarios/`, and `content/` — from any
+  path. Each
   directory's `.yaml` files are returned as parsed data keyed by file name
   without `.yaml`, in name order.
 - `loadProject(dir: string, options?: LoadProjectOptions): Project` compiles
@@ -405,9 +406,10 @@ by `src/index.ts` or `src/kit.ts`):
   - `options.behaviorSets` (default: `default` first if present, then the
     remaining sets in name order whose required `extensions` are loaded),
     merged in that order;
-  - returns `{ registry, behaviors, maps, scenarios }`, with `maps` the
+  - it loads together the content documents whose `extensions` are loaded;
+  - returns `{ registry, behaviors, maps, scenarios, content }`, with `maps` the
     loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
-    scenario id.
+    scenario id, and `content` a `ContentLibrary`.
 - `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
   plays the same matrix as `simulate` across Node worker threads:
   - `setup` is a module URL or file path whose default export (`WorkerSetup`)
@@ -510,6 +512,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
 | `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
+| `loadContent` | function | [Content documents](format.md#content-documents) to a `ContentLibrary`, against a registry. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
@@ -524,6 +527,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 4. |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `SelectSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior, its `select` a `SelectSpec`. |
+| `ContentLibrary`, `ContentEntry` | type | Loaded content: `registry`, and `entries` by id in the order written; an entry is its document's id (`content`), `kind`, `fields` and `links`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
@@ -535,4 +539,4 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
-| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |
+| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

@@ -18,6 +18,8 @@ export type { Expression, ExpressionOptions, EvaluateOptions } from './expressio
 export { loadScenario } from './runtime/scenario.ts';
 export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
+export { loadContent } from './runtime/content.ts';
+export type { ContentEntry, ContentLibrary } from './runtime/content.ts';
 export { Match, findOptions } from './runtime/match.ts';
 export type {
   Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, SeatChoice, Snapshot,
