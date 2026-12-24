@@ -11,6 +11,7 @@ import { emptyState, heldOf, recalled, type Experience, type Held, type Value } 
 import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
+import { PATH_FUNCTIONS, PATH_LOCALS, pathCallProblem, registerPathFunctions } from './paths.ts';
 import { checkStatic, collectCalls, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import { COMBINES, compose } from './compose.ts';
@@ -18,7 +19,7 @@ import { authorAt, outOfReach } from './modules.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
-  type ProcedureSpec, type Registry, type ReportSpec, type SetTarget, type SignalSpec, type VisibleSpec,
+  type ProcedureSpec, type Registry, type ReportSpec, type PathSpec, type SetTarget, type SignalSpec, type VisibleSpec,
   TARGETS,
 } from './program.ts';
 
@@ -224,7 +225,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    paths: new Map<string, PathSpec>(), reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   const vertical = registry.space.vertical === true && registry.space.grid === 'square';
@@ -393,6 +394,16 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       else if (hidden !== undefined) issue('invalid', path, `field "${field}" cannot be public: its type names the private kind "${hidden}"`);
       else if (typeof raw !== 'string' && raw.visible !== undefined) issue('invalid', path, `field "${field}" cannot be public and also say visible`);
     }
+  }
+
+  // A path's name and params are read before any expression is checked, since the path functions are typed by them.
+  for (const [name, path] of Object.entries(registry.space.paths ?? {})) {
+    const at = `space.paths.${name}`;
+    const params = [...types(path.params, `${at}.params`)].map(([param, paramType]) => {
+      if (PATH_LOCALS.includes(param)) issue('invalid', `${at}.params.${param}`, `"${param}" is a reserved name`);
+      return { name: param, type: paramType };
+    });
+    registry.paths.set(name, { name, params } as PathSpec);
   }
 
   // ── The CEL environment: one type per kind, generated from the declarations ──
@@ -590,6 +601,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const full = env.clone();
   full.registerVariable('game', 'Game').registerVariable('all', 'All').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('seats', 'list<string>');
+  // A path reads the whole state, so only the full scope can ask for one.
+  registerPathFunctions(full, registry, spaceNow);
   registry.tables = structuredClone(doc.tables ?? {}) as Record<string, Value>;
   registry.globalsFor = (session) => ({
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
@@ -732,6 +745,11 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   /** Where the expression being looked into notes the derived values it reads, in place of a verdict on them. */
   let noting: (string | { kind: string; name: string })[] | undefined;
 
+  const checkPaths = (node: Node, refuseCall: (message: string) => void): void => {
+    const problem = pathCallProblem(registry, node, typeOf);
+    if (problem !== undefined) refuseCall(problem);
+    for (const child of childrenOf(node)) checkPaths(child, refuseCall);
+  };
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | string>, path: string, expected?: string[],
@@ -765,6 +783,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       checkLiterals(parsed.ast, code, path, report);
+      // Only the full scope has the path functions; elsewhere the names are free.
+      if (root === full) checkPaths(parsed.ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       // A derived value looked into for another's sake is checked where it is declared, not here.
       if (ownership && prefix === 'ruleset.' && !noting && authorAt(ownership, path)) {
         checkReach(parsed.ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
@@ -925,7 +945,11 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
       if (name !== undefined) {
         once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
-      } else once(code, at, message);
+      } else {
+        const asked = PATH_FUNCTIONS.find((called) => message.includes(`for '${called}(`) || message.includes(`for ${called}(`) || message.includes(`: ${called}`));
+        const own = asked !== undefined && !root.getDefinitions().functions.some((found) => found.name === asked);
+        once(code, at, own ? `a path reads the whole state, so evidence scope has no ${asked} (in \`${text}\`)` : message);
+      }
     }, prefix, root, (ast) => {
       checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`));
       onAst?.(ast);
@@ -958,6 +982,27 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const compiled = expr(source, new Map([['cell', 'CellData']]), `space.${rule}`, ['bool'], issue, 'ruleset.', staticEnv);
       registry[rule] = { ...compiled, run: (context) => compiled.run({ ...context, tables: celTables }) };
     }
+  }
+
+  // ── Paths: what each step is, costs, and is barred by ────────────────────
+  for (const [name, path] of Object.entries(registry.space.paths ?? {})) {
+    const at = `space.paths.${name}`;
+    const spec = registry.paths.get(name)!;
+    const params: [string, ValueType][] = spec.params.map((param) => [param.name, param.type]);
+    if ((path.state === undefined) !== (path.nextState === undefined)) issue('invalid', at, 'state and nextState are given together');
+    if (path.state) {
+      const stateType = type(path.state.type, `${at}.state.type`);
+      if (stateType.k !== 'int' && stateType.k !== 'enum') issue('type', `${at}.state.type`, `a route's state is an int or an enum, not a ${showType(stateType)}`);
+      const reason = invalid(registry, staticWorld, emptyState(), stateType, path.state.init);
+      if (reason) issue('type', `${at}.state.init`, reason);
+      spec.state = { type: stateType, init: path.state.init };
+    }
+    const cell: ValueType = { k: 'cell' };
+    if (path.step !== undefined) spec.step = expr(path.step, new Map([['from', cell], ...params]), `${at}.step`, ['list<Cell>']);
+    const stepVars: Vars = new Map([['from', cell], ['to', cell], ...(spec.state ? [['route', spec.state.type] as const] : []), ...params]);
+    spec.cost = expr(path.cost, stepVars, `${at}.cost`, ['int']);
+    if (path.passable !== undefined) spec.passable = expr(path.passable, stepVars, `${at}.passable`, ['bool']);
+    if (path.nextState !== undefined && spec.state) spec.nextState = expr(path.nextState, stepVars, `${at}.nextState`, [celType(spec.state.type)]);
   }
 
   // What every cell must pass. The default cell is checked here, once; a map's cells when it loads; a written cell when it is written.

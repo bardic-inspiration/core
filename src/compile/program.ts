@@ -266,6 +266,21 @@ export interface CellLayerSpec {
   public: boolean;
 }
 
+/** One kind of route, declared under `space.paths`. */
+export interface PathSpec {
+  name: string;
+  /** In the order declared, which is the order a call gives them in. */
+  params: { name: string; type: ValueType }[];
+  /** Absent for a path that steps to `neighbors(from)`. */
+  step?: Compiled;
+  cost: Compiled;
+  passable?: Compiled;
+  /** The small state a route carries, read as `route`. */
+  state?: { type: ValueType; init: Value };
+  /** Present with `state`. */
+  nextState?: Compiled;
+}
+
 export interface AddressInfo {
   of: 'field' | 'derived' | 'relation' | 'global' | 'table' | 'key';
   type: string;
@@ -303,6 +318,8 @@ export interface Registry {
   cellLayers: Map<string, CellLayerSpec>;
   blocksMove?: Compiled;
   blocksSight?: Compiled;
+  /** Every kind of route `space.paths` declares. */
+  paths: Map<string, PathSpec>;
   /** The messages of every `space.checks` entry a cell with these layer values fails. */
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */

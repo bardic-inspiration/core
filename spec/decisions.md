@@ -1,7 +1,6 @@
 # Spec: decisions
 
-How the bundled utility driver chooses for an agent and how rules and
-drivers query path distance.
+How the bundled utility driver chooses for an agent.
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 This area of [the spec](../SPEC.md#v210--the-build-out) extends the
@@ -29,80 +28,6 @@ separately describes games in which knowledge or forgetting has a
 mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.
-
-## Path distance
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** Path distance between two cells is the least cost of a route between them,
-and the ruleset says what a route costs. Core runs bounded Dijkstra search
-and holds no rule of its own about steps, terrain, or diagonals.
-Why: a grid's movement rules belong to the ruleset, not the runtime. 5e's
-difficult terrain and chess's sliding pieces are both routes the ruleset
-prices.
-
-**Shape.**
-
-- A ruleset declares each kind of path once:
-
-```yaml
-space:
-  grid: square
-  paths:
-    walk:
-      step: "neighbors(from)"             # optional where `neighbors` is available
-      cost: "tables.squareCost[cellAt(to).terrain]"
-      passable: "!all.creature.exists(c, !c.defeated && c.pos == to && c.side != mover.side)"
-      params: { mover: creature }
-    alternating:
-      state: { type: int, init: 0 }       # optional small route state (int or enum)
-      cost: "from.x != to.x && from.y != to.y ? (route == 1 ? 10 : 5) : 5"
-      nextState: "from.x != to.x && from.y != to.y ? 1 - route : route"
-```
-
-- Each entry under `space.paths` declares `cost` (an `int` expression that
-  must be `> 0` at runtime, else `RuleError`), optional `params`, optional
-  `step` (`list<cell>` over `(from, params...)`; defaults to `neighbors(from)`
-  where the space has `neighbors`, and is required where it does not),
-  optional `passable` (`bool` over `(from, to, route?, params...)`), and
-  optional `state` + `nextState` carried as variable `route`. A search that
-  reaches more than 8 distinct `route` values at one cell is a `RuleError`.
-- **Expression functions**, for effects, derived values, and checks:
-  - `pathCost(ruleName, from, to, ...params): int` — minimum cost from `from`
-    to `to`, or `-1` if unreachable;
-  - `reachable(ruleName, from, budget, ...params): list<cell>` — every cell
-    reachable with total cost `<= budget` (`from` included at cost 0), ordered
-    by ascending cost, then the space's order (row order on a grid, levels
-    included; index order on points);
-  - `pathCells(ruleName, from, to, ...params): list<cell>` — shortest path
-    from `from` to `to` (excluding `from`, including `to`), ties broken in the
-    space's order; empty list if unreachable.
-- A path's expressions read the full state, so a rule that lets an agent plan
-  a route reports the cells or costs it may know. An evidence expression
-  can't call these functions ([Open questions](#open-questions)).
-- A path query is computed at most once per state, rule, and arguments. A
-  test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
-- Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
-
-**Not changing.** The host contract: a path is core's to search, and a host answers the same four functions. Evidence scope gains no function.
-
-**Makes false.** [`docs/format.md`](../docs/format.md#function-library): the functions an expression may call; and under [Space](../docs/format.md#space), what `space` declares.
-
-## Bounds
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** Limits core enforces for performance and safety (`INV-2` / `RuleError`), each built with the section that needs it.
-
-**Shape.**
-
-| Bound | Value | Built with |
-|---|---|---|
-| `MAX_PATH_NODES` | `4096` expanded nodes per path query | [Path distance](#path-distance) |
-
-**Not changing.** The bounds in [`docs/format.md`](../docs/format.md#suspension-and-limits).
-
-**Makes false.** [`docs/architecture.md`](../docs/architecture.md#quality-bars): "Bounds" lists every limit on a match.
 
 ## What scoring is held to
 
@@ -167,6 +92,6 @@ Not contract. Resolve one by editing this file, then delete it here.
 
 - **May an evidence expression ask for a path?** Gates and scores may ask
   about the [public map](../docs/format.md#the-public-map) one step at a time. A
-  path whose `cost`, `step`, and `passable` read only public layers would
+  [path](../docs/format.md#paths) whose `cost`, `step`, and `passable` read only public layers would
   disclose nothing more, but most paths also price or bar occupied cells,
   which an agent knows only from its reports.

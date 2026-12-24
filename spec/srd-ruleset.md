@@ -420,9 +420,9 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   that is in the space of a creature that is neither Tiny nor an ally. The
   dearest cell sets the cost, and Difficult Terrain counts once.
 - **Paths.** The same functions are the `step`, `passable`, and `cost` of a
-  [path](decisions.md#path-distance), `way`, that takes the mover and the mode,
+  [path](../docs/format.md#paths), `way`, that takes the mover and the mode,
   so a way costs what its steps cost. No rule asks `reachable` for a flyer: the
-  search would pass [`MAX_PATH_NODES`](decisions.md#bounds).
+  search would pass the [node limit](../docs/format.md#paths).
 - **Stairs.** From a space with a lowest cell in `stairs`, a creature may walk
   to the level above, over any side or corner, when it fits there and, with the
   same squares on a side, directly above where it stands. It walks back down the
