@@ -51,7 +51,7 @@ a gate-checked measure of how much of the SRD it covers.
   effect, and listed as `stubbed` in the ledger.
 - **The ruleset is the format's proof.** A rule the format cannot express is a
   gap in the format, never code in the ruleset (`INV-1`). The hard cases,
-  [footprints and height](#position), [changing form](#stat-blocks-and-forms),
+  [size and height](#position), [changing form](#stat-blocks-and-forms),
   and [multiclass slots](#spell-slots), need nothing that
   [`SPEC.md`](../SPEC.md) and the format don't have.
 - **Its completeness is its own.** How much of the SRD it models is measured
@@ -142,10 +142,10 @@ Armor and shields (proficiency; `ac` as a composed derived value with `combine: 
 
 Requires `[core, equipment]`. Owns:
 
-Initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), footprints and height ([Position](#position)), cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
+Initiative and surprise, action/bonus/reaction/movement economy, the vertical space of 5-foot cells and a creature's room in it ([Position](#position)), moving, climbing, jumping, flying, and falling ([Movement and falling](#movement-and-falling)), cover and areas ([Cover and areas](#cover-and-areas)), grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
 
-To `creature` it adds speeds, position, `altitude`, initiative, and the turn's
-budgets, and to `statBlock` the speeds.
+To `creature` it adds speeds, whether it can hover, position, `hold`, initiative,
+and the turn's budgets, and to `statBlock` the speeds and hovering.
 
 It owns the reports a creature is told of itself and of others (`me`, `known`,
 `contact`) and the procedure that tells them, which emits
@@ -187,71 +187,335 @@ Reusable monster trait and action parts.
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** Where a creature stands, how much room it takes, and how high it is.
-Why: footprints and height are rules of this ruleset, written as data. The host
-contract stays as it is, and every map stays flat.
+**What.** Where a creature stands, how much room it takes, what holds it up, and how high the obstacles around it are.
+Why: reach, sight, cover, flight, and falls all depend on height. In a [vertical
+space](../docs/format.md#vertical-space) the host measures it, so no rule can
+forget it.
 
 **Shape.**
 
-- **The footprint.** `pos` is one `cell`, the lowest `x` and `y` the creature
-  covers. A table gives the squares on a side by the creature's
+- **The space** is vertical, and a cell is a 5-foot cube:
+
+  ```yaml
+  enums:
+    terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
+    grip: [none, poor, good]
+  space:
+    grid: square
+    adjacency: 8
+    corners: closed
+    unit: 5
+    increment: 5
+    vertical: true
+    layers:
+      terrain: { type: terrain, default: open, mutable: true, public: true }
+      low: { type: int, default: 0, mutable: true, public: true }     # feet high, for an obstacle lower than the cell
+      cover: { type: int, default: 0, mutable: true, public: true }   # quarters covered of what is behind the cell
+      grip: { type: grip, default: good, mutable: true, public: true }   # how a filled cell is climbed
+    blocksMove: "cell.terrain in ['rock', 'bars']"
+    blocksSight: "cell.terrain in ['rock', 'earth']"
+    checks:
+      - { that: "cell.low >= 0 && cell.low <= 4", message: an obstacle 5 feet high or more fills its cell }
+      - { that: "cell.cover >= 0 && cell.cover <= 3", message: what covers everything behind it is rock }
+  ```
+
+- **An obstacle is as tall as the cells it fills.** A cell is *filled* when its
+  terrain is `bars`, `earth`, or `rock`, or it is off the map.
+
+  | `terrain` | Stands for | Entered | A line passes |
+  |---|---|---|---|
+  | `open` | Air | Yes | Yes |
+  | `difficult` | Rubble, undergrowth, shallow water | As Difficult Terrain | Yes |
+  | `stairs` | Stairs, or a slope of 20 degrees or more | As Difficult Terrain, and it leads [up a level](#movement-and-falling) | Yes |
+  | `ladder` | A ladder, a rope, a net | Yes, and it can be climbed | Yes |
+  | `water` | Water too deep to stand in | By swimming | Yes |
+  | `bars` | A portcullis, an arrow slit, a grating, with the `cover` it gives | No | Yes |
+  | `earth` | Sand, earth, mud, ice | By burrowing | No |
+  | `rock` | Stone, a wall, a floor, a large tree | No | No |
+
+- **An obstacle lower than 5 feet** is `low`, its height in feet, in a cell that
+  a creature can enter: a low wall is `low: 3`, and any wall a person can see
+  over is `low`. The cell is Difficult Terrain, and the obstacle gives
+  [cover](#cover-and-areas). An obstacle narrower than its cell, such as a tree
+  trunk, is `cover: 3` for three quarters.
+- **A creature's space.** `pos` is one `cell`, the lowest `x`, `y`, and `z` the
+  creature covers. A table gives the squares on a side by the creature's
   [current](#stat-blocks-and-forms) size: 1 for Tiny, Small, and Medium, 2 for
-  Large, 3 for Huge, 4 for Gargantuan. The derived `cells` lists the squares it
-  covers.
+  Large, 3 for Huge, 4 for Gargantuan. A creature is as tall as it is wide, so
+  its space is a cube of 1, 8, 27, or 64 cells, listed by the derived `cells`.
+  Being Prone doesn't change it.
   "4 per square" for Tiny creatures is `excluded` in the ledger.
-- **Height.** `space` is flat. `altitude` is an `int` on the creature, in feet
-  above the ground: 0 or more, a multiple of 5, 0 by default. A creature is as
-  tall as it is wide, so one at altitude `h` with `n` squares on a side fills
-  the levels from `h` to `h + 5 * (n - 1)`. The difference in height of two
-  creatures is the least between a level of one and a level of the other.
-- **Distance** between two creatures, for range, reach, and every other
-  measure, is the greater of the least `distance` between a square of one and a
-  square of the other, and their difference in height.
-- **Sight.** One creature has a line to another when any square of one has
-  `lineOfSight` to any square of the other.
-- **Overlap.** Two spaces overlap when they share a square and their difference
-  in height is 0. Creatures at different heights may share a square.
-- **Moving.** The anchor steps to a neighbour, and every square of the footprint
-  must be in bounds there. A diagonal step also needs the whole footprint to fit
-  at both squares it passes between. A step costs what the dearest square it
-  enters costs. These are the `passable` and `cost` of a
-  [path](decisions.md#path-distance) that takes the mover.
+- **Fitting.** A space fits where none of its cells is filled. There is no
+  squeezing: a creature needs its whole space, so a Large one needs a passage
+  two levels high.
+- **Distance** between two creatures, for range, reach, and every other measure,
+  is the least `distance` between a cell of one and a cell of the other. A
+  creature 10 feet up is out of a 5-foot reach.
+- **Sight.** One creature has a line to another when any cell of one has
+  `lineOfSight` to any cell of the other, so a tall creature may see over what a
+  small one can't.
+- **Overlap.** Two spaces overlap when they share a cell. Creatures at different
+  heights may share a square.
+- **What holds a creature up** is `heldUp`, a [composed derived
+  value](../docs/format.md#composed-derived-values) of `combat` with
+  `combine: any`. Its sources are:
+  - **ground:** the cell under one of its lowest cells is filled. The bottom of
+    the map is ground, so a creature stands on the lowest level, on any
+    obstacle, on a floor, and with part of its space over an edge.
+  - **water:** one of its lowest cells is `water`.
+  - **climbing:** `hold` is `climbing`, it is in a [place to
+    hold](#movement-and-falling), and it isn't Incapacitated.
+  - **flying:** `hold` is `flying`, and either it can hover, or it has a Fly
+    Speed above 0 and is neither Incapacitated nor Prone.
+  - **jumping:** `hold` is `jumping`.
+
+  `magic` adds a source for a spell such as Levitate. `hold` is a field of the
+  creature, `ground` by default, that each step sets. A creature that nothing
+  holds up [falls](#movement-and-falling).
+- **Growing.** A creature whose size grows keeps its anchor when its new space
+  fits there. Otherwise the anchor moves to the first cell, in the space's
+  order, where the new space fits and covers every cell the creature covered.
+  When there is none, as under a low ceiling, the change of size or form does
+  not happen, and what it cost is spent.
+- **Riding.** While it rides, a rider's space is its mount's, and the two don't
+  count as overlapping. Reach, range, and lines to and from the rider are
+  measured from that space, and it falls when its mount does.
+- **What an agent is told.** `known` holds the creature's own squares on a side
+  and its speeds, `me` its own `hold`, and `contact` the squares on a side and
+  the `hold` of each creature it reports. With `pos`, a gate works out a space,
+  a distance, and whether something stands or flies from evidence alone. Every
+  layer is public.
+- **The map answers what the SRD leaves to the GM**: how much an object covers,
+  whether a surface is hard to climb, and how high an obstacle to jump is. So no
+  rule unit about position is `referee` in the ledger.
+- **Written once.** These are [functions](../SPEC.md#functions) of `combat`,
+  over cells and squares on a side, which the rules, the gates, and the behavior
+  set all call:
+
+  | Function | Gives |
+  |---|---|
+  | `filled(c: cell): bool` | Whether the cell is filled |
+  | `spaceAt(at: cell, side: int): list<cell>` | The cells of a space |
+  | `fits(at: cell, side: int): bool` | Whether a space fits there |
+  | `rests(at: cell, side: int): bool` | Whether the ground holds it up there |
+  | `feetBetween(a: cell, sideA: int, b: cell, sideB: int): int` | The distance between two spaces |
+  | `clearLine(a: cell, sideA: int, b: cell, sideB: int): bool` | Whether one has a line to the other |
+  | `lineCells(a: cell, b: cell): list<cell>` | The cells strictly between two, on the line the [reference host](../docs/host.md#vertical-space) walks |
+  | `coverFrom(a: cell, sideA: int, b: cell, sideB: int, screens: list<cell>): int` | The [cover](#cover-and-areas) `b` has from `a`: 0 none, 1 Half, 2 Three-Quarters, 3 Total. `screens` are the cells of other creatures |
+
+  `feetBetween` asks the host once, for the nearest cell of each space.
+  Why: comparing every pair takes 4,096 questions for two Gargantuan creatures.
+
+**Writing a map.**
+
+- A map draws every level, lowest first, because an overhang, a window, and a
+  cellar can't be read from one picture. A level that repeats an earlier one is
+  a YAML alias, so a map costs its different levels and a line for each other
+  one:
+
+  ```yaml
+  legend: { '.': {}, '#': { terrain: rock }, 'w': { low: 3 }, '/': { terrain: stairs } }
+  rows:
+    - ['########', '#/##...#', '#....w.#', '########']   # the lower room, its first stairs, and a low wall
+    - ['########', '#./#...#', '#......#', '########']
+    - ['########', '#../####', '########', '########']   # the floor between, open over the stairs
+    - &room ['########', '#......#', '#......#', '########']
+    - *room
+    - &air ['........', '........', '........', '........']
+    - *air
+  ```
+
+- **A floor fills a level.** Two storeys with 10-foot rooms are 5 levels: two of
+  room, one of floor, two of room.
+- **A pit** is drawn below the ground, which then stands a level or more above
+  the bottom of the map. A trapdoor is a filled cell that a rule opens, and what
+  stood on it falls.
+- **The map's top is the ceiling.** Nothing flies above it, so a map has as many
+  levels of air as its flyers should have.
+
+**Not changing.** The [format](../docs/format.md#vertical-space) and the [host contract](../docs/host.md#vertical-space).
+
+**Makes false.** Nothing beyond what the [Goal](#goal) lists.
+
+## Movement and falling
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** How a creature gets from one space to another, on the ground and off it, and what happens when nothing holds it up.
+
+**Shape.**
+
+- **One step at a time.** A creature moves by the intent `move`, whose params
+  are a `mode` and `to`, a cell one step from its `pos`. Each step is a decision
+  of its own, so a creature may act between two.
+  Why: a Fly Speed of 60 feet reaches 15,625 cells in open air. A step offers at
+  most 26 for each mode.
+- **A step** must fit where it ends. A step that changes more than one
+  coordinate must also fit at every place reached by making only some of those
+  changes, which is the grid's Corners rule for a whole space. Stairs are the
+  exception.
+- **Modes.** Each uses its own speed. What is left of a speed is that speed,
+  with what Dash added, less every foot moved this turn in any mode.
+
+  | `mode` | Speed | Extra cost for each foot | Steps |
+  |---|---|---|---|
+  | `walk` | Speed | None | To the same level, and by stairs |
+  | `crawl` | Speed | 1 | As `walk`. The only mode of a Prone creature |
+  | `climb` | Climb Speed, or Speed | 1 without a Climb Speed | To a place to hold, or from one to where the ground holds it up. One of the two is off the ground |
+  | `swim` | Swim Speed, or Speed | 1 without a Swim Speed | Into, through, and out of `water` |
+  | `fly` | Fly Speed | None | Any |
+  | `burrow` | Burrow Speed | None | Into, through, and out of `earth`, which only this mode enters |
+
+- **Cost.** A step costs 5 feet, 5 more when its mode costs extra, and 5 more
+  when a cell it enters is Difficult Terrain: one whose terrain is `difficult`
+  or `stairs`, that has a `low` obstacle, or that is in the space of a creature
+  that is neither Tiny nor an ally. The dearest cell sets the cost.
+- **Paths.** The same functions are the `step`, `passable`, and `cost` of a
+  [path](decisions.md#path-distance), `way`, that takes the mover and the mode,
+  so a way costs what its steps cost. No rule asks `reachable` for a flyer: the
+  search would pass [`MAX_PATH_NODES`](decisions.md#bounds).
+- **Stairs.** From a space with a lowest cell in `stairs`, a creature may walk
+  to the level above, over any side or corner, when it fits there and directly
+  above where it stands. It walks back down the same way. No other step of
+  `walk` changes level.
+- **Climbing.** A place to hold is a space with a cell of `ladder`, or with a
+  cell that has a filled cell of the map among the eight around it, on its own
+  level or the level below. The level below is what lets a creature climb over
+  an edge.
+  - The filled cell's `grip` says how. `good` needs no check. `poor` needs a DC
+    15 Strength (Athletics) check on the first such step of a turn, and a
+    failure spends the step's cost and leaves the creature where it was. `none`
+    needs a Climb Speed.
+  - The Spider Climb trait and spell need no check, and also hold to a filled
+    cell above.
+- **Jumping** is an intent of its own, `jump`, whose `to` is where the jump
+  ends. The creature passes each place on the way as a step does: it must fit
+  there, pays 5 feet of Speed for it, and may provoke an Opportunity Attack. A
+  jump's feet are halved unless the creature has just walked 10 feet, and count
+  in whole squares.
+  - **A Long Jump** covers up to the Strength score, on one level and in one of
+    eight directions. It takes as many steps as the squares it covers and the
+    creature's squares on a side, so 10 feet clears a pit two squares wide.
+  - **A High Jump** rises up to 3 plus the Strength modifier, straight up, and
+    may end with one step to the side where the ground holds the creature up,
+    such as a ledge. One that ends in the air sets `hold` to `jumping`, so the
+    creature may act there, until its next step or the end of its turn.
+  - Landing in Difficult Terrain needs a DC 10 Dexterity (Acrobatics) check, or
+    the creature is Prone. Passing over a `low` obstacle needs a DC 10 Strength
+    (Athletics) check, and the obstacle may be no taller than a quarter of the
+    jump. Otherwise the jump ends before the obstacle.
 - **Other creatures.** A creature may pass through the space of an ally, of an
   Incapacitated or Tiny creature, and of one two or more sizes larger or
-  smaller. The space is Difficult Terrain unless that creature is Tiny or an
-  ally. No move is offered that ends in a space overlapping one the mover has
-  been told of. A creature that ends a turn overlapping another is Prone, unless
-  it is Tiny or the larger of the two. So an overlap is not a failed check.
-- **No squeezing.** The SRD 5.2 has no rule for it: a creature needs its whole
-  space.
-- **Growing.** A creature whose size grows keeps its anchor when its new
-  footprint is in bounds there. Otherwise the anchor moves to the first cell, in
-  the space's order, whose footprint is in bounds and covers every square the
-  creature covered. When there is none, the change of size or form does not
-  happen, and what it cost is spent.
-- **Flying.** An intent raises or lowers `altitude`, for 5 feet of movement each
-  5 feet, by a creature with a Fly Speed. A creature above the ground that is
-  Incapacitated, Prone, or without a Fly Speed falls at once unless it can
-  hover: `altitude` becomes 0, it takes 1d6 Bludgeoning damage for each 10 feet
-  it fell, 20d6 at most, and it is Prone unless it took no damage.
-- **Areas.** A spell aimed at a point is aimed at a cell on the ground. A Sphere
-  catches each creature within its radius of the point by the distance above.
-  Other shapes catch a creature when they cover one of its squares and reach one
-  of its levels.
-- **What an agent is told.** `known` holds the creature's own squares on a side,
-  `me` its own altitude, and `contact` both for each creature it reports, so a
-  gate works out a footprint and a distance from evidence alone.
-- **Written once.** The cells of a footprint, the distance between two spaces,
-  and whether one has a line to the other are [functions](../SPEC.md#functions)
-  of `combat`, over cells, squares on a side, and altitudes, which the rules,
-  the gates, and the behavior set all call. Each rule that measures has a test
-  with a creature above the ground.
-  Why: a rule that calls `distance` alone ignores height, and nothing fails.
-- **Obstacles have no height.** `blocksMove` and `blocksSight` hold for a whole
-  cell, so nothing flies or sees over a boulder, and no map has two floors. A
-  rule unit that needs either is `referee` in the ledger.
+  smaller. A step that ends overlapping a creature the mover has been told of is
+  offered only through such a space, and only when what is left of the mode's
+  speed reaches a free space, counting every step to it as Difficult Terrain.
+  Until the mover is in a free space, its only options are steps, while it has
+  any. A creature that ends a turn overlapping another is Prone, unless it is
+  Tiny or the larger of the two. So an overlap is not a failed check.
+- **Falling.** A creature that nothing holds up falls at once, before anything
+  else is decided: when it walks off an edge, is pushed over one, loses what it
+  stood on, stops flying, or lets go.
+  - It drops straight down to the first level where the ground or water holds it
+    up. It takes 1d6 Bludgeoning damage for each 10 feet it fell, 20d6 at most,
+    and is Prone unless it took no damage. A drop of 5 feet does nothing else.
+  - A creature that falls into water may use its Reaction for a DC 15 Strength
+    (Athletics) or Dexterity (Acrobatics) check to halve the damage.
+  - A fall is one procedure of `combat`, and provokes no Opportunity Attack.
+    Before the creature drops it emits `creature.falling: { who: creature, feet:
+    int }`, which returns `slowed: bool` and `less: int`. A slowed creature, as
+    by Feather Fall, sinks 60 feet at once and again on each of its turns, held
+    up between by a source of `heldUp`, and takes no damage. `less` comes off
+    the damage, as by Slow Fall.
+  - It may land in the space of another creature, and then the rule for ending a
+    turn there applies.
+- **Being moved.** A push or a pull goes along the level unless its text says
+  otherwise, stops at the first place where the space doesn't fit, and sets
+  `hold` to `ground` unless the creature is flying.
+- **In a scenario** a creature may be placed in the air with `hold: flying`. Any
+  other with nothing under it falls before the first decision.
 
-**Not changing.** The [host contract](../docs/host.md), what a map holds, and [vertical space](../docs/format.md#vertical-space), which this ruleset does not use.
+**Not changing.** A path's search and bounds.
+
+**Makes false.** Nothing beyond what the [Goal](#goal) lists.
+
+## Cover and areas
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** What an obstacle hides of a target, which cells an area covers, and which points a spell is offered.
+
+**Shape.**
+
+- **Cover** is how much of the target's space is covered, seen from a cell of
+  the attacker. It is 0 to 4 quarters for each cell of the target, the most that
+  anything on the way to it gives:
+
+  | On the way to the target's cell | Quarters |
+  |---|---|
+  | No `lineOfSight` | 4 |
+  | A cell with `low` or `cover` | `4 * low / 5`, rounded down, or `cover`, whichever is more |
+  | A cell of another creature's space | 2 |
+
+  On the way are the [`lineCells`](#position), so what shares a cell with the
+  attacker or the target covers nothing, and neither does a mount for its rider.
+  Half Cover is at least half of all the target's quarters, Three-Quarters Cover
+  at least three quarters, and Total Cover all of them. An attacker with several
+  cells uses the one that leaves the target least cover.
+  - A 3-foot wall gives a Medium creature behind it Half Cover, a 4-foot one
+    Three-Quarters, and a Large creature none.
+  - From high enough, the line passes over the wall, and the target has no cover
+    from it.
+- **Areas** are sets of cells, measured from a point of origin that is a cell. A
+  cell is in the area only when the origin has `lineOfSight` to it, and a
+  creature is caught when any cell of its space is in. Cover against an area's
+  saving throw is measured from the origin.
+
+  | Shape | Its cells |
+  |---|---|
+  | Sphere | Within the radius of the origin, by `distance` |
+  | Emanation | Within the distance of the creature's space, outside it, with a line from any of its cells |
+  | Cylinder | Within the radius on the level, from the origin's level up through the height, or down when the origin is its top |
+  | Cube | A block of cells. One aimed at a point stands on it, the origin in the middle of its lowest level, or next to the middle toward lower `x` and `y`. One that comes from a creature touches its space with a face, anywhere along it, and the origin is the creature's cell nearest the block |
+  | Cone | Within the length by `distance`, and off the axis by no more than half the distance along it. The origin is left out |
+  | Line | Within the length by `distance`, and off the axis by no more than half of 5 feet. The origin is left out. A wider Line adds rows beside it, lower `x`, then `y`, first |
+
+  For a cell `d` from the origin and an axis `v`, with `s = d·v`, a Cone holds
+  it when `s > 0` and `4 (d·d)(v·v) <= 5 s²`, and a Line when `s > 0` and `4
+  ((d·d)(v·v) - s²) <= v·v`. Both are whole numbers.
+- **Any point may be aimed at**, on the ground or in the air, that is in range,
+  isn't filled, and has a line from the caster's space. What differs is how it
+  is offered:
+
+  - **An area that is over at once** (Fireball, a Cone, a Line) is offered one
+    point for each different set of creatures it would catch, among those the
+    caster recalls, itself and its allies included. The point is the one whose
+    farthest catch is nearest, then the first in the space's order.
+    Why: two points that catch the same creatures are the same choice. In open
+    air they are hundreds of options, and as sets a few.
+  - It has two params: `mark`, a key of `recall.contact`, and `at`, the points
+    whose first catch is `mark`, in key order. `at` looks only within the area's
+    size of `mark`. The slot level comes after both, so the points are worked
+    out once.
+  - A shape that comes from the caster is offered the same way, over directions
+    in place of points: to each cell 15 feet away, 218 in open air, and to each
+    creature the caster recalls. A Cube is offered over the blocks that touch
+    the caster.
+  - **What stays, or arrives** (a cloud, a wall, a summoned creature, a
+    teleport) is offered each cell in range that the ground holds up, as a flat
+    map would offer each square, with a [ranged](../docs/format.md#intents)
+    `up`: the feet above that cell, in steps of 5, to the first filled cell or
+    the end of the range. `up` is 0 for a spell whose text puts it on the
+    ground. A cell is offered when the caster has a line to it, or to a cell
+    above it that `up` can reach. A wall is aimed at its middle, and a prompt
+    then asks which of four ways it runs.
+  - An area put at a point with no line to it comes into being at the last cell
+    the line reaches, as the SRD says of an unseen point. A creature that would
+    arrive at one, or where it doesn't fit, appears in the nearest free space
+    that the caster has a line to.
+- A test compares the sets offered with those of every point in range, worked
+  out one by one.
+
+**Not changing.** What a ranged param is, and that a gate can't read one.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
@@ -518,3 +782,12 @@ spell.
 **Not changing.** How a test is written ([`docs/testing.md`](../docs/testing.md)), and what a recorded match holds.
 
 **Makes false.** Nothing found.
+
+## Open questions
+
+Not contract. Resolve one by editing this file, then delete it here.
+
+- **May a creature enter an opening one size too small for it?** The SRD 5.2 has
+  no squeezing rule by name, but its list of Difficult Terrain has "a narrow
+  opening sized for a creature one size smaller than you". So a Large creature
+  could go through a 5-foot door, at double cost. [Fitting](#position) refuses it.
