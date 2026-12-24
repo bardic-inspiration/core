@@ -117,7 +117,7 @@ generated artifacts match their sources without modifying files:
   typechecks a downstream TypeScript consumer against the emitted declarations.
 - **Worker bundle size:** [`scripts/check.ts`](../scripts/check.ts) builds the
   minified browser worker bundle from `src/index.ts` and fails if it exceeds
-  500 kB minified or 120 kB gzip. Performance targets measured in time or
+  1,000 kB minified or 250 kB gzip. Performance targets measured in time or
   memory are reported by `npm run bench` (and `npm run browser` where Chromium
   is installed), never gated.
 
