@@ -9,7 +9,8 @@ bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
 expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public
-constants, [public kinds](../docs/format.md#public-kinds) and globals, and the
+constants, [public kinds](../docs/format.md#public-kinds) and
+[globals](../SPEC.md#public-globals), and the
 [public map](../docs/format.md#the-public-map), and nothing else of the state.
 
 Wherever this spec writes `exp`, `ln` or `pow`, it means
@@ -117,7 +118,7 @@ actors:
   they were taken. That matters only where `memory.length` cuts between them, and
   a ruleset that wants the exact order tells a finer time.
 - **Age is in the units of a clock the agent can read:** a reported time or a
-  public global. Core supplies none, so time an agent was not told of never
+  [public global](../SPEC.md#public-globals). Core supplies none, so time an agent was not told of never
   ages a precedent. An age that is not a finite number is a `RuleError`.
 - **`recall` or `reports`** is the author's choice in `in`. From `recall`, the
   effects that [edit it](../docs/format.md#recall) change precedents with no
