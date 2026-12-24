@@ -1,0 +1,211 @@
+# International draughts (FMJD rules), and Brazilian draughts: the same rules on
+# the 8 by 8 board. SPIKE: thrown away.
+#
+# Everything on the board is public. A quiet move is read straight off the
+# board: `steps` is a derived value, a ray for a king. A capture is not: the
+# longest one is mandatory, so the rules search every route before the player is
+# asked, and tell the player the routes that take the most (`capture`). The
+# search is breadth first over locals and logs nothing.
+format: 4
+ruleset: { id: draughts, version: 0.1.0, title: International draughts }
+
+seats: [white, black]
+
+space:
+  grid: square
+  adjacency: 8
+  size: { min: [8, 8], max: [10, 10] }
+  map: { standard: international }
+
+tables:
+  # The four diagonals: the first two go up the board.
+  dx: [1, -1, 1, -1]
+  dy: [1, 1, -1, -1]
+
+globals:
+  first: { type: seat, default: white, doc: Who moves first. A scenario may give a position with black to move. }
+  blocked: { type: string, default: "", doc: The seat that had no legal move. }
+  quiet: { type: int, default: 0, doc: King moves in a row with no capture and no man moved. }
+  seen: { type: list<string>, default: [], doc: Each position that has stood since the last capture or man move. }
+  repeated: { type: bool, default: false, doc: A position has stood three times. }
+
+kinds:
+  player:
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+  piece:
+    public: true
+    fields:
+      owner: { type: seat, public: true }
+      pos: { type: cell, public: true }
+      king: { type: bool, default: false, public: true }
+    derived:
+      farRow: { type: int, value: "self.owner == 'white' ? space.height - 1 : 0" }
+      reach: { type: int, doc: How far it moves along a diagonal., value: "self.king ? max(space.width, space.height) - 1 : 1" }
+      steps:
+        type: list<cell>
+        doc: >-
+          The empty squares this piece can move to without capturing. Square
+          `i` is `i / 4 + 1` squares along diagonal `i % 4`, and every square
+          on the way there is empty. A man goes one square, up the board only.
+        value: >-
+          range(4 * self.reach)
+            .filter(i, self.king || (i % 4 < 2) == (self.owner == 'white'))
+            .filter(i, range(i / 4 + 1).all(j, cel.bind(t, self.pos.offset(tables.dx[i % 4] * (j + 1), tables.dy[i % 4] * (j + 1)),
+              inBounds(t) && !all.piece.exists(p, p.pos == t))))
+            .map(i, self.pos.offset(tables.dx[i % 4] * (i / 4 + 1), tables.dy[i % 4] * (i / 4 + 1)))
+    checks:
+      - that: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
+        message: a piece stands on a dark square of the board
+      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
+        message: two pieces cannot share a square
+
+reports:
+  # One route that takes the most pieces, told to the player to move. `path`
+  # is the squares the piece lands on, in order, and `taken` the squares it
+  # takes from, one for each landing.
+  capture:
+    recall: false
+    fields: { piece: string, path: list<cell>, taken: list<cell> }
+
+procedures:
+  findCaptures:
+    doc: >-
+      Tells a player every capture that takes the most pieces. A route is a
+      list of cells: where the piece starts, then a square it takes from and
+      the square it lands on, for each piece taken. A taken piece stays on the
+      board until the move is over, so it blocks, and cannot be jumped twice.
+    params: { player: player }
+    do:
+      - let:
+          w: space.width
+          # What stands on each square: 0 nothing, 1 the player's own, 2 the other's.
+          board: >-
+            range(space.width * space.height).map(i, cel.bind(c, cell(i % space.width, i / space.width),
+              all.piece.exists(q, q.pos == c && q.owner == player.seat) ? 1 : (all.piece.exists(q, q.pos == c) ? 2 : 0)))
+          best: 1
+          routes: "[[cell(0, 0)]].filter(r, false)"
+          movers: "['']. filter(m, false)"
+      - each: p
+        in: "all.piece.filter(p, p.owner == player.seat)"
+        do:
+          - let: { paths: "[[p.pos]]", taken: 0 }
+          - while: "paths.size() > 0"
+            do:
+              - let: { next: "[[cell(0, 0)]].filter(r, false)" }
+              - each: path
+                in: paths
+                do:
+                  - let: { here: "path[path.size() - 1]" }
+                  # Landing `i` is `i / 4 + 2` squares along diagonal `i % 4`. It is
+                  # empty, and exactly one square on the way holds a piece: the
+                  # other player's, and not one this route has taken.
+                  - let:
+                      more: >-
+                        range(4 * p.reach)
+                          .filter(i, inBounds(here.offset(tables.dx[i % 4] * (i / 4 + 2), tables.dy[i % 4] * (i / 4 + 2))))
+                          .map(i, [here.offset(tables.dx[i % 4] * (i / 4 + 2), tables.dy[i % 4] * (i / 4 + 2))]
+                            + range(i / 4 + 1).map(j, here.offset(tables.dx[i % 4] * (j + 1), tables.dy[i % 4] * (j + 1)))
+                                .filter(c, c != p.pos && board[c.y * w + c.x] != 0))
+                          .filter(hit, (hit[0] == p.pos || board[hit[0].y * w + hit[0].x] == 0)
+                            && hit.size() == 2 && board[hit[1].y * w + hit[1].x] == 2
+                            && !range((path.size() - 1) / 2).exists(n, path[2 * n + 1] == hit[1]))
+                          .map(hit, path + [hit[1], hit[0]])
+                  - let: { next: "next + more" }
+              - if: "next.size() > 0"
+                then:
+                  - let: { taken: "taken + 1" }
+                  - if: "taken > best"
+                    then:
+                      - let: { best: taken, routes: "routes.filter(r, false)", movers: "movers.filter(m, false)" }
+                  - if: "taken == best"
+                    then:
+                      - let: { routes: "routes + next", movers: "movers + next.map(n, p.id)" }
+              - let: { paths: next }
+      - each: i
+        in: "range(routes.size())"
+        do:
+          - observe:
+              to: player
+              report: capture
+              key: "string(i)"
+              with:
+                piece: "movers[i]"
+                path: "range((routes[i].size() - 1) / 2).map(n, routes[i][2 * n + 2])"
+                taken: "range((routes[i].size() - 1) / 2).map(n, routes[i][2 * n + 1])"
+
+  moved:
+    doc: Ends a move. Crowns a man that stops on the far row, and counts toward the draws.
+    params: { piece: piece, quiet: bool }
+    do:
+      - if: "!piece.king && piece.pos.y == piece.farRow"
+        then:
+          - set: { piece.king: true }
+      - if: quiet
+        then:
+          - let: { key: "piece.owner" }
+          - each: q
+            in: "sortBy(all.piece, all.piece.map(q, q.pos.y * space.width + q.pos.x))"
+            do:
+              - let: { key: "key + (q.owner == 'white' ? (q.king ? 'W' : 'w') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)" }
+          - set: { game.quiet: "game.quiet + 1" }
+          - set: { game.seen: "game.seen + [key]" }
+          - if: "game.seen.filter(k, k == key).size() >= 3"
+            then:
+              - set: { game.repeated: true }
+        else:
+          - set: { game.quiet: 0, game.seen: "game.seen.filter(k, false)" }
+
+intents:
+  capture:
+    doc: Take the most pieces that can be taken, along one route.
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, reports.capture.exists(r, r.fields.piece == p.id))" }
+      path: { type: list<cell>, in: "reports.capture.filter(r, r.fields.piece == piece.id).map(r, r.fields.path)" }
+      taken: { type: list<cell>, in: "reports.capture.filter(r, r.fields.piece == piece.id && r.fields.path == path).map(r, r.fields.taken)" }
+    effects:
+      - each: captured
+        in: "all.piece.filter(q, taken.exists(c, c == q.pos))"
+        do:
+          - destroy: captured
+      - set: { piece.pos: "path[path.size() - 1]" }
+      - call: moved
+        with: { piece: piece, quiet: false }
+
+  step:
+    doc: Move without capturing. Not allowed while any capture is available.
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat)" }
+      to: { type: cell, in: piece.steps }
+    gate:
+      - "reports.capture.size() == 0"
+    effects:
+      - let: { quiet: "piece.king" }
+      - set: { piece.pos: to }
+      - call: moved
+        with: { piece: piece, quiet: quiet }
+
+flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
+  - while: true
+    do:
+      - each: player
+        in: "sortBy(all.player, all.player.map(p, p.seat == game.first ? 0 : 1))"
+        do:
+          - call: findCaptures
+            with: { player: player }
+          - prompt:
+              agent: player
+              offer: [capture, step]
+              ifNone:
+                - set: { game.blocked: player.seat }
+                - evaluateEnd: blocked
+          - withdraw: { to: player, report: capture }
