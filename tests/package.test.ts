@@ -24,7 +24,7 @@ import {
 import { verifyReleaseVersion } from '../scripts/release-check.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content'];
 
 function walkFiles(dir: string): string[] {
   const out: string[] = [];

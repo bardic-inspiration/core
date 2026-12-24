@@ -65,6 +65,8 @@ export interface KindDoc {
   visible?: VisibleDoc;
   /** Whether every agent knows, at every moment, which of its entities are live. Absent: private. */
   public?: boolean;
+  /** `shared`: one instance per match, which nothing writes or destroys. Absent: `template`. */
+  content?: 'template' | 'shared';
   fields?: Record<string, string | KindFieldDoc>;
   derived?: Record<string, DerivedDoc>;
   checks?: CheckDoc[];
@@ -416,6 +418,15 @@ export interface MapDoc {
   cells?: MapCells;
   /** Named places: a point, or with `size` an area from that corner. */
   places?: MapPlaces;
+}
+
+export interface ContentDoc {
+  format: number;
+  content: { id: string; version: string; title?: string };
+  ruleset: { id: string; version: string };
+  /** Extensions whose declarations the entries use; each must be among the registry's layers. */
+  extensions?: string[];
+  entries: Record<string, { kind: string; fields?: Record<string, unknown>; links?: { rel: string; to: string }[] }>;
 }
 
 export interface ScenarioDoc {

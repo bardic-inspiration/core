@@ -14,6 +14,7 @@ import { compile } from './compile/resolve.ts';
 import { listedModules } from './compile/modules.ts';
 import { standardKit } from './kit.ts';
 import type { SpaceMap } from './lib/functions.ts';
+import { loadContent, type ContentLibrary } from './runtime/content.ts';
 import { loadMap } from './runtime/map.ts';
 import { loadScenario, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
@@ -28,6 +29,7 @@ export interface ProjectDocs {
   behaviors: Record<string, unknown>;
   maps: Record<string, unknown>;
   scenarios: Record<string, unknown>;
+  content: Record<string, unknown>;
 }
 
 export interface LoadProjectOptions {
@@ -45,12 +47,13 @@ export interface LoadProjectOptions {
   host?: ScenarioOptions['host'];
 }
 
-/** A compiled ruleset directory: registry, behaviors, maps by id, and scenarios by id. */
+/** A compiled ruleset directory: registry, behaviors, content, maps by id, and scenarios by id. */
 export interface Project {
   registry: Registry;
   behaviors: Behaviors;
   maps: Record<string, SpaceMap>;
   scenarios: Record<string, Scenario>;
+  content: ContentLibrary;
 }
 
 /** Default export signature of a setup module passed to `simulateInWorkers`. */
@@ -80,7 +83,8 @@ function readYamlDir(dir: string): Record<string, unknown> {
 
 /**
  * Reads a ruleset directory laid out with `ruleset.yaml` and optional
- * `modules/`, `extensions/`, `behaviors/`, `maps/`, and `scenarios/` subdirectories.
+ * `modules/`, `extensions/`, `behaviors/`, `maps/`, `scenarios/`, and `content/`
+ * subdirectories.
  */
 export function readProject(dir: string): ProjectDocs {
   return {
@@ -90,10 +94,18 @@ export function readProject(dir: string): ProjectDocs {
     behaviors: readYamlDir(join(dir, 'behaviors')),
     maps: readYamlDir(join(dir, 'maps')),
     scenarios: readYamlDir(join(dir, 'scenarios')),
+    content: readYamlDir(join(dir, 'content')),
   };
 }
 
-/** Compiles what `readProject` reads into a `Registry`, `Behaviors`, `SpaceMap`s, and `Scenario`s. */
+/** Whether every extension a document says it needs is among the registry's layers. A document that is no object is left to be refused. */
+function extensionsLoaded(registry: Registry, raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return true;
+  const needed = (raw as { extensions?: unknown }).extensions;
+  return !Array.isArray(needed) || needed.every((id) => registry.layers.some((layer) => layer.id === id));
+}
+
+/** Compiles what `readProject` reads into a `Registry`, `Behaviors`, a `ContentLibrary`, `SpaceMap`s, and `Scenario`s. */
 export function loadProject(dir: string, options: LoadProjectOptions = {}): Project {
   const docs = readProject(dir);
   const kit = 'kit' in options ? options.kit : standardKit;
@@ -127,15 +139,10 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   } else {
     const names = Object.keys(docs.behaviors);
     const ordered = names.includes('default') ? ['default', ...names.filter((name) => name !== 'default')] : names;
-    const loadedLayers = new Set(registry.layers.map((layer) => layer.id));
-    const fits = (raw: unknown): boolean => {
-      if (typeof raw !== 'object' || raw === null) return true;
-      const needed = (raw as { extensions?: unknown }).extensions;
-      return !Array.isArray(needed) || needed.every((id) => typeof id === 'string' && loadedLayers.has(id));
-    };
-    behaviorDocs = ordered.map((name) => docs.behaviors[name]).filter(fits);
+    behaviorDocs = ordered.map((name) => docs.behaviors[name]).filter((raw) => extensionsLoaded(registry, raw));
   }
   const behaviors = compileBehaviors(registry, behaviorDocs);
+  const content = loadContent(registry, Object.values(docs.content).filter((raw) => extensionsLoaded(registry, raw)));
 
   const maps: Record<string, SpaceMap> = {};
   const rawMapsById: Record<string, unknown> = {};
@@ -159,7 +166,7 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
     scenarios[id] = scenario;
   }
 
-  return { registry, behaviors, maps, scenarios };
+  return { registry, behaviors, maps, scenarios, content };
 }
 
 function workerExecArgv(workerUrl: URL, setupUrl: string): string[] | undefined {

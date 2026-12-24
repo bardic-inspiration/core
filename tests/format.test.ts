@@ -255,6 +255,7 @@ describe('types, schemas, and generated validators', () => {
 
   it('accepts and refuses the same documents as runtime Ajv', () => {
     const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
+    const content = { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token' } } };
     const docs: Record<DocumentType, any[]> = {
       ruleset: [
         tiny(), { ...tiny(), rules: 1 }, { ...tiny(), flow: 3 }, { format: 3 },
@@ -276,6 +277,7 @@ describe('types, schemas, and generated validators', () => {
       behaviorSet: [tinyBehaviors(), tinyBehaviors({ bad: { nope: 1 } })],
       map: [map(), { ...map(), format: 3 }, { ...map(), rows: [''] }],
       scenario: [tinyScenario(), { ...tinyScenario(), seats: {} }, { ...tinyScenario(), limits: { maxDecisions: 0 } }],
+      content: [content, { ...content, entries: { a: {} } }, { ...content, format: 3 }],
     };
     for (const [type, list] of Object.entries(docs) as [DocumentType, any[]][]) {
       const generated = (standalone as unknown as Record<DocumentType, (doc: unknown) => boolean>)[type];

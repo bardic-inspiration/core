@@ -159,6 +159,9 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const why = ownership && outOfReach(ownership, authorAt(ownership, path), key, what);
     if (why) report('closed', path, why);
   };
+  const refuseShared = (path: string, kind: string) => {
+    if (kinds.get(kind)?.shared) issue('invalid', path, `"${kind}" is a shared kind: nothing writes its fields or destroys it`);
+  };
   const reachName = (path: string, noun: string, name: string) => reach(path, `${noun} ${name}`, `${noun} "${name}"`);
   const reachMember = (path: string, kind: string, member: string, report?: Parameters<typeof reach>[3]) =>
     reach(path, `member ${kind}.${member}`, `member "${kind}.${member}"`, report);
@@ -303,6 +306,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const spec: KindSpec = {
       name, fields: new Map(), derived: new Map(), traversals: new Map(), checks: [],
       public: (kindDoc as { public?: boolean }).public === true,
+      shared: kindDoc.content === 'shared',
       handle: undefined as never,
     };
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
@@ -1302,6 +1306,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
             issue('unknown', at, `no such address "${address}"`);
             return [];
           }
+          if (owner !== 'game') refuseShared(at, (here().get(owner) as { kind: string }).kind);
           let target = spec.type;
           if (indexed) {
             if (spec.type.k !== 'map') {
@@ -1353,6 +1358,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       } else if ('destroy' in fx) {
         const target = expr(fx.destroy, here(), `${path}.destroy`);
         if (target !== FAILED && !target.type.startsWith('kind.')) issue('type', `${path}.destroy`, `destroy takes an entity, not a ${target.type}`);
+        else refuseShared(`${path}.destroy`, target.type.slice(5));
         out.push({ op: 'destroy', target });
       } else if ('link' in fx || 'unlink' in fx) {
         const op = 'link' in fx ? 'link' : 'unlink';

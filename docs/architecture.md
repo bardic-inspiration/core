@@ -32,8 +32,9 @@ hide information.
 
 - Geometry, rendering, and input. Core declares what is spatially possible;
   the engine answers spatial queries through the host contract.
-- The content library and the translator from it. Both are separate
-  projects; core only defines what the translator writes into.
+- A game's full content library and the translator that writes it. Both are
+  separate projects; core defines the
+  [content document](format.md#content-documents) the translator writes into.
 - Embedded host-language code and game-specific runtime branches. Authors
   express game concepts such as a betting round in the ruleset or kit.
 - A game AI library as a dependency.
@@ -180,6 +181,7 @@ documents (YAML, parsed to plain data by the caller)
   kit, ruleset, modules, extensions ─compile──▶ registry
   behavior sets ─────────────compileBehaviors─▶ behaviors   (against a registry)
   map ───────────────────────loadMap──────────▶ map         (against a registry)
+  content documents ─────────loadContent──────▶ library     (against a registry)
   scenario ──────────────────loadScenario─────▶ scenario    (against a registry and maps)
 
 registry + scenario + seed ──Match──▶ log ──fold──▶ state
@@ -190,14 +192,14 @@ registry + scenario + seed ──Match──▶ log ──fold──▶ state
 | Component | Owns | Never |
 |---|---|---|
 | Compiler (`src/compile/`) | Schema checks, pattern expansion, merging modules, merging extensions under `open`, resolving names, type-checking expressions. | Runs a rule. |
-| Runtime (`src/runtime/`) | Loading maps and scenarios, running the flow, enumerating decisions, applying effects, the log, fold, replay, forks, snapshots, seat streams, the ground. | Knows a game (`INV-1`); keeps state outside the log and a snapshot. |
+| Runtime (`src/runtime/`) | Loading maps, content and scenarios, running the flow, enumerating decisions, applying effects, the log, fold, replay, forks, snapshots, seat streams, the ground. | Knows a game (`INV-1`); keeps state outside the log and a snapshot. |
 | Function library (`src/lib/`) | The functions an expression may call, [core's `exp`, `ln` and `pow`](#deterministic-math), and the types of the host contract. | |
 | Reference host (`src/host/`) | The worked example of the host contract, used when an engine gives none. | Reads the ruleset or the match. |
 | Node helpers (`src/node.ts`, `src/worker.ts`), `scripts/` | Reading YAML and projects from disk, worker-thread batch simulation, the gate, play, simulation, batches and their summaries, browser timing. | Is reachable from `src/index.ts` or `src/kit.ts` (`INV-5`). |
-| Data (`kit/`, `rulesets/`, `data/`) | The kit, the shipped rulesets with their behavior sets, maps, and scenarios, and the recorded matches. | Carries code (`INV-1`). |
+| Data (`kit/`, `rulesets/`, `data/`) | The kit, the shipped rulesets with their behavior sets, maps, content, and scenarios, and the recorded matches. | Carries code (`INV-1`). |
 
 The rules never read a behavior, a driver, or a host's internals. A behavior
-set, a map, and a scenario are each checked against a registry, and can be
+set, a map, a content document, and a scenario are each checked against a registry, and can be
 changed or swapped without recompiling it.
 
 ### Deterministic math
@@ -228,7 +230,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
+| The format: ruleset, extension, kit, behavior set, map, content, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |
@@ -248,7 +250,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   validators match [`src/schemas.ts`](../src/schemas.ts) and
   [`src/kit.ts`](../src/kit.ts) matches [`kit/patterns.yaml`](../kit/patterns.yaml);
   compiles every shipped ruleset alone and with each of its extensions;
-  compiles every behavior set; loads every map and scenario; plays seeds 1 to
+  compiles every behavior set; loads every content document, map and scenario; plays seeds 1 to
   3 of every scenario to an end other than `limit`, and compares each with its
   recorded match; builds, packs, installs, and verifies `@bardic-inspiration/core`
   outside the repository in plain `node` (confirming every entry point works

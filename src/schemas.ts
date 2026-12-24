@@ -4,6 +4,7 @@
 // Each document type's schema is its own file under schemas/.
 
 import { behaviorSetSchema } from './schemas/behaviorSet.ts';
+import { contentSchema } from './schemas/content.ts';
 import { extensionSchema } from './schemas/extension.ts';
 import { kitSchema } from './schemas/kit.ts';
 import { mapSchema } from './schemas/map.ts';
@@ -12,7 +13,7 @@ import { rulesetSchema } from './schemas/ruleset.ts';
 import { scenarioSchema } from './schemas/scenario.ts';
 import type { Schema } from './schemas/shared.ts';
 
-export type DocumentType = 'ruleset' | 'module' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';
+export type DocumentType = 'ruleset' | 'module' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario' | 'content';
 
 export const schemas: Record<DocumentType, Schema> = {
   ruleset: rulesetSchema,
@@ -22,4 +23,5 @@ export const schemas: Record<DocumentType, Schema> = {
   behaviorSet: behaviorSetSchema,
   map: mapSchema,
   scenario: scenarioSchema,
+  content: contentSchema,
 };

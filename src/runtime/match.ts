@@ -278,6 +278,12 @@ export type Authored =
   | { unlink: { rel: string; from: string; to: string } };
 
 const SEAT: ValueType = { k: 'seat' };
+
+function refuseShared(registry: Registry, id: string, entity: { kind: string }): void {
+  if (registry.kinds.get(entity.kind)!.shared) {
+    throw new RuleError('not-allowed', `"${id}" is of the shared kind ${entity.kind}: nothing writes or destroys it`);
+  }
+}
 const MAX_STEPS = 1_000_000;
 
 export interface MatchOptions {
@@ -793,6 +799,7 @@ export class Match {
         const entity = scratch.entities[id];
         const spec = entity && registry.kinds.get(entity.kind)!.fields.get(field);
         if (!spec) throw new RuleError('missing', `no such address "${id}.${field}"`);
+        refuseShared(registry, id, entity);
         const type = key === undefined ? spec.type : spec.type.k === 'map' ? spec.type.val : undefined;
         if (!type || (key !== undefined && invalid(registry, world, scratch, (spec.type as { key: ValueType }).key, key))) {
           throw new RuleError('missing', `no such address "${id}.${field}.${key}"`);
@@ -811,6 +818,7 @@ export class Match {
         if (event) stage(event);
       } else if ('destroy' in change) {
         if (!scratch.entities[change.destroy]) throw new RuleError('missing', `no entity "${change.destroy}"`);
+        refuseShared(registry, change.destroy, scratch.entities[change.destroy]);
         stage({ t: 'destroy', id: change.destroy });
       } else {
         const op = 'link' in change ? 'link' : 'unlink';

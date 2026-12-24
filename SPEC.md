@@ -193,81 +193,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 instances of declared kinds (stat blocks, spells, weapons, items, cards).
 Why: 5e's stat blocks and spells are the largest case; a standard deck's
 cards, defined once and dealt in every card-game scenario, are the second.
-The four pieces below build it in order.
-
-### Kind content mode
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A kind says whether its content is copied for each placement or shared by all of them.
-Why: compile-time immutability guarantees entities sharing a reference cannot
-corrupt each other during play.
-
-**Shape.**
-
-- A `kind` may declare `content: template | shared` (default `template`):
-  - `template`: copied into a fresh instance per scenario placement, with its
-    own id and mutable state.
-  - `shared`: instantiated at most once per match as a shared read-only
-    reference (such as a spell definition). The compiler refuses any `set`
-    write to a field of, or `destroy` of, a `shared` kind (`INV-2`).
-
-**Not changing.** A kind that says nothing is `template`, so every kind written for v2.0.0 keeps its meaning.
-
-**Makes false.** [`docs/format.md`](docs/format.md#kinds): what a kind may declare.
-
-### Content documents
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A content document holds named entries, each an instance of a declared kind, for scenarios to place.
-
-**Shape.**
-
-```yaml
-format: 4
-content: { id: srd-core-monsters, version: 0.1.0, title: SRD 5.2 Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.1.0 }
-extensions: []
-entries:
-  worg:
-    kind: creature                 # template: each placement is a creature of its own
-    fields: { name: Worg }
-    links:
-      - { rel: block, to: worgBlock }
-  worgBlock:
-    kind: statBlock                # shared: one for every worg, and for a druid in its form
-    fields: { name: Worg, size: large, cr: "1/2", ac: 13, hitDice: 4, speed: 50, ability: { ... } }
-    links:
-      - { rel: strikes, to: worgBite }
-  worgBite:
-    kind: attack                   # shared
-    fields: { name: Bite, ability: str, dice: 1, die: 8, damageType: piercing, exposes: true }
-```
-
-- `loadContent(registry: Registry, docs: unknown[]): ContentLibrary` is
-  exported from `src/index.ts`.
-- Validates `format: 4`, a `content.version`, ruleset id/version
-  (`versionSatisfies`), loaded extensions, unique entry ids across `docs`,
-  declared kinds and relations, and the type of every provided field.
-- `shared` entries must supply all required fields and pass all `kind.checks`
-  in `loadContent`. `template` entries may omit scenario-supplied required
-  fields (such as `seat`, `side`, `pos`); provided fields are type-checked in
-  `loadContent`, and full `kind.checks` run when placed in a scenario.
-- Content documents never declare kinds, fields, rules, or behaviors (`INV-2`).
-- **On disk**, a content document is `content/<name>.yaml` beside
-  `ruleset.yaml`. `readProject` returns them as `content`, and `loadProject`
-  loads those whose `extensions` are loaded and gives them to every scenario.
-  `check` loads each one.
-  Why: it is how behavior sets are found. This was the planning session's call.
-
-**Not changing.** What a map, a behavior set, or an extension may hold.
-
-**Makes false.**
-
-- [`docs/architecture.md`](docs/architecture.md#purpose--non-goals): the content library is a separate project, and core only defines what the translator writes into. The [Components](docs/architecture.md#components) diagram and [Interfaces](docs/architecture.md#interfaces) list every document type.
-- [`docs/matches.md`](docs/matches.md#compiling): which documents name the ruleset they are written for.
-- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema; [Every export](docs/api.md#every-export); and under [Node helpers](docs/api.md#node-helpers), the directories `readProject` reads.
+[Content documents](docs/format.md#content-documents) hold them, and the pieces below build the rest, in order.
 
 ### Scenarios placing content and character slots
 
@@ -293,11 +219,12 @@ slots:
   - a placed template's `links` are instantiated: a link to a `shared` entry
     targets that entry, and a link to a `template` entry targets a fresh
     clone with id `<placementId>/<entryId>`, one per placement;
-  - every `shared` entry a placement reaches, directly or through links, is
-    created once, with its content id as its entity id, before the
+  - every `shared` entry a placement reaches, directly or through links and
+    `ref` fields, is created once, with its content id as its entity id, before the
     scenario's own entities, in the order of the content documents and their
     entries. A scenario entity id equal to a created shared entry's id is a
     `CompileError`;
+  - `loadProject` gives the content it loads to every scenario;
   - `slots` declares named character places filled by
     `options.characters[slotName]` (an `ExportDoc`), with the slot's `fields`
     overriding the export's carried values. Missing a declared slot or passing
