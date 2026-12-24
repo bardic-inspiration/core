@@ -452,6 +452,10 @@ condition holds; its condition sees the same discrete params as the scores it
 scales, and a negative factor turns a score around (`move: -1` makes "towards
 the prey" into "away from it").
 
+A set may also say how to read what the agent was told others did
+([Precedents](#precedents)), and a behavior how many of those it reads and how
+much each counts.
+
 `intents` says the same as `scores` (`intents: { endTurn: 1 }`), and also
 takes [terms](#considerations). One behavior scores an intent under one of the
 two, not both.
@@ -584,7 +588,8 @@ stream, so the rules' dice are untouched.
 
 `extends` names a behavior to inherit from. A child's `select` replaces the
 parent's whole. Its `intents`, `scores` and
-`chooseParam` replace the parent's by name, and its goals by their `name`.
+`chooseParam` replace the parent's by name, and its goals by their `name`. It
+overrides the parent's `memory` settings one by one.
 Where both give an intent terms, a term replaces the parent's term with the
 same `use`, new ones follow, and `combine` stays the parent's unless the child
 says. A child drops a term by giving it weight 0. A cycle of `extends`, or a
@@ -592,12 +597,102 @@ parent no set defines, is refused.
 
 Several sets given together merge in order, by the same rules: a later set adds
 behaviors, and adds to or replaces the intents, terms and goals of earlier
-ones. It replaces a helper or a consideration of the same name. That is how a
+ones. It replaces a helper or a consideration of the same name, and
+`precedents` and `actors` whole. That is how a
 variant overlays the default without editing it, and how an extension's intents
 get scored: a set lists the `extensions` it needs
 ([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
 `extends` is read after the sets merge, so a child inherits what a later set
 changed in its parent.
+
+### Precedents
+
+A **precedent** is an action the deciding agent has evidence of: who appeared to
+act, as the key the agent knows them by, which intent it looked like, how old
+it is, and the actor's archetype and kind where the agent knows them. The rules
+tell each witness what it saw, as a [report](#reports), which the
+[`witness`](#patterns) pattern keeps. That a report means "this agent chose
+that intent" is an inference, so the behavior set says how to read it, in two
+sections beside `helpers` and `considerations`:
+
+```yaml
+precedents:                       # one precedent for each item of `in`
+  each: r
+  in: recall.acted
+  actor: r.fields.who
+  intent: r.fields.did
+  age: "reports.clock[0].fields.round - r.fields.at"
+actors:                           # the agents this one can tell apart
+  - { each: c, in: recall.contact, key: c.key, archetype: c.fields.looks, kind: "'creature'" }
+```
+
+`in` is a list, and `each` names its item in the expressions beside it. Each is
+in [evidence scope](#evidence-scope) and may call the set's helpers. They read
+for the agent and not for an intent, so `actor` is not in scope.
+
+| Part | Comes from | When the evidence lacks it |
+|---|---|---|
+| Actor | `precedents.actor`, a string: the key the rules told the witness | Required. An expression can supply what the report does not: in a game with one opponent, `"'opponent'"`. |
+| Intent | `precedents.intent`: a field declared as an enum of intent names, or the name of one intent | Required. A report that always means one intent is given its name: `"'fire'"`. |
+| Age | `precedents.age`, a number. Below 0 it counts as 0. | Left out, every age is 0. |
+| Archetype | `archetype`, a string, in the entry of `actors` whose `key` equals the actor | Left out, or `''`: the actor has none. |
+| Kind | `kind`, a string, in the same entry | Left out, or `''`: the actor has none. |
+
+- Entries of `actors` are read in the order written, and each entry's items in
+  the order of its `in`. The first whose `key` equals the actor describes it. An
+  actor that no entry lists is still a precedent's actor.
+- Precedents run from the greatest age to the least, and those of equal age in
+  the order `in` gives them. The last is the most recent. Recall is in key
+  order, so actions told with one time are not in the order they were taken. A
+  ruleset that wants the exact order tells a finer time.
+- Age is in the units of a clock the agent can read, such as a reported time.
+  Core supplies none, so time an agent was not told of never ages a precedent.
+  An age that is not a finite number is a `RuleError`.
+- With `in: recall.<name>`, the effects that [edit recall](#recall) change
+  precedents with no further rule, and a fabricated one reads like any other.
+- A ruleset that reports no actors has behavior sets that write neither section.
+
+**Weighing.** A behavior's `memory` says how many precedents it reads and how
+much each counts. Neither changes what the agent holds or recalls.
+
+```yaml
+behaviors:
+  veteran:
+    memory:
+      length: 64                                    # the most recent 64
+      decay: { kind: exponential, halfLife: 3 }
+```
+
+- `length` is a whole-number evidence expression, clamped to `[0, 256]`. The
+  default is 256.
+- `decay` gives each precedent a `weight` in `[0, 1]` from its `age`:
+
+  | `decay` | Weight |
+  |---|---|
+  | `{ kind: none }`, the default | `1` |
+  | `{ kind: linear, halfLife: h }` | `max(0, 1 - age / (2 * h))` |
+  | `{ kind: exponential, halfLife: h }` | `pow(2, -age / h)` ([Deterministic math](architecture.md#deterministic-math)) |
+  | A numeric evidence expression over `age` | Its value, clamped to `[0, 1]`. A value that is not a number is a `RuleError`. |
+
+  `h` is a number or an evidence expression. A literal of 0 or less is refused,
+  and a computed one is a `RuleError`.
+
+Refused when the set compiles (`INV-2`), on the sets as merged and each
+behavior with all it inherits:
+
+- `precedents` without `each`, `in`, `actor` or `intent`, or an entry of
+  `actors` without `each`, `in` or `key`;
+- an expression outside evidence scope, or an `each` that takes a name a
+  helper's param may not take, or `actor`;
+- an `in` that is not a list, an `actor`, `key`, `archetype` or `kind` that is
+  not a string, or an `age` that is not an `int` or a `number`;
+- an `intent` that is neither a string literal naming an intent of the ruleset
+  nor a direct read of one field of the item (`r.fields.did`, or `e.did` for a
+  public entity) declared as an enum whose every value names an intent. An
+  extension whose own intent is told adds it to that enum, which the base
+  opens (`enums.deed.+`);
+- `memory` in a set with no `precedents`, and a `memory.decay` other than `none`
+  when `precedents` gives no `age`.
 
 ## Space
 
@@ -756,7 +851,7 @@ intent charges what the table `squareCost` says the square costs to enter.
 ## Patterns
 
 The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates:
-`pool`, `budget`, `check`, `duration`, `slots`, `stacking`. A layer uses one
+`pool`, `budget`, `check`, `duration`, `slots`, `stacking`, `witness`. A layer uses one
 with arguments:
 
 ```yaml
@@ -784,6 +879,36 @@ kinds:
 A derived value a pattern emits needs nothing: an agent can read it when it can
 read everything the value is worked out from. A relation cannot be public, so
 what the `slots` pattern makes is out of an agent's reach.
+
+`witness` keeps, for each agent, a bounded record of the actions it was told
+of, for behaviors to read as [precedents](#precedents). Its params are the
+agent `kind` that is told, the `report`'s name, the enum of the `intent`s that
+can be told, and `slots`, how many actions an agent recalls (32). The ruleset
+says who witnesses what, and calls `<report>To` for each witness of each action
+it chooses to show:
+
+```yaml
+uses:
+  - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: 32 } }
+enums:
+  deed: [attack, cast, dash]                     # every value names an intent
+procedures:
+  tell:
+    params: { by: creature, did: deed }
+    do:
+      - each: watcher
+        in: "all.creature.filter(c, c.id != by.id && lineOfSight(c.pos, by.pos))"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.round }
+```
+
+The report has the fields `who`, `did` and `at`. `who` is the key by which the
+witness knows the actor: the id of a public entity, or the key of the witness's
+own [contact](#recognition), the same `key` that a behavior set's `actors`
+gives. Keys come round after `slots` actions, so an older action is replaced.
+The count is private, and each witness has its own: the keys of a count shared
+by all would show a witness that something acted out of its sight (`INV-6`).
 
 ## Layers
 
@@ -1181,7 +1306,8 @@ read it, until something is written to what that agent holds of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
 `range` bounds, gates, and every expression of a behavior set: its helpers,
-consideration inputs, scores, weights, `chooseParam` and goals.
+consideration inputs, scores, weights, `chooseParam`, goals, `precedents`,
+`actors` and `memory`.
 `game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
 private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A

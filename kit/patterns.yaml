@@ -147,3 +147,32 @@ patterns:
             ${name}:
               type: int
               value: "(${base}) + ((${source}).size() > 0 ? (${source}).${rule}() : 0)"
+
+  witness:
+    doc: >-
+      A bounded record of the actions an agent was told of. Emits a report, a
+      private count on the witness, and a procedure that tells one witness of
+      one action. The ruleset says who witnesses what, and calls it for each.
+    params:
+      kind: { doc: The agent kind that is told. }
+      report: { doc: The report's name. }
+      intent: { doc: The enum of the intents that can be told. }
+      slots: { doc: How many actions an agent recalls., default: 32 }
+    emits:
+      kinds:
+        ${kind}:
+          fields:
+            ${report}Count: { type: int, default: 0 }
+      reports:
+        ${report}:
+          fields: { who: string, did: "${intent}", at: int }
+      procedures:
+        ${report}To:
+          params: { to: "${kind}", who: string, did: "${intent}", at: int }
+          do:
+            - set: { "to.${report}Count": "to.${report}Count + 1" }
+            - observe:
+                to: to
+                report: ${report}
+                key: "string(to.${report}Count % ${slots})"
+                with: { who: who, did: did, at: at }
