@@ -110,7 +110,9 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   the deciding seat is derived from that agent's declared `agent.seat` field.
   Its params are type-checked; its gates are not evaluated.
 - A change or a ruling made while a decision is pending sets that decision
-  aside; the prompt asks again afterwards.
+  aside; the prompt asks again afterwards. An authored change tells no agent
+  anything, and no rule runs because of it: an offer built from reports stays as
+  it was until the rules report again.
 - Every entry a referee authors carries `by`, the referee's seat.
 
 ## The log, replay, and forks

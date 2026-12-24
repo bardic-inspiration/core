@@ -1376,7 +1376,9 @@ same one.
     Armor Class, conditions, spell slots, and whether it could ward). `me` is
     told again when its turn comes, after each thing it does (an intent ends
     by telling its actor), and before a reaction is asked of it, so that no
-    offer is made on a position the rules have since changed.
+    offer is made on a position the rules have since changed. What a referee
+    changes while a creature is deciding, it learns at the next of these, so
+    the offer it is deciding on still starts from its old position.
   - **Whom it can see**, from `contact`: one for each creature in line of
     sight that is not defeated, itself included, keyed by the creature's id
     (what shows from outside: its side, position, hit points, whether it is

@@ -488,6 +488,13 @@ file.
   castling, en passant, and a choice of promotion fit the same way, and
   whether any of them needs a shared, parametrized expression.
 
+- **How does an agent learn what a referee changed?** A referee's `author`
+  writes facts and tells no agent, so an offer built from reports is made again
+  from what the agent was told before. In the 5e slice, a creature moved at its
+  own prompt is still offered steps from where it was. A referee could author a
+  report, a ruleset could name a procedure to run after a referee's change, or a
+  prompt could run one before it asks again.
+
 ### Built, but not decided
 
 Each of these is how core behaves and how the docs describe it. The session

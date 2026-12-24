@@ -181,7 +181,9 @@ Everything below is in [`api.md`](api.md).
   `cellsInRange` and `lineOfSight`.
 - **Agents.** `match.adjudicate(seat, agentId, intent, params)` takes the acting
   agent's entity id where it took the acting seat; the deciding seat comes from its declared seat field.
-  It refuses a parameter the intent does not declare.
+  It refuses a parameter the intent does not declare. What `match.author`
+  changes reaches an offer built from reports only when the rules report it
+  again ([Referees](matches.md#referees)).
   `match.view(seat)` unions the views of the seat's live agents, and
   the new `match.agentView(agentId)` gives one agent's. A viewer id shared by a live
   agent and a referee seat selects the agent. The `viewer` that an expression's
