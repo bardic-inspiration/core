@@ -1,0 +1,4 @@
+# Spike for #189. Throwaway: the slice's creature rules, without magic, as three modules.
+format: 4
+ruleset: { id: spike-modules, version: 0.1.0, title: "Spike: who owns creature" }
+modules: [core, equipment, combat]

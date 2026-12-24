@@ -1,0 +1,66 @@
+# node spike/189/build.ts && SEEDS=40 node spike/189/measure.ts   (baseline and footprint run twice; times vary by about a tenth between runs)
+{"variant":"baseline","scenario":"gargantuan-vs-scout","seeds":40,"msPerMatch":35,"msPerDecision":0.9,"decisions":39,"optionsMean":9.48,"optionsMax":12,"events":293,"wins":{"monsters":38,"adventurers":2},"fingerprint":"935cbde5"}
+{"variant":"baseline","scenario":"huge-vs-scout","seeds":40,"msPerMatch":30,"msPerDecision":0.79,"decisions":38,"optionsMean":9.5,"optionsMax":12,"events":283,"wins":{"adventurers":10,"monsters":30},"fingerprint":"e01cb29a"}
+{"variant":"baseline","scenario":"mage-duel","seeds":40,"msPerMatch":146,"msPerDecision":1.78,"decisions":82,"optionsMean":62.54,"optionsMax":334,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"baseline","scenario":"medium-vs-scout","seeds":40,"msPerMatch":27,"msPerDecision":0.74,"decisions":36,"optionsMean":9.52,"optionsMax":12,"events":262,"wins":{"adventurers":17,"monsters":23},"fingerprint":"8c05ab0d"}
+{"variant":"baseline","scenario":"pack-ambush","seeds":40,"msPerMatch":284,"msPerDecision":1.57,"decisions":181,"optionsMean":9.72,"optionsMax":19,"events":1820,"wins":{"adventurers":18,"monsters":22},"fingerprint":"f23bab73"}
+{"variant":"baseline","scenario":"worg-vs-scout","seeds":40,"msPerMatch":29,"msPerDecision":0.78,"decisions":37,"optionsMean":9.53,"optionsMax":12,"events":274,"wins":{"adventurers":13,"monsters":27},"fingerprint":"27c2b5ec"}
+{"variant":"footprint","scenario":"gargantuan-vs-scout","seeds":40,"msPerMatch":72,"msPerDecision":1.65,"decisions":44,"optionsMean":8.49,"optionsMax":12,"events":325,"wins":{"monsters":34,"adventurers":6},"fingerprint":"cf8aa418"}
+{"variant":"footprint","scenario":"huge-vs-scout","seeds":40,"msPerMatch":53,"msPerDecision":1.3,"decisions":40,"optionsMean":8.94,"optionsMax":12,"events":297,"wins":{"monsters":24,"adventurers":16},"fingerprint":"2603087b"}
+{"variant":"footprint","scenario":"mage-duel","seeds":40,"msPerMatch":191,"msPerDecision":2.33,"decisions":82,"optionsMean":62.54,"optionsMax":334,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"footprint","scenario":"medium-vs-scout","seeds":40,"msPerMatch":34,"msPerDecision":0.97,"decisions":36,"optionsMean":9.52,"optionsMax":12,"events":262,"wins":{"adventurers":17,"monsters":23},"fingerprint":"8c05ab0d"}
+{"variant":"footprint","scenario":"pack-ambush","seeds":40,"msPerMatch":373,"msPerDecision":2.02,"decisions":184,"optionsMean":9.52,"optionsMax":19,"events":1837,"wins":{"adventurers":21,"monsters":19},"fingerprint":"2066028d"}
+{"variant":"footprint","scenario":"worg-vs-scout","seeds":40,"msPerMatch":45,"msPerDecision":1.16,"decisions":39,"optionsMean":9.14,"optionsMax":12,"events":282,"wins":{"adventurers":15,"monsters":25},"fingerprint":"763526b6"}
+{"variant":"baseline","scenario":"gargantuan-vs-scout","seeds":40,"msPerMatch":32,"msPerDecision":0.81,"decisions":39,"optionsMean":9.48,"optionsMax":12,"events":293,"wins":{"monsters":38,"adventurers":2},"fingerprint":"935cbde5"}
+{"variant":"baseline","scenario":"huge-vs-scout","seeds":40,"msPerMatch":31,"msPerDecision":0.8,"decisions":38,"optionsMean":9.5,"optionsMax":12,"events":283,"wins":{"adventurers":10,"monsters":30},"fingerprint":"e01cb29a"}
+{"variant":"baseline","scenario":"mage-duel","seeds":40,"msPerMatch":148,"msPerDecision":1.8,"decisions":82,"optionsMean":62.54,"optionsMax":334,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"baseline","scenario":"medium-vs-scout","seeds":40,"msPerMatch":28,"msPerDecision":0.79,"decisions":36,"optionsMean":9.52,"optionsMax":12,"events":262,"wins":{"adventurers":17,"monsters":23},"fingerprint":"8c05ab0d"}
+{"variant":"baseline","scenario":"pack-ambush","seeds":40,"msPerMatch":306,"msPerDecision":1.69,"decisions":181,"optionsMean":9.72,"optionsMax":19,"events":1820,"wins":{"adventurers":18,"monsters":22},"fingerprint":"f23bab73"}
+{"variant":"baseline","scenario":"worg-vs-scout","seeds":40,"msPerMatch":29,"msPerDecision":0.78,"decisions":37,"optionsMean":9.53,"optionsMax":12,"events":274,"wins":{"adventurers":13,"monsters":27},"fingerprint":"27c2b5ec"}
+{"variant":"footprint","scenario":"gargantuan-vs-scout","seeds":40,"msPerMatch":68,"msPerDecision":1.54,"decisions":44,"optionsMean":8.49,"optionsMax":12,"events":325,"wins":{"monsters":34,"adventurers":6},"fingerprint":"cf8aa418"}
+{"variant":"footprint","scenario":"huge-vs-scout","seeds":40,"msPerMatch":52,"msPerDecision":1.29,"decisions":40,"optionsMean":8.94,"optionsMax":12,"events":297,"wins":{"monsters":24,"adventurers":16},"fingerprint":"2603087b"}
+{"variant":"footprint","scenario":"mage-duel","seeds":40,"msPerMatch":187,"msPerDecision":2.28,"decisions":82,"optionsMean":62.54,"optionsMax":334,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"footprint","scenario":"medium-vs-scout","seeds":40,"msPerMatch":34,"msPerDecision":0.95,"decisions":36,"optionsMean":9.52,"optionsMax":12,"events":262,"wins":{"adventurers":17,"monsters":23},"fingerprint":"8c05ab0d"}
+{"variant":"footprint","scenario":"pack-ambush","seeds":40,"msPerMatch":378,"msPerDecision":2.05,"decisions":184,"optionsMean":9.52,"optionsMax":19,"events":1837,"wins":{"adventurers":21,"monsters":19},"fingerprint":"2066028d"}
+{"variant":"footprint","scenario":"worg-vs-scout","seeds":40,"msPerMatch":43,"msPerDecision":1.12,"decisions":39,"optionsMean":9.14,"optionsMax":12,"events":282,"wins":{"adventurers":15,"monsters":25},"fingerprint":"763526b6"}
+{"variant":"altitude","scenario":"mage-duel","seeds":40,"msPerMatch":160,"msPerDecision":1.95,"decisions":82,"optionsMean":62.54,"optionsMax":334,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"altitude","scenario":"pack-ambush","seeds":40,"msPerMatch":315,"msPerDecision":1.74,"decisions":181,"optionsMean":9.72,"optionsMax":19,"events":1820,"wins":{"adventurers":18,"monsters":22},"fingerprint":"f23bab73"}
+{"variant":"altitude","scenario":"scout-aloft","seeds":40,"msPerMatch":38,"msPerDecision":0.8,"decisions":47,"optionsMean":9.8,"optionsMax":12,"events":313,"wins":{"adventurers":40},"fingerprint":"48006059"}
+{"variant":"altitude","scenario":"scout-flying","seeds":40,"msPerMatch":39,"msPerDecision":0.83,"decisions":47,"optionsMean":10.61,"optionsMax":14,"events":313,"wins":{"adventurers":40},"fingerprint":"48006059"}
+{"variant":"altitude","scenario":"worg-vs-scout","seeds":40,"msPerMatch":34,"msPerDecision":0.91,"decisions":37,"optionsMean":9.53,"optionsMax":12,"events":274,"wins":{"adventurers":13,"monsters":27},"fingerprint":"27c2b5ec"}
+{"variant":"vertical","scenario":"mage-duel","seeds":40,"msPerMatch":408,"msPerDecision":4.97,"decisions":82,"optionsMean":323.14,"optionsMax":1762,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"vertical","scenario":"pack-ambush","seeds":40,"msPerMatch":324,"msPerDecision":1.79,"decisions":181,"optionsMean":9.72,"optionsMax":19,"events":1820,"wins":{"adventurers":18,"monsters":22},"fingerprint":"f23bab73"}
+{"variant":"vertical","scenario":"scout-aloft","seeds":40,"msPerMatch":45,"msPerDecision":0.82,"decisions":55,"optionsMean":9.76,"optionsMax":12,"events":354,"wins":{"adventurers":40},"fingerprint":"b402b348"}
+{"variant":"vertical","scenario":"worg-vs-scout","seeds":40,"msPerMatch":32,"msPerDecision":0.85,"decisions":37,"optionsMean":9.53,"optionsMax":12,"events":274,"wins":{"adventurers":13,"monsters":27},"fingerprint":"27c2b5ec"}
+# LEVELS=12 node spike/189/build.ts && SEEDS=40 node spike/189/measure.ts vertical
+{"variant":"vertical","scenario":"mage-duel","seeds":40,"msPerMatch":460,"msPerDecision":5.6,"decisions":82,"optionsMean":372.76,"optionsMax":1918,"events":688,"wins":{"blue":24,"red":16},"fingerprint":"25ba4784"}
+{"variant":"vertical","scenario":"pack-ambush","seeds":40,"msPerMatch":311,"msPerDecision":1.72,"decisions":181,"optionsMean":9.72,"optionsMax":19,"events":1820,"wins":{"adventurers":18,"monsters":22},"fingerprint":"f23bab73"}
+{"variant":"vertical","scenario":"scout-aloft","seeds":40,"msPerMatch":42,"msPerDecision":0.75,"decisions":55,"optionsMean":9.76,"optionsMax":12,"events":354,"wins":{"adventurers":40},"fingerprint":"b402b348"}
+{"variant":"vertical","scenario":"worg-vs-scout","seeds":40,"msPerMatch":32,"msPerDecision":0.85,"decisions":37,"optionsMean":9.53,"optionsMax":12,"events":274,"wins":{"adventurers":13,"monsters":27},"fingerprint":"27c2b5ec"}
+# node spike/189/reach.ts footprint; node spike/189/reach.ts baseline
+footprint scout minus worg anchor at each bite: {"-1,-1":6,"-1,1":2,"0,-1":7,"1,-1":17,"1,2":5,"2,-1":5,"2,0":5,"2,1":10,"2,2":12}
+baseline scout minus worg anchor at each bite: {"-1,-1":3,"-1,1":6,"0,-1":5,"0,1":3,"1,-1":12,"1,0":16,"1,1":26}
+# node spike/189/modules.ts
+
+== creature in core
+  core with []: compiles
+  equipment with [core]: compiles
+  combat with [core, equipment]: compiles
+
+== creature in combat
+  core with []: refused, 5 issues
+      ruleset.kinds.creature.derived.hpMax.value: No such key: hitDice (in `max(1, floorDiv(self.hitDice * (tables.hitDie[self.size] + 1), 2) + self.hitDice * self.mod['con'])`)
+      ruleset.procedures.savingThrow.do.1.if: No such key: paralyzed (in `!(creature.paralyzed && (ability == 'str' || ability == 'dex'))`)
+      ruleset.procedures.savingThrow.do.1.then.0.with.bonus: No such key: save (in `creature.save[ability]`)
+      ruleset.reactions.2.do.0.set.target.defeated: no such address "target.defeated"
+  equipment with [core]: refused, 5 issues
+      ruleset.kinds.creature.derived.hpMax.value: No such key: hitDice (in `max(1, floorDiv(self.hitDice * (tables.hitDie[self.size] + 1), 2) + self.hitDice * self.mod['con'])`)
+      ruleset.procedures.savingThrow.do.1.if: No such key: paralyzed (in `!(creature.paralyzed && (ability == 'str' || ability == 'dex'))`)
+      ruleset.procedures.savingThrow.do.1.then.0.with.bonus: No such key: save (in `creature.save[ability]`)
+      ruleset.reactions.2.do.0.set.target.defeated: no such address "target.defeated"
+  combat with [core, equipment]: compiles
+
+== what core loses if combat owns creature: 9 of its 18 declarations
+  uses[0], kinds.effect, relations.affects, signals.save.rolled, signals.wound.incoming, reactions[0], reactions[1], procedures.harm, procedures.savingThrow
+
+== creature in core, played: 20 seeds of worg-vs-scout with random seats {"wins":{"adventurers":20},"violations":0}

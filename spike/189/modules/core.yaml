@@ -1,0 +1,100 @@
+format: 4
+module: { id: core, title: Core }
+ruleset: { id: spike-modules, version: 0.1.0 }
+requires: []
+
+uses:
+  - pattern: pool
+    with:
+      kind: creature
+      name: hp
+      max: "max(1, floorDiv(self.hitDice * (tables.hitDie[self.size] + 1), 2) + self.hitDice * self.mod['con'])"
+  - { pattern: check, with: { name: d20Test, sides: 20 } }
+
+enums:
+  ability: [str, dex, con, int, wis, cha]
+  size: [tiny, small, medium, large, huge, gargantuan]
+  damageType: [bludgeoning, piercing, slashing, fire, cold, force, radiant]
+  condition: [none, prone, paralyzed]
+  expiry: [never, sourceTurnStart, saveAtTurnEnd]
+
+tables:
+  hitDie: { tiny: 4, small: 6, medium: 8, large: 10, huge: 12, gargantuan: 20 }
+  sizeRank: { tiny: 0, small: 1, medium: 2, large: 3, huge: 4, gargantuan: 5 }
+  proficiencyByCr: { "0": 2, "1/8": 2, "1/4": 2, "1/2": 2, "1": 2, "2": 2, "3": 2, "4": 2, "5": 3 }
+
+kinds:
+  creature:
+    agent:
+      seat: seat
+    fields:
+      name: string
+      seat: seat
+      side: string
+      size: size
+      cr: string
+      hitDice: int
+      ability: "map<ability,int>"
+      defeated: { type: bool, default: false }
+      saves: { type: list<ability>, default: [] }
+      resists: { type: list<damageType>, default: [] }
+    derived:
+      mod: { type: "map<ability,int>", each: a, value: "floorDiv(self.ability[a] - 10, 2)" }
+      pb: { type: int, value: "tables.proficiencyByCr[self.cr]" }
+      save: { type: "map<ability,int>", each: a, value: "self.mod[a] + (a in self.saves ? self.pb : 0)" }
+      conditions: { type: list<string>, value: "self.effects.map(e, e.condition)" }
+      prone: { type: bool, value: "'prone' in self.conditions" }
+      paralyzed: { type: bool, value: "'paralyzed' in self.conditions" }
+      incapacitated: { type: bool, value: "self.paralyzed" }
+      able: { type: bool, value: "!self.defeated && !self.incapacitated" }
+    checks:
+      - { that: "self.cr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
+      - { that: "self.hitDice >= 1", message: a creature has at least one Hit Die }
+  effect:
+    fields:
+      condition: { type: condition, default: none }
+      source: creature
+      ends: { type: expiry, default: never }
+      save: { type: ability, default: wis }
+      dc: { type: int, default: 0 }
+
+relations:
+  affects: { from: effect, to: creature, inverse: effects }
+
+signals:
+  save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
+  wound.incoming:
+    params: { target: creature, damageType: damageType }
+    returns: { amount: int }
+
+reactions:
+  - on: hp.empty
+    do:
+      - set: { target.defeated: true }
+  - on: wound.incoming
+    when: "damageType in target.resists"
+    do:
+      - let: { amount: "floorDiv(amount, 2)" }
+
+procedures:
+  harm:
+    params: { by: creature, target: creature, amount: int, damageType: damageType }
+    do:
+      - emit: wound.incoming
+        with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+        as: { dealt: amount }
+      - emit: hp.lose
+        with: { target: target, amount: "max(0, dealt)" }
+  savingThrow:
+    params: { creature: creature, ability: ability, dc: int }
+    returns: { saved: bool }
+    do:
+      - let: { saved: false }
+      - if: "!(creature.paralyzed && (ability == 'str' || ability == 'dex'))"
+        then:
+          - call: d20Test
+            with: { bonus: "creature.save[ability]", mode: 0 }
+            as: { total: total }
+          - let: { saved: "total >= dc" }
+      - emit: save.rolled
+        with: { creature: creature, ability: ability, dc: dc, saved: saved }
