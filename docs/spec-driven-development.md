@@ -106,7 +106,10 @@ never a file.
 2. **Open a phase.** File the phase's tasks as sub-issues of the plan — each
    citing the spec section it builds, with `Depends on #N` where order
    matters. Later phases wait until theirs opens, so the queue only ever holds
-   work that's ready.
+   work that's ready. A plan with a
+   [flow](https://github.com/bardic-inspiration/agent-kit/blob/main/docs/flow.md)
+   has no phases: its sessions are filed together, and GitHub's "blocked by"
+   links hold back what isn't ready.
 3. **Build.** Sessions work the tasks through the working loop
    ([`AGENTS.md`](../AGENTS.md) "How a change lands"), each moving what it builds
    from the spec to the docs.
@@ -118,8 +121,8 @@ never a file.
 5. **Finish.** When the last phase passes, confirm no spec section names the
    plan, and close the plan.
 
-agent-kit's `write-spec` skill drafts and files a plan; here it files only the
-open phase's tasks.
+agent-kit's `write-spec` skill drafts and files a plan. For a plan in phases it
+files only the open phase's tasks here.
 
 A plan holds only the *how* — order, slicing, and done-criteria. Design
 deliberation happens in the tasks' issues and PRs, and its outcome goes into

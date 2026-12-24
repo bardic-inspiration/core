@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [One file per type and ruleset](#one-file-per-type-and-ruleset), [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -27,6 +27,27 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
 **Makes false.** Nothing by itself. Each section lists its own.
+
+## One file per type and ruleset
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** The files that every new document type or ruleset would edit are split, one per type or per ruleset.
+Why: rulesets and format features are built side by side, and two branches that edit one generated file conflict each time. This was the planning session's call.
+
+**Shape.**
+
+- `src/schemas/<type>.ts` holds one document type's JSON Schema, and `src/schemas/shared.ts` what they have in common. `src/schemas.ts` still exports `schemas` and `DocumentType`.
+- `src/validators/<type>.ts` holds one type's generated validator, self-contained. `src/validators.ts` re-exports them. `npm run validators` writes them all, and `check` names the one that is stale.
+- `data/matches/<ruleset>.jsonl` holds one ruleset's recorded matches. `npm run sim` writes every file, and `npm run sim -- --only` still writes none. `npm run sim:diff` compares them all, a file that is new or gone included.
+- `docs/rulesets/<ruleset>.md` says what one shipped ruleset models and tells its agents.
+
+**Not changing.** What a schema accepts, what a match record holds and every `logHash`, the names the package exports, and the bundle's size budget.
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#the-rulesets): "The rulesets", which moves out.
+- [`docs/ci.md`](docs/ci.md), [`docs/architecture.md`](docs/architecture.md#quality-bars), [`docs/api.md`](docs/api.md#running-in-a-browser), and [`data/README.md`](data/README.md): the paths of the validators and the recorded matches.
 
 ## Modules
 
@@ -78,6 +99,11 @@ game with variant rule sets, are the same shape.
   - `space` or `flow` declared by more than one document.
   Why: direct dependencies prevent hidden coupling between peer modules (such
   as two classes) and make each module readable from its own `requires` list.
+- **On disk**, a module is `modules/<id>.yaml` beside `ruleset.yaml`.
+  `readProject` returns every file there as `modules`, and `loadProject` gives
+  `compile` the ones the ruleset lists.
+  Why: a module can be written and tested before the ruleset lists it; `compile`
+  itself still refuses an unlisted one. This was the planning session's call.
 - **Module order.** The topological order of `requires`, ties broken by
   `base.modules` order. Within the base ruleset it orders the reactions to one
   signal ([Signal returns](docs/format.md#signal-returns)) and the sources of a
@@ -216,6 +242,11 @@ entries:
   fields (such as `seat`, `side`, `pos`); provided fields are type-checked in
   `loadContent`, and full `kind.checks` run when placed in a scenario.
 - Content documents never declare kinds, fields, rules, or behaviors (`INV-2`).
+- **On disk**, a content document is `content/<name>.yaml` beside
+  `ruleset.yaml`. `readProject` returns them as `content`, and `loadProject`
+  loads those whose `extensions` are loaded and gives them to every scenario.
+  `check` loads each one.
+  Why: it is how behavior sets are found. This was the planning session's call.
 
 **Not changing.** What a map, a behavior set, or an extension may hold.
 
@@ -223,7 +254,7 @@ entries:
 
 - [`docs/architecture.md`](docs/architecture.md#purpose--non-goals): the content library is a separate project, and core only defines what the translator writes into. The [Components](docs/architecture.md#components) diagram and [Interfaces](docs/architecture.md#interfaces) list every document type.
 - [`docs/matches.md`](docs/matches.md#compiling): which documents name the ruleset they are written for.
-- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema; and [Every export](docs/api.md#every-export).
+- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema; [Every export](docs/api.md#every-export); and under [Node helpers](docs/api.md#node-helpers), the directories `readProject` reads.
 
 ### Scenarios placing content and character slots
 
@@ -516,9 +547,6 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
-- **Where do a ruleset's content files live?** [Content documents](#content-documents)
-  gives `loadContent` parsed documents, and does not say which directory
-  `readProject` and `check` read them from.
 - **Legality that depends on looking ahead** (settled by the chess and
   draughts spikes in v2.1.0). "A move may not leave one's own king in check"
   is a rules check on the board as the move would leave it: no piece there

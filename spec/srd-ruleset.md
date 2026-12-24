@@ -309,7 +309,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 | Content conformance | Every shipped stat block's derived numbers (HP, AC, PB, saves, attack bonuses, spell DCs, passive Perception) equal the published SRD 5.2 values in self-contained conformance fixtures inside this repo (no cross-repo CI dependency on `ttrpg-library`, while preserving field compatibility). |
 | State properties | Every `kind.checks` holds at every [settlement](../docs/format.md#settlement) and after every simulated match, character-building matches included. |
 | Rule coverage | Core's `CoverageTracker` ([`docs/api.md`](../docs/api.md) "Rule coverage") runs across the test suite and reports any unexercised intent, procedure, reaction, or branch. |
-| Recorded matches | Regression in `data/matches.jsonl` (seeds 1 to 40) over scenarios chosen to span the ledger's combat units. |
+| Recorded matches | Regression in `data/matches/dnd-5e-2024.jsonl` (seeds 1 to 40) over scenarios chosen to span the ledger's combat units. |
 
 For rules involving concealment, check both the full result and the deciding
 creature's evidence. Give two creatures on one seat different lines of sight.
