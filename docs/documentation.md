@@ -18,7 +18,7 @@ defect.
 
 - Docs describe the project **as it is now**. Designed future work lives
   in the spec, and its plans in issues on GitHub; the past lives in
-  [`CHANGELOG.md`](../CHANGELOG.md) and git — squash commits, PRs, and
+  [`CHANGELOG.md`](../CHANGELOG.md) and git — commits, PRs, and
   issues ([`spec-driven-development.md`](spec-driven-development.md)
   "Four homes").
 - **No version names outside the record.** Docs and code (comments, test
@@ -57,6 +57,8 @@ defect.
   same PR**.
 - When a shared term, identifier, or heading changes, every doc that names it
   changes in the same PR, with identical spelling.
+- Lists of limits, such as [`matches.md`](matches.md#limits), are where a
+  change most often makes a doc false.
 - Where a doc can be checked against the code mechanically — a file map, a
   command list — prefer a check in `check` to good intentions
   ([`ci.md`](ci.md) "Enforcing project rules").

@@ -22,8 +22,9 @@ npm run check
   the task in the description.
 - **Test first, and `check` green before you push** — CI runs the same
   command.
-- **PRs land by squash merge:** the title becomes the commit subject on `main`
-  and the description its body, so write both for `git log`.
+- **PRs land by squash merge,** except a build's final PR, which is a merge
+  commit: the title becomes the commit subject on `main` and the description
+  its body, so write both for `git log`.
 - **Never force-push a pushed branch**; merge `main` in to catch up.
 
 The details — issues, branches, commits, PRs, merging — are in

@@ -4,9 +4,21 @@ How a change gets from an idea to `main` — issues, branches, commits, pull
 requests, CI, and merging — and how a spike explores without getting there.
 Everything Git and GitHub lives here.
 
-Every change takes the same path, whichever mode produced it
-([`AGENTS.md`](../AGENTS.md) "How work happens"): a task, a branch, a PR with
-a green check, a human merge — and one squash commit on `main` as the record.
+Every change takes the same path to `main`: a task, a branch, a PR with a
+green check, a human merge — and the PR's title and description on the commit
+as the record.
+
+## How work happens
+
+Two modes build; a spike explores.
+
+| | Interactive session | Routine | Spike |
+|---|---|---|---|
+| Who's there | The user, in the loop | Nobody, until review | Usually the user |
+| Where the task comes from | Chat, or an issue | An issue: handed to it, or the next in the queue | A question |
+| Where the task is recorded | The PR description — file an issue only for work this session won't do | The issue | The findings, in a draft PR |
+| When blocked | Ask the user | Say so on the issue or PR, and stop | Record it — a dead end is a finding |
+| After opening the PR | See CI to green, and report | See CI to green | File the follow-ups, then close it unmerged |
 
 ## Issues
 
@@ -90,20 +102,27 @@ in the spec first ([`spec-driven-development.md`](spec-driven-development.md)
 - Branch from `main` as `type/short-description` (`feat/login-form`,
   `fix/empty-list-crash`), using the commit types below. If your agent
   platform assigns the branch name, use it as given.
+- A plan's build uses an integration branch, `integration/<plan>-<slug>`. Each
+  task's PR squashes into it, and one final PR takes it to `main` as a merge
+  commit.
 - One branch per PR. A spike's branch is `spike/<question>`
   ([Spikes](#spikes)).
 - **Once pushed, a branch's history is shared** — another session may have it
   checked out. Add commits; never amend, rebase, or force-push. To catch up
-  with `main`, merge it in (or use GitHub's "Update branch"); the squash
-  absorbs the merge commit.
+  with `main`, merge it in (or use GitHub's "Update branch"); a squash
+  merge absorbs the merge commit.
 
 ## Commits
 
 `main` gets **one commit per PR**, because PRs land by squash merge: the PR
 title becomes the commit subject (with ` (#N)` appended) and the PR
-description becomes its body. So `git log --oneline` reads as the project's
-changelog, one line per change, and `git show` gives the why without leaving
-the repo.
+description becomes its body. So `git log --first-parent --oneline` reads as
+the project's changelog, one line per piece of work, and `git show` gives the
+why without leaving the repo.
+
+A build's final PR is the exception: it lands as a **merge commit**, with the
+same title and description, so `main` also keeps the one commit of each step
+PR.
 
 **PR titles are Conventional Commits subjects** — CI checks them, because
 each becomes a commit subject on `main`:
@@ -118,12 +137,12 @@ type(scope): imperative subject
 - **Breaking changes:** `!` after the type or scope (`feat(api)!: ...`), plus
   a `BREAKING CHANGE:` line in the PR description saying what breaks.
 - **Subject:** imperative, lower-case, no trailing period, ≤ 72 characters
-  including the ` (#N)` GitHub appends.
+  including the ` (#N)` GitHub appends, so the title is 65 at most.
 
 The commit's body is the PR description
 ([The PR is the record](#the-pr-is-the-record)).
 
-**Branch commits** never reach `main`, so they need no particular format —
+**Branch commits** that get squashed away need no particular format —
 just a message that says what the step did, so a reviewer, or a session
 picking the branch up mid-flight, can follow along.
 
@@ -155,6 +174,25 @@ change. How each moves:
   regenerated with `npm run sim` and committed in the same PR.
   `npm run sim:diff` then prints what changed as Markdown: paste it into the
   PR's Testing section, and say why play changed.
+
+## Versioning
+
+Core follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
+Core's version is `version` in `package.json`, and it covers the host contract
+and the exported API ([`architecture.md`](architecture.md) "Interfaces"). It
+is the latest release's: only a release PR changes it.
+
+| Bump | When | Marked in a PR by |
+|---|---|---|
+| Major | A breaking change: a host, an engine, or a document that worked must change. | `!` in the title, with `BREAKING CHANGE:` |
+| Minor | Something added that breaks nothing. | Usually `feat` |
+| Patch | Fixes alone, changing no contract. | Usually `fix` |
+
+- **Write versions in full** — `v1.0.0`, not `v1` or `v1.1` — in docs, issues,
+  and PRs.
+- **Rulesets carry their own versions** under the same rules, bumped in the PR
+  that changes the ruleset; the format has its own `format:` number. Neither
+  moves with core's ([Versioned surfaces](#versioned-surfaces)).
 
 ## Pull requests
 
@@ -232,13 +270,15 @@ the PR's own comments are the report. How a session watches is tool-specific
 
 ## Merging
 
-- **A human reviews and merges.** Agents open and fix PRs; they don't merge
-  them.
-- Merge when `gate` and `pr-title` are green on the latest commit, the branch
+- **A human reviews and merges into `main`.** Agents merge only into an
+  integration branch, through agent-kit's `kit gate --merge`
+  ([`sentinel`](https://github.com/bardic-inspiration/agent-kit/blob/main/skills/sentinel/SKILL.md)).
+- Merge when `gate` and `kit / pr` are green on the latest commit, the branch
   is up to date with `main`, and review threads are resolved. After reviewing,
   **"Enable auto-merge"** lets GitHub merge the moment that's all true.
-- Land with **"Squash and merge,"** and check the pre-filled message reads
-  well as a commit.
+- Land with **"Squash and merge,"** except a build's final PR, which takes
+  **"Create a merge commit."** GitHub offers both on every PR, so pick by the
+  PR. Check the pre-filled message reads well as a commit.
 - **Dependency updates** from Dependabot need no issue: read what changed, and
   merge when green.
 
@@ -249,7 +289,7 @@ on npm (public, one version per release tag) with a GitHub release.
 
 - **Version numbers** take [Semantic Versioning](https://semver.org)'s
   `MAJOR.MINOR.PATCH` form, for core's host contract and exported API
-  ([`AGENTS.md`](../AGENTS.md) "Versioning"): major for a breaking change,
+  ([Versioning](#versioning)): major for a breaking change,
   minor for an addition, patch for fixes alone.
 - **Tags** are `v<version>`, on the release PR's squash commit on `main`,
   each with a GitHub release whose notes are its changelog section.
@@ -267,7 +307,7 @@ on npm (public, one version per release tag) with a GitHub release.
   (`npm version <version> --no-git-tag-version`), updates `CORE_VERSION` in
   [`src/version.ts`](../src/version.ts) to match, writes the release's
   changelog section from the PRs merged since the last tag
-  (`git log <tag>..main`, one squash commit per PR), and dates it the day it
+  (`git log <tag>..main`, one commit per PR), and dates it the day it
   merges. The bump follows from those PRs: any marked `!` makes it major.
   Other PRs don't edit the changelog, so parallel sessions never conflict
   over it.
@@ -288,19 +328,21 @@ on npm (public, one version per release tag) with a GitHub release.
 
 ## Docs-only changes
 
-A change is **docs-only** when every changed file ends in `.md`. Anything
-else in the diff — code, tests, config, a workflow, a lockfile — makes it a
-code change. When in doubt, it's a code change.
+A change is **docs-only** when every changed file ends in `.md` and no test
+reads it: [`batches.md`](batches.md) is read by one. Anything else in the diff
+— code, tests, config, a workflow, a lockfile — makes it a code change. When
+in doubt, it's a code change.
 
 - **Skip:** writing tests first, and running `check`. CI skips the gate on a
-  Markdown-only diff by itself ([`ci.md`](ci.md)).
+  docs-only diff by itself ([`ci.md`](ci.md)).
 - **Issues:** a substantive change (a new doc, a rule change) gets one, using
   the Docs change template; a trivial fix (a typo, a broken link) doesn't.
 - **A spec change** follows
   [`spec-driven-development.md`](spec-driven-development.md): the spec holds
   only what `main` doesn't do yet, each section naming its plan.
 - **Still required:** correct content, links that resolve, cross-references
-  updated in the same PR, no process narration in doc content, and the TL;DR.
+  updated in the same PR, no process narration in doc content, and the
+  template's sections.
 
 ## Spikes
 
@@ -337,8 +379,8 @@ The real work then goes through the normal loop — test first, `check`, a PR.
 A session may read the spike for reference, but it rewrites the code rather
 than merging it.
 
-**The guard.** The required `pr-title` check fails any PR whose branch starts
+**The guard.** The required `kit / pr` check fails any PR whose branch starts
 with `spike/` or whose title starts with `spike:`, so a spike can't be merged
-by accident ([`ci.md`](ci.md) "PR title check"). It catches accidents, not
+by accident ([`ci.md`](ci.md) "PR check"). It catches accidents, not
 decisions: promoting a spike means rebuilding it through the normal loop, not
 retitling it.
