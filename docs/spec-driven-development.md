@@ -21,7 +21,7 @@ which statements describe the system. Keep them apart:
 | **Docs** | Present — what core is and does | [`docs/`](README.md) | The life of the project, edited in place | Always: the sections its task touches |
 | **Spec** | Future — design not built yet | `SPEC.md`, `spec/<area>.md` | Until built — then it moves to the docs | When its task builds part of it |
 | **Plan** | Future — how to get from here to there | A GitHub issue labeled `plan`, its tasks as sub-issues | Until its exit criteria hold — then closed | While it's open |
-| **History** | Past — what changed, and why | [`CHANGELOG.md`](../CHANGELOG.md) per release; squash commits, closed PRs and issues | Forever | On demand, never by default |
+| **History** | Past — what changed, and why | [`CHANGELOG.md`](../CHANGELOG.md) per release; commits, closed PRs and issues | Forever | On demand, never by default |
 
 **The docs hold the present, the spec the designed future, GitHub the
 plans, and the changelog and git the past.** Nothing finished is ever a file
@@ -62,7 +62,7 @@ long accounts of rejected alternatives (the PR).
   or easy to reverse carries a one- or two-line `Why:` — naming the obvious
   alternative, if it was rejected — so nobody undoes it by accident. The
   options weighed and the debate go in the PR description, which becomes the
-  squash commit body ([`workflow.md`](workflow.md) "The PR is the record").
+  commit body ([`workflow.md`](workflow.md) "The PR is the record").
 - **Cite by ID or heading, not position.** Refer to invariants and sections
   by ID or heading, not by numbers that shift.
 - **One home per fact** ([`documentation.md`](documentation.md)). The spec
@@ -87,7 +87,7 @@ long accounts of rejected alternatives (the PR).
 - **Disagreement is a bug.** If code and docs disagree on `main`, one of
   them is wrong: file an issue, decide which, and fix that one.
 - **History is in git and the changelog.** `git log -- SPEC.md docs/` lists
-  every change, one squash commit per PR with its why in the body; `git
+  every change, one commit per PR with its why in the body; `git
   blame` a line, or `git log -S '<phrase>'`, to find why it says what it
   does. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
 

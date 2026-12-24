@@ -5,7 +5,8 @@ requests, CI, and merging — and how a spike explores without getting there.
 Everything Git and GitHub lives here.
 
 Every change takes the same path to `main`: a task, a branch, a PR with a
-green check, a human merge — and one squash commit as the record.
+green check, a human merge — and the PR's title and description on the commit
+as the record.
 
 ## How work happens
 
@@ -102,21 +103,26 @@ in the spec first ([`spec-driven-development.md`](spec-driven-development.md)
   `fix/empty-list-crash`), using the commit types below. If your agent
   platform assigns the branch name, use it as given.
 - A plan's build uses an integration branch, `integration/<plan>-<slug>`. Each
-  task's PR squashes into it, and one final PR takes it to `main`.
+  task's PR squashes into it, and one final PR takes it to `main` as a merge
+  commit.
 - One branch per PR. A spike's branch is `spike/<question>`
   ([Spikes](#spikes)).
 - **Once pushed, a branch's history is shared** — another session may have it
   checked out. Add commits; never amend, rebase, or force-push. To catch up
-  with `main`, merge it in (or use GitHub's "Update branch"); the squash
-  absorbs the merge commit.
+  with `main`, merge it in (or use GitHub's "Update branch"); a squash
+  merge absorbs the merge commit.
 
 ## Commits
 
 `main` gets **one commit per PR**, because PRs land by squash merge: the PR
 title becomes the commit subject (with ` (#N)` appended) and the PR
-description becomes its body. So `git log --oneline` reads as the project's
-changelog, one line per change, and `git show` gives the why without leaving
-the repo.
+description becomes its body. So `git log --first-parent --oneline` reads as
+the project's changelog, one line per piece of work, and `git show` gives the
+why without leaving the repo.
+
+A build's final PR is the exception: it lands as a **merge commit**, with the
+same title and description, so `main` also keeps the one commit of each step
+PR.
 
 **PR titles are Conventional Commits subjects** — CI checks them, because
 each becomes a commit subject on `main`:
@@ -136,7 +142,7 @@ type(scope): imperative subject
 The commit's body is the PR description
 ([The PR is the record](#the-pr-is-the-record)).
 
-**Branch commits** never reach `main`, so they need no particular format —
+**Branch commits** that get squashed away need no particular format —
 just a message that says what the step did, so a reviewer, or a session
 picking the branch up mid-flight, can follow along.
 
@@ -270,8 +276,9 @@ the PR's own comments are the report. How a session watches is tool-specific
 - Merge when `gate` and `kit / pr` are green on the latest commit, the branch
   is up to date with `main`, and review threads are resolved. After reviewing,
   **"Enable auto-merge"** lets GitHub merge the moment that's all true.
-- Land with **"Squash and merge,"** and check the pre-filled message reads
-  well as a commit.
+- Land with **"Squash and merge,"** except a build's final PR, which takes
+  **"Create a merge commit."** GitHub offers both on every PR, so pick by the
+  PR. Check the pre-filled message reads well as a commit.
 - **Dependency updates** from Dependabot need no issue: read what changed, and
   merge when green.
 
@@ -300,7 +307,7 @@ on npm (public, one version per release tag) with a GitHub release.
   (`npm version <version> --no-git-tag-version`), updates `CORE_VERSION` in
   [`src/version.ts`](../src/version.ts) to match, writes the release's
   changelog section from the PRs merged since the last tag
-  (`git log <tag>..main`, one squash commit per PR), and dates it the day it
+  (`git log <tag>..main`, one commit per PR), and dates it the day it
   merges. The bump follows from those PRs: any marked `!` makes it major.
   Other PRs don't edit the changelog, so parallel sessions never conflict
   over it.

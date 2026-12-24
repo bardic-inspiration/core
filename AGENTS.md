@@ -41,7 +41,7 @@ When code and docs disagree on `main`, one of them is a bug. Find out which, and
 3. In the same PR, describe new behavior in `docs/` and delete what you built from the spec. A change to a ruleset, the format, the log or a public interface follows [`docs/workflow.md`](docs/workflow.md) "Versioned surfaces".
 4. Run `check`. A docs-only change skips it and test-first ([`docs/workflow.md`](docs/workflow.md) "Docs-only changes").
 5. Fill in the [PR template](.github/pull_request_template.md). Its first two sections are for the owner; the rest is the record later sessions read.
-6. See the PR to green, fixing any red check at its cause. Then stop watching it. A person merges into `main`, by squash.
+6. See the PR to green, fixing any red check at its cause. Then stop watching it. A person merges into `main`: by squash, except a build's final PR, which lands as a merge commit.
 
 A spike answers a question with throwaway code on `spike/<question>`. Its draft PR, titled `spike: <question>`, holds the findings and closes unmerged.
 

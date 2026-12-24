@@ -53,7 +53,7 @@ not to the workflow.
 
 ## PR check
 
-PRs land by squash merge, so a PR's title and description become a commit on
+A PR's title and description become its commit on
 `main` ([`workflow.md`](workflow.md) "Commits"). `kit / pr` fails a title that
 isn't a Conventional Commits subject, ends with a period, or is over 65
 characters, and a description that lacks a section of the template, keeps a
