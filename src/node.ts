@@ -14,7 +14,7 @@ import { compile } from './compile/resolve.ts';
 import { listedModules } from './compile/modules.ts';
 import { standardKit } from './kit.ts';
 import type { SpaceMap } from './lib/functions.ts';
-import { loadContent, type ContentLibrary } from './runtime/content.ts';
+import { extensionsLoaded, loadContent, type ContentLibrary } from './runtime/content.ts';
 import { loadMap } from './runtime/map.ts';
 import { loadScenario, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
@@ -98,13 +98,6 @@ export function readProject(dir: string): ProjectDocs {
   };
 }
 
-/** Whether every extension a document says it needs is among the registry's layers. A document that is no object is left to be refused. */
-function extensionsLoaded(registry: Registry, raw: unknown): boolean {
-  if (typeof raw !== 'object' || raw === null) return true;
-  const needed = (raw as { extensions?: unknown }).extensions;
-  return !Array.isArray(needed) || needed.every((id) => registry.layers.some((layer) => layer.id === id));
-}
-
 /** Compiles what `readProject` reads into a `Registry`, `Behaviors`, a `ContentLibrary`, `SpaceMap`s, and `Scenario`s. */
 export function loadProject(dir: string, options: LoadProjectOptions = {}): Project {
   const docs = readProject(dir);
@@ -158,7 +151,7 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
 
   const scenarios: Record<string, Scenario> = {};
   for (const rawScenario of Object.values(docs.scenarios)) {
-    const scenario = loadScenario(registry, rawScenario, { maps: rawMapsById, host: options.host });
+    const scenario = loadScenario(registry, rawScenario, { maps: rawMapsById, content, host: options.host });
     const id = scenario.doc.scenario.id;
     if (id in scenarios) {
       throw new CompileError([{ code: 'duplicate', path: `scenarios.${id}`, message: `duplicate scenario id "${id}"` }]);

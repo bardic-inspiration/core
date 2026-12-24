@@ -1,6 +1,6 @@
 // The JSON Schema of the `scenario` document type.
 
-import { ENTITY_ID, NAME, format, closed, $expr, $name, $exprMap, cells, places, version, id, finish, type Schema } from './shared.ts';
+import { ENTITY_ID, NAME, format, closed, named, $expr, $name, $exprMap, cells, places, version, id, finish, type Schema } from './shared.ts';
 
 const document = closed({
   format,
@@ -15,8 +15,13 @@ const document = closed({
   game: { type: 'object' },
   entities: {
     type: 'array',
-    items: closed({ id: { type: 'string', pattern: ENTITY_ID }, kind: $name, fields: { type: 'object' } }, ['kind']),
+    items: {
+      ...closed({ id: { type: 'string', pattern: ENTITY_ID }, kind: $name, from: { type: 'string' }, fields: { type: 'object' } }),
+      // An entity placed from content takes its kind from the entry.
+      if: { not: { required: ['from'] } }, then: { required: ['kind'] },
+    },
   },
+  slots: named(closed({ kind: $name, fields: { type: 'object' } }, ['kind']), ENTITY_ID),
   links: { type: 'array', items: closed({ rel: $name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
   end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: $expr, outcome: $exprMap }, ['when', 'outcome']) },
   limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),

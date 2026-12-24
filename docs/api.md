@@ -406,7 +406,8 @@ by `src/index.ts` or `src/kit.ts`):
   - `options.behaviorSets` (default: `default` first if present, then the
     remaining sets in name order whose required `extensions` are loaded),
     merged in that order;
-  - it loads together the content documents whose `extensions` are loaded;
+  - it loads together the content documents whose `extensions` are loaded, and
+    gives them to every scenario;
   - returns `{ registry, behaviors, maps, scenarios, content }`, with `maps` the
     loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
     scenario id, and `content` a `ContentLibrary`.
@@ -510,7 +511,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `compile` | function | Kit, ruleset, modules, and extensions to a `Registry`. |
 | `compileBehaviors` | function | Behavior sets to `Behaviors`, against a registry. |
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
-| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
+| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions`: `host`; `maps`, by id; `content`, a `ContentLibrary` of the same registry; `characters`, by [slot](format.md#character-slots). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `loadContent` | function | [Content documents](format.md#content-documents) to a `ContentLibrary`, against a registry. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
