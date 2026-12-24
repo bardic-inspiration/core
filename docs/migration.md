@@ -248,6 +248,7 @@ format 4 has none of them. Only code written against that build needs these:
   `recall`.
 - `stripPerception` and `{ ignorePerception: true }`, and the `perceive` log
   entry.
+- `agent.archetype` on a kind, and `AgentSpec.archetype` in the registry.
 - `checkpoints`, `checkpointsByLabel` and `memory` on `State`, and
   `MAX_MEMORY_LENGTH`, `AgentMemory`, `MemorySnapshot` and `PerceivedAction`.
 

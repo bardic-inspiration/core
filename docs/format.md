@@ -106,7 +106,6 @@ kinds:
   creature:
     agent:
       seat: seat                          # required: a declared field of type `seat` on this kind
-      archetype: "self.size"              # optional: string/enum expression over `self`
     fields:
       seat: seat
       speed: int                          # required
@@ -118,13 +117,10 @@ kinds:
       - { that: "self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
 ```
 
-A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
-instances can be prompted to decide, and its `seat` field (which must be a
-declared field of type `seat`) names the owning seat. `archetype`, when given,
-must type-check as `string` or an enum over the full scope (including `self`)
-and may not read (directly or transitively) any kind, field, or global with
-`visible` other than `true`; nothing in the runtime reads it. A ruleset with a
-`prompt` effect must declare at least one agent kind.
+A kind that declares `agent: { seat }` is an **agent kind**: its instances can
+be prompted to decide, and its `seat` field (which must be a declared field of
+type `seat`) names the owning seat. A ruleset with a `prompt` effect must
+declare at least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run

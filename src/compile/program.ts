@@ -59,7 +59,6 @@ export interface Traversal {
 
 export interface AgentSpec {
   seat: string;
-  archetype?: Compiled;
 }
 
 export interface KindSpec {

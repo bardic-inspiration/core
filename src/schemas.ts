@@ -139,7 +139,7 @@ const space = closed({
 // A kind may also say whether every agent knows, at every moment, which of its entities are live.
 const kinds = united(named(closed({
   doc: { type: 'string' },
-  agent: closed({ seat: $name, archetype: $expr }, ['seat']),
+  agent: closed({ seat: $name }, ['seat']),
   visible,
   fields: named(kindField),
   derived: named(closed({ type: { type: 'string' }, value: $expr, each: $name, doc: { type: 'string' } }, ['type', 'value'])),
