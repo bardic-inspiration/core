@@ -183,7 +183,7 @@ export function buildScenario(
 
   // Shared entries are written before the scenario's own entities, in the order of the content documents.
   const filling = fill(doc, issues);
-  const shared = content ? sharedReached(registry, content, doc.entities ?? [], filling.reaches) : [];
+  const shared = content ? sharedReached(registry, content, doc, filling.reaches) : [];
   for (const id of shared) {
     const entry = content!.entries.get(id)!;
     create(id, entry.kind, entry.fields, `content.${id}`);

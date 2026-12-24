@@ -20,7 +20,7 @@ export function refsIn(type: ValueType, value: unknown): unknown[] {
 
 /** The shared entries reached by the placements, named by `from`, and by what fills the slots: through links and `ref` fields. */
 export function sharedReached(
-  registry: Registry, content: ContentLibrary, entities: NonNullable<ScenarioDoc['entities']>, brought: Pick<ExportDoc, 'entities' | 'links'>,
+  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, brought: Pick<ExportDoc, 'entities' | 'links'>,
 ): string[] {
   const seen = new Set<string>();
   const shared = new Set<string>();
@@ -49,7 +49,7 @@ export function sharedReached(
     reach(from!);
     refs(entry.kind, fields ?? {});
   }
-  for (const { kind, fields } of brought.entities) refs(kind, fields);
+  for (const { kind, fields } of [...Object.values(slots), ...brought.entities]) refs(kind, fields ?? {});
   for (const { to } of brought.links) reachShared(to);
   return inOrder(content, shared);
 }

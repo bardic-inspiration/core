@@ -196,6 +196,19 @@ describe('an import', () => {
     expect(written).toEqual(['parry', 'stance', 'parry needs stance', 'mira', 'gear#5', 'mira knows parry', 'mira knows stance', 'mira carries gear#5']);
   });
 
+  it('creates a shared entry that a slot\'s own fields name', () => {
+    const base = ruleset();
+    base.kinds.hero.fields.focus = { type: 'list<skill>', default: [], carry: true };
+    const on = compile({ base });
+    const options = { content: contentOf(on) };
+    const match = new Match(on, load(creation(), undefined, options, on), 1);
+    choose(match, 'me', 'stop');
+    match.advance();
+    const doc = exportEntities(match, ['mira']);
+    const focused = quest({ slots: { hero1: { ...slot, fields: { ...slot.fields, focus: ['unused'] } } } });
+    expect(Object.keys(new Match(on, load(focused, { hero1: doc }, options, on), 1).state.entities)).toEqual(['unused', 'mira']);
+  });
+
   it('passes over an id that a character brought', () => {
     // Five entities are there when the match makes its first, which would be `gear#5`.
     const busy = quest({ entities: [{ id: 'spare', kind: 'chest' }] });
