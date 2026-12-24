@@ -289,4 +289,5 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   intent at most 32 terms, and reads at most 256
   [precedents](format.md#precedents). It
   [predicts](format.md#prediction) at most 16 agents in one decision, each
-  with at most 16 candidate intents.
+  with at most 16 candidate intents. A [path](format.md#paths) query expands
+  at most 4096 nodes, and reaches at most 8 values of `route` at one cell.

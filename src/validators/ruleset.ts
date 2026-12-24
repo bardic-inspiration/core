@@ -54,14 +54,14 @@ const namePattern1 = "^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEn
 
 "use strict";
 export const ruleset = validate21;
-const schema6 = {"$defs":{"effect":{"type":"object","additionalProperties":false,"properties":{"let":{},"roll":{},"set":{},"at":{},"create":{},"destroy":{},"link":{},"unlink":{},"if":{},"then":{},"else":{},"each":{},"in":{},"do":{},"while":{},"prompt":{},"done":{},"emit":{},"with":{},"as":{},"call":{},"observe":{},"withdraw":{},"forget":{},"replaceMemory":{},"fabricate":{},"restoreMemory":{},"validate":{},"evaluateEnd":{}},"required":[],"anyOf":[{"required":["let"]},{"required":["roll"]},{"required":["set"]},{"required":["at"]},{"required":["create"]},{"required":["destroy"]},{"required":["link"]},{"required":["unlink"]},{"required":["if"]},{"required":["each"]},{"required":["while"]},{"required":["prompt"]},{"required":["done"]},{"required":["emit"]},{"required":["call"]},{"required":["observe"]},{"required":["withdraw"]},{"required":["forget"]},{"required":["replaceMemory"]},{"required":["fabricate"]},{"required":["restoreMemory"]},{"required":["validate"]},{"required":["evaluateEnd"]}],"allOf":[{"if":{"required":["let"]},"then":{"type":"object","additionalProperties":false,"properties":{"let":{"$ref":"#/$defs/exprMap"}},"required":["let"]}},{"if":{"required":["roll"]},"then":{"type":"object","additionalProperties":false,"properties":{"roll":{"type":"object","additionalProperties":false,"properties":{"as":{"$ref":"#/$defs/name"},"n":{"$ref":"#/$defs/expr"},"d":{"$ref":"#/$defs/expr"}},"required":["as","d"]}},"required":["roll"]}},{"if":{"required":["set"],"not":{"required":["at"]}},"then":{"type":"object","additionalProperties":false,"properties":{"set":{"type":"object","minProperties":1,"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["set"]}},{"if":{"required":["at"]},"then":{"type":"object","additionalProperties":false,"properties":{"at":{"$ref":"#/$defs/expr"},"set":{"type":"object","minProperties":1,"propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["at","set"]}},{"if":{"required":["create"]},"then":{"type":"object","additionalProperties":false,"properties":{"create":{"type":"object","additionalProperties":false,"properties":{"kind":{"$ref":"#/$defs/name"},"as":{"$ref":"#/$defs/name"},"fields":{"$ref":"#/$defs/exprMap"}},"required":["kind"]}},"required":["create"]}},{"if":{"required":["destroy"]},"then":{"type":"object","additionalProperties":false,"properties":{"destroy":{"$ref":"#/$defs/expr"}},"required":["destroy"]}},{"if":{"required":["link"]},"then":{"type":"object","additionalProperties":false,"properties":{"link":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["link"]}},{"if":{"required":["unlink"]},"then":{"type":"object","additionalProperties":false,"properties":{"unlink":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["unlink"]}},{"if":{"required":["if"]},"then":{"type":"object","additionalProperties":false,"properties":{"if":{"$ref":"#/$defs/expr"},"then":{"type":"array","items":{"$ref":"#/$defs/effect"}},"else":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["if","then"]}},{"if":{"required":["each"]},"then":{"type":"object","additionalProperties":false,"properties":{"each":{"$ref":"#/$defs/name"},"in":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["each","in","do"]}},{"if":{"required":["while"]},"then":{"type":"object","additionalProperties":false,"properties":{"while":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["while","do"]}},{"if":{"required":["prompt"]},"then":{"type":"object","additionalProperties":false,"properties":{"prompt":{"type":"object","additionalProperties":false,"properties":{"agent":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"offer":{"type":"array","items":{"$ref":"#/$defs/name"},"minItems":1},"repeat":{"type":"boolean"},"ifNone":{"type":"array","items":{"$ref":"#/$defs/effect"}},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}},"default":{"$ref":"#/$defs/exprMap"}},"required":["agent","offer"]}},"required":["prompt"]}},{"if":{"required":["done"]},"then":{"type":"object","additionalProperties":false,"properties":{"done":{"const":true}},"required":["done"]}},{"if":{"required":["emit"]},"then":{"type":"object","additionalProperties":false,"properties":{"emit":{"type":"string","pattern":namePattern1},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["emit"]}},{"if":{"required":["call"]},"then":{"type":"object","additionalProperties":false,"properties":{"call":{"$ref":"#/$defs/name"},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["call"]}},{"if":{"required":["observe"]},"then":{"type":"object","additionalProperties":false,"properties":{"observe":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"subject":{"$ref":"#/$defs/expr"}},"required":["to","report","key","with"]}},"required":["observe"]}},{"if":{"required":["withdraw"]},"then":{"type":"object","additionalProperties":false,"properties":{"withdraw":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["withdraw"]}},{"if":{"required":["forget"]},"then":{"type":"object","additionalProperties":false,"properties":{"forget":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["forget"]}},{"if":{"required":["replaceMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"replaceMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["replaceMemory"]}},{"if":{"required":["fabricate"]},"then":{"type":"object","additionalProperties":false,"properties":{"fabricate":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["fabricate"]}},{"if":{"required":["restoreMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"restoreMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report","key"]}},"required":["restoreMemory"]}},{"if":{"required":["validate"]},"then":{"type":"object","additionalProperties":false,"properties":{"validate":{"const":true}},"required":["validate"]}},{"if":{"required":["evaluateEnd"]},"then":{"type":"object","additionalProperties":false,"properties":{"evaluateEnd":{"type":"string","minLength":1}},"required":["evaluateEnd"]}}]},"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","ruleset"],"properties":{"format":{"const":4},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"},"title":{"type":"string"}},"required":["id","version"]},"open":{"type":"array","items":{"type":"string"}},"modules":{"type":"array","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"uniqueItems":true},"uses":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"pattern":{"$ref":"#/$defs/name"},"with":{"type":"object"}},"required":["pattern"]}},"seats":{"type":"array","items":{"$ref":"#/$defs/name"},"minItems":1,"uniqueItems":true},"enums":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"array","items":{"type":"string","pattern":"^[A-Za-z0-9_./-]+$"},"minItems":1,"uniqueItems":true}},"tables":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{}},"space":{"type":"object","additionalProperties":false,"properties":{"grid":{"enum":["square","none"]},"adjacency":{"enum":[4,8]},"corners":{"enum":["open","closed"]},"unit":{"type":"integer","minimum":1},"increment":{"type":"integer","minimum":1},"vertical":{"type":"boolean"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"layers":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"mutable":{"type":"boolean"},"doc":{"type":"string"},"public":{"type":"boolean"}},"required":["type","default"]}},"blocksMove":{"$ref":"#/$defs/expr"},"blocksSight":{"$ref":"#/$defs/expr"},"size":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":3},"max":{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":3}},"required":[]},"checks":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"that":{"$ref":"#/$defs/expr"},"message":{"type":"string"}},"required":["that","message"]}},"places":{"type":"array","items":{"$ref":"#/$defs/name"},"uniqueItems":true},"map":{"type":"object","additionalProperties":false,"properties":{"standard":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"only":{"type":"boolean"}},"required":["standard"]},"levels":{"type":"integer","minimum":1}},"required":["grid"]},"globals":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","object"],"additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"init":{"type":["string","number","boolean"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"doc":{"type":"string"}},"required":["type"]}},"kinds":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"doc":{"type":"string"},"agent":{"type":"object","additionalProperties":false,"properties":{"seat":{"$ref":"#/$defs/name"}},"required":["seat"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"fields":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","object"],"additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"init":{"type":["string","number","boolean"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"doc":{"type":"string"},"public":{"type":"boolean"}},"required":["type"]}},"derived":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"value":{"$ref":"#/$defs/expr"},"each":{"$ref":"#/$defs/name"},"doc":{"type":"string"},"combine":{"enum":["sum","max","min","any","all"]},"sources":{"$ref":"#/$defs/exprMap"}},"required":[]}},"checks":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"that":{"$ref":"#/$defs/expr"},"message":{"type":"string"}},"required":["that","message"]}},"public":{"type":"boolean"},"content":{"enum":["template","shared"]}},"required":[]}},"relations":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"from":{"$ref":"#/$defs/name"},"to":{"$ref":"#/$defs/name"},"inverse":{"$ref":"#/$defs/name"},"doc":{"type":"string"}},"required":["from","to"]}},"signals":{"type":"object","propertyNames":{"pattern":namePattern1},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"params":{"$ref":"#/$defs/typeMap"},"doc":{"type":"string"},"returns":{"$ref":"#/$defs/typeMap"}},"required":[]}},"reactions":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"on":{"type":"string","pattern":namePattern1},"when":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}},"doc":{"type":"string"}},"required":["on","do"]}},"procedures":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"params":{"$ref":"#/$defs/typeMap"},"returns":{"$ref":"#/$defs/typeMap"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}},"doc":{"type":"string"}},"required":["do"]}},"intents":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"doc":{"type":"string"},"params":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"anyOf":[{"type":"string"},{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"in":{"$ref":"#/$defs/expr"},"range":{"type":"object","additionalProperties":false,"properties":{"min":{"$ref":"#/$defs/expr"},"max":{"$ref":"#/$defs/expr"},"step":{"$ref":"#/$defs/expr"}},"required":["min","max"]},"contact":{"$ref":"#/$defs/name"}},"required":["type"]}]}},"gate":{"anyOf":[{"$ref":"#/$defs/expr"},{"type":"array","items":{"$ref":"#/$defs/expr"}}]},"effects":{"type":"array","items":{"$ref":"#/$defs/effect"}},"actor":{"$ref":"#/$defs/name"},"returns":{"$ref":"#/$defs/typeMap"}},"required":["effects","actor"]}},"menus":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"array","items":{"$ref":"#/$defs/name"},"uniqueItems":true}},"flow":{"type":"array","items":{"$ref":"#/$defs/effect"}},"reports":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"fields":{"$ref":"#/$defs/typeMap"},"subject":{"$ref":"#/$defs/name"},"recall":{"const":false}},"required":["fields"]}}}};
+const schema6 = {"$defs":{"effect":{"type":"object","additionalProperties":false,"properties":{"let":{},"roll":{},"set":{},"at":{},"create":{},"destroy":{},"link":{},"unlink":{},"if":{},"then":{},"else":{},"each":{},"in":{},"do":{},"while":{},"prompt":{},"done":{},"emit":{},"with":{},"as":{},"call":{},"observe":{},"withdraw":{},"forget":{},"replaceMemory":{},"fabricate":{},"restoreMemory":{},"validate":{},"evaluateEnd":{}},"required":[],"anyOf":[{"required":["let"]},{"required":["roll"]},{"required":["set"]},{"required":["at"]},{"required":["create"]},{"required":["destroy"]},{"required":["link"]},{"required":["unlink"]},{"required":["if"]},{"required":["each"]},{"required":["while"]},{"required":["prompt"]},{"required":["done"]},{"required":["emit"]},{"required":["call"]},{"required":["observe"]},{"required":["withdraw"]},{"required":["forget"]},{"required":["replaceMemory"]},{"required":["fabricate"]},{"required":["restoreMemory"]},{"required":["validate"]},{"required":["evaluateEnd"]}],"allOf":[{"if":{"required":["let"]},"then":{"type":"object","additionalProperties":false,"properties":{"let":{"$ref":"#/$defs/exprMap"}},"required":["let"]}},{"if":{"required":["roll"]},"then":{"type":"object","additionalProperties":false,"properties":{"roll":{"type":"object","additionalProperties":false,"properties":{"as":{"$ref":"#/$defs/name"},"n":{"$ref":"#/$defs/expr"},"d":{"$ref":"#/$defs/expr"}},"required":["as","d"]}},"required":["roll"]}},{"if":{"required":["set"],"not":{"required":["at"]}},"then":{"type":"object","additionalProperties":false,"properties":{"set":{"type":"object","minProperties":1,"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["set"]}},{"if":{"required":["at"]},"then":{"type":"object","additionalProperties":false,"properties":{"at":{"$ref":"#/$defs/expr"},"set":{"type":"object","minProperties":1,"propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["at","set"]}},{"if":{"required":["create"]},"then":{"type":"object","additionalProperties":false,"properties":{"create":{"type":"object","additionalProperties":false,"properties":{"kind":{"$ref":"#/$defs/name"},"as":{"$ref":"#/$defs/name"},"fields":{"$ref":"#/$defs/exprMap"}},"required":["kind"]}},"required":["create"]}},{"if":{"required":["destroy"]},"then":{"type":"object","additionalProperties":false,"properties":{"destroy":{"$ref":"#/$defs/expr"}},"required":["destroy"]}},{"if":{"required":["link"]},"then":{"type":"object","additionalProperties":false,"properties":{"link":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["link"]}},{"if":{"required":["unlink"]},"then":{"type":"object","additionalProperties":false,"properties":{"unlink":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["unlink"]}},{"if":{"required":["if"]},"then":{"type":"object","additionalProperties":false,"properties":{"if":{"$ref":"#/$defs/expr"},"then":{"type":"array","items":{"$ref":"#/$defs/effect"}},"else":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["if","then"]}},{"if":{"required":["each"]},"then":{"type":"object","additionalProperties":false,"properties":{"each":{"$ref":"#/$defs/name"},"in":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["each","in","do"]}},{"if":{"required":["while"]},"then":{"type":"object","additionalProperties":false,"properties":{"while":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["while","do"]}},{"if":{"required":["prompt"]},"then":{"type":"object","additionalProperties":false,"properties":{"prompt":{"type":"object","additionalProperties":false,"properties":{"agent":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"offer":{"type":"array","items":{"$ref":"#/$defs/name"},"minItems":1},"repeat":{"type":"boolean"},"ifNone":{"type":"array","items":{"$ref":"#/$defs/effect"}},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}},"default":{"$ref":"#/$defs/exprMap"}},"required":["agent","offer"]}},"required":["prompt"]}},{"if":{"required":["done"]},"then":{"type":"object","additionalProperties":false,"properties":{"done":{"const":true}},"required":["done"]}},{"if":{"required":["emit"]},"then":{"type":"object","additionalProperties":false,"properties":{"emit":{"type":"string","pattern":namePattern1},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["emit"]}},{"if":{"required":["call"]},"then":{"type":"object","additionalProperties":false,"properties":{"call":{"$ref":"#/$defs/name"},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["call"]}},{"if":{"required":["observe"]},"then":{"type":"object","additionalProperties":false,"properties":{"observe":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"subject":{"$ref":"#/$defs/expr"}},"required":["to","report","key","with"]}},"required":["observe"]}},{"if":{"required":["withdraw"]},"then":{"type":"object","additionalProperties":false,"properties":{"withdraw":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["withdraw"]}},{"if":{"required":["forget"]},"then":{"type":"object","additionalProperties":false,"properties":{"forget":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["forget"]}},{"if":{"required":["replaceMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"replaceMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["replaceMemory"]}},{"if":{"required":["fabricate"]},"then":{"type":"object","additionalProperties":false,"properties":{"fabricate":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["fabricate"]}},{"if":{"required":["restoreMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"restoreMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report","key"]}},"required":["restoreMemory"]}},{"if":{"required":["validate"]},"then":{"type":"object","additionalProperties":false,"properties":{"validate":{"const":true}},"required":["validate"]}},{"if":{"required":["evaluateEnd"]},"then":{"type":"object","additionalProperties":false,"properties":{"evaluateEnd":{"type":"string","minLength":1}},"required":["evaluateEnd"]}}]},"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","ruleset"],"properties":{"format":{"const":4},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"},"title":{"type":"string"}},"required":["id","version"]},"open":{"type":"array","items":{"type":"string"}},"modules":{"type":"array","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"uniqueItems":true},"uses":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"pattern":{"$ref":"#/$defs/name"},"with":{"type":"object"}},"required":["pattern"]}},"seats":{"type":"array","items":{"$ref":"#/$defs/name"},"minItems":1,"uniqueItems":true},"enums":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"array","items":{"type":"string","pattern":"^[A-Za-z0-9_./-]+$"},"minItems":1,"uniqueItems":true}},"tables":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{}},"space":{"type":"object","additionalProperties":false,"properties":{"grid":{"enum":["square","none"]},"adjacency":{"enum":[4,8]},"corners":{"enum":["open","closed"]},"unit":{"type":"integer","minimum":1},"increment":{"type":"integer","minimum":1},"vertical":{"type":"boolean"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"layers":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"mutable":{"type":"boolean"},"doc":{"type":"string"},"public":{"type":"boolean"}},"required":["type","default"]}},"blocksMove":{"$ref":"#/$defs/expr"},"blocksSight":{"$ref":"#/$defs/expr"},"size":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":3},"max":{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":3}},"required":[]},"checks":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"that":{"$ref":"#/$defs/expr"},"message":{"type":"string"}},"required":["that","message"]}},"places":{"type":"array","items":{"$ref":"#/$defs/name"},"uniqueItems":true},"map":{"type":"object","additionalProperties":false,"properties":{"standard":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"only":{"type":"boolean"}},"required":["standard"]},"levels":{"type":"integer","minimum":1},"paths":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"params":{"$ref":"#/$defs/typeMap"},"step":{"$ref":"#/$defs/expr"},"cost":{"$ref":"#/$defs/expr"},"passable":{"$ref":"#/$defs/expr"},"nextState":{"$ref":"#/$defs/expr"},"state":{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"init":{}},"required":["type","init"]},"doc":{"type":"string"}},"required":["cost"]}}},"required":["grid"]},"globals":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","object"],"additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"init":{"type":["string","number","boolean"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"doc":{"type":"string"}},"required":["type"]}},"kinds":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"doc":{"type":"string"},"agent":{"type":"object","additionalProperties":false,"properties":{"seat":{"$ref":"#/$defs/name"}},"required":["seat"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"fields":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","object"],"additionalProperties":false,"properties":{"type":{"type":"string"},"default":{},"init":{"type":["string","number","boolean"]},"visible":{"type":["string","number","boolean","object"],"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"doc":{"type":"string"},"public":{"type":"boolean"}},"required":["type"]}},"derived":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"value":{"$ref":"#/$defs/expr"},"each":{"$ref":"#/$defs/name"},"doc":{"type":"string"},"combine":{"enum":["sum","max","min","any","all"]},"sources":{"$ref":"#/$defs/exprMap"}},"required":[]}},"checks":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"that":{"$ref":"#/$defs/expr"},"message":{"type":"string"}},"required":["that","message"]}},"public":{"type":"boolean"},"content":{"enum":["template","shared"]}},"required":[]}},"relations":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"from":{"$ref":"#/$defs/name"},"to":{"$ref":"#/$defs/name"},"inverse":{"$ref":"#/$defs/name"},"doc":{"type":"string"}},"required":["from","to"]}},"signals":{"type":"object","propertyNames":{"pattern":namePattern1},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"params":{"$ref":"#/$defs/typeMap"},"doc":{"type":"string"},"returns":{"$ref":"#/$defs/typeMap"}},"required":[]}},"reactions":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"on":{"type":"string","pattern":namePattern1},"when":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}},"doc":{"type":"string"}},"required":["on","do"]}},"procedures":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"params":{"$ref":"#/$defs/typeMap"},"returns":{"$ref":"#/$defs/typeMap"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}},"doc":{"type":"string"}},"required":["do"]}},"intents":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"doc":{"type":"string"},"params":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"anyOf":[{"type":"string"},{"type":"object","additionalProperties":false,"properties":{"type":{"type":"string"},"in":{"$ref":"#/$defs/expr"},"range":{"type":"object","additionalProperties":false,"properties":{"min":{"$ref":"#/$defs/expr"},"max":{"$ref":"#/$defs/expr"},"step":{"$ref":"#/$defs/expr"}},"required":["min","max"]},"contact":{"$ref":"#/$defs/name"}},"required":["type"]}]}},"gate":{"anyOf":[{"$ref":"#/$defs/expr"},{"type":"array","items":{"$ref":"#/$defs/expr"}}]},"effects":{"type":"array","items":{"$ref":"#/$defs/effect"}},"actor":{"$ref":"#/$defs/name"},"returns":{"$ref":"#/$defs/typeMap"}},"required":["effects","actor"]}},"menus":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"array","items":{"$ref":"#/$defs/name"},"uniqueItems":true}},"flow":{"type":"array","items":{"$ref":"#/$defs/effect"}},"reports":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"fields":{"$ref":"#/$defs/typeMap"},"subject":{"$ref":"#/$defs/name"},"recall":{"const":false}},"required":["fields"]}}}};
 const func2 = Object.prototype.hasOwnProperty;
 const func0 = equal;
 const pattern0 = new RegExp("^[a-z0-9][a-z0-9-]*$", "u");
 const pattern1 = new RegExp("^\\d+\\.\\d+\\.\\d+$", "u");
 const pattern3 = new RegExp(namePattern0, "u");
 const pattern5 = new RegExp("^[A-Za-z0-9_./-]+$", "u");
-const pattern18 = new RegExp(namePattern1, "u");
+const pattern20 = new RegExp(namePattern1, "u");
 const schema7 = {"type":"string","pattern":namePattern0};
 
 function validate22(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -94,45 +94,9 @@ validate25.errors = vErrors;
 return errors === 0;
 }
 
-const schema9 = {"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}};
+const schema9 = {"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}};
 
-function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(data && typeof data == "object" && !Array.isArray(data)){
-for(const key0 in data){
-const _errs1 = errors;
-if(typeof key0 === "string"){
-if(!pattern3.test(key0)){
-vErrors = fail(vErrors, instancePath, "#/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key0);
-errors++;
-}
-}
-var valid0 = _errs1 === errors;
-if(!valid0){
-vErrors = fail(vErrors, instancePath, "#/propertyNames", "propertyNames", {propertyName: key0}, "property name must be valid");
-errors++;
-}
-}
-for(const key1 in data){
-let data0 = data[key1];
-if(((typeof data0 !== "string") && (!(typeof data0 == "number"))) && (typeof data0 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), "#/additionalProperties/type", "type", {type: schema9.additionalProperties.type}, "must be string,number,boolean");
-errors++;
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-validate33.errors = vErrors;
-return errors === 0;
-}
-
-const schema10 = {"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}};
-
-function validate39(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -161,15 +125,51 @@ else {
 vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
 errors++;
 }
+validate30.errors = vErrors;
+return errors === 0;
+}
+
+const schema10 = {"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}};
+
+function validate39(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 in data){
+const _errs1 = errors;
+if(typeof key0 === "string"){
+if(!pattern3.test(key0)){
+vErrors = fail(vErrors, instancePath, "#/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key0);
+errors++;
+}
+}
+var valid0 = _errs1 === errors;
+if(!valid0){
+vErrors = fail(vErrors, instancePath, "#/propertyNames", "propertyNames", {propertyName: key0}, "property name must be valid");
+errors++;
+}
+}
+for(const key1 in data){
+let data0 = data[key1];
+if(((typeof data0 !== "string") && (!(typeof data0 == "number"))) && (typeof data0 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), "#/additionalProperties/type", "type", {type: schema10.additionalProperties.type}, "must be string,number,boolean");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
+errors++;
+}
 validate39.errors = vErrors;
 return errors === 0;
 }
 
 const schema11 = {"type":"object","additionalProperties":false,"properties":{"let":{},"roll":{},"set":{},"at":{},"create":{},"destroy":{},"link":{},"unlink":{},"if":{},"then":{},"else":{},"each":{},"in":{},"do":{},"while":{},"prompt":{},"done":{},"emit":{},"with":{},"as":{},"call":{},"observe":{},"withdraw":{},"forget":{},"replaceMemory":{},"fabricate":{},"restoreMemory":{},"validate":{},"evaluateEnd":{}},"required":[],"anyOf":[{"required":["let"]},{"required":["roll"]},{"required":["set"]},{"required":["at"]},{"required":["create"]},{"required":["destroy"]},{"required":["link"]},{"required":["unlink"]},{"required":["if"]},{"required":["each"]},{"required":["while"]},{"required":["prompt"]},{"required":["done"]},{"required":["emit"]},{"required":["call"]},{"required":["observe"]},{"required":["withdraw"]},{"required":["forget"]},{"required":["replaceMemory"]},{"required":["fabricate"]},{"required":["restoreMemory"]},{"required":["validate"]},{"required":["evaluateEnd"]}],"allOf":[{"if":{"required":["let"]},"then":{"type":"object","additionalProperties":false,"properties":{"let":{"$ref":"#/$defs/exprMap"}},"required":["let"]}},{"if":{"required":["roll"]},"then":{"type":"object","additionalProperties":false,"properties":{"roll":{"type":"object","additionalProperties":false,"properties":{"as":{"$ref":"#/$defs/name"},"n":{"$ref":"#/$defs/expr"},"d":{"$ref":"#/$defs/expr"}},"required":["as","d"]}},"required":["roll"]}},{"if":{"required":["set"],"not":{"required":["at"]}},"then":{"type":"object","additionalProperties":false,"properties":{"set":{"type":"object","minProperties":1,"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["set"]}},{"if":{"required":["at"]},"then":{"type":"object","additionalProperties":false,"properties":{"at":{"$ref":"#/$defs/expr"},"set":{"type":"object","minProperties":1,"propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/expr"}}},"required":["at","set"]}},{"if":{"required":["create"]},"then":{"type":"object","additionalProperties":false,"properties":{"create":{"type":"object","additionalProperties":false,"properties":{"kind":{"$ref":"#/$defs/name"},"as":{"$ref":"#/$defs/name"},"fields":{"$ref":"#/$defs/exprMap"}},"required":["kind"]}},"required":["create"]}},{"if":{"required":["destroy"]},"then":{"type":"object","additionalProperties":false,"properties":{"destroy":{"$ref":"#/$defs/expr"}},"required":["destroy"]}},{"if":{"required":["link"]},"then":{"type":"object","additionalProperties":false,"properties":{"link":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["link"]}},{"if":{"required":["unlink"]},"then":{"type":"object","additionalProperties":false,"properties":{"unlink":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"$ref":"#/$defs/expr"},"to":{"$ref":"#/$defs/expr"}},"required":["rel","from","to"]}},"required":["unlink"]}},{"if":{"required":["if"]},"then":{"type":"object","additionalProperties":false,"properties":{"if":{"$ref":"#/$defs/expr"},"then":{"type":"array","items":{"$ref":"#/$defs/effect"}},"else":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["if","then"]}},{"if":{"required":["each"]},"then":{"type":"object","additionalProperties":false,"properties":{"each":{"$ref":"#/$defs/name"},"in":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["each","in","do"]}},{"if":{"required":["while"]},"then":{"type":"object","additionalProperties":false,"properties":{"while":{"$ref":"#/$defs/expr"},"do":{"type":"array","items":{"$ref":"#/$defs/effect"}}},"required":["while","do"]}},{"if":{"required":["prompt"]},"then":{"type":"object","additionalProperties":false,"properties":{"prompt":{"type":"object","additionalProperties":false,"properties":{"agent":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"offer":{"type":"array","items":{"$ref":"#/$defs/name"},"minItems":1},"repeat":{"type":"boolean"},"ifNone":{"type":"array","items":{"$ref":"#/$defs/effect"}},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}},"default":{"$ref":"#/$defs/exprMap"}},"required":["agent","offer"]}},"required":["prompt"]}},{"if":{"required":["done"]},"then":{"type":"object","additionalProperties":false,"properties":{"done":{"const":true}},"required":["done"]}},{"if":{"required":["emit"]},"then":{"type":"object","additionalProperties":false,"properties":{"emit":{"type":"string","pattern":namePattern1},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["emit"]}},{"if":{"required":["call"]},"then":{"type":"object","additionalProperties":false,"properties":{"call":{"$ref":"#/$defs/name"},"with":{"$ref":"#/$defs/exprMap"},"as":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"$ref":"#/$defs/name"}}},"required":["call"]}},{"if":{"required":["observe"]},"then":{"type":"object","additionalProperties":false,"properties":{"observe":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"},"subject":{"$ref":"#/$defs/expr"}},"required":["to","report","key","with"]}},"required":["observe"]}},{"if":{"required":["withdraw"]},"then":{"type":"object","additionalProperties":false,"properties":{"withdraw":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["withdraw"]}},{"if":{"required":["forget"]},"then":{"type":"object","additionalProperties":false,"properties":{"forget":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report"]}},"required":["forget"]}},{"if":{"required":["replaceMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"replaceMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["replaceMemory"]}},{"if":{"required":["fabricate"]},"then":{"type":"object","additionalProperties":false,"properties":{"fabricate":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"},"with":{"$ref":"#/$defs/exprMap"}},"required":["to","report","key","with"]}},"required":["fabricate"]}},{"if":{"required":["restoreMemory"]},"then":{"type":"object","additionalProperties":false,"properties":{"restoreMemory":{"type":"object","additionalProperties":false,"properties":{"to":{"$ref":"#/$defs/expr"},"report":{"$ref":"#/$defs/name"},"key":{"$ref":"#/$defs/expr"}},"required":["to","report","key"]}},"required":["restoreMemory"]}},{"if":{"required":["validate"]},"then":{"type":"object","additionalProperties":false,"properties":{"validate":{"const":true}},"required":["validate"]}},{"if":{"required":["evaluateEnd"]},"then":{"type":"object","additionalProperties":false,"properties":{"evaluateEnd":{"type":"string","minLength":1}},"required":["evaluateEnd"]}}]};
-const wrapper0 = {validate: validate43};
+const wrapper0 = {validate: validate48};
 const func6 = ucs2length;
 
-function validate43(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate48(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 const _errs1 = errors;
@@ -480,8 +480,8 @@ errors++;
 }
 }
 if(data.let !== undefined){
-if(!(validate33(data.let, {instancePath:instancePath+"/let",parentData:data,parentDataProperty:"let",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data.let, {instancePath:instancePath+"/let",parentData:data,parentDataProperty:"let",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -857,8 +857,8 @@ errors = vErrors.length;
 }
 }
 if(data10.fields !== undefined){
-if(!(validate33(data10.fields, {instancePath:instancePath+"/create/fields",parentData:data10,parentDataProperty:"fields",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data10.fields, {instancePath:instancePath+"/create/fields",parentData:data10,parentDataProperty:"fields",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -1449,8 +1449,8 @@ errors = vErrors.length;
 }
 }
 if(data35.with !== undefined){
-if(!(validate33(data35.with, {instancePath:instancePath+"/prompt/with",parentData:data35,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data35.with, {instancePath:instancePath+"/prompt/with",parentData:data35,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -1526,8 +1526,8 @@ errors++;
 }
 }
 if(data35.default !== undefined){
-if(!(validate33(data35.default, {instancePath:instancePath+"/prompt/default",parentData:data35,parentDataProperty:"default",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data35.default, {instancePath:instancePath+"/prompt/default",parentData:data35,parentDataProperty:"default",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -1648,7 +1648,7 @@ errors++;
 if(data.emit !== undefined){
 let data47 = data.emit;
 if(typeof data47 === "string"){
-if(!pattern18.test(data47)){
+if(!pattern20.test(data47)){
 vErrors = fail(vErrors, instancePath+"/emit", "#/allOf/13/then/properties/emit/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"");
 errors++;
 }
@@ -1659,8 +1659,8 @@ errors++;
 }
 }
 if(data.with !== undefined){
-if(!(validate33(data.with, {instancePath:instancePath+"/with",parentData:data,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data.with, {instancePath:instancePath+"/with",parentData:data,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -1751,8 +1751,8 @@ errors = vErrors.length;
 }
 }
 if(data.with !== undefined){
-if(!(validate33(data.with, {instancePath:instancePath+"/with",parentData:data,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data.with, {instancePath:instancePath+"/with",parentData:data,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -1880,8 +1880,8 @@ errors = vErrors.length;
 }
 }
 if(data55.with !== undefined){
-if(!(validate33(data55.with, {instancePath:instancePath+"/observe/with",parentData:data55,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data55.with, {instancePath:instancePath+"/observe/with",parentData:data55,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -2176,8 +2176,8 @@ errors = vErrors.length;
 }
 }
 if(data69.with !== undefined){
-if(!(validate33(data69.with, {instancePath:instancePath+"/replaceMemory/with",parentData:data69,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data69.with, {instancePath:instancePath+"/replaceMemory/with",parentData:data69,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -2282,8 +2282,8 @@ errors = vErrors.length;
 }
 }
 if(data74.with !== undefined){
-if(!(validate33(data74.with, {instancePath:instancePath+"/fabricate/with",parentData:data74,parentDataProperty:"with",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+if(!(validate39(data74.with, {instancePath:instancePath+"/fabricate/with",parentData:data74,parentDataProperty:"with",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
 errors = vErrors.length;
 }
 }
@@ -2534,7 +2534,7 @@ else {
 vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
 errors++;
 }
-validate43.errors = vErrors;
+validate48.errors = vErrors;
 return errors === 0;
 }
 
@@ -3219,6 +3219,113 @@ errors++;
 }
 }
 }
+if(data19.paths !== undefined){
+let data51 = data19.paths;
+if(data51 && typeof data51 == "object" && !Array.isArray(data51)){
+for(const key13 in data51){
+const _errs109 = errors;
+if(typeof key13 === "string"){
+if(!pattern3.test(key13)){
+vErrors = fail(vErrors, instancePath+"/space/paths", "#/properties/space/properties/paths/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key13);
+errors++;
+}
+}
+var valid35 = _errs109 === errors;
+if(!valid35){
+vErrors = fail(vErrors, instancePath+"/space/paths", "#/properties/space/properties/paths/propertyNames", "propertyNames", {propertyName: key13}, "property name must be valid");
+errors++;
+}
+}
+for(const key14 in data51){
+let data52 = data51[key14];
+if(data52 && typeof data52 == "object" && !Array.isArray(data52)){
+if(data52.cost === undefined){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/paths/additionalProperties/required", "required", {missingProperty: "cost"}, "must have required property '"+"cost"+"'");
+errors++;
+}
+for(const key15 in data52){
+if(!(((((((key15 === "params") || (key15 === "step")) || (key15 === "cost")) || (key15 === "passable")) || (key15 === "nextState")) || (key15 === "state")) || (key15 === "doc"))){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/paths/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key15}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data52.params !== undefined){
+if(!(validate30(data52.params, {instancePath:instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/params",parentData:data52,parentDataProperty:"params",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
+errors = vErrors.length;
+}
+}
+if(data52.step !== undefined){
+if(!(validate25(data52.step, {instancePath:instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/step",parentData:data52,parentDataProperty:"step",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data52.cost !== undefined){
+if(!(validate25(data52.cost, {instancePath:instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/cost",parentData:data52,parentDataProperty:"cost",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data52.passable !== undefined){
+if(!(validate25(data52.passable, {instancePath:instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/passable",parentData:data52,parentDataProperty:"passable",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data52.nextState !== undefined){
+if(!(validate25(data52.nextState, {instancePath:instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/nextState",parentData:data52,parentDataProperty:"nextState",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data52.state !== undefined){
+let data58 = data52.state;
+if(data58 && typeof data58 == "object" && !Array.isArray(data58)){
+if(data58.type === undefined){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/state", "#/properties/space/properties/paths/additionalProperties/properties/state/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
+errors++;
+}
+if(data58.init === undefined){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/state", "#/properties/space/properties/paths/additionalProperties/properties/state/required", "required", {missingProperty: "init"}, "must have required property '"+"init"+"'");
+errors++;
+}
+for(const key16 in data58){
+if(!((key16 === "type") || (key16 === "init"))){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/state", "#/properties/space/properties/paths/additionalProperties/properties/state/additionalProperties", "additionalProperties", {additionalProperty: key16}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data58.type !== undefined){
+if(typeof data58.type !== "string"){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/state/type", "#/properties/space/properties/paths/additionalProperties/properties/state/properties/type/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/state", "#/properties/space/properties/paths/additionalProperties/properties/state/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+if(data52.doc !== undefined){
+if(typeof data52.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/space/properties/paths/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/space/paths/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/paths/additionalProperties/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/space/paths", "#/properties/space/properties/paths/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
 }
 else {
 vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/type", "type", {type: "object"}, "must be object");
@@ -3226,85 +3333,85 @@ errors++;
 }
 }
 if(data.globals !== undefined){
-let data51 = data.globals;
-if(data51 && typeof data51 == "object" && !Array.isArray(data51)){
-for(const key13 in data51){
-const _errs109 = errors;
-if(typeof key13 === "string"){
-if(!pattern3.test(key13)){
-vErrors = fail(vErrors, instancePath+"/globals", "#/properties/globals/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key13);
+let data61 = data.globals;
+if(data61 && typeof data61 == "object" && !Array.isArray(data61)){
+for(const key17 in data61){
+const _errs128 = errors;
+if(typeof key17 === "string"){
+if(!pattern3.test(key17)){
+vErrors = fail(vErrors, instancePath+"/globals", "#/properties/globals/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key17);
 errors++;
 }
 }
-var valid35 = _errs109 === errors;
-if(!valid35){
-vErrors = fail(vErrors, instancePath+"/globals", "#/properties/globals/propertyNames", "propertyNames", {propertyName: key13}, "property name must be valid");
+var valid39 = _errs128 === errors;
+if(!valid39){
+vErrors = fail(vErrors, instancePath+"/globals", "#/properties/globals/propertyNames", "propertyNames", {propertyName: key17}, "property name must be valid");
 errors++;
 }
 }
-for(const key14 in data51){
-let data52 = data51[key14];
-if((typeof data52 !== "string") && (!(data52 && typeof data52 == "object" && !Array.isArray(data52)))){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/type", "type", {type: schema6.properties.globals.additionalProperties.type}, "must be string,object");
+for(const key18 in data61){
+let data62 = data61[key18];
+if((typeof data62 !== "string") && (!(data62 && typeof data62 == "object" && !Array.isArray(data62)))){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/type", "type", {type: schema6.properties.globals.additionalProperties.type}, "must be string,object");
 errors++;
 }
-if(data52 && typeof data52 == "object" && !Array.isArray(data52)){
-if(data52.type === undefined){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
+if(data62 && typeof data62 == "object" && !Array.isArray(data62)){
+if(data62.type === undefined){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
 errors++;
 }
-for(const key15 in data52){
-if(!(((((key15 === "type") || (key15 === "default")) || (key15 === "init")) || (key15 === "visible")) || (key15 === "doc"))){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key15}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data52.type !== undefined){
-if(typeof data52.type !== "string"){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/globals/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
+for(const key19 in data62){
+if(!(((((key19 === "type") || (key19 === "default")) || (key19 === "init")) || (key19 === "visible")) || (key19 === "doc"))){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key19}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data52.init !== undefined){
-let data54 = data52.init;
-if(((typeof data54 !== "string") && (!(typeof data54 == "number"))) && (typeof data54 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/init", "#/properties/globals/additionalProperties/properties/init/type", "type", {type: schema6.properties.globals.additionalProperties.properties.init.type}, "must be string,number,boolean");
+if(data62.type !== undefined){
+if(typeof data62.type !== "string"){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/globals/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
-if(data52.visible !== undefined){
-let data55 = data52.visible;
-if((((typeof data55 !== "string") && (!(typeof data55 == "number"))) && (typeof data55 !== "boolean")) && (!(data55 && typeof data55 == "object" && !Array.isArray(data55)))){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/type", "type", {type: schema6.properties.globals.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
-errors++;
-}
-if(data55 && typeof data55 == "object" && !Array.isArray(data55)){
-for(const key16 in data55){
-const _errs120 = errors;
-if(typeof key16 === "string"){
-if(!pattern3.test(key16)){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key16);
+if(data62.init !== undefined){
+let data64 = data62.init;
+if(((typeof data64 !== "string") && (!(typeof data64 == "number"))) && (typeof data64 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/init", "#/properties/globals/additionalProperties/properties/init/type", "type", {type: schema6.properties.globals.additionalProperties.properties.init.type}, "must be string,number,boolean");
 errors++;
 }
 }
-var valid38 = _errs120 === errors;
-if(!valid38){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key16}, "property name must be valid");
+if(data62.visible !== undefined){
+let data65 = data62.visible;
+if((((typeof data65 !== "string") && (!(typeof data65 == "number"))) && (typeof data65 !== "boolean")) && (!(data65 && typeof data65 == "object" && !Array.isArray(data65)))){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/type", "type", {type: schema6.properties.globals.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
+errors++;
+}
+if(data65 && typeof data65 == "object" && !Array.isArray(data65)){
+for(const key20 in data65){
+const _errs139 = errors;
+if(typeof key20 === "string"){
+if(!pattern3.test(key20)){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key20);
 errors++;
 }
 }
-for(const key17 in data55){
-let data56 = data55[key17];
-if(((typeof data56 !== "string") && (!(typeof data56 == "number"))) && (typeof data56 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key17.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.globals.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
+var valid42 = _errs139 === errors;
+if(!valid42){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/globals/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key20}, "property name must be valid");
+errors++;
+}
+}
+for(const key21 in data65){
+let data66 = data65[key21];
+if(((typeof data66 !== "string") && (!(typeof data66 == "number"))) && (typeof data66 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key21.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/globals/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.globals.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
 errors++;
 }
 }
 }
 }
-if(data52.doc !== undefined){
-if(typeof data52.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/globals/" + key14.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/globals/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+if(data62.doc !== undefined){
+if(typeof data62.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/globals/" + key18.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/globals/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
@@ -3317,325 +3424,325 @@ errors++;
 }
 }
 if(data.kinds !== undefined){
-let data58 = data.kinds;
-if(data58 && typeof data58 == "object" && !Array.isArray(data58)){
-for(const key18 in data58){
-const _errs128 = errors;
-if(typeof key18 === "string"){
-if(!pattern3.test(key18)){
-vErrors = fail(vErrors, instancePath+"/kinds", "#/properties/kinds/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key18);
-errors++;
-}
-}
-var valid40 = _errs128 === errors;
-if(!valid40){
-vErrors = fail(vErrors, instancePath+"/kinds", "#/properties/kinds/propertyNames", "propertyNames", {propertyName: key18}, "property name must be valid");
-errors++;
-}
-}
-for(const key19 in data58){
-let data59 = data58[key19];
-if(data59 && typeof data59 == "object" && !Array.isArray(data59)){
-for(const key20 in data59){
-if(!((((((((key20 === "doc") || (key20 === "agent")) || (key20 === "visible")) || (key20 === "fields")) || (key20 === "derived")) || (key20 === "checks")) || (key20 === "public")) || (key20 === "content"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key20}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data59.doc !== undefined){
-if(typeof data59.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-}
-if(data59.agent !== undefined){
-let data61 = data59.agent;
-if(data61 && typeof data61 == "object" && !Array.isArray(data61)){
-if(data61.seat === undefined){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/required", "required", {missingProperty: "seat"}, "must have required property '"+"seat"+"'");
-errors++;
-}
-for(const key21 in data61){
-if(!(key21 === "seat")){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/additionalProperties", "additionalProperties", {additionalProperty: key21}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data61.seat !== undefined){
-if(!(validate22(data61.seat, {instancePath:instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent/seat",parentData:data61,parentDataProperty:"seat",rootData}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-}
-if(data59.visible !== undefined){
-let data63 = data59.visible;
-if((((typeof data63 !== "string") && (!(typeof data63 == "number"))) && (typeof data63 !== "boolean")) && (!(data63 && typeof data63 == "object" && !Array.isArray(data63)))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
-errors++;
-}
-if(data63 && typeof data63 == "object" && !Array.isArray(data63)){
-for(const key22 in data63){
-const _errs141 = errors;
+let data68 = data.kinds;
+if(data68 && typeof data68 == "object" && !Array.isArray(data68)){
+for(const key22 in data68){
+const _errs147 = errors;
 if(typeof key22 === "string"){
 if(!pattern3.test(key22)){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key22);
+vErrors = fail(vErrors, instancePath+"/kinds", "#/properties/kinds/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key22);
 errors++;
 }
 }
-var valid44 = _errs141 === errors;
+var valid44 = _errs147 === errors;
 if(!valid44){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key22}, "property name must be valid");
+vErrors = fail(vErrors, instancePath+"/kinds", "#/properties/kinds/propertyNames", "propertyNames", {propertyName: key22}, "property name must be valid");
 errors++;
 }
 }
-for(const key23 in data63){
-let data64 = data63[key23];
-if(((typeof data64 !== "string") && (!(typeof data64 == "number"))) && (typeof data64 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key23.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
-errors++;
-}
-}
-}
-}
-if(data59.fields !== undefined){
-let data65 = data59.fields;
-if(data65 && typeof data65 == "object" && !Array.isArray(data65)){
-for(const key24 in data65){
-const _errs147 = errors;
-if(typeof key24 === "string"){
-if(!pattern3.test(key24)){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key24);
-errors++;
-}
-}
-var valid46 = _errs147 === errors;
-if(!valid46){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/propertyNames", "propertyNames", {propertyName: key24}, "property name must be valid");
-errors++;
-}
-}
-for(const key25 in data65){
-let data66 = data65[key25];
-if((typeof data66 !== "string") && (!(data66 && typeof data66 == "object" && !Array.isArray(data66)))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.type}, "must be string,object");
-errors++;
-}
-if(data66 && typeof data66 == "object" && !Array.isArray(data66)){
-if(data66.type === undefined){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
-errors++;
-}
-for(const key26 in data66){
-if(!((((((key26 === "type") || (key26 === "default")) || (key26 === "init")) || (key26 === "visible")) || (key26 === "doc")) || (key26 === "public"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key26}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data66.type !== undefined){
-if(typeof data66.type !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-}
-if(data66.init !== undefined){
-let data68 = data66.init;
-if(((typeof data68 !== "string") && (!(typeof data68 == "number"))) && (typeof data68 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/init", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/init/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.init.type}, "must be string,number,boolean");
-errors++;
-}
-}
-if(data66.visible !== undefined){
-let data69 = data66.visible;
-if((((typeof data69 !== "string") && (!(typeof data69 == "number"))) && (typeof data69 !== "boolean")) && (!(data69 && typeof data69 == "object" && !Array.isArray(data69)))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
-errors++;
-}
+for(const key23 in data68){
+let data69 = data68[key23];
 if(data69 && typeof data69 == "object" && !Array.isArray(data69)){
-for(const key27 in data69){
-const _errs158 = errors;
-if(typeof key27 === "string"){
-if(!pattern3.test(key27)){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key27);
+for(const key24 in data69){
+if(!((((((((key24 === "doc") || (key24 === "agent")) || (key24 === "visible")) || (key24 === "fields")) || (key24 === "derived")) || (key24 === "checks")) || (key24 === "public")) || (key24 === "content"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key24}, "must NOT have additional properties");
 errors++;
 }
 }
-var valid49 = _errs158 === errors;
-if(!valid49){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key27}, "property name must be valid");
+if(data69.doc !== undefined){
+if(typeof data69.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
-for(const key28 in data69){
-let data70 = data69[key28];
-if(((typeof data70 !== "string") && (!(typeof data70 == "number"))) && (typeof data70 !== "boolean")){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key28.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
+if(data69.agent !== undefined){
+let data71 = data69.agent;
+if(data71 && typeof data71 == "object" && !Array.isArray(data71)){
+if(data71.seat === undefined){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/required", "required", {missingProperty: "seat"}, "must have required property '"+"seat"+"'");
+errors++;
+}
+for(const key25 in data71){
+if(!(key25 === "seat")){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/additionalProperties", "additionalProperties", {additionalProperty: key25}, "must NOT have additional properties");
 errors++;
 }
 }
-}
-}
-if(data66.doc !== undefined){
-if(typeof data66.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-}
-if(data66.public !== undefined){
-if(typeof data66.public !== "boolean"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key25.replace(/~/g, "~0").replace(/\//g, "~1")+"/public", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/public/type", "type", {type: "boolean"}, "must be boolean");
-errors++;
-}
-}
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-}
-if(data59.derived !== undefined){
-let data73 = data59.derived;
-if(data73 && typeof data73 == "object" && !Array.isArray(data73)){
-for(const key29 in data73){
-const _errs168 = errors;
-if(typeof key29 === "string"){
-if(!pattern3.test(key29)){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key29);
-errors++;
-}
-}
-var valid51 = _errs168 === errors;
-if(!valid51){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/propertyNames", "propertyNames", {propertyName: key29}, "property name must be valid");
-errors++;
-}
-}
-for(const key30 in data73){
-let data74 = data73[key30];
-if(data74 && typeof data74 == "object" && !Array.isArray(data74)){
-for(const key31 in data74){
-if(!((((((key31 === "type") || (key31 === "value")) || (key31 === "each")) || (key31 === "doc")) || (key31 === "combine")) || (key31 === "sources"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key31}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data74.type !== undefined){
-if(typeof data74.type !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-}
-if(data74.value !== undefined){
-if(!(validate25(data74.value, {instancePath:instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/value",parentData:data74,parentDataProperty:"value",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-}
-if(data74.each !== undefined){
-if(!(validate22(data74.each, {instancePath:instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/each",parentData:data74,parentDataProperty:"each",rootData}))){
+if(data71.seat !== undefined){
+if(!(validate22(data71.seat, {instancePath:instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent/seat",parentData:data71,parentDataProperty:"seat",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data74.doc !== undefined){
-if(typeof data74.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+}
+else {
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/agent", "#/properties/kinds/additionalProperties/properties/agent/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
-if(data74.combine !== undefined){
-let data79 = data74.combine;
-if(!(((((data79 === "sum") || (data79 === "max")) || (data79 === "min")) || (data79 === "any")) || (data79 === "all"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/combine", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/combine/enum", "enum", {allowedValues: schema6.properties.kinds.additionalProperties.properties.derived.additionalProperties.properties.combine.enum}, "must be equal to one of the allowed values");
+if(data69.visible !== undefined){
+let data73 = data69.visible;
+if((((typeof data73 !== "string") && (!(typeof data73 == "number"))) && (typeof data73 !== "boolean")) && (!(data73 && typeof data73 == "object" && !Array.isArray(data73)))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
+errors++;
+}
+if(data73 && typeof data73 == "object" && !Array.isArray(data73)){
+for(const key26 in data73){
+const _errs160 = errors;
+if(typeof key26 === "string"){
+if(!pattern3.test(key26)){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key26);
 errors++;
 }
 }
-if(data74.sources !== undefined){
-if(!(validate33(data74.sources, {instancePath:instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1")+"/sources",parentData:data74,parentDataProperty:"sources",rootData}))){
-vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
-errors = vErrors.length;
+var valid48 = _errs160 === errors;
+if(!valid48){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key26}, "property name must be valid");
+errors++;
+}
+}
+for(const key27 in data73){
+let data74 = data73[key27];
+if(((typeof data74 !== "string") && (!(typeof data74 == "number"))) && (typeof data74 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key27.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
+errors++;
+}
+}
+}
+}
+if(data69.fields !== undefined){
+let data75 = data69.fields;
+if(data75 && typeof data75 == "object" && !Array.isArray(data75)){
+for(const key28 in data75){
+const _errs166 = errors;
+if(typeof key28 === "string"){
+if(!pattern3.test(key28)){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key28);
+errors++;
+}
+}
+var valid50 = _errs166 === errors;
+if(!valid50){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/propertyNames", "propertyNames", {propertyName: key28}, "property name must be valid");
+errors++;
+}
+}
+for(const key29 in data75){
+let data76 = data75[key29];
+if((typeof data76 !== "string") && (!(data76 && typeof data76 == "object" && !Array.isArray(data76)))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.type}, "must be string,object");
+errors++;
+}
+if(data76 && typeof data76 == "object" && !Array.isArray(data76)){
+if(data76.type === undefined){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
+errors++;
+}
+for(const key30 in data76){
+if(!((((((key30 === "type") || (key30 === "default")) || (key30 === "init")) || (key30 === "visible")) || (key30 === "doc")) || (key30 === "public"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key30}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data76.type !== undefined){
+if(typeof data76.type !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+if(data76.init !== undefined){
+let data78 = data76.init;
+if(((typeof data78 !== "string") && (!(typeof data78 == "number"))) && (typeof data78 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/init", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/init/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.init.type}, "must be string,number,boolean");
+errors++;
+}
+}
+if(data76.visible !== undefined){
+let data79 = data76.visible;
+if((((typeof data79 !== "string") && (!(typeof data79 == "number"))) && (typeof data79 !== "boolean")) && (!(data79 && typeof data79 == "object" && !Array.isArray(data79)))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.visible.type}, "must be string,number,boolean,object");
+errors++;
+}
+if(data79 && typeof data79 == "object" && !Array.isArray(data79)){
+for(const key31 in data79){
+const _errs177 = errors;
+if(typeof key31 === "string"){
+if(!pattern3.test(key31)){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key31);
+errors++;
+}
+}
+var valid53 = _errs177 === errors;
+if(!valid53){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/propertyNames", "propertyNames", {propertyName: key31}, "property name must be valid");
+errors++;
+}
+}
+for(const key32 in data79){
+let data80 = data79[key32];
+if(((typeof data80 !== "string") && (!(typeof data80 == "number"))) && (typeof data80 !== "boolean")){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/visible/" + key32.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/visible/additionalProperties/type", "type", {type: schema6.properties.kinds.additionalProperties.properties.fields.additionalProperties.properties.visible.additionalProperties.type}, "must be string,number,boolean");
+errors++;
+}
+}
+}
+}
+if(data76.doc !== undefined){
+if(typeof data76.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+if(data76.public !== undefined){
+if(typeof data76.public !== "boolean"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields/" + key29.replace(/~/g, "~0").replace(/\//g, "~1")+"/public", "#/properties/kinds/additionalProperties/properties/fields/additionalProperties/properties/public/type", "type", {type: "boolean"}, "must be boolean");
+errors++;
+}
+}
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key30.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/kinds/additionalProperties/properties/fields/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
-}
-else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/type", "type", {type: "object"}, "must be object");
+if(data69.derived !== undefined){
+let data83 = data69.derived;
+if(data83 && typeof data83 == "object" && !Array.isArray(data83)){
+for(const key33 in data83){
+const _errs187 = errors;
+if(typeof key33 === "string"){
+if(!pattern3.test(key33)){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key33);
 errors++;
 }
 }
-if(data59.checks !== undefined){
-let data81 = data59.checks;
-if(Array.isArray(data81)){
-const len9 = data81.length;
-for(let i13=0; i13<len9; i13++){
-let data82 = data81[i13];
-if(data82 && typeof data82 == "object" && !Array.isArray(data82)){
-if(data82.that === undefined){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/required", "required", {missingProperty: "that"}, "must have required property '"+"that"+"'");
-errors++;
-}
-if(data82.message === undefined){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/required", "required", {missingProperty: "message"}, "must have required property '"+"message"+"'");
-errors++;
-}
-for(const key32 in data82){
-if(!((key32 === "that") || (key32 === "message"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/additionalProperties", "additionalProperties", {additionalProperty: key32}, "must NOT have additional properties");
+var valid55 = _errs187 === errors;
+if(!valid55){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/propertyNames", "propertyNames", {propertyName: key33}, "property name must be valid");
 errors++;
 }
 }
-if(data82.that !== undefined){
-if(!(validate25(data82.that, {instancePath:instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13+"/that",parentData:data82,parentDataProperty:"that",rootData}))){
+for(const key34 in data83){
+let data84 = data83[key34];
+if(data84 && typeof data84 == "object" && !Array.isArray(data84)){
+for(const key35 in data84){
+if(!((((((key35 === "type") || (key35 === "value")) || (key35 === "each")) || (key35 === "doc")) || (key35 === "combine")) || (key35 === "sources"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key35}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data84.type !== undefined){
+if(typeof data84.type !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/type/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+if(data84.value !== undefined){
+if(!(validate25(data84.value, {instancePath:instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/value",parentData:data84,parentDataProperty:"value",rootData}))){
 vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
 errors = vErrors.length;
 }
 }
-if(data82.message !== undefined){
-if(typeof data82.message !== "string"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13+"/message", "#/properties/kinds/additionalProperties/properties/checks/items/properties/message/type", "type", {type: "string"}, "must be string");
+if(data84.each !== undefined){
+if(!(validate22(data84.each, {instancePath:instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/each",parentData:data84,parentDataProperty:"each",rootData}))){
+vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+errors = vErrors.length;
+}
+}
+if(data84.doc !== undefined){
+if(typeof data84.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+if(data84.combine !== undefined){
+let data89 = data84.combine;
+if(!(((((data89 === "sum") || (data89 === "max")) || (data89 === "min")) || (data89 === "any")) || (data89 === "all"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/combine", "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/properties/combine/enum", "enum", {allowedValues: schema6.properties.kinds.additionalProperties.properties.derived.additionalProperties.properties.combine.enum}, "must be equal to one of the allowed values");
+errors++;
+}
+}
+if(data84.sources !== undefined){
+if(!(validate39(data84.sources, {instancePath:instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/sources",parentData:data84,parentDataProperty:"sources",rootData}))){
+vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/properties/derived/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/derived", "#/properties/kinds/additionalProperties/properties/derived/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+if(data69.checks !== undefined){
+let data91 = data69.checks;
+if(Array.isArray(data91)){
+const len9 = data91.length;
+for(let i13=0; i13<len9; i13++){
+let data92 = data91[i13];
+if(data92 && typeof data92 == "object" && !Array.isArray(data92)){
+if(data92.that === undefined){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/required", "required", {missingProperty: "that"}, "must have required property '"+"that"+"'");
+errors++;
+}
+if(data92.message === undefined){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/required", "required", {missingProperty: "message"}, "must have required property '"+"message"+"'");
+errors++;
+}
+for(const key36 in data92){
+if(!((key36 === "that") || (key36 === "message"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/additionalProperties", "additionalProperties", {additionalProperty: key36}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data92.that !== undefined){
+if(!(validate25(data92.that, {instancePath:instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13+"/that",parentData:data92,parentDataProperty:"that",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data92.message !== undefined){
+if(typeof data92.message !== "string"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13+"/message", "#/properties/kinds/additionalProperties/properties/checks/items/properties/message/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks", "#/properties/kinds/additionalProperties/properties/checks/type", "type", {type: "array"}, "must be array");
-errors++;
-}
-}
-if(data59.public !== undefined){
-if(typeof data59.public !== "boolean"){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/public", "#/properties/kinds/additionalProperties/properties/public/type", "type", {type: "boolean"}, "must be boolean");
-errors++;
-}
-}
-if(data59.content !== undefined){
-let data86 = data59.content;
-if(!((data86 === "template") || (data86 === "shared"))){
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1")+"/content", "#/properties/kinds/additionalProperties/properties/content/enum", "enum", {allowedValues: schema6.properties.kinds.additionalProperties.properties.content.enum}, "must be equal to one of the allowed values");
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks/" + i13, "#/properties/kinds/additionalProperties/properties/checks/items/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/kinds/" + key19.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/checks", "#/properties/kinds/additionalProperties/properties/checks/type", "type", {type: "array"}, "must be array");
+errors++;
+}
+}
+if(data69.public !== undefined){
+if(typeof data69.public !== "boolean"){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/public", "#/properties/kinds/additionalProperties/properties/public/type", "type", {type: "boolean"}, "must be boolean");
+errors++;
+}
+}
+if(data69.content !== undefined){
+let data96 = data69.content;
+if(!((data96 === "template") || (data96 === "shared"))){
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1")+"/content", "#/properties/kinds/additionalProperties/properties/content/enum", "enum", {allowedValues: schema6.properties.kinds.additionalProperties.properties.content.enum}, "must be equal to one of the allowed values");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/kinds/" + key23.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/kinds/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -3646,66 +3753,66 @@ errors++;
 }
 }
 if(data.relations !== undefined){
-let data87 = data.relations;
-if(data87 && typeof data87 == "object" && !Array.isArray(data87)){
-for(const key33 in data87){
-const _errs194 = errors;
-if(typeof key33 === "string"){
-if(!pattern3.test(key33)){
-vErrors = fail(vErrors, instancePath+"/relations", "#/properties/relations/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key33);
+let data97 = data.relations;
+if(data97 && typeof data97 == "object" && !Array.isArray(data97)){
+for(const key37 in data97){
+const _errs213 = errors;
+if(typeof key37 === "string"){
+if(!pattern3.test(key37)){
+vErrors = fail(vErrors, instancePath+"/relations", "#/properties/relations/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key37);
 errors++;
 }
 }
-var valid57 = _errs194 === errors;
-if(!valid57){
-vErrors = fail(vErrors, instancePath+"/relations", "#/properties/relations/propertyNames", "propertyNames", {propertyName: key33}, "property name must be valid");
+var valid61 = _errs213 === errors;
+if(!valid61){
+vErrors = fail(vErrors, instancePath+"/relations", "#/properties/relations/propertyNames", "propertyNames", {propertyName: key37}, "property name must be valid");
 errors++;
 }
 }
-for(const key34 in data87){
-let data88 = data87[key34];
-if(data88 && typeof data88 == "object" && !Array.isArray(data88)){
-if(data88.from === undefined){
-vErrors = fail(vErrors, instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/required", "required", {missingProperty: "from"}, "must have required property '"+"from"+"'");
+for(const key38 in data97){
+let data98 = data97[key38];
+if(data98 && typeof data98 == "object" && !Array.isArray(data98)){
+if(data98.from === undefined){
+vErrors = fail(vErrors, instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/required", "required", {missingProperty: "from"}, "must have required property '"+"from"+"'");
 errors++;
 }
-if(data88.to === undefined){
-vErrors = fail(vErrors, instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/required", "required", {missingProperty: "to"}, "must have required property '"+"to"+"'");
+if(data98.to === undefined){
+vErrors = fail(vErrors, instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/required", "required", {missingProperty: "to"}, "must have required property '"+"to"+"'");
 errors++;
 }
-for(const key35 in data88){
-if(!((((key35 === "from") || (key35 === "to")) || (key35 === "inverse")) || (key35 === "doc"))){
-vErrors = fail(vErrors, instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key35}, "must NOT have additional properties");
+for(const key39 in data98){
+if(!((((key39 === "from") || (key39 === "to")) || (key39 === "inverse")) || (key39 === "doc"))){
+vErrors = fail(vErrors, instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key39}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data88.from !== undefined){
-if(!(validate22(data88.from, {instancePath:instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/from",parentData:data88,parentDataProperty:"from",rootData}))){
+if(data98.from !== undefined){
+if(!(validate22(data98.from, {instancePath:instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1")+"/from",parentData:data98,parentDataProperty:"from",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data88.to !== undefined){
-if(!(validate22(data88.to, {instancePath:instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/to",parentData:data88,parentDataProperty:"to",rootData}))){
+if(data98.to !== undefined){
+if(!(validate22(data98.to, {instancePath:instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1")+"/to",parentData:data98,parentDataProperty:"to",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data88.inverse !== undefined){
-if(!(validate22(data88.inverse, {instancePath:instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/inverse",parentData:data88,parentDataProperty:"inverse",rootData}))){
+if(data98.inverse !== undefined){
+if(!(validate22(data98.inverse, {instancePath:instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1")+"/inverse",parentData:data98,parentDataProperty:"inverse",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data88.doc !== undefined){
-if(typeof data88.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/relations/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+if(data98.doc !== undefined){
+if(typeof data98.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/relations/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/relations/" + key34.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/relations/" + key38.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/relations/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -3716,52 +3823,52 @@ errors++;
 }
 }
 if(data.signals !== undefined){
-let data93 = data.signals;
-if(data93 && typeof data93 == "object" && !Array.isArray(data93)){
-for(const key36 in data93){
-const _errs206 = errors;
-if(typeof key36 === "string"){
-if(!pattern18.test(key36)){
-vErrors = fail(vErrors, instancePath+"/signals", "#/properties/signals/propertyNames/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"", key36);
+let data103 = data.signals;
+if(data103 && typeof data103 == "object" && !Array.isArray(data103)){
+for(const key40 in data103){
+const _errs225 = errors;
+if(typeof key40 === "string"){
+if(!pattern20.test(key40)){
+vErrors = fail(vErrors, instancePath+"/signals", "#/properties/signals/propertyNames/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"", key40);
 errors++;
 }
 }
-var valid60 = _errs206 === errors;
-if(!valid60){
-vErrors = fail(vErrors, instancePath+"/signals", "#/properties/signals/propertyNames", "propertyNames", {propertyName: key36}, "property name must be valid");
+var valid64 = _errs225 === errors;
+if(!valid64){
+vErrors = fail(vErrors, instancePath+"/signals", "#/properties/signals/propertyNames", "propertyNames", {propertyName: key40}, "property name must be valid");
 errors++;
 }
 }
-for(const key37 in data93){
-let data94 = data93[key37];
-if(data94 && typeof data94 == "object" && !Array.isArray(data94)){
-for(const key38 in data94){
-if(!(((key38 === "params") || (key38 === "doc")) || (key38 === "returns"))){
-vErrors = fail(vErrors, instancePath+"/signals/" + key37.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/signals/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key38}, "must NOT have additional properties");
+for(const key41 in data103){
+let data104 = data103[key41];
+if(data104 && typeof data104 == "object" && !Array.isArray(data104)){
+for(const key42 in data104){
+if(!(((key42 === "params") || (key42 === "doc")) || (key42 === "returns"))){
+vErrors = fail(vErrors, instancePath+"/signals/" + key41.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/signals/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key42}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data94.params !== undefined){
-if(!(validate39(data94.params, {instancePath:instancePath+"/signals/" + key37.replace(/~/g, "~0").replace(/\//g, "~1")+"/params",parentData:data94,parentDataProperty:"params",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data104.params !== undefined){
+if(!(validate30(data104.params, {instancePath:instancePath+"/signals/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/params",parentData:data104,parentDataProperty:"params",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
-if(data94.doc !== undefined){
-if(typeof data94.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/signals/" + key37.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/signals/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+if(data104.doc !== undefined){
+if(typeof data104.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/signals/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/signals/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
-if(data94.returns !== undefined){
-if(!(validate39(data94.returns, {instancePath:instancePath+"/signals/" + key37.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data94,parentDataProperty:"returns",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data104.returns !== undefined){
+if(!(validate30(data104.returns, {instancePath:instancePath+"/signals/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data104,parentDataProperty:"returns",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/signals/" + key37.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/signals/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/signals/" + key41.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/signals/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -3772,30 +3879,30 @@ errors++;
 }
 }
 if(data.reactions !== undefined){
-let data98 = data.reactions;
-if(Array.isArray(data98)){
-const len10 = data98.length;
+let data108 = data.reactions;
+if(Array.isArray(data108)){
+const len10 = data108.length;
 for(let i14=0; i14<len10; i14++){
-let data99 = data98[i14];
-if(data99 && typeof data99 == "object" && !Array.isArray(data99)){
-if(data99.on === undefined){
+let data109 = data108[i14];
+if(data109 && typeof data109 == "object" && !Array.isArray(data109)){
+if(data109.on === undefined){
 vErrors = fail(vErrors, instancePath+"/reactions/" + i14, "#/properties/reactions/items/required", "required", {missingProperty: "on"}, "must have required property '"+"on"+"'");
 errors++;
 }
-if(data99.do === undefined){
+if(data109.do === undefined){
 vErrors = fail(vErrors, instancePath+"/reactions/" + i14, "#/properties/reactions/items/required", "required", {missingProperty: "do"}, "must have required property '"+"do"+"'");
 errors++;
 }
-for(const key39 in data99){
-if(!((((key39 === "on") || (key39 === "when")) || (key39 === "do")) || (key39 === "doc"))){
-vErrors = fail(vErrors, instancePath+"/reactions/" + i14, "#/properties/reactions/items/additionalProperties", "additionalProperties", {additionalProperty: key39}, "must NOT have additional properties");
+for(const key43 in data109){
+if(!((((key43 === "on") || (key43 === "when")) || (key43 === "do")) || (key43 === "doc"))){
+vErrors = fail(vErrors, instancePath+"/reactions/" + i14, "#/properties/reactions/items/additionalProperties", "additionalProperties", {additionalProperty: key43}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data99.on !== undefined){
-let data100 = data99.on;
-if(typeof data100 === "string"){
-if(!pattern18.test(data100)){
+if(data109.on !== undefined){
+let data110 = data109.on;
+if(typeof data110 === "string"){
+if(!pattern20.test(data110)){
 vErrors = fail(vErrors, instancePath+"/reactions/" + i14+"/on", "#/properties/reactions/items/properties/on/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"");
 errors++;
 }
@@ -3805,19 +3912,19 @@ vErrors = fail(vErrors, instancePath+"/reactions/" + i14+"/on", "#/properties/re
 errors++;
 }
 }
-if(data99.when !== undefined){
-if(!(validate25(data99.when, {instancePath:instancePath+"/reactions/" + i14+"/when",parentData:data99,parentDataProperty:"when",rootData}))){
+if(data109.when !== undefined){
+if(!(validate25(data109.when, {instancePath:instancePath+"/reactions/" + i14+"/when",parentData:data109,parentDataProperty:"when",rootData}))){
 vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
 errors = vErrors.length;
 }
 }
-if(data99.do !== undefined){
-let data102 = data99.do;
-if(Array.isArray(data102)){
-const len11 = data102.length;
+if(data109.do !== undefined){
+let data112 = data109.do;
+if(Array.isArray(data112)){
+const len11 = data112.length;
 for(let i15=0; i15<len11; i15++){
-if(!(validate43(data102[i15], {instancePath:instancePath+"/reactions/" + i14+"/do/" + i15,parentData:data102,parentDataProperty:i15,rootData}))){
-vErrors = vErrors === null ? validate43.errors : vErrors.concat(validate43.errors);
+if(!(validate48(data112[i15], {instancePath:instancePath+"/reactions/" + i14+"/do/" + i15,parentData:data112,parentDataProperty:i15,rootData}))){
+vErrors = vErrors === null ? validate48.errors : vErrors.concat(validate48.errors);
 errors = vErrors.length;
 }
 }
@@ -3827,8 +3934,8 @@ vErrors = fail(vErrors, instancePath+"/reactions/" + i14+"/do", "#/properties/re
 errors++;
 }
 }
-if(data99.doc !== undefined){
-if(typeof data99.doc !== "string"){
+if(data109.doc !== undefined){
+if(typeof data109.doc !== "string"){
 vErrors = fail(vErrors, instancePath+"/reactions/" + i14+"/doc", "#/properties/reactions/items/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
@@ -3846,72 +3953,72 @@ errors++;
 }
 }
 if(data.procedures !== undefined){
-let data105 = data.procedures;
-if(data105 && typeof data105 == "object" && !Array.isArray(data105)){
-for(const key40 in data105){
-const _errs230 = errors;
-if(typeof key40 === "string"){
-if(!pattern3.test(key40)){
-vErrors = fail(vErrors, instancePath+"/procedures", "#/properties/procedures/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key40);
+let data115 = data.procedures;
+if(data115 && typeof data115 == "object" && !Array.isArray(data115)){
+for(const key44 in data115){
+const _errs249 = errors;
+if(typeof key44 === "string"){
+if(!pattern3.test(key44)){
+vErrors = fail(vErrors, instancePath+"/procedures", "#/properties/procedures/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key44);
 errors++;
 }
 }
-var valid68 = _errs230 === errors;
-if(!valid68){
-vErrors = fail(vErrors, instancePath+"/procedures", "#/properties/procedures/propertyNames", "propertyNames", {propertyName: key40}, "property name must be valid");
+var valid72 = _errs249 === errors;
+if(!valid72){
+vErrors = fail(vErrors, instancePath+"/procedures", "#/properties/procedures/propertyNames", "propertyNames", {propertyName: key44}, "property name must be valid");
 errors++;
 }
 }
-for(const key41 in data105){
-let data106 = data105[key41];
-if(data106 && typeof data106 == "object" && !Array.isArray(data106)){
-if(data106.do === undefined){
-vErrors = fail(vErrors, instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/required", "required", {missingProperty: "do"}, "must have required property '"+"do"+"'");
+for(const key45 in data115){
+let data116 = data115[key45];
+if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
+if(data116.do === undefined){
+vErrors = fail(vErrors, instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/required", "required", {missingProperty: "do"}, "must have required property '"+"do"+"'");
 errors++;
 }
-for(const key42 in data106){
-if(!((((key42 === "params") || (key42 === "returns")) || (key42 === "do")) || (key42 === "doc"))){
-vErrors = fail(vErrors, instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key42}, "must NOT have additional properties");
+for(const key46 in data116){
+if(!((((key46 === "params") || (key46 === "returns")) || (key46 === "do")) || (key46 === "doc"))){
+vErrors = fail(vErrors, instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key46}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data106.params !== undefined){
-if(!(validate39(data106.params, {instancePath:instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/params",parentData:data106,parentDataProperty:"params",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data116.params !== undefined){
+if(!(validate30(data116.params, {instancePath:instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1")+"/params",parentData:data116,parentDataProperty:"params",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
-if(data106.returns !== undefined){
-if(!(validate39(data106.returns, {instancePath:instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data106,parentDataProperty:"returns",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data116.returns !== undefined){
+if(!(validate30(data116.returns, {instancePath:instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data116,parentDataProperty:"returns",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
-if(data106.do !== undefined){
-let data109 = data106.do;
-if(Array.isArray(data109)){
-const len12 = data109.length;
+if(data116.do !== undefined){
+let data119 = data116.do;
+if(Array.isArray(data119)){
+const len12 = data119.length;
 for(let i16=0; i16<len12; i16++){
-if(!(validate43(data109[i16], {instancePath:instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/do/" + i16,parentData:data109,parentDataProperty:i16,rootData}))){
-vErrors = vErrors === null ? validate43.errors : vErrors.concat(validate43.errors);
+if(!(validate48(data119[i16], {instancePath:instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1")+"/do/" + i16,parentData:data119,parentDataProperty:i16,rootData}))){
+vErrors = vErrors === null ? validate48.errors : vErrors.concat(validate48.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/do", "#/properties/procedures/additionalProperties/properties/do/type", "type", {type: "array"}, "must be array");
+vErrors = fail(vErrors, instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1")+"/do", "#/properties/procedures/additionalProperties/properties/do/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
-if(data106.doc !== undefined){
-if(typeof data106.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/procedures/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+if(data116.doc !== undefined){
+if(typeof data116.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/procedures/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/procedures/" + key41.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/procedures/" + key45.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/procedures/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -3922,213 +4029,162 @@ errors++;
 }
 }
 if(data.intents !== undefined){
-let data112 = data.intents;
-if(data112 && typeof data112 == "object" && !Array.isArray(data112)){
-for(const key43 in data112){
-const _errs244 = errors;
-if(typeof key43 === "string"){
-if(!pattern3.test(key43)){
-vErrors = fail(vErrors, instancePath+"/intents", "#/properties/intents/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key43);
+let data122 = data.intents;
+if(data122 && typeof data122 == "object" && !Array.isArray(data122)){
+for(const key47 in data122){
+const _errs263 = errors;
+if(typeof key47 === "string"){
+if(!pattern3.test(key47)){
+vErrors = fail(vErrors, instancePath+"/intents", "#/properties/intents/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key47);
 errors++;
 }
 }
-var valid73 = _errs244 === errors;
-if(!valid73){
-vErrors = fail(vErrors, instancePath+"/intents", "#/properties/intents/propertyNames", "propertyNames", {propertyName: key43}, "property name must be valid");
+var valid77 = _errs263 === errors;
+if(!valid77){
+vErrors = fail(vErrors, instancePath+"/intents", "#/properties/intents/propertyNames", "propertyNames", {propertyName: key47}, "property name must be valid");
 errors++;
 }
 }
-for(const key44 in data112){
-let data113 = data112[key44];
-if(data113 && typeof data113 == "object" && !Array.isArray(data113)){
-if(data113.effects === undefined){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/required", "required", {missingProperty: "effects"}, "must have required property '"+"effects"+"'");
+for(const key48 in data122){
+let data123 = data122[key48];
+if(data123 && typeof data123 == "object" && !Array.isArray(data123)){
+if(data123.effects === undefined){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/required", "required", {missingProperty: "effects"}, "must have required property '"+"effects"+"'");
 errors++;
 }
-if(data113.actor === undefined){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/required", "required", {missingProperty: "actor"}, "must have required property '"+"actor"+"'");
+if(data123.actor === undefined){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/required", "required", {missingProperty: "actor"}, "must have required property '"+"actor"+"'");
 errors++;
 }
-for(const key45 in data113){
-if(!((((((key45 === "doc") || (key45 === "params")) || (key45 === "gate")) || (key45 === "effects")) || (key45 === "actor")) || (key45 === "returns"))){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key45}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data113.doc !== undefined){
-if(typeof data113.doc !== "string"){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/intents/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
+for(const key49 in data123){
+if(!((((((key49 === "doc") || (key49 === "params")) || (key49 === "gate")) || (key49 === "effects")) || (key49 === "actor")) || (key49 === "returns"))){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key49}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data113.params !== undefined){
-let data115 = data113.params;
-if(data115 && typeof data115 == "object" && !Array.isArray(data115)){
-for(const key46 in data115){
-const _errs253 = errors;
-if(typeof key46 === "string"){
-if(!pattern3.test(key46)){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key46);
+if(data123.doc !== undefined){
+if(typeof data123.doc !== "string"){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/doc", "#/properties/intents/additionalProperties/properties/doc/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
-var valid76 = _errs253 === errors;
-if(!valid76){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/propertyNames", "propertyNames", {propertyName: key46}, "property name must be valid");
+if(data123.params !== undefined){
+let data125 = data123.params;
+if(data125 && typeof data125 == "object" && !Array.isArray(data125)){
+for(const key50 in data125){
+const _errs272 = errors;
+if(typeof key50 === "string"){
+if(!pattern3.test(key50)){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key50);
 errors++;
 }
 }
-for(const key47 in data115){
-let data116 = data115[key47];
-const _errs256 = errors;
-let valid78 = false;
-const _errs257 = errors;
-if(typeof data116 !== "string"){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/0/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-var _valid0 = _errs257 === errors;
-valid78 = valid78 || _valid0;
-if(!valid78){
-const _errs259 = errors;
-if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
-if(data116.type === undefined){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
-errors++;
-}
-for(const key48 in data116){
-if(!((((key48 === "type") || (key48 === "in")) || (key48 === "range")) || (key48 === "contact"))){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/additionalProperties", "additionalProperties", {additionalProperty: key48}, "must NOT have additional properties");
+var valid80 = _errs272 === errors;
+if(!valid80){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/propertyNames", "propertyNames", {propertyName: key50}, "property name must be valid");
 errors++;
 }
 }
-if(data116.type !== undefined){
-if(typeof data116.type !== "string"){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/type/type", "type", {type: "string"}, "must be string");
-errors++;
-}
-}
-if(data116.in !== undefined){
-if(!(validate25(data116.in, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/in",parentData:data116,parentDataProperty:"in",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-}
-if(data116.range !== undefined){
-let data119 = data116.range;
-if(data119 && typeof data119 == "object" && !Array.isArray(data119)){
-if(data119.min === undefined){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/required", "required", {missingProperty: "min"}, "must have required property '"+"min"+"'");
-errors++;
-}
-if(data119.max === undefined){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/required", "required", {missingProperty: "max"}, "must have required property '"+"max"+"'");
-errors++;
-}
-for(const key49 in data119){
-if(!(((key49 === "min") || (key49 === "max")) || (key49 === "step"))){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/additionalProperties", "additionalProperties", {additionalProperty: key49}, "must NOT have additional properties");
-errors++;
-}
-}
-if(data119.min !== undefined){
-if(!(validate25(data119.min, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/min",parentData:data119,parentDataProperty:"min",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-}
-if(data119.max !== undefined){
-if(!(validate25(data119.max, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/max",parentData:data119,parentDataProperty:"max",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-}
-if(data119.step !== undefined){
-if(!(validate25(data119.step, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/step",parentData:data119,parentDataProperty:"step",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-}
-if(data116.contact !== undefined){
-if(!(validate22(data116.contact, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1")+"/contact",parentData:data116,parentDataProperty:"contact",rootData}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-var _valid0 = _errs259 === errors;
-valid78 = valid78 || _valid0;
-}
-if(!valid78){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key47.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf", "anyOf", {}, "must match a schema in anyOf");
-errors++;
-}
-else {
-errors = _errs256;
-if(vErrors !== null){
-if(_errs256){
-vErrors.length = _errs256;
-}
-else {
-vErrors = null;
-}
-}
-}
-}
-}
-else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/type", "type", {type: "object"}, "must be object");
-errors++;
-}
-}
-if(data113.gate !== undefined){
-let data124 = data113.gate;
-const _errs273 = errors;
-let valid81 = false;
-const _errs274 = errors;
-if(!(validate25(data124, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate",parentData:data113,parentDataProperty:"gate",rootData}))){
-vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
-errors = vErrors.length;
-}
-var _valid1 = _errs274 === errors;
-valid81 = valid81 || _valid1;
-if(!valid81){
+for(const key51 in data125){
+let data126 = data125[key51];
 const _errs275 = errors;
-if(Array.isArray(data124)){
-const len13 = data124.length;
-for(let i17=0; i17<len13; i17++){
-if(!(validate25(data124[i17], {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate/" + i17,parentData:data124,parentDataProperty:i17,rootData}))){
+let valid82 = false;
+const _errs276 = errors;
+if(typeof data126 !== "string"){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/0/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+var _valid0 = _errs276 === errors;
+valid82 = valid82 || _valid0;
+if(!valid82){
+const _errs278 = errors;
+if(data126 && typeof data126 == "object" && !Array.isArray(data126)){
+if(data126.type === undefined){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/required", "required", {missingProperty: "type"}, "must have required property '"+"type"+"'");
+errors++;
+}
+for(const key52 in data126){
+if(!((((key52 === "type") || (key52 === "in")) || (key52 === "range")) || (key52 === "contact"))){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/additionalProperties", "additionalProperties", {additionalProperty: key52}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data126.type !== undefined){
+if(typeof data126.type !== "string"){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/type", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/type/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
+if(data126.in !== undefined){
+if(!(validate25(data126.in, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/in",parentData:data126,parentDataProperty:"in",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data126.range !== undefined){
+let data129 = data126.range;
+if(data129 && typeof data129 == "object" && !Array.isArray(data129)){
+if(data129.min === undefined){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/required", "required", {missingProperty: "min"}, "must have required property '"+"min"+"'");
+errors++;
+}
+if(data129.max === undefined){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/required", "required", {missingProperty: "max"}, "must have required property '"+"max"+"'");
+errors++;
+}
+for(const key53 in data129){
+if(!(((key53 === "min") || (key53 === "max")) || (key53 === "step"))){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/additionalProperties", "additionalProperties", {additionalProperty: key53}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data129.min !== undefined){
+if(!(validate25(data129.min, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/min",parentData:data129,parentDataProperty:"min",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data129.max !== undefined){
+if(!(validate25(data129.max, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/max",parentData:data129,parentDataProperty:"max",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+}
+if(data129.step !== undefined){
+if(!(validate25(data129.step, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range/step",parentData:data129,parentDataProperty:"step",rootData}))){
 vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate", "#/properties/intents/additionalProperties/properties/gate/anyOf/1/type", "type", {type: "array"}, "must be array");
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/range", "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/properties/range/type", "type", {type: "object"}, "must be object");
 errors++;
 }
-var _valid1 = _errs275 === errors;
-valid81 = valid81 || _valid1;
 }
-if(!valid81){
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate", "#/properties/intents/additionalProperties/properties/gate/anyOf", "anyOf", {}, "must match a schema in anyOf");
+if(data126.contact !== undefined){
+if(!(validate22(data126.contact, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/contact",parentData:data126,parentDataProperty:"contact",rootData}))){
+vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf/1/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+var _valid0 = _errs278 === errors;
+valid82 = valid82 || _valid0;
+}
+if(!valid82){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/properties/params/additionalProperties/anyOf", "anyOf", {}, "must match a schema in anyOf");
 errors++;
 }
 else {
-errors = _errs273;
+errors = _errs275;
 if(vErrors !== null){
-if(_errs273){
-vErrors.length = _errs273;
+if(_errs275){
+vErrors.length = _errs275;
 }
 else {
 vErrors = null;
@@ -4136,37 +4192,88 @@ vErrors = null;
 }
 }
 }
-if(data113.effects !== undefined){
-let data126 = data113.effects;
-if(Array.isArray(data126)){
-const len14 = data126.length;
-for(let i18=0; i18<len14; i18++){
-if(!(validate43(data126[i18], {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/effects/" + i18,parentData:data126,parentDataProperty:i18,rootData}))){
-vErrors = vErrors === null ? validate43.errors : vErrors.concat(validate43.errors);
+}
+else {
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/params", "#/properties/intents/additionalProperties/properties/params/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+if(data123.gate !== undefined){
+let data134 = data123.gate;
+const _errs292 = errors;
+let valid85 = false;
+const _errs293 = errors;
+if(!(validate25(data134, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate",parentData:data123,parentDataProperty:"gate",rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+errors = vErrors.length;
+}
+var _valid1 = _errs293 === errors;
+valid85 = valid85 || _valid1;
+if(!valid85){
+const _errs294 = errors;
+if(Array.isArray(data134)){
+const len13 = data134.length;
+for(let i17=0; i17<len13; i17++){
+if(!(validate25(data134[i17], {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate/" + i17,parentData:data134,parentDataProperty:i17,rootData}))){
+vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/effects", "#/properties/intents/additionalProperties/properties/effects/type", "type", {type: "array"}, "must be array");
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate", "#/properties/intents/additionalProperties/properties/gate/anyOf/1/type", "type", {type: "array"}, "must be array");
+errors++;
+}
+var _valid1 = _errs294 === errors;
+valid85 = valid85 || _valid1;
+}
+if(!valid85){
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/gate", "#/properties/intents/additionalProperties/properties/gate/anyOf", "anyOf", {}, "must match a schema in anyOf");
+errors++;
+}
+else {
+errors = _errs292;
+if(vErrors !== null){
+if(_errs292){
+vErrors.length = _errs292;
+}
+else {
+vErrors = null;
+}
+}
+}
+}
+if(data123.effects !== undefined){
+let data136 = data123.effects;
+if(Array.isArray(data136)){
+const len14 = data136.length;
+for(let i18=0; i18<len14; i18++){
+if(!(validate48(data136[i18], {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/effects/" + i18,parentData:data136,parentDataProperty:i18,rootData}))){
+vErrors = vErrors === null ? validate48.errors : vErrors.concat(validate48.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/effects", "#/properties/intents/additionalProperties/properties/effects/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
-if(data113.actor !== undefined){
-if(!(validate22(data113.actor, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/actor",parentData:data113,parentDataProperty:"actor",rootData}))){
+if(data123.actor !== undefined){
+if(!(validate22(data123.actor, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/actor",parentData:data123,parentDataProperty:"actor",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data113.returns !== undefined){
-if(!(validate39(data113.returns, {instancePath:instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data113,parentDataProperty:"returns",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data123.returns !== undefined){
+if(!(validate30(data123.returns, {instancePath:instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1")+"/returns",parentData:data123,parentDataProperty:"returns",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/intents/" + key44.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/intents/" + key48.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/intents/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -4177,40 +4284,40 @@ errors++;
 }
 }
 if(data.menus !== undefined){
-let data130 = data.menus;
-if(data130 && typeof data130 == "object" && !Array.isArray(data130)){
-for(const key50 in data130){
-const _errs285 = errors;
-if(typeof key50 === "string"){
-if(!pattern3.test(key50)){
-vErrors = fail(vErrors, instancePath+"/menus", "#/properties/menus/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key50);
+let data140 = data.menus;
+if(data140 && typeof data140 == "object" && !Array.isArray(data140)){
+for(const key54 in data140){
+const _errs304 = errors;
+if(typeof key54 === "string"){
+if(!pattern3.test(key54)){
+vErrors = fail(vErrors, instancePath+"/menus", "#/properties/menus/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key54);
 errors++;
 }
 }
-var valid86 = _errs285 === errors;
-if(!valid86){
-vErrors = fail(vErrors, instancePath+"/menus", "#/properties/menus/propertyNames", "propertyNames", {propertyName: key50}, "property name must be valid");
+var valid90 = _errs304 === errors;
+if(!valid90){
+vErrors = fail(vErrors, instancePath+"/menus", "#/properties/menus/propertyNames", "propertyNames", {propertyName: key54}, "property name must be valid");
 errors++;
 }
 }
-for(const key51 in data130){
-let data131 = data130[key51];
-if(Array.isArray(data131)){
-const len15 = data131.length;
+for(const key55 in data140){
+let data141 = data140[key55];
+if(Array.isArray(data141)){
+const len15 = data141.length;
 for(let i19=0; i19<len15; i19++){
-if(!(validate22(data131[i19], {instancePath:instancePath+"/menus/" + key51.replace(/~/g, "~0").replace(/\//g, "~1")+"/" + i19,parentData:data131,parentDataProperty:i19,rootData}))){
+if(!(validate22(data141[i19], {instancePath:instancePath+"/menus/" + key55.replace(/~/g, "~0").replace(/\//g, "~1")+"/" + i19,parentData:data141,parentDataProperty:i19,rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-let i20 = data131.length;
+let i20 = data141.length;
 let j4;
 if(i20 > 1){
 outer2:
 for(;i20--;){
 for(j4 = i20; j4--;){
-if(func0(data131[i20], data131[j4])){
-vErrors = fail(vErrors, instancePath+"/menus/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/menus/additionalProperties/uniqueItems", "uniqueItems", {i: i20, j: j4}, "must NOT have duplicate items (items ## "+j4+" and "+i20+" are identical)");
+if(func0(data141[i20], data141[j4])){
+vErrors = fail(vErrors, instancePath+"/menus/" + key55.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/menus/additionalProperties/uniqueItems", "uniqueItems", {i: i20, j: j4}, "must NOT have duplicate items (items ## "+j4+" and "+i20+" are identical)");
 errors++;
 break outer2;
 }
@@ -4219,7 +4326,7 @@ break outer2;
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/menus/" + key51.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/menus/additionalProperties/type", "type", {type: "array"}, "must be array");
+vErrors = fail(vErrors, instancePath+"/menus/" + key55.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/menus/additionalProperties/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -4230,12 +4337,12 @@ errors++;
 }
 }
 if(data.flow !== undefined){
-let data133 = data.flow;
-if(Array.isArray(data133)){
-const len16 = data133.length;
+let data143 = data.flow;
+if(Array.isArray(data143)){
+const len16 = data143.length;
 for(let i21=0; i21<len16; i21++){
-if(!(validate43(data133[i21], {instancePath:instancePath+"/flow/" + i21,parentData:data133,parentDataProperty:i21,rootData}))){
-vErrors = vErrors === null ? validate43.errors : vErrors.concat(validate43.errors);
+if(!(validate48(data143[i21], {instancePath:instancePath+"/flow/" + i21,parentData:data143,parentDataProperty:i21,rootData}))){
+vErrors = vErrors === null ? validate48.errors : vErrors.concat(validate48.errors);
 errors = vErrors.length;
 }
 }
@@ -4246,56 +4353,56 @@ errors++;
 }
 }
 if(data.reports !== undefined){
-let data135 = data.reports;
-if(data135 && typeof data135 == "object" && !Array.isArray(data135)){
-for(const key52 in data135){
-const _errs295 = errors;
-if(typeof key52 === "string"){
-if(!pattern3.test(key52)){
-vErrors = fail(vErrors, instancePath+"/reports", "#/properties/reports/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key52);
+let data145 = data.reports;
+if(data145 && typeof data145 == "object" && !Array.isArray(data145)){
+for(const key56 in data145){
+const _errs314 = errors;
+if(typeof key56 === "string"){
+if(!pattern3.test(key56)){
+vErrors = fail(vErrors, instancePath+"/reports", "#/properties/reports/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key56);
 errors++;
 }
 }
-var valid93 = _errs295 === errors;
-if(!valid93){
-vErrors = fail(vErrors, instancePath+"/reports", "#/properties/reports/propertyNames", "propertyNames", {propertyName: key52}, "property name must be valid");
+var valid97 = _errs314 === errors;
+if(!valid97){
+vErrors = fail(vErrors, instancePath+"/reports", "#/properties/reports/propertyNames", "propertyNames", {propertyName: key56}, "property name must be valid");
 errors++;
 }
 }
-for(const key53 in data135){
-let data136 = data135[key53];
-if(data136 && typeof data136 == "object" && !Array.isArray(data136)){
-if(data136.fields === undefined){
-vErrors = fail(vErrors, instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/required", "required", {missingProperty: "fields"}, "must have required property '"+"fields"+"'");
+for(const key57 in data145){
+let data146 = data145[key57];
+if(data146 && typeof data146 == "object" && !Array.isArray(data146)){
+if(data146.fields === undefined){
+vErrors = fail(vErrors, instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/required", "required", {missingProperty: "fields"}, "must have required property '"+"fields"+"'");
 errors++;
 }
-for(const key54 in data136){
-if(!(((key54 === "fields") || (key54 === "subject")) || (key54 === "recall"))){
-vErrors = fail(vErrors, instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key54}, "must NOT have additional properties");
+for(const key58 in data146){
+if(!(((key58 === "fields") || (key58 === "subject")) || (key58 === "recall"))){
+vErrors = fail(vErrors, instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key58}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data136.fields !== undefined){
-if(!(validate39(data136.fields, {instancePath:instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields",parentData:data136,parentDataProperty:"fields",rootData}))){
-vErrors = vErrors === null ? validate39.errors : vErrors.concat(validate39.errors);
+if(data146.fields !== undefined){
+if(!(validate30(data146.fields, {instancePath:instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields",parentData:data146,parentDataProperty:"fields",rootData}))){
+vErrors = vErrors === null ? validate30.errors : vErrors.concat(validate30.errors);
 errors = vErrors.length;
 }
 }
-if(data136.subject !== undefined){
-if(!(validate22(data136.subject, {instancePath:instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1")+"/subject",parentData:data136,parentDataProperty:"subject",rootData}))){
+if(data146.subject !== undefined){
+if(!(validate22(data146.subject, {instancePath:instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1")+"/subject",parentData:data146,parentDataProperty:"subject",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data136.recall !== undefined){
-if(false !== data136.recall){
-vErrors = fail(vErrors, instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1")+"/recall", "#/properties/reports/additionalProperties/properties/recall/const", "const", {allowedValue: false}, "must be equal to constant");
+if(data146.recall !== undefined){
+if(false !== data146.recall){
+vErrors = fail(vErrors, instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1")+"/recall", "#/properties/reports/additionalProperties/properties/recall/const", "const", {allowedValue: false}, "must be equal to constant");
 errors++;
 }
 }
 }
 else {
-vErrors = fail(vErrors, instancePath+"/reports/" + key53.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/type", "type", {type: "object"}, "must be object");
+vErrors = fail(vErrors, instancePath+"/reports/" + key57.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/reports/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }

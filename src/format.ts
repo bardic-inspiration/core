@@ -273,6 +273,23 @@ export interface ActorsDoc {
   kind?: Expr;
 }
 
+/** One kind of route under `space.paths`: what a step is, what it costs, and what bars it. */
+export interface PathDoc {
+  /** What a call gives after its cells, by name and type, in the order written. */
+  params?: Record<string, string>;
+  /** `list<cell>` over `from` and the params; `neighbors(from)` when absent. */
+  step?: Expr;
+  /** `int` over `from`, `to`, `route`, and the params; more than 0 when it runs. */
+  cost: Expr;
+  /** `bool` over the same. */
+  passable?: Expr;
+  /** A small state carried along a route and read as `route`: an int or an enum. */
+  state?: { type: string; init: number | string };
+  /** The state after a step; given with `state`. */
+  nextState?: Expr;
+  doc?: string;
+}
+
 /** A typed attribute every cell of the map carries. */
 export interface CellLayerDoc {
   /** `int`, `number`, `bool`, `string`, or an enum name. */
@@ -310,6 +327,8 @@ export interface SpaceDoc {
   layers?: Record<string, CellLayerDoc>;
   /** A bool expression over `cell` (its layer values): nothing can be in such a cell. The host respects it. */
   blocksMove?: Expr;
+  /** The routes the ruleset prices, by name. */
+  paths?: Record<string, PathDoc>;
   /** A bool expression over `cell`: such a cell breaks a line of sight that crosses it. The host respects it. */
   blocksSight?: Expr;
   /** The smallest and largest a map may be, each as `[width, height]`, or `[width, height, levels]` with `vertical`. */

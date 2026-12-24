@@ -215,7 +215,7 @@ contract stays as it is, and every map stays flat.
   must be in bounds there. A diagonal step also needs the whole footprint to fit
   at both squares it passes between. A step costs what the dearest square it
   enters costs. These are the `passable` and `cost` of a
-  [path](decisions.md#path-distance) that takes the mover.
+  [path](../docs/format.md#paths) that takes the mover.
 - **Other creatures.** A creature may pass through the space of an ally, of an
   Incapacitated or Tiny creature, and of one two or more sizes larger or
   smaller. The space is Difficult Terrain unless that creature is Tiny or an

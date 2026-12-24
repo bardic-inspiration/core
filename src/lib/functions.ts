@@ -152,6 +152,12 @@ function cornered(ctx: SpaceContext, from: Point, to: Point): boolean {
   return false;
 }
 
+/** The cells a step from `at` may end in: adjacent, not blocked, and not past a closed corner. */
+export function neighborsOf(ctx: SpaceContext, at: Point): Point[] {
+  const closed = ctx.corners === 'closed';
+  return ctx.host.adjacent(at).filter((other) => !ctx.blocksMove(other) && !(closed && cornered(ctx, at, other)));
+}
+
 export function floorDiv(a: bigint, b: bigint): bigint {
   const quotient = a / b;
   return a % b !== 0n && (a < 0n) !== (b < 0n) ? quotient - 1n : quotient;
@@ -231,14 +237,7 @@ export function registerFunctions(env: Environment, space: () => SpaceContext, v
       && (ctx.levels === undefined || (at.z! >= 0 && at.z! < ctx.levels)) && !ctx.blocksMove(at);
   });
   fn('distance(Cell, Cell): int', (a: Cell, b: Cell) => BigInt(space().host.distance(plain(a), plain(b))));
-  fn('neighbors(Cell): list<Cell>', (c: Cell) => {
-    const ctx = space();
-    const at = plain(c);
-    const closed = ctx.corners === 'closed';
-    return ctx.host.adjacent(at)
-      .filter((other) => !ctx.blocksMove(other) && !(closed && cornered(ctx, at, other)))
-      .map(lift);
-  });
+  fn('neighbors(Cell): list<Cell>', (c: Cell) => neighborsOf(space(), plain(c)).map(lift));
   fn('cellsWithin(Cell, int): list<Cell>', (c: Cell, range: bigint) => {
     const ctx = space();
     return ctx.host.cellsInRange(plain(c), Number(range))

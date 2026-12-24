@@ -152,6 +152,18 @@ export class Session {
     }
   }
 
+  /** Runs `run`, adding every state read it makes to `deps`, and all of `deps` to whatever tracks this one. */
+  tracking<T>(deps: Set<string>, run: () => T): T {
+    const prev = this.depTracker;
+    this.depTracker = deps;
+    try {
+      return run();
+    } finally {
+      this.depTracker = prev;
+      if (prev) for (const d of deps) prev.add(d);
+    }
+  }
+
   /** The geometry host of the map, built once per map. */
   get host(): SpaceHost {
     return this.world.host;

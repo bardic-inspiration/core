@@ -35,6 +35,12 @@ const space = closed({
   places: { type: 'array', items: $name, uniqueItems: true },
   map: closed({ standard: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' }, only: { type: 'boolean' } }, ['standard']),
   levels: { type: 'integer', minimum: 1 },
+  // A route the ruleset prices, which `pathCost`, `reachable`, and `pathCells` search.
+  paths: named(closed({
+    params: $typeMap, step: $expr, cost: $expr, passable: $expr, nextState: $expr,
+    state: closed({ type: { type: 'string' }, init: {} }, ['type', 'init']),
+    doc: { type: 'string' },
+  }, ['cost'])),
 }, ['grid']);
 
 // A kind may also say whether every agent knows, at every moment, which of its entities are live.

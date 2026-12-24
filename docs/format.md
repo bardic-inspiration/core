@@ -111,6 +111,7 @@ truncates toward zero, so a rule that rounds down says `floorDiv(a, b)`.
 | Lists | `.sum()` `.min()` `.max()` `.first()` `.distinct()` `sortBy(list, keys)` `range(n)`, plus CEL's `.map` `.filter` `.exists` `.all` `.size()` and `cel.bind` |
 | Cells | `cell(x, y)` `.offset(dx, dy)` `.mid(other)` `==` |
 | Space (host) | `inBounds(cell)` `distance(a, b)` `neighbors(cell)` `cellsWithin(cell, range)` `lineOfSight(a, b)` `cellAt(cell)` |
+| [Paths](#paths) | `pathCost(path, from, to, ...)` `pathCells(path, from, to, ...)` `reachable(path, from, budget, ...)` |
 
 The host functions are answered by the engine. `distance` and `range` are in
 the ruleset's units (`space.unit` per cell). What each must answer, exactly,
@@ -857,6 +858,68 @@ function answer from the ground as it stands, so a wall a rule raises
 blocks movement and sight from the next expression on. Two matches on one
 map do not see each other's changes.
 
+### Paths
+
+The distance along a path is the least cost of a route between two cells, and
+the ruleset says what a route costs. Core searches and holds no rule about
+steps, terrain, or diagonals.
+
+```yaml
+space:
+  grid: square
+  paths:
+    walk:
+      params: { mover: creature }
+      cost: "tables.squareCost[cellAt(to).terrain]"
+      passable: "!all.creature.exists(c, c.pos == to && c.side != mover.side)"
+    alternating:                      # every second diagonal costs double
+      state: { type: int, init: 0 }
+      cost: "from.x != to.x && from.y != to.y && route == 1 ? 10 : 5"
+      nextState: "from.x != to.x && from.y != to.y ? 1 - route : route"
+```
+
+Each entry of `space.paths` is one kind of route. Its expressions read the whole
+state, as an effect does, and its params.
+
+| Key | Holds | Over |
+|---|---|---|
+| `params` | What a call gives after its cells, by name and type, in the order written. None may be named `from`, `to`, or `route`. | |
+| `step` | `list<cell>`: where a step from `from` may end. `neighbors(from)` when absent. A listed cell that is not `inBounds` is left out. | `from`, params |
+| `cost` | `int`: what the step costs. More than 0 when it runs. | `from`, `to`, `route`, params |
+| `passable` | `bool`: whether the step may be taken. | the same |
+| `state` | `{ type, init }`: a small state a route carries, an int or an enum, read as `route`. | |
+| `nextState` | `route` after the step. Given with `state`, and never without it. | as `cost` |
+
+Three functions search a path, which each call names with a string literal:
+
+| Function | Gives |
+|---|---|
+| `pathCost(path, from, to, ...params): int` | The least cost from `from` to `to`, 0 when they are one cell, and -1 when no route reaches `to`. |
+| `pathCells(path, from, to, ...params): list<cell>` | A cheapest route, without `from` and with `to`. Empty when there is none, or `from` is `to`. |
+| `reachable(path, from, budget, ...params): list<cell>` | Every cell whose least cost is `budget` or less, `from` among them at 0, by cost and then the [space's order](#vertical-space). Empty when `budget` is below 0. |
+
+Where routes cost the same, `pathCells` takes the one that, read back from `to`,
+comes through the first cell in the space's order, and then the first value of
+`route` (an enum's in the order declared). So the same state gives the same
+route.
+
+A node of a search is a cell, or a cell with a value of `route`. A search stops
+the match with a `RuleError` when a step costs 0 or less (`invalid-value`), when
+it reaches a ninth value of `route` at one cell, or would expand more than 4096
+nodes (`limit`), and when it asks for itself (`cycle`). A `from` off the map is
+an error, as for `cellAt`.
+
+The limit counts the nodes cheaper than the answer, so it bounds how far a query
+sees, not how large a map is. A route that isn't there is known to be missing
+only once every node that can be reached is expanded, so on a map with more than
+4096 of them such a query is refused instead of answered -1. In open air on a
+vertical map this is near: the cells within 8 of one, in every direction,
+number 4,913.
+
+A search is made at most once per state, path, start, and params, and serves
+all three functions: it goes on only as far as each call needs. [Evidence
+scope](#evidence-scope) has none of the three.
+
 ## Maps
 
 A map is one playing environment for a ruleset. In the model it is a bounded
@@ -1366,7 +1429,7 @@ sees:
 | `tables`, enum values, `space` | Immutable public constants, and the space's `width`, `height`, `unit` and `levels`. |
 | The public map | [Below](#the-public-map). |
 | Earlier parameters | Those of the same intent that the expression comes after. |
-| Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. |
+| Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. No [path](#paths) function: a path reads the whole state. |
 
 Both lists are in UTF-16 key order, never by entity id, and are empty when the
 agent holds nothing of that type. Each is built once, however many expressions
