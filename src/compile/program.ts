@@ -165,6 +165,8 @@ export interface BehaviorSpec {
   name: string;
   /** The registry it was compiled against; it scores no other's matches. */
   registry: Registry;
+  /** How its scores become a choice. */
+  select: SelectSpec;
   /** The intents scored by one expression. */
   scores: Map<string, Compiled>;
   /** The intents scored by weighted considerations; none is also in `scores`. */
@@ -172,6 +174,9 @@ export interface BehaviorSpec {
   chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
 }
+
+/** A behavior's `select`, with its temperature filled in. No `top` keeps every option. */
+export type SelectSpec = { mode: 'best' } | { mode: 'weighted'; top?: number; temperature: number };
 
 export interface ScoredTerms {
   /** Where the intent's terms were written, for error messages. */

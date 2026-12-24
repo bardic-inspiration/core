@@ -257,8 +257,9 @@ A request carries evidence alone: nothing hidden reaches a driver
 match.
 
 - `new RandomSeat()` picks uniformly.
-- `new UtilitySeat(behavior, { host }?)` takes the option `behavior` scores
-  highest, and picks among ties. A behavior is `behaviors.byName.get(name)`.
+- `new UtilitySeat(behavior, { host }?)` takes an option by `behavior`'s
+  scores, as its [`select`](format.md#selection) says: the highest, picking
+  among ties, or a weighted draw. A behavior is `behaviors.byName.get(name)`.
   `host` is the engine's own host factory, as `loadScenario` takes it, so that
   the driver measures as the engine does; without it the driver uses the
   reference host. `bindSeats` and `simulate` pass the scenario's.
@@ -518,7 +519,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 4. |
-| `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
+| `Registry`, `AddressInfo`, `BehaviorSpec`, `SelectSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior, its `select` a `SelectSpec`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
 | `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
