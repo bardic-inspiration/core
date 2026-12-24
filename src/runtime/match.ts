@@ -583,6 +583,8 @@ export class Match {
   submit(index: number, values?: Record<string, number>, rng?: number): void {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
+    // A driver may answer with parsed JSON, and a string would read a member of the array.
+    if (!Number.isInteger(index)) throw new RuleError('no-option', `an option is chosen by its integer index, not by ${typeof index === 'number' ? index : `a value of type ${typeof index}`}`);
     const option = decision.options[index];
     if (!option) throw new RuleError('no-option', `there is no option ${index} to choose`);
     if (!option.ranges) {
@@ -700,8 +702,9 @@ export class Match {
     const seat = seats[decision.seat];
     if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
     const choice = seat.choose(this.request());
-    if (typeof choice === 'number') this.submit(choice);
-    else this.submit(choice.index, choice.values);
+    // `submit` refuses whatever is not an index, a missing choice included.
+    if (typeof choice === 'object' && choice !== null) this.submit(choice.index, choice.values);
+    else this.submit(choice);
     return decision;
   }
 
