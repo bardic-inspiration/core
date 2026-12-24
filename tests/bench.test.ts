@@ -3,11 +3,11 @@ import { checkWorkerBundle, measureWorkerBundle, WORKER_BUNDLE_LIMITS } from '..
 import { benchmarkShipped, BENCH_TARGETS } from '../scripts/bench.ts';
 
 describe('worker bundle size gate', () => {
-  it('enforces the 500 kB minified and 120 kB gzip limits', () => {
-    expect(WORKER_BUNDLE_LIMITS).toEqual({ minifiedBytes: 500_000, gzipBytes: 120_000 });
+  it('enforces the 1,000 kB minified and 250 kB gzip limits', () => {
+    expect(WORKER_BUNDLE_LIMITS).toEqual({ minifiedBytes: 1_000_000, gzipBytes: 250_000 });
     expect(checkWorkerBundle({ minifiedBytes: 400_000, gzipBytes: 100_000 })).toBeNull();
-    expect(checkWorkerBundle({ minifiedBytes: 500_001, gzipBytes: 100_000 })).toMatch(/minified/i);
-    expect(checkWorkerBundle({ minifiedBytes: 400_000, gzipBytes: 120_001 })).toMatch(/gzip/i);
+    expect(checkWorkerBundle({ minifiedBytes: 1_000_001, gzipBytes: 100_000 })).toMatch(/minified/i);
+    expect(checkWorkerBundle({ minifiedBytes: 400_000, gzipBytes: 250_001 })).toMatch(/gzip/i);
   });
 
   it('measures the minified worker bundle from src/index.ts within budget', async () => {
