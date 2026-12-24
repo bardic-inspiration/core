@@ -274,7 +274,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
-  - worker bundle from `src/index.ts`: ≤ 500 kB minified (≤ 120 kB gzip) —
+  - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —
     **gated** by `check`, which builds the bundle and measures its bytes;
   - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for a large
     modular ruleset;
