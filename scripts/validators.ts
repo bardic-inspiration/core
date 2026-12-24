@@ -58,6 +58,17 @@ const EQUAL_HELPER = `function equal(a, b) {
   return a !== a && b !== b;
 }`;
 
+// Ajv writes out, at every place a document can be refused, the error object and the lines that append it. One
+// function that does both is a tenth of the worker bundle smaller.
+const FAIL_HELPER = `function fail(errors, instancePath, schemaPath, keyword, params, message, propertyName) {
+  const error = { instancePath, schemaPath, keyword, params, message };
+  if (propertyName !== undefined) error.propertyName = propertyName;
+  if (errors === null) return [error];
+  errors.push(error);
+  return errors;
+}`;
+const REPORTED = /const (err\d+) = \{instancePath(?::(.*?))?,schemaPath:(".*?"),keyword:("\w+"),params:(\{.*?\}),message:(.*?)(?:,propertyName:(\w+))?\};\nif\(vErrors === null\)\{\nvErrors = \[\1\];\n\}\nelse \{\nvErrors\.push\(\1\);\n\}\n/g;
+
 const RUNTIME_HELPERS: [pattern: RegExp, name: string, source: string][] = [
   [/require\(["']ajv\/dist\/runtime\/ucs2length["']\)\.default/g, 'ucs2length', UCS2LENGTH_HELPER],
   [/require\(["']ajv\/dist\/runtime\/equal["']\)\.default/g, 'equal', EQUAL_HELPER],
@@ -94,6 +105,12 @@ function generateValidator(type: string, schema: Record<string, unknown>): strin
   const patterns = [...new Set(code.match(/"\^\(\?!(?:[^"\\]|\\.)*"/g) ?? [])];
   patterns.forEach((pattern, index) => { code = code.replaceAll(pattern, `namePattern${index}`); });
   const constants = patterns.map((pattern, index) => `const namePattern${index} = ${pattern};`);
+  code = code.replace(REPORTED, (_all, _name, path = 'instancePath', schemaPath, keyword, params, message, propertyName) =>
+    `vErrors = fail(vErrors, ${[path, schemaPath, keyword, params, message, ...(propertyName ? [propertyName] : [])].join(', ')});\n`);
+  // An `{}` stands for an error Ajv throws away, inside an `if`, and stays as written.
+  const left = code.match(/\bconst err\d+ = \{instancePath[^]{0,400}/);
+  if (left) throw new Error(`standalone Ajv validator emitted an error this script cannot shorten:\n${left[0]}`);
+  helpers.push(FAIL_HELPER);
   const sections = [header('src/schemas.ts'), ...helpers, ...(constants.length > 0 ? [constants.join('\n')] : []), code.trimEnd()];
   return `${sections.join('\n\n')}\n`;
 }

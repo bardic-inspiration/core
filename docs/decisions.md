@@ -165,16 +165,21 @@ either behavior set: each reproduces its own log.
 
 ## Behaviors
 
-- A behavior gives a **score** per intent: a numeric expression over that
-  intent's discrete params, evaluated over the deciding agent's evidence.
-  An intent it does not score counts as 0.
+- A behavior gives a **score** per intent, evaluated over the deciding agent's
+  evidence: a numeric expression over that intent's discrete params, or
+  weighted **terms**, each a consideration that maps one input to `[0, 1]`,
+  summed or taken as a geometric mean
+  ([`format.md`](format.md#considerations)). An intent it does not score
+  counts as 0.
 - A **goal** has a name, a condition, and a factor per intent. While its
   condition holds for an option, that option's score is multiplied by the
   factor. Goals apply in the order declared. A negative factor reverses a
   score.
-- Behavior sets given together merge in order: a later set adds behaviors,
-  and adds to or replaces the scores and goals of earlier ones, a goal by
-  its name.
+- A behavior may `extend` another and override parts of it. Behavior sets
+  given together merge in order: a later set adds behaviors, adds to or
+  replaces the intents, terms and goals of earlier ones, and replaces their
+  helpers and considerations by name
+  ([`format.md`](format.md#inheritance-and-merging)).
 - A behavior set is compiled against one registry, and scoring with it in a
   match of another is an error.
 

@@ -119,8 +119,20 @@ export function readsWholeCell(node: unknown, aliases: ReadonlySet<string> = new
   return ast.args !== undefined && readsWholeCell(ast.args, aliases);
 }
 
+/** Collects the name of every function a parsed CEL AST calls. */
+export function collectCalls(node: unknown, into: Set<string>): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectCalls(item, into);
+    return;
+  }
+  const ast = node as { op?: unknown; args?: unknown };
+  if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string') into.add(ast.args[0]);
+  if (ast.args !== undefined) collectCalls(ast.args, into);
+}
+
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
-function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
+export function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();
   const stack: string[] = [];
   const cycles: string[][] = [];
