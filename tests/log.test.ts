@@ -3,9 +3,11 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  compileBehaviors, fold, hashLog, hashScenario, loadScenario as loadScenarioWith, Match, replay, RuleError, summarize,
+  compileBehaviors, fold, fork, hashLog, hashScenario, loadScenario as loadScenarioWith, Match, replay, RuleError, summarize,
   type GameEvent, type Registry, type Scenario, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { compileWith, loadScenario, tiny, tinyScenario } from './helpers.ts';
+import { compile as compileTill, debit, scenarioDoc as tillScenario } from './fixtures/till.ts';
 
 
 /** Two scouts that report, charge by a ranged amount, are told and told to forget, and a stop scheduled by label. */
@@ -271,5 +273,204 @@ describe('replay', () => {
     expect(diverged(() => replay(registry, load(), dropped))).toMatch(/entry 5\b/);
     const extra = [...log, { ...log[log.length - 1], seq: log.length }];
     expect(diverged(() => replay(registry, load(), extra))).toMatch(/entry \d+/);
+  });
+});
+
+describe('replaying what a referee authored at a pending decision', () => {
+  // A token over 50 has nothing to choose, so its prompt is passed over and `advance` logs nothing on the way.
+  const rules = compileWith((() => {
+    const doc = tiny();
+    doc.intents.bump.gate = 'actor.value < 50';
+    doc.kinds.token.public = true;
+    doc.kinds.token.fields = { owner: { type: 'seat', public: true }, color: { type: 'color', public: true }, value: { type: 'int', default: 1, public: true } };
+    const round = { each: 't', in: 'all.token', do: [{ prompt: { agent: 't', offer: ['bump'] } }] };
+    doc.flow = [{ set: { 'game.turns': '10' } }, round, round];
+    return doc;
+  })());
+  const scenario = loadScenario(rules, { ...tinyScenario(), seats: { a: {}, b: {}, ref: { referee: true } }, end: [{ when: 'game.turns == 10 && all.token.all(t, t.value == 7)', outcome: {} }] });
+  const value = (id: string, to: number) => ({ set: { id, field: 'value', value: to } });
+  const marks = (match: Match) => match.log.filter((entry) => entry.by !== undefined).map((entry) => entry.pending === true);
+  const start = () => {
+    const match = new Match(rules, scenario, 'seed');
+    expect(match.advance()!.agent).toBe('t1');
+    return match;
+  };
+  /** Two batches of two changes, at the prompts of `t1` and `t2`, with nothing logged between them. */
+  const twoPrompts = () => {
+    const match = start();
+    const snapshots = [match.snapshot()];
+    match.author('ref', [value('t2', 5), value('t1', 60)]);
+    snapshots.push(match.snapshot());
+    const between = match.log.length;
+    expect(match.advance()!.agent).toBe('t2');
+    expect(match.log).toHaveLength(between);
+    snapshots.push(match.snapshot());
+    match.author('ref', [value('t1', 1), value('t2', 6)]);
+    snapshots.push(match.snapshot());
+    expect(match.advance()!.agent).toBe('t2');
+    match.submit(0);
+    return { match, snapshots, between };
+  };
+  const finish = (match: Match) => {
+    for (let decision = match.advance(); decision; decision = match.advance()) match.submit(0);
+    return match;
+  };
+
+  it('marks the first entry of each batch, and no other', () => {
+    expect(marks(twoPrompts().match)).toEqual([true, false, true, false]);
+  });
+
+  it('makes each batch again at its own prompt, though nothing was logged between them', () => {
+    const { match, snapshots, between } = twoPrompts();
+    const choice = match.log.findIndex((entry) => entry.t === 'intent');
+    const log = structuredClone(match.log);
+    finish(match);
+    for (const from of [undefined, ...snapshots]) {
+      expect(replay(rules, scenario, log, { from }).log).toEqual(log);
+      const whole = replay(rules, scenario, match.log, { from });
+      expect(whole.log).toEqual(match.log);
+      expect(whole.state).toEqual(match.state);
+      const forked = fork(rules, scenario, match.log, choice, { from });
+      expect(forked.advance()!.agent).toBe('t2');
+      expect(finish(forked).log).toEqual(match.log);
+    }
+    // Stopping before the second batch leaves the match between the two.
+    const stopped = replay(rules, scenario, match.log, { until: between });
+    expect(stopped.log).toEqual(match.log.slice(0, between));
+    expect(stopped.advance()!.agent).toBe('t2');
+    // Stopping inside it makes the part of it that comes before.
+    expect(replay(rules, scenario, match.log, { until: between + 1 }).log).toEqual(match.log.slice(0, between + 1));
+  });
+
+  it('makes batches with no advance between them again, to the same match', () => {
+    const match = start();
+    match.author('ref', [value('t1', 60)]);
+    match.author('ref', [value('t1', 3), value('t2', 4)]);
+    expect(marks(match)).toEqual([true, false, false]);
+    finish(match);
+    expect(replay(rules, scenario, match.log).log).toEqual(match.log);
+    expect(replay(rules, scenario, match.log).state).toEqual(match.state);
+
+    // The second of three ends the match, so the third is refused and the `end` closes the log.
+    const ended = start();
+    ended.author('ref', [value('t1', 7)]);
+    ended.author('ref', [value('t2', 7)]);
+    expect(() => ended.author('ref', [value('t2', 8)])).toThrow(/has ended/);
+    expect(ended.log.at(-1)!.t).toBe('end');
+    expect(replay(rules, scenario, ended.log).log).toEqual(ended.log);
+  });
+
+  it('makes a batch again at the prompt a ruling left', () => {
+    const match = start();
+    match.adjudicate('ref', 't2', 'bump', {});
+    match.author('ref', [value('t1', 60), value('t2', 4)]);
+    expect(match.advance()!.agent).toBe('t2');
+    match.author('ref', [value('t1', 1), value('t2', 5)]);
+    match.advance();
+    match.adjudicate('ref', 't2', 'bump', {});
+    expect(marks(match)).toEqual([true, false, false, true, false, true]);
+    finish(match);
+    expect(replay(rules, scenario, match.log).log).toEqual(match.log);
+  });
+});
+
+describe('replaying a match a failed check stopped', () => {
+  const rules = compileTill((doc) => {
+    doc.intents.boom = { actor: 'till', effects: [debit, { set: { 'game.after': '1 / 0' } }] };
+    doc.flow[0].do[0].prompt.offer.push('boom');
+  });
+  const scenario = loadScenario(rules, tillScenario());
+  const errorOf = (run: () => unknown): RuleError => {
+    try { run(); } catch (error) {
+      expect(error).toBeInstanceOf(RuleError);
+      return error as RuleError;
+    }
+    throw new Error('nothing was raised');
+  };
+  /** A match stopped after `act`, with the error that stopped it. */
+  const stop = (act: (match: Match) => void) => {
+    const match = new Match(rules, scenario, 'seed');
+    match.advance();
+    const before = match.snapshot();
+    act(match);
+    return { match, before, error: errorOf(() => match.advance()) };
+  };
+  const expectStopped = (match: Match, live: Match, error: RuleError) => {
+    expect(match.log).toEqual(live.log);
+    expect(match.state).toEqual(live.state);
+    expect(match.snapshot()).toEqual(live.snapshot());
+    for (const step of [
+      () => match.advance(),
+      () => match.author('ref', [{ set: { id: 'till1', field: 'pot', value: 5 } }]),
+      () => match.adjudicate('ref', 'till1', 'shrug', {}),
+    ]) expect(errorOf(step)).toMatchObject({ code: 'invalid-value', message: error.message });
+  };
+
+  for (const [name, act] of [
+    ['settlement', (match: Match) => match.choose({ intent: 'short' })],
+    ['a `validate`', (match: Match) => match.choose({ intent: 'check' })],
+    ['the settlement of a ruling', (match: Match) => match.adjudicate('ref', 'till1', 'short', {})],
+    ['the settlement of a ruling after a referee\'s change', (match: Match) => {
+      match.author('ref', [{ set: { id: 'till1', field: 'stack', value: 9 } }, { set: { id: 'till1', field: 'pot', value: 1 } }]);
+      match.adjudicate('ref', 'till1', 'short', {});
+    }],
+  ] as const) {
+    it(`returns the stopped match when ${name} stopped it`, () => {
+      const { match, before, error } = stop(act);
+      expect(error.message).toMatch(/till must balance/);
+      expectStopped(replay(rules, scenario, match.log), match, error);
+      expectStopped(replay(rules, scenario, match.log, { from: before }), match, error);
+      expectStopped(replay(rules, scenario, match.log, { from: match.snapshot() }), match, error);
+    });
+  }
+
+  it('is refused when the log goes on past the stop', () => {
+    const { match } = stop((live) => live.choose({ intent: 'short' }));
+    const seq = match.log.length;
+    for (const extra of [
+      { t: 'global', field: 'after', value: 1, seq },
+      { t: 'set', id: 'till1', field: 'pot', value: 5, seq, by: 'ref' },
+      { t: 'set', id: 'till1', field: 'pot', value: 5, seq, by: 'ref', pending: true },
+      { t: 'intent', seat: 'a', agent: 'till1', intent: 'shrug', params: {}, of: 1, seq },
+    ] as GameEvent[]) {
+      const log = [...match.log, extra];
+      for (const from of [undefined, match.snapshot()]) {
+        expect(diverged(() => replay(rules, scenario, log, { from }))).toMatch(new RegExp(`entry ${seq}\\b.*till must balance`));
+      }
+      // Up to the stop the log is what the rules write, and an entry they never reach is no decision to fork at.
+      expect(replay(rules, scenario, log, { until: seq }).snapshot().stopped).toBeDefined();
+      if (extra.t === 'intent') expect(diverged(() => fork(rules, scenario, log, seq))).toMatch(new RegExp(`entry ${seq}\\b`));
+    }
+  });
+
+  it('is refused when an entry before the stop differs, or is missing', () => {
+    const { match } = stop((live) => live.choose({ intent: 'short' }));
+    const last = match.log.length - 1;
+    const changed = match.log.map((entry, at) => (at === last ? { ...entry, value: 4 } as GameEvent : entry));
+    expect(diverged(() => replay(rules, scenario, changed))).toMatch(new RegExp(`entry ${last}\\b`));
+    // A log cut at the choice is one the rules have yet to act on: the next step writes the rest and stops.
+    const cut = replay(rules, scenario, match.log.slice(0, last));
+    expect(cut.snapshot().stopped).toBeUndefined();
+    expect(errorOf(() => cut.advance()).message).toMatch(/till must balance/);
+    expect(cut.log).toEqual(match.log);
+  });
+
+  it('raises the stop at the next step when nothing was written after the last entry', () => {
+    const late = compileTill((doc) => { doc.flow[0].do = [{ set: { 't.stack': '9' } }, { prompt: { agent: 't', offer: ['shrug'] } }]; });
+    const live = new Match(late, loadScenario(late, tillScenario()), 'seed');
+    live.advance();
+    live.choose({ intent: 'shrug' });
+    const error = errorOf(() => live.advance());
+    expect(live.log.at(-1)!.t).toBe('intent');
+    const again = replay(late, live.scenario, live.log);
+    expect(again.log).toEqual(live.log);
+    expect(errorOf(() => again.advance())).toMatchObject({ code: 'invalid-value', message: error.message });
+    expect(again.snapshot()).toEqual(live.snapshot());
+  });
+
+  it('is refused when what the rules raise is not a failed check', () => {
+    const { match, error } = stop((live) => live.choose({ intent: 'boom' }));
+    expect(match.snapshot().stopped).toBeUndefined();
+    expect(diverged(() => replay(rules, scenario, match.log))).toContain(error.message);
   });
 });

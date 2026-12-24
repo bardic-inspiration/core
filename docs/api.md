@@ -153,6 +153,13 @@ Replay compares every entry of [the log](format.md#the-log). A log whose
 seed entry names another format is refused
 ([older inputs](format.md#older-inputs)).
 
+The log of a match stopped by a failed check, at settlement or at a `validate`,
+replays to the stopped match, which raises the same error from every later step
+([snapshots](#snapshots)). A stop that wrote nothing after the log's last entry
+is not in the log, so the next `advance()` raises it. A log that goes on past
+the stop is `diverged`, and so is one whose entries make the rules raise any
+other error, which the message gives.
+
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose
 differently, bind another behavior, or author a change, and it is a new

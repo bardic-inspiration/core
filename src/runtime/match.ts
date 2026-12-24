@@ -371,6 +371,11 @@ export class Match {
     this.rolls = [...rolls];
   }
 
+  /** @internal The failed check that stopped play, or null. */
+  get stoppedBy(): RuleError | null {
+    return this.stopped;
+  }
+
   /** @internal */
   setReplayRoll(fn: ((at: number, n: number, d: number) => number[] | null) | null): void {
     this.replayRoll = fn;
@@ -827,7 +832,8 @@ export class Match {
     this.restoredAtPending = false;
     this.restoredOffer = null;
     this.drawn = null;
-    for (const event of events) this.record(event, seat, undefined, wasPending);
+    // Only the first entry says a decision was pending, so the log shows where one batch ends and the next begins.
+    events.forEach((event, i) => this.record(event, seat, undefined, wasPending && i === 0));
     // A batch outside an outer action settles on commit. While one is suspended, victory waits for it.
     if (!this.inRoot()) this.settle();
   }

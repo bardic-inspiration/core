@@ -148,8 +148,9 @@ export type Marker =
  * One log entry. `cause` is the `seq` of the intent or signal it ran under;
  * setup, the flow's own effects, and a referee's changes have none. `by`
  * marks an entry a referee seat authored rather than a rule. `pending`
- * is true on a referee's entry when it was made while a decision was pending,
- * so replay advances to that prompt before re-applying it.
+ * is true on a referee's ruling, and on the first entry of the changes made in
+ * one `author` call, when a decision was pending: replay advances to that
+ * prompt before re-applying them.
  */
 export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: string; pending?: true };
 

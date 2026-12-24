@@ -1711,9 +1711,11 @@ wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
 `scenarioHash` (`hashScenario(scenario)`). `by` names the referee seat that
-authored the change or ruling; when authored while a decision is pending, the
-entry also carries `pending: true` so `replay` advances to that prompt before
-re-applying it.
+authored the change or ruling. A ruling made while a decision is pending also
+carries `pending: true`, and so does the first entry of the changes made in one
+`author` call then; the call's other entries do not. `replay` advances to that
+prompt before re-applying them, so it makes each batch at its own prompt even
+when nothing is logged between two.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a

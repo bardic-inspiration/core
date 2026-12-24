@@ -113,7 +113,9 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   aside; the prompt asks again afterwards. An authored change tells no agent
   anything, and no rule runs because of it: an offer built from reports stays as
   it was until the rules report again.
-- Every entry a referee authors carries `by`, the referee's seat.
+- Every entry a referee authors carries `by`, the referee's seat. A ruling, or
+  the first entry of a call's changes, also carries `pending: true` when a
+  decision was pending ([the log](format.md#the-log)).
 
 ## The log, replay, and forks
 

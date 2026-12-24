@@ -10,7 +10,7 @@ import { standardKit } from '../src/kit.ts';
 import { scoreRequest } from '../src/runtime/request.ts';
 import { UtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
 import { loadRuleset, loadScenarioFile, readMaps } from '../src/load.ts';
-import { behaviorsFor, compileWith, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
+import { behaviorsFor, compileWith, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
 
@@ -390,6 +390,67 @@ describe('the drivers', () => {
     for (const object of [Object.prototype, Object, Function.prototype, Object.prototype.toString]) {
       expect(Object.hasOwn(object, 'current') || Object.hasOwn(object, 'base'), name).toBe(false);
     }
+  });
+
+  describe('reading a public layer beside a private one', () => {
+    /** Two layers of each type, one public and one private, and a score and a chosen value that read the public ones. */
+    const defaults = { int: 7, number: 1.5, bool: true, string: 'moss', shade: 'dim' } as const;
+    const written = { int: 9, number: 2.5, bool: false, string: 'sand', shade: 'dark' } as const;
+    const types = Object.keys(defaults) as (keyof typeof defaults)[];
+    const here = 'cellAt(cell(1, 1))';
+    const literal = (value: unknown) => (typeof value === 'string' ? `'${value}'` : String(value));
+    const registry = compile((d) => {
+      d.enums = { shade: ['dim', 'dark'] };
+      for (const type of types) {
+        d.space.layers[`open_${type}`] = { type, default: defaults[type], mutable: true, public: true };
+        d.space.layers[`shut_${type}`] = { type, default: defaults[type], mutable: true };
+      }
+    });
+    const reading = (scores: Record<string, unknown>, by = '0') => compileBehaviors(registry, {
+      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+      behaviors: { reader: { scores: { heft: '1', ...scores }, chooseParam: { heft: { by } } } },
+    }).byName.get('reader')!;
+
+    it.each(types)('scores a public %s layer as the engine does, before and after a write to it', (type) => {
+      const reader = reading({
+        look: `${here}.open_${type} == ${literal(defaults[type])} ? 5 : 0`, wait: `${here}.open_${type} == ${literal(written[type])} ? 5 : 0`,
+      });
+      const match = play(0, registry);
+      const scored = () => {
+        const decision = match.advance()!;
+        const request = match.request();
+        expect(scoreRequest(reader, request)).toEqual(match.scores(reader, decision.seat, decision.options, decision.agent));
+        return request.options[new UtilitySeat(reader).choose(request) as number].intent;
+      };
+      expect(scored()).toBe('look');
+      match.author('ref', [{ ground: { at: [1, 1], layer: `shut_${type}`, value: written[type] } }]);
+      expect(scored()).toBe('look');
+      match.author('ref', [{ ground: { at: [1, 1], layer: `open_${type}`, value: written[type] } }]);
+      expect(scored()).toBe('wait');
+    });
+
+    it('chooses a ranged value from it as the engine does, before and after a write to it', () => {
+      const reader = reading({}, `${here}.open_int - 6`);
+      const match = play(0, registry);
+      while (match.advance()!.options[0].intent !== 'heft') match.submit(intentIndex(match, 'wait'));
+      for (const [value, by] of [[7, 1], [9, 3], [8, 2]]) {
+        match.author('ref', [{ ground: { at: [1, 1], layer: 'open_int', value } }]);
+        const decision = match.advance()!;
+        expect(new UtilitySeat(reader).choose(match.request())).toEqual({ index: 0, values: { by } });
+        expect(match.chooseParams(reader, decision.seat, decision.options[0], decision.agent)).toEqual({ by });
+      }
+    });
+
+    it.each(types)('neither shows nor lets a behavior read a private %s layer', (type) => {
+      const match = play(0, registry);
+      match.advance();
+      match.author('ref', [{ ground: { at: [1, 1], layer: `shut_${type}`, value: written[type] } }]);
+      match.advance();
+      expect(JSON.stringify(match.request().map)).not.toContain('shut_');
+      expect(refusal(() => reading({ look: `${here}.shut_${type} == ${literal(defaults[type])} ? 1 : 0` }))).toMatch(new RegExp(`layer "shut_${type}" is private`));
+      // The cell a request is read from has no value for a layer it was not given, so there is none to read.
+      expect(Object.keys(registry.cellData({ [`open_${type}`]: defaults[type] }) as object)).toEqual([`open_${type}`]);
+    });
   });
 
   it('keeps no evidence between requests', () => {

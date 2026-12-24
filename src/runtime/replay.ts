@@ -49,9 +49,10 @@ function authored(event: GameEvent): Authored {
 /**
  * Replays a log through the rules: every decision is chosen again, and every
  * referee change and ruling is made again, each where the log has it. The
- * match that comes back has that log. If the rules would now write anything
- * else, or a recorded decision is no longer legal, it is an error naming the
- * entry: the rules or the log changed.
+ * match that comes back has that log, and is stopped if a failed check stopped
+ * it there. If the rules would now write anything else, or a recorded decision
+ * is no longer legal, it is an error naming the entry: the rules or the log
+ * changed.
  */
 export interface ForkOptions {
   /** A snapshot taken earlier in this same log, to start from instead of the beginning. */
@@ -135,14 +136,10 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
           match.adjudicate(next.by, next.agent, next.intent, next.params);
           decision = null;
         } else if (typeof next.by === 'string') {
-          // One call to `author` is one run of entries by the same referee with the same pending state.
-          let end = at;
-          while (
-            end < until
-            && log[end].by === next.by
-            && log[end].t !== 'intent'
-            && Boolean(log[end].pending) === Boolean(next.pending)
-          ) end++;
+          // A run of entries by one referee, up to the next marked pending: that one was made at a prompt `advance`
+          // has yet to reach. Calls with no `advance` between them are made again as one, which writes the same entries.
+          let end = at + 1;
+          while (end < until && log[end].by === next.by && log[end].t !== 'intent' && !log[end].pending) end++;
           match.author(next.by, log.slice(at, end).map(authored));
           decision = null;
         } else if (decision) {
@@ -163,6 +160,13 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         }
         check();
       } catch (error) {
+        // A failed check stops the replay as it stopped the match, once everything written before it is what the log holds.
+        const stop = match.stoppedBy;
+        if (stop && error === stop) {
+          check();
+          if (logIndex === until) break;
+          throw diverged(`the log goes on at entry ${logIndex}, but a failed check stops the match there (${stop.message})`);
+        }
         // An entry the rules refuse, or that is malformed, is an entry that differs.
         if ((error instanceof RuleError && error.code === 'diverged')) throw error;
         throw diverged(`the log differs at entry ${at}: the rules refuse it (${error instanceof Error ? error.message : String(error)})`);
@@ -183,6 +187,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
 export function fork(registry: Registry, scenario: Scenario, log: readonly GameEvent[], seq: number, options: ForkOptions = {}): Match {
   if (log[seq]?.t !== 'intent') throw new RuleError('diverged', `entry ${seq} is not a decision; a match forks only where a seat or a referee chose`);
   const match = replay(registry, scenario, log, { until: seq, from: options.from });
+  if (match.stoppedBy) throw new RuleError('diverged', `the log goes on at entry ${seq}, but a failed check stops the match there (${match.stoppedBy.message})`);
   if (options.rolls) match.setRollOverrides(options.rolls);
   return match;
 }
