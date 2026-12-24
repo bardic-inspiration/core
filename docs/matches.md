@@ -108,7 +108,9 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   Its params are type-checked; its gates are not evaluated.
 - A change or a ruling made while a decision is pending sets that decision
   aside; the prompt asks again afterwards.
-- Every entry a referee authors carries `by`, the referee's seat.
+- Every entry a referee authors carries `by`, the referee's seat. A ruling, or
+  the first entry of a call's changes, also carries `pending: true` when a
+  decision was pending ([the log](format.md#the-log)).
 
 ## The log, replay, and forks
 

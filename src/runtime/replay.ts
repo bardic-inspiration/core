@@ -135,14 +135,10 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
           match.adjudicate(next.by, next.agent, next.intent, next.params);
           decision = null;
         } else if (typeof next.by === 'string') {
-          // One call to `author` is one run of entries by the same referee with the same pending state.
-          let end = at;
-          while (
-            end < until
-            && log[end].by === next.by
-            && log[end].t !== 'intent'
-            && Boolean(log[end].pending) === Boolean(next.pending)
-          ) end++;
+          // A run of entries by one referee, up to the next marked pending: that one was made at a prompt `advance`
+          // has yet to reach. Calls with no `advance` between them are made again as one, which writes the same entries.
+          let end = at + 1;
+          while (end < until && log[end].by === next.by && log[end].t !== 'intent' && !log[end].pending) end++;
           match.author(next.by, log.slice(at, end).map(authored));
           decision = null;
         } else if (decision) {
