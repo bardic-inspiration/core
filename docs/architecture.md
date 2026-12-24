@@ -190,7 +190,7 @@ registry + scenario + seed ──Match──▶ log ──fold──▶ state
 |---|---|---|
 | Compiler (`src/compile/`) | Schema checks, pattern expansion, merging extensions under `open`, resolving names, type-checking expressions. | Runs a rule. |
 | Runtime (`src/runtime/`) | Loading maps and scenarios, running the flow, enumerating decisions, applying effects, the log, fold, replay, forks, snapshots, seat streams, the ground. | Knows a game (`INV-1`); keeps state outside the log and a snapshot. |
-| Function library (`src/lib/`) | The functions an expression may call, and the types of the host contract. | |
+| Function library (`src/lib/`) | The functions an expression may call, [core's `exp`, `ln` and `pow`](#deterministic-math), and the types of the host contract. | |
 | Reference host (`src/host/`) | The worked example of the host contract, used when an engine gives none. | Reads the ruleset or the match. |
 | Node helpers (`src/node.ts`, `src/worker.ts`), `scripts/` | Reading YAML and projects from disk, worker-thread batch simulation, the gate, play, simulation, batches and their summaries, browser timing. | Is reachable from `src/index.ts` or `src/kit.ts` (`INV-5`). |
 | Data (`kit/`, `rulesets/`, `data/`) | The kit, the shipped rulesets with their behavior sets, maps, and scenarios, and the recorded matches. | Carries code (`INV-1`). |
@@ -198,6 +198,26 @@ registry + scenario + seed ──Match──▶ log ──fold──▶ state
 The rules never read a behavior, a driver, or a host's internals. A behavior
 set, a map, and a scenario are each checked against a registry, and can be
 changed or swapped without recompiling it.
+
+### Deterministic math
+
+ECMAScript lets each engine approximate `Math.exp` and its kin, so a number
+computed with them can differ in the last bit between engines and change a
+choice. Core has its own `exp`, `ln` and `pow`
+([`src/lib/math.ts`](../src/lib/math.ts)), which use only arithmetic,
+comparisons, `Math.floor`, `Math.round` and `Math.abs` and so give the same bits
+in every engine (`INV-3`). No entry point exports them, and an expression
+cannot call them.
+
+- `pow(x, y)` with a whole `y` multiplies by repeated squaring, keeping each
+  product's rounding error, so any `x` may take it.
+- With any other `y` it is `exp(y * ln(x))` for `x > 0`, `0` for `x = 0` and
+  `y > 0`, `Infinity` for `x = 0` and `y < 0`, and a `RuleError` for `x < 0`.
+- Outside their domain `exp` and `ln` answer as IEEE arithmetic does:
+  `ln(0)` is `-Infinity`, and `ln` of a negative number is `NaN`.
+- [`tests/math.test.ts`](../tests/math.test.ts) pins golden outputs bit for bit
+  and holds each function within a relative `1e-12` of Node's, down to the
+  smallest normal number.
 
 ## Interfaces
 

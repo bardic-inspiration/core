@@ -12,6 +12,9 @@ agent's `reports` and `recall`, the option's public parameters, public
 constants, and the [public map](../docs/format.md#the-public-map), and nothing
 else of the state.
 
+Wherever this spec writes `exp`, `ln` or `pow`, it means
+[core's](../docs/architecture.md#deterministic-math).
+
 ## Strategy and evidence
 
 A profile controls how a driver interprets evidence. It can favor a risky
@@ -74,7 +77,7 @@ them. Neither changes what the agent can recall.
   - `{ kind: none }` (default): `1`;
   - `{ kind: linear, halfLife: h }`: `max(0, 1 - age / (2 * h))`;
   - `{ kind: exponential, halfLife: h }`: `pow(2, -age / h)`
-    ([Deterministic math](#deterministic-math));
+    ([Deterministic math](../docs/architecture.md#deterministic-math));
   - a numeric evidence expression over `age`, clamped to `[0, 1]`.
   A literal `halfLife` must be greater than 0 (`CompileError`).
 - Age is in the units of a clock the ruleset reports. Core supplies none, so
@@ -207,7 +210,7 @@ behaviors:
   | `logistic` | `k`, `mid` | `1 / (1 + exp(-k * (x - mid)))` |
   | `step` | `threshold`, `low?` (0), `high?` (1) | `x >= threshold ? high : low` |
 
-  `exp` and `pow` are core's ([Deterministic math](#deterministic-math)).
+  `exp` and `pow` are core's ([Deterministic math](../docs/architecture.md#deterministic-math)).
 - **Combination:**
   - `combine: sum` (default): `sum(weight_i * curved_i)`. Weights may be
     negative.
@@ -263,35 +266,6 @@ keeps their total in range however many options are kept.
 **Not changing.** The default, and the seat's stream, which stays apart from the rules' dice.
 
 **Makes false.** The utility driver takes the option its behavior scores highest: [`docs/decisions.md`](../docs/decisions.md#choose), [`docs/format.md`](../docs/format.md#behaviors), and [`docs/api.md`](../docs/api.md#drivers).
-
-## Deterministic math
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** Core has its own `exp`, `ln`, and `pow`, which give the same bits in every engine.
-Why: ECMAScript lets each engine approximate `Math.exp` and its kin, so a
-score computed with them can differ in the last bit between engines and
-change a choice. Arithmetic ECMAScript defines exactly gives the same log
-in every engine without a browser in the gate to prove it.
-
-**Shape.**
-
-- Core computes `exp(x)`, `ln(x)`, and `pow(x, y)` itself, using only `+`,
-  `-`, `*`, `/`, comparisons, `Math.floor`, `Math.round`, and `Math.abs`,
-  whose results ECMAScript defines exactly. Wherever this spec writes `exp`,
-  `ln`, or `pow` — response curves, product combination, decay, and weighted
-  selection — it means core's, never `Math.exp`, `Math.log`, `Math.pow`, or
-  `**`.
-- `pow(x, y)` with `y` a whole number multiplies by repeated squaring; with
-  any other `y`, it is `exp(y * ln(x))` for `x > 0`, `0` for `x = 0` and
-  `y > 0`, and a `RuleError` for `x < 0`.
-- A test pins golden outputs of each function bit for bit, as
-  `tests/rng.test.ts` pins the seeded stream, and checks they stay within a
-  relative `1e-12` of `Math.exp`, `Math.log`, and `Math.pow` in Node.
-
-**Not changing.** The seeded streams, and the arithmetic an expression already does.
-
-**Makes false.** Nothing found.
 
 ## Explaining a choice
 

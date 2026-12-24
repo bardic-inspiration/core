@@ -6,7 +6,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 | Read | For |
 |---|---|
-| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, deterministic math, explanations and measures, and path distance. |
+| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's scoring, decay, prediction, profiles, selection, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
@@ -21,7 +21,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 - **Additive.** v2.1.0 adds to the format, the behavior format, and the exported API. A change it turns out to need that would break v2.0.0 is a major version of its own, not part of v2.1.0.
 - **Genre-neutral vocabulary.** No core concept, effect, type, or function is named for a genre or a single game, and a mechanism enters core when at least two shipped rulesets of different genres can use it. This is a goal each section is designed toward, not an invariant: `INV-1` keeps binding the runtime, and a section whose mechanism one genre motivates names, in its `Why:`, the other ruleset that uses it.
   Why: 5e is the largest ruleset shaping the format, and nothing else stops its vocabulary from becoming core's.
-- **No browser in the gate.** No release here makes `check` depend on a browser. Logs are the same in every engine because core computes them from arithmetic ECMAScript defines exactly ([Deterministic math](spec/decisions.md#deterministic-math)), and the performance targets are measured and reported, never gated on time ([Quality bars](docs/architecture.md#quality-bars)).
+- **No browser in the gate.** No release here makes `check` depend on a browser. Logs are the same in every engine because core computes them from arithmetic ECMAScript defines exactly ([Deterministic math](docs/architecture.md#deterministic-math)), and the performance targets are measured and reported, never gated on time ([Quality bars](docs/architecture.md#quality-bars)).
   Why: a gate that needs a configured browser fails for reasons unrelated to the change, and a gate on wall-clock time fails at random.
 
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
