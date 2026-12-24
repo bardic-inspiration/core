@@ -11,7 +11,7 @@ import { emptyState, heldOf, recalled, type Experience, type Held, type Value } 
 import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
+import { checkStatic, collectCalls, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import { authorAt, outOfReach } from './modules.ts';
 import {
@@ -573,16 +573,18 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('all', 'All');
 
-  const environments = new Map<string, Environment>();
+  const environments = new WeakMap<Environment, Map<string, Environment>>();
   const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
     const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
       .sort(([a], [b]) => a.localeCompare(b));
-    const key = `${root === full ? '' : root === evidence ? 'evidence;' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
-    let scoped = environments.get(key);
+    const key = entries.map(([name, cel]) => `${name}:${cel}`).join(';');
+    let known = environments.get(root);
+    if (!known) environments.set(root, known = new Map());
+    let scoped = known.get(key);
     if (!scoped) {
       scoped = root.clone();
       for (const [name, cel] of entries) scoped.registerVariable(name, cel);
-      environments.set(key, scoped);
+      known.set(key, scoped);
     }
     return scoped;
   };
@@ -882,6 +884,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const evidenceExpr = (
     source: Expr, vars: Vars, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => void = issue, prefix = 'ruleset.',
+    root = evidence, onAst?: (ast: Node) => void,
   ): Compiled => {
     const text = String(source);
     const said = new Set<string>();
@@ -894,14 +897,30 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       if (name !== undefined) {
         once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
       } else once(code, at, message);
-    }, prefix, evidence, (ast) => checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`)));
+    }, prefix, root, (ast) => {
+      checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`));
+      onAst?.(ast);
+    });
   };
+  const withoutSeat = (vars: ReadonlyMap<string, ValueType>): Vars => new Map([...vars].filter(([name]) => name !== 'seat'));
   registry.compileExpr = (source, vars, path, into, expected, options) => {
     if (options?.evidence) {
-      const found = new Map([...vars].filter(([name]) => name !== 'seat')) as Vars;
-      return evidenceExpr(source, found, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+      return evidenceExpr(source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
     }
     return expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  };
+
+  registry.evidenceFunctions = () => new Set(evidence.getDefinitions().functions.map((found) => found.name));
+  registry.evidenceScope = (functions) => {
+    const root = evidence.clone();
+    for (const added of functions) {
+      const signature = `${added.name}(${added.params.map(celType).join(', ')}): ${celType(added.type)}`;
+      root.registerFunction(signature, ((...args: unknown[]) => added.call(args.slice(0, added.params.length))) as never);
+    }
+    return (source, vars, path, into, expected, calls) => evidenceExpr(
+      source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '', root,
+      calls && ((ast) => collectCalls(ast, calls)),
+    );
   };
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {

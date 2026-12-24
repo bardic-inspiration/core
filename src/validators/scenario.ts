@@ -18,6 +18,14 @@ function ucs2length(str) {
   return length;
 }
 
+function fail(errors, instancePath, schemaPath, keyword, params, message, propertyName) {
+  const error = { instancePath, schemaPath, keyword, params, message };
+  if (propertyName !== undefined) error.propertyName = propertyName;
+  if (errors === null) return [error];
+  errors.push(error);
+  return errors;
+}
+
 const namePattern0 = "^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|to(Locale)?String|valueOf)$)[a-z][A-Za-z0-9_]*$";
 const namePattern1 = "^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|to(Locale)?String|valueOf)$)[A-Za-z][A-Za-z0-9_-]*$";
 
@@ -37,24 +45,12 @@ let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
 if(!pattern1.test(data)){
-const err0 = {instancePath,schemaPath:"#/pattern",keyword:"pattern",params:{pattern: namePattern0},message:"must match pattern \""+namePattern0+"\""};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = fail(vErrors, instancePath, "#/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"");
 errors++;
 }
 }
 else {
-const err1 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 validate22.errors = vErrors;
@@ -67,13 +63,7 @@ function validate26(data, {instancePath="", parentData, parentDataProperty, root
 let vErrors = null;
 let errors = 0;
 if(((typeof data !== "string") && (!(typeof data == "number"))) && (typeof data !== "boolean")){
-const err0 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: schema8.type},message:"must be string,number,boolean"};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = fail(vErrors, instancePath, "#/type", "type", {type: schema8.type}, "must be string,number,boolean");
 errors++;
 }
 validate26.errors = vErrors;
@@ -90,50 +80,26 @@ for(const key0 in data){
 const _errs1 = errors;
 if(typeof key0 === "string"){
 if(!pattern1.test(key0)){
-const err0 = {instancePath,schemaPath:"#/propertyNames/pattern",keyword:"pattern",params:{pattern: namePattern0},message:"must match pattern \""+namePattern0+"\"",propertyName:key0};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = fail(vErrors, instancePath, "#/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key0);
 errors++;
 }
 }
 var valid0 = _errs1 === errors;
 if(!valid0){
-const err1 = {instancePath,schemaPath:"#/propertyNames",keyword:"propertyNames",params:{propertyName: key0},message:"property name must be valid"};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = fail(vErrors, instancePath, "#/propertyNames", "propertyNames", {propertyName: key0}, "property name must be valid");
 errors++;
 }
 }
 for(const key1 in data){
 let data0 = data[key1];
 if(((typeof data0 !== "string") && (!(typeof data0 == "number"))) && (typeof data0 !== "boolean")){
-const err2 = {instancePath:instancePath+"/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/additionalProperties/type",keyword:"type",params:{type: schema9.additionalProperties.type},message:"must be string,number,boolean"};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = fail(vErrors, instancePath+"/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), "#/additionalProperties/type", "type", {type: schema9.additionalProperties.type}, "must be string,number,boolean");
 errors++;
 }
 }
 }
 else {
-const err3 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 validate28.errors = vErrors;
@@ -146,66 +112,30 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 if(data.format === undefined){
-const err0 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "format"},message:"must have required property '"+"format"+"'"};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = fail(vErrors, instancePath, "#/required", "required", {missingProperty: "format"}, "must have required property '"+"format"+"'");
 errors++;
 }
 if(data.scenario === undefined){
-const err1 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "scenario"},message:"must have required property '"+"scenario"+"'"};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = fail(vErrors, instancePath, "#/required", "required", {missingProperty: "scenario"}, "must have required property '"+"scenario"+"'");
 errors++;
 }
 if(data.ruleset === undefined){
-const err2 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "ruleset"},message:"must have required property '"+"ruleset"+"'"};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = fail(vErrors, instancePath, "#/required", "required", {missingProperty: "ruleset"}, "must have required property '"+"ruleset"+"'");
 errors++;
 }
 if(data.seats === undefined){
-const err3 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "seats"},message:"must have required property '"+"seats"+"'"};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = fail(vErrors, instancePath, "#/required", "required", {missingProperty: "seats"}, "must have required property '"+"seats"+"'");
 errors++;
 }
 for(const key0 in data){
 if(!(func2.call(schema6.properties, key0))){
-const err4 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = fail(vErrors, instancePath, "#/additionalProperties", "additionalProperties", {additionalProperty: key0}, "must NOT have additional properties");
 errors++;
 }
 }
 if(data.format !== undefined){
 if(4 !== data.format){
-const err5 = {instancePath:instancePath+"/format",schemaPath:"#/properties/format/const",keyword:"const",params:{allowedValue: 4},message:"must be equal to constant"};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = fail(vErrors, instancePath+"/format", "#/properties/format/const", "const", {allowedValue: 4}, "must be equal to constant");
 errors++;
 }
 }
@@ -213,60 +143,30 @@ if(data.scenario !== undefined){
 let data1 = data.scenario;
 if(data1 && typeof data1 == "object" && !Array.isArray(data1)){
 if(data1.id === undefined){
-const err6 = {instancePath:instancePath+"/scenario",schemaPath:"#/properties/scenario/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = fail(vErrors, instancePath+"/scenario", "#/properties/scenario/required", "required", {missingProperty: "id"}, "must have required property '"+"id"+"'");
 errors++;
 }
 for(const key1 in data1){
 if(!((key1 === "id") || (key1 === "title"))){
-const err7 = {instancePath:instancePath+"/scenario",schemaPath:"#/properties/scenario/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = fail(vErrors, instancePath+"/scenario", "#/properties/scenario/additionalProperties", "additionalProperties", {additionalProperty: key1}, "must NOT have additional properties");
 errors++;
 }
 }
 if(data1.id !== undefined){
 if(typeof data1.id !== "string"){
-const err8 = {instancePath:instancePath+"/scenario/id",schemaPath:"#/properties/scenario/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = fail(vErrors, instancePath+"/scenario/id", "#/properties/scenario/properties/id/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 if(data1.title !== undefined){
 if(typeof data1.title !== "string"){
-const err9 = {instancePath:instancePath+"/scenario/title",schemaPath:"#/properties/scenario/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = fail(vErrors, instancePath+"/scenario/title", "#/properties/scenario/properties/title/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-const err10 = {instancePath:instancePath+"/scenario",schemaPath:"#/properties/scenario/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = fail(vErrors, instancePath+"/scenario", "#/properties/scenario/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -274,46 +174,22 @@ if(data.ruleset !== undefined){
 let data4 = data.ruleset;
 if(data4 && typeof data4 == "object" && !Array.isArray(data4)){
 if(data4.id === undefined){
-const err11 = {instancePath:instancePath+"/ruleset",schemaPath:"#/properties/ruleset/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset", "#/properties/ruleset/required", "required", {missingProperty: "id"}, "must have required property '"+"id"+"'");
 errors++;
 }
 if(data4.version === undefined){
-const err12 = {instancePath:instancePath+"/ruleset",schemaPath:"#/properties/ruleset/required",keyword:"required",params:{missingProperty: "version"},message:"must have required property '"+"version"+"'"};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset", "#/properties/ruleset/required", "required", {missingProperty: "version"}, "must have required property '"+"version"+"'");
 errors++;
 }
 for(const key2 in data4){
 if(!((key2 === "id") || (key2 === "version"))){
-const err13 = {instancePath:instancePath+"/ruleset",schemaPath:"#/properties/ruleset/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset", "#/properties/ruleset/additionalProperties", "additionalProperties", {additionalProperty: key2}, "must NOT have additional properties");
 errors++;
 }
 }
 if(data4.id !== undefined){
 if(typeof data4.id !== "string"){
-const err14 = {instancePath:instancePath+"/ruleset/id",schemaPath:"#/properties/ruleset/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset/id", "#/properties/ruleset/properties/id/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
@@ -321,36 +197,18 @@ if(data4.version !== undefined){
 let data6 = data4.version;
 if(typeof data6 === "string"){
 if(!pattern0.test(data6)){
-const err15 = {instancePath:instancePath+"/ruleset/version",schemaPath:"#/properties/ruleset/properties/version/pattern",keyword:"pattern",params:{pattern: "^\\d+\\.\\d+\\.\\d+$"},message:"must match pattern \""+"^\\d+\\.\\d+\\.\\d+$"+"\""};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset/version", "#/properties/ruleset/properties/version/pattern", "pattern", {pattern: "^\\d+\\.\\d+\\.\\d+$"}, "must match pattern \""+"^\\d+\\.\\d+\\.\\d+$"+"\"");
 errors++;
 }
 }
 else {
-const err16 = {instancePath:instancePath+"/ruleset/version",schemaPath:"#/properties/ruleset/properties/version/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset/version", "#/properties/ruleset/properties/version/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-const err17 = {instancePath:instancePath+"/ruleset",schemaPath:"#/properties/ruleset/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
+vErrors = fail(vErrors, instancePath+"/ruleset", "#/properties/ruleset/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -358,38 +216,20 @@ if(data.seats !== undefined){
 let data7 = data.seats;
 if(data7 && typeof data7 == "object" && !Array.isArray(data7)){
 if(Object.keys(data7).length < 1){
-const err18 = {instancePath:instancePath+"/seats",schemaPath:"#/properties/seats/minProperties",keyword:"minProperties",params:{limit: 1},message:"must NOT have fewer than 1 properties"};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
+vErrors = fail(vErrors, instancePath+"/seats", "#/properties/seats/minProperties", "minProperties", {limit: 1}, "must NOT have fewer than 1 properties");
 errors++;
 }
 for(const key3 in data7){
 const _errs19 = errors;
 if(typeof key3 === "string"){
 if(!pattern1.test(key3)){
-const err19 = {instancePath:instancePath+"/seats",schemaPath:"#/properties/seats/propertyNames/pattern",keyword:"pattern",params:{pattern: namePattern0},message:"must match pattern \""+namePattern0+"\"",propertyName:key3};
-if(vErrors === null){
-vErrors = [err19];
-}
-else {
-vErrors.push(err19);
-}
+vErrors = fail(vErrors, instancePath+"/seats", "#/properties/seats/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key3);
 errors++;
 }
 }
 var valid3 = _errs19 === errors;
 if(!valid3){
-const err20 = {instancePath:instancePath+"/seats",schemaPath:"#/properties/seats/propertyNames",keyword:"propertyNames",params:{propertyName: key3},message:"property name must be valid"};
-if(vErrors === null){
-vErrors = [err20];
-}
-else {
-vErrors.push(err20);
-}
+vErrors = fail(vErrors, instancePath+"/seats", "#/properties/seats/propertyNames", "propertyNames", {propertyName: key3}, "property name must be valid");
 errors++;
 }
 }
@@ -398,13 +238,7 @@ let data8 = data7[key4];
 if(data8 && typeof data8 == "object" && !Array.isArray(data8)){
 for(const key5 in data8){
 if(!((key5 === "behavior") || (key5 === "referee"))){
-const err21 = {instancePath:instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/seats/additionalProperties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err21];
-}
-else {
-vErrors.push(err21);
-}
+vErrors = fail(vErrors, instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/seats/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key5}, "must NOT have additional properties");
 errors++;
 }
 }
@@ -416,37 +250,19 @@ errors = vErrors.length;
 }
 if(data8.referee !== undefined){
 if(typeof data8.referee !== "boolean"){
-const err22 = {instancePath:instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1")+"/referee",schemaPath:"#/properties/seats/additionalProperties/properties/referee/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
-if(vErrors === null){
-vErrors = [err22];
-}
-else {
-vErrors.push(err22);
-}
+vErrors = fail(vErrors, instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1")+"/referee", "#/properties/seats/additionalProperties/properties/referee/type", "type", {type: "boolean"}, "must be boolean");
 errors++;
 }
 }
 }
 else {
-const err23 = {instancePath:instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/seats/additionalProperties/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err23];
-}
-else {
-vErrors.push(err23);
-}
+vErrors = fail(vErrors, instancePath+"/seats/" + key4.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/seats/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err24 = {instancePath:instancePath+"/seats",schemaPath:"#/properties/seats/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err24];
-}
-else {
-vErrors.push(err24);
-}
+vErrors = fail(vErrors, instancePath+"/seats", "#/properties/seats/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -454,24 +270,12 @@ if(data.map !== undefined){
 let data11 = data.map;
 if(typeof data11 === "string"){
 if(!pattern3.test(data11)){
-const err25 = {instancePath:instancePath+"/map",schemaPath:"#/properties/map/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]*$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]*$"+"\""};
-if(vErrors === null){
-vErrors = [err25];
-}
-else {
-vErrors.push(err25);
-}
+vErrors = fail(vErrors, instancePath+"/map", "#/properties/map/pattern", "pattern", {pattern: "^[a-z0-9][a-z0-9-]*$"}, "must match pattern \""+"^[a-z0-9][a-z0-9-]*$"+"\"");
 errors++;
 }
 }
 else {
-const err26 = {instancePath:instancePath+"/map",schemaPath:"#/properties/map/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err26];
-}
-else {
-vErrors.push(err26);
-}
+vErrors = fail(vErrors, instancePath+"/map", "#/properties/map/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
@@ -479,58 +283,28 @@ if(data.space !== undefined){
 let data12 = data.space;
 if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
 if(data12.width === undefined){
-const err27 = {instancePath:instancePath+"/space",schemaPath:"#/properties/space/required",keyword:"required",params:{missingProperty: "width"},message:"must have required property '"+"width"+"'"};
-if(vErrors === null){
-vErrors = [err27];
-}
-else {
-vErrors.push(err27);
-}
+vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/required", "required", {missingProperty: "width"}, "must have required property '"+"width"+"'");
 errors++;
 }
 if(data12.height === undefined){
-const err28 = {instancePath:instancePath+"/space",schemaPath:"#/properties/space/required",keyword:"required",params:{missingProperty: "height"},message:"must have required property '"+"height"+"'"};
-if(vErrors === null){
-vErrors = [err28];
-}
-else {
-vErrors.push(err28);
-}
+vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/required", "required", {missingProperty: "height"}, "must have required property '"+"height"+"'");
 errors++;
 }
 for(const key6 in data12){
 if(!(((((key6 === "width") || (key6 === "height")) || (key6 === "levels")) || (key6 === "cells")) || (key6 === "places"))){
-const err29 = {instancePath:instancePath+"/space",schemaPath:"#/properties/space/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key6},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err29];
-}
-else {
-vErrors.push(err29);
-}
+vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/additionalProperties", "additionalProperties", {additionalProperty: key6}, "must NOT have additional properties");
 errors++;
 }
 }
 if(data12.width !== undefined){
 let data13 = data12.width;
 if(!((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13)))){
-const err30 = {instancePath:instancePath+"/space/width",schemaPath:"#/properties/space/properties/width/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err30];
-}
-else {
-vErrors.push(err30);
-}
+vErrors = fail(vErrors, instancePath+"/space/width", "#/properties/space/properties/width/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
 if(typeof data13 == "number"){
 if(data13 < 1 || isNaN(data13)){
-const err31 = {instancePath:instancePath+"/space/width",schemaPath:"#/properties/space/properties/width/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
-if(vErrors === null){
-vErrors = [err31];
-}
-else {
-vErrors.push(err31);
-}
+vErrors = fail(vErrors, instancePath+"/space/width", "#/properties/space/properties/width/minimum", "minimum", {comparison: ">=", limit: 1}, "must be >= 1");
 errors++;
 }
 }
@@ -538,24 +312,12 @@ errors++;
 if(data12.height !== undefined){
 let data14 = data12.height;
 if(!((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14)))){
-const err32 = {instancePath:instancePath+"/space/height",schemaPath:"#/properties/space/properties/height/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err32];
-}
-else {
-vErrors.push(err32);
-}
+vErrors = fail(vErrors, instancePath+"/space/height", "#/properties/space/properties/height/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
 if(typeof data14 == "number"){
 if(data14 < 1 || isNaN(data14)){
-const err33 = {instancePath:instancePath+"/space/height",schemaPath:"#/properties/space/properties/height/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
-if(vErrors === null){
-vErrors = [err33];
-}
-else {
-vErrors.push(err33);
-}
+vErrors = fail(vErrors, instancePath+"/space/height", "#/properties/space/properties/height/minimum", "minimum", {comparison: ">=", limit: 1}, "must be >= 1");
 errors++;
 }
 }
@@ -563,24 +325,12 @@ errors++;
 if(data12.levels !== undefined){
 let data15 = data12.levels;
 if(!((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15)))){
-const err34 = {instancePath:instancePath+"/space/levels",schemaPath:"#/properties/space/properties/levels/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err34];
-}
-else {
-vErrors.push(err34);
-}
+vErrors = fail(vErrors, instancePath+"/space/levels", "#/properties/space/properties/levels/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
 if(typeof data15 == "number"){
 if(data15 < 1 || isNaN(data15)){
-const err35 = {instancePath:instancePath+"/space/levels",schemaPath:"#/properties/space/properties/levels/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
-if(vErrors === null){
-vErrors = [err35];
-}
-else {
-vErrors.push(err35);
-}
+vErrors = fail(vErrors, instancePath+"/space/levels", "#/properties/space/properties/levels/minimum", "minimum", {comparison: ">=", limit: 1}, "must be >= 1");
 errors++;
 }
 }
@@ -593,38 +343,20 @@ for(let i0=0; i0<len0; i0++){
 let data17 = data16[i0];
 if(data17 && typeof data17 == "object" && !Array.isArray(data17)){
 if(data17.at === undefined){
-const err36 = {instancePath:instancePath+"/space/cells/" + i0,schemaPath:"#/properties/space/properties/cells/items/required",keyword:"required",params:{missingProperty: "at"},message:"must have required property '"+"at"+"'"};
-if(vErrors === null){
-vErrors = [err36];
-}
-else {
-vErrors.push(err36);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0, "#/properties/space/properties/cells/items/required", "required", {missingProperty: "at"}, "must have required property '"+"at"+"'");
 errors++;
 }
 for(const key7 in data17){
 const _errs42 = errors;
 if(typeof key7 === "string"){
 if(!pattern1.test(key7)){
-const err37 = {instancePath:instancePath+"/space/cells/" + i0,schemaPath:"#/properties/space/properties/cells/items/propertyNames/pattern",keyword:"pattern",params:{pattern: namePattern0},message:"must match pattern \""+namePattern0+"\"",propertyName:key7};
-if(vErrors === null){
-vErrors = [err37];
-}
-else {
-vErrors.push(err37);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0, "#/properties/space/properties/cells/items/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key7);
 errors++;
 }
 }
 var valid9 = _errs42 === errors;
 if(!valid9){
-const err38 = {instancePath:instancePath+"/space/cells/" + i0,schemaPath:"#/properties/space/properties/cells/items/propertyNames",keyword:"propertyNames",params:{propertyName: key7},message:"property name must be valid"};
-if(vErrors === null){
-vErrors = [err38];
-}
-else {
-vErrors.push(err38);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0, "#/properties/space/properties/cells/items/propertyNames", "propertyNames", {propertyName: key7}, "property name must be valid");
 errors++;
 }
 }
@@ -632,72 +364,36 @@ if(data17.at !== undefined){
 let data18 = data17.at;
 if(Array.isArray(data18)){
 if(data18.length > 3){
-const err39 = {instancePath:instancePath+"/space/cells/" + i0+"/at",schemaPath:"#/properties/space/properties/cells/items/properties/at/maxItems",keyword:"maxItems",params:{limit: 3},message:"must NOT have more than 3 items"};
-if(vErrors === null){
-vErrors = [err39];
-}
-else {
-vErrors.push(err39);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0+"/at", "#/properties/space/properties/cells/items/properties/at/maxItems", "maxItems", {limit: 3}, "must NOT have more than 3 items");
 errors++;
 }
 if(data18.length < 2){
-const err40 = {instancePath:instancePath+"/space/cells/" + i0+"/at",schemaPath:"#/properties/space/properties/cells/items/properties/at/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
-if(vErrors === null){
-vErrors = [err40];
-}
-else {
-vErrors.push(err40);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0+"/at", "#/properties/space/properties/cells/items/properties/at/minItems", "minItems", {limit: 2}, "must NOT have fewer than 2 items");
 errors++;
 }
 const len1 = data18.length;
 for(let i1=0; i1<len1; i1++){
 let data19 = data18[i1];
 if(!((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19)))){
-const err41 = {instancePath:instancePath+"/space/cells/" + i0+"/at/" + i1,schemaPath:"#/properties/space/properties/cells/items/properties/at/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err41];
-}
-else {
-vErrors.push(err41);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0+"/at/" + i1, "#/properties/space/properties/cells/items/properties/at/items/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
 }
 }
 else {
-const err42 = {instancePath:instancePath+"/space/cells/" + i0+"/at",schemaPath:"#/properties/space/properties/cells/items/properties/at/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err42];
-}
-else {
-vErrors.push(err42);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0+"/at", "#/properties/space/properties/cells/items/properties/at/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
 }
 else {
-const err43 = {instancePath:instancePath+"/space/cells/" + i0,schemaPath:"#/properties/space/properties/cells/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err43];
-}
-else {
-vErrors.push(err43);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells/" + i0, "#/properties/space/properties/cells/items/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err44 = {instancePath:instancePath+"/space/cells",schemaPath:"#/properties/space/properties/cells/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err44];
-}
-else {
-vErrors.push(err44);
-}
+vErrors = fail(vErrors, instancePath+"/space/cells", "#/properties/space/properties/cells/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -708,25 +404,13 @@ for(const key8 in data20){
 const _errs49 = errors;
 if(typeof key8 === "string"){
 if(!pattern1.test(key8)){
-const err45 = {instancePath:instancePath+"/space/places",schemaPath:"#/properties/space/properties/places/propertyNames/pattern",keyword:"pattern",params:{pattern: namePattern0},message:"must match pattern \""+namePattern0+"\"",propertyName:key8};
-if(vErrors === null){
-vErrors = [err45];
-}
-else {
-vErrors.push(err45);
-}
+vErrors = fail(vErrors, instancePath+"/space/places", "#/properties/space/properties/places/propertyNames/pattern", "pattern", {pattern: namePattern0}, "must match pattern \""+namePattern0+"\"", key8);
 errors++;
 }
 }
 var valid13 = _errs49 === errors;
 if(!valid13){
-const err46 = {instancePath:instancePath+"/space/places",schemaPath:"#/properties/space/properties/places/propertyNames",keyword:"propertyNames",params:{propertyName: key8},message:"property name must be valid"};
-if(vErrors === null){
-vErrors = [err46];
-}
-else {
-vErrors.push(err46);
-}
+vErrors = fail(vErrors, instancePath+"/space/places", "#/properties/space/properties/places/propertyNames", "propertyNames", {propertyName: key8}, "property name must be valid");
 errors++;
 }
 }
@@ -734,24 +418,12 @@ for(const key9 in data20){
 let data21 = data20[key9];
 if(data21 && typeof data21 == "object" && !Array.isArray(data21)){
 if(data21.at === undefined){
-const err47 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/space/properties/places/additionalProperties/required",keyword:"required",params:{missingProperty: "at"},message:"must have required property '"+"at"+"'"};
-if(vErrors === null){
-vErrors = [err47];
-}
-else {
-vErrors.push(err47);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/places/additionalProperties/required", "required", {missingProperty: "at"}, "must have required property '"+"at"+"'");
 errors++;
 }
 for(const key10 in data21){
 if(!((key10 === "at") || (key10 === "size"))){
-const err48 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/space/properties/places/additionalProperties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key10},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err48];
-}
-else {
-vErrors.push(err48);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/places/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key10}, "must NOT have additional properties");
 errors++;
 }
 }
@@ -759,47 +431,23 @@ if(data21.at !== undefined){
 let data22 = data21.at;
 if(Array.isArray(data22)){
 if(data22.length > 3){
-const err49 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/at/maxItems",keyword:"maxItems",params:{limit: 3},message:"must NOT have more than 3 items"};
-if(vErrors === null){
-vErrors = [err49];
-}
-else {
-vErrors.push(err49);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at", "#/properties/space/properties/places/additionalProperties/properties/at/maxItems", "maxItems", {limit: 3}, "must NOT have more than 3 items");
 errors++;
 }
 if(data22.length < 2){
-const err50 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/at/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
-if(vErrors === null){
-vErrors = [err50];
-}
-else {
-vErrors.push(err50);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at", "#/properties/space/properties/places/additionalProperties/properties/at/minItems", "minItems", {limit: 2}, "must NOT have fewer than 2 items");
 errors++;
 }
 const len2 = data22.length;
 for(let i2=0; i2<len2; i2++){
 if(!(typeof data22[i2] == "number")){
-const err51 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at/" + i2,schemaPath:"#/properties/space/properties/places/additionalProperties/properties/at/items/type",keyword:"type",params:{type: "number"},message:"must be number"};
-if(vErrors === null){
-vErrors = [err51];
-}
-else {
-vErrors.push(err51);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at/" + i2, "#/properties/space/properties/places/additionalProperties/properties/at/items/type", "type", {type: "number"}, "must be number");
 errors++;
 }
 }
 }
 else {
-const err52 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/at/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err52];
-}
-else {
-vErrors.push(err52);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/at", "#/properties/space/properties/places/additionalProperties/properties/at/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -807,23 +455,11 @@ if(data21.size !== undefined){
 let data24 = data21.size;
 if(Array.isArray(data24)){
 if(data24.length > 3){
-const err53 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/size/maxItems",keyword:"maxItems",params:{limit: 3},message:"must NOT have more than 3 items"};
-if(vErrors === null){
-vErrors = [err53];
-}
-else {
-vErrors.push(err53);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size", "#/properties/space/properties/places/additionalProperties/properties/size/maxItems", "maxItems", {limit: 3}, "must NOT have more than 3 items");
 errors++;
 }
 if(data24.length < 2){
-const err54 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/size/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
-if(vErrors === null){
-vErrors = [err54];
-}
-else {
-vErrors.push(err54);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size", "#/properties/space/properties/places/additionalProperties/properties/size/minItems", "minItems", {limit: 2}, "must NOT have fewer than 2 items");
 errors++;
 }
 const len3 = data24.length;
@@ -831,85 +467,43 @@ for(let i3=0; i3<len3; i3++){
 let data25 = data24[i3];
 if(typeof data25 == "number"){
 if(data25 <= 0 || isNaN(data25)){
-const err55 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size/" + i3,schemaPath:"#/properties/space/properties/places/additionalProperties/properties/size/items/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0},message:"must be > 0"};
-if(vErrors === null){
-vErrors = [err55];
-}
-else {
-vErrors.push(err55);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size/" + i3, "#/properties/space/properties/places/additionalProperties/properties/size/items/exclusiveMinimum", "exclusiveMinimum", {comparison: ">", limit: 0}, "must be > 0");
 errors++;
 }
 }
 else {
-const err56 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size/" + i3,schemaPath:"#/properties/space/properties/places/additionalProperties/properties/size/items/type",keyword:"type",params:{type: "number"},message:"must be number"};
-if(vErrors === null){
-vErrors = [err56];
-}
-else {
-vErrors.push(err56);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size/" + i3, "#/properties/space/properties/places/additionalProperties/properties/size/items/type", "type", {type: "number"}, "must be number");
 errors++;
 }
 }
 }
 else {
-const err57 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size",schemaPath:"#/properties/space/properties/places/additionalProperties/properties/size/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err57];
-}
-else {
-vErrors.push(err57);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1")+"/size", "#/properties/space/properties/places/additionalProperties/properties/size/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
 }
 else {
-const err58 = {instancePath:instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/space/properties/places/additionalProperties/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err58];
-}
-else {
-vErrors.push(err58);
-}
+vErrors = fail(vErrors, instancePath+"/space/places/" + key9.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/space/properties/places/additionalProperties/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err59 = {instancePath:instancePath+"/space/places",schemaPath:"#/properties/space/properties/places/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err59];
-}
-else {
-vErrors.push(err59);
-}
+vErrors = fail(vErrors, instancePath+"/space/places", "#/properties/space/properties/places/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err60 = {instancePath:instancePath+"/space",schemaPath:"#/properties/space/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err60];
-}
-else {
-vErrors.push(err60);
-}
+vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 if(data.game !== undefined){
 let data26 = data.game;
 if(!(data26 && typeof data26 == "object" && !Array.isArray(data26))){
-const err61 = {instancePath:instancePath+"/game",schemaPath:"#/properties/game/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err61];
-}
-else {
-vErrors.push(err61);
-}
+vErrors = fail(vErrors, instancePath+"/game", "#/properties/game/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
@@ -921,24 +515,12 @@ for(let i4=0; i4<len4; i4++){
 let data28 = data27[i4];
 if(data28 && typeof data28 == "object" && !Array.isArray(data28)){
 if(data28.kind === undefined){
-const err62 = {instancePath:instancePath+"/entities/" + i4,schemaPath:"#/properties/entities/items/required",keyword:"required",params:{missingProperty: "kind"},message:"must have required property '"+"kind"+"'"};
-if(vErrors === null){
-vErrors = [err62];
-}
-else {
-vErrors.push(err62);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/required", "required", {missingProperty: "kind"}, "must have required property '"+"kind"+"'");
 errors++;
 }
 for(const key11 in data28){
 if(!(((key11 === "id") || (key11 === "kind")) || (key11 === "fields"))){
-const err63 = {instancePath:instancePath+"/entities/" + i4,schemaPath:"#/properties/entities/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err63];
-}
-else {
-vErrors.push(err63);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/additionalProperties", "additionalProperties", {additionalProperty: key11}, "must NOT have additional properties");
 errors++;
 }
 }
@@ -946,24 +528,12 @@ if(data28.id !== undefined){
 let data29 = data28.id;
 if(typeof data29 === "string"){
 if(!pattern6.test(data29)){
-const err64 = {instancePath:instancePath+"/entities/" + i4+"/id",schemaPath:"#/properties/entities/items/properties/id/pattern",keyword:"pattern",params:{pattern: namePattern1},message:"must match pattern \""+namePattern1+"\""};
-if(vErrors === null){
-vErrors = [err64];
-}
-else {
-vErrors.push(err64);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4+"/id", "#/properties/entities/items/properties/id/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"");
 errors++;
 }
 }
 else {
-const err65 = {instancePath:instancePath+"/entities/" + i4+"/id",schemaPath:"#/properties/entities/items/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err65];
-}
-else {
-vErrors.push(err65);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4+"/id", "#/properties/entities/items/properties/id/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
@@ -976,37 +546,19 @@ errors = vErrors.length;
 if(data28.fields !== undefined){
 let data31 = data28.fields;
 if(!(data31 && typeof data31 == "object" && !Array.isArray(data31))){
-const err66 = {instancePath:instancePath+"/entities/" + i4+"/fields",schemaPath:"#/properties/entities/items/properties/fields/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err66];
-}
-else {
-vErrors.push(err66);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4+"/fields", "#/properties/entities/items/properties/fields/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err67 = {instancePath:instancePath+"/entities/" + i4,schemaPath:"#/properties/entities/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err67];
-}
-else {
-vErrors.push(err67);
-}
+vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err68 = {instancePath:instancePath+"/entities",schemaPath:"#/properties/entities/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err68];
-}
-else {
-vErrors.push(err68);
-}
+vErrors = fail(vErrors, instancePath+"/entities", "#/properties/entities/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -1018,44 +570,20 @@ for(let i5=0; i5<len5; i5++){
 let data33 = data32[i5];
 if(data33 && typeof data33 == "object" && !Array.isArray(data33)){
 if(data33.rel === undefined){
-const err69 = {instancePath:instancePath+"/links/" + i5,schemaPath:"#/properties/links/items/required",keyword:"required",params:{missingProperty: "rel"},message:"must have required property '"+"rel"+"'"};
-if(vErrors === null){
-vErrors = [err69];
-}
-else {
-vErrors.push(err69);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "rel"}, "must have required property '"+"rel"+"'");
 errors++;
 }
 if(data33.from === undefined){
-const err70 = {instancePath:instancePath+"/links/" + i5,schemaPath:"#/properties/links/items/required",keyword:"required",params:{missingProperty: "from"},message:"must have required property '"+"from"+"'"};
-if(vErrors === null){
-vErrors = [err70];
-}
-else {
-vErrors.push(err70);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "from"}, "must have required property '"+"from"+"'");
 errors++;
 }
 if(data33.to === undefined){
-const err71 = {instancePath:instancePath+"/links/" + i5,schemaPath:"#/properties/links/items/required",keyword:"required",params:{missingProperty: "to"},message:"must have required property '"+"to"+"'"};
-if(vErrors === null){
-vErrors = [err71];
-}
-else {
-vErrors.push(err71);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "to"}, "must have required property '"+"to"+"'");
 errors++;
 }
 for(const key12 in data33){
 if(!(((key12 === "rel") || (key12 === "from")) || (key12 === "to"))){
-const err72 = {instancePath:instancePath+"/links/" + i5,schemaPath:"#/properties/links/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err72];
-}
-else {
-vErrors.push(err72);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/additionalProperties", "additionalProperties", {additionalProperty: key12}, "must NOT have additional properties");
 errors++;
 }
 }
@@ -1067,49 +595,25 @@ errors = vErrors.length;
 }
 if(data33.from !== undefined){
 if(typeof data33.from !== "string"){
-const err73 = {instancePath:instancePath+"/links/" + i5+"/from",schemaPath:"#/properties/links/items/properties/from/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err73];
-}
-else {
-vErrors.push(err73);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5+"/from", "#/properties/links/items/properties/from/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 if(data33.to !== undefined){
 if(typeof data33.to !== "string"){
-const err74 = {instancePath:instancePath+"/links/" + i5+"/to",schemaPath:"#/properties/links/items/properties/to/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err74];
-}
-else {
-vErrors.push(err74);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5+"/to", "#/properties/links/items/properties/to/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
 }
 else {
-const err75 = {instancePath:instancePath+"/links/" + i5,schemaPath:"#/properties/links/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err75];
-}
-else {
-vErrors.push(err75);
-}
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err76 = {instancePath:instancePath+"/links",schemaPath:"#/properties/links/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err76];
-}
-else {
-vErrors.push(err76);
-}
+vErrors = fail(vErrors, instancePath+"/links", "#/properties/links/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -1121,34 +625,16 @@ for(let i6=0; i6<len6; i6++){
 let data38 = data37[i6];
 if(data38 && typeof data38 == "object" && !Array.isArray(data38)){
 if(data38.when === undefined){
-const err77 = {instancePath:instancePath+"/end/" + i6,schemaPath:"#/properties/end/items/required",keyword:"required",params:{missingProperty: "when"},message:"must have required property '"+"when"+"'"};
-if(vErrors === null){
-vErrors = [err77];
-}
-else {
-vErrors.push(err77);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/required", "required", {missingProperty: "when"}, "must have required property '"+"when"+"'");
 errors++;
 }
 if(data38.outcome === undefined){
-const err78 = {instancePath:instancePath+"/end/" + i6,schemaPath:"#/properties/end/items/required",keyword:"required",params:{missingProperty: "outcome"},message:"must have required property '"+"outcome"+"'"};
-if(vErrors === null){
-vErrors = [err78];
-}
-else {
-vErrors.push(err78);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/required", "required", {missingProperty: "outcome"}, "must have required property '"+"outcome"+"'");
 errors++;
 }
 for(const key13 in data38){
 if(!(((key13 === "at") || (key13 === "when")) || (key13 === "outcome"))){
-const err79 = {instancePath:instancePath+"/end/" + i6,schemaPath:"#/properties/end/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key13},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err79];
-}
-else {
-vErrors.push(err79);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/additionalProperties", "additionalProperties", {additionalProperty: key13}, "must NOT have additional properties");
 errors++;
 }
 }
@@ -1156,24 +642,12 @@ if(data38.at !== undefined){
 let data39 = data38.at;
 if(typeof data39 === "string"){
 if(func3(data39) < 1){
-const err80 = {instancePath:instancePath+"/end/" + i6+"/at",schemaPath:"#/properties/end/items/properties/at/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
-if(vErrors === null){
-vErrors = [err80];
-}
-else {
-vErrors.push(err80);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6+"/at", "#/properties/end/items/properties/at/minLength", "minLength", {limit: 1}, "must NOT have fewer than 1 characters");
 errors++;
 }
 }
 else {
-const err81 = {instancePath:instancePath+"/end/" + i6+"/at",schemaPath:"#/properties/end/items/properties/at/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err81];
-}
-else {
-vErrors.push(err81);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6+"/at", "#/properties/end/items/properties/at/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
@@ -1191,25 +665,13 @@ errors = vErrors.length;
 }
 }
 else {
-const err82 = {instancePath:instancePath+"/end/" + i6,schemaPath:"#/properties/end/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err82];
-}
-else {
-vErrors.push(err82);
-}
+vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err83 = {instancePath:instancePath+"/end",schemaPath:"#/properties/end/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err83];
-}
-else {
-vErrors.push(err83);
-}
+vErrors = fail(vErrors, instancePath+"/end", "#/properties/end/type", "type", {type: "array"}, "must be array");
 errors++;
 }
 }
@@ -1218,62 +680,32 @@ let data42 = data.limits;
 if(data42 && typeof data42 == "object" && !Array.isArray(data42)){
 for(const key14 in data42){
 if(!(key14 === "maxDecisions")){
-const err84 = {instancePath:instancePath+"/limits",schemaPath:"#/properties/limits/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key14},message:"must NOT have additional properties"};
-if(vErrors === null){
-vErrors = [err84];
-}
-else {
-vErrors.push(err84);
-}
+vErrors = fail(vErrors, instancePath+"/limits", "#/properties/limits/additionalProperties", "additionalProperties", {additionalProperty: key14}, "must NOT have additional properties");
 errors++;
 }
 }
 if(data42.maxDecisions !== undefined){
 let data43 = data42.maxDecisions;
 if(!((typeof data43 == "number") && (!(data43 % 1) && !isNaN(data43)))){
-const err85 = {instancePath:instancePath+"/limits/maxDecisions",schemaPath:"#/properties/limits/properties/maxDecisions/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err85];
-}
-else {
-vErrors.push(err85);
-}
+vErrors = fail(vErrors, instancePath+"/limits/maxDecisions", "#/properties/limits/properties/maxDecisions/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
 if(typeof data43 == "number"){
 if(data43 < 1 || isNaN(data43)){
-const err86 = {instancePath:instancePath+"/limits/maxDecisions",schemaPath:"#/properties/limits/properties/maxDecisions/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
-if(vErrors === null){
-vErrors = [err86];
-}
-else {
-vErrors.push(err86);
-}
+vErrors = fail(vErrors, instancePath+"/limits/maxDecisions", "#/properties/limits/properties/maxDecisions/minimum", "minimum", {comparison: ">=", limit: 1}, "must be >= 1");
 errors++;
 }
 }
 }
 }
 else {
-const err87 = {instancePath:instancePath+"/limits",schemaPath:"#/properties/limits/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err87];
-}
-else {
-vErrors.push(err87);
-}
+vErrors = fail(vErrors, instancePath+"/limits", "#/properties/limits/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 }
 }
 else {
-const err88 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err88];
-}
-else {
-vErrors.push(err88);
-}
+vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
 errors++;
 }
 validate21.errors = vErrors;

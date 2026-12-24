@@ -29,31 +29,6 @@ mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.
 
-## Scoring
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** The driver scores the options the runtime has already enumerated. This is the frame the sections after it fill in.
-
-**Shape.**
-
-| Level | Supplies |
-|---|---|
-| Runtime | The agent's current reports and recall, ordered options, bounds and the seat's random stream. |
-| Bundled driver | Uses core's scoring, prediction, selection and ranged-value calculations to choose from the offer. |
-| Ruleset | What it reports and to whom, any clock it reports, and path cost rules. |
-| Behavior set | Helpers, considerations, response curves, profiles (preset or derived), prediction priors, ranged-value formulas, and selection modes. |
-| Scenario and the current state | Agents, seat bindings, and live inputs. |
-
-- A driver's **considerations** draw on the deciding agent's evidence and the
-  driver's own predictions.
-- A position is scored as a consideration over a param's value. Core has no
-  notion of scoring cells; a cell is one type of param among others.
-
-**Not changing.** What the runtime offers, and that the rules never read a behavior.
-
-**Makes false.** Nothing by itself.
-
 ## Precedents and decay
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -80,12 +55,14 @@ them. Neither changes what the agent can recall.
     ([Deterministic math](../docs/architecture.md#deterministic-math));
   - a numeric evidence expression over `age`, clamped to `[0, 1]`.
   A literal `halfLife` must be greater than 0 (`CompileError`).
+- [`extends`](../docs/format.md#inheritance-and-merging) inherits `memory`,
+  and a child overrides its settings one by one.
 - Age is in the units of a clock the ruleset reports. Core supplies none, so
   time an agent was not told of never ages a precedent.
 
 **Not changing.** What the agent holds and recalls, and any rule in which forgetting has a mechanical effect.
 
-**Makes false.** [`docs/format.md`](../docs/format.md#behaviors): a behavior holds scores, `chooseParam`, and goals.
+**Makes false.** [`docs/format.md`](../docs/format.md#behaviors): a behavior holds scores, terms, `chooseParam`, and goals.
 
 ## Prediction
 
@@ -108,6 +85,8 @@ Nothing of the other agent's is played forward.
   For a target `T`, whose archetype and kind are the ones reported to the
   deciding agent, if any, `prior(i)` is `byArchetype[T's archetype][i]`, else
   `byKind[T's kind][i]`, else `default[i]`, else `0`.
+- [`extends`](../docs/format.md#inheritance-and-merging) inherits `priors`,
+  and a child overrides them by intent name.
 - **Counts.** `decayedCount(T, i)` is the sum of `weight` over the
   precedents (as the behavior's `length` cuts them) whose actor is `T` and
   intent is `i`, plus `archetypeShare` times the same sum over precedents
@@ -141,103 +120,6 @@ Nothing of the other agent's is played forward.
 
 **Makes false.** If the cache outlives a request, [`docs/decisions.md`](../docs/decisions.md#choose): bundled drivers keep no private state between decisions; and [`docs/format.md`](../docs/format.md#behaviors): a utility seat keeps nothing between requests.
 
-## Helpers, considerations, curves, and profiles
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A behavior is written from small named parts: helper expressions, considerations that each map one input to `[0, 1]`, and profiles that inherit from one another.
-
-**Shape.**
-
-```yaml
-format: 4
-behaviorSet: { id: default }
-ruleset: { id: skirmish, version: 0.1.0 }
-
-helpers:
-  hurt:
-    params: { mark: string }
-    type: number
-    value: "reports.contact.filter(r, r.key == mark).map(r, 1.0 - r.fields.health).sum()"
-
-considerations:
-  targetHurt:
-    params: { mark: string }
-    input: "hurt(mark)"
-    curve: { kind: linear, slope: 1.0, offset: 0.0 }
-  closeThreat:
-    params: { mark: string }
-    input: "reports.contact.filter(r, r.key == mark).map(r, r.fields.turnsAway).sum()"
-    curve: { kind: logistic, k: -6.0, mid: 0.5 }
-
-behaviors:
-  reckless:
-    extends: hunter                       # optional inheritance
-    memory:
-      length: 32
-      decay: { kind: exponential, halfLife: 6 }
-    priors:
-      default: { attack: 2.0, opportunityAttack: 1.5, move: 1.0 }
-      precedentWeight: 1.0
-      archetypeShare: 0.25
-    select: { mode: weighted, top: 3, temperature: 0.25 }
-    intents:
-      attack:
-        combine: sum                      # `sum` (default) or `product`
-        terms:
-          - { use: targetHurt, weight: 2.5 }
-          - { use: closeThreat, weight: 4.0 }
-      endTurn: 1                          # scalar shorthand remains valid
-    goals:
-      - { name: bloodied, when: "reports.condition.exists(r, r.fields.health <= 0.5)", scale: { attack: 1.4, move: 0.5 } }
-```
-
-- **Behavior-local helpers (`helpers`):** Named, typed evidence expressions
-  called by name, so a ruleset never has to carry AI-only derived fields (such
-  as hold 'em's `strength`).
-- **Considerations (`considerations`):** Named, reusable terms shared across
-  behaviors and merged behavior sets (replaced by name on merge). Each maps
-  its numeric `input` expression into `[0, 1]` through a closed set of four
-  deterministic response curves. An `input` that is not finite is a
-  `RuleError`.
-  Why: a consideration is small enough to read, reuse, and inspect one at a
-  time, where a nested expression is not.
-
-  | Curve | Parameters | Output (clamped to `[0, 1]`) |
-  |---|---|---|
-  | `linear` | `slope`, `offset` | `slope * x + offset` |
-  | `polynomial` | `exponent` (≥ 0), `slope?` (1), `offset?` (0), `invert?` (false) | `pow(b, exponent) * slope + offset`, where `b` is `invert ? 1 - x : x` clamped to `[0, 1]` |
-  | `logistic` | `k`, `mid` | `1 / (1 + exp(-k * (x - mid)))` |
-  | `step` | `threshold`, `low?` (0), `high?` (1) | `x >= threshold ? high : low` |
-
-  `exp` and `pow` are core's ([Deterministic math](../docs/architecture.md#deterministic-math)).
-- **Combination:**
-  - `combine: sum` (default): `sum(weight_i * curved_i)`. Weights may be
-    negative.
-  - `combine: product`: compensated geometric mean
-    `pow(prod(pow(curved_i, weight_i)), 1 / sum(weight_i))`, so scores with
-    more considerations are not penalized by extra factors. Every weight is
-    `≥ 0` (a negative literal is a `CompileError`, a negative computed weight
-    a `RuleError`); `pow(0, 0)` is `1`, so a term of weight 0 has no effect;
-    when every weight is 0 the score is 0.
-    Why: under `product`, a curved value of 0 vetoes the option, which is the
-    point of choosing it; a negative weight would turn that veto into
-    infinity.
-- **Weights:** A term's `weight` is a literal number or a numeric evidence
-  expression.
-- **Goals:** Applied after combination in declaration order, multiplying the
-  score when `when` holds ([`docs/decisions.md`](../docs/decisions.md)).
-- **Scalar shorthand:** Bare `scores: { intent: expr }` and scalar
-  `intents: { intent: expr }` remain valid alongside structured `terms`.
-- **Profiles and inheritance:** A behavior may specify `extends: <parent>` to
-  inherit and selectively override terms (by `use` name), goals (by `name`),
-  priors (by intent name), memory settings, and selection mode. Circular
-  `extends` is refused (`CompileError`, `INV-2`).
-
-**Not changing.** `scores`, scalar `intents`, `chooseParam`, and goals as v2.0.0 reads them.
-
-**Makes false.** [`docs/decisions.md`](../docs/decisions.md#behaviors): a behavior gives one numeric expression per intent, and sets merge by their scores and goals alone; and the same in [`docs/format.md`](../docs/format.md#behaviors).
-
 ## Selection
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -262,6 +144,8 @@ keeps their total in range however many options are kept.
     3. draws `r = pick(total)` from the seat's stream and chooses the first
        kept option whose running total of weights exceeds `r`.
   `temperature` is in the units of the behavior's scores.
+- [`extends`](../docs/format.md#inheritance-and-merging) inherits `select`,
+  and a child overrides it.
 
 **Not changing.** The default, and the seat's stream, which stays apart from the rules' dice.
 
@@ -368,7 +252,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 | Bound | Value | Built with |
 |---|---|---|
 | `MAX_MEMORY_LENGTH` | `256` precedents per profile | [Precedents and decay](#precedents-and-decay) |
-| `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | [Helpers, considerations, curves, and profiles](#helpers-considerations-curves-and-profiles) |
 | `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | [Prediction](#prediction) |
 | `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | [Prediction](#prediction) |
 | `MAX_PATH_NODES` | `4096` expanded nodes per path query | [Path distance](#path-distance) |

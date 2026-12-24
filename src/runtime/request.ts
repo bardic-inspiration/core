@@ -8,8 +8,9 @@
 // thrown away after.
 
 import { freeze } from 'immer';
-import type { BehaviorSpec, Registry } from '../compile/program.ts';
+import type { BehaviorSpec, Registry, ScoredTerms } from '../compile/program.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
+import { applyCurve, combineTerms } from '../lib/score.ts';
 import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
 import type { Option, SeatChoice } from './match.ts';
@@ -110,13 +111,21 @@ export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap {
 
 // ── Scoring ────────────────────────────────────────────────────────────────
 
+function scoreTerms({ path, combine, terms }: ScoredTerms, session: Session, vars: Record<string, unknown>): number {
+  return combineTerms(combine, terms.map(({ input, curve, weight }) => ({
+    curved: applyCurve(curve, Number(session.eval(input, vars)), input.path),
+    weight: typeof weight === 'number' ? weight : Number(session.eval(weight, vars)),
+  })), path);
+}
+
 /** A behavior's utility for each option, with `varsOf` giving the variables an option's expressions read. */
 export function scoreOptions(behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>): number[] {
   return options.map((option) => {
     const score = behavior.scores.get(option.intent);
-    if (!score) return 0;
+    const scored = behavior.terms.get(option.intent);
+    if (!score && !scored) return 0;
     const vars = varsOf(option);
-    let value = Number(session.eval(score, vars));
+    let value = score ? Number(session.eval(score, vars)) : scoreTerms(scored!, session, vars);
     for (const goal of behavior.goals) {
       const scale = goal.scale.get(option.intent);
       if (scale && session.eval(scale.when, vars) === true) value *= scale.factor;

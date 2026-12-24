@@ -2,7 +2,7 @@
 // the merged document plus everything derived from it once, up front: parsed
 // types, type-checked expressions, effect blocks, and the address table.
 
-import type { RulesetDoc, SpaceDoc } from '../format.ts';
+import type { CurveDoc, RulesetDoc, SpaceDoc } from '../format.ts';
 import type { HostCall } from '../lib/functions.ts';
 import type { Session } from '../runtime/session.ts';
 import type { Value } from '../runtime/state.ts';
@@ -165,10 +165,42 @@ export interface BehaviorSpec {
   name: string;
   /** The registry it was compiled against; it scores no other's matches. */
   registry: Registry;
+  /** The intents scored by one expression. */
   scores: Map<string, Compiled>;
+  /** The intents scored by weighted considerations; none is also in `scores`. */
+  terms: Map<string, ScoredTerms>;
   chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
 }
+
+export interface ScoredTerms {
+  /** Where the intent's terms were written, for error messages. */
+  path: string;
+  combine: 'sum' | 'product';
+  terms: TermSpec[];
+}
+
+export interface TermSpec {
+  /** The consideration's name. */
+  use: string;
+  input: Compiled;
+  curve: CurveDoc;
+  weight: number | Compiled;
+}
+
+/** A function added to evidence scope, such as a behavior set's helper. */
+export interface ScopeFunction {
+  name: string;
+  params: ValueType[];
+  type: ValueType;
+  call: (args: unknown[]) => unknown;
+}
+
+/** Compiles one expression in an evidence scope, adding to `calls` the name of every function it calls. */
+export type ScopedCompile = (
+  source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
+  issues: CompileIssue[], expected?: string[], calls?: Set<string>,
+) => Compiled;
 
 /** A typed attribute of every cell, declared under `space.layers`. */
 export interface CellLayerSpec {
@@ -239,6 +271,10 @@ export interface Registry {
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
     issues: CompileIssue[], expected?: string[], options?: { evidence?: boolean },
   ): Compiled;
+  /** Evidence scope with `functions` in it as well. */
+  evidenceScope(functions: readonly ScopeFunction[]): ScopedCompile;
+  /** Every function evidence scope already has, so none is added under the same name. */
+  evidenceFunctions(): ReadonlySet<string>;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */
