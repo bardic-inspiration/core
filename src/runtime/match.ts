@@ -776,8 +776,11 @@ export class Match {
     return chooseValues(behavior, session, option, () => varsOf(option));
   }
 
-  /** How `behavior` scores the pending decision's options, term by term. It changes nothing in the match. */
-  explainChoice(behavior: BehaviorSpec): ChoiceExplanation {
+  /**
+   * How `behavior` scores the pending decision's options, term by term. It changes nothing in the match. `into`
+   * is given the distribution predicted for each target the behavior asked about.
+   */
+  explainChoice(behavior: BehaviorSpec, into?: Predictions): ChoiceExplanation {
     this.requireOwn(behavior);
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
@@ -787,13 +790,16 @@ export class Match {
     const parts = explainScores(behavior, session, decision.options, varsOf, predictions, (prediction) => {
       asked.set(JSON.stringify([prediction.target, prediction.intent]), prediction);
     });
-    const options = decision.options.map((option, index): OptionScore => ({
-      index,
-      ...structuredClone(option),
-      ...parts[index],
+    predictions.forEach((found, target) => into?.set(target, found));
+    const options = decision.options.map((option, index): OptionScore => {
+      const scored = { index, ...structuredClone(option), ...parts[index] };
+      if (!option.ranges) return scored;
       // As a driver takes one option: what its values predict is apart from what another option's do.
-      ...(option.ranges ? { chosenValues: chooseValues(behavior, session, option, () => varsOf(option), new Map(predictions)) } : {}),
-    }));
+      const own: Predictions = new Map(predictions);
+      const chosenValues = chooseValues(behavior, session, option, () => varsOf(option), own);
+      own.forEach((found, target) => into?.set(target, found));
+      return { ...scored, chosenValues };
+    });
     return { seat: decision.seat, agent: decision.agent, selectionMode: behavior.select.mode, options, predictions: [...asked.values()] };
   }
 

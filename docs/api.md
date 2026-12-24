@@ -122,7 +122,9 @@ Explaining changes nothing in the match.
 
 `match.explainChoice(behavior)` returns a `ChoiceExplanation`: how `behavior`
 scores the pending decision's options for its agent. With no decision pending
-it throws a `RuleError` (`no-decision`).
+it throws a `RuleError` (`no-decision`). A second argument, a `Map`, is given
+the whole distribution predicted for each target the behavior asked about, each
+intent with its probability, the likeliest first.
 
 | Field | Holds |
 |---|---|
@@ -141,6 +143,28 @@ goal. Under `sum` and `scalar` the terms combine by adding their
 `weight * ln(max(curved, 1e-6)) / total weight`, and the combined value is the
 `exp` of their sum, except that it is 0 when a term with a weight above 0 has
 a `curved` of 0, or the total weight is 0.
+
+### Analyzing matches
+
+`analyzeMatch(registry, scenario, log, behaviors, options?)` returns a
+`MatchAnalysis` of the behaviors on the log of a match played on `scenario`
+([`decisions.md`](decisions.md#measuring) defines each measure).
+`analyzeMatches(registry, matches, behaviors, options?)` pools a suite, each
+match a `{ scenario, log }`: every decision counts once.
+
+Each seat is analyzed under the behavior `options.bind` names for it, else the
+one its scenario names, and a seat with neither is left out. A log does not say
+what drove its seats, so give the same `bind` the match was played with. An
+unknown seat or behavior throws a `CompileError`, and a log the rules no longer
+reproduce throws as [`replay`](#replay-and-forks) does.
+
+| Field | Holds |
+|---|---|
+| `decisions` | How many decisions were analyzed. |
+| `dominance` | `{ behavior, intent, term, decisions, flipRate, varianceShare }` for each term. |
+| `ignored` | `{ behavior, intent, term }` for each term that mattered nowhere. |
+| `optionEntropy` | The mean entropy of each choice, 0 when none was analyzed. |
+| `prediction` | `{ behavior, agent, predictions, brier, accuracy }` for each agent that predicted anyone who then acted. |
 
 ### Expressions of your own
 
@@ -547,6 +571,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
+| `analyzeMatch`, `analyzeMatches` | function | [Analyzing matches](#analyzing-matches). |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `createCoverage` | function | [Rule coverage](#rule-coverage). |
 | `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records); `PlayMatchOptions`. |
@@ -567,6 +592,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
 | `ChoiceExplanation`, `OptionScore`, `ScoreParts`, `TermScore`, `GoalScore`, `PredictionAsked` | type | [Explaining a choice](#explaining-a-choice). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
+| `MatchAnalysis`, `TermDominance`, `IgnoredTerm`, `PredictionScore`, `AnalyzedMatch`, `AnalyzeOptions` | type | [Analyzing matches](#analyzing-matches). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
