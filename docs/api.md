@@ -189,7 +189,8 @@ shown to a seat.
   entity its log did not create where it says. A binding to an entity
   destroyed since, whose id was created again, is kept: it names the first.
 - It is at a pending decision and holds no `offered`. (After a referee's
-  change at a decision, its offer is discarded and the snapshot holds none.)
+  change at a decision, its offer is discarded and the snapshot holds none. A
+  match that has ended has no offer to hold.)
 
 The pending offer is worked out again from the restored state when `advance`
 is called, and its bindings must be the ones the snapshot holds; otherwise

@@ -51,9 +51,10 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
     }
   }
   // At a pending decision the snapshot holds the offer's bindings. Without them it is a match whose offer a referee
-  // discarded, and a referee's change is then the last entry of its log, or one stopped by a failed check.
+  // discarded, and a referee's change is then the last entry of its log, or one stopped by a failed check. An ended
+  // match has nothing left to offer.
   const stack = input.stack ?? [];
-  if (stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
+  if (!input.state!.ended && stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
     throw diverged('the snapshot is at a pending decision, but holds no bindings for its offer (offered)');
   }
 }
