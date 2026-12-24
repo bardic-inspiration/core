@@ -4,7 +4,7 @@ The rules of D&D 5e (SRD 5.2) as a modular ruleset (`dnd-5e-2024`), the
 document levels it uses, its coverage ledger, and the five-layer testing that
 proves it. An area of [`SPEC.md`](../SPEC.md).
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 The starting point is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
 initiative, turns, grid movement, weapon attacks, opportunity attacks, saving
@@ -14,7 +14,7 @@ scenario.
 
 ## Goal
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A modular ruleset (`id: dnd-5e-2024`, under `rulesets/dnd-5e-2024/`) that
 models the rules of the SRD 5.2, with enough content to exercise each rule and
@@ -67,7 +67,7 @@ a gate-checked measure of how much of the SRD it covers.
 
 ## The hierarchy of documents
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Six levels, in strict dependency order. A document refers only to levels above
 its own and is checked against them ([The content level](../SPEC.md#the-content-level)).
@@ -101,7 +101,7 @@ its own and is checked against them ([The content level](../SPEC.md#the-content-
 
 ## Modules
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The ruleset is divided into modules under `rulesets/dnd-5e-2024/modules/` and
 listed in `ruleset.yaml`, subject to core's direct-dependency rules
@@ -160,7 +160,7 @@ Reusable monster trait and action parts.
 
 ## Characters
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A character is made and levelled up in play, and travels between matches as an export.
 
@@ -201,7 +201,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Monsters
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Monsters, spells, and magic items are content filled into parts the ruleset declares once.
 
@@ -228,7 +228,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Two modes of play
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Combat plays itself; noncombat rules are there to be called.
 
@@ -259,7 +259,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Coverage
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A ledger says, for every SRD 5.2 rule unit, whether the ruleset models it, and `check` holds the ledger to its word.
 
@@ -297,7 +297,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Testing
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Five layers, each catching what the others cannot.
 

@@ -12,7 +12,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 ## v2.1.0 — the build-out
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** What every v2.1.0 section is held to. v2.1.0 is [One file per type and ruleset](#one-file-per-type-and-ruleset), [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
@@ -30,7 +30,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## One file per type and ruleset
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The files that every new document type or ruleset would edit are split, one per type or per ruleset.
 Why: rulesets and format features are built side by side, and two branches that edit one generated file conflict each time. This was the planning session's call.
@@ -51,7 +51,7 @@ Why: rulesets and format features are built side by side, and two branches that 
 
 ## Modules
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A ruleset may be split across **modules** that compile together into one base
 `Registry`.
@@ -123,7 +123,7 @@ game with variant rule sets, are the same shape.
 
 ## Composed derived values
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A derived value may be composed from named sources that other modules, and
 extensions where the base leaves it `open`, add to.
@@ -179,7 +179,7 @@ kinds:
 
 ## The content level
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Content is a document level between extensions and scenarios, holding reusable
 instances of declared kinds (stat blocks, spells, weapons, items, cards).
@@ -189,7 +189,7 @@ The four pieces below build it in order.
 
 ### Kind content mode
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A kind says whether its content is copied for each placement or shared by all of them.
 Why: compile-time immutability guarantees entities sharing a reference cannot
@@ -210,7 +210,7 @@ corrupt each other during play.
 
 ### Content documents
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A content document holds named entries, each an instance of a declared kind, for scenarios to place.
 
@@ -258,7 +258,7 @@ entries:
 
 ### Scenarios placing content and character slots
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A scenario places content entries by id, and names the places that exported characters fill.
 
@@ -299,7 +299,7 @@ slots:
 
 ### Entity export and choice-replay import
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** An entity outlives its match as an export, and an import proves it legal by replaying the choices that built it.
 Why: a kind's checks alone cannot tell every character the intents could
@@ -350,7 +350,7 @@ refuses that character's import, naming the step.
 
 ## Fixture rulesets and kit patterns
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** More rulesets of other genres, which show what the format cannot yet express, and the patterns they turn out to share.
 

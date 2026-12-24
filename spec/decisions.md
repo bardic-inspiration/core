@@ -3,7 +3,7 @@
 How the bundled utility driver chooses for an agent and how rules and
 drivers query path distance.
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 This area of [the spec](../SPEC.md#v210--the-build-out) extends the
 bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
@@ -28,7 +28,7 @@ hidden-value inference, reflection and cross-match memory.
 
 ## Scoring
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The driver scores the options the runtime has already enumerated. This is the frame the sections after it fill in.
 
@@ -53,7 +53,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Precedents and decay
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A **precedent** is an action the deciding agent has evidence of: who appeared
 to act, as the key the agent knows them by, which intent it looked like, how
@@ -86,7 +86,7 @@ them. Neither changes what the agent can recall.
 
 ## Prediction
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A **prediction** of another agent is a probability distribution over the
 intents it may choose next, worked out from the deciding agent's evidence.
@@ -140,7 +140,7 @@ Nothing of the other agent's is played forward.
 
 ## Helpers, considerations, curves, and profiles
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A behavior is written from small named parts: helper expressions, considerations that each map one input to `[0, 1]`, and profiles that inherit from one another.
 
@@ -237,7 +237,7 @@ behaviors:
 
 ## Selection
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A behavior says how its scores become a choice: the best option, or a weighted draw.
 Why: weighted selection gives varied play from one behavior; whole-number
@@ -266,7 +266,7 @@ keeps their total in range however many options are kept.
 
 ## Deterministic math
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Core has its own `exp`, `ln`, and `pow`, which give the same bits in every engine.
 Why: ECMAScript lets each engine approximate `Math.exp` and its kin, so a
@@ -295,7 +295,7 @@ in every engine without a browser in the gate to prove it.
 
 ## Explaining a choice
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The match shows how a behavior scores the pending decision's options, term by term.
 
@@ -327,7 +327,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## Path distance
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Path distance between two cells is the least cost of a route between them,
 and the ruleset says what a route costs. Core runs bounded Dijkstra search
@@ -385,7 +385,7 @@ space:
 
 ## Bounds
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Limits core enforces for performance and safety (`INV-2` / `RuleError`), each built with the section that needs it.
 
@@ -405,7 +405,7 @@ Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 ## What scoring is held to
 
-Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The aim is a decision model that responds to its configuration, not the
 one that wins most. A dull goblin plays like a dull goblin, a brilliant
