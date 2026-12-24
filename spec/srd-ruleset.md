@@ -4,7 +4,7 @@ The rules of D&D 5e (SRD 5.2) as a modular ruleset (`dnd-5e-2024`), the
 document levels it uses, its coverage ledger, and the five-layer testing that
 proves it. An area of [`SPEC.md`](../SPEC.md).
 
-Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
 The starting point is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
 initiative, turns, grid movement, weapon attacks, opportunity attacks, saving
@@ -14,9 +14,13 @@ scenario.
 
 ## Goal
 
-A modular ruleset (`id: dnd-5e-2024`, under `rulesets/dnd-5e-2024/`) that
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A modular ruleset (`id: dnd-5e-2024`, under `rulesets/dnd-5e-2024/`) that
 models the rules of the SRD 5.2, with enough content to exercise each rule and
 a gate-checked measure of how much of the SRD it covers.
+
+**Shape.**
 
 - **Combat is modelled in full.** Every combat rule unit is modelled, stubbed,
   left to the referee, or excluded with a reason in the ledger
@@ -49,16 +53,26 @@ a gate-checked measure of how much of the SRD it covers.
   gap in the format, never code in the ruleset (`INV-1`).
 - **Its completeness is its own.** How much of the SRD it models is measured
   by its ledger and carried by its `version`; core's quality bars do not
-  depend on it ([`SPEC.md`](../SPEC.md) "Objectives").
+  depend on it ([v2.1.0](../SPEC.md#v210--the-build-out)).
 - **Only the SRD 5.2.** A rule from outside it is not in the base ruleset.
 - **The 5e slice grows into `dnd-5e-2024`.** There is one 5e ruleset, not a
   slice and a full one side by side.
 
+**Not changing.** Core. A rule the format cannot express becomes a section of [`SPEC.md`](../SPEC.md) first.
+
+**Makes false.** Every statement about the 5e slice, which this ruleset replaces:
+
+- [`docs/format.md`](../docs/format.md#the-rulesets): its entry, its row in the opening table, and the examples written for `dnd-5e-2024-slice`.
+- [`docs/testing.md`](../docs/testing.md#worked-example-the-five-shipped-rulesets), [`docs/batches.md`](../docs/batches.md), [`docs/documentation.md`](../docs/documentation.md#code), and `README.md`: the slice's name and path.
+
 ## The hierarchy of documents
 
-Six levels, in strict dependency order. A document refers only to levels above
-its own and is checked against them ([`SPEC.md`](../SPEC.md) "The content
-level").
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** Six levels, in strict dependency order. A document refers only to levels above
+its own and is checked against them ([The content level](../SPEC.md#the-content-level)).
+
+**Shape.**
 
 | Level | Holds |
 |---|---|
@@ -81,27 +95,76 @@ level").
 - **Scenarios place content by reference.** One `template` stat block stands
   for many creatures, each with its own id, position, seat, and mutable state.
 
+**Not changing.** What a map or a behavior set is, and what each is checked against.
+
+**Makes false.** Nothing beyond what [The content level](../SPEC.md#the-content-level) lists.
+
 ## Modules
 
-The ruleset is divided into modules under `rulesets/dnd-5e-2024/modules/` and
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** The ruleset is divided into modules under `rulesets/dnd-5e-2024/modules/` and
 listed in `ruleset.yaml`, subject to core's direct-dependency rules
-([`SPEC.md`](../SPEC.md) "Modules"):
-
-| Module | `requires` | Owns |
-|---|---|---|
-| `core` | `[]` | Abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures. |
-| `equipment` | `[core]` | Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), weapons, weapon properties and mastery, attunement, carrying capacity, item parts. |
-| `combat` | `[core, equipment]` | `creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams. |
-| `magic` | `[core, combat]` | `spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, single- and multiclass slot tables, pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds). |
-| `characters` | `[core, equipment, combat, magic]` | Play-based character creation and level-up intents (levels 1–20), species traits, backgrounds, feats, ability score improvements, spell-preparation and class-configuration presets. |
-| 12 class modules (`barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`) | `[core, combat, characters]` (+ `magic` / `equipment` as needed) | Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`SPEC.md`](../SPEC.md) "Composed derived values"). |
-| `monsters` | `[core, equipment, combat, magic]` | Reusable monster trait and action parts. |
-
+([Modules](../SPEC.md#modules)).
 Why: twelve classes to level 20 in one file cannot be read, tested, or changed
 a part at a time; direct `requires` and signal-based hooks keep classes
 isolated from each other and from lower-layer procedure bodies.
 
+**Shape.** One heading per module, below.
+
+**Not changing.** What the slice's rules do, except where a module's rules replace them.
+
+**Makes false.** Nothing beyond what the [Goal](#goal) lists.
+
+### The `core` module
+
+Requires `[]`. Owns:
+
+Abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
+
+### The `equipment` module
+
+Requires `[core]`. Owns:
+
+Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), weapons, weapon properties and mastery, attunement, carrying capacity, item parts.
+
+### The `combat` module
+
+Requires `[core, equipment]`. Owns:
+
+`creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
+
+### The `magic` module
+
+Requires `[core, combat]`. Owns:
+
+`spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, single- and multiclass slot tables, pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds).
+
+### The `characters` module
+
+Requires `[core, equipment, combat, magic]`. Owns:
+
+Play-based character creation and level-up intents (levels 1–20), species traits, backgrounds, feats, ability score improvements, spell-preparation and class-configuration presets.
+
+### Class modules
+
+Twelve modules, one per class: `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`. Each requires `[core, combat, characters]` (+ `magic` / `equipment` as needed).
+
+Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`SPEC.md`](../SPEC.md) "Composed derived values").
+
+### The `monsters` module
+
+Requires `[core, equipment, combat, magic]`. Owns:
+
+Reusable monster trait and action parts.
+
 ## Characters
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A character is made and levelled up in play, and travels between matches as an export.
+
+**Shape.**
 
 - **Building a character is play.** Creating one and levelling it up from 1 to
   20 are gated intents in character-building scenarios, which declare
@@ -132,7 +195,17 @@ isolated from each other and from lower-layer procedure bodies.
   Why: a kind's checks alone cannot tell every character the intents could not
   have built, because legality depended on the order of choices.
 
+**Not changing.** What `exportEntities` and an import do, which [`SPEC.md`](../SPEC.md#entity-export-and-choice-replay-import) defines.
+
+**Makes false.** Nothing found.
+
 ## Monsters
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** Monsters, spells, and magic items are content filled into parts the ruleset declares once.
+
+**Shape.**
 
 - **Monsters, spells, and magic items are content built from parts.** The
   ruleset declares each recurring trait, action, spell form, and item
@@ -149,7 +222,17 @@ isolated from each other and from lower-layer procedure bodies.
   Why: a part written for one stat block is a rule nothing else tests, and
   unique cases are where a wrong generalization is most likely.
 
+**Not changing.** The kit: a part is not a kit pattern.
+
+**Makes false.** Nothing found.
+
 ## Two modes of play
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** Combat plays itself; noncombat rules are there to be called.
+
+**Shape.**
 
 - **Combat is played.** It has a scheduler (`flow`), scheduled end conditions, seats with
   real choices, and an end, so it is tested by simulated matches as well as by
@@ -170,7 +253,17 @@ isolated from each other and from lower-layer procedure bodies.
   alternating 5/10 rule in the base ruleset; an extension may declare an
   alternating path rule via `space.paths`).
 
+**Not changing.** What a flow, a prompt, or a referee seat is.
+
+**Makes false.** Nothing found.
+
 ## Coverage
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A ledger says, for every SRD 5.2 rule unit, whether the ruleset models it, and `check` holds the ledger to its word.
+
+**Shape.**
 
 - The ledger lives at `rulesets/dnd-5e-2024/ledger.yaml` and lists every SRD
   5.2 rule unit (one independently testable rule clause, mapped to its SRD
@@ -198,9 +291,17 @@ isolated from each other and from lower-layer procedure bodies.
   It is the ruleset's measure, checked by `check` as above; it is not one of
   core's quality bars.
 
+**Not changing.** Core's quality bars.
+
+**Makes false.** [`docs/architecture.md`](../docs/architecture.md#quality-bars) and [`docs/ci.md`](../docs/ci.md): what `npm run check` runs.
+
 ## Testing
 
-Five layers, each catching what the others cannot:
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** Five layers, each catching what the others cannot.
+
+**Shape.**
 
 | Layer | Holds |
 |---|---|
@@ -220,6 +321,10 @@ The [disguised dragon](../docs/format.md#attempts)
 illustrates the general model and makes no ruling about a particular SRD
 spell.
 
+**Not changing.** How a test is written ([`docs/testing.md`](../docs/testing.md)), and what a recorded match holds.
+
+**Makes false.** Nothing found.
+
 ## Open questions
 
 Not contract. Resolve one by editing this file, then delete it here.
@@ -230,6 +335,11 @@ Not contract. Resolve one by editing this file, then delete it here.
   ranged parameters), spikes for multi-square footprints, changing form / Wild Shape, and
   multiclass slot aggregation may surface format gaps; each is specified in
   `SPEC.md` before building the rules that depend on it.
+- **Which module owns the `creature` kind?** [`combat`](#the-combat-module)
+  does, but `core` keeps hit points and conditions, and `equipment` adds `ac`,
+  on a creature, and neither requires `combat`. Core's [Modules](../SPEC.md#modules)
+  let a module add only to a kind it requires. Settle it before the `core`
+  module.
 - **Does `dnd-5e-2024` use [vertical space](../docs/format.md#vertical-space)?** SRD
   5.2 has flying, falling, and climbing. A vertical space models them as
   position, at the cost of a level in every map and offer. A flat space keeps

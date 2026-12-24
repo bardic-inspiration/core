@@ -3,8 +3,8 @@
 How the bundled utility driver chooses for an agent and how rules and
 drivers query path distance.
 
-Release: v2.1.0. Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
-This area of [the specification](../SPEC.md#v210--the-build-out) extends the
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+This area of [the spec](../SPEC.md#v210--the-build-out) extends the
 bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
 expression](../docs/format.md#evidence-scope): it reads the deciding
@@ -28,7 +28,11 @@ hidden-value inference, reflection and cross-match memory.
 
 ## Scoring
 
-The driver scores the options the runtime has already enumerated.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** The driver scores the options the runtime has already enumerated. This is the frame the sections after it fill in.
+
+**Shape.**
 
 | Level | Supplies |
 |---|---|
@@ -43,11 +47,15 @@ The driver scores the options the runtime has already enumerated.
 - A position is scored as a consideration over a param's value. Core has no
   notion of scoring cells; a cell is one type of param among others.
 
+**Not changing.** What the runtime offers, and that the rules never read a behavior.
+
+**Makes false.** Nothing by itself.
+
 ## Precedents and decay
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-A **precedent** is an action the deciding agent has evidence of: who appeared
+**What.** A **precedent** is an action the deciding agent has evidence of: who appeared
 to act, as the key the agent knows them by, which intent it looked like, how
 old it is, and the actor's archetype and kind where the ruleset reports them.
 Precedents come from the agent's evidence alone. How a ruleset's reports
@@ -56,6 +64,8 @@ list as given, oldest first.
 
 A behavior profile configures how many precedents it reads and how it weighs
 them. Neither changes what the agent can recall.
+
+**Shape.**
 
 - `memory.length`: a whole-number evidence expression, clamped to
   `[0, MAX_MEMORY_LENGTH]`. The profile reads only the most recent `length`
@@ -70,13 +80,20 @@ them. Neither changes what the agent can recall.
 - Age is in the units of a clock the ruleset reports. Core supplies none, so
   time an agent was not told of never ages a precedent.
 
+**Not changing.** What the agent holds and recalls, and any rule in which forgetting has a mechanical effect.
+
+**Makes false.** [`docs/format.md`](../docs/format.md#behaviors): a behavior holds scores, `chooseParam`, and goals.
+
 ## Prediction
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-- A **prediction** of another agent is a probability distribution over the
-  intents it may choose next, worked out from the deciding agent's evidence.
-  Nothing of the other agent's is played forward.
+**What.** A **prediction** of another agent is a probability distribution over the
+intents it may choose next, worked out from the deciding agent's evidence.
+Nothing of the other agent's is played forward.
+
+**Shape.**
+
 - **No peeking:** Prediction reads only the deciding agent's evidence and
   profile — never another agent's fields, behavior, or gates.
 - **Priors.** A profile declares `priors`:
@@ -117,9 +134,17 @@ Release: v2.1.0.
   and recomputed only when the deciding agent's evidence changes. Scoring a
   second profile on the same decision gives the same results as scoring it first.
 
+**Not changing.** What an agent perceives (`INV-6`), and every expression outside a behavior set: `predict` and `predictTop` are a behavior's alone.
+
+**Makes false.** If the cache outlives a request, [`docs/decisions.md`](../docs/decisions.md#choose): bundled drivers keep no private state between decisions; and [`docs/format.md`](../docs/format.md#behaviors): a utility seat keeps nothing between requests.
+
 ## Helpers, considerations, curves, and profiles
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A behavior is written from small named parts: helper expressions, considerations that each map one input to `[0, 1]`, and profiles that inherit from one another.
+
+**Shape.**
 
 ```yaml
 format: 4
@@ -206,9 +231,20 @@ behaviors:
   priors (by intent name), memory settings, and selection mode. Circular
   `extends` is refused (`CompileError`, `INV-2`).
 
+**Not changing.** `scores`, scalar `intents`, `chooseParam`, and goals as v2.0.0 reads them.
+
+**Makes false.** [`docs/decisions.md`](../docs/decisions.md#behaviors): a behavior gives one numeric expression per intent, and sets merge by their scores and goals alone; and the same in [`docs/format.md`](../docs/format.md#behaviors).
+
 ## Selection
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A behavior says how its scores become a choice: the best option, or a weighted draw.
+Why: weighted selection gives varied play from one behavior; whole-number
+weights keep the draw the same in every engine (`INV-3`, `INV-5`), and `q`
+keeps their total in range however many options are kept.
+
+**Shape.**
 
 - A behavior declares `select`:
   - `{ mode: best }` (default): picks the highest-scoring option, breaking
@@ -223,13 +259,22 @@ Release: v2.1.0.
     3. draws `r = pick(total)` from the seat's stream and chooses the first
        kept option whose running total of weights exceeds `r`.
   `temperature` is in the units of the behavior's scores.
-  Why: weighted selection gives varied play from one behavior; whole-number
-  weights keep the draw the same in every engine (`INV-3`, `INV-5`), and `q`
-  keeps their total in range however many options are kept.
+
+**Not changing.** The default, and the seat's stream, which stays apart from the rules' dice.
+
+**Makes false.** The utility driver takes the option its behavior scores highest: [`docs/decisions.md`](../docs/decisions.md#choose), [`docs/format.md`](../docs/format.md#behaviors), and [`docs/api.md`](../docs/api.md#drivers).
 
 ## Deterministic math
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** Core has its own `exp`, `ln`, and `pow`, which give the same bits in every engine.
+Why: ECMAScript lets each engine approximate `Math.exp` and its kin, so a
+score computed with them can differ in the last bit between engines and
+change a choice. Arithmetic ECMAScript defines exactly gives the same log
+in every engine without a browser in the gate to prove it.
+
+**Shape.**
 
 - Core computes `exp(x)`, `ln(x)`, and `pow(x, y)` itself, using only `+`,
   `-`, `*`, `/`, comparisons, `Math.floor`, `Math.round`, and `Math.abs`,
@@ -237,10 +282,6 @@ Release: v2.1.0.
   `ln`, or `pow` — response curves, product combination, decay, and weighted
   selection — it means core's, never `Math.exp`, `Math.log`, `Math.pow`, or
   `**`.
-  Why: ECMAScript lets each engine approximate `Math.exp` and its kin, so a
-  score computed with them can differ in the last bit between engines and
-  change a choice. Arithmetic ECMAScript defines exactly gives the same log
-  in every engine without a browser in the gate to prove it.
 - `pow(x, y)` with `y` a whole number multiplies by repeated squaring; with
   any other `y`, it is `exp(y * ln(x))` for `x > 0`, `0` for `x = 0` and
   `y > 0`, and a `RuleError` for `x < 0`.
@@ -248,9 +289,17 @@ Release: v2.1.0.
   `tests/rng.test.ts` pins the seeded stream, and checks they stay within a
   relative `1e-12` of `Math.exp`, `Math.log`, and `Math.pow` in Node.
 
+**Not changing.** The seeded streams, and the arithmetic an expression already does.
+
+**Makes false.** Nothing found.
+
 ## Explaining a choice
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** The match shows how a behavior scores the pending decision's options, term by term.
+
+**Shape.**
 
 - **`match.explainChoice(behavior: BehaviorSpec): ChoiceExplanation`** (and
   its types, exported from `src/index.ts`) returns, for the pending decision
@@ -272,16 +321,23 @@ Release: v2.1.0.
   [paired tests](../docs/testing.md#paired-runs) require identical terms,
   predictions and parameter suggestions.
 
+**Not changing.** `match.explain()`, which explains the offer, and `match.scores` and `match.chooseParams`.
+
+**Makes false.** [`docs/api.md`](../docs/api.md#driving-a-match): the calls on `Match`; and [Every export](../docs/api.md#every-export).
+
 ## Path distance
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-- Path distance between two cells is the least cost of a route between them,
-  and the ruleset says what a route costs. Core runs bounded Dijkstra search
-  and holds no rule of its own about steps, terrain, or diagonals.
-  Why: a grid's movement rules belong to the ruleset, not the runtime. 5e's
-  difficult terrain and chess's sliding pieces are both routes the ruleset
-  prices.
+**What.** Path distance between two cells is the least cost of a route between them,
+and the ruleset says what a route costs. Core runs bounded Dijkstra search
+and holds no rule of its own about steps, terrain, or diagonals.
+Why: a grid's movement rules belong to the ruleset, not the runtime. 5e's
+difficult terrain and chess's sliding pieces are both routes the ruleset
+prices.
+
+**Shape.**
+
 - A ruleset declares each kind of path once:
 
 ```yaml
@@ -323,28 +379,41 @@ space:
   test counts the searches ([cost of a change](../docs/architecture.md#quality-bars)).
 - Expanding more than `MAX_PATH_NODES` nodes throws `RuleError`.
 
+**Not changing.** The host contract: a path is core's to search, and a host answers the same four functions. Evidence scope gains no function.
+
+**Makes false.** [`docs/format.md`](../docs/format.md#function-library): the functions an expression may call; and under [Space](../docs/format.md#space), what `space` declares.
+
 ## Bounds
 
-Enforced by core for performance and safety (`INV-2` / `RuleError`), beside
-the bounds in [`docs/matches.md`](../docs/matches.md) and
-[`docs/format.md`](../docs/format.md#suspension-and-limits):
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-| Bound | Value | Release |
+**What.** Limits core enforces for performance and safety (`INV-2` / `RuleError`), each built with the section that needs it.
+
+**Shape.**
+
+| Bound | Value | Built with |
 |---|---|---|
-| `MAX_MEMORY_LENGTH` | `256` precedents per profile | v2.1.0 |
-| `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | v2.1.0 |
-| `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | v2.1.0 |
-| `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | v2.1.0 |
-| `MAX_PATH_NODES` | `4096` expanded nodes per path query | v2.1.0 |
+| `MAX_MEMORY_LENGTH` | `256` precedents per profile | [Precedents and decay](#precedents-and-decay) |
+| `MAX_CONSIDERATIONS` | `32` terms per intent per behavior | [Helpers, considerations, curves, and profiles](#helpers-considerations-curves-and-profiles) |
+| `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | [Prediction](#prediction) |
+| `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | [Prediction](#prediction) |
+| `MAX_PATH_NODES` | `4096` expanded nodes per path query | [Path distance](#path-distance) |
+
+**Not changing.** The bounds in [`docs/format.md`](../docs/format.md#suspension-and-limits).
+
+**Makes false.** [`docs/architecture.md`](../docs/architecture.md#quality-bars): "Bounds" lists every limit on a match.
 
 ## What scoring is held to
 
-Release: v2.1.0.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-- **The aim is a decision model that responds to its configuration**, not the
-  one that wins most. A dull goblin plays like a dull goblin, a brilliant
-  wizard like a brilliant wizard, a reckless barbarian like a reckless
-  barbarian.
+**What.** The aim is a decision model that responds to its configuration, not the
+one that wins most. A dull goblin plays like a dull goblin, a brilliant
+wizard like a brilliant wizard, a reckless barbarian like a reckless
+barbarian.
+
+**Shape.**
+
 - The mechanics compile and run under a variety of configurations in more
   rulesets than the 5e one (`INV-1`), including at least one non-tactical
   ruleset (such as seven-card stud, hold 'em, or gin rummy).
@@ -380,6 +449,10 @@ Release: v2.1.0.
     multi-term intent holds `> 0.90` score variance share across all
     decisions, and no declared term on an exercised intent holds `0%` variance
     share across the fixture suite.
+
+**Not changing.** What a match record holds: these measures are worked out after play and reach no driver.
+
+**Makes false.** [`docs/api.md`](../docs/api.md#every-export): the list of exports.
 
 ## Open questions
 

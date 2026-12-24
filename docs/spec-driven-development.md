@@ -32,7 +32,10 @@ the prototype's pre-process docs ([`documentation.md`](documentation.md)
 ## What the spec contains
 
 - **One section per piece of design**, each naming the plan issue that
-  builds it (`Plan: #N.`) on its first line.
+  builds it (`Plan: #N.`) on its first line, then giving four parts:
+  **What** it is and why, **Shape** (exact names, types, paths, and keys),
+  **Not changing**, and **Makes false** (the statements in `docs/` it will
+  contradict, for the task that builds it to correct).
 - **The design itself**, at the precision a test can be written from:
   rules, state transitions, error cases, and the surfaces it adds or
   changes. It links to the docs for what already exists, and says only what

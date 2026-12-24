@@ -1,19 +1,8 @@
-# core — Specification
+# Spec
 
-This specification describes the design to build. See [the reference](docs/README.md)
-for what runs today and [spec-driven development](docs/spec-driven-development.md)
-for how each implemented rule moves into the reference.
+What core will do and doesn't yet. Each section describes one piece of design in the present tense, as if built, and names the plan that builds it. The PR that builds a section moves it into [`docs/`](docs/README.md) and deletes it here. [Spec-driven development](docs/spec-driven-development.md#what-the-spec-contains) says what each part of a section holds.
 
-A ruleset is a program written as structured data. Its author describes
-what can happen and what each participant can learn. The runtime applies
-those rules and records the consequences. A driver decides what to try.
-The same game must make sense with a human, an external strategy or the
-bundled AI making those choices.
-
-Start with the [architecture](docs/architecture.md) for the shared terms
-and [invariants](docs/architecture.md#invariants). The work ahead is one
-release, [v2.1.0](#v210--the-build-out), which builds on the game model the
-reference describes and adds to it. Every example here is written in format 4.
+Every example is written in format 4. The shared terms and [invariants](docs/architecture.md#invariants) are in the [architecture](docs/architecture.md).
 
 | Read | For |
 |---|---|
@@ -21,69 +10,35 @@ reference describes and adds to it. Every example here is written in format 4.
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
-## Objectives
-
-### v2.1.0 — the build-out
+## v2.1.0 — the build-out
 
 Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-v2.1.0 adds to the format, the behavior format, and the exported API, and
-breaks nothing v2.0.0 settles: every document v2.0.0 accepts is accepted and
-plays the same, and every engine, host, and log reader written for it works
-unchanged. A change v2.1.0 turns out to need that would break one of these is
-a major version of its own, not part of v2.1.0.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
-The scope includes [Modules](#modules), [Composed derived
-values](#composed-derived-values), [The content level](#the-content-level),
-[Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), the
-whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md), and the whole of
-[`spec/decisions.md`](spec/decisions.md).
+**Shape.**
 
-It is reached when:
+- **Additive.** v2.1.0 adds to the format, the behavior format, and the exported API. A change it turns out to need that would break v2.0.0 is a major version of its own, not part of v2.1.0.
+- **Genre-neutral vocabulary.** No core concept, effect, type, or function is named for a genre or a single game, and a mechanism enters core when at least two shipped rulesets of different genres can use it. This is a goal each section is designed toward, not an invariant: `INV-1` keeps binding the runtime, and a section whose mechanism one genre motivates names, in its `Why:`, the other ruleset that uses it.
+  Why: 5e is the largest ruleset shaping the format, and nothing else stops its vocabulary from becoming core's.
+- **No browser in the gate.** No release here makes `check` depend on a browser. Logs are the same in every engine because core computes them from arithmetic ECMAScript defines exactly ([Deterministic math](spec/decisions.md#deterministic-math)), and the performance targets are measured and reported, never gated on time ([Quality bars](docs/architecture.md#quality-bars)).
+  Why: a gate that needs a configured browser fails for reasons unrelated to the change, and a gate on wall-clock time fails at random.
 
-- `dnd-5e-2024` models SRD 5.2 combat: every combat rule unit in its ledger
-  is `modelled`, `stubbed`, `referee`, or `excluded` with a reason
-  ([`spec/srd-ruleset.md`](spec/srd-ruleset.md) "Coverage");
-- every fixture ruleset taken forward ships with agents, a behavior set,
-  scenarios, and recorded matches;
-- the 5e behavior set and at least one non-tactical ruleset's behavior set
-  use considerations, memory with decay, and prediction, and the property
-  tests of [`spec/decisions.md`](spec/decisions.md) "What scoring is held
-  to" pass.
+**Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
-The SRD's completeness is `dnd-5e-2024`'s, measured by its ledger and
-carried by its own `version`; core's quality bars do not depend on it.
-
-### A design goal: genre-neutral vocabulary
-
-No core concept, effect, type, or function is named for a genre or a single
-game, and a mechanism enters core when at least two shipped rulesets of
-different genres can use it. This is a goal each section is designed
-toward, not an invariant: `INV-1` keeps binding the runtime, and a section
-whose mechanism one genre motivates names, in its `Why:`, the other ruleset
-that uses it.
-Why: 5e is the largest ruleset shaping the format, and nothing else stops
-its vocabulary from becoming core's.
-
-### No browser in the gate
-
-No release here makes `check` depend on a browser. Logs are the same in
-every engine because core computes them from arithmetic ECMAScript defines
-exactly ([`spec/decisions.md`](spec/decisions.md) "Deterministic math"), and
-the performance targets are measured and reported, never gated on time
-([`docs/architecture.md`](docs/architecture.md) "Quality bars").
-Why: a gate that needs a configured browser fails for reasons unrelated to
-the change, and a gate on wall-clock time fails at random.
+**Makes false.** Nothing by itself. Each section lists its own.
 
 ## Modules
 
-Release: v2.1.0. Plan: #35.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-A ruleset may be split across **modules** that compile together into one base
+**What.** A ruleset may be split across **modules** that compile together into one base
 `Registry`.
 Why: a ruleset the size of the SRD can't be read, tested, or changed a part
 at a time in one file. Pathfinder 2e among the fixtures, and any large card
 game with variant rule sets, are the same shape.
+
+**Shape.**
 
 - **Modules vs. extensions:** Modules are internal parts of one base ruleset
   with a declared dependency graph; together they form the base and declare
@@ -128,12 +83,31 @@ game with variant rule sets, are the same shape.
   signal ([Signal returns](docs/format.md#signal-returns)) and the sources of a
   composed derived value (`INV-3`).
 
+**Not changing.**
+
+- What an extension may change: only what the base lists under `open`.
+- Core reads no file: `modules` are parsed documents, as every document is.
+
+**Makes false.**
+
+- [`docs/api.md`](docs/api.md#driving-a-match): `compile` takes `{ kit?, base, extensions? }`; and under [Node helpers](docs/api.md#node-helpers), the directories `readProject` reads.
+- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema.
+- [`docs/architecture.md`](docs/architecture.md#concepts): a ruleset is one document, and a registry is a ruleset with its extensions; the [Components](docs/architecture.md#components) diagram shows the same inputs.
+- [`docs/format.md`](docs/format.md#signal-returns): reactions run in the base ruleset's order, then each extension's.
+
 ## Composed derived values
 
-Release: v2.1.0. Plan: #35.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-A derived value may be composed from named sources that other modules, and
+**What.** A derived value may be composed from named sources that other modules, and
 extensions where the base leaves it `open`, add to.
+Why: a class feature that changes how a number is worked out (Unarmored
+Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
+derived value another module owns, which [Modules](#modules) refuses. A
+card game's hand value built from bonuses that different rules grant is
+the same shape.
+
+**Shape.**
 
 ```yaml
 # modules/equipment.yaml
@@ -172,22 +146,30 @@ kinds:
   value is ([`docs/matches.md`](docs/matches.md) "Hidden information"). A
   deciding agent learns the value only through a
   [report](docs/format.md#reports).
-- Why: a class feature that changes how a number is worked out (Unarmored
-  Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
-  derived value another module owns, which [Modules](#modules) refuses. A
-  card game's hand value built from bonuses that different rules grant is
-  the same shape.
+
+**Not changing.** A derived value written with `value`, and the rule that one is hidden whenever anything it reads is.
+
+**Makes false.** [`docs/format.md`](docs/format.md#kinds): a derived value is worked out from the one expression in its `value`.
 
 ## The content level
 
-Release: v2.1.0. Plan: #35.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
 
-Content is a document level between extensions and scenarios, holding reusable
+**What.** Content is a document level between extensions and scenarios, holding reusable
 instances of declared kinds (stat blocks, spells, weapons, items, cards).
 Why: 5e's stat blocks and spells are the largest case; a standard deck's
 cards, defined once and dealt in every card-game scenario, are the second.
+The four pieces below build it in order.
 
 ### Kind content mode
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A kind says whether its content is copied for each placement or shared by all of them.
+Why: compile-time immutability guarantees entities sharing a reference cannot
+corrupt each other during play.
+
+**Shape.**
 
 - A `kind` may declare `content: template | shared` (default `template`):
   - `template`: copied into a fresh instance per scenario placement, with its
@@ -195,10 +177,18 @@ cards, defined once and dealt in every card-game scenario, are the second.
   - `shared`: instantiated at most once per match as a shared read-only
     reference (such as a spell definition). The compiler refuses any `set`
     write to a field of, or `destroy` of, a `shared` kind (`INV-2`).
-  Why: compile-time immutability guarantees entities sharing a reference cannot
-  corrupt each other during play.
+
+**Not changing.** A kind that says nothing is `template`, so every kind written for v2.0.0 keeps its meaning.
+
+**Makes false.** [`docs/format.md`](docs/format.md#kinds): what a kind may declare.
 
 ### Content documents
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A content document holds named entries, each an instance of a declared kind, for scenarios to place.
+
+**Shape.**
 
 ```yaml
 format: 4
@@ -227,7 +217,21 @@ entries:
   `loadContent`, and full `kind.checks` run when placed in a scenario.
 - Content documents never declare kinds, fields, rules, or behaviors (`INV-2`).
 
+**Not changing.** What a map, a behavior set, or an extension may hold.
+
+**Makes false.**
+
+- [`docs/architecture.md`](docs/architecture.md#purpose--non-goals): the content library is a separate project, and core only defines what the translator writes into. The [Components](docs/architecture.md#components) diagram and [Interfaces](docs/architecture.md#interfaces) list every document type.
+- [`docs/matches.md`](docs/matches.md#compiling): which documents name the ruleset they are written for.
+- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema; and [Every export](docs/api.md#every-export).
+
 ### Scenarios placing content and character slots
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** A scenario places content entries by id, and names the places that exported characters fill.
+
+**Shape.**
 
 ```yaml
 entities:
@@ -255,7 +259,26 @@ slots:
     overriding the export's carried values. Missing a declared slot or passing
     an unknown slot id is a `CompileError` (`INV-2`).
 
+**Not changing.** An `entities` entry that gives its own `kind` and `fields`, and what `maps` and `host` do.
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#scenarios): a scenario writes each entity out in full, with its links.
+- [`docs/api.md`](docs/api.md#every-export): `ScenarioOptions` is `host` and `maps`.
+
 ### Entity export and choice-replay import
+
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** An entity outlives its match as an export, and an import proves it legal by replaying the choices that built it.
+Why: a kind's checks alone cannot tell every character the intents could
+not have built, because legality depends on the order of choices. Only
+building is replayed, so an import costs as much as a character's build,
+not its whole campaign; what play changed travels as `carry` fields, held
+only by `kind.checks`. A ruleset fix that makes an old build illegal
+refuses that character's import, naming the step.
+
+**Shape.**
 
 - A scenario may declare `build: true`: a match on it builds what it
   exports, and its decisions are replayed on import.
@@ -289,16 +312,18 @@ slots:
   5. applies the slot's override fields, verifies every `kind.checks`,
      refuses any dangling link, and emits the resulting `create` and `link`
      writes into `scenario.setup`, so the match's log stands alone (`INV-4`).
-- Why: a kind's checks alone cannot tell every character the intents could
-  not have built, because legality depends on the order of choices. Only
-  building is replayed, so an import costs as much as a character's build,
-  not its whole campaign; what play changed travels as `carry` fields, held
-  only by `kind.checks`. A ruleset fix that makes an old build illegal
-  refuses that character's import, naming the step.
+
+**Not changing.** `replay` and what it checks, and that a log alone rebuilds its match (`INV-4`).
+
+**Makes false.** [`docs/api.md`](docs/api.md#every-export): the list of exports, and `ScenarioOptions` is `host` and `maps`.
 
 ## Fixture rulesets and kit patterns
 
-Release: v2.1.0. Plan: #35.
+Plan: [#35](https://github.com/bardic-inspiration/core/issues/35).
+
+**What.** More rulesets of other genres, which show what the format cannot yet express, and the patterns they turn out to share.
+
+**Shape.**
 
 - Every fixture ruleset added (seven-card stud, Spades, gin rummy, optionally
   blackjack, chess, international or Brazilian draughts, Pathfinder 2e
@@ -315,23 +340,39 @@ Release: v2.1.0. Plan: #35.
 - Out of reach in this spec: Hearts and every game that needs simultaneous
   or asynchronous turns.
 
+**Not changing.** The runtime: a fixture's gap is met in the format, never with code for one game (`INV-1`).
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#the-format): the table of shipped rulesets, and [The rulesets](docs/format.md#the-rulesets). `README.md` has the same table.
+- [`docs/format.md`](docs/format.md#patterns): the patterns the kit holds.
+
 ## Point spaces
 
-Release: not yet assigned. It builds on format 4 and the geometry-only host,
-and adds to them, so it fits a minor version.
+Plan: none yet. It builds on format 4 and the geometry-only host, and adds to
+them, so it fits a minor version.
 
-A space need not have coordinates. With `grid: points` a map is a counted set
+**What.** A space need not have coordinates. With `grid: points` a map is a counted set
 of cells, and how far apart two cells are is the engine's to say. It is the
 space for an environment whose geometry is not a grid: passages of text laid
 out by meaning, the nodes of a network. Everything a square grid's space has
-that does not come from the grid works the same: `layers`, `mutable`,
-`blocksMove`, `checks`, `places`, a standard `map`, map documents, and a
-scenario's `map` or inline `space`.
+that does not come from the grid works the same.
 
 Why: an engine with such an environment otherwise presents it as a grid `n`
 wide and 1 high and answers the grid's host contract with something else. A
 separate concept beside maps would repeat layers, the ground, and the map
 document for the sake of one difference, the address of a cell.
+
+**Shape.** The four parts below.
+
+**Not changing.** `layers`, `mutable`, `blocksMove`, `checks`, `places`, a standard `map`, map documents, and a scenario's `map` or inline `space`; and the square grid's host contract.
+
+**Makes false.**
+
+- [`docs/matches.md`](docs/matches.md#limits): space is a square grid, flat or vertical, or a plane with no grid.
+- [`docs/format.md`](docs/format.md#maps): the square grid is the only expression built so far; and under [Driver requests](docs/format.md#driver-requests), the forms of `PublicMap`.
+- [`docs/host.md`](docs/host.md#when-a-strategy-measures): the bundled strategy always builds its own host.
+- [`docs/api.md`](docs/api.md#every-export): `ScenarioOptions` is `host` and `maps`.
 
 ### The format
 
@@ -475,6 +516,9 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
+- **Where do a ruleset's content files live?** [Content documents](#content-documents)
+  gives `loadContent` parsed documents, and does not say which directory
+  `readProject` and `check` read them from.
 - **Legality that depends on looking ahead** (settled by the chess and
   draughts spikes in v2.1.0). "A move may not leave one's own king in check"
   is a rules check on the board as the move would leave it: no piece there
