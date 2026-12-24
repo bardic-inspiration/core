@@ -1,0 +1,28 @@
+# SPIKE (#188). Just enough to play a match.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: pathfinder-2e-slice, version: 0.0.1 }
+
+behaviors:
+  soldier: &soldier
+    scores:
+      # A third attack at -10 is worth less than raising the shield.
+      strike: "100 - 35 * reports.me[0].fields.attacks"
+      trip: "reports.me[0].fields.attacks == 1 ? 70 : 20"
+      demoralize: 60
+      raiseShield: 50
+      stand: 150
+      cast: "spell.form == 'fear' ? 85 : 90"
+      heal: "actions == 2 ? 120 : actions == 3 ? 5 : 95"
+      alsoAim: 10
+      reactiveStrike: 100
+      shieldBlock: 100
+      stride: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
+          cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && c.fields.able).map(c, c.fields),
+            foes.size() == 0 || foes.map(c, distance(me.pos, c.pos)).min() <= max(5, kn.reach) ? -1
+              : (foes.map(c, distance(me.pos, c.pos)).min() - foes.map(c, distance(to, c.pos)).min()) * 2 + 20)))
+      step: -1
+      endTurn: 0
+      pass: 0
+  raider: *soldier
