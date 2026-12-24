@@ -235,6 +235,41 @@ describe('Match.choose', () => {
   });
 });
 
+describe('a choice that is not the index of an option', () => {
+  const pending = () => {
+    const registry = compileWith(twoWays());
+    const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
+    return { match, decision: match.advance()! };
+  };
+  /** Runs a choice that must be refused, and checks that it wrote nothing and that the decision can still be taken. */
+  const refuses = (run: (match: Match) => unknown) => {
+    const { match, decision } = pending();
+    const before = match.snapshot();
+    expectRuleError(() => run(match), 'no-option');
+    expect(match.snapshot()).toEqual(before);
+    expect(match.advance()).toBe(decision);
+    match.submit(0);
+    match.advance();
+    expect(match.state.entities.t1.fields.value).toBe(2);
+  };
+  const wrong: [string, unknown][] = [
+    ['the name of an array member', 'length'], ['the name of an array method', 'map'], ['constructor', 'constructor'], ['__proto__', '__proto__'],
+    ['an index as a string', '0'], ['a negative number', -1], ['a fraction', 0.5], ['NaN', Number.NaN],
+    ['null', null], ['undefined', undefined], ['true', true], ['an array', [0]], ['an object without a prototype', Object.create(null)],
+  ];
+
+  it.each(wrong)('is refused by submit, recording nothing: %s', (_name, index) => {
+    refuses((match) => match.submit(index as number));
+  });
+
+  it.each([...wrong, ['an object with no index', {}], ['an object with an index as a string', { index: '0' }]] as [string, unknown][])(
+    'is refused by step from a driver, recording nothing: %s', (_name, choice) => {
+      const seat = { choose: () => choice as number };
+      refuses((match) => match.step({ a: seat, b: seat }));
+    },
+  );
+});
+
 describe('registry.tables', () => {
   it('is an empty plain object when the ruleset declares no tables', () => {
     const registry = compileWith(tiny());

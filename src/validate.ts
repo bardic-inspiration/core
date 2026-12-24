@@ -43,6 +43,18 @@ const retired = (error: ValidationError): boolean => {
   }
 };
 
+/** The start of a pattern that refuses a name every object already has (`src/schemas.ts`). */
+const NOT_INHERITED = /^\^\(\?!.+?\$\)/;
+
+/** What is wrong with a string that does not match a pattern: the pattern, or that every object already has the name. */
+const mismatch = ({ params, propertyName, message }: ValidationError): string => {
+  const pattern = String(params.pattern);
+  if (!NOT_INHERITED.test(pattern)) return message ?? 'pattern';
+  if (propertyName !== undefined && /^[a-z]/.test(propertyName) && propertyName in Object.prototype) return 'every object already has a member of that name';
+  const shape = `must match pattern "${pattern.replace(NOT_INHERITED, '^')}"`;
+  return propertyName === undefined ? `${shape}, and not be a name every object already has, such as "constructor"` : shape;
+};
+
 /** Turns Ajv's errors into issues, each at the key it is about. The schemas have no alternatives to choose between, so every error is one the author made. */
 export function schemaIssues(prefix: string, errors: ValidationError[] | null | undefined): Issue[] {
   const found = new Map<string, Issue>();
@@ -55,6 +67,7 @@ export function schemaIssues(prefix: string, errors: ValidationError[] | null | 
       found.set(`${path}: ${message}`, { code: 'schema', path, message });
     };
     const { params } = error;
+    const message = error.keyword === 'pattern' ? mismatch(error) : error.message;
     if (error.keyword === 'if' || error.keyword === 'propertyNames') continue; // Each repeats an error reported beside it.
     if (error.schemaPath.includes('/anyOf')) {
       // Only an effect with no head key fails an `anyOf`. An unknown key there says it better.
@@ -64,8 +77,8 @@ export function schemaIssues(prefix: string, errors: ValidationError[] | null | 
       add(retired(error) ? `"${key}" is a format 3 key that format ${FORMAT_VERSION} retires` : `unknown key "${key}"`, key);
     } else if (error.keyword === 'required') add(`missing key "${params.missingProperty}"`, params.missingProperty);
     else if (error.keyword === 'const') add(`must be ${JSON.stringify(params.allowedValue)}`);
-    else if (error.propertyName !== undefined) add(`"${error.propertyName}" is not a valid name: ${error.message}`, error.propertyName);
-    else add(error.message ?? error.keyword);
+    else if (error.propertyName !== undefined) add(`"${error.propertyName}" is not a valid name: ${message}`, error.propertyName);
+    else add(message ?? error.keyword);
   }
   return [...found.values()];
 }

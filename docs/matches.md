@@ -34,14 +34,17 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   and goes on when the decision is taken.
 - A match ends in one of three ways, each an `end` entry:
   - with the outcome of the first scenario end condition that holds, checked
-    at [settlement](format.md#settlement);
+    at [settlement](format.md#settlement), or for an end with an `at`, where
+    an `evaluateEnd` asks;
   - as `{ result: complete }` when the flow runs out;
   - as `{ result: limit }` when a decision is needed and the match has
     already taken the scenario's `limits.maxDecisions` (10,000 when it gives
     none).
 - Nothing runs after a match has ended.
-- A rule that cannot be carried out stops the match with a `RuleError`
-  saying why. Among them: a `create` whose instance fails a kind check, a
+- A rule that cannot be carried out raises a `RuleError` saying why, from the
+  call that ran it, with what was written before it still in the log. Do not
+  play that match on: only a failed check at a settlement or a `validate` is
+  raised again by every later call. Among them: a `create` whose instance fails a kind check, a
   settlement where a live entity fails a kind check, a value of the wrong
   type, a write to a cell off the map or one that leaves the cell failing a
   check, a `roll` of fewer
@@ -107,8 +110,12 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   the deciding seat is derived from that agent's declared `agent.seat` field.
   Its params are type-checked; its gates are not evaluated.
 - A change or a ruling made while a decision is pending sets that decision
-  aside; the prompt asks again afterwards.
-- Every entry a referee authors carries `by`, the referee's seat.
+  aside; the prompt asks again afterwards. An authored change tells no agent
+  anything, and no rule runs because of it: an offer built from reports stays as
+  it was until the rules report again.
+- Every entry a referee authors carries `by`, the referee's seat. A ruling, or
+  the first entry of a call's changes, also carries `pending: true` when a
+  decision was pending ([the log](format.md#the-log)).
 
 ## The log, replay, and forks
 

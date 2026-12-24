@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  apply,
   compile,
   fold,
   loadScenario,
@@ -8,7 +9,9 @@ import {
   RuleError,
   type RulesetDoc,
   type ScenarioDoc,
+  type State,
 } from '../src/index.ts';
+import { Session } from '../src/runtime/session.ts';
 
 function countRuns(compiled: { run: (vars: Record<string, unknown>) => unknown }): () => number {
   let count = 0;
@@ -285,4 +288,48 @@ describe('Work in proportion to change', () => {
     expect(checkEvals()).toBe(12);
   });
 
+  it('evidence: a list is built once for an agent and its evidence, and a write to that evidence is seen by the next read', () => {
+    const base = {
+      format: 4,
+      ruleset: { id: 'prop-evidence', version: '1.0.0' },
+      globals: { ticks: { type: 'int', default: 0 } },
+      kinds: { unit: { agent: { seat: 'seat' }, fields: { seat: { type: 'seat' } } } },
+      reports: { shot: { fields: { square: 'string' } }, other: { fields: { n: 'int' } } },
+      intents: {},
+      flow: [
+        { each: 'u', in: 'all.unit', do: [{ observe: { to: 'u', report: 'shot', key: "'k'", with: { square: "'a'" } } }] },
+      ],
+    } as unknown as RulesetDoc;
+    const registry = compile({ base });
+    const loaded = loadScenario(registry, {
+      format: 4, scenario: { id: 's1' }, ruleset: { id: 'prop-evidence', version: '1.0.0' }, seats: { p1: {} },
+      entities: ['u1', 'u2'].map((id) => ({ id, kind: 'unit', fields: { seat: 'p1' } })),
+    } as ScenarioDoc);
+    const match = new Match(registry, loaded, 1);
+    match.advance();
+
+    const read = (state: State, agent: string, scope: 'reports' | 'recall' = 'reports') =>
+      (registry.evidenceFor(new Session(registry, state, loaded.world), agent)[scope] as Record<string, any[]>).shot;
+    const before = read(match.state, 'u1');
+    expect(before.map(({ key, fields }) => ({ key, square: fields.square }))).toEqual([{ key: 'k', square: 'a' }]);
+    expect(read(match.state, 'u1')).toBe(before);
+    expect(read(match.state, 'u1', 'recall')).toBe(read(match.state, 'u1', 'recall'));
+
+    // Writes elsewhere, to another agent's evidence, and to another report leave the list as it is.
+    let state = apply(match.state, { t: 'global', field: 'ticks', value: 1 });
+    state = apply(state, { t: 'observe', agent: 'u2', report: 'shot', key: 'k', fields: { square: 'b' } });
+    state = apply(state, { t: 'observe', agent: 'u1', report: 'other', key: 'k', fields: { n: 1 } });
+    expect(read(state, 'u1')).toBe(before);
+    expect(read(state, 'u2')[0].fields.square).toBe('b');
+
+    // Each write to this evidence is seen by the next read, and the state before it still reads as it did.
+    const told = apply(state, { t: 'observe', agent: 'u1', report: 'shot', key: 'k', fields: { square: 'c' } });
+    expect(read(told, 'u1')[0].fields.square).toBe('c');
+    const withdrawn = apply(told, { t: 'withdraw', agent: 'u1', report: 'shot', key: 'k' });
+    expect(read(withdrawn, 'u1')).toHaveLength(0);
+    expect(read(withdrawn, 'u1', 'recall')[0].fields.square).toBe('c');
+    const forgotten = apply(withdrawn, { t: 'memory', op: 'forget', agent: 'u1', report: 'shot', key: 'k' });
+    expect(read(forgotten, 'u1', 'recall')).toHaveLength(0);
+    expect(read(state, 'u1')).toBe(before);
+  });
 });

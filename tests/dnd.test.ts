@@ -153,10 +153,12 @@ describe('combat', () => {
     expect(outcome).toMatchObject({ result: 'win' });
     const loser = Object.entries(state.entities).find(([, entity]) => entity.fields.defeated === true)![0];
     expect(state.entities[loser].fields.hp).toBe(0);
-    // The action that downed it settles, and the match ends: nothing after the write but what the rules tell their players.
+    // The action that downed it settles, and the match ends: nothing after the write but what the rules tell their players,
+    // and the record of whom each one sees.
     const downed = log.findLastIndex((event) => event.t === 'set' && event.id === loser && event.field === 'defeated');
     expect(downed).toBeGreaterThan(0);
-    expect(log.slice(downed + 1, -1).every((event) => ['observe', 'withdraw', 'memory'].includes(event.t))).toBe(true);
+    expect(log.slice(downed + 1, -1).every((event) => ['observe', 'withdraw', 'memory'].includes(event.t)
+      || ((event.t === 'link' || event.t === 'unlink') && event.rel === 'sees'))).toBe(true);
     expect(log[log.length - 1].t).toBe('end');
   });
 });

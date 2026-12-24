@@ -57,12 +57,28 @@ behavior. Behavior sets are separate documents compiled against the ruleset
 name (a reference to an entity), `list<T>`, and `map<K,V>` with a string,
 seat, or enum key. A map keyed by an enum must hold every key.
 
+### Names
+
+What an author names (a kind, field, seat, parameter, local and so on) starts
+with a lowercase letter and goes on in letters, digits and `_`; a signal's name
+may join several with dots, and a scenario may give an entity an id in letters,
+digits, `_` and `-`. A name every JavaScript object already has is refused:
+`constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`,
+`toLocaleString`, `toString` and `valueOf`. An enum's values, and the keys of
+reports, maps and tables, are data and not names, so these are allowed there.
+
 ### Addresses
 
 Every fact has an address: `creature.hp`, `creature.ability.str`,
 `creature.mod.dex`, `creature.wields`, `game.round`, `tables.hitDie`. The
-compiled registry lists them all (`registry.addresses`); nothing outside that
-list can be read or written.
+compiled registry lists them all (`registry.addresses`), with a key's own
+address only where the map is keyed by an enum. A name that no declaration has
+is refused at compile time, and so is a literal key read or written straight
+from a fact (`actor.ability.str`, `game.score['a']`) that its map cannot hold:
+one that is not in the enum, or not one of the seats the ruleset fixes. Any
+other key is checked when it is used: a computed one, one of a map held in a
+local, and a seat where the scenario names the seats. Writing one the map cannot
+hold, or reading one it does not hold, stops the match with an error.
 
 ## Expressions
 
@@ -106,7 +122,6 @@ kinds:
   creature:
     agent:
       seat: seat                          # required: a declared field of type `seat` on this kind
-      archetype: "self.size"              # optional: string/enum expression over `self`
     fields:
       seat: seat
       speed: int                          # required
@@ -118,13 +133,10 @@ kinds:
       - { that: "self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
 ```
 
-A kind that declares `agent: { seat, archetype? }` is an **agent kind**: its
-instances can be prompted to decide, and its `seat` field (which must be a
-declared field of type `seat`) names the owning seat. `archetype`, when given,
-must type-check as `string` or an enum over the full scope (including `self`)
-and may not read (directly or transitively) any kind, field, or global with
-`visible` other than `true`; nothing in the runtime reads it. A ruleset with a
-`prompt` effect must declare at least one agent kind.
+A kind that declares `agent: { seat }` is an **agent kind**: its instances can
+be prompted to decide, and its `seat` field (which must be a declared field of
+type `seat`) names the owning seat. A ruleset with a `prompt` effect must
+declare at least one agent kind.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -343,7 +355,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 behaviors:
   skirmisher:
     scores:
@@ -498,7 +510,7 @@ on it.
 ```yaml
 format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -595,7 +607,7 @@ extends, and holds the same sections as a ruleset
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.6.2 }
+ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
@@ -841,7 +853,8 @@ sees:
 | Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. |
 
 Both lists are in UTF-16 key order, never by entity id, and are empty when the
-agent holds nothing of that type.
+agent holds nothing of that type. Each is built once, however many expressions
+read it, until something is written to what that agent holds of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
 `range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
@@ -850,6 +863,8 @@ private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A
 read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
+So does an expression with a part whose type the compiler cannot determine: it
+cannot say what that part reads.
 A private value reaches an agent only through a report. That includes the
 agent's own seat, unless its kind is public and holds the seat in a public
 field. Rules outside evidence scope (effects, reactions, derived values,
@@ -1359,7 +1374,7 @@ same one.
   those two reports alone.
   [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
   ([Paired runs](testing.md#paired-runs)).
-- **The 5e slice** (`dnd-5e-2024-slice@0.6.2`, with the `second-wind`
+- **The 5e slice** (`dnd-5e-2024-slice@0.7.0`, with the `second-wind`
   extension at `0.2.0`). Every creature decides on what it has been told. A
   `creature` is a private kind. `weapon` and `spell` are public kinds with
   every field public, the catalogue each creature can read, and which of them
@@ -1375,12 +1390,16 @@ same one.
     Armor Class, conditions, spell slots, and whether it could ward). `me` is
     told again when its turn comes, after each thing it does (an intent ends
     by telling its actor), and before a reaction is asked of it, so that no
-    offer is made on a position the rules have since changed.
+    offer is made on a position the rules have since changed. What a referee
+    changes while a creature is deciding, it learns at the next of these, so
+    the offer it is deciding on still starts from its old position.
   - **Whom it can see**, from `contact`: one for each creature in line of
     sight that is not defeated, itself included, keyed by the creature's id
     (what shows from outside: its side, position, hit points, whether it is
-    prone, paralyzed, shielded, marked or able). A creature out of sight is
-    withdrawn at the next telling. What was last seen is recalled, and
+    prone, paralyzed, shielded, marked or able). It is told when the creature
+    comes into sight and again only when something it says has changed. The
+    `sees` relation, which only the rules read, says whose contacts a creature
+    holds now. A creature out of sight is withdrawn at the next telling. What was last seen is recalled, and
     forgotten when the creature is seen defeated or its last place is reached
     with nothing there. A defeat out of sight leaves the memory as it was. With
     no enemy in sight a behavior makes for where it last saw one, and with none
@@ -1706,9 +1725,11 @@ wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
 `scenarioHash` (`hashScenario(scenario)`). `by` names the referee seat that
-authored the change or ruling; when authored while a decision is pending, the
-entry also carries `pending: true` so `replay` advances to that prompt before
-re-applying it.
+authored the change or ruling. A ruling made while a decision is pending also
+carries `pending: true`, and so does the first entry of the changes made in one
+`author` call then; the call's other entries do not. `replay` advances to that
+prompt before re-applying them, so it makes each batch at its own prompt even
+when nothing is logged between two.
 
 **Causes.** An entry carries `cause`: the `seq` of the intent or signal it
 ran under. A write made by an intent's effects points at that `intent`; a
@@ -1717,8 +1738,9 @@ decision asked for during resolution, points at whatever emitted or prompted
 it. So a log reads as a tree without running a rule: a Counterspell cast at a
 Shield cast at an attack nests as the rules nest. Three things have no cause
 and sit at the top: setup, the flow's own effects (a round counter, a
-`turn.start`, a seat's turn), and a referee's own changes. An `end` has the
-cause of the write that brought it about.
+`turn.start`, a seat's turn), and a referee's own changes. An `end` found
+at settlement has the root action's `intent` as its cause, one found by an
+`evaluateEnd` has that effect's, and one found outside any action has none.
 
 **What the log holds.** A match's log is the full record of play and evidence:
 

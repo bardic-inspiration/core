@@ -532,30 +532,9 @@ file.
   castling, en passant, and a choice of promotion fit the same way, and
   whether any of them needs a shared, parametrized expression.
 
-### Built, but not decided
-
-Each of these is how core behaves and how the docs describe it. The session
-that built it chose it because the design was silent or loose, and nobody has
-decided it. Settle them before v2.0.0 is released, because changing most of them
-afterwards would break a document or an engine.
-
-- **What a contact gives the rules** ([Attempts](docs/format.md#attempts),
-  #138). `targets` is readable only in the intent's effects, and a ruling binds
-  the entity behind the key when the ruling is made.
-- **What replay takes as given** ([The log](docs/format.md#the-log), #149).
-  Ranged values, a seat's draw position and a referee's changes are inputs. A
-  log whose draw position alone was altered replays without an error unless a
-  later draw of that seat shows it.
-- **Does `agent.archetype` stay in the format?** ([Kinds](docs/format.md#kinds),
-  #156). It is checked when a ruleset compiles, and nothing reads it. The v2.1.0
-  design reads an archetype only where a report gives it.
-- **Do an engine's inspection calls stay as they are?** (#156). `view`,
-  `agentView`, `scores` and `chooseParams` stay on `Match`, and `UtilitySeat`
-  keeps its name though it now takes evidence.
-- **What the shipped rulesets tell** ([The
-  rulesets](docs/format.md#the-rulesets), #152, #153, #154). In the junkyard a
-  part's drives are the one private thing, and `game.tick` starts at 1. In hold
-  'em every hand reuses the same report keys, recall is cleared between hands,
-  and the bet is reported only to the player about to act. In the 5e slice a
-  contact's key is the creature's id, sight is line of sight alone, and weapons
-  and spells are public kinds.
+- **How does an agent learn what a referee changed?** A referee's `author`
+  writes facts and tells no agent, so an offer built from reports is made again
+  from what the agent was told before. In the 5e slice, a creature moved at its
+  own prompt is still offered steps from where it was. A referee could author a
+  report, a ruleset could name a procedure to run after a referee's change, or a
+  prompt could run one before it asks again.

@@ -62,6 +62,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
 | `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
+| `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
 | `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
@@ -143,14 +144,21 @@ running setup or any rule, `replay` compares `log[0]` with the running
 environment and throws `RuleError` (`diverged`) naming every differing field
 when `format`, `ruleset.id`, `extensions` ids, `mapHash`, or `scenarioHash`
 differ, or when `core`, `ruleset.version`, or an extension `version` is of
-another major or newer than the one running. A log from an older compatible
-`core`, ruleset, or extension of the same major is replayed; if it later
+another major (below 1.0.0, another minor) or newer than the one running. A log
+from an older compatible `core`, ruleset, or extension is replayed; if it later
 diverges, the `RuleError` also names the version fields that differ. The rules
 must answer entry for entry as the log says; the first entry that differs is an
 error naming it. `{ until: seq }` stops before the entry at `seq`.
 Replay compares every entry of [the log](format.md#the-log). A log whose
 seed entry names another format is refused
 ([older inputs](format.md#older-inputs)).
+
+The log of a match stopped by a failed check, at settlement or at a `validate`,
+replays to the stopped match, which raises the same error from every later step
+([snapshots](#snapshots)). A stop that wrote nothing after the log's last entry
+is not in the log, so the next `advance()` raises it. A log that goes on past
+the stop is `diverged`, and so is one whose entries make the rules raise any
+other error, which the message gives.
 
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose
@@ -188,7 +196,8 @@ shown to a seat.
   entity its log did not create where it says. A binding to an entity
   destroyed since, whose id was created again, is kept: it names the first.
 - It is at a pending decision and holds no `offered`. (After a referee's
-  change at a decision, its offer is discarded and the snapshot holds none.)
+  change at a decision, its offer is discarded and the snapshot holds none. A
+  match that has ended has no offer to hold.)
 
 The pending offer is worked out again from the restored state when `advance`
 is called, and its bindings must be the ones the snapshot holds; otherwise
@@ -270,7 +279,7 @@ match.
 - `hashLog(log)` is the record's `logHash`; it leaves out `log[0].core` so a
   core release that changes no play changes no recorded match.
 - `hashMap(map)` and `hashScenario(scenario)` return 8-hex-digit `hashSeed`
-  hashes of their canonical JSON (keys sorted by UTF-16 code unit, no
+  hashes of their canonical JSON, a map's without its `id` (keys sorted by UTF-16 code unit, no
   whitespace, `undefined` keys dropped, array order kept). `hashScenario`
   hashes the resolved scenario (seats, entities, links, globals, setup writes,
   end conditions, limits) with the map left to `mapHash`.
@@ -460,7 +469,7 @@ them. Both tables are closed and guarded by tests.
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
 | `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt. |
-| `no-option` | Choosing an option that is not offered. |
+| `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
 | `cycle` | A derived value that depends on itself. |
