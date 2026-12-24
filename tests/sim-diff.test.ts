@@ -1,7 +1,11 @@
 // The Markdown a pull request pastes when the recorded matches change
 // (docs/workflow.md "Versioned surfaces").
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { diffRecords } from '../scripts/sim-diff.ts';
 
@@ -69,6 +73,45 @@ describe('npm run sim:diff', () => {
     const { status, stdout } = run('HEAD');
     expect(status).toBe(0);
     expect(stdout).toMatch(/recorded match/);
+  });
+
+  it('compares a file per ruleset, new, changed, or gone, with a base of files or of the single file', () => {
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'core-sim-diff-'));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
+    const write = (path: string, ...records: object[]) => writeFileSync(join(dir, path), file(...records), 'utf8');
+    const diff = (base: string) => execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/sim-diff.ts', base], { cwd: dir, encoding: 'utf8' });
+    try {
+      mkdirSync(join(dir, 'scripts'));
+      mkdirSync(join(dir, 'data'));
+      for (const script of ['sim-diff.ts', 'measure.ts']) copyFileSync(join(repoRoot, 'scripts', script), join(dir, 'scripts', script));
+      cpSync(join(repoRoot, 'src'), join(dir, 'src'), { recursive: true });
+      copyFileSync(join(repoRoot, 'package.json'), join(dir, 'package.json'));
+      symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'));
+      git('init', '-q');
+      write('data/matches.jsonl', record('go', 'small'), record('old', 'one'));
+      git('add', 'data');
+      git('commit', '-qm', 'single');
+
+      rmSync(join(dir, 'data/matches.jsonl'));
+      mkdirSync(join(dir, 'data/matches'));
+      write('data/matches/go.jsonl', record('go', 'small'));
+      write('data/matches/old.jsonl', record('old', 'one'));
+      expect(diff('HEAD')).toBe('No recorded match changed.\n');
+      git('add', '-A', 'data');
+      git('commit', '-qm', 'split');
+
+      rmSync(join(dir, 'data/matches/old.jsonl'));
+      write('data/matches/go.jsonl', record('go', 'small', { logHash: 'bbbb' }));
+      write('data/matches/new.jsonl', record('new', 'one'));
+      const text = diff('HEAD');
+      expect(text).toContain('3 of 3 recorded matches changed.');
+      expect(text).toContain('| `go/small` | 0.1.0 | 1 of 1 | 0 |');
+      expect(text).toContain('| `old/one` | removed | 1 of 1 | 1 |');
+      expect(text).toContain('| `new/one` | new, 0.1.0 | 1 of 1 | 1 |');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a base git does not know, naming it', () => {

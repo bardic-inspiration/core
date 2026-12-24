@@ -3,7 +3,7 @@
 // in anything reachable from src/index.ts.
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,7 +12,7 @@ import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { schemas, type DocumentType } from '../src/schemas.ts';
 import { schemaIssues, validators } from '../src/validate.ts';
-import { checkValidatorsFresh, generateValidators, VALIDATORS_FILE } from '../scripts/validators.ts';
+import { checkValidatorsFresh, generateValidators, SRC_DIR, writeValidators } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
@@ -66,21 +66,33 @@ describe('standalone document validators', () => {
     }
   });
 
-  it('commits fresh standalone validators matching src/schemas.ts', () => {
-    expect(existsSync(VALIDATORS_FILE)).toBe(true);
+  it('commits fresh standalone validators matching src/schemas.ts, one self-contained module per type', () => {
     expect(checkValidatorsFresh()).toBeNull();
-    expect(readFileSync(VALIDATORS_FILE, 'utf8')).toBe(generateValidators());
+    const generated = generateValidators();
+    expect(Object.keys(generated).sort()).toEqual(['validators.ts', ...DOCUMENT_TYPES.map((type) => `validators/${type}.ts`)].sort());
+    for (const [path, source] of Object.entries(generated)) {
+      expect(readFileSync(join(SRC_DIR, path), 'utf8')).toBe(source);
+      if (path !== 'validators.ts') expect(source).not.toMatch(/\bfrom\s+['"]|\bimport\b/);
+    }
   });
 
-  it('fails the freshness check when committed validators drift or are missing', () => {
+  it('fails the freshness check naming each module that is stale, missing, or of no type', () => {
     const dir = mkdtempSync(join(tmpdir(), 'core-validators-'));
     try {
-      const missing = join(dir, 'missing.ts');
-      expect(checkValidatorsFresh(missing)).toMatch(/missing/);
-
-      const stale = join(dir, 'stale.ts');
-      writeFileSync(stale, '// stale validators\n', 'utf8');
-      expect(checkValidatorsFresh(stale)).toMatch(/out of date/);
+      writeValidators(dir);
+      expect(checkValidatorsFresh(dir)).toBeNull();
+      for (const path of Object.keys(generateValidators())) {
+        const source = readFileSync(join(dir, path), 'utf8');
+        writeFileSync(join(dir, path), '// stale\n', 'utf8');
+        expect(checkValidatorsFresh(dir)).toContain(`src/${path} is out of date`);
+        rmSync(join(dir, path));
+        expect(checkValidatorsFresh(dir)).toContain(`src/${path} is missing`);
+        writeFileSync(join(dir, path), source, 'utf8');
+      }
+      writeFileSync(join(dir, 'validators/gone.ts'), '', 'utf8');
+      expect(checkValidatorsFresh(dir)).toContain('src/validators/gone.ts has no document type');
+      writeValidators(dir);
+      expect(checkValidatorsFresh(dir)).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -95,7 +107,7 @@ describe('standalone document validators', () => {
         },
       },
     };
-    expect(checkValidatorsFresh(VALIDATORS_FILE, modified)).toMatch(/out of date/);
+    expect(checkValidatorsFresh(SRC_DIR, modified)).toMatch(/^src\/validators\/map\.ts is out of date [^;]*$/);
   });
 
   it('rewrites ajv runtime helpers (ucs2length and equal) without emitting require()', () => {
@@ -109,9 +121,11 @@ describe('standalone document validators', () => {
         },
       },
     });
-    expect(generated).not.toMatch(/\brequire\s*\(/);
-    expect(generated).not.toMatch(/\bnew\s+Function\b/);
-    expect(generated).not.toMatch(/\beval\s*\(/);
+    for (const source of Object.values(generated)) {
+      expect(source).not.toMatch(/\brequire\s*\(/);
+      expect(source).not.toMatch(/\bnew\s+Function\b/);
+      expect(source).not.toMatch(/\beval\s*\(/);
+    }
   });
 
   it('matches runtime Ajv validation and schemaIssues for all six document types', () => {
@@ -219,26 +233,23 @@ describe('standalone document validators', () => {
       copyFileSync(join(repoRoot, 'package.json'), join(dir, 'package.json'));
       copyFileSync(join(repoRoot, 'src/format.ts'), join(dir, 'src/format.ts'));
       copyFileSync(join(repoRoot, 'src/schemas.ts'), join(dir, 'src/schemas.ts'));
+      cpSync(join(repoRoot, 'src/schemas'), join(dir, 'src/schemas'), { recursive: true });
       copyFileSync(join(repoRoot, 'scripts/validators.ts'), join(dir, 'scripts/validators.ts'));
       symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'));
 
-      const outFile = join(dir, 'src/validators.ts');
-      const expected = readFileSync(VALIDATORS_FILE, 'utf8');
-
-      // Case 1: src/validators.ts is missing.
-      execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(dir, 'scripts/validators.ts')], {
+      const run = () => execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(dir, 'scripts/validators.ts')], {
         cwd: dir,
         stdio: 'pipe',
       });
-      expect(readFileSync(outFile, 'utf8')).toBe(expected);
 
-      // Case 2: src/validators.ts exists but lacks exports.
-      writeFileSync(outFile, '// empty\n', 'utf8');
-      execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(dir, 'scripts/validators.ts')], {
-        cwd: dir,
-        stdio: 'pipe',
-      });
-      expect(readFileSync(outFile, 'utf8')).toBe(expected);
+      // Case 1: the generated modules are missing.
+      run();
+      expect(checkValidatorsFresh(join(dir, 'src'))).toBeNull();
+
+      // Case 2: they exist but lack exports.
+      for (const path of Object.keys(generateValidators())) writeFileSync(join(dir, 'src', path), '// empty\n', 'utf8');
+      run();
+      expect(checkValidatorsFresh(join(dir, 'src'))).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -257,7 +268,7 @@ describe('standalone document validators', () => {
         },
       },
     };
-    const generated = generateValidators(extraSchemas);
+    const generated = generateValidators(extraSchemas)['validators/content.ts'];
     const dir = mkdtempSync(join(tmpdir(), 'core-validators-extra-'));
     try {
       const modFile = join(dir, 'validators.mjs');

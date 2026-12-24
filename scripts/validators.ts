@@ -1,20 +1,21 @@
-// Generates ahead-of-time standalone Ajv validators from `src/schemas.ts`
-// into `src/validators.ts`, so core validates every document without calling
-// `new Function` or `eval` at runtime (strict-CSP safe).
+// Generates ahead-of-time standalone Ajv validators from `src/schemas.ts`, one
+// self-contained module per document type under `src/validators/`, and
+// `src/validators.ts` to re-export them, so core validates every document
+// without calling `new Function` or `eval` at runtime (strict-CSP safe).
 //   npm run validators
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import { schemas } from '../src/schemas.ts';
 
-export const VALIDATORS_FILE = fileURLToPath(new URL('../src/validators.ts', import.meta.url));
+export const SRC_DIR = fileURLToPath(new URL('../src', import.meta.url));
 
-const HEADER = [
+const header = (from: string) => [
   '// @ts-nocheck',
-  '// Generated from src/schemas.ts by scripts/validators.ts — do not edit by hand.',
+  `// Generated from ${from} by scripts/validators.ts — do not edit by hand.`,
   '// Run `npm run validators` to regenerate after changing a schema.',
 ].join('\n');
 
@@ -62,8 +63,8 @@ const RUNTIME_HELPERS: [pattern: RegExp, name: string, source: string][] = [
   [/require\(["']ajv\/dist\/runtime\/equal["']\)\.default/g, 'equal', EQUAL_HELPER],
 ];
 
-/** Compiles every document schema into one self-contained ESM validators module. */
-export function generateValidators(documentSchemas: Record<string, Record<string, unknown>> = schemas): string {
+/** Compiles one document schema into a self-contained ESM module that exports its validator under the type's name. */
+function generateValidator(type: string, schema: Record<string, unknown>): string {
   const ajv = new Ajv({
     allErrors: true,
     allowUnionTypes: true,
@@ -72,12 +73,8 @@ export function generateValidators(documentSchemas: Record<string, Record<string
     inlineRefs: false,
     code: { source: true, esm: true, lines: true },
   });
-  const mapping: Record<string, string> = {};
-  for (const [key, schema] of Object.entries(documentSchemas)) {
-    ajv.addSchema(schema, key);
-    mapping[key] = key;
-  }
-  let code = standaloneCode(ajv, mapping);
+  ajv.addSchema(schema, type);
+  let code = standaloneCode(ajv, { [type]: type });
   // Ajv v8 emits CommonJS `require("ajv/dist/runtime/...")` even in `esm: true`
   // mode. Inline those small pure helpers so the generated module is pure ESM
   // with no CJS interop and no runtime dependency on `ajv`.
@@ -97,26 +94,52 @@ export function generateValidators(documentSchemas: Record<string, Record<string
   const patterns = [...new Set(code.match(/"\^\(\?!(?:[^"\\]|\\.)*"/g) ?? [])];
   patterns.forEach((pattern, index) => { code = code.replaceAll(pattern, `namePattern${index}`); });
   const constants = patterns.map((pattern, index) => `const namePattern${index} = ${pattern};`);
-  const sections = [HEADER, ...helpers, ...(constants.length > 0 ? [constants.join('\n')] : []), code.trimEnd()];
+  const sections = [header('src/schemas.ts'), ...helpers, ...(constants.length > 0 ? [constants.join('\n')] : []), code.trimEnd()];
   return `${sections.join('\n\n')}\n`;
 }
 
-/** Returns null when `file` matches the generated validators, or a reason when missing or stale. */
+/** Every generated module, by its path under `src/`. */
+export function generateValidators(documentSchemas: Record<string, Record<string, unknown>> = schemas): Record<string, string> {
+  const types = Object.keys(documentSchemas);
+  const index = `${header('src/schemas.ts')}\n\n${types.map((type) => `export { ${type} } from './validators/${type}.ts';`).join('\n')}\n`;
+  return {
+    'validators.ts': index,
+    ...Object.fromEntries(types.map((type) => [`validators/${type}.ts`, generateValidator(type, documentSchemas[type])])),
+  };
+}
+
+/** The modules under `validators/` that no document type generates. */
+const orphans = (srcDir: string, expected: Record<string, string>): string[] => {
+  const dir = join(srcDir, 'validators');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).map((file) => `validators/${file}`).filter((path) => !Object.hasOwn(expected, path)).sort();
+};
+
+/** Returns null when the modules under `srcDir` are the generated validators, or a reason naming each that is not. */
 export function checkValidatorsFresh(
-  file: string = VALIDATORS_FILE,
+  srcDir: string = SRC_DIR,
   documentSchemas: Record<string, Record<string, unknown>> = schemas,
 ): string | null {
-  if (!existsSync(file)) return `src/${basename(file)} is missing — run \`npm run validators\``;
-  const actual = readFileSync(file, 'utf8');
   const expected = generateValidators(documentSchemas);
-  if (actual !== expected) {
-    return `src/${basename(file)} is out of date with src/schemas.ts — run \`npm run validators\` and commit it`;
+  const problems: string[] = [];
+  for (const [path, source] of Object.entries(expected)) {
+    const file = join(srcDir, path);
+    if (!existsSync(file)) problems.push(`src/${path} is missing`);
+    else if (readFileSync(file, 'utf8') !== source) problems.push(`src/${path} is out of date with src/schemas.ts`);
   }
-  return null;
+  for (const path of orphans(srcDir, expected)) problems.push(`src/${path} has no document type`);
+  return problems.length > 0 ? `${problems.join('; ')} — run \`npm run validators\` and commit the result` : null;
+}
+
+/** Writes every generated module under `srcDir`, removes those no type generates, and returns their paths. */
+export function writeValidators(srcDir: string = SRC_DIR): string[] {
+  const expected = generateValidators(schemas);
+  mkdirSync(join(srcDir, 'validators'), { recursive: true });
+  for (const path of orphans(srcDir, expected)) rmSync(join(srcDir, path), { recursive: true });
+  for (const [path, source] of Object.entries(expected)) writeFileSync(join(srcDir, path), source, 'utf8');
+  return Object.keys(expected);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const source = generateValidators(schemas);
-  writeFileSync(VALIDATORS_FILE, source, 'utf8');
-  console.log(`Wrote ${VALIDATORS_FILE} (${source.length} bytes).`);
+  console.log(`Wrote ${writeValidators().map((path) => `src/${path}`).join(', ')}.`);
 }

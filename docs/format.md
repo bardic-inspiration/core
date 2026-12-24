@@ -6,7 +6,8 @@ written. This is format version 4 (`format: 4`); core refuses any other
 and each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
-([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
+([`src/schemas.ts`](../src/schemas.ts), one file per document type under
+[`src/schemas/`](../src/schemas/)) and then resolved. Unknown keys (with
 the offending key named), unknown names, and ill-typed expressions are all
 refused; a minor core version adds keys to format 4 without changing its number,
 so an older core refuses any key it does not know. The shipped rulesets are the
@@ -20,7 +21,7 @@ worked examples:
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
 | [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and which ship went down when one does. |
 
-[The rulesets](#the-rulesets) says who is told what in each.
+Each has [a page](README.md#shipped-rulesets) that says who is told what.
 
 ## The model
 
@@ -977,7 +978,7 @@ A wizard charms what looks like a humanoid, and it is a disguised dragon:
 
 What is hidden belongs in the resolution: a game that lets a player shoot at
 empty water offers the squares and works out what is there after the choice,
-as [Battleship](#the-rulesets) does. A rule can still require knowledge to act,
+as [Battleship](rulesets/battleship.md) does. A rule can still require knowledge to act,
 such as knowing a destination to open a door to it, and then the offer depends
 on what the agent has been told, never on what its driver guesses.
 
@@ -1276,164 +1277,7 @@ is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
 options. A write to one cell recomputes that cell alone, as on a flat map.
 How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
 
-### The rulesets
-
-The five shipped rulesets are the worked examples of who knows what. Each
-carries its own version, and its behavior set, maps and scenarios carry the
-same one.
-
-- **Checkers** (`checkers@0.4.0`). `player` and `piece` are public kinds, with
-  every field public, so each offer reads the board directly: a piece's
-  `steps`, `jumps` and the forced capture are derived from public fields. The
-  piece that must keep jumping is told to the player whose chain it is, as the
-  `chain` report (key `'chain'`, the piece's id), delivered when a jump leaves
-  another jump to make and withdrawn when the chain ends. The `jump` offer
-  reads that report and the `step` gate reads that it is absent. The
-  authoritative `game.chain` stays in the world. A player with no legal move
-  ends the game at once: the `ifNone` of the prompt runs `evaluateEnd:
-  blocked` and the scenario's `blocked` end is labelled `at: blocked`, so the
-  other player does not move first. The game of forty quiet king moves ends
-  when the move that makes it is done.
-- **Junkyard** (`junkyard@0.5.1`). The yard is in the open: `machine`, `part`
-  and `pile` are public kinds, the ground layer is public, and what a part is
-  `on` (the machine it is bolted to, or the pile it lies in) is a public
-  field. `mounts`, `holds`, `mountedOn` and `heldIn` are derived from it, in
-  the order the parts were put there (`since`). A part's `drives` stay
-  private. A working brain is reported to the machine it is on (`brain`, keyed
-  by the part, with its three drives): when the match starts, when a brain is
-  bolted on or mended, and withdrawn when it is taken off, broken or burnt, so
-  the acting machine's behavior scores from `reports.brain`. Each acting
-  machine is told `meltAt` by the `limit` report before it is asked. Its
-  `charge` is the pool pattern, with the field [declared public beside
-  it](#patterns), and its `armor` is the stacking pattern. What it `mounts` is
-  written out where the slots pattern would serve, because that pattern makes a
-  relation, and an agent cannot read one. The clock is `game.tick`, which starts at 1 and is
-  advanced at the end of the tick, followed by `validate: true` and
-  `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
-  at the end of every tick, even when no machine acts.
-- **Hold 'em** (`holdem@0.5.1`). Who knows what is written out. `player` is a
-  public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
-  `acted` are public, so everyone at the table reads each other's stacks and
-  bets and whether a hand is folded; `hole` is private. The rules tell each
-  player, and no one else, their own two cards (`hole`, key `'hole'`) and the
-  reading of the hand (`strength`, key `'strength'`), which the `strength`
-  derived value works out from the hole cards and the board, and again each
-  time a card joins the board. The `board` is told to every player as it is
-  dealt, and the bet the player about to act faces is told to that player
-  before the prompt (`bets`: `bet`, `minRaise`), so the offers read
-  `reports.bets`. A behavior scores from `reports.strength` and
-  `reports.bets`, and from the public stacks and `committed` chips: a hand's
-  strength reaches its owner alone. `hole` and `deck` also say `visible`, so an
-  engine's [view](#visibility) of a seat shows its own cards, those still in at
-  a showdown, and never the deck.
-  - **A contested showdown** (more than one hand live) tells every player, the
-    folded and the live, each live hand (`hands`, one key per player, the
-    player's id, with `player` and `cards`). The folded hands are never told.
-    The pot is paid in layers, and then every player's `hands` are withdrawn
-    and forgotten, with no prompt in between, so the cards are face up only
-    while the pot is paid. An uncontested hand tells no one a hand.
-  - **Separate hands** share keys, and nothing outlives a hand: the next deal
-    replaces `hole`, `strength`, `board` and `bets` at their keys, and the end
-    of every hand withdraws all five reports from every player and forgets
-    `hole`, `board` and `hands` (`strength` and `bets` are `recall: false`),
-    so a player who sits a hand out holds and recalls nothing of the last, and
-    so does every player at the next hand's first prompt. The keys are not
-    per hand because recall would then grow with every hand played.
-  - **The match end** is evaluated after the pot is paid and the cards are
-    hidden: the hand's last step sets the street to `done`, runs `validate:
-    true` and `evaluateEnd: hand`, and the scenario's two ends are labelled
-    `at: hand`. The last hand of a freeze-out therefore ends the match with
-    no prompt to follow, and its log runs from the cards shown through the
-    payout and the withdrawals to the `end`.
-- **Battleship** (`battleship@0.2.1`). The ships are the secret, and a shooter
-  is told the result of a shot and nothing else. `player` is a public kind:
-  its seat and `shots`, the number of shots it has taken, are public, and the
-  count goes up by one for every shot whatever it finds. `ship` is a private
-  kind (its owner, its `cells`, the `hits` struck so far, and a derived `sunk`),
-  so no agent can read a ship, count the ships or learn an id, and the
-  scenario places them. It says `visible` to its owner alone, so an engine's
-  [view](#visibility) of a seat has none of the other fleet. The board is a 6 by 6 sea with a public standard map and
-  no layers. The seats alternate, one `fire` prompt each. The offer of `fire` is
-  every square of the board the shooter has not been told about, in board
-  order, and reads the shooter's own `shot` reports alone: a ship never adds,
-  removes or reorders a square. Whether the shot struck a ship is worked out in
-  the effects, after the choice. The shooter is then told one `shot` report
-  (`recall: false`, key `x,y`, fields `at` and `hit`), whether it hit or missed.
-  Nothing says which ship a hit is on while it is afloat. The shot that strikes
-  a ship's last square adds one `sunk` report (`recall: false`, the same key,
-  field `cells`): the squares the ship covered, every one of which the shooter
-  has hit. It names no ship and counts none, and the opponent is told nothing of
-  a shot. The scenario's two ends are
-  checked at every settlement: a fleet is sunk when every square of every ship
-  has been struck, so the match ends with the shot whose report tells the last
-  square, and nothing earlier says how many ships are left. A square
-  already tried and a square off the board are not options, and an index
-  outside the offer raises `RuleError('no-option')` before anything is written:
-  no shot is counted and the offer stays pending. The `hunter` behavior shoots
-  beside a hit on a ship it has not sunk, and on a checkerboard otherwise, from
-  those two reports alone.
-  [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
-  ([Paired runs](testing.md#paired-runs)).
-- **The 5e slice** (`dnd-5e-2024-slice@0.7.0`, with the `second-wind`
-  extension at `0.2.0`). Every creature decides on what it has been told. A
-  `creature` is a private kind. `weapon` and `spell` are public kinds with
-  every field public, the catalogue each creature can read, and which of them
-  a creature wields or knows is its own `known` report, offered in the order
-  the catalogue was made. `terrain` is a public layer, so every offer and
-  score asks the map about steps (`neighbors`, `cellAt`) and sight
-  (`lineOfSight`). A `target` is a `string` parameter offered as a
-  [contact](#attempts), found in the effects with `targets(target)`. A
-  creature knows:
-  - **Itself**, from `known` (told before play, and again only when a referee
-    has changed it: its side, speed, hit point maximum, reach, whether it has
-    Nimble Escape, the ids of its weapons and spells, and its own key) and `me` (its position, hit points, budgets,
-    Armor Class, conditions, spell slots, and whether it could ward). `me` is
-    told again when its turn comes, after each thing it does (an intent ends
-    by telling its actor), and before a reaction is asked of it, so that no
-    offer is made on a position the rules have since changed. What a referee
-    changes while a creature is deciding, it learns at the next of these, so
-    the offer it is deciding on still starts from its old position.
-  - **Whom it can see**, from `contact`: one for each creature in line of
-    sight that is not defeated, itself included, keyed by the creature's id
-    (what shows from outside: its side, position, hit points, whether it is
-    prone, paralyzed, shielded, marked or able). It is told when the creature
-    comes into sight and again only when something it says has changed. The
-    `sees` relation, which only the rules read, says whose contacts a creature
-    holds now. A creature out of sight is withdrawn at the next telling. What was last seen is recalled, and
-    forgotten when the creature is seen defeated or its last place is reached
-    with nothing there. A defeat out of sight leaves the memory as it was. With
-    no enemy in sight a behavior makes for where it last saw one, and with none
-    in mind for the middle of the map. The two spellcasters keep their distance
-    from where they last saw one instead, and a skirmisher down to half its hit
-    points stays where it is.
-  - **What it has seen at work**, from `resist`: a damage type a creature it
-    hurt took half of, told to the one that dealt the damage. A target's
-    resistances, its slots and whether it could ward are never told, so a
-    behavior values a fire spell against a creature that resists fire only
-    once it has seen the damage halved, and values darts without knowing
-    whether the target could ward.
-  - **What a reaction is about**, from a report told for that decision alone
-    and then withdrawn: `leaving` (the key of the creature it can see leaving
-    its reach, before it is asked for an Opportunity Attack), `incoming` (the
-    attack roll that hit, or 0 for darts, before it is asked for a ward) and
-    `casting` (the key of the caster and the level of the spell, before it is
-    asked for a Counterspell). A Counterspell is itself a spell, so the
-    creatures it can be answered by are told and asked in the same way, and a
-    restore at any of these decisions continues the same way.
-  - **Returned values** carry a number that is still being resolved.
-    `wound.incoming` returns the `amount` that a resistance halves, and
-    `spell.cast` returns whether it was `countered`, which the `counterspell`
-    intent returns when its saving throw fails. The `harm` procedure says who
-    dealt the damage, so that it can tell them of a resistance.
-  The `second-wind` extension adds a `wind` report, how many it has left, told
-  at the start of each of the creature's turns and after it uses one. The
-  scenario's round limit is labelled `at: round` and the flow evaluates it at
-  the top of each round. The match ends when no enemy is left standing, once
-  the action that defeated it has settled. A creature a referee authors
-  mid-play is told what it knows of itself before it is first asked anything,
-  and takes its turn from the next round.
-
-#### Tests of a whole project
+### Tests of a whole project
 
 The test helpers in [`tests/helpers.ts`](../tests/helpers.ts) build a whole
 project: `tinyProject()` gives a ruleset (with a public layer and a report), an

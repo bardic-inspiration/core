@@ -1,19 +1,19 @@
 // Part of `npm run check`, the gate (AGENTS.md "Commands"): the checks on data
 // and packaging that the typecheck and the tests leave out:
-//   1. src/validators.ts matches the standalone validators generated from src/schemas.ts,
+//   1. src/validators.ts and src/validators/ match the standalone validators generated from src/schemas.ts,
 //      and src/kit.ts matches kit/patterns.yaml;
 //   2. every ruleset under rulesets/ compiles, alone and with each of its extensions,
 //      and every behavior set compiles against the ruleset it is written for;
 //   3. every map and every scenario loads against its ruleset;
 //   4. every scenario plays to an end the scenario or the flow declares, and folding its log gives its final state;
-//   5. data/matches.jsonl still matches how the rules play;
+//   5. data/matches/ still matches how the rules play;
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
 //      plays a shipped scenario through its entry points in plain `node`, and
 //      bundles for the browser with neither `new Function` nor `eval`;
 //   7. the minified worker bundle from src/index.ts fits within the size budget.
 //   npm run check
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -23,7 +23,7 @@ import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
-import { behaviorSetsOf, extensionsOf, measure, RULESETS_DIR, shipped, type MatchRecord } from './measure.ts';
+import { behaviorSetsOf, extensionsOf, measure, readRecords, RECORDS_DIR, recordsName, RULESETS_DIR, shipped } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
 import { checkValidatorsFresh } from './validators.ts';
 
@@ -100,23 +100,17 @@ async function runCheck(): Promise<number> {
   if (nodeProblem) fail(nodeProblem);
   else ok(`Node v${process.versions.node} (>=22.6)`);
 
-  const file = fileURLToPath(new URL('../data/matches.jsonl', import.meta.url));
-  const recorded = new Map<string, MatchRecord>();
-  if (existsSync(file)) {
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      if (!line) continue;
-      const record = JSON.parse(line) as MatchRecord;
-      if (record.overriddenRolls) {
-        fail(`${record.ruleset}/${record.scenario} seed ${record.seed}: data/matches.jsonl contains overridden rolls (${record.overriddenRolls})`);
-      }
-      recorded.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
+  const recorded = readRecords(RECORDS_DIR);
+  for (const record of recorded.values()) {
+    if (record.overriddenRolls) {
+      fail(`${record.ruleset}/${record.scenario} seed ${record.seed}: ${recordsName(record.ruleset)} contains overridden rolls (${record.overriddenRolls})`);
     }
   }
 
   console.log('Validators');
   const validatorProblem = checkValidatorsFresh();
   if (validatorProblem) fail(validatorProblem);
-  else ok('src/validators.ts matches src/schemas.ts');
+  else ok('src/validators.ts and src/validators/ match src/schemas.ts');
 
   console.log('Kit');
   const kitProblem = checkKitFresh();
@@ -190,17 +184,17 @@ async function runCheck(): Promise<number> {
           if (record.outcome.result === 'limit') fail(`${name}: hit the decision limit without ending`);
           else if (!was) {
             stale = true;
-            fail(`${name}: no record in data/matches.jsonl`);
+            fail(`${name}: no record in ${recordsName(registry.id)}`);
           } else if (was.logHash !== record.logHash || was.version !== record.version) {
             stale = true;
-            fail(`${name}: plays differently from its record in data/matches.jsonl`);
+            fail(`${name}: plays differently from its record in ${recordsName(registry.id)}`);
           } else ok(`${name}: ${JSON.stringify(record.outcome)}`);
         } catch (error) {
           fail(`${name}: ${(error as Error).message}`);
         }
       }
     }
-    if (stale) console.log('\nThe recorded matches are out of date. If the change in play is intended, run `npm run sim` and commit data/matches.jsonl.');
+    if (stale) console.log('\nThe recorded matches are out of date. If the change in play is intended, run `npm run sim` and commit data/matches/.');
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;
     fail(error.message);

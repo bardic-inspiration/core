@@ -93,16 +93,18 @@ a rule ([`testing.md`](testing.md)).
 [`scripts/check.ts`](../scripts/check.ts) also verifies that committed
 generated artifacts match their sources without modifying files:
 
-- **Generated validators:** [`src/validators.ts`](../src/validators.ts)
-  must match what [`scripts/validators.ts`](../scripts/validators.ts) generates from
-  [`src/schemas.ts`](../src/schemas.ts); run `npm run validators` and commit it
-  after changing a schema.
+- **Generated validators:** [`src/validators.ts`](../src/validators.ts) and
+  one module per document type under [`src/validators/`](../src/validators/)
+  must match what [`scripts/validators.ts`](../scripts/validators.ts) generates
+  from [`src/schemas.ts`](../src/schemas.ts); a failure names each module that
+  is stale. Run `npm run validators` and commit the result after changing a
+  schema.
 - **Generated standard kit:** [`src/kit.ts`](../src/kit.ts) must match
   [`kit/patterns.yaml`](../kit/patterns.yaml); run `npm run kit` and commit it
   after changing the kit.
-- **Recorded matches:** [`data/matches.jsonl`](../data/matches.jsonl) must
-  match current play and contain no record with `overriddenRolls`; run
-  `npm run sim` and commit it after an intended change in play.
+- **Recorded matches:** the files under [`data/matches/`](../data/matches/)
+  must match current play and contain no record with `overriddenRolls`; run
+  `npm run sim` and commit them after an intended change in play.
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside

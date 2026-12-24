@@ -31,7 +31,7 @@ const EXCLUDED_SENTINELS = [
   'tests/core.test.ts',
   'scripts/check.ts',
   'rulesets/checkers/ruleset.yaml',
-  'data/matches.jsonl',
+  'data/matches/checkers.jsonl',
   'kit/patterns.yaml',
   'SPEC.md',
   'spec/decisions.md',
@@ -211,8 +211,9 @@ export function expectedRecordedHash(
   ruleset: string,
   scenario: string,
   seed: string | number,
-  matchesFile: string = join(REPO_ROOT, 'data', 'matches.jsonl'),
+  matchesDir: string = join(REPO_ROOT, 'data', 'matches'),
 ): string {
+  const matchesFile = join(matchesDir, `${ruleset}.jsonl`);
   if (!existsSync(matchesFile)) {
     throw new Error(`recorded matches file is missing: ${matchesFile}`);
   }

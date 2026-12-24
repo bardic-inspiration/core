@@ -448,7 +448,7 @@ Node and prints the timings.
 Two things to know when embedding:
 
 - Document validators are pre-generated ahead of time as standalone JavaScript
-  ([`src/validators.ts`](../src/validators.ts)), so core calls neither
+  ([`src/validators/`](../src/validators/)), so core calls neither
   `new Function` nor `eval` and runs with every document validated under a
   strict content security policy (no `unsafe-eval`).
 - A match is not transferable while it runs, but `snapshot()` and the log are
