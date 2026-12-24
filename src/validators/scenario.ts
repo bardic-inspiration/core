@@ -31,7 +31,7 @@ const namePattern1 = "^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEn
 
 "use strict";
 export const scenario = validate21;
-const schema6 = {"$defs":{"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","scenario","ruleset","seats"],"properties":{"format":{"const":4},"scenario":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"title":{"type":"string"}},"required":["id"]},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"}},"required":["id","version"]},"seats":{"type":"object","minProperties":1,"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"behavior":{"$ref":"#/$defs/name"},"referee":{"type":"boolean"}},"required":[]}},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"space":{"type":"object","additionalProperties":false,"properties":{"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"levels":{"type":"integer","minimum":1},"cells":{"type":"array","items":{"type":"object","required":["at"],"propertyNames":{"pattern":namePattern0},"properties":{"at":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":3}}}},"places":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":3},"size":{"type":"array","items":{"type":"number","exclusiveMinimum":0},"minItems":2,"maxItems":3}},"required":["at"]}}},"required":["width","height"]},"game":{"type":"object"},"entities":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":namePattern1},"kind":{"$ref":"#/$defs/name"},"fields":{"type":"object"}},"required":["kind"]}},"links":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"type":"string"},"to":{"type":"string"}},"required":["rel","from","to"]}},"end":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"at":{"type":"string","minLength":1},"when":{"$ref":"#/$defs/expr"},"outcome":{"$ref":"#/$defs/exprMap"}},"required":["when","outcome"]}},"limits":{"type":"object","additionalProperties":false,"properties":{"maxDecisions":{"type":"integer","minimum":1}},"required":[]}}};
+const schema6 = {"$defs":{"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","scenario","ruleset","seats"],"properties":{"format":{"const":4},"scenario":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"title":{"type":"string"}},"required":["id"]},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"}},"required":["id","version"]},"seats":{"type":"object","minProperties":1,"propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"behavior":{"$ref":"#/$defs/name"},"referee":{"type":"boolean"}},"required":[]}},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"space":{"type":"object","additionalProperties":false,"properties":{"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"levels":{"type":"integer","minimum":1},"cells":{"type":"array","items":{"type":"object","required":["at"],"propertyNames":{"pattern":namePattern0},"properties":{"at":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":3}}}},"places":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":3},"size":{"type":"array","items":{"type":"number","exclusiveMinimum":0},"minItems":2,"maxItems":3}},"required":["at"]}}},"required":["width","height"]},"game":{"type":"object"},"entities":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":namePattern1},"kind":{"$ref":"#/$defs/name"},"from":{"type":"string"},"fields":{"type":"object"}},"required":[],"if":{"not":{"required":["from"]}},"then":{"required":["kind"]}}},"slots":{"type":"object","propertyNames":{"pattern":namePattern1},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"kind":{"$ref":"#/$defs/name"},"fields":{"type":"object"}},"required":["kind"]}},"links":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"rel":{"$ref":"#/$defs/name"},"from":{"type":"string"},"to":{"type":"string"}},"required":["rel","from","to"]}},"end":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"at":{"type":"string","minLength":1},"when":{"$ref":"#/$defs/expr"},"outcome":{"$ref":"#/$defs/exprMap"}},"required":["when","outcome"]}},"limits":{"type":"object","additionalProperties":false,"properties":{"maxDecisions":{"type":"integer","minimum":1}},"required":[]}}};
 const func2 = Object.prototype.hasOwnProperty;
 const func3 = ucs2length;
 const pattern0 = new RegExp("^\\d+\\.\\d+\\.\\d+$", "u");
@@ -59,20 +59,20 @@ return errors === 0;
 
 const schema8 = {"type":["string","number","boolean"]};
 
-function validate26(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate27(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(((typeof data !== "string") && (!(typeof data == "number"))) && (typeof data !== "boolean")){
 vErrors = fail(vErrors, instancePath, "#/type", "type", {type: schema8.type}, "must be string,number,boolean");
 errors++;
 }
-validate26.errors = vErrors;
+validate27.errors = vErrors;
 return errors === 0;
 }
 
 const schema9 = {"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}};
 
-function validate28(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -102,7 +102,7 @@ else {
 vErrors = fail(vErrors, instancePath, "#/type", "type", {type: "object"}, "must be object");
 errors++;
 }
-validate28.errors = vErrors;
+validate29.errors = vErrors;
 return errors === 0;
 }
 
@@ -513,13 +513,74 @@ if(Array.isArray(data27)){
 const len4 = data27.length;
 for(let i4=0; i4<len4; i4++){
 let data28 = data27[i4];
+const _errs68 = errors;
+let valid22 = true;
+const _errs69 = errors;
+const _errs70 = errors;
+const _errs71 = errors;
 if(data28 && typeof data28 == "object" && !Array.isArray(data28)){
-if(data28.kind === undefined){
-vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/required", "required", {missingProperty: "kind"}, "must have required property '"+"kind"+"'");
+let missing0;
+if((data28.from === undefined) && (missing0 = "from")){
+const err62 = {};
+if(vErrors === null){
+vErrors = [err62];
+}
+else {
+vErrors.push(err62);
+}
 errors++;
 }
+}
+var valid23 = _errs71 === errors;
+if(valid23){
+const err63 = {};
+if(vErrors === null){
+vErrors = [err63];
+}
+else {
+vErrors.push(err63);
+}
+errors++;
+}
+else {
+errors = _errs70;
+if(vErrors !== null){
+if(_errs70){
+vErrors.length = _errs70;
+}
+else {
+vErrors = null;
+}
+}
+}
+var _valid0 = _errs69 === errors;
+errors = _errs68;
+if(vErrors !== null){
+if(_errs68){
+vErrors.length = _errs68;
+}
+else {
+vErrors = null;
+}
+}
+if(_valid0){
+const _errs72 = errors;
+if(data28 && typeof data28 == "object" && !Array.isArray(data28)){
+if(data28.kind === undefined){
+vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/then/required", "required", {missingProperty: "kind"}, "must have required property '"+"kind"+"'");
+errors++;
+}
+}
+var _valid0 = _errs72 === errors;
+valid22 = _valid0;
+}
+if(!valid22){
+vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/if", "if", {failingKeyword: "then"}, "must match \"then\" schema");
+errors++;
+}
+if(data28 && typeof data28 == "object" && !Array.isArray(data28)){
 for(const key11 in data28){
-if(!(((key11 === "id") || (key11 === "kind")) || (key11 === "fields"))){
+if(!((((key11 === "id") || (key11 === "kind")) || (key11 === "from")) || (key11 === "fields"))){
 vErrors = fail(vErrors, instancePath+"/entities/" + i4, "#/properties/entities/items/additionalProperties", "additionalProperties", {additionalProperty: key11}, "must NOT have additional properties");
 errors++;
 }
@@ -543,9 +604,15 @@ vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.error
 errors = vErrors.length;
 }
 }
+if(data28.from !== undefined){
+if(typeof data28.from !== "string"){
+vErrors = fail(vErrors, instancePath+"/entities/" + i4+"/from", "#/properties/entities/items/properties/from/type", "type", {type: "string"}, "must be string");
+errors++;
+}
+}
 if(data28.fields !== undefined){
-let data31 = data28.fields;
-if(!(data31 && typeof data31 == "object" && !Array.isArray(data31))){
+let data32 = data28.fields;
+if(!(data32 && typeof data32 == "object" && !Array.isArray(data32))){
 vErrors = fail(vErrors, instancePath+"/entities/" + i4+"/fields", "#/properties/entities/items/properties/fields/type", "type", {type: "object"}, "must be object");
 errors++;
 }
@@ -562,45 +629,100 @@ vErrors = fail(vErrors, instancePath+"/entities", "#/properties/entities/type", 
 errors++;
 }
 }
-if(data.links !== undefined){
-let data32 = data.links;
-if(Array.isArray(data32)){
-const len5 = data32.length;
-for(let i5=0; i5<len5; i5++){
-let data33 = data32[i5];
+if(data.slots !== undefined){
+let data33 = data.slots;
 if(data33 && typeof data33 == "object" && !Array.isArray(data33)){
-if(data33.rel === undefined){
-vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "rel"}, "must have required property '"+"rel"+"'");
-errors++;
-}
-if(data33.from === undefined){
-vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "from"}, "must have required property '"+"from"+"'");
-errors++;
-}
-if(data33.to === undefined){
-vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "to"}, "must have required property '"+"to"+"'");
-errors++;
-}
 for(const key12 in data33){
-if(!(((key12 === "rel") || (key12 === "from")) || (key12 === "to"))){
-vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/additionalProperties", "additionalProperties", {additionalProperty: key12}, "must NOT have additional properties");
+const _errs83 = errors;
+if(typeof key12 === "string"){
+if(!pattern6.test(key12)){
+vErrors = fail(vErrors, instancePath+"/slots", "#/properties/slots/propertyNames/pattern", "pattern", {pattern: namePattern1}, "must match pattern \""+namePattern1+"\"", key12);
 errors++;
 }
 }
-if(data33.rel !== undefined){
-if(!(validate22(data33.rel, {instancePath:instancePath+"/links/" + i5+"/rel",parentData:data33,parentDataProperty:"rel",rootData}))){
+var valid25 = _errs83 === errors;
+if(!valid25){
+vErrors = fail(vErrors, instancePath+"/slots", "#/properties/slots/propertyNames", "propertyNames", {propertyName: key12}, "property name must be valid");
+errors++;
+}
+}
+for(const key13 in data33){
+let data34 = data33[key13];
+if(data34 && typeof data34 == "object" && !Array.isArray(data34)){
+if(data34.kind === undefined){
+vErrors = fail(vErrors, instancePath+"/slots/" + key13.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/slots/additionalProperties/required", "required", {missingProperty: "kind"}, "must have required property '"+"kind"+"'");
+errors++;
+}
+for(const key14 in data34){
+if(!((key14 === "kind") || (key14 === "fields"))){
+vErrors = fail(vErrors, instancePath+"/slots/" + key13.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/slots/additionalProperties/additionalProperties", "additionalProperties", {additionalProperty: key14}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data34.kind !== undefined){
+if(!(validate22(data34.kind, {instancePath:instancePath+"/slots/" + key13.replace(/~/g, "~0").replace(/\//g, "~1")+"/kind",parentData:data34,parentDataProperty:"kind",rootData}))){
 vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
 errors = vErrors.length;
 }
 }
-if(data33.from !== undefined){
-if(typeof data33.from !== "string"){
+if(data34.fields !== undefined){
+let data36 = data34.fields;
+if(!(data36 && typeof data36 == "object" && !Array.isArray(data36))){
+vErrors = fail(vErrors, instancePath+"/slots/" + key13.replace(/~/g, "~0").replace(/\//g, "~1")+"/fields", "#/properties/slots/additionalProperties/properties/fields/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/slots/" + key13.replace(/~/g, "~0").replace(/\//g, "~1"), "#/properties/slots/additionalProperties/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+}
+else {
+vErrors = fail(vErrors, instancePath+"/slots", "#/properties/slots/type", "type", {type: "object"}, "must be object");
+errors++;
+}
+}
+if(data.links !== undefined){
+let data37 = data.links;
+if(Array.isArray(data37)){
+const len5 = data37.length;
+for(let i5=0; i5<len5; i5++){
+let data38 = data37[i5];
+if(data38 && typeof data38 == "object" && !Array.isArray(data38)){
+if(data38.rel === undefined){
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "rel"}, "must have required property '"+"rel"+"'");
+errors++;
+}
+if(data38.from === undefined){
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "from"}, "must have required property '"+"from"+"'");
+errors++;
+}
+if(data38.to === undefined){
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/required", "required", {missingProperty: "to"}, "must have required property '"+"to"+"'");
+errors++;
+}
+for(const key15 in data38){
+if(!(((key15 === "rel") || (key15 === "from")) || (key15 === "to"))){
+vErrors = fail(vErrors, instancePath+"/links/" + i5, "#/properties/links/items/additionalProperties", "additionalProperties", {additionalProperty: key15}, "must NOT have additional properties");
+errors++;
+}
+}
+if(data38.rel !== undefined){
+if(!(validate22(data38.rel, {instancePath:instancePath+"/links/" + i5+"/rel",parentData:data38,parentDataProperty:"rel",rootData}))){
+vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+errors = vErrors.length;
+}
+}
+if(data38.from !== undefined){
+if(typeof data38.from !== "string"){
 vErrors = fail(vErrors, instancePath+"/links/" + i5+"/from", "#/properties/links/items/properties/from/type", "type", {type: "string"}, "must be string");
 errors++;
 }
 }
-if(data33.to !== undefined){
-if(typeof data33.to !== "string"){
+if(data38.to !== undefined){
+if(typeof data38.to !== "string"){
 vErrors = fail(vErrors, instancePath+"/links/" + i5+"/to", "#/properties/links/items/properties/to/type", "type", {type: "string"}, "must be string");
 errors++;
 }
@@ -618,30 +740,30 @@ errors++;
 }
 }
 if(data.end !== undefined){
-let data37 = data.end;
-if(Array.isArray(data37)){
-const len6 = data37.length;
+let data42 = data.end;
+if(Array.isArray(data42)){
+const len6 = data42.length;
 for(let i6=0; i6<len6; i6++){
-let data38 = data37[i6];
-if(data38 && typeof data38 == "object" && !Array.isArray(data38)){
-if(data38.when === undefined){
+let data43 = data42[i6];
+if(data43 && typeof data43 == "object" && !Array.isArray(data43)){
+if(data43.when === undefined){
 vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/required", "required", {missingProperty: "when"}, "must have required property '"+"when"+"'");
 errors++;
 }
-if(data38.outcome === undefined){
+if(data43.outcome === undefined){
 vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/required", "required", {missingProperty: "outcome"}, "must have required property '"+"outcome"+"'");
 errors++;
 }
-for(const key13 in data38){
-if(!(((key13 === "at") || (key13 === "when")) || (key13 === "outcome"))){
-vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/additionalProperties", "additionalProperties", {additionalProperty: key13}, "must NOT have additional properties");
+for(const key16 in data43){
+if(!(((key16 === "at") || (key16 === "when")) || (key16 === "outcome"))){
+vErrors = fail(vErrors, instancePath+"/end/" + i6, "#/properties/end/items/additionalProperties", "additionalProperties", {additionalProperty: key16}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data38.at !== undefined){
-let data39 = data38.at;
-if(typeof data39 === "string"){
-if(func3(data39) < 1){
+if(data43.at !== undefined){
+let data44 = data43.at;
+if(typeof data44 === "string"){
+if(func3(data44) < 1){
 vErrors = fail(vErrors, instancePath+"/end/" + i6+"/at", "#/properties/end/items/properties/at/minLength", "minLength", {limit: 1}, "must NOT have fewer than 1 characters");
 errors++;
 }
@@ -651,15 +773,15 @@ vErrors = fail(vErrors, instancePath+"/end/" + i6+"/at", "#/properties/end/items
 errors++;
 }
 }
-if(data38.when !== undefined){
-if(!(validate26(data38.when, {instancePath:instancePath+"/end/" + i6+"/when",parentData:data38,parentDataProperty:"when",rootData}))){
-vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
+if(data43.when !== undefined){
+if(!(validate27(data43.when, {instancePath:instancePath+"/end/" + i6+"/when",parentData:data43,parentDataProperty:"when",rootData}))){
+vErrors = vErrors === null ? validate27.errors : vErrors.concat(validate27.errors);
 errors = vErrors.length;
 }
 }
-if(data38.outcome !== undefined){
-if(!(validate28(data38.outcome, {instancePath:instancePath+"/end/" + i6+"/outcome",parentData:data38,parentDataProperty:"outcome",rootData}))){
-vErrors = vErrors === null ? validate28.errors : vErrors.concat(validate28.errors);
+if(data43.outcome !== undefined){
+if(!(validate29(data43.outcome, {instancePath:instancePath+"/end/" + i6+"/outcome",parentData:data43,parentDataProperty:"outcome",rootData}))){
+vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
 errors = vErrors.length;
 }
 }
@@ -676,22 +798,22 @@ errors++;
 }
 }
 if(data.limits !== undefined){
-let data42 = data.limits;
-if(data42 && typeof data42 == "object" && !Array.isArray(data42)){
-for(const key14 in data42){
-if(!(key14 === "maxDecisions")){
-vErrors = fail(vErrors, instancePath+"/limits", "#/properties/limits/additionalProperties", "additionalProperties", {additionalProperty: key14}, "must NOT have additional properties");
+let data47 = data.limits;
+if(data47 && typeof data47 == "object" && !Array.isArray(data47)){
+for(const key17 in data47){
+if(!(key17 === "maxDecisions")){
+vErrors = fail(vErrors, instancePath+"/limits", "#/properties/limits/additionalProperties", "additionalProperties", {additionalProperty: key17}, "must NOT have additional properties");
 errors++;
 }
 }
-if(data42.maxDecisions !== undefined){
-let data43 = data42.maxDecisions;
-if(!((typeof data43 == "number") && (!(data43 % 1) && !isNaN(data43)))){
+if(data47.maxDecisions !== undefined){
+let data48 = data47.maxDecisions;
+if(!((typeof data48 == "number") && (!(data48 % 1) && !isNaN(data48)))){
 vErrors = fail(vErrors, instancePath+"/limits/maxDecisions", "#/properties/limits/properties/maxDecisions/type", "type", {type: "integer"}, "must be integer");
 errors++;
 }
-if(typeof data43 == "number"){
-if(data43 < 1 || isNaN(data43)){
+if(typeof data48 == "number"){
+if(data48 < 1 || isNaN(data48)){
 vErrors = fail(vErrors, instancePath+"/limits/maxDecisions", "#/properties/limits/properties/maxDecisions/minimum", "minimum", {comparison: ">=", limit: 1}, "must be >= 1");
 errors++;
 }

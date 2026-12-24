@@ -8,7 +8,9 @@ import type { ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { refuse, type Issue } from '../validate.ts';
+import type { ContentLibrary } from './content.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
+import { placement, sharedReached } from './placement.ts';
 import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
@@ -33,6 +35,10 @@ export interface ScenarioOptions {
   host?: (map: SpaceMap) => SpaceHost;
   /** The map documents a scenario may name with `map`, by id. Plain data, as parsed. */
   maps?: Record<string, unknown>;
+  /** The content an entity's `from` names, loaded by `loadContent` against the same registry. */
+  content?: ContentLibrary;
+  /** What fills each of the scenario's slots, by slot name. */
+  characters?: Record<string, unknown>;
 }
 
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
@@ -131,20 +137,81 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
       return [name, place ? (place.z === undefined ? [place.x, place.y] : [place.x, place.y, place.z]) : value];
     }));
 
-  (doc.entities ?? []).forEach((entity, index) => {
-    const id = entity.id ?? newEntityId(registry, state, entity.kind);
+  if (options.content && options.content.registry !== registry) issue('invalid', 'content', 'the content was loaded against another registry');
+  const content = options.content?.registry === registry ? options.content : undefined;
+
+  const create = (id: string, kind: string, given: Record<string, unknown>, path: string): boolean => {
     try {
-      const fields = placed(entity.kind, entity.fields ?? {}, `entities.${index}`);
-      write({ t: 'create', id, kind: entity.kind, fields: instantiate(registry, world, state, entity.kind, id, fields) });
+      write({ t: 'create', id, kind, fields: instantiate(registry, world, state, kind, id, given) });
+      return true;
     } catch (error) {
       if (!(error instanceof RuleError)) throw error;
       const code: CompileErrorCode = error.code === 'missing' ? 'unknown'
         : error.code === 'not-allowed' ? 'duplicate'
         : error.code === 'invalid-value' && !error.message.includes(' needs ') ? 'type'
         : 'invalid';
-      issue(code, `entities.${index}`, error.message);
+      issue(code, path, error.message);
+      return false;
     }
+  };
+
+  // Shared entries are written before the scenario's own entities, in the order of the content documents.
+  const shared = content ? sharedReached(registry, content, doc.entities ?? []) : [];
+  for (const id of shared) {
+    const entry = content!.entries.get(id)!;
+    create(id, entry.kind, entry.fields, `content.${id}`);
+  }
+  for (const id of shared) {
+    for (const { rel, to } of content!.entries.get(id)!.links) write({ t: 'link', rel, from: id, to });
+  }
+
+  (doc.entities ?? []).forEach((entity, index) => {
+    const path = `entities.${index}`;
+    if (entity.from === undefined) {
+      const kind = entity.kind!;
+      const id = entity.id ?? newEntityId(registry, state, kind);
+      create(id, kind, placed(kind, entity.fields ?? {}, path), path);
+      return;
+    }
+    if (entity.kind !== undefined) return issue('invalid', `${path}.kind`, 'an entity placed from content takes the entry\'s kind');
+    const entry = content?.entries.get(entity.from);
+    if (!entry) return issue('unknown', `${path}.from`, content ? `no content entry "${entity.from}"` : 'no content was given');
+    if (registry.kinds.get(entry.kind)!.shared) {
+      // The one copy, created above.
+      if (entity.id !== undefined) issue('invalid', `${path}.id`, `"${entity.from}" is shared, so its entity has its content id`);
+      if (entity.fields !== undefined) issue('invalid', `${path}.fields`, `"${entity.from}" is shared, so a scenario gives it no fields`);
+      return;
+    }
+    const id = entity.id ?? newEntityId(registry, state, entry.kind);
+    const { clones, links } = placement(registry, content!, entity.from, id);
+    if (!create(id, entry.kind, { ...entry.fields, ...placed(entry.kind, entity.fields ?? {}, path) }, path)) return;
+    let built = true;
+    for (const clone of clones) built = create(clone.id, clone.entry.kind, clone.entry.fields, path) && built;
+    if (built) for (const link of links) write({ t: 'link', ...link });
   });
+
+  for (const [name, slot] of Object.entries(doc.slots ?? {})) {
+    const path = `slots.${name}`;
+    if (!Object.hasOwn(options.characters ?? {}, name)) issue('invalid', path, 'no character was given for the slot');
+    else issue('invalid', path, 'core cannot read an export, so it fills no slot');
+    const kind = registry.kinds.get(slot.kind);
+    if (!kind) issue('unknown', `${path}.kind`, `the ruleset declares no kind "${slot.kind}"`);
+    else if (kind.shared) issue('invalid', `${path}.kind`, `${slot.kind} is shared, so no character is one`);
+    else {
+      for (const [field, value] of Object.entries(placed(slot.kind, slot.fields ?? {}, path))) {
+        const spec = kind.fields.get(field);
+        if (!spec) issue('unknown', `${path}.fields.${field}`, `${slot.kind} has no field "${field}"`);
+        // A place the map lacks is reported already, and is still the name.
+        else if (!(spec.type.k === 'cell' && typeof value === 'string')) {
+          const reason = invalid(registry, world, state, spec.type, normalize(spec.type, value));
+          if (reason) issue('type', `${path}.fields.${field}`, reason);
+        }
+      }
+    }
+  }
+  for (const name of Object.keys(options.characters ?? {})) {
+    if (!Object.hasOwn(doc.slots ?? {}, name)) issue('unknown', `slots.${name}`, 'the scenario declares no such slot');
+  }
 
   (doc.links ?? []).forEach((link, index) => {
     const relation = registry.relations.get(link.rel);

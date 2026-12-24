@@ -1072,7 +1072,7 @@ declaration, and a name out of reach.
 ## Content documents
 
 A content document holds named entries, each an instance of a declared
-[kind](#kinds), written apart from the scenarios that place them.
+[kind](#kinds), written apart from the scenarios that [place](#placing-content) them.
 
 ```yaml
 format: 4
@@ -1153,6 +1153,57 @@ compile time. A match also ends as `complete` when the flow runs out, or
 `limit` at `limits.maxDecisions`.
 
 An outcome need not name a winner: the junkyard's is a census.
+
+### Placing content
+
+An entity is written out with its `kind`, or placed `from` an entry of the
+[content documents](#content-documents) given to
+[`loadScenario`](api.md#every-export). `loadProject` gives the content it loads
+to every scenario.
+
+```yaml
+entities:
+  - { id: worg1, from: worg, fields: { seat: wild, side: monsters, pos: [2, 6] } }
+  - { id: worg2, from: worg, fields: { seat: wild, side: monsters, pos: [4, 6] } }
+```
+
+- A placed entity takes the entry's `kind`, so it gives none, and its `fields`
+  are laid over the entry's, field by field.
+- A link to a `template` entry reaches a copy made for this placement, with the
+  id `<placementId>/<entryId>`: one copy of an entry per placement, however many
+  links reach it. A link back to the placed entry reaches the placed entity.
+- Every `shared` entry a placement reaches, by `from`, links or `ref` fields, is
+  created once, with its content id as its entity id. A scenario entity with that
+  id is refused. Placing a `shared` entry creates that one entity, so it gives no
+  `id` and no `fields`.
+
+The starting writes come in this order, so the same documents give the same log:
+
+1. the globals;
+2. the shared entries, in the order of the content documents and their entries,
+   then their links;
+3. the scenario's entities, in its order. A placement creates its entity, then
+   its copies in the order of the content documents, then the links of each in
+   that same order;
+4. the scenario's `links`.
+
+A `ref` or a scenario link may name a copy or a shared entry by its id.
+
+### Character slots
+
+`slots` names the places that characters fill:
+
+```yaml
+slots:
+  hero1:
+    kind: creature                        # not a shared kind
+    fields: { seat: party, pos: start }   # set on whatever fills it
+```
+
+`options.characters` is what fills them, by slot name. A declared slot with no
+character, and a character for no declared slot, are refused. Core reads no
+export, so it refuses every character given, and a scenario with a slot does not
+load.
 
 ## What an agent is told
 
