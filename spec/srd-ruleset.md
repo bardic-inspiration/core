@@ -245,9 +245,36 @@ forget it.
   its space is a cube of 1, 8, 27, or 64 cells, listed by the derived `cells`.
   Being Prone doesn't change it.
   "4 per square" for Tiny creatures is `excluded` in the ledger.
-- **Fitting.** A space fits where none of its cells is filled. There is no
-  squeezing: a creature needs its whole space, so a Large one needs a passage
-  two levels high.
+- **Fitting.** A space fits where none of its cells is filled. For a creature with
+  a Burrow Speed, `earth` counts as open here, so it is never squeezed by earth.
+- **Squeezing.** Where a creature's whole space doesn't fit at its `pos`, and the
+  space of a creature one size smaller does, the creature is *squeezed*: that
+  smaller space, a cube one cell less on every side from the same `pos`, is its
+  space. A Large creature takes 1 cell, a Huge one 8, and a Gargantuan one 27.
+  - **The opening** may be narrow in width, in height, or in both: a door, a low
+    tunnel, or a hole in a floor. A Large creature goes through one of 1 cell, a
+    Huge one needs 2 by 2, and a Gargantuan one 3 by 3. Smaller creatures take
+    one cell whatever their size, so they never squeeze.
+  - Only filled cells squeeze a creature. It can't squeeze between two others.
+  - **Moving squeezed is Difficult Terrain**: a [step](#movement-and-falling)
+    that ends squeezed costs 5 feet more, once, whatever else is in the cell.
+    A trait that lets a creature through a space as narrow as 1 inch, such as
+    Amorphous, takes that cost away.
+  - **A creature may stop, act, and end its turn squeezed.** It has its whole
+    space again as soon as that fits, which costs nothing.
+  - Everything measured from a creature's space (distance, reach, sight, cover,
+    areas, overlap, what holds it up) uses the smaller one. Its size is the same,
+    and its attack rolls and saving throws don't change.
+    Why: the SRD 5.2 lists "a narrow opening sized for a creature one size
+    smaller than you" as Difficult Terrain and says no more. The penalties to
+    attacks and Dexterity saves are an earlier edition's.
+  - Only its own movement takes a creature with its whole space into a place where
+    it is squeezed. One that grows, is pushed or pulled, or arrives by magic needs
+    its whole space. A scenario may place a creature squeezed.
+
+  Why: being squeezed is worked out from `pos` and the map, never stored, so the
+  two can't disagree. It also means a Large creature may stand in the last cell
+  before a wall, squeezed, which is how it lines up with a door.
 - **Distance** between two creatures, for range, reach, and every other measure,
   is the least `distance` between a cell of one and a cell of the other. A
   creature 10 feet up is out of a 5-foot reach.
@@ -272,19 +299,19 @@ forget it.
   `magic` adds a source for a spell such as Levitate. `hold` is a field of the
   creature, `ground` by default, that each step sets. A creature that nothing
   holds up [falls](#movement-and-falling).
-- **Growing.** A creature whose size grows keeps its anchor when its new space
-  fits there. Otherwise the anchor moves to the first cell, in the space's
+- **Growing.** A creature whose size grows keeps its anchor when its new whole
+  space fits there. Otherwise the anchor moves to the first cell, in the space's
   order, where the new space fits and covers every cell the creature covered.
   When there is none, as under a low ceiling, the change of size or form does
   not happen, and what it cost is spent.
 - **Riding.** While it rides, a rider's space is its mount's, and the two don't
   count as overlapping. Reach, range, and lines to and from the rider are
   measured from that space, and it falls when its mount does.
-- **What an agent is told.** `known` holds the creature's own squares on a side
-  and its speeds, `me` its own `hold`, and `contact` the squares on a side and
-  the `hold` of each creature it reports. With `pos`, a gate works out a space,
-  a distance, and whether something stands or flies from evidence alone. Every
-  layer is public.
+- **What an agent is told.** `known` holds the squares on a side of the creature's
+  own size and its speeds, `me` its own `hold`, and `contact` the `hold` of each
+  creature it reports and the squares on a side it takes up there, squeezed or
+  not. With `pos`, a gate works out a space, a distance, and whether something
+  stands or flies from evidence alone. Every layer is public.
 - **The map answers what the SRD leaves to the GM**: how much an object covers,
   whether a surface is hard to climb, and how high an obstacle to jump is. So no
   rule unit about position is `referee` in the ledger.
@@ -296,44 +323,65 @@ forget it.
   |---|---|
   | `filled(c: cell): bool` | Whether the cell is filled |
   | `spaceAt(at: cell, side: int): list<cell>` | The cells of a space |
-  | `fits(at: cell, side: int): bool` | Whether a space fits there |
+  | `fits(at: cell, side: int, digs: bool): bool` | Whether a space fits there. `digs` is whether the creature has a Burrow Speed |
+  | `roomAt(at: cell, side: int, digs: bool): int` | The squares on a side that a creature of `side` takes up there: `side` where that fits, `side - 1` where it is squeezed, and 0 where it can't be |
   | `rests(at: cell, side: int): bool` | Whether the ground holds it up there |
   | `feetBetween(a: cell, sideA: int, b: cell, sideB: int): int` | The distance between two spaces |
   | `clearLine(a: cell, sideA: int, b: cell, sideB: int): bool` | Whether one has a line to the other |
   | `lineCells(a: cell, b: cell): list<cell>` | The cells strictly between two, on the line the [reference host](../docs/host.md#vertical-space) walks |
   | `coverFrom(a: cell, sideA: int, b: cell, sideB: int, screens: list<cell>): int` | The [cover](#cover-and-areas) `b` has from `a`: 0 none, 1 Half, 2 Three-Quarters, 3 Total. `screens` are the cells of other creatures |
 
-  `feetBetween` asks the host once, for the nearest cell of each space.
+  In the other functions a creature's `side` is what `roomAt` gave, so one that is
+  squeezed is measured by the space it has. `feetBetween` asks the host once, for the nearest
+  cell of each space.
   Why: comparing every pair takes 4,096 questions for two Gargantuan creatures.
 
 **Writing a map.**
 
-- A map draws every level, lowest first, because an overhang, a window, and a
-  cellar can't be read from one picture. A level that repeats an earlier one is
-  a YAML alias, so a map costs its different levels and a line for each other
-  one:
+- **Most maps are one picture.** A legend entry says [how many levels its cell
+  fills](../SPEC.md#heights-in-a-maps-legend), and what is left above is air:
 
   ```yaml
-  legend: { '.': {}, '#': { terrain: rock }, 'w': { low: 3 }, '/': { terrain: stairs } }
+  levels: 8
+  legend:
+    ' ': {}                              # nothing: here, a pit 5 feet deep
+    '.': { terrain: rock }               # the ground
+    '^': { terrain: rock, levels: 2 }    # a ledge 5 feet above it
+    '#': { terrain: rock, levels: 4 }    # a wall 15 feet high
   rows:
-    - ['########', '#/##...#', '#....w.#', '########']   # the lower room, its first stairs, and a low wall
-    - ['########', '#./#...#', '#......#', '########']
-    - ['########', '#../####', '########', '########']   # the floor between, open over the stairs
-    - &room ['########', '#......#', '#......#', '########']
-    - *room
-    - &air ['........', '........', '........', '........']
-    - *air
+    - ['..........', '.####...^^', '.....  .^^', '..........']
   ```
 
-- **A floor fills a level.** Two storeys with 10-foot rooms are 5 levels: two of
-  room, one of floor, two of room.
+- **A second picture** adds what stands on something else or hangs over it, such
+  as a low wall on this ground, a floor, a window, or the top of a door. Its empty
+  cells keep what the first one put there. This house has two storeys:
+
+  ```yaml
+  levels: 7
+  legend:
+    '.': {}
+    '#': { terrain: rock, levels: 5 }    # an outer wall
+    '2': { terrain: rock, levels: 2 }    # what the third stair stands on
+    '=': { terrain: rock }
+    'w': { low: 3 }
+    '/': { terrain: stairs }
+  rows:
+    - ['########', '#/=2...#', '#....w.#', '########']   # the lower room, its first stairs, and a low wall
+    - ['........', '../.....', '........', '........']
+    - ['........', '.../===.', '.======.', '........']   # the floor between, open over the stairs
+  ```
+
+- **A wall or a floor fills a whole cell**, so each is 5 feet thick. Two storeys
+  with 10-foot rooms are 5 levels: two of room, one of floor, two of room.
+  Why: a thin one stands between two cells, and the format blocks movement and
+  sight only in a cell. v2.1.0 leaves thin ones out.
 - **A pit** is drawn below the ground, which then stands a level or more above
   the bottom of the map. A trapdoor is a filled cell that a rule opens, and what
   stood on it falls.
 - **The map's top is the ceiling.** Nothing flies above it, so a map has as many
   levels of air as its flyers should have.
 
-**Not changing.** The [format](../docs/format.md#vertical-space) and the [host contract](../docs/host.md#vertical-space).
+**Not changing.** The [format](../docs/format.md#vertical-space), beyond [heights in a map's legend](../SPEC.md#heights-in-a-maps-legend), and the [host contract](../docs/host.md#vertical-space).
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
@@ -350,10 +398,10 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   of its own, so a creature may act between two.
   Why: a Fly Speed of 60 feet reaches 15,625 cells in open air. A step offers at
   most 26 for each mode.
-- **A step** must fit where it ends. A step that changes more than one
-  coordinate must also fit at every place reached by making only some of those
-  changes, which is the grid's Corners rule for a whole space. Stairs are the
-  exception.
+- **A step** must fit where it ends, whole or [squeezed](#position). A step that
+  changes more than one coordinate must also fit, with as many squares on a side
+  as it ends with, at every place reached by making only some of those changes,
+  which is the grid's Corners rule for a whole space. Stairs are the exception.
 - **Modes.** Each uses its own speed. What is left of a speed is that speed,
   with what Dash added, less every foot moved this turn in any mode.
 
@@ -367,17 +415,18 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   | `burrow` | Burrow Speed | None | Into, through, and out of `earth`, which only this mode enters |
 
 - **Cost.** A step costs 5 feet, 5 more when its mode costs extra, and 5 more
-  when a cell it enters is Difficult Terrain: one whose terrain is `difficult`
-  or `stairs`, that has a `low` obstacle, or that is in the space of a creature
-  that is neither Tiny nor an ally. The dearest cell sets the cost.
+  when it ends [squeezed](#position) or a cell it enters is Difficult Terrain:
+  one whose terrain is `difficult` or `stairs`, that has a `low` obstacle, or
+  that is in the space of a creature that is neither Tiny nor an ally. The
+  dearest cell sets the cost, and Difficult Terrain counts once.
 - **Paths.** The same functions are the `step`, `passable`, and `cost` of a
   [path](../docs/format.md#paths), `way`, that takes the mover and the mode,
   so a way costs what its steps cost. No rule asks `reachable` for a flyer: the
   search would pass the [node limit](../docs/format.md#paths).
 - **Stairs.** From a space with a lowest cell in `stairs`, a creature may walk
-  to the level above, over any side or corner, when it fits there and directly
-  above where it stands. It walks back down the same way. No other step of
-  `walk` changes level.
+  to the level above, over any side or corner, when it fits there and, with the
+  same squares on a side, directly above where it stands. It walks back down the
+  same way. No other step of `walk` changes level.
 - **Climbing.** A place to hold is a space with a cell of `ladder`, or with a
   cell that has a filled cell of the map among the eight around it, on its own
   level or the level below. The level below is what lets a creature climb over
@@ -390,7 +439,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
     cell above.
 - **Jumping** is an intent of its own, `jump`, whose `to` is where the jump
   ends. The creature passes each place on the way as a step does: it must fit
-  there, pays 5 feet of Speed for it, and may provoke an Opportunity Attack. A
+  there, pays 5 feet of Speed for it, or 10 where it is squeezed, and may provoke
+  an Opportunity Attack. To land squeezed is to land in Difficult Terrain. A
   jump's feet are halved unless the creature has just walked 10 feet, and count
   in whole squares.
   - **A Long Jump** covers up to the Strength score, on one level and in one of
@@ -429,8 +479,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   - It may land in the space of another creature, and then the rule for ending a
     turn there applies.
 - **Being moved.** A push or a pull goes along the level unless its text says
-  otherwise, stops at the first place where the space doesn't fit, and sets
-  `hold` to `ground` unless the creature is flying.
+  otherwise, stops at the first place where the space it has doesn't fit, and
+  sets `hold` to `ground` unless the creature is flying.
 - **In a scenario** a creature may be placed in the air with `hold: flying`. Any
   other with nothing under it falls before the first decision.
 
@@ -510,8 +560,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
     then asks which of four ways it runs.
   - An area put at a point with no line to it comes into being at the last cell
     the line reaches, as the SRD says of an unseen point. A creature that would
-    arrive at one, or where it doesn't fit, appears in the nearest free space
-    that the caster has a line to.
+    arrive at one, or where its whole space doesn't fit, appears in the nearest
+    free space that the caster has a line to.
 - A test compares the sets offered with those of every point in range, worked
   out one by one.
 
@@ -782,12 +832,3 @@ spell.
 **Not changing.** How a test is written ([`docs/testing.md`](../docs/testing.md)), and what a recorded match holds.
 
 **Makes false.** Nothing found.
-
-## Open questions
-
-Not contract. Resolve one by editing this file, then delete it here.
-
-- **May a creature enter an opening one size too small for it?** The SRD 5.2 has
-  no squeezing rule by name, but its list of Difficult Terrain has "a narrow
-  opening sized for a creature one size smaller than you". So a Large creature
-  could go through a 5-foot door, at double cost. [Fitting](#position) refuses it.

@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Functions](#functions), [Public globals](#public-globals), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Functions](#functions), [Public globals](#public-globals), [Heights in a map's legend](#heights-in-a-maps-legend), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -184,6 +184,71 @@ intents:
 - [`docs/decisions.md`](docs/decisions.md#choose): what a request holds; and under [Evidence](docs/decisions.md#evidence), what an agent decides on.
 - [`docs/api.md`](docs/api.md#drivers): the table of a request's fields.
 - [`docs/matches.md`](docs/matches.md#hidden-information) and [`docs/architecture.md`](docs/architecture.md#concepts): an agent's evidence is its reports, its recall, and the public kinds and map.
+
+## Heights in a map's legend
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** In a [vertical space](docs/format.md#vertical-space), a legend entry may say
+how many levels its cell fills, and a map may have levels that it doesn't draw.
+Why: a wall, a ledge, or a pit is the same from its foot to its top, so one
+picture can say what a picture for each level says now. Of the rulesets planned,
+only 5e has a vertical space. The key names nothing of 5e's.
+
+**Shape.**
+
+```yaml
+format: 4
+map: { id: tower }
+ruleset: { id: siege, version: 0.1.0 }
+levels: 6
+legend:
+  ".": {}
+  "#": { solid: true, levels: 4 }     # a wall, on levels 0 to 3
+  "=": { solid: true }                # a floor, on its own level
+  "o": { solid: false }               # an opening
+rows:
+  - ["####", "#..#", "####"]          # level 0
+  - ["....", "o...", "...."]          # level 1: a window in the wall
+  - ["....", ".==.", "...."]          # level 2: a floor between the walls
+```
+
+- `levels` in a legend entry is a whole number, 1 or more, and 1 when left out.
+  A symbol drawn on level `z` reaches the levels `z` to `z + levels - 1` of its
+  column, the cells with its `x` and `y`.
+- **`rows` are the lowest levels**, from 0 up with none skipped. A map's
+  `levels` may be more than the pictures it draws. Left out, it is the number of
+  pictures.
+- **A cell holds what the highest symbol that reaches it says.** Of the symbols
+  drawn in its column, on its own level or below, that reach it, the one drawn
+  highest gives all its layers, those the entry doesn't name at their defaults.
+  So the window above is open on level 1, and the wall goes on above it.
+- **An empty entry, `{}`, says nothing**, so a cell drawn with it holds what
+  reaches it from below. To open a cell that a lower symbol reaches, an entry
+  names a layer, as `o` does.
+- A cell that nothing reaches holds every layer's default, on a level that is
+  drawn or above the pictures.
+- `cells` wins over the pictures and over what reaches a cell from below, in that
+  one cell. An entry of `cells` is one cell high.
+- **A map loads as the same data as the map that draws every level**, so its
+  hash, its log, what a host is given, and what a driver sees are the same.
+- Refused by `loadMap` (`INV-2`):
+  - a symbol whose levels reach above the top of the map, naming the row, whatever
+    a higher symbol or `cells` says;
+  - a `levels` that is not a whole number of 1 or more, and one in an entry that
+    names no layer, naming the entry;
+  - a map's `levels` that is fewer than its pictures.
+
+  As with an entry's layers, an entry that no picture draws is not checked.
+- Where the ruleset declares a [layer](docs/format.md#space) named `levels`, the
+  key is that layer, and a symbol fills one cell. In a flat space, `levels` in an
+  entry is an undeclared layer.
+
+**Not changing.** Every map v2.0.0 loads, which loads as the same data. The size of a picture, `places`, a scenario's inline `space`, which has no picture, and the [host contract](docs/host.md#vertical-space).
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#maps): `legend` holds only layers, an empty entry is every layer at its default, and a size that disagrees with the picture is refused; and under [Vertical space](docs/format.md#vertical-space), `rows` draws every level.
 
 ## The content level
 
