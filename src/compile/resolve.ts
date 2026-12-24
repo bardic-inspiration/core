@@ -318,11 +318,12 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       if (composed) {
         if (value !== undefined) issue('invalid', `${path}.value`, 'a composed derived value takes combine and sources in place of value');
         if (combine === undefined) lacks('combine', 'a composed derived value');
-        if (derivedDoc.each !== undefined) issue('invalid', `${path}.each`, 'a composed derived value takes no each');
       }
       const derivedType = derivedDoc.type === undefined ? INT : type(derivedDoc.type, `${path}.type`);
-      if (combine !== undefined && derivedDoc.type !== undefined && !COMBINES[combine].includes(derivedType.k)) {
-        issue('type', `${path}.combine`, `"${combine}" does not combine ${derivedDoc.type}: it takes ${COMBINES[combine].join(' or ')}`);
+      // With `each`, the sources give one key's value, and `combine` is over those.
+      const combined = derivedDoc.each !== undefined && derivedType.k === 'map' ? derivedType.val : derivedType;
+      if (combine !== undefined && derivedDoc.type !== undefined && !COMBINES[combine].includes(combined.k)) {
+        issue('type', `${path}.combine`, `"${combine}" does not combine ${showType(combined)}: it takes ${COMBINES[combine].join(' or ')}`);
       }
       let each: { variable: string; keys: string[] } | undefined;
       if (derivedDoc.each !== undefined) {

@@ -9,8 +9,9 @@ bundled driver of [format 4](../docs/format.md#driver-requests). Every
 expression a behavior set writes is an [evidence
 expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public
-constants, and the [public map](../docs/format.md#the-public-map), and nothing
-else of the state.
+constants, [public kinds](../docs/format.md#public-kinds) and
+[globals](../SPEC.md#public-globals), and the
+[public map](../docs/format.md#the-public-map), and nothing else of the state.
 
 Wherever this spec writes `exp`, `ln` or `pow`, it means
 [core's](../docs/architecture.md#deterministic-math).
@@ -35,13 +36,128 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** A **precedent** is an action the deciding agent has evidence of: who appeared
 to act, as the key the agent knows them by, which intent it looked like, how
-old it is, and the actor's archetype and kind where the ruleset reports them.
-Precedents come from the agent's evidence alone. How a ruleset's reports
-supply them is an [open question](#open-questions); the rules below take the
-list as given, oldest first.
+old it is, and the actor's archetype and kind where the agent knows them.
+The rules tell each witness what it saw, as a [report](../docs/format.md#reports).
+A behavior set says how to read those reports as precedents, in two sections
+beside `helpers` and `considerations`: `precedents` and `actors`.
+
+Why: that a report means "this agent chose that intent" is an inference, and
+inference is the strategy's ([Strategy and evidence](#strategy-and-evidence)).
+A mark on the report would have the ruleset name a concept that only the
+bundled driver has.
 
 A behavior profile configures how many precedents it reads and how it weighs
 them. Neither changes what the agent can recall.
+
+**Shape.** The three parts below: how a set [reads precedents](#reading-precedents),
+how a profile [weighs them](#weighing-precedents), and the kit pattern by which
+a ruleset [tells what others did](#telling-what-others-did).
+
+**Not changing.** What the agent holds and recalls, and any rule in which forgetting has a mechanical effect. The ruleset format: a report declares nothing about precedents, and a ruleset that tells no one what others did needs no change.
+
+**Makes false.**
+
+- [`docs/format.md`](../docs/format.md#behaviors): a behavior holds scores, terms, `chooseParam`, and goals; and under [Inheritance and merging](../docs/format.md#inheritance-and-merging), what a later set adds to or replaces.
+- [`docs/format.md`](../docs/format.md#evidence-scope): the list of a behavior set's expressions.
+- [`docs/format.md`](../docs/format.md#patterns): the patterns the kit holds.
+
+### Reading precedents
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** `precedents` turns each item of one list into a precedent. `actors` lists the
+agents that the deciding agent can tell apart, and what it knows each to be.
+
+**Shape.**
+
+```yaml
+# hold 'em: players are public entities, and `game.hand` is a public global
+precedents:
+  each: r
+  in: recall.acted
+  actor: r.fields.who
+  intent: r.fields.did
+  age: "game.hand - r.fields.at"
+actors:
+  - { each: p, in: all.player, key: p.id, kind: "'player'" }
+```
+
+```yaml
+# 5e: creatures are contacts, and the round is reported
+precedents:
+  each: r
+  in: recall.acted
+  actor: r.fields.who
+  intent: r.fields.did
+  age: "reports.clock[0].fields.round - r.fields.at"
+actors:
+  - { each: c, in: recall.contact, key: c.key, archetype: c.fields.looks, kind: "'creature'" }
+```
+
+- `precedents` is one mapping, and `actors` a list of entries. `in` is a list,
+  and `each` names its item in the expressions beside it. Each is an evidence
+  expression and may call the set's helpers. They read for the agent, not for
+  an intent, so `actor` is not in scope.
+- Where each part of a precedent comes from:
+
+  | Part | Comes from | When the evidence lacks it |
+  |---|---|---|
+  | Actor | `precedents.actor`, a string: the key the rules told the witness | Required. An expression can supply what the report does not: in a game with one opponent, `"'opponent'"`. |
+  | Intent | `precedents.intent`: a field declared as an enum of intent names, or the name of one intent | Required. A report that always means one intent is given its name: `"'fire'"`. |
+  | Age | `precedents.age`, a number. Below 0 it counts as 0. | Left out, every age is 0. |
+  | Archetype | `archetype`, a string, in the entry of `actors` whose `key` equals the actor | Left out, or `''`: the actor has none. |
+  | Kind | `kind`, a string, in the same entry | Left out, or `''`: the actor has none. |
+
+- **Several entries.** Entries are read in the order written, and each entry's
+  items in the order of its `in`. The first whose `key` equals the actor
+  describes it. An actor that no entry lists is still a precedent's actor, with
+  no archetype and no kind.
+- **Order.** Precedents run from the greatest age to the least, and those of
+  equal age in the order `in` gives them. The last is the most recent.
+  Recall is in key order, so actions told with one time are not in the order
+  they were taken. That matters only where `memory.length` cuts between them, and
+  a ruleset that wants the exact order tells a finer time.
+- **Age is in the units of a clock the agent can read:** a reported time or a
+  [public global](../SPEC.md#public-globals). Core supplies none, so time an agent was not told of never
+  ages a precedent. An age that is not a finite number is a `RuleError`.
+- **`recall` or `reports`** is the author's choice in `in`. From `recall`, the
+  effects that [edit it](../docs/format.md#recall) change precedents with no
+  further rule, and a fabricated precedent reads like any other.
+- A later set replaces `precedents` whole, and `actors` whole.
+- **A ruleset that reports no actors.** Its behavior sets write neither section,
+  and compile and score as they do without this feature. Battleship tells the
+  defender nothing of a shot, so it has no precedents.
+- Refused at compile time (`INV-2`), on the sets as merged and the behaviors
+  with all they inherit:
+  - an expression outside evidence scope, or an `each` that takes a name a
+    helper's param may not take, or `actor`;
+  - `precedents` without `each`, `in`, `actor` or `intent`, or an entry of
+    `actors` without `each`, `in` or `key`;
+  - an `in` that is not a list, an `actor`, `key`, `archetype` or `kind` that
+    is not a string, or an `age` that is not an `int` or a `number`;
+  - an `intent` that is neither a string literal naming an intent of the ruleset
+    nor a direct read of one field of the item (`r.fields.did`, or `e.did` for a
+    public entity) whose declared type is an enum whose every value names an
+    intent;
+  - `memory`, `priors`, `predict` or `predictTop` in a set with no
+    `precedents`, and `predict` or `predictTop` in one with no `actors`;
+  - a `memory.decay` other than `none` when `precedents` gives no `age`;
+  - `priors.byArchetype`, or a `priors.archetypeShare` above 0, when no entry of
+    `actors` gives an `archetype`, and `priors.byKind` when none gives a `kind`;
+  - `predict` or `predictTop` in `precedents`, `actors` or `memory`, directly or
+    through a helper: a prediction is worked out from them.
+
+  Why the direct read: to an expression an enum's value is a string, so only the
+  field's declaration says which values it can hold. An extension whose own
+  intent is told adds it to that enum, which the base opens (`enums.deed.+`).
+  Why refuse settings with nothing to read: they are a mistake in the set, and
+  ignoring them would hide it.
+
+### Weighing precedents
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** A behavior's `memory` says how many precedents it reads and how much each counts.
 
 **Shape.**
 
@@ -57,12 +173,110 @@ them. Neither changes what the agent can recall.
   A literal `halfLife` must be greater than 0 (`CompileError`).
 - [`extends`](../docs/format.md#inheritance-and-merging) inherits `memory`,
   and a child overrides its settings one by one.
-- Age is in the units of a clock the ruleset reports. Core supplies none, so
-  time an agent was not told of never ages a precedent.
 
-**Not changing.** What the agent holds and recalls, and any rule in which forgetting has a mechanical effect.
+**Not changing.** What an agent recalls: a profile that reads fewer precedents forgets none.
 
 **Makes false.** [`docs/format.md`](../docs/format.md#behaviors): a behavior holds scores, terms, `chooseParam`, and goals.
+
+### Telling what others did
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** The kit's `witness` pattern keeps, for each agent, a bounded record of the actions
+it was told of. The ruleset still says who witnesses what.
+Why: a delivery replaces what is held at its key, so a record needs one key
+an action, and recall never shrinks by itself, so the keys must come round
+again. A card game and a tactical one need the same bookkeeping.
+
+**Shape.**
+
+```yaml
+# kit/patterns.yaml
+witness:
+  params:
+    kind: { doc: The agent kind that is told. }
+    report: { doc: The report's name. }
+    intent: { doc: The enum of the intents that can be told. }
+    slots: { doc: How many actions an agent recalls., default: 32 }
+  emits:
+    kinds:
+      ${kind}:
+        fields:
+          ${report}Count: { type: int, default: 0 }
+    reports:
+      ${report}:
+        fields: { who: string, did: "${intent}", at: int }
+    procedures:
+      ${report}To:
+        params: { to: "${kind}", who: string, did: "${intent}", at: int }
+        do:
+          - set: { "to.${report}Count": "to.${report}Count + 1" }
+          - observe:
+              to: to
+              report: ${report}
+              key: "string(to.${report}Count % ${slots})"
+              with: { who: who, did: did, at: at }
+```
+
+A ruleset uses it, and calls the procedure for each witness of each action it
+chooses to show:
+
+```yaml
+# hold 'em: every other player sees each action
+uses:
+  - { pattern: witness, with: { kind: player, report: acted, intent: action, slots: 64 } }
+enums:
+  action: [fold, check, call, raise, allIn]      # every value names an intent
+procedures:
+  tell:
+    params: { by: player, did: action }
+    do:
+      - each: watcher
+        in: "all.player.filter(p, p.id != by.id)"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.hand }
+# the last effect of `raise`, and so for each intent:
+#   - call: tell
+#     with: { by: actor, did: "'raise'" }
+```
+
+5e writes the same with creatures, at the start of each intent it shows, and
+tells only those in sight:
+
+```yaml
+uses:
+  - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: 32 } }
+enums:
+  deed: [attack, cast, dash]                     # and each other intent it shows
+reports:
+  clock: { recall: false, fields: { round: int } }   # told with the creature's own state
+  contact:
+    subject: creature
+    fields: { looks: string }                    # what it appears to be, beside its other fields
+procedures:
+  tell:
+    params: { by: creature, did: deed }
+    do:
+      - each: watcher
+        in: "all.creature.filter(c, c.id != by.id && !c.defeated && lineOfSight(c.pos, by.pos))"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.round }
+```
+
+- `who` is the key by which the witness knows the actor: the id of a public
+  entity, or the key of the witness's own [contact](../docs/format.md#recognition).
+  It equals the `key` that the behavior set's `actors` gives.
+- An agent recalls its last `slots` actions, and an older one is replaced.
+  `memory.length` cuts within them.
+- The count is private, and each witness has its own.
+  Why: the keys of a count shared by all would show a witness that something
+  acted out of its sight (`INV-6`).
+
+**Not changing.** The runtime: the pattern expands to a field, a report and a procedure that a ruleset could write by hand (`INV-1`), and a ruleset may tell its actions another way.
+
+**Makes false.** [`docs/format.md`](../docs/format.md#patterns): the patterns the kit holds.
 
 ## Prediction
 
@@ -82,15 +296,19 @@ Nothing of the other agent's is played forward.
     to pseudo-counts that replace `default`'s for the intents they name;
   - `precedentWeight` (`w_mem`, ≥ 0, default `1`) and `archetypeShare` (in
     `[0, 1]`, default `0`).
-  For a target `T`, whose archetype and kind are the ones reported to the
-  deciding agent, if any, `prior(i)` is `byArchetype[T's archetype][i]`, else
-  `byKind[T's kind][i]`, else `default[i]`, else `0`.
+  For a target `T`, whose archetype and kind are the ones that
+  [`actors`](#reading-precedents) gives, if any, `prior(i)` is
+  `byArchetype[T's archetype][i]`, else `byKind[T's kind][i]`, else
+  `default[i]`, else `0`.
+  Refused at compile time (`INV-2`): an intent name the ruleset does not
+  declare, and a member of `byKind` that names none of its kinds.
 - [`extends`](../docs/format.md#inheritance-and-merging) inherits `priors`,
   and a child overrides them by intent name.
 - **Counts.** `decayedCount(T, i)` is the sum of `weight` over the
   precedents (as the behavior's `length` cuts them) whose actor is `T` and
   intent is `i`, plus `archetypeShare` times the same sum over precedents
-  of other actors whose reported archetype is `T`'s.
+  of other actors whose archetype is `T`'s. A target with no archetype has no
+  such share: two actors with none are not alike.
 - **Candidates.** The intents with `prior(i) + w_mem * decayedCount(T, i) > 0`,
   at most `MAX_PREDICTED_INTENTS` of them: when there are more, those with
   the greatest value, ties broken by the registry's declaration order.
@@ -108,9 +326,10 @@ Nothing of the other agent's is played forward.
   - `predictTop(target): string` — the candidate with the highest
     probability, ties broken by declaration order, or `''` when there is no
     candidate.
-  `target` is a [contact key](../docs/format.md#recognition) current for the
-  deciding agent (`RuleError` otherwise), so two disguises of one agent are
-  two targets until a rule connects them. More than
+  `target` is a key that [`actors`](#reading-precedents) lists for the deciding
+  agent (`RuleError` otherwise): a public entity's id, or a contact's key, so
+  two disguises of one agent are two targets until a rule connects them. A
+  target with no precedent of its own is predicted all the same. More than
   `MAX_PREDICTION_TARGETS` distinct targets in one decision is a `RuleError`.
 - Within a profile, predictions are cached per `(decidingAgent, target)`
   and recomputed only when the deciding agent's evidence changes. Scoring a
@@ -119,37 +338,6 @@ Nothing of the other agent's is played forward.
 **Not changing.** What an agent perceives (`INV-6`), and every expression outside a behavior set: `predict` and `predictTop` are a behavior's alone.
 
 **Makes false.** If the cache outlives a request, [`docs/decisions.md`](../docs/decisions.md#choose): bundled drivers keep no private state between decisions; and [`docs/format.md`](../docs/format.md#behaviors): a utility seat keeps nothing between requests.
-
-## Selection
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A behavior says how its scores become a choice: the best option, or a weighted draw.
-Why: weighted selection gives varied play from one behavior; whole-number
-weights keep the draw the same in every engine (`INV-3`, `INV-5`), and `q`
-keeps their total in range however many options are kept.
-
-**Shape.**
-
-- A behavior declares `select`:
-  - `{ mode: best }` (default): picks the highest-scoring option, breaking
-    ties uniformly from the seat's stream, as today;
-  - `{ mode: weighted, top?: number, temperature?: number }`:
-    1. sorts options by score descending, then index ascending, and keeps
-       the first `top` (default all), `n` of them;
-    2. gives each kept option the whole-number weight
-       `Math.round(exp((score_i - score_max) / temperature) * q)`, where
-       `q = min(1_000_000, Math.floor((2 ** 31 - 1) / n))` and `temperature`
-       (default `1.0`) must be `> 0`;
-    3. draws `r = pick(total)` from the seat's stream and chooses the first
-       kept option whose running total of weights exceeds `r`.
-  `temperature` is in the units of the behavior's scores.
-- [`extends`](../docs/format.md#inheritance-and-merging) inherits `select`,
-  and a child overrides it.
-
-**Not changing.** The default, and the seat's stream, which stays apart from the rules' dice.
-
-**Makes false.** The utility driver takes the option its behavior scores highest: [`docs/decisions.md`](../docs/decisions.md#choose), [`docs/format.md`](../docs/format.md#behaviors), and [`docs/api.md`](../docs/api.md#drivers).
 
 ## Explaining a choice
 
@@ -274,6 +462,9 @@ barbarian.
 - The mechanics compile and run under a variety of configurations in more
   rulesets than the 5e one (`INV-1`), including at least one non-tactical
   ruleset (such as seven-card stud, hold 'em, or gin rummy).
+- The rulesets it is measured on, 5e and hold 'em, [tell what others
+  did](#telling-what-others-did). Hold 'em's `acted` is the one report that
+  outlives a hand: a player's record of the others builds up over the match.
 - **Exposed measures:** `analyzeMatch(registry, scenario, log, behaviors)`
   (and `analyzeMatches` over a suite of matches, exported from `src/index.ts`)
   reports:
@@ -309,7 +500,10 @@ barbarian.
 
 **Not changing.** What a match record holds: these measures are worked out after play and reach no driver.
 
-**Makes false.** [`docs/api.md`](../docs/api.md#every-export): the list of exports.
+**Makes false.**
+
+- [`docs/api.md`](../docs/api.md#every-export): the list of exports.
+- [`docs/rulesets/holdem.md`](../docs/rulesets/holdem.md): nothing outlives a hand, and the end of a hand withdraws every report.
 
 ## Open questions
 
@@ -320,10 +514,3 @@ Not contract. Resolve one by editing this file, then delete it here.
   path whose `cost`, `step`, and `passable` read only public layers would
   disclose nothing more, but most paths also price or bar occupied cells,
   which an agent knows only from its reports.
-- **How do a ruleset's reports supply precedents?** Core keeps no list of
-  perceived actions, and a recalled value carries no age or order. Does a
-  behavior set map a declared report's fields to actor, intent, and age, does
-  the ruleset mark one report as its record of actions, or does the kit supply
-  a pattern for both? Prediction and decay can't be built until this is
-  settled. It must work for a ruleset that reports no actors, and it must not
-  make core tell an agent what the rules did not.

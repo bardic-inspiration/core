@@ -345,7 +345,6 @@ would settle. A round is recorded as above, and none of them gates a release.
 | **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |
-| **Legality that looks ahead.** Write flying kings, castling, en passant and a choice of promotion as format 4 documents; the open question is in [`SPEC.md`](../SPEC.md) "Open questions". | Whether the rules' existing expressions and effects reach them, or the language needs a shared, parametrized expression. |
 
 ## Checking by hand
 

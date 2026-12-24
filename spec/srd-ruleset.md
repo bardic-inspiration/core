@@ -50,7 +50,10 @@ a gate-checked measure of how much of the SRD it covers.
   tests cannot exercise is stubbed: present in the ruleset with no combat
   effect, and listed as `stubbed` in the ledger.
 - **The ruleset is the format's proof.** A rule the format cannot express is a
-  gap in the format, never code in the ruleset (`INV-1`).
+  gap in the format, never code in the ruleset (`INV-1`). The hard cases,
+  [footprints and height](#position), [changing form](#stat-blocks-and-forms),
+  and [multiclass slots](#spell-slots), need nothing that
+  [`SPEC.md`](../SPEC.md) and the format don't have.
 - **Its completeness is its own.** How much of the SRD it models is measured
   by its ledger and carried by its `version`; core's quality bars do not
   depend on it ([v2.1.0](../SPEC.md#v210--the-build-out)).
@@ -62,8 +65,8 @@ a gate-checked measure of how much of the SRD it covers.
 
 **Makes false.** Every statement about the 5e slice, which this ruleset replaces:
 
-- [`docs/format.md`](../docs/format.md#the-rulesets): its entry, its row in the opening table, and the examples written for `dnd-5e-2024-slice`.
-- [`docs/testing.md`](../docs/testing.md#worked-example-the-five-shipped-rulesets), [`docs/batches.md`](../docs/batches.md), [`docs/documentation.md`](../docs/documentation.md#code), and `README.md`: the slice's name and path.
+- [`docs/format.md`](../docs/format.md#the-format): its row in the opening table, and the examples written for `dnd-5e-2024-slice`.
+- [Its page](../docs/README.md#shipped-rulesets), [`docs/testing.md`](../docs/testing.md#worked-example-the-five-shipped-rulesets), [`docs/batches.md`](../docs/batches.md), [`docs/documentation.md`](../docs/documentation.md#code), and `README.md`: the slice's name and path.
 
 ## The hierarchy of documents
 
@@ -79,7 +82,7 @@ its own and is checked against them ([The content level](../SPEC.md#the-content-
 | System | Core itself: format 4, the runtime, the function library, the kit. |
 | Ruleset | `dnd-5e-2024` manifest and modules: kinds, relations, intents, procedures, signals, reactions, paths, the flow, the space. |
 | Extension | Changes to what `dnd-5e-2024` leaves `open`. |
-| Content | `content` documents: `shared` read-only definitions (spells, base item definitions) and `template` instances (monster stat blocks, items, character exports). |
+| Content | `content` documents: `shared` read-only definitions (stat blocks and their attacks, spells, base item definitions) and `template` instances (creatures linked to a stat block, items, character exports). |
 | Scenario | Content placements (`from`), character `slots`, map reference, seats, scheduled end conditions, limits. |
 | Match | A scenario, a seed, seat bindings, and decisions; its log. |
 
@@ -92,8 +95,15 @@ its own and is checked against them ([The content level](../SPEC.md#the-content-
   data, letting the remaining catalog be filled in afterwards.
 - **Behavior sets sit beside content**, compiled against the ruleset and its
   extensions and named by scenarios.
-- **Scenarios place content by reference.** One `template` stat block stands
-  for many creatures, each with its own id, position, seat, and mutable state.
+- **Scenarios place content by reference.** One `shared` stat block stands
+  behind many creatures, each placed from a `template` that links to it, with
+  its own id, position, seat, and mutable state
+  ([Stat blocks and forms](#stat-blocks-and-forms)).
+- **A catalogue brings in what no placement uses yet.** A `shared` entry is in a
+  match only when a placement reaches it. The forms a creature may take and the
+  spells it may prepare are reached through a placed `catalogue`, a private
+  `template` kind of `core` that links to stat blocks, and to which `magic` adds
+  a link to spells.
 
 **Not changing.** What a map or a behavior set is, and what each is checked against.
 
@@ -120,25 +130,40 @@ isolated from each other and from lower-layer procedure bodies.
 
 Requires `[]`. Owns:
 
-Abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
+The `creature` agent kind, with its seat, side, size, abilities, hit points, conditions, saves, and resistances; `statBlock`, `shape`, and what links them to a creature ([Stat blocks and forms](#stat-blocks-and-forms)); `catalogue`; abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
 
 ### The `equipment` module
 
 Requires `[core]`. Owns:
 
-Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), weapons, weapon properties and mastery, attunement, carrying capacity, item parts.
+Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), a creature's reach, the `attack` kind and the link from a stat block to its attacks, weapons, weapon properties and mastery, attunement, carrying capacity, item parts.
 
 ### The `combat` module
 
 Requires `[core, equipment]`. Owns:
 
-`creature` agent kind, initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), multi-square footprints, cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
+Initiative and surprise, action/bonus/reaction/movement economy, 5-foot square pathing (every square 5 feet per SRD 5.2; difficult terrain 10 feet), footprints and height ([Position](#position)), cover, grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
+
+To `creature` it adds speeds, position, `altitude`, initiative, and the turn's
+budgets, and to `statBlock` the speeds.
+
+It owns the reports a creature is told of itself and of others (`me`, `known`,
+`contact`) and the procedure that tells them, which emits
+`creature.told: { who: creature }` when it is done. A module above it that has
+more to tell declares a report of its own, and tells it in a reaction to that
+signal.
+Why: an `observe` gives exactly the fields its report declares, so a field
+added by another module would break the one that tells it.
 
 ### The `magic` module
 
-Requires `[core, combat]`. Owns:
+Requires `[core, equipment, combat]`. Owns:
 
-`spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, single- and multiclass slot tables, pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds).
+`spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, [spell slots](#spell-slots) and pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds).
+
+The lower modules name nothing of its own: a ward against an attack, ending
+concentration on damage, and the one slot a turn are its reactions to their
+signals.
 
 ### The `characters` module
 
@@ -150,13 +175,180 @@ Play-based character creation and level-up intents (levels 1–20), species trai
 
 Twelve modules, one per class: `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`. Each requires `[core, combat, characters]` (+ `magic` / `equipment` as needed).
 
-Each class's features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`docs/format.md`](../docs/format.md#composed-derived-values)).
+Each class's level, an `int` field it adds to `creature`, and its features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`docs/format.md`](../docs/format.md#composed-derived-values)).
 
 ### The `monsters` module
 
 Requires `[core, equipment, combat, magic]`. Owns:
 
 Reusable monster trait and action parts.
+
+## Position
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** Where a creature stands, how much room it takes, and how high it is.
+Why: footprints and height are rules of this ruleset, written as data. The host
+contract stays as it is, and every map stays flat.
+
+**Shape.**
+
+- **The footprint.** `pos` is one `cell`, the lowest `x` and `y` the creature
+  covers. A table gives the squares on a side by the creature's
+  [current](#stat-blocks-and-forms) size: 1 for Tiny, Small, and Medium, 2 for
+  Large, 3 for Huge, 4 for Gargantuan. The derived `cells` lists the squares it
+  covers.
+  "4 per square" for Tiny creatures is `excluded` in the ledger.
+- **Height.** `space` is flat. `altitude` is an `int` on the creature, in feet
+  above the ground: 0 or more, a multiple of 5, 0 by default. A creature is as
+  tall as it is wide, so one at altitude `h` with `n` squares on a side fills
+  the levels from `h` to `h + 5 * (n - 1)`. The difference in height of two
+  creatures is the least between a level of one and a level of the other.
+- **Distance** between two creatures, for range, reach, and every other
+  measure, is the greater of the least `distance` between a square of one and a
+  square of the other, and their difference in height.
+- **Sight.** One creature has a line to another when any square of one has
+  `lineOfSight` to any square of the other.
+- **Overlap.** Two spaces overlap when they share a square and their difference
+  in height is 0. Creatures at different heights may share a square.
+- **Moving.** The anchor steps to a neighbour, and every square of the footprint
+  must be in bounds there. A diagonal step also needs the whole footprint to fit
+  at both squares it passes between. A step costs what the dearest square it
+  enters costs. These are the `passable` and `cost` of a
+  [path](decisions.md#path-distance) that takes the mover.
+- **Other creatures.** A creature may pass through the space of an ally, of an
+  Incapacitated or Tiny creature, and of one two or more sizes larger or
+  smaller. The space is Difficult Terrain unless that creature is Tiny or an
+  ally. No move is offered that ends in a space overlapping one the mover has
+  been told of. A creature that ends a turn overlapping another is Prone, unless
+  it is Tiny or the larger of the two. So an overlap is not a failed check.
+- **No squeezing.** The SRD 5.2 has no rule for it: a creature needs its whole
+  space.
+- **Growing.** A creature whose size grows keeps its anchor when its new
+  footprint is in bounds there. Otherwise the anchor moves to the first cell, in
+  the space's order, whose footprint is in bounds and covers every square the
+  creature covered. When there is none, the change of size or form does not
+  happen, and what it cost is spent.
+- **Flying.** An intent raises or lowers `altitude`, for 5 feet of movement each
+  5 feet, by a creature with a Fly Speed. A creature above the ground that is
+  Incapacitated, Prone, or without a Fly Speed falls at once unless it can
+  hover: `altitude` becomes 0, it takes 1d6 Bludgeoning damage for each 10 feet
+  it fell, 20d6 at most, and it is Prone unless it took no damage.
+- **Areas.** A spell aimed at a point is aimed at a cell on the ground. A Sphere
+  catches each creature within its radius of the point by the distance above.
+  Other shapes catch a creature when they cover one of its squares and reach one
+  of its levels.
+- **What an agent is told.** `known` holds the creature's own squares on a side,
+  `me` its own altitude, and `contact` both for each creature it reports, so a
+  gate works out a footprint and a distance from evidence alone.
+- **Written once.** The cells of a footprint, the distance between two spaces,
+  and whether one has a line to the other are [functions](../SPEC.md#functions)
+  of `combat`, over cells, squares on a side, and altitudes, which the rules,
+  the gates, and the behavior set all call. Each rule that measures has a test
+  with a creature above the ground.
+  Why: a rule that calls `distance` alone ignores height, and nothing fails.
+- **Obstacles have no height.** `blocksMove` and `blocksSight` hold for a whole
+  cell, so nothing flies or sees over a boulder, and no map has two floors. A
+  rule unit that needs either is `referee` in the ledger.
+
+**Not changing.** The [host contract](../docs/host.md), what a map holds, and [vertical space](../docs/format.md#vertical-space), which this ruleset does not use.
+
+**Makes false.** Nothing beyond what the [Goal](#goal) lists.
+
+## Stat blocks and forms
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** A creature's published numbers are an entity of their own, and changing form
+lays another stat block over the creature without writing to it.
+Why: a form that overwrote a statistic would make a character exported in that
+form [fail its import](../SPEC.md#entity-export-and-choice-replay-import), and
+everything it replaced would have to be copied back.
+
+**Shape.**
+
+- **`statBlock` is a kind of its own, `content: shared`.** A monster in play is a
+  `creature` linked to one. A character has none and holds its own statistics as
+  fields. `equipment` and `combat` add to the stat block what they add to a
+  creature's statistics, and a [monster part](#monsters) attaches to the stat
+  block, so a creature in that form has it.
+- **A summon** creates a `creature` and links it to a stat block.
+- **`statBlock` and `attack` are private kinds.** No request lists one. A form
+  and an attack are offered by key, as [contacts](../docs/format.md#attempts) of
+  reports whose `subject` is the stat block or the attack.
+- **A form is an overlay.** A `shape` entity links the creature to the form's
+  stat block, and holds what the form keeps, what becomes of gear, when it ends,
+  and whether its temporary hit points vanish. A creature has at most one, and
+  taking another ends the first. `core` owns the `shape`, `magic` the spell form
+  that makes one, and `druid` the Wild Shape intents.
+- **Each statistic has two values.** A creature's *own* comes from its fields, or
+  from the stat block it was placed with. Its *current* one is the form's while
+  it is in a form, as the table says, and its own otherwise. Each derived value
+  reads one or the other. The hit point maximum reads its own Constitution.
+  Every value that reads its own has a test in a form that differs.
+- **What changes and what stays:**
+
+  | | Wild Shape | Polymorph |
+  |---|---|---|
+  | Read from the form | Size, speeds, Strength, Dexterity, Constitution, Armor Class, senses, attacks, traits | The same, and Intelligence, Wisdom, Charisma, and every proficiency |
+  | Skills and saves | The higher of its own modifier, with its own proficiencies and Proficiency Bonus, and the stat block's | The stat block's |
+  | Stays | The entity: its seat, evidence, recall, position, and the keys others know it by. Hit points and their maximum, Hit Point Dice, creature type, conditions, lasting effects, concentration, spent slots and uses. Also Intelligence, Wisdom, Charisma, class features, feats, languages | The entity, and the same down to spent slots and uses |
+  | Can't | Cast a spell | Cast a spell, speak, or use a class feature |
+  | Gear | Dropped, merged, or worn, as the druid chooses. Merged gear has no effect | Merged |
+  | Temporary hit points gained | The Druid level | The form's hit points |
+  | Ends | After half the Druid level in hours, on another Wild Shape, when Incapacitated, on death, or as a Bonus Action | With concentration, after an hour, at no temporary hit points, or on death |
+  | When it ends | Every statistic is its own again. The temporary hit points stay | Every statistic is its own again. The temporary hit points vanish |
+
+  Whether a form can wear a piece of equipment is `referee` in the ledger.
+- **Armor Class** in a form is the same composed value: the current stat block's
+  is one source, armor counts only while the form wears it, and Unarmored
+  Defense reads the current abilities.
+- **Every way a form ends goes through one procedure of `core`, `endShape`.** It
+  clears the temporary hit points when the `shape` says so, and destroys the
+  `shape`, whose links go with it. Nothing else destroys one.
+  Why: `destroy` emits no signal, so a second way to end a form would leave the
+  temporary hit points behind.
+
+**Not changing.** What a `shared` kind is, which [`SPEC.md`](../SPEC.md#kind-content-mode) defines.
+
+**Makes false.** Nothing beyond what the [Goal](#goal) lists.
+
+## Spell slots
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** One table gives the slots of every caster, of one class or several, with Pact
+Magic beside it.
+
+**Shape.**
+
+- **Caster level** is `casterLevel`, a [composed derived
+  value](../docs/format.md#composed-derived-values) of `magic` with `combine: sum`. The
+  Bard, Cleric, Druid, Sorcerer, and Wizard modules each add their class's level
+  as a source. The Paladin and Ranger modules add theirs to a second one,
+  `halfCasterLevel`, whose own source is 0, and `magic`'s own source of
+  `casterLevel` is half of that, rounded up. A Paladin 1 / Ranger 1 has caster level 1, and a Ranger 4 /
+  Sorcerer 3 has 5.
+  Why: the SRD halves "your levels in the Paladin and Ranger classes", so they
+  are added before they are halved.
+- **The Multiclass Spellcaster table** gives the slots at each level for that
+  caster level. It matches every single class's own table, so there is no
+  single-class case.
+- **What is stored is what was spent and what was created**, by slot level, each
+  a `carry` field. What is left is the table's number, and those created, less
+  those spent, never below 0. Created slots are those a feature such as Font of
+  Magic makes, which may be of a level the table does not give. A long rest
+  clears both.
+  Why: a level gained with slots spent then follows the table.
+- **Pact Magic is a second pool**, with a count and one slot level from the
+  Warlock level, and its own `carry` field for slots spent. A short rest or a
+  long rest clears it.
+- **Casting** chooses the slot level, then the pool, whose domain depends on the
+  level. A Warlock 3 / Wizard 3 is offered level 2 from either.
+
+**Not changing.** Which spells a character may prepare, which each class works out alone.
+
+**Makes false.** Nothing found.
 
 ## Characters
 
@@ -185,7 +377,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   - a scenario declares character `slots` whose `fields` (position, seat,
     side) override the exported values;
   - play state that travels without being rebuilt — hit points, temporary
-    hit points, spent slots and uses, exhaustion, experience — is declared
+    hit points, [slots spent and created](#spell-slots), spent uses, exhaustion, experience — is declared
     `carry: true` on its fields; everything else a character holds is
     rebuilt by replay and must match;
   - import works across compatible ruleset versions (`versionSatisfies`) when
@@ -214,6 +406,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 - A part is a declaration in the ruleset — not a pattern of the kit
   ([`docs/format.md`](../docs/format.md) "Patterns"), though a part may be
   written with one.
+- A trait or an action of a monster attaches to its
+  [stat block](#stat-blocks-and-forms), not to the creature.
 - **Each part is a rule unit**: it has its own rule tests and at least one
   shipped content entry that uses it.
 - **Unique single-stat-block mechanics and flavor/open-ended rules** (such as
@@ -324,24 +518,3 @@ spell.
 **Not changing.** How a test is written ([`docs/testing.md`](../docs/testing.md)), and what a recorded match holds.
 
 **Makes false.** Nothing found.
-
-## Open questions
-
-Not contract. Resolve one by editing this file, then delete it here.
-
-- **Which additional format changes do the hard cases need?** Beyond the
-  primitives already specified in [`SPEC.md`](../SPEC.md) (agents, returned
-  values, reports, settlement, modules, composed derived values, content, path costs,
-  ranged parameters), spikes for multi-square footprints, changing form / Wild Shape, and
-  multiclass slot aggregation may surface format gaps; each is specified in
-  `SPEC.md` before building the rules that depend on it.
-- **Which module owns the `creature` kind?** [`combat`](#the-combat-module)
-  does, but `core` keeps hit points and conditions, and `equipment` adds `ac`,
-  on a creature, and neither requires `combat`. Core's [Modules](../docs/format.md#modules)
-  let a module add only to a kind it requires. Settle it before the `core`
-  module.
-- **Does `dnd-5e-2024` use [vertical space](../docs/format.md#vertical-space)?** SRD
-  5.2 has flying, falling, and climbing. A vertical space models them as
-  position, at the cost of a level in every map and offer. A flat space keeps
-  height as a field on the creature. Settle it before the `combat` module,
-  which owns position.

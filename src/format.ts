@@ -217,10 +217,14 @@ export interface TermsDoc {
   terms?: TermDoc[];
 }
 
+/** How a behavior's scores become a choice. */
+export type SelectDoc = { mode: 'best' } | { mode: 'weighted'; top?: number; temperature?: number };
+
 export interface BehaviorDoc {
   doc?: string;
   /** The behavior this one inherits from. */
   extends?: string;
+  select?: SelectDoc;
   intents?: Record<string, Expr | TermsDoc>;
   scores?: Record<string, Expr>;
   chooseParam?: Record<string, Record<string, Expr>>;

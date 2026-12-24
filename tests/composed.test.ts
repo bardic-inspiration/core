@@ -107,6 +107,16 @@ describe('a composed derived value', () => {
     expect(total(build(swapped, [extension('x', adds({ two: `-${BIG}` }))]))).toBe(0);
   });
 
+  it('combines key by key with each, every source seeing the key (#190)', () => {
+    const parts = modular('int', 'max', {}, [module('b', ['core'], adds({ blue: "c == 'blue' ? 9 : 0" }))]);
+    Object.assign(parts.modules[0].kinds.token.derived.total, { type: 'map<color,int>', each: 'c', sources: { base: "c == 'red' ? 5 : self.value" } });
+    expect(total(build(parts))).toEqual({ red: 5, blue: 9 });
+    const again = modular('int', 'max', { a: '1' }, [module('b', ['core'], adds({ b: '2' }, { each: 'c' }))]);
+    expect(refusal(() => build(again))).toMatch(/"each"/);
+    const doc = composed('int', 'max', { a: '1' }, { open: ['kinds'] });
+    expect(refusal(() => build({ base: doc }, [extension('x', adds({ b: '2' }, { each: 'c' }))]))).toMatch(/"each"/);
+  });
+
   it('lets a module restate the type and combine it adds to', () => {
     const parts = modular('int', 'max', { a: '1' }, [module('b', ['core'], adds({ b: '7' }, { type: 'int', combine: 'max' }))]);
     expect(total(build(parts))).toBe(7);
@@ -170,7 +180,6 @@ describe('refused composed derived values (INV-2)', () => {
     ['both value and sources', { type: 'int', value: '1', combine: 'sum', sources: { a: '1' } }, /sources in place of value/],
     ['sources and no combine', { type: 'int', sources: { a: '1' } }, /needs combine/],
     ['no type', { combine: 'sum', sources: { a: '1' } }, /needs type/],
-    ['each', { type: 'map<color,int>', each: 'c', combine: 'sum', sources: { a: '1' } }, /each/],
     ['neither value nor sources', { type: 'int' }, /needs value/],
     ['a value and no type', { value: '1' }, /needs type/],
     ['an unknown combine', { type: 'int', combine: 'mean', sources: { a: '1' } }, /combine/],

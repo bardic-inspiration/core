@@ -122,7 +122,7 @@ function onlyAdded(
 ): Record<string, Json> {
   const refuse = (at: string, message: string) => issues.push({ code: 'duplicate', path: `${prefix}.${path}.${at}`, message });
   const added = { ...said };
-  for (const key of ['value', 'type', 'combine']) {
+  for (const key of ['value', 'type', 'combine', 'each']) {
     if (added[key] === undefined || equal(added[key], existing[key])) continue;
     refuse(key, `"${key}" of a composed derived value is said by the document that declares it`);
     delete added[key];

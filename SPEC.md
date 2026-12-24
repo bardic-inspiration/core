@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Functions](#functions), [Public globals](#public-globals), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -27,6 +27,163 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
 **Makes false.** Nothing by itself. Each section lists its own.
+
+## Functions
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** A ruleset may name an expression, give it typed parameters, and call it from
+any expression in which its body would compile.
+Why: a rule that depends on two things at once has nowhere to be written once,
+because a derived value takes no argument. Pathfinder 2e prices every second
+diagonal of a range double, in gates, effects, and scores. Spades ranks a card
+once for the rules, when it is on the table, and again for the behavior that
+weighs playing it.
+
+**Shape.**
+
+```yaml
+functions:
+  feetBetween:
+    doc: A range on the grid, with every second diagonal counted twice.
+    params: { a: cell, b: cell }
+    type: int
+    value: >-
+      cel.bind(dx, abs(a.x - b.x), cel.bind(dy, abs(a.y - b.y),
+        5 * (max(dx, dy) + min(dx, dy) / 2)))
+
+intents:
+  shoot:
+    actor: archer
+    params:
+      target: { type: string, contact: contact }
+    gate: >-
+      feetBetween(reports.me[0].fields.pos,
+        reports.contact.filter(c, c.key == target)[0].fields.pos) <= 60
+```
+
+- `functions` is a section of a ruleset, a module, an extension, and what a
+  pattern `emits`. A function declares a `type`, a `value`, and optionally
+  `params` (name to type, in the order a call gives them) and `doc`. A call is
+  `name(a, b)` and gives every argument.
+- A param and the `type` may be any [type](docs/format.md#types), a kind
+  included. Arguments and the value are type-checked as every expression is.
+- The value sees its params and the names always in scope where it is called.
+  It sees nothing else of the caller's: `self`, `actor`, `seat`, `viewer`,
+  `cell`, and a local reach it only as arguments.
+- **A call gives what its body would give written in its place**, with each
+  argument worked out once, in order, before the body. So it reads the state as
+  it stands, is hidden in a view when anything it reads is, shows its host calls
+  in [`match.explain()`](docs/api.md#explaining-a-decision), and writes no log
+  entry. An error in the body names `functions.<name>.value`.
+- **A call compiles where its body would**, through any number of functions and
+  derived values:
+
+  | The body reads, beside its params | It may be called from |
+  |---|---|
+  | Tables, or nothing | Every expression, the space's rules and checks included |
+  | What every agent knows: `space`, public kinds, [public globals](#public-globals), the [public map](docs/format.md#the-public-map) | The rules, and [evidence scope](docs/format.md#evidence-scope) |
+  | Anything else of the state | The rules: effects, reactions, derived values, checks, `visible`, a scenario's `end`, and [`compileExpression`](docs/api.md#expressions-of-your-own) |
+  | `reports` or `recall` | Evidence scope, where they are the deciding agent's |
+
+  A call from anywhere else is refused at the calling expression, naming the
+  function and what it reads that the caller may not. A derived value that calls
+  a function can be read in evidence scope when the function can be called there.
+  A space's rule or check may not call a function that asks the
+  [host](docs/host.md) anything, `distance` included: they are worked out before
+  there is a map to ask about.
+- A behavior set's expressions, its helpers included, may call every function
+  that evidence scope may. A function can't call a helper, and a helper that
+  takes a function's name is refused.
+- Refused at compile time (`INV-2`):
+  - a `value` that compiles neither in the rules nor in evidence scope, whether
+    or not anything calls the function. The reasons given are evidence scope's
+    when it reads `reports` or `recall`, and the rules' otherwise;
+  - functions that call one another in a circle, or one that calls itself
+    (`cycle`, naming the path);
+  - a name that expressions can already call, `targets` included;
+  - a name or a param that CEL reserves, and a param with a name a
+    [helper's](docs/format.md#considerations) param may not have;
+  - `targets(...)` in a `value`, which has no contact parameter to name.
+- A circle of derived values that passes through a function is stopped in play
+  by the cycle guard, as one that passes through another entity is.
+- An extension adds a function where the base opens `functions.+`, and replaces
+  one where it opens that function. A function belongs to the
+  module that declares it: another module calls it only when it `requires` that
+  module, and can't declare it again.
+
+**Not changing.** A derived value takes no argument, a procedure is still how effects are shared, and `helpers` are still a behavior set's own. A ruleset with no `functions` compiles, plays, and is scored as before.
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#the-model): what a ruleset declares; under [Function library](docs/format.md#function-library), the functions an expression may call; under [Static checks](docs/format.md#static-checks), that there are three; under [Evidence scope](docs/format.md#evidence-scope), the pure operations; and under [Considerations](docs/format.md#considerations), what a behavior set's expressions may call.
+- [`docs/architecture.md`](docs/architecture.md#concepts): the list of what a ruleset declares.
+- [`docs/api.md`](docs/api.md#error-codes): `cycle` is a derived value that depends on itself.
+
+## Public globals
+
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+
+**What.** A global may be public: every agent knows its value at every moment, and an
+offer or a score may read it.
+Why: a fact of the match that everyone at the table knows otherwise needs a
+report to each agent at each change, or a public kind with one entity. In
+Spades every legal card depends on the suit led. In chess a player may claim a
+draw once the count of quiet moves reaches fifty each.
+
+**Shape.**
+
+```yaml
+globals:
+  led: { type: int, default: -1, public: true }             # the suit led, -1 before a lead
+  deck: { type: list<int>, default: [], visible: false }    # private
+
+intents:
+  lead:
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards" }
+    gate: "game.led < 0"
+```
+
+- A global that says `public: false`, or nothing, is private. The compiled
+  global says which it is (`public`), as a compiled field does.
+- In [evidence scope](docs/format.md#evidence-scope), `prompt.with` included,
+  `game.<name>` is allowed when that global is public, and has its declared
+  type. A derived value that reads one can be read in evidence scope when all
+  else it reads can. Refused at the expression: a private global, naming it; a
+  global that is computed, not named (`game[name]`); and `game` held where its
+  type is lost (`dyn(game)`).
+- Refused at compile time (`INV-2`): `public: true` on a global that also says
+  `visible`, and on one whose type names a private kind, at any depth.
+- Writing a public global is a disclosure to every agent at that write, whether
+  or not it saw the cause. The write's own `global` entry is the record, and no
+  `observe` is added: the next offer differs for every agent, live and replayed.
+  A write to a private global changes no agent's evidence.
+- The value a scenario gives under `game` is known from the start, so a gate or
+  a score may read a house rule that a scenario sets.
+- **A driver's request** gains one key:
+
+  ```ts
+  readonly game?: Readonly<Record<string, Value>>    // public globals only
+  ```
+
+  It holds every public global as it stands, in the order declared, immutable
+  like the rest, with an entity of a public kind given as its id. A private
+  global is not mentioned. The key is absent when the ruleset declares no public
+  global. The utility driver scores from it, so a driver that has the request
+  alone works out the same score.
+  Why: absent, a request in a ruleset written for v2.0.0 is the same data as
+  before.
+
+**Not changing.** Private is the default. The rules read and write `game` as before, the log gains no entry type, and `visible` still says only what an engine's views show.
+
+**Makes false.**
+
+- [`docs/format.md`](docs/format.md#evidence-scope): `game` is not in evidence scope; the same list under [Intents](docs/format.md#intents); and under [Driver requests](docs/format.md#driver-requests), what a `SeatRequest` holds.
+- [`docs/decisions.md`](docs/decisions.md#choose): what a request holds; and under [Evidence](docs/decisions.md#evidence), what an agent decides on.
+- [`docs/api.md`](docs/api.md#drivers): the table of a request's fields.
+- [`docs/matches.md`](docs/matches.md#hidden-information) and [`docs/architecture.md`](docs/architecture.md#concepts): an agent's evidence is its reports, its recall, and the public kinds and map.
 
 ## The content level
 
@@ -74,12 +231,17 @@ ruleset: { id: dnd-5e-2024, version: 0.1.0 }
 extensions: []
 entries:
   worg:
-    kind: creature
+    kind: creature                 # template: each placement is a creature of its own
+    fields: { name: Worg }
+    links:
+      - { rel: block, to: worgBlock }
+  worgBlock:
+    kind: statBlock                # shared: one for every worg, and for a druid in its form
     fields: { name: Worg, size: large, cr: "1/2", ac: 13, hitDice: 4, speed: 50, ability: { ... } }
     links:
-      - { rel: wields, to: bite }
-  bite:
-    kind: weapon
+      - { rel: strikes, to: worgBite }
+  worgBite:
+    kind: attack                   # shared
     fields: { name: Bite, ability: str, dice: 1, die: 8, damageType: piercing, exposes: true }
 ```
 
@@ -207,12 +369,26 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Shape.**
 
-- Every fixture ruleset added (seven-card stud, Spades, gin rummy, optionally
-  blackjack, chess, international or Brazilian draughts, Pathfinder 2e
-  Remaster) declares agents from the start and ships with behavior sets,
-  scenarios, and recorded matches played by `check`. Each opens with a spike
-  recording what the format could not express; a gap is specified here
-  before the rules that need it.
+- Six rulesets are added: seven-card stud, Spades, gin rummy, chess,
+  international draughts, and a slice of Pathfinder 2e Remaster. Each declares
+  agents from the start and ships with behavior sets, scenarios, and recorded
+  matches played by `check`.
+- **Legality that depends on looking ahead is worked out from public facts, or
+  by the rules before they ask.** Neither way logs anything of its own search,
+  and neither needs a [function](#functions):
+  - *Chess* works it out in one derived value of the public `piece` kind: the
+    squares the piece may stand on once its side has moved without its king
+    being attacked, its own square included. A move's domain reads it directly,
+    and a king is in check when its own square is not in it. Castling reads a
+    public field for whether a piece has moved, and en passant one for the pawn
+    that has just advanced two squares. A choice of promotion is a parameter
+    whose domain depends on the piece and the square.
+  - *Draughts* gives a quiet move, a flying king's included, as a derived value
+    of the public `piece` kind. A procedure run before the prompt searches the
+    captures over `let` locals, and tells the player to move one report for each
+    capture that takes the most pieces (`recall: false`, withdrawn after the
+    move). A quiet move is offered only to a player who holds no such report. A
+    capture is one decision, however many pieces it takes.
 - **Kit pattern promotion:** Any mechanic shared by two or more shipped
   rulesets (such as a betting round, a standard deck, or trick-taking) is
   extracted into [`kit/patterns.yaml`](kit/patterns.yaml) rather than copied.
@@ -226,7 +402,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Makes false.**
 
-- [`docs/format.md`](docs/format.md#the-format): the table of shipped rulesets, and [The rulesets](docs/format.md#the-rulesets). `README.md` has the same table.
+- [`docs/format.md`](docs/format.md#the-format): the table of shipped rulesets, and [The rulesets](docs/README.md#shipped-rulesets). `README.md` has the same table.
 - [`docs/format.md`](docs/format.md#patterns): the patterns the kit holds.
 
 ## Point spaces
@@ -398,18 +574,10 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
-- **Legality that depends on looking ahead** (settled by the chess and
-  draughts spikes in v2.1.0). "A move may not leave one's own king in check"
-  is a rules check on the board as the move would leave it: no piece there
-  attacks the king. In an open game a gate and a domain read it from
-  [public kinds](docs/format.md#public-kinds), with nothing reported. A
-  derived value lists the squares a piece may stand on without its king being
-  attacked, its own square included, so it answers both "is this move legal"
-  and "is the king in check now", and the attack test is written once.
-  Effects do "the longest capture is mandatory", as a search over `let` locals
-  that logs nothing (explored in #111). Still open: whether flying kings,
-  castling, en passant, and a choice of promotion fit the same way, and
-  whether any of them needs a shared, parametrized expression.
+- **Under which licence does the Pathfinder 2e slice ship?** Pathfinder's rules
+  are under the ORC licence and this repo is MIT. Whether what is derived from
+  them must stay under ORC has not been checked against the licence's text.
+  Settle it with the owner before a ruleset or a doc of the slice is merged.
 
 - **How does an agent learn what a referee changed?** A referee's `author`
   writes facts and tells no agent, so an offer built from reports is made again

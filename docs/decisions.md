@@ -81,8 +81,9 @@ private. Each branch replays without the driver that chose it.
 - A seat's stream is keyed by the match seed and the seat, and is apart from
   the rules' dice.
 - Two drivers ship. The random driver picks uniformly (and picks uniformly
-  across steps for ranged params). The utility driver takes the option its
-  behavior scores highest, picks among ties, and evaluates `chooseParam` for
+  across steps for ranged params). The utility driver takes an option by its
+  behavior's scores, as the behavior's [`select`](format.md#selection) says
+  (the highest, picking among ties, or a weighted draw), and evaluates `chooseParam` for
   ranged params (defaulting to `min`), both over the request's evidence.
 - A run can bind a driver or a behavior by name. Unbound seats use their
   scenario's behavior if present and the random driver otherwise. Binding
@@ -180,6 +181,9 @@ either behavior set: each reproduces its own log.
   replaces the intents, terms and goals of earlier ones, and replaces their
   helpers and considerations by name
   ([`format.md`](format.md#inheritance-and-merging)).
+- A behavior's `select` turns its scores into a choice: the best option, or a
+  weighted draw from the seat's stream
+  ([`format.md`](format.md#selection)).
 - A behavior set is compiled against one registry, and scoring with it in a
   match of another is an error.
 
