@@ -3,6 +3,7 @@
 // the input to `resolve.ts`.
 
 import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
+import { own } from '../runtime/state.ts';
 import { refuse, type Issue } from '../validate.ts';
 
 type Json = unknown;
@@ -12,7 +13,7 @@ const isObject = (value: Json): value is Record<string, Json> =>
 /** Replaces `${param}` in every key and string. A string that is exactly one placeholder takes the raw value. */
 function substitute(node: Json, args: Record<string, Json>, where: string, issues: Issue[]): Json {
   const lookup = (key: string): Json => {
-    if (!(key in args)) {
+    if (!Object.hasOwn(args, key)) {
       issues.push({ code: 'unknown', path: where, message: `pattern body uses \${${key}}, which is not one of its params` });
       return '';
     }
@@ -33,6 +34,11 @@ function substitute(node: Json, args: Record<string, Json>, where: string, issue
   return node;
 }
 
+/** Sets a key as the object's own whatever its name: assigning to `__proto__` would replace or write through a prototype. */
+const define = (target: Record<string, Json>, key: string, value: Json): void => {
+  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+};
+
 const equal = (a: Json, b: Json): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -43,8 +49,8 @@ const equal = (a: Json, b: Json): boolean => JSON.stringify(a) === JSON.stringif
 function mergeInto(target: Record<string, Json>, source: Record<string, Json>, path: string, issues: Issue[]): void {
   for (const [key, value] of Object.entries(source)) {
     const at = path ? `${path}.${key}` : key;
-    const existing = target[key];
-    if (existing === undefined) target[key] = structuredClone(value);
+    const existing = own(target, key);
+    if (existing === undefined) define(target, key, structuredClone(value));
     else if (isObject(existing) && isObject(value)) mergeInto(existing, value, at, issues);
     else if (Array.isArray(existing) && Array.isArray(value)) {
       for (const item of value) {
@@ -58,27 +64,27 @@ function mergeInto(target: Record<string, Json>, source: Record<string, Json>, p
 
 /** Expands a layer's `uses` and merges the layer's own declarations over them. `root` starts the path of a conflict. */
 export function expandPatterns(layer: RulesBody, kit: KitDoc | undefined, prefix: string, issues: Issue[], root = ''): RulesBody {
-  const { uses = [], ...own } = layer;
+  const { uses = [], ...rest } = layer;
   const out: Record<string, Json> = {};
   uses.forEach((use: PatternUse, index) => {
     const where = `${prefix}.uses.${index}`;
-    const pattern = kit?.patterns[use.pattern];
+    const pattern = own(kit?.patterns, use.pattern);
     if (!pattern) {
       issues.push({ code: 'unknown', path: where, message: `unknown pattern "${use.pattern}"` });
       return;
     }
     const args: Record<string, Json> = {};
     for (const [name, spec] of Object.entries(pattern.params)) {
-      if (use.with && name in use.with) args[name] = use.with[name];
+      if (use.with && Object.hasOwn(use.with, name)) args[name] = use.with[name];
       else if ('default' in spec) args[name] = spec.default;
       else issues.push({ code: 'invalid', path: where, message: `pattern "${use.pattern}" needs "${name}"` });
     }
     for (const name of Object.keys(use.with ?? {})) {
-      if (!(name in pattern.params)) issues.push({ code: 'unknown', path: `${where}.with.${name}`, message: `pattern "${use.pattern}" has no param "${name}"` });
+      if (!Object.hasOwn(pattern.params, name)) issues.push({ code: 'unknown', path: `${where}.with.${name}`, message: `pattern "${use.pattern}" has no param "${name}"` });
     }
     mergeInto(out, substitute(pattern.emits, args, where, issues) as Record<string, Json>, root, issues);
   });
-  mergeInto(out, own as Record<string, Json>, root, issues);
+  mergeInto(out, rest as Record<string, Json>, root, issues);
   return out as RulesBody;
 }
 
@@ -109,11 +115,11 @@ function mergeExtension(
 ): void {
   for (const [key, value] of Object.entries(source)) {
     const at = path ? `${path}.${key}` : key;
-    const existing = target[key];
+    const existing = own(target, key);
     const refuse = (what: string) =>
       issues.push({ code: 'closed', path: `${prefix}.${at}`, message: `${what}, but the base ruleset does not mark "${at}" open` });
     if (existing === undefined) {
-      if (isOpen(open, at, 'add')) target[key] = structuredClone(value);
+      if (isOpen(open, at, 'add')) define(target, key, structuredClone(value));
       else refuse('adds this');
     } else if (isObject(existing) && isObject(value)) {
       mergeExtension(existing, value, open, at, prefix, issues);
@@ -124,7 +130,7 @@ function mergeExtension(
         }
       } else refuse('appends to this');
     } else if (!equal(existing, value)) {
-      if (isOpen(open, at, 'replace')) target[key] = structuredClone(value);
+      if (isOpen(open, at, 'replace')) define(target, key, structuredClone(value));
       else refuse('replaces this');
     }
   }
