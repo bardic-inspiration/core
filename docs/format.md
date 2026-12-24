@@ -1720,8 +1720,9 @@ decision asked for during resolution, points at whatever emitted or prompted
 it. So a log reads as a tree without running a rule: a Counterspell cast at a
 Shield cast at an attack nests as the rules nest. Three things have no cause
 and sit at the top: setup, the flow's own effects (a round counter, a
-`turn.start`, a seat's turn), and a referee's own changes. An `end` has the
-cause of the write that brought it about.
+`turn.start`, a seat's turn), and a referee's own changes. An `end` found
+at settlement has the root action's `intent` as its cause, one found by an
+`evaluateEnd` has that effect's, and one found outside any action has none.
 
 **What the log holds.** A match's log is the full record of play and evidence:
 

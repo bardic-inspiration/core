@@ -62,6 +62,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
 | `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
+| `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
 | `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
@@ -143,8 +144,8 @@ running setup or any rule, `replay` compares `log[0]` with the running
 environment and throws `RuleError` (`diverged`) naming every differing field
 when `format`, `ruleset.id`, `extensions` ids, `mapHash`, or `scenarioHash`
 differ, or when `core`, `ruleset.version`, or an extension `version` is of
-another major or newer than the one running. A log from an older compatible
-`core`, ruleset, or extension of the same major is replayed; if it later
+another major (below 1.0.0, another minor) or newer than the one running. A log
+from an older compatible `core`, ruleset, or extension is replayed; if it later
 diverges, the `RuleError` also names the version fields that differ. The rules
 must answer entry for entry as the log says; the first entry that differs is an
 error naming it. `{ until: seq }` stops before the entry at `seq`.
@@ -270,7 +271,7 @@ match.
 - `hashLog(log)` is the record's `logHash`; it leaves out `log[0].core` so a
   core release that changes no play changes no recorded match.
 - `hashMap(map)` and `hashScenario(scenario)` return 8-hex-digit `hashSeed`
-  hashes of their canonical JSON (keys sorted by UTF-16 code unit, no
+  hashes of their canonical JSON, a map's without its `id` (keys sorted by UTF-16 code unit, no
   whitespace, `undefined` keys dropped, array order kept). `hashScenario`
   hashes the resolved scenario (seats, entities, links, globals, setup writes,
   end conditions, limits) with the map left to `mapHash`.
