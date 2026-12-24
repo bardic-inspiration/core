@@ -153,6 +153,13 @@ Replay compares every entry of [the log](format.md#the-log). A log whose
 seed entry names another format is refused
 ([older inputs](format.md#older-inputs)).
 
+The log of a match stopped by a failed check, at settlement or at a `validate`,
+replays to the stopped match, which raises the same error from every later step
+([snapshots](#snapshots)). A stop that wrote nothing after the log's last entry
+is not in the log, so the next `advance()` raises it. A log that goes on past
+the stop is `diverged`, and so is one whose entries make the rules raise any
+other error, which the message gives.
+
 `fork(registry, scenario, log, seq, options?)` returns the match as it stood
 when the decision at `seq` was about to be made. Call `advance()` and choose
 differently, bind another behavior, or author a change, and it is a new
@@ -189,7 +196,8 @@ shown to a seat.
   entity its log did not create where it says. A binding to an entity
   destroyed since, whose id was created again, is kept: it names the first.
 - It is at a pending decision and holds no `offered`. (After a referee's
-  change at a decision, its offer is discarded and the snapshot holds none.)
+  change at a decision, its offer is discarded and the snapshot holds none. A
+  match that has ended has no offer to hold.)
 
 The pending offer is worked out again from the restored state when `advance`
 is called, and its bindings must be the ones the snapshot holds; otherwise
@@ -461,7 +469,7 @@ them. Both tables are closed and guarded by tests.
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
 | `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt. |
-| `no-option` | Choosing an option that is not offered. |
+| `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
 | `cycle` | A derived value that depends on itself. |

@@ -103,7 +103,8 @@ private. Each branch replays without the driver that chose it.
   concrete `params` (discrete and ranged), `of` (how many discrete options
   there were), `ranged: true` when ranged values were supplied, `cause`, and,
   when the seat drew from its stream, `rng` (where the stream then stood).
-- Choosing an index that is not an option is an error and records nothing.
+- Choosing an index that is not an option is an error and records nothing. So
+  is a choice that is not an integer index, such as `"0"` or no choice at all.
 - A replay or a fork restores each seat's stream from the log, so a decision
   can be replayed without the original driver (`INV-3`, `INV-4`).
 - Two drivers can take different options from one offer. Each branch folds

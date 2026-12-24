@@ -194,17 +194,17 @@ Everything below is in [`api.md`](api.md).
   `new Match(registry, scenario, seed, options?)` takes `MatchOptions`
   (`rolls`, `coverage`) as its fourth argument, not a snapshot. A `Snapshot` is plain data with `format: 4`, holds the
   roll queue and any draw not yet committed, and restores in the middle of a
-  nested choice. A referee's changes made while a decision is pending are
-  logged with `pending: true` so a replay reproduces them. A replay compares
-  every entry.
+  nested choice. A referee's ruling made while a decision is pending, and the
+  first entry of each `author` call made then, are logged with `pending: true`
+  so a replay reproduces them. A replay compares every entry.
 - **State.** `State` gains `kindIds` and `experience`.
   A write to one key of a map-typed global logs `key` and that entry's `value`,
   where it logged the whole map: a log reader of your own must apply the key.
   The log has `observe`, `withdraw` and `memory` (with `op` one of `forget`,
   `replaceMemory`, `fabricate` and `restoreMemory`), and the other entries that
   [`format.md`](format.md#the-log) lists. An `intent` entry carries `agent`, and `ranged: true` when its
-  option had ranged params; a referee's entry made at a pending decision
-  carries `pending: true`.
+  option had ranged params; a referee's ruling at a pending decision, and the
+  first entry of an `author` call made at one, carry `pending: true`.
 - **Tools.** `createCoverage(registry)` tracks which rules a match ran;
   `{ rolls }` overrides dice for a test; `playMatch(..., options?)` takes
   `{ coverage }`; `hashMap` and `hashScenario` are exported.

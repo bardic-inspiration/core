@@ -264,9 +264,9 @@ describe('heat', () => {
 });
 
 describe('drives', () => {
-  const setup = (drives: Record<string, number>) => bench([
+  const setup = (...brains: Record<string, number>[]) => bench([
     machine('a', 'rust', [1, 1], [
-      part('eye', 'eye'), part('brain', 'brain', { drives }), part('legs', 'legs', { rate: 2 }),
+      part('eye', 'eye'), ...brains.map((drives, i) => part(`brain${i}`, 'brain', { drives })), part('legs', 'legs', { rate: 2 }),
       part('grip', 'gripper'), part('ram', 'striker'), part('panel', 'generator'),
     ], 3),
     robot('z', 'chrome', [2, 1]),
@@ -282,6 +282,15 @@ describe('drives', () => {
   it('decide what a machine left to itself does: the same machine hoards with one brain and fights with another', () => {
     expect(first(setup({ hoard: 3, build: 0, fight: 0 }))).toMatchObject({ seat: 'rust', intent: 'attach', params: { part: 'cell', onto: 'a' } });
     expect(first(setup({ hoard: 0, build: 0, fight: 3 }))).toMatchObject({ seat: 'rust', intent: 'strike', params: { target: 'z' } });
+  });
+
+  it('are the sum of the brains on a machine', () => {
+    const taker = { hoard: 3, build: 0, fight: 2 };
+    const brawler = { hoard: 0, build: 0, fight: 1 };
+    expect(first(setup(taker))).toMatchObject({ intent: 'attach', params: { part: 'cell', onto: 'a' } });
+    // The taker alone would rather take the part. Its fight and the brawler's together outweigh that, whichever is bolted on first.
+    expect(first(setup(taker, brawler))).toMatchObject({ seat: 'rust', intent: 'strike', params: { target: 'z' } });
+    expect(first(setup(brawler, taker))).toMatchObject({ seat: 'rust', intent: 'strike', params: { target: 'z' } });
   });
 
   it('refuses a drive out of range', () => {
