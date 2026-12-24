@@ -7,7 +7,7 @@
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
 import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
-import { emptyState, heldOf, recalled, type Experience, type Value } from '../runtime/state.ts';
+import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
 import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
@@ -476,15 +476,26 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       ctor: EvidenceFields, fields: Object.fromEntries([...report.fields].map(([name, type]) => [name, celType(type)])),
     } as never);
     env.registerType(`Evidence.${report.name}`, { ctor: EvidenceEntry, fields: { key: 'string', fields: `EvidenceFields.${report.name}` } } as never);
-    const listOf = (pick: (held: Experience) => Record<string, Value> | undefined) => (session: Session, agent: string): object[] => {
-      session.noteDep(experienceDep(agent, report.name));
-      const held = heldOf(session.state, agent, report.name) ?? {};
-      return Object.keys(held).sort().flatMap((key) => {
-        const values = pick(held[key]);
-        if (!values) return [];
-        const hydrated = Object.fromEntries([...report.fields].map(([name, type]) => [name, session.hydrate(values[name], type)]));
-        return [new EvidenceEntry(key, new EvidenceFields(hydrated))];
-      });
+    const listOf = (pick: (held: Experience) => Record<string, Value> | undefined) => {
+      // State is immutable: a write to this evidence replaces `held`, and any other write leaves it. So a list is built
+      // once for each `held`. A report field holds no entity, so nothing in a list belongs to the session that built it.
+      const built = new WeakMap<Held, object[]>();
+      return (session: Session, agent: string): object[] => {
+        session.noteDep(experienceDep(agent, report.name));
+        const held = heldOf(session.state, agent, report.name);
+        if (!held) return [];
+        let list = built.get(held);
+        if (!list) {
+          list = Object.keys(held).sort().flatMap((key) => {
+            const values = pick(held[key]);
+            if (!values) return [];
+            const hydrated = Object.fromEntries([...report.fields].map(([name, type]) => [name, session.hydrate(values[name], type)]));
+            return [new EvidenceEntry(key, new EvidenceFields(hydrated))];
+          });
+          built.set(held, list);
+        }
+        return list;
+      };
     };
     reportLists[report.name] = `list<Evidence.${report.name}>`;
     currentOf[report.name] = listOf((held) => held.current?.fields);

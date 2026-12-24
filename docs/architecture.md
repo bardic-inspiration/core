@@ -246,7 +246,8 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Cost of a change.** State updates do work proportional to what changed,
   not to the whole match: a ground write touches only the written cell, `set`
   updates only the changed entity's affected derived values and indexes, and
-  report updates only the agents the rules tell. Held by
+  report updates only the agents the rules tell. A list of an agent's evidence
+  is built again only after a write to that evidence. Held by
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
