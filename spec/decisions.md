@@ -339,37 +339,6 @@ Nothing of the other agent's is played forward.
 
 **Makes false.** If the cache outlives a request, [`docs/decisions.md`](../docs/decisions.md#choose): bundled drivers keep no private state between decisions; and [`docs/format.md`](../docs/format.md#behaviors): a utility seat keeps nothing between requests.
 
-## Selection
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A behavior says how its scores become a choice: the best option, or a weighted draw.
-Why: weighted selection gives varied play from one behavior; whole-number
-weights keep the draw the same in every engine (`INV-3`, `INV-5`), and `q`
-keeps their total in range however many options are kept.
-
-**Shape.**
-
-- A behavior declares `select`:
-  - `{ mode: best }` (default): picks the highest-scoring option, breaking
-    ties uniformly from the seat's stream, as today;
-  - `{ mode: weighted, top?: number, temperature?: number }`:
-    1. sorts options by score descending, then index ascending, and keeps
-       the first `top` (default all), `n` of them;
-    2. gives each kept option the whole-number weight
-       `Math.round(exp((score_i - score_max) / temperature) * q)`, where
-       `q = min(1_000_000, Math.floor((2 ** 31 - 1) / n))` and `temperature`
-       (default `1.0`) must be `> 0`;
-    3. draws `r = pick(total)` from the seat's stream and chooses the first
-       kept option whose running total of weights exceeds `r`.
-  `temperature` is in the units of the behavior's scores.
-- [`extends`](../docs/format.md#inheritance-and-merging) inherits `select`,
-  and a child overrides it.
-
-**Not changing.** The default, and the seat's stream, which stays apart from the rules' dice.
-
-**Makes false.** The utility driver takes the option its behavior scores highest: [`docs/decisions.md`](../docs/decisions.md#choose), [`docs/format.md`](../docs/format.md#behaviors), and [`docs/api.md`](../docs/api.md#drivers).
-
 ## Explaining a choice
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).

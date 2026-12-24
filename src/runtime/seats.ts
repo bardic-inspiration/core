@@ -5,7 +5,8 @@
 // match, and a match resumed from a snapshot or forked from a log plays on
 // with the streams where they stood.
 
-import { CompileError, type BehaviorSpec, type CompileIssue } from '../compile/program.ts';
+import { exp } from '../lib/math.ts';
+import { CompileError, type BehaviorSpec, type CompileIssue, type SelectSpec } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
 import type { SeatChoice } from './match.ts';
 import { chooseRequestValues, scoreRequest, type HostFactory, type Seat, type SeatRequest } from './request.ts';
@@ -31,8 +32,35 @@ export class RandomSeat implements Seat {
   }
 }
 
+/** The most one option may weigh in a weighted draw. */
+const MAX_WEIGHT = 1_000_000;
+
 /**
- * Utility scoring: takes the option a behavior scores highest, breaking ties at random. It works the behavior out on
+ * The option a behavior's `select` takes from `scores`, with `pick` drawing from the seat's stream. A score that is
+ * not a number is left out; when none is one, the options are all as good as each other. Weights are whole numbers,
+ * so that every engine draws alike.
+ */
+function selectOption(select: SelectSpec, scores: readonly number[], pick: (count: number) => number): number {
+  const all = scores.map((score, index) => ({ score, index }));
+  const numbers = all.filter(({ score }) => !Number.isNaN(score));
+  const valid = numbers.length > 0 ? numbers : all.map(({ index }) => ({ score: 0, index }));
+  const best = valid.reduce((max, { score }) => Math.max(max, score), -Infinity);
+  if (select.mode === 'best') {
+    const tied = valid.filter(({ score }) => score === best);
+    return tied[tied.length === 1 ? 0 : pick(tied.length)].index;
+  }
+  // An infinite best has no distance from itself, so scores are compared before they are subtracted.
+  const kept = valid.sort((a, b) => (a.score === b.score ? a.index - b.index : a.score > b.score ? -1 : 1)).slice(0, select.top);
+  // Small enough that the weights add up to a number `pick` can draw under.
+  const most = Math.min(MAX_WEIGHT, Math.floor((2 ** 31 - 1) / kept.length));
+  const weights = kept.map(({ score }) => Math.round(exp(score === best ? 0 : (score - best) / select.temperature) * most));
+  let drawn = pick(weights.reduce((total, weight) => total + weight, 0));
+  return kept[weights.findIndex((weight) => (drawn -= weight) < 0)].index;
+}
+
+/**
+ * Utility scoring: takes an option by the behavior's scores, as its `select` says: the highest, breaking ties at
+ * random, or a weighted draw. It works the behavior out on
  * the request's evidence, entities, map and options alone, and keeps nothing between requests.
  */
 export class UtilitySeat implements Seat {
@@ -47,14 +75,7 @@ export class UtilitySeat implements Seat {
   }
   choose(request: SeatRequest): SeatChoice {
     const scores = scoreRequest(this.behavior, request, this.#host);
-    const valid = scores.filter((score) => !Number.isNaN(score));
-    const top = valid.length === 0
-      ? scores.map((_, index) => index)
-      : (() => {
-          const best = Math.max(...valid);
-          return scores.flatMap((score, index) => (score === best ? [index] : []));
-        })();
-    const index = top.length === 1 ? top[0] : top[request.pick(top.length)];
+    const index = selectOption(this.behavior.select, scores, request.pick);
     if (!request.options[index].ranges) return index;
     return { index, values: chooseRequestValues(this.behavior, request, index, this.#host) };
   }

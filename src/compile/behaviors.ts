@@ -5,7 +5,7 @@
 // a set can be swapped or varied without recompiling them.
 
 import type {
-  BehaviorDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc,
+  BehaviorDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc, SelectDoc,
 } from '../format.ts';
 import { celType, parseType, type ValueType } from '../types.ts';
 import { refuse, type Issue } from '../validate.ts';
@@ -13,7 +13,7 @@ import { findCycles } from './checks.ts';
 import { versionSatisfies } from './layers.ts';
 import {
   CompileError, RuleError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
-  type ScopedCompile, type TermSpec,
+  type ScopedCompile, type SelectSpec, type TermSpec,
 } from './program.ts';
 
 export interface Behaviors {
@@ -40,6 +40,7 @@ type Scored =
 /** A behavior as written, before it is compiled: what sets merge and `extends` inherits. */
 interface Profile {
   extends?: string;
+  select?: SelectDoc;
   intents: Map<string, Scored>;
   chooseParam: Record<string, Record<string, Expr>>;
   goals: GoalDoc[];
@@ -64,11 +65,11 @@ function overlay(base: Profile, over: Profile): Profile {
     if (at < 0) goals.push(goal);
     else goals[at] = goal;
   }
-  return { extends: over.extends ?? base.extends, intents, chooseParam, goals };
+  return { extends: over.extends ?? base.extends, select: over.select ?? base.select, intents, chooseParam, goals };
 }
 
 function profileOf(behavior: BehaviorDoc, path: string, report: Report): Profile {
-  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, chooseParam: behavior.chooseParam ?? {} };
+  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {} };
   profile.goals = behavior.goals ?? [];
   for (const [intent, source] of Object.entries(behavior.scores ?? {})) profile.intents.set(intent, { at: 'scores', source });
   for (const [intent, entry] of Object.entries(behavior.intents ?? {})) {
@@ -270,7 +271,12 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
 
   const byName = new Map<string, BehaviorSpec>();
   for (const [name, behavior] of inherit(merged, report)) {
-    const spec: BehaviorSpec = { name, registry, scores: new Map(), terms: new Map(), chooseParam: new Map(), goals: [] };
+    const written = behavior.select ?? { mode: 'best' };
+    const select: SelectSpec = written.mode === 'best' ? written : { ...written, temperature: written.temperature ?? 1 };
+    if (select.mode === 'weighted' && !Number.isFinite(select.temperature)) {
+      report('invalid', `behaviors.${name}.select.temperature`, `${select.temperature} is not a finite number`);
+    }
+    const spec: BehaviorSpec = { name, registry, select, scores: new Map(), terms: new Map(), chooseParam: new Map(), goals: [] };
     /** What a score, weight or chooseParam sees: the acting agent, when its kind is public, and the intent's discrete params. */
     const scopeOf = (intent: string, path: string): Map<string, ValueType> | undefined => {
       const found = registry.intents.get(intent);

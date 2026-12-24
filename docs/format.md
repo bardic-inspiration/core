@@ -373,8 +373,9 @@ written over the agent's evidence alone ([Evidence scope](#evidence-scope)),
 typed like any other. Because the ruleset never reads a behavior, a set can be
 changed, swapped, or varied without recompiling the rules.
 
-A utility seat takes the highest-scoring legal intent and breaks ties with its
-own seeded stream. An intent the behavior does not score counts as 0. For
+A utility seat takes the highest-scoring legal option and breaks ties with its
+own seeded stream, unless the behavior's [`select`](#selection) says otherwise.
+An intent the behavior does not score counts as 0. For
 intents with ranged parameters, a behavior may declare
 `chooseParam: { <intent>: { <param>: <expr> } }` over the intent's discrete
 params and the evidence; the result is clamped to `[min, max]` and snapped
@@ -480,9 +481,42 @@ scope of the intent. An intent's terms make one score, in the order written:
 An intent takes at most 32 terms in one behavior, inherited ones counted. Goals
 multiply the combined score.
 
+### Selection
+
+`select` says how a behavior's scores become a choice.
+
+```yaml
+behaviors:
+  hunter:
+    scores: { attack: 3, wait: 1 }
+    select: { mode: weighted, top: 3, temperature: 0.5 }
+```
+
+- `{ mode: best }`, the default, takes the highest-scoring option, breaking
+  ties uniformly.
+- `{ mode: weighted, top?, temperature? }` draws an option:
+  1. it sorts the options by score, highest first, then by index, and keeps the
+     first `top` of them (a whole number of at least 1; default all), `n` in
+     number;
+  2. it gives each kept option the whole-number weight
+     `Math.round(exp((score - highest) / temperature) * q)`, where
+     `q = min(1_000_000, floor((2^31 - 1) / n))`;
+  3. it draws `r = pick(total)` from the seat's stream and takes the first kept
+     option whose running total of weights exceeds `r`.
+
+`temperature` (default 1) is a number above 0, in the units of the behavior's
+scores: the lower it is, the more the higher scores are favoured. `exp` is
+core's ([Deterministic math](architecture.md#deterministic-math)). A weighted
+selection draws at every decision, even one with a single option kept.
+
+In either mode, an option whose score is not a number is left out, and when no
+score is a number every option counts as equal. The draw is from the seat's own
+stream, so the rules' dice are untouched.
+
 ### Inheritance and merging
 
-`extends` names a behavior to inherit from. The child's `intents`, `scores` and
+`extends` names a behavior to inherit from. A child's `select` replaces the
+parent's whole. Its `intents`, `scores` and
 `chooseParam` replace the parent's by name, and its goals by their `name`.
 Where both give an intent terms, a term replaces the parent's term with the
 same `use`, new ones follow, and `combine` stays the parent's unless the child

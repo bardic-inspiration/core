@@ -34,9 +34,25 @@ const scored = {
   anyOf: [expr, closed({ combine: { enum: ['sum', 'product'] }, terms: { type: 'array', items: term, minItems: 1 } })],
 };
 
+// A selection is checked as the mode it names, as a curve is.
+const modes: [string, Record<string, unknown>][] = [
+  ['best', {}],
+  ['weighted', { top: { type: 'integer', minimum: 1 }, temperature: { type: 'number', exclusiveMinimum: 0 } }],
+];
+const select = {
+  type: 'object',
+  required: ['mode'],
+  properties: { mode: { enum: modes.map(([mode]) => mode) } },
+  allOf: modes.map(([mode, params]) => ({
+    if: { properties: { mode: { const: mode } }, required: ['mode'] },
+    then: closed({ mode: {}, ...params }, ['mode']),
+  })),
+};
+
 const behavior = closed({
   doc: { type: 'string' },
   extends: $name,
+  select,
   intents: named(scored),
   scores: $exprMap,
   chooseParam: named($exprMap),
