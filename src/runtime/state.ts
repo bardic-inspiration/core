@@ -162,6 +162,7 @@ export const emptyState = (): State => ({
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
   // Immer's Draft type cannot follow the recursive Value type, so the recipe is typed by hand.
+  // Map keys and report keys are any string, so these cases rebuild the map with `put` rather than write a key through the draft.
   const recipe = (draft: State): void => {
     switch (event.t) {
       case 'seed':
@@ -169,7 +170,7 @@ export function apply(state: State, event: Write | Marker): State {
         break;
       case 'global':
         if (event.key === undefined) draft.game[event.field] = event.value;
-        else (draft.game[event.field] as Record<string, Value>)[event.key] = event.value;
+        else draft.game[event.field] = put(state.game[event.field] as Record<string, Value>, event.key, event.value);
         break;
       case 'create':
         draft.entities[event.id] = { kind: event.kind, fields: event.fields };
@@ -180,7 +181,7 @@ export function apply(state: State, event: Write | Marker): State {
         const entity = draft.entities[event.id];
         if (!entity) throw new Error(`set on missing entity "${event.id}"`);
         if (event.key === undefined) entity.fields[event.field] = event.value;
-        else (entity.fields[event.field] as Record<string, Value>)[event.key] = event.value;
+        else entity.fields[event.field] = put(state.entities[event.id].fields[event.field] as Record<string, Value>, event.key, event.value);
         break;
       }
       case 'destroy':
@@ -202,7 +203,6 @@ export function apply(state: State, event: Write | Marker): State {
       case 'roll':
         draft.rng = event.rng;
         break;
-      // Report keys are authored strings, so these rebuild what they change rather than write through the draft.
       case 'observe': {
         const held = heldOf(state, event.agent, event.report);
         const entry: Experience = { ...own(held, event.key) };
