@@ -64,9 +64,11 @@ labeled `task` or `bug`** that has no open PR linked to it, isn't labeled
 priority and dependency order — file prerequisites first.
 
 The rule assumes one picker at a time. Routines that run in parallel each
-work their own queue, split by a label such as `area:parser`. Plans don't
-change the queue: a plan's tasks are filed only when their phase opens
-([`spec-driven-development.md`](spec-driven-development.md) "Plans").
+work their own queue, split by a label such as `area:parser`. A plan in
+phases doesn't change the queue: its tasks are filed only when their phase
+opens ([`spec-driven-development.md`](spec-driven-development.md) "Plans"). The
+sub-issues of a plan with a flow are not in the queue: `sentinel` runs them, or
+a person hands one over.
 
 ### Closing
 
