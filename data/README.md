@@ -1,8 +1,9 @@
 # Recorded matches
 
-[`matches.jsonl`](matches.jsonl) holds one record per match: every scenario
-under `rulesets/`, played by its AI seats over seeds 1 to 40. It is written
-by `npm run sim`.
+[`matches/`](matches/) holds one file per ruleset, `<ruleset>.jsonl`, with one
+record per match: every scenario of that ruleset, played by its AI seats over
+seeds 1 to 40. `npm run sim` writes every file and removes that of a ruleset
+no longer shipped.
 
 ```bash
 npm run sim
@@ -12,23 +13,23 @@ npm run sim
 npm run sim -- --seeds 200 --only holdem/four-handed --logs
 ```
 
-`--only` plays one scenario and prints its summary without touching the file.
+`--only` plays one scenario and prints its summary without touching the files.
 `--logs` also writes each match's full event log to `data/logs/`, which is
 not committed.
 
 A record is worked out from a match's log alone (`summarize` in
 [`src/record.ts`](../src/record.ts)), so anything that has a log can make
 one. It holds nothing that changes between runs of the same seed: no clock
-and no machine. So the file is also a regression check. If a rule, a
+and no machine. So the files are also a regression check. If a rule, a
 behavior, or the runtime changes how a match plays, that match's `logHash`
-changes, and `npm run check` fails until the file is regenerated and the
+changes, and `npm run check` fails until the files are regenerated and the
 difference is committed with the change that caused it.
 
 ```bash
 npm run sim:diff -- origin/main
 ```
 
-This prints how the file differs from the one the branch started from, as
+This prints how the records differ from those the branch started from, as
 Markdown for the pull request: how many records changed in each scenario, how
 many in more than their version and hash, and the outcomes before and after
 where play changed. It plays nothing. Name another base for a branch that

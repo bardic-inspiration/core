@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [One file per type and ruleset](#one-file-per-type-and-ruleset), [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -27,27 +27,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
 **Makes false.** Nothing by itself. Each section lists its own.
-
-## One file per type and ruleset
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** The files that every new document type or ruleset would edit are split, one per type or per ruleset.
-Why: rulesets and format features are built side by side, and two branches that edit one generated file conflict each time. This was the planning session's call.
-
-**Shape.**
-
-- `src/schemas/<type>.ts` holds one document type's JSON Schema, and `src/schemas/shared.ts` what they have in common. `src/schemas.ts` still exports `schemas` and `DocumentType`.
-- `src/validators/<type>.ts` holds one type's generated validator, self-contained. `src/validators.ts` re-exports them. `npm run validators` writes them all, and `check` names the one that is stale.
-- `data/matches/<ruleset>.jsonl` holds one ruleset's recorded matches. `npm run sim` writes every file, and `npm run sim -- --only` still writes none. `npm run sim:diff` compares them all, a file that is new or gone included.
-- `docs/rulesets/<ruleset>.md` says what one shipped ruleset models and tells its agents.
-
-**Not changing.** What a schema accepts, what a match record holds and every `logHash`, the names the package exports, and the bundle's size budget.
-
-**Makes false.**
-
-- [`docs/format.md`](docs/format.md#the-rulesets): "The rulesets", which moves out.
-- [`docs/ci.md`](docs/ci.md), [`docs/architecture.md`](docs/architecture.md#quality-bars), [`docs/api.md`](docs/api.md#running-in-a-browser), and [`data/README.md`](data/README.md): the paths of the validators and the recorded matches.
 
 ## Modules
 

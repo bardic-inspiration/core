@@ -235,7 +235,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   the minified browser worker bundle from `src/index.ts` and checks it fits
   within the size budget; and runs the tests. It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
-  seeds 1 to 40 in `data/matches.jsonl`.
+  seeds 1 to 40 in its ruleset's file under `data/matches/`.
 - **Dependencies.** Two for the main entry at runtime: a CEL evaluator and
   Immer; neither touches Node. The Node entry (`./node`) adds a YAML parser.
   Document validators are pre-generated ahead of time with Ajv (a dev

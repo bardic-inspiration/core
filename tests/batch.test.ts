@@ -225,7 +225,7 @@ describe('a summary of rows', () => {
 
   it('refuses a file that is not a batch', () => {
     expect(() => readRows('')).toThrow(/no rows/);
-    expect(() => readRows(readFileSync('data/matches.jsonl', 'utf8'))).toThrow(/line 1/);
+    expect(() => readRows(readFileSync('data/matches/checkers.jsonl', 'utf8'))).toThrow(/line 1/);
     expect(() => readRows('{"variant":')).toThrow(/line 1/);
   });
 });
@@ -255,7 +255,7 @@ describe('the commands', () => {
   it('say what is wrong and exit 1', () => {
     for (const [script, ...args] of [
       ['batch'], ['batch', 'nowhere.yaml'], ['batch', write({ ...slice, seeds: 1, extra: 1 })], ['batch', 'a.yaml', '--uot', 'b'],
-      ['batch', 'a.yaml', '--out'], ['stats'], ['stats', 'nowhere.jsonl'], ['stats', 'data/matches.jsonl'], ['stats', 'data/matches.jsonl', '--jsn'],
+      ['batch', 'a.yaml', '--out'], ['stats'], ['stats', 'nowhere.jsonl'], ['stats', 'data/matches/checkers.jsonl'], ['stats', 'data/matches/checkers.jsonl', '--jsn'],
     ]) {
       const { status, stderr } = run(script, ...args);
       expect(status, `${script} ${args.join(' ')}`).toBe(1);

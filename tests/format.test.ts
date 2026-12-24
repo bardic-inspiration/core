@@ -1,6 +1,5 @@
 // The format: what a project of documents compiles to, and that each kind of fault is refused at the key it is about.
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +9,7 @@ import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { schemas, type DocumentType } from '../src/schemas.ts';
 import * as standalone from '../src/validators.ts';
-import { checkValidatorsFresh, generateValidators, VALIDATORS_FILE } from '../scripts/validators.ts';
+import { checkValidatorsFresh, SRC_DIR } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 
@@ -251,8 +250,7 @@ describe('types, schemas, and generated validators', () => {
   });
 
   it('commits validators that match the schemas', () => {
-    expect(checkValidatorsFresh(VALIDATORS_FILE, schemas)).toBeNull();
-    expect(readFileSync(VALIDATORS_FILE, 'utf8')).toBe(generateValidators(schemas));
+    expect(checkValidatorsFresh(SRC_DIR, schemas)).toBeNull();
   });
 
   it('accepts and refuses the same documents as runtime Ajv', () => {

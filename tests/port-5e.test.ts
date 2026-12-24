@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileBehaviors, loadMap, loadScenario, Match, UtilitySeat, type Behaviors, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { loadProject, readProject } from '../src/node.ts';
-import { measure, readRecords, RECORDS_FILE, RULESETS_DIR } from '../scripts/measure.ts';
+import { measure, readRecords, RECORDS_DIR, RULESETS_DIR } from '../scripts/measure.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 import { choose, entriesOf, play } from './helpers.ts';
 
@@ -30,7 +30,7 @@ describe('the 5e slice', () => {
 });
 
 describe('the 5e slice, as recorded', () => {
-  const records = [...readRecords(RECORDS_FILE).values()].filter((record) => record.ruleset === NAME);
+  const records = [...readRecords(RECORDS_DIR).values()].filter((record) => record.ruleset === NAME);
 
   it('has a record for every scenario and seed, and every match ends', () => {
     expect(records).toHaveLength(120);
