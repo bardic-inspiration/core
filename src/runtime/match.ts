@@ -1498,7 +1498,7 @@ export class Match {
           const key = target.index ? this.mapKey(target, value.path) : target.key;
           // A write that changes nothing is not an event.
           const same = (held: Value | undefined) =>
-            JSON.stringify(key === undefined ? held : (held as Record<string, Value>)[key]) === JSON.stringify(next);
+            JSON.stringify(key === undefined ? held : own(held as Record<string, Value>, key)) === JSON.stringify(next);
           if (target.owner === 'game') {
             if (same(this.state.game[target.field])) continue;
             this.write({ t: 'global', field: target.field, ...(key === undefined ? {} : { key }), value: next });
