@@ -75,7 +75,7 @@ long accounts of rejected alternatives (the PR).
   ([`workflow.md`](workflow.md) "Issues"). A fix or change to built behavior
   cites the docs section instead.
 - **Read before you write.** A session reads the cited sections before
-  touching code ([`AGENTS.md`](../AGENTS.md) "Working loop").
+  touching code ([`AGENTS.md`](../AGENTS.md) "How a change lands").
 - **Building moves the design.** The PR that builds part of the spec
   describes it in `docs/`, in the present tense, and deletes it from the
   spec, in the same PR. A PR that changes built behavior updates `docs/` in
@@ -105,7 +105,7 @@ never a file.
    matters. Later phases wait until theirs opens, so the queue only ever holds
    work that's ready.
 3. **Build.** Sessions work the tasks through the working loop
-   ([`AGENTS.md`](../AGENTS.md) "Working loop"), each moving what it builds
+   ([`AGENTS.md`](../AGENTS.md) "How a change lands"), each moving what it builds
    from the spec to the docs.
 4. **QA pass.** When a phase's tasks are merged, walk its Exit criteria against
    the assembled `main`, run `check`, and confirm the docs describe what
@@ -114,6 +114,9 @@ never a file.
    same phase.
 5. **Finish.** When the last phase passes, confirm no spec section names the
    plan, and close the plan.
+
+agent-kit's `write-spec` skill drafts and files a plan; here it files only the
+open phase's tasks.
 
 A plan holds only the *how* — order, slicing, and done-criteria. Design
 deliberation happens in the tasks' issues and PRs, and its outcome goes into

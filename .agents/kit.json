@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/bardic-inspiration/agent-kit/main/docs/policy.schema.json",
+  "setup": "npm install --no-audit --no-fund --no-save",
+  "checks": "npm run check",
+  "quickChecks": "npm run typecheck",
+  "docs": { "except": ["docs/batches.md"] },
+  "title": {
+    "pattern": "^(feat|fix|docs|test|refactor|chore|ci|build|style|release)(\\([a-z0-9][a-z0-9._/-]*\\))?!?: \\S",
+    "max": 65
+  },
+  "requiredChecks": ["gate", "kit / pr"],
+  "kinds": {
+    "dependency": { "merge": "squash" },
+    "revert": { "merge": "squash" },
+    "final": { "merge": "squash" },
+    "release": { "merge": "squash" },
+    "standalone": { "merge": "squash" },
+    "stacked": { "merge": "squash" }
+  }
+}

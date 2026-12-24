@@ -57,6 +57,8 @@ defect.
   same PR**.
 - When a shared term, identifier, or heading changes, every doc that names it
   changes in the same PR, with identical spelling.
+- Lists of limits, such as [`matches.md`](matches.md#limits), are where a
+  change most often makes a doc false.
 - Where a doc can be checked against the code mechanically — a file map, a
   command list — prefer a check in `check` to good intentions
   ([`ci.md`](ci.md) "Enforcing project rules").

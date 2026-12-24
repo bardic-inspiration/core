@@ -154,10 +154,12 @@ person can follow the result:
 
 These are evaluations, not tests. They are **not part of the release gate**:
 `npm run check` does not run them, and a release does not wait on them
-([`ci.md`](ci.md)). A round is recorded the way
-[`evaluate`](../.agents/skills/evaluate/SKILL.md) says: fixtures, a script
-for every number, a baseline file, and the next round compared with it. Use
-that skill's "Record" section; this section says only what is specific to the
+([`ci.md`](ci.md)). A round is recorded as agent-kit's
+[`evaluate`](https://github.com/bardic-inspiration/agent-kit/blob/main/skills/evaluate/SKILL.md)
+skill says under "Record", with fixtures from `rulesets/` and `data/`, and
+determinism and Node–browser parity measured where the target claims them.
+Here the measuring script and its results JSON are committed, and the next
+round is compared with them. This section says only what is specific to the
 language.
 
 Two rules hold for all three:

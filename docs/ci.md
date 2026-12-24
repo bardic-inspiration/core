@@ -2,10 +2,19 @@
 
 What CI does for this repo, whatever the language.
 [`ci.yml`](../.github/workflows/ci.yml) runs the gate,
-[`pr-title.yml`](../.github/workflows/pr-title.yml) guards the commit record,
+[`kit.yml`](../.github/workflows/kit.yml) checks each PR against the policy,
+[`housekeeping.yml`](../.github/workflows/housekeeping.yml) closes issues and
+deletes old branches,
 [`release.yml`](../.github/workflows/release.yml) publishes releases to npm,
-and [`dependabot.yml`](../.github/dependabot.yml) keeps the Actions they use
-up to date.
+and [`dependabot.yml`](../.github/dependabot.yml) keeps the Actions and npm
+dependencies up to date.
+
+The policy is [`.agents/kit.json`](../.agents/kit.json): the kinds of PR, how
+each merges, the title form, and which paths are docs. It holds only what
+differs from
+[agent-kit's defaults](https://github.com/bardic-inspiration/agent-kit/blob/main/docs/policy.md).
+The `classify`, `kit / pr` and housekeeping jobs run agent-kit's workflows at
+`@main`.
 
 ## The gate is one command
 
@@ -23,17 +32,16 @@ not to the workflow.
 
 1. **Run on every PR and every push to `main`**, plus on manual dispatch.
 2. **Run `check`, and nothing the local `check` doesn't.** No CI-only checks
-   on code — the PR title check is about metadata, not code.
-3. **Be the merge gate.** `gate` and `pr-title` are required status checks;
+   on code — the PR check is about metadata and paths, not code.
+3. **Be the merge gate.** `gate` and `kit / pr` are required status checks;
    red is never merged, and no test is skipped, disabled, or marked
    `continue-on-error` to get green.
-4. **Take the docs-only fast path.** A Markdown-only diff skips setup and
-   `check`, but the job still runs and reports green. It's detected inside
-   the job rather than with GitHub's `paths-ignore`, because a workflow
-   skipped by a path filter never reports, and a required check waits for it
-   forever. If `check` includes doc checks (links, a doc that must match the
-   code), or is fast anyway, delete the detection step and run `check` on
-   every change.
+4. **Take the docs-only fast path.** A docs-only PR skips setup and `check`,
+   but the job still runs and reports green. The `classify` job decides from
+   the policy's `docs` paths, rather than GitHub's `paths-ignore`, because a
+   workflow skipped by a path filter never reports, and a required check waits
+   for it forever. A Markdown file that a test reads is excepted in the policy.
+   A push to `main` always runs `check`.
 5. **Be reproducible.** Pin the toolchain version, install from the lockfile,
    and keep tests deterministic ([`testing.md`](testing.md)).
 6. **Use least privilege.** `permissions: contents: read`; the gate needs no
@@ -43,20 +51,28 @@ not to the workflow.
    same branch are cancelled, and dependencies are cached. If the gate gets
    slow, parallelize inside `check` or split jobs — don't drop checks.
 
-## PR title check
+## PR check
 
-PRs land by squash merge, so a PR's title becomes a commit subject on `main`
-([`workflow.md`](workflow.md) "Commits"). `pr-title.yml` fails a title that
-isn't a Conventional Commits subject, ends with a period, or would make a
-subject over 72 characters once GitHub appends ` (#N)`. GitHub's own
-`Revert "…"` titles pass as they are. It re-runs when the title is edited, and
-its type list mirrors `workflow.md` — change both together.
+PRs land by squash merge, so a PR's title and description become a commit on
+`main` ([`workflow.md`](workflow.md) "Commits"). `kit / pr` fails a title that
+isn't a Conventional Commits subject, ends with a period, or is over 65
+characters, and a description that lacks a section of the template, keeps a
+guidance comment, or marks `!` without a `BREAKING CHANGE:` line. GitHub's own
+`Revert "…"` titles and dependency updates pass as they are. It re-runs when
+the title or description is edited.
 
 The same check **blocks spikes**: it fails any PR whose branch starts with
 `spike/` or whose title starts with `spike:` ([`workflow.md`](workflow.md)
 "Spikes"). The title marker exists because agent platforms often assign the
 branch name. `gate` still runs on a spike, which is useful to see — but
-`pr-title` is what keeps it from merging.
+`kit / pr` is what keeps it from merging.
+
+## Cloud sessions
+
+agent-kit's session hook runs the policy's `setup` when a cloud session
+starts, so that `check` can run. It uses `npm install --no-save`: a
+container's npm may write the lockfile in another format than the one that
+committed it.
 
 ## Enforcing project rules
 

@@ -487,7 +487,7 @@ them. Both tables are closed and guarded by tests.
 ## Every export
 
 The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
-`package.json` ([`AGENTS.md`](../AGENTS.md) "Versioning").
+`package.json` ([`workflow.md`](workflow.md#versioning)).
 
 | Export | Kind | Is |
 |---|---|---|
