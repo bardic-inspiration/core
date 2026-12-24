@@ -35,8 +35,14 @@ export interface KindFieldDoc extends FieldDoc {
 }
 
 export interface DerivedDoc {
-  type: string;
-  value: Expr;
+  /** Absent only where a document adds `sources` to a composed value that another declares. */
+  type?: string;
+  /** The one expression the value is worked out from. A composed value has `combine` and `sources` instead. */
+  value?: Expr;
+  /** How a composed value's sources make one: `sum`, `max` or `min` of numbers, `any` or `all` of bools. */
+  combine?: 'sum' | 'max' | 'min' | 'any' | 'all';
+  /** A composed value's named expressions, which other modules and extensions add to. */
+  sources?: Record<string, Expr>;
   /** For an enum-keyed map: the variable name bound to each key while `value` is evaluated. */
   each?: string;
   doc?: string;

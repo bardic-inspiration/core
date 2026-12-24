@@ -1,6 +1,6 @@
 // The JSON Schema of the `ruleset` document type.
 
-import { DOTTED, format, expr, exprMap, closed, id, named, united, effects, $expr, $name, $typeMap, upTo3, header, finish, type Schema } from './shared.ts';
+import { DOTTED, format, expr, exprMap, closed, id, named, united, effects, $expr, $name, $typeMap, upTo3, header, finish, use, type Schema } from './shared.ts';
 
 const visible = { anyOf: [expr, exprMap] };
 
@@ -43,7 +43,11 @@ const kinds = united(named(closed({
   agent: closed({ seat: $name }, ['seat']),
   visible,
   fields: named(kindField),
-  derived: named(closed({ type: { type: 'string' }, value: $expr, each: $name, doc: { type: 'string' } }, ['type', 'value'])),
+  // What a derived value must say depends on what other documents say of it, so the compiler checks that.
+  derived: named(closed({
+    type: { type: 'string' }, value: $expr, each: $name, doc: { type: 'string' },
+    combine: { enum: ['sum', 'max', 'min', 'any', 'all'] }, sources: use('exprMap'),
+  })),
   checks: { type: 'array', items: closed({ that: $expr, message: { type: 'string' } }, ['that', 'message']) },
   public: { type: 'boolean' },
 })));

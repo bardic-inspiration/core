@@ -175,7 +175,7 @@ Play-based character creation and level-up intents (levels 1–20), species trai
 
 Twelve modules, one per class: `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`. Each requires `[core, combat, characters]` (+ `magic` / `equipment` as needed).
 
-Each class's level, an `int` field it adds to `creature`, and its features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`SPEC.md`](../SPEC.md) "Composed derived values").
+Each class's level, an `int` field it adds to `creature`, and its features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`docs/format.md`](../docs/format.md#composed-derived-values)).
 
 ### The `monsters` module
 
@@ -323,7 +323,7 @@ Magic beside it.
 **Shape.**
 
 - **Caster level** is `casterLevel`, a [composed derived
-  value](../SPEC.md#composed-derived-values) of `magic` with `combine: sum`. The
+  value](../docs/format.md#composed-derived-values) of `magic` with `combine: sum`. The
   Bard, Cleric, Druid, Sorcerer, and Wizard modules each add their class's level
   as a source. The Paladin and Ranger modules add theirs to a second one,
   `halfCasterLevel`, whose own source is 0, and `magic`'s own source of
