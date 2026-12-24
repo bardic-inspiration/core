@@ -1,0 +1,39 @@
+# Six players, 1000 chips each, at 20 and 40 with an ante of 5 and a bring-in
+# of 10. A freeze-out: it ends when one player holds every chip, or after 100 hands.
+format: 4
+scenario: { id: six-handed, title: Six-handed freeze-out }
+ruleset: { id: stud, version: 0.1.0 }
+
+seats:
+  a: { behavior: rock }
+  b: { behavior: station }
+  c: { behavior: maniac }
+  d: { behavior: rock }
+  e: { behavior: maniac }
+  f: {}
+
+game: { ante: 5, bringIn: 10, small: 20, big: 40 }
+
+entities:
+  - { id: p-a, kind: player, fields: { seat: a, chair: 0, chips: 1000 } }
+  - { id: p-b, kind: player, fields: { seat: b, chair: 1, chips: 1000 } }
+  - { id: p-c, kind: player, fields: { seat: c, chair: 2, chips: 1000 } }
+  - { id: p-d, kind: player, fields: { seat: d, chair: 3, chips: 1000 } }
+  - { id: p-e, kind: player, fields: { seat: e, chair: 4, chips: 1000 } }
+  - { id: p-f, kind: player, fields: { seat: f, chair: 5, chips: 1000 } }
+
+end:
+  - at: hand
+    when: "game.street == 'done' && all.player.filter(p, p.chips > 0).size() == 1"
+    outcome:
+      result: "'win'"
+      winner: "all.player.filter(p, p.chips > 0).first().seat"
+      hands: game.hand
+  - at: hand
+    when: "game.street == 'done' && game.hand >= 100"
+    outcome:
+      result: "'time'"
+      winner: "sortBy(all.player, all.player.map(p, -p.chips)).first().seat"
+      hands: game.hand
+
+limits: { maxDecisions: 20000 }

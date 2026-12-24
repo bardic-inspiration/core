@@ -21,13 +21,21 @@ space:
   places: [board, pot]
   map: { standard: table }
 
+# SPIKE (#185): the deck, the hand, the betting round and the pots come from the kit, as stud's do.
+uses:
+  - { pattern: deck }
+  - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
+  - pattern: bettingRound
+    with:
+      kind: player
+      min: "game.bet + game.minRaise"
+      # No limit: every chip on the table.
+      max: "all.player.map(p, p.staked + p.chips).sum()"
+  # An odd chip goes to the first tied hand left of the button.
+  - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
+
 enums:
   street: [preflop, flop, turn, river, showdown, done]
-
-tables:
-  # Place values that pack a hand's five tie-breakers into one number, base 15.
-  place: [50625, 3375, 225, 15, 1]
-  category: [high card, pair, two pair, three of a kind, straight, flush, full house, four of a kind, straight flush]
 
 globals:
   smallBlind: int
@@ -36,10 +44,6 @@ globals:
   button: { type: int, default: -1, doc: The chair of the dealer button. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
-  deck: { type: list<int>, default: [], visible: false, doc: "The cards not yet dealt. It is never reported: it would give away the hole cards." }
-  bet: { type: int, default: 0, doc: What each player must have staked this street to stay in. }
-  minRaise: { type: int, default: 0, doc: The size of the last full raise; a raise must be at least as big. }
-  last: { type: int, default: 0, doc: The chair that acted last; play passes to its left. }
 
 kinds:
   player:
@@ -48,76 +52,13 @@ kinds:
       seat: seat
     fields:
       seat: { type: seat, public: true }
-      chair: { type: int, public: true, doc: "Position at the table, clockwise from 0." }
-      chips: { type: int, public: true }
       hole:
         type: list<int>
         default: []
         doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
         # What an engine's view of a seat shows. No offer or score can read it.
         visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
-      staked: { type: int, default: 0, public: true, doc: Chips put in on this street. }
-      committed: { type: int, default: 0, public: true, doc: "Chips put in on this hand and not yet awarded." }
-      folded: { type: bool, default: false, public: true }
-      acted: { type: bool, default: false, public: true, doc: Has acted since the last full raise. }
     derived:
-      canAct: { type: bool, value: "!self.folded && self.chips > 0" }
-      cards: { type: list<int>, value: "self.hole + game.board" }
-      counts:
-        type: list<int>
-        doc: How many cards of each rank are held, indexed by rank (2 to 14).
-        value: "range(15).map(r, self.cards.filter(c, c / 4 + 2 == r).size())"
-      groups:
-        type: list<int>
-        doc: The ranks held, the most copies first and then the highest, padded with zeros.
-        value: >-
-          cel.bind(held, range(15).filter(r, self.counts[r] > 0),
-            sortBy(held, held.map(r, -(self.counts[r] * 100 + r))) + [0, 0, 0, 0, 0])
-      flush:
-        type: list<int>
-        doc: The ranks in a suit that holds five or more cards, highest first. Empty without a flush.
-        value: >-
-          cel.bind(ranks, self.cards.filter(c, self.cards.filter(d, d % 4 == c % 4).size() >= 5).map(c, c / 4 + 2),
-            sortBy(ranks, ranks.map(r, -r)))
-      straight:
-        type: int
-        doc: The top rank of the best straight, or 0. The ace also plays low.
-        value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, self.counts[h - k == 1 ? 14 : h - k] > 0))).max()"
-      straightFlush:
-        type: int
-        value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, (h - k == 1 ? 14 : h - k) in self.flush))).max()"
-      category:
-        type: int
-        doc: The kind of hand, as an index into tables.category.
-        value: >-
-          cel.bind(most, self.counts[self.groups[0]], cel.bind(next, self.counts[self.groups[1]],
-            self.straightFlush > 0 ? 8
-            : most == 4 ? 7
-            : most == 3 && next >= 2 ? 6
-            : self.flush.size() > 0 ? 5
-            : self.straight > 0 ? 4
-            : most == 3 ? 3
-            : most == 2 && next == 2 ? 2
-            : most == 2 ? 1
-            : 0))
-      kickers:
-        type: list<int>
-        doc: The five numbers that break a tie between two hands of the same category, most important first.
-        value: >-
-          cel.bind(g, self.groups,
-            self.category == 8 ? [self.straightFlush, 0, 0, 0, 0]
-            : self.category == 7 ? [g[0], ([0] + range(15).filter(r, self.counts[r] > 0 && r != g[0])).max(), 0, 0, 0]
-            : self.category == 6 ? [g[0], g[1], 0, 0, 0]
-            : self.category == 5 ? range(5).map(i, self.flush[i])
-            : self.category == 4 ? [self.straight, 0, 0, 0, 0]
-            : self.category == 3 ? [g[0], g[1], g[2], 0, 0]
-            : self.category == 2 ? [g[0], g[1], ([0] + range(15).filter(r, self.counts[r] > 0 && r != g[0] && r != g[1])).max(), 0, 0]
-            : self.category == 1 ? [g[0], g[1], g[2], g[3], 0]
-            : [g[0], g[1], g[2], g[3], g[4]])
-      hand:
-        type: int
-        doc: The best five-card hand as one number. A higher number beats a lower one; equal numbers split.
-        value: "self.category * 759375 + range(5).map(i, self.kickers[i] * tables.place[i]).sum()"
       strength:
         type: int
         doc: A rough 0 to 100 reading of the hand so far, for behaviors to weigh. It reads the hole cards, so the rules report it to its owner alone, in the `strength` report.
@@ -134,9 +75,6 @@ kinds:
                   : 10 + (hi >= 13 ? 6 : 0)
                     + (game.board.size() < 5 && self.hole.exists(c, self.cards.filter(d, d % 4 == c % 4).size() == 4) ? 14 : 0))))
     checks:
-      - { that: "self.chips >= 0 && self.staked >= 0 && self.committed >= 0", message: chips cannot go below zero }
-      - { that: "self.chair >= 0 && self.chair < all.player.size()", message: chairs are numbered from 0 }
-      - { that: "all.player.filter(p, p.chair == self.chair).size() == 1", message: two players cannot share a chair }
       - { that: "self.hole.size() <= 2", message: a player holds at most two cards }
 
 reports:
@@ -150,40 +88,18 @@ reports:
   board:
     # The cards face up on the table, told to every player each time one is dealt.
     fields: { cards: "list<int>" }
-  bets:
-    # What the player about to act faces. The chips each player has staked and committed are public.
-    recall: false
-    fields: { bet: int, minRaise: int }
   hands:
     # One live hand shown at a contested showdown, told to every player. Keyed by the player, it is withdrawn and forgotten once the pot is paid.
     fields: { player: string, cards: "list<int>" }
 
-signals:
-  pot.win: { params: { player: player, amount: int }, doc: "A pot or a side pot goes to a player." }
-
 procedures:
-  draw:
-    doc: Takes one card at random from the cards not yet dealt.
-    returns: { card: int }
-    do:
-      - roll: { as: pick, d: "game.deck.size()" }
-      - let: { card: "game.deck[pick - 1]" }
-      - set: { game.deck: "game.deck.filter(c, c != card)" }
-
-  pay:
-    doc: Moves chips from a player's stack into the pot.
-    params: { player: player, amount: int }
-    do:
-      - set:
-          player.chips: "player.chips - amount"
-          player.staked: "player.staked + amount"
-          player.committed: "player.committed + amount"
-
   dealHand:
     doc: Moves the button, posts the blinds, and deals two cards each.
     do:
       # The street is set first: a scenario reads `done` as "between hands".
-      - set: { game.street: "'preflop'", game.hand: "game.hand + 1", game.deck: "range(52)", game.board: "[]" }
+      - set: { game.street: "'preflop'", game.hand: "game.hand + 1" }
+      - call: shuffle
+      - set: { game.board: "[]", game.raises: 0 }
       - each: player
         in: all.player
         do:
@@ -225,7 +141,7 @@ procedures:
     doc: Opens a new street and deals its board cards. Play starts on the button's left.
     params: { street: street }
     do:
-      - set: { game.street: street, game.bet: 0, game.minRaise: game.bigBlind, game.last: game.button }
+      - set: { game.street: street, game.bet: 0, game.minRaise: game.bigBlind, game.raises: 0, game.last: game.button }
       - each: player
         in: all.player
         do:
@@ -244,26 +160,6 @@ procedures:
             then:
               - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
 
-  bettingRound:
-    doc: >-
-      Play passes clockwise until everyone still in has matched the bet and
-      has acted since the last full raise. A player who is all in is skipped.
-    do:
-      - while: >-
-          all.player.filter(p, !p.folded).size() > 1
-          && all.player.exists(p, p.canAct
-            && (p.staked < game.bet || (!p.acted && all.player.filter(q, q.canAct).size() > 1)))
-        do:
-          - let:
-              n: "all.player.size()"
-              waiting: "all.player.filter(p, p.canAct && (p.staked < game.bet || !p.acted))"
-          - let: { next: "sortBy(waiting, waiting.map(p, (p.chair - game.last - 1 + n) % n)).first()" }
-          - observe: { to: next, report: bets, key: "'bets'", with: { bet: game.bet, minRaise: game.minRaise } }
-          - prompt:
-              agent: next
-              offer: [fold, check, call, raise, allIn]
-          - set: { game.last: next.chair }
-
   showdown:
     doc: >-
       Awards the pot. Chips are paid out a layer at a time, from the smallest
@@ -271,7 +167,6 @@ procedures:
       and goes to the best hand among those who paid into it. A player left
       alone in a layer takes it without showing.
     do:
-      - let: { n: "all.player.size()" }
       # A contested showdown turns the live hands face up for every player, and a folded hand stays face down.
       - if: "all.player.filter(p, !p.folded).size() > 1"
         then:
@@ -283,31 +178,7 @@ procedures:
                 in: "all.player.filter(p, !p.folded)"
                 do:
                   - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.hole } }
-      - while: "all.player.exists(p, !p.folded && p.committed > 0)"
-        do:
-          - let: { live: "all.player.filter(p, !p.folded && p.committed > 0)" }
-          - let: { level: "live.map(p, p.committed).min()" }
-          - let:
-              share: "all.player.map(p, min(p.committed, level)).sum()"
-              best: "live.size() == 1 ? 0 : live.map(p, p.hand).max()"
-          # Tied hands split; an odd chip goes to the first of them left of the button.
-          - let:
-              winners: >-
-                live.size() == 1 ? live
-                  : cel.bind(tied, live.filter(p, p.hand == best), sortBy(tied, tied.map(p, (p.chair - game.button - 1 + n) % n)))
-          - each: player
-            in: all.player
-            do:
-              - set: { player.committed: "max(0, player.committed - level)" }
-          - each: i
-            in: "range(winners.size())"
-            do:
-              - let:
-                  winner: "winners[i]"
-                  amount: "floorDiv(share, winners.size()) + (i < share % winners.size() ? 1 : 0)"
-              - set: { winner.chips: "winner.chips + amount" }
-              - emit: pot.win
-                with: { player: winner, amount: amount }
+      - call: awardPots
       # The pot is paid: every report of the hand is taken back before anything else happens.
       - each: watcher
         in: all.player
@@ -320,68 +191,6 @@ procedures:
           - withdraw: { to: watcher, report: board }
           - forget: { to: watcher, report: board }
           - withdraw: { to: watcher, report: bets }
-
-intents:
-  fold:
-    actor: player
-    gate: "actor.staked < reports.bets[0].fields.bet"
-    effects:
-      - set: { actor.folded: true, actor.acted: true }
-
-  check:
-    actor: player
-    gate: "actor.staked == reports.bets[0].fields.bet"
-    effects:
-      - set: { actor.acted: true }
-
-  call:
-    doc: Match the bet, or go all in for less.
-    actor: player
-    gate: "actor.staked < reports.bets[0].fields.bet"
-    effects:
-      - call: pay
-        with: { player: actor, amount: "min(actor.chips, game.bet - actor.staked)" }
-      - set: { actor.acted: true }
-
-  raise:
-    doc: >-
-      Bet or raise so that the stake for the street is `to`, from the minimum
-      raise up to all in.
-    actor: player
-    params:
-      to:
-        type: int
-        range:
-          min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
-          max: "actor.staked + actor.chips"
-    gate:
-      - "!actor.acted"
-      - "all.player.exists(p, p.id != actor.id && p.canAct)"
-    effects:
-      - if: "to - game.bet >= game.minRaise"
-        then:
-          - set: { game.minRaise: "to - game.bet" }
-          - each: other
-            in: "all.player.filter(p, p.id != actor.id)"
-            do:
-              - set: { other.acted: false }
-      - call: pay
-        with: { player: actor, amount: "to - actor.staked" }
-      - set: { game.bet: to, actor.acted: true }
-
-  allIn:
-    doc: Go all in for less than a minimum raise; does not reopen the betting.
-    actor: player
-    gate:
-      - "!actor.acted"
-      - "all.player.exists(p, p.id != actor.id && p.canAct)"
-      - "actor.staked + actor.chips > reports.bets[0].fields.bet"
-      - "actor.staked + actor.chips < reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
-    effects:
-      - let: { to: "actor.staked + actor.chips" }
-      - call: pay
-        with: { player: actor, amount: "actor.chips" }
-      - set: { game.bet: to, actor.acted: true }
 
 flow:
   # The scenario says when the match ends; the ruleset only knows how to play a hand.

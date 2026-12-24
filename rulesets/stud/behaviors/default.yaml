@@ -1,0 +1,41 @@
+# How the stud AI seats play. A score reads what a seat at the table is told:
+# its own hand's strength and number, told to it alone, the bet it faces, and
+# what every player shows, which is in the open.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: stud, version: 0.1.0 }
+
+behaviors:
+  rock:
+    doc: Tight. Plays a pair or better, bets it, and gives up when a board in the open already beats the whole hand.
+    scores:
+      bringIn: 20
+      fold: 10
+      check: 20
+      call: >-
+        all.player.exists(p, p.id != actor.id && !p.folded && p.handUp > reports.strength[0].fields.hand) ? 0
+          : reports.strength[0].fields.value >= 40 ? 30 : 0
+      raise: >-
+        all.player.exists(p, p.id != actor.id && !p.folded && p.handUp > reports.strength[0].fields.hand) ? 0
+          : reports.strength[0].fields.value >= 60 ? 50 : 0
+
+  station:
+    doc: A calling station. Never folds, and raises only with a monster.
+    scores:
+      bringIn: 20
+      fold: 0
+      check: 20
+      call: 30
+      raise: "reports.strength[0].fields.value >= 90 ? 40 : 0"
+
+  maniac:
+    doc: Loose and aggressive. Completes the bring-in, and bets the most the street allows with a pair or better.
+    scores:
+      bringIn: 10
+      fold: "reports.strength[0].fields.value < 20 ? 25 : 0"
+      check: 5
+      call: 20
+      raise: "reports.strength[0].fields.value >= 40 ? 60 : 15"
+    chooseParam:
+      raise:
+        to: "reports.bets[0].fields.max"
