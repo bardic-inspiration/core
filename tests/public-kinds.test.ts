@@ -200,6 +200,29 @@ describe('what an offer reads of a public kind', () => {
     expect(chain('has(piece.nothing.weight)')).toMatch(/cannot be determined/);
   });
 
+  it('gives a derived value in a cycle the same verdict whichever is read first, and again after a refusal', () => {
+    // Each reads the others over other pieces, which only play can tell from a cycle, and one reads a private field.
+    const others = (name: string) => `all.piece.filter(p, p.weight > self.weight).exists(p, p.${name})`;
+    const names = ['one', 'two', 'three'];
+    const registry = (): Registry => compile((d) => {
+      Object.assign(d.kinds.piece.derived, {
+        one: { type: 'bool', value: others('two') }, two: { type: 'bool', value: `${others('three')} || ${others('one')}` },
+        three: { type: 'bool', value: `${others('one')} || self.mined` },
+        open: { type: 'bool', value: others('shut') }, shut: { type: 'bool', value: others('open') },
+      });
+    });
+    const read = (on: Registry, name: string): string => refusal(() => compileBehaviors(on, {
+      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores: { step: `piece.${name} ? 1 : 2` } } },
+    }));
+    const alone = new Map(names.map((name) => [name, read(registry(), name)]));
+    for (const name of names) expect(alone.get(name)).toMatch(new RegExp(`the derived value piece\\.${name} cannot be read: .*the field piece\\.mined is private`));
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const on = registry();
+      for (const at of [...order, ...order]) expect(read(on, names[at]), `${names[at]} in ${order}`).toBe(alone.get(names[at]));
+      expect([read(on, 'open'), read(on, 'shut')]).toEqual(['', '']);
+    }
+  });
+
   it('refuses a relation', () => {
     expect(refused('all.piece.exists(p, p.next.size() > 0)')).toMatch(/the relation piece\.next is private/);
     expect(refused('all.piece.exists(p, p.prev.size() > 0)')).toMatch(/the relation piece\.prev is private/);

@@ -707,12 +707,15 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const holds = (node: Node, pattern: RegExp): boolean => childrenOf(node).some((child) => pattern.test(typeOf(child) ?? '') || holds(child, pattern));
   const CELL_TYPE = /\bCellData\b/;
   const ENTITY_TYPE = /\b(All|kind\.[A-Za-z_]\w*)\b/;
-  /** Why a derived value cannot be read in evidence scope, or undefined when it can. Memoized; a cycle reads only what the rest of it does. */
-  const unreadable = new Map<string, string | undefined>();
-  const derivedProblem = (kindName: string, name: string): string | undefined => {
+  /** What one derived value's own expression reads that an agent might not: a reason it cannot be read, or another derived value, in the order found. */
+  type Finding = string | { kind: string; name: string };
+  const findings = new Map<string, Finding[]>();
+  /** Where the expression being looked into notes the derived values it reads, in place of a verdict on them. */
+  let noting: Finding[] | undefined;
+  const findingsOf = (kindName: string, name: string): Finding[] => {
     const key = `${kindName}.${name}`;
-    if (unreadable.has(key)) return unreadable.get(key);
-    unreadable.set(key, undefined);
+    const known = findings.get(key);
+    if (known) return known;
     const spec = kinds.get(kindName)!.derived.get(name)!;
     const vars: Vars = new Map([['self', { k: 'ref', kind: kindName }]]);
     let want = spec.type;
@@ -720,11 +723,31 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       vars.set(spec.each.variable, STRING);
       want = (spec.type as { val: ValueType }).val;
     }
-    const found: string[] = [];
-    evidenceExpr(kindDocs[kindName].derived![name].value, vars, `kinds.${kindName}.derived.${name}.value`, [celType(want)], (_code, _at, message) => found.push(message));
-    const problem = found[0]?.replace(/ \(in `[^`]*`\)$/, '');
-    unreadable.set(key, problem);
-    return problem;
+    const found: Finding[] = [];
+    noting = found;
+    try {
+      evidenceExpr(kindDocs[kindName].derived![name].value, vars, `kinds.${kindName}.derived.${name}.value`, [celType(want)],
+        (_code, _at, message) => found.push(message.replace(/ \(in `[^`]*`\)$/, '')));
+    } finally {
+      noting = undefined;
+    }
+    findings.set(key, found);
+    return found;
+  };
+  /**
+   * Why a derived value cannot be read in evidence scope, or undefined when it can: the first reason among all it
+   * reaches. Only the findings are kept, never a verdict reached part of the way round a cycle, so asking about one
+   * value never changes the answer for another.
+   */
+  const derivedProblem = (kindName: string, name: string, reached = new Set<string>()): string | undefined => {
+    reached.add(`${kindName}.${name}`);
+    for (const finding of findingsOf(kindName, name)) {
+      if (typeof finding === 'string') return finding;
+      if (reached.has(`${finding.kind}.${finding.name}`)) continue;
+      const problem = derivedProblem(finding.kind, finding.name, reached);
+      if (problem !== undefined) return `the derived value ${finding.kind}.${finding.name} cannot be read: ${problem}: an agent cannot read it`;
+    }
+    return undefined;
   };
   /** Why an agent cannot read `member` of an entity of `kindName`, or undefined when it can. */
   const memberProblem = (kindName: string, member: string): string | undefined => {
@@ -734,6 +757,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const field = kind.fields.get(member);
     if (field) return field.public ? undefined : `the field ${kindName}.${member} is private`;
     if (kind.derived.has(member)) {
+      if (noting) {
+        noting.push({ kind: kindName, name: member });
+        return undefined;
+      }
       const problem = derivedProblem(kindName, member);
       return problem === undefined ? undefined : `the derived value ${kindName}.${member} cannot be read: ${problem}`;
     }
