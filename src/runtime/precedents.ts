@@ -44,8 +44,15 @@ function weigher(decay: DecaySpec, session: Session, vars: Record<string, unknow
  * recent `memory.length` of them, each with its weight.
  */
 export function precedentsOf(behavior: BehaviorSpec, session: Session, evidence: Record<string, unknown>): Precedent[] {
+  return readOthers(behavior, session, evidence).precedents;
+}
+
+/** The precedents, and every agent `actors` lists, by key, with what it says of each. */
+export function readOthers(
+  behavior: BehaviorSpec, session: Session, evidence: Record<string, unknown>,
+): { known: ReadonlyMap<string, { archetype?: string; kind?: string }>; precedents: Precedent[] } {
   const { precedents: spec, actors, memory } = behavior;
-  if (!spec) return [];
+  if (!spec) return { known: new Map(), precedents: [] };
 
   // Keys are authored strings, so a Map: `toString` is a key like any other.
   const known = new Map<string, { archetype?: string; kind?: string }>();
@@ -74,5 +81,5 @@ export function precedentsOf(behavior: BehaviorSpec, session: Session, evidence:
   const wanted = memory.length ? Number(session.eval(memory.length, evidence)) : MAX_MEMORY_LENGTH;
   const length = Math.min(MAX_MEMORY_LENGTH, Math.max(0, wanted));
   const weight = weigher(memory.decay, session, evidence);
-  return read.slice(Math.max(0, read.length - length)).map((precedent) => ({ ...precedent, weight: weight(precedent.age) }));
+  return { known, precedents: read.slice(Math.max(0, read.length - length)).map((precedent) => ({ ...precedent, weight: weight(precedent.age) })) };
 }

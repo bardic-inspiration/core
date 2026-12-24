@@ -589,7 +589,9 @@ stream, so the rules' dice are untouched.
 `extends` names a behavior to inherit from. A child's `select` replaces the
 parent's whole. Its `intents`, `scores` and
 `chooseParam` replace the parent's by name, and its goals by their `name`. It
-overrides the parent's `memory` settings one by one.
+overrides the parent's `memory` settings one by one, and its
+[`priors`](#prediction) by intent name (`precedentWeight` and `archetypeShare`
+by themselves).
 Where both give an intent terms, a term replaces the parent's term with the
 same `use`, new ones follow, and `combine` stays the parent's unless the child
 says. A child drops a term by giving it weight 0. A cycle of `extends`, or a
@@ -678,7 +680,7 @@ behaviors:
   and a computed one is a `RuleError`.
 
 Refused when the set compiles (`INV-2`), on the sets as merged and each
-behavior with all it inherits:
+behavior with all it inherits (what [a prediction](#prediction) adds is listed there):
 
 - `precedents` without `each`, `in`, `actor` or `intent`, or an entry of
   `actors` without `each`, `in` or `key`;
@@ -693,6 +695,72 @@ behavior with all it inherits:
   opens (`enums.deed.+`);
 - `memory` in a set with no `precedents`, and a `memory.decay` other than `none`
   when `precedents` gives no `age`.
+
+### Prediction
+
+A **prediction** of another agent is a probability distribution over the intents
+it may choose next, worked out from the deciding agent's
+[precedents](#precedents) and the behavior's `priors`. It reads nothing else of
+the other agent: none of its fields, behavior or gates, and nothing is played
+forward.
+
+```yaml
+behaviors:
+  wary:
+    priors:
+      default: { attack: 1, wait: 1 }
+      byKind: { beast: { attack: 3 } }
+      byArchetype: { brute: { attack: 5, flee: 0.5 } }
+      precedentWeight: 2
+      archetypeShare: 0.25
+    scores:
+      brace: "predict('opponent', 'attack')"
+      wait: "predictTop('opponent') == 'flee' ? 1 : 0"
+```
+
+`priors` gives pseudo-counts by intent name, each 0 or more, in `default`,
+`byArchetype` and `byKind`. For a target `T`, whose archetype and kind are
+those `actors` gives, if any, `prior(i)` is `byArchetype[T's archetype][i]`,
+else `byKind[T's kind][i]`, else `default[i]`, else 0.
+
+`decayedCount(T, i)` is the sum of `weight` over the precedents (as `memory`
+cuts and weighs them) whose actor is `T` and intent is `i`, plus
+`archetypeShare` (in `[0, 1]`, default 0) times the same sum over precedents of
+other actors whose archetype is `T`'s. A target with no archetype has no such
+share.
+
+With `w` for `precedentWeight` (0 or more, default 1), the **candidates** are
+the intents with `prior(i) + w * decayedCount(T, i) > 0`, at most 16 of them
+(`MAX_PREDICTED_INTENTS`): when there are more, those with the greatest value,
+ties going to the intent the ruleset declares first. A candidate's probability
+is its value over the sum of the candidates' values, and any other intent has
+probability 0. With no precedent that is the normalized prior.
+
+| Function | Gives |
+|---|---|
+| `predict(target, intentName)` | The probability, a `number`, that `target` chooses the intent. |
+| `predictTop(target)` | The candidate with the highest probability, ties going to the one declared first, or `''` when there is no candidate. |
+
+Helpers, considerations' inputs, scores, weights, `chooseParam` and goals may
+call them. `target` is a key that [`actors`](#precedents) lists for the
+deciding agent, a public entity's id or a contact's key, so two disguises of one
+agent are two targets until a rule connects them. A target with no precedent of
+its own is predicted all the same. A key `actors` does not list is a
+`RuleError`, and so is a 17th target under one behavior in one decision
+(`MAX_PREDICTION_TARGETS`).
+
+Refused when the set compiles (`INV-2`):
+
+- in `priors`, an intent the ruleset does not declare, a member of `byKind`
+  that names none of its kinds, and a count or weight that is not a finite
+  number of 0 or more;
+- `priors`, `predict` or `predictTop` in a set with no `precedents`, and
+  `predict` or `predictTop` in one with no `actors`;
+- `priors.byArchetype`, or a `priors.archetypeShare` above 0, when no entry of
+  `actors` gives an `archetype`, and `priors.byKind` when none gives a `kind`;
+- `predict` or `predictTop` in `precedents`, `actors` or `memory`, directly or
+  through a helper, since a prediction is worked out from them;
+- a helper named `predict` or `predictTop`.
 
 ## Space
 
@@ -1307,7 +1375,8 @@ read it, until something is written to what that agent holds of that type.
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
 `range` bounds, gates, and every expression of a behavior set: its helpers,
 consideration inputs, scores, weights, `chooseParam`, goals, `precedents`,
-`actors` and `memory`.
+`actors` and `memory`. A behavior set's own functions, its helpers and
+[`predict` and `predictTop`](#prediction), are in none of the ruleset's.
 `game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
 private layers and random streams are not in the scope, and `all` and an entity
 are in it only as [public kinds](#public-kinds) allow. A

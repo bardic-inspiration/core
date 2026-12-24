@@ -222,7 +222,20 @@ export interface TermsDoc {
 /** How a behavior's scores become a choice. */
 export type SelectDoc = { mode: 'best' } | { mode: 'weighted'; top?: number; temperature?: number };
 
+/** Pseudo-counts by intent name, each 0 or more. */
+export type CountsDoc = Record<string, number>;
+
+/** What a behavior expects of others (docs/format.md "Prediction"). */
+export interface PriorsDoc {
+  default?: CountsDoc;
+  byArchetype?: Record<string, CountsDoc>;
+  byKind?: Record<string, CountsDoc>;
+  precedentWeight?: number;
+  archetypeShare?: number;
+}
+
 export interface BehaviorDoc {
+  priors?: PriorsDoc;
   doc?: string;
   /** The behavior this one inherits from. */
   extends?: string;
