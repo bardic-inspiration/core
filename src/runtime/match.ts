@@ -371,6 +371,11 @@ export class Match {
     this.rolls = [...rolls];
   }
 
+  /** @internal The failed check that stopped play, or null. */
+  get stoppedBy(): RuleError | null {
+    return this.stopped;
+  }
+
   /** @internal */
   setReplayRoll(fn: ((at: number, n: number, d: number) => number[] | null) | null): void {
     this.replayRoll = fn;
