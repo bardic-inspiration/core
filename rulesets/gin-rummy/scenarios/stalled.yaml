@@ -1,0 +1,23 @@
+format: 4
+scenario: { id: stalled, title: Two seats that never knock }
+ruleset: { id: gin-rummy, version: 0.1.0 }
+
+seats:
+  north: { behavior: hoarder }
+  south: { behavior: hoarder }
+
+game: { target: 100 }
+
+entities:
+  - { id: p-north, kind: player, fields: { seat: north, chair: 0 } }
+  - { id: p-south, kind: player, fields: { seat: south, chair: 1 } }
+
+end:
+  - at: hand
+    when: "all.player.exists(p, p.score >= game.target)"
+    outcome: { result: "'win'", winner: "sortBy(all.player, all.player.map(p, -p.score)).first().seat", hands: game.hand }
+  - at: hand
+    when: "game.hand >= 3"
+    outcome: { result: "'time'", hands: game.hand }
+
+limits: { maxDecisions: 20000 }

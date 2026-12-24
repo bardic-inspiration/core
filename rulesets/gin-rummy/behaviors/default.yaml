@@ -1,0 +1,44 @@
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: gin-rummy, version: 0.1.0 }
+
+behaviors:
+  knocker:
+    doc: Takes the pile's card when it makes a meld, throws the card that leaves least deadwood, and knocks as soon as it may.
+    scores:
+      take: "reports.hand[0].fields.take ? 50 : 0"
+      pass: 10
+      draw: 20
+      knock: &tidy >-
+        cel.bind(h, reports.hand[0].fields,
+          2000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      discard: >-
+        cel.bind(h, reports.hand[0].fields,
+          1000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      bigGin: 5000
+      arrange: 1
+      layOff: 50
+      stand: 1
+  hunter:
+    doc: Plays for gin. Knocks only with no deadwood left, unless the stock is nearly gone.
+    scores:
+      take: "reports.hand[0].fields.take ? 50 : 0"
+      pass: 10
+      draw: 20
+      knock: >-
+        cel.bind(h, reports.hand[0].fields, cel.bind(l, h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]],
+          l == 0 || reports.pile[0].fields.stock <= 6 ? 2000 - 10 * l : 0))
+      discard: >-
+        cel.bind(h, reports.hand[0].fields,
+          1000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      bigGin: 5000
+      arrange: 1
+      layOff: 50
+      stand: 1
+  hoarder:
+    doc: Never knocks, so the stock runs down and the hand is void. For the spike's coverage only.
+    scores:
+      take: 0
+      pass: 10
+      draw: 20
+      discard: "1000 + min(10, card / 4 + 1)"
