@@ -49,6 +49,18 @@ const select = {
   })),
 };
 
+const precedents = closed({ each: $name, in: $expr, actor: $expr, intent: $expr, age: $expr }, ['each', 'in', 'actor', 'intent']);
+
+const actors = closed({ each: $name, in: $expr, key: $expr, archetype: $expr, kind: $expr }, ['each', 'in', 'key']);
+
+// How a precedent's weight falls with its age: an expression over `age`, or a named shape. Which kinds take a `halfLife`
+// is checked when the set compiles: a branch for each kind would cost the worker bundle far more.
+const decay = {
+  anyOf: [expr, closed({ kind: { enum: ['none', 'linear', 'exponential'] }, halfLife: expr }, ['kind'])],
+};
+
+const memory = closed({ length: $expr, decay });
+
 const behavior = closed({
   doc: { type: 'string' },
   extends: $name,
@@ -56,6 +68,7 @@ const behavior = closed({
   intents: named(scored),
   scores: $exprMap,
   chooseParam: named($exprMap),
+  memory,
   goals: {
     type: 'array',
     items: closed({ name: { type: 'string' }, when: $expr, scale: named({ type: 'number' }) }, ['name', 'when', 'scale']),
@@ -69,6 +82,8 @@ const document = closed({
   extensions: { type: 'array', items: { type: 'string' }, uniqueItems: true },
   helpers: named(helper),
   considerations: named(consideration),
+  precedents,
+  actors: { type: 'array', items: actors },
   behaviors: named(behavior),
 }, ['format', 'behaviorSet', 'ruleset', 'behaviors']);
 

@@ -6,7 +6,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 | Read | For |
 |---|---|
-| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's decay, prediction, selection, explanations and measures, and path distance. |
+| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's prediction, selection, explanations and measures, and path distance. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 

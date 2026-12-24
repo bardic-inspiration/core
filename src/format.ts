@@ -223,6 +223,33 @@ export interface BehaviorDoc {
   scores?: Record<string, Expr>;
   chooseParam?: Record<string, Record<string, Expr>>;
   goals?: GoalDoc[];
+  memory?: ProfileMemoryDoc;
+}
+
+export type DecayDoc = Expr | { kind: 'none' } | { kind: 'linear' | 'exponential'; halfLife: Expr };
+
+/** How many precedents a behavior reads, and how much each counts. */
+export interface ProfileMemoryDoc {
+  length?: Expr;
+  decay?: DecayDoc;
+}
+
+/** Turns each item of one list into a precedent: an action the deciding agent has evidence of. */
+export interface PrecedentsDoc {
+  each: string;
+  in: Expr;
+  actor: Expr;
+  intent: Expr;
+  age?: Expr;
+}
+
+/** Lists agents the deciding agent can tell apart, and what it knows each to be. */
+export interface ActorsDoc {
+  each: string;
+  in: Expr;
+  key: Expr;
+  archetype?: Expr;
+  kind?: Expr;
 }
 
 /** A typed attribute every cell of the map carries. */
@@ -337,6 +364,8 @@ export interface BehaviorSetDoc {
   extensions?: string[];
   helpers?: Record<string, HelperDoc>;
   considerations?: Record<string, ConsiderationDoc>;
+  precedents?: PrecedentsDoc;
+  actors?: ActorsDoc[];
   behaviors: Record<string, BehaviorDoc>;
 }
 

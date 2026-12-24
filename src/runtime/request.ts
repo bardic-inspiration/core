@@ -13,6 +13,7 @@ import { createGridHost, noSpace } from '../host/grid.ts';
 import { applyCurve, combineTerms } from '../lib/score.ts';
 import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
+import { precedentsOf, type Precedent } from './precedents.ts';
 import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
 import { Session, type World } from './session.ts';
@@ -208,6 +209,13 @@ export function scoreRequest(behavior: BehaviorSpec, request: SeatRequest, host:
   const { session, agent } = sessionOf(registry, request, host);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
   return scoreOptions(behavior, session, request.options, (option) => varsFor(registry, request, session, agent, evidence, option));
+}
+
+/** The precedents a behavior reads in a request, each with its weight, worked out from the request alone. */
+export function requestPrecedents(behavior: BehaviorSpec, request: SeatRequest, host: HostFactory = createGridHost): Precedent[] {
+  const { registry } = behavior;
+  const { session, agent } = sessionOf(registry, request, host);
+  return precedentsOf(behavior, session, registry.evidenceFor?.(session, agent) ?? {});
 }
 
 /** The ranged parameter values a behavior chooses for option `index` of a request, worked out from the request alone. */
