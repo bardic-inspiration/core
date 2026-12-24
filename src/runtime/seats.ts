@@ -36,26 +36,29 @@ export class RandomSeat implements Seat {
 const MAX_WEIGHT = 1_000_000;
 
 /**
- * The option a behavior's `select` takes from `scores`, with `pick` drawing from the seat's stream. A score that is
- * not a number is left out; when none is one, the options are all as good as each other. Weights are whole numbers,
- * so that every engine draws alike.
+ * The options a behavior's `select` chooses among, each with its share of the draw. A score that is not a number is
+ * left out; when none is one, the options are all as good as each other. Weights are whole numbers, so that every
+ * engine draws alike. Under `best` these are the top options, in order.
  */
-function selectOption(select: SelectSpec, scores: readonly number[], pick: (count: number) => number): number {
+export function selectionWeights(select: SelectSpec, scores: readonly number[]): { index: number; weight: number }[] {
   const all = scores.map((score, index) => ({ score, index }));
   const numbers = all.filter(({ score }) => !Number.isNaN(score));
   const valid = numbers.length > 0 ? numbers : all.map(({ index }) => ({ score: 0, index }));
   const best = valid.reduce((max, { score }) => Math.max(max, score), -Infinity);
-  if (select.mode === 'best') {
-    const tied = valid.filter(({ score }) => score === best);
-    return tied[tied.length === 1 ? 0 : pick(tied.length)].index;
-  }
+  if (select.mode === 'best') return valid.filter(({ score }) => score === best).map(({ index }) => ({ index, weight: 1 }));
   // An infinite best has no distance from itself, so scores are compared before they are subtracted.
   const kept = valid.sort((a, b) => (a.score === b.score ? a.index - b.index : a.score > b.score ? -1 : 1)).slice(0, select.top);
   // Small enough that the weights add up to a number `pick` can draw under.
   const most = Math.min(MAX_WEIGHT, Math.floor((2 ** 31 - 1) / kept.length));
-  const weights = kept.map(({ score }) => Math.round(exp(score === best ? 0 : (score - best) / select.temperature) * most));
-  let drawn = pick(weights.reduce((total, weight) => total + weight, 0));
-  return kept[weights.findIndex((weight) => (drawn -= weight) < 0)].index;
+  return kept.map(({ score, index }) => ({ index, weight: Math.round(exp(score === best ? 0 : (score - best) / select.temperature) * most) }));
+}
+
+/** The option a behavior's `select` takes from `scores`, with `pick` drawing from the seat's stream. */
+function selectOption(select: SelectSpec, scores: readonly number[], pick: (count: number) => number): number {
+  const kept = selectionWeights(select, scores);
+  if (select.mode === 'best') return kept[kept.length === 1 ? 0 : pick(kept.length)].index;
+  let drawn = pick(kept.reduce((total, { weight }) => total + weight, 0));
+  return kept.find(({ weight }) => (drawn -= weight) < 0)!.index;
 }
 
 /**

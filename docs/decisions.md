@@ -201,3 +201,44 @@ either behavior set: each reproduces its own log.
   the offer: it cannot establish why an external driver chose, or reveal an
   outcome the agent has not observed. With one behavior and identical evidence
   and options, [paired runs](testing.md#paired-runs) give equal explanations.
+
+## Measuring
+
+[`analyzeMatch` and `analyzeMatches`](api.md#analyzing-matches) show whether a
+behavior's settings do anything, which is apart from whether they win. They
+work after play, from a log and the behaviors: the log is replayed, and at each
+decision of a seat bound to a behavior, that behavior scores the offer again.
+Nothing they work out reaches a driver.
+
+- **`dominance`** has one entry for each behavior, intent and
+  [term](format.md#considerations). A score written as one expression is not a
+  term. It counts the decisions that offered the intent:
+  - `flipRate`: the fraction where leaving out the term, and its weight,
+    changes which options score highest. Ties count, so making or breaking
+    one is a change.
+  - `varianceShare`: the variance of the term's contribution across the
+    decision's options, over the variance of their scores, averaged over the
+    decisions whose scores differ. An option of another intent has a
+    contribution of 0. It is 0 when no decision's scores differ. It is not a
+    fraction of 1: terms that offset each other can each exceed it, and under
+    `product` a contribution is a logarithm while the score is not.
+- **`ignored`** lists the terms with a `flipRate` of 0 and a `varianceShare`
+  under 0.01. A term of an intent never offered is in neither list. A term
+  that is the same for every option can still matter, by deciding between its
+  intent and another.
+- **`optionEntropy`** is the mean, over the decisions, of the Shannon entropy,
+  in nats, of the draw [`select`](format.md#selection) makes: 0 where `best`
+  has one top option.
+- **`prediction`** compares what each agent
+  [predicted](format.md#prediction) with the next intent its target took,
+  for each behavior and agent id. A target is the subject of the last report
+  the agent was given under that key ([Recognition](format.md#recognition)),
+  else the entity of that id. `brier` is the mean, over predictions, of the
+  squared differences between each intent's probability and 1 for the intent
+  taken or 0 for any other, from 0 to 2. A target given no chance of anything
+  scores 1. `accuracy` is the fraction where the intent taken is the one
+  `predictTop` names. A prediction of the agent itself, of a key that stands
+  for no entity, or of a target that takes no later intent is not counted.
+
+A match played by the random driver or a person can be measured too: bind a
+behavior to the seat, and it is asked what it would have scored.

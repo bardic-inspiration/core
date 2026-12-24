@@ -121,24 +121,8 @@ barbarian.
 - The rulesets it is measured on, 5e and hold 'em, [tell what others
   did](../docs/format.md#patterns). Hold 'em's `acted` is the one report that
   outlives a hand: a player's record of the others builds up over the match.
-- **Exposed measures:** `analyzeMatch(registry, scenario, log, behaviors)`
-  (and `analyzeMatches` over a suite of matches, exported from `src/index.ts`)
-  reports:
-  - `dominance`: per `(behavior, intent, term)`, the fraction of decisions
-    where removing that term (and its weight) flips the top choice, and its
-    share of score variance: the variance of the term's contribution across
-    a decision's options over the variance of their scores, averaged over
-    decisions. Under `product`, a term's contribution is
-    `weight_i * ln(max(curved_i, 1e-6)) / sum(weight)`;
-  - `ignored`: declared terms on exercised intents whose removal flips 0% of
-    decisions and whose score variance share is `< 0.01`;
-  - `optionEntropy`: mean Shannon entropy of chosen option distributions;
-  - `prediction`: Brier score and top-1 accuracy of each agent's opponent
-    predictions against the opponent's actual next intent. This comparison
-    uses the full log after play. It supplies no evidence to a driver
-    during the match.
-- **Property tests** over seeds 1 to 40 of each fixture, deterministic like
-  every recorded match:
+- **Property tests**, on the [measures](../docs/decisions.md#measuring), over
+  seeds 1 to 40 of each fixture, deterministic like every recorded match:
   - **Probability response:** under `weighted` selection, a strictly
     lower-scored option is chosen strictly less often (paired frequency gap
     ≥ 10 percentage points);
@@ -154,11 +138,10 @@ barbarian.
     decisions, and no declared term on an exercised intent holds `0%` variance
     share across the fixture suite.
 
-**Not changing.** What a match record holds: these measures are worked out after play and reach no driver.
+**Not changing.** What a match record holds.
 
 **Makes false.**
 
-- [`docs/api.md`](../docs/api.md#every-export): the list of exports.
 - [`docs/rulesets/holdem.md`](../docs/rulesets/holdem.md): nothing outlives a hand, and the end of a hand withdraws every report.
 
 ## Open questions

@@ -29,6 +29,8 @@ export type { Evidence, GoalScore, PublicEntity, PublicGrid, PublicMap, PublicPl
 export type { PredictionAsked } from './runtime/predict.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
 export { replay, fork } from './runtime/replay.ts';
+export { analyzeMatch, analyzeMatches } from './runtime/analyze.ts';
+export type { AnalyzedMatch, AnalyzeOptions, IgnoredTerm, MatchAnalysis, PredictionScore, TermDominance } from './runtime/analyze.ts';
 export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';
 export { apply, emptyState, fold } from './runtime/state.ts';
 export type { Entity, GameEvent, State, Value } from './runtime/state.ts';
