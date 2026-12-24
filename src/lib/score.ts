@@ -4,7 +4,7 @@
 
 import { RuleError } from '../compile/program.ts';
 import type { CurveDoc } from '../format.ts';
-import { exp, pow } from './math.ts';
+import { exp, ln, pow } from './math.ts';
 
 export interface Weighted {
   /** A curve's output, in [0, 1]. */
@@ -48,4 +48,14 @@ export function combineTerms(combine: 'sum' | 'product', terms: readonly Weighte
   if (total === 0 || terms.some(({ curved, weight }) => curved === 0 && weight > 0)) return 0;
   // Each value is raised to its share of the weight, so large weights cannot underflow into a veto.
   return terms.reduce((product, { curved, weight }) => product * pow(curved, weight / total), 1);
+}
+
+/**
+ * What each term adds to a score: under `sum`, to the score itself; under `product`, to its natural logarithm, with a
+ * curved value below 1e-6 counted as 1e-6. Weights are the ones `combineTerms` took.
+ */
+export function contributionsOf(combine: 'sum' | 'product', terms: readonly Weighted[]): number[] {
+  if (combine === 'sum') return terms.map(({ curved, weight }) => weight * curved);
+  const total = terms.reduce((sum, { weight }) => sum + weight, 0);
+  return terms.map(({ curved, weight }) => (total === 0 ? 0 : (weight * ln(Math.max(curved, 1e-6))) / total));
 }
