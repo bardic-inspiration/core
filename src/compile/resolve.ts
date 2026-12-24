@@ -381,8 +381,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   env.registerType('CellData', {
     ctor: CellData, fields: Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, celType(layer.type)])),
   } as never);
-  registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()].map((layer) =>
-    [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
+  // A request's map holds the public layers alone, so a cell has a value only for the layers it is given.
+  registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()]
+    .filter((layer) => Object.hasOwn(values, layer.name))
+    .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
