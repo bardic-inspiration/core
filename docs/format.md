@@ -1235,8 +1235,8 @@ entities:
 - A link to a `template` entry reaches a copy made for this placement, with the
   id `<placementId>/<entryId>`: one copy of an entry per placement, however many
   links reach it. A link back to the placed entry reaches the placed entity.
-- Every `shared` entry a placement reaches, by `from`, links or `ref` fields, is
-  created once, with its content id as its entity id. A scenario entity with that
+- Every `shared` entry reached by a placement or by what fills a slot, by `from`,
+  links or `ref` fields, is created once, with its content id as its entity id. A scenario entity with that
   id is refused. Placing a `shared` entry creates that one entity, so it gives no
   `id` and no `fields`.
 
@@ -1248,7 +1248,8 @@ The starting writes come in this order, so the same documents give the same log:
 3. the scenario's entities, in its order. A placement creates its entity, then
    its copies in the order of the content documents, then the links of each in
    that same order;
-4. the scenario's `links`.
+4. what fills the [slots](#exports);
+5. the scenario's `links`.
 
 A `ref` or a scenario link may name a copy or a shared entry by its id.
 
@@ -1263,10 +1264,87 @@ slots:
     fields: { seat: party, pos: start }   # set on whatever fills it
 ```
 
-`options.characters` is what fills them, by slot name. A declared slot with no
-character, and a character for no declared slot, are refused. Core reads no
-export, so it refuses every character given, and a scenario with a slot does not
-load.
+Each is filled by an [export](#exports), given to
+[`loadScenario`](api.md#every-export) as `characters`, by slot name. The export's
+first entity fills the slot, so it is of the slot's `kind`, and the slot's
+`fields` are laid over its own. A declared slot with no character, and a
+character for no declared slot, are refused. `loadProject` lists a scenario with
+slots [apart](api.md#node-helpers), since it has no characters to give.
+
+### Exports
+
+An entity outlives its match as an export, which `exportEntities(match, ids)`
+gives and a [slot](#character-slots) takes. It is plain data:
+
+```ts
+{
+  format: 4,
+  export: { ruleset: { id, version }, extensions },   // extensions by id
+  entities: [{ id, kind, fields }],                   // whole, in the order of `ids`
+  links: [{ rel, from, to }],
+  build: { steps: [{ scenario, log }] },              // how they were built
+}
+```
+
+- A link is kept when it joins two of the entities, or one of them to an entity
+  of a [`shared` kind](#kinds). Any other is dropped.
+- A field that names any other entity, in a list or a map too, is a `RuleError`,
+  as is an id that is not live, is given twice, or is of a shared kind.
+- What an agent holds and recalls is not exported.
+
+**Builds.** A scenario that says `build: true` builds what its matches export: an
+export from one adds that match as a step, after the steps of the characters in
+its slots, each step once. A match on any other scenario adds none. A build is
+exported once it has ended, and never with
+[overridden rolls](api.md#roll-overrides).
+
+A kind's field may say `carry: true`: play may change it after the build, and an
+export takes it along (hit points, spent slots, experience). Whatever play
+outside a build writes, and whatever a slot sets, is declared `carry`, or the next
+import refuses the character.
+
+```yaml
+kinds:
+  creature:
+    fields:
+      level: { type: int, default: 1 }                    # must be as it was built
+      hp: { type: int, init: self.hpMax, carry: true }    # taken as exported
+      pos: { type: cell, carry: true }                    # each slot sets it
+```
+
+**An import proves the build.** `loadScenario` refuses the scenario with a
+`CompileError` (`INV-2`) unless all of this holds:
+
+1. The export is of this `format` and ruleset, at a compatible version, and each of
+   its extensions is loaded.
+2. Every step [replays](api.md#replay-and-forks), in order, under the ruleset as
+   it is now. A refusal names the step and the log entry. A step's scenario says
+   `build: true`, its log is complete, and it holds no overridden roll. Its slots
+   are filled by what the steps before it built.
+3. Each entity that a step built has every field, and those that don't `carry` are
+   as the last step to hold the entity left them.
+4. The entity that fills the slot is one a step built. Any other may be one that no
+   step did (an item picked up in play), and is taken as data.
+5. Every field is of its type, every link and every field that names an entity
+   reaches one in the export or a `shared` one of the new match, no id is taken,
+   and every check holds.
+
+A step is replayed with the `maps`, `content` and `host` given for the new
+scenario. A step whose scenario names a map needs that map document among them,
+unchanged: another map under the same id is refused by its hash. The shared
+entries a build used must be unchanged too, since its log holds them. A build
+scenario that writes its `space` inline needs no map kept.
+
+A carried field, a link, and an entity that no step built are held to their types
+and the kinds' checks alone. **Core does not judge a step's scenario**: a scenario
+that starts with a level 20 creature proves one. An engine that takes exports from
+strangers compares `build.steps[].scenario` with the build scenarios it accepts.
+
+**In the new match** an entity keeps its id, so two characters that bring the same
+id are refused. An id that core gives passes over those taken. The writes are part
+of the match's own start, so its log replays without the export (`INV-4`): after
+the scenario's entities come the characters, by slot name in UTF-16 order, then
+what each brought, then their links.
 
 ## What an agent is told
 
@@ -1281,7 +1359,7 @@ author chooses to report, and stays available to engine inspection; it grants a
 driver no access to state.
 
 Every document says `format: 4`: ruleset, module, extension, kit, behavior set,
-map, content document, and scenario.
+map, content document, scenario, and export.
 
 ### Report declarations
 
@@ -2263,7 +2341,7 @@ and input of this format is read normally:
 
 | Input | Result |
 |---|---|
-| A ruleset, extension, behavior set, kit, scenario, map or content document that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
+| A ruleset, extension, behavior set, kit, scenario, map, content document or export that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
 | A log of another format, in `replay`, `fork`, a nonempty `fold` or `summarize` | `RuleError('diverged')` at entry 0, the seed, before any later entry is processed. |
 | A snapshot of another format, or one that says none, to `Match.restore` or as `from` | `RuleError('diverged')` before a frame is executed or a draw applied. |
 | Current input | Loads, folds, replays, and resumes. |

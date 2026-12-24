@@ -15,7 +15,7 @@ export type {
 } from './compile/program.ts';
 export { compileExpression } from './expression.ts';
 export type { Expression, ExpressionOptions, EvaluateOptions } from './expression.ts';
-export { loadScenario } from './runtime/scenario.ts';
+export { exportEntities, loadScenario } from './runtime/export.ts';
 export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
 export { loadContent } from './runtime/content.ts';

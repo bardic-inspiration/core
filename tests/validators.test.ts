@@ -15,7 +15,7 @@ import { schemaIssues, validators } from '../src/validate.ts';
 import { checkValidatorsFresh, generateValidators, SRC_DIR, writeValidators } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
-const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content'];
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content', 'entityExport'];
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -130,6 +130,11 @@ describe('standalone document validators', () => {
 
   it('matches runtime Ajv validation and schemaIssues for every document type', () => {
     const tinyModule = { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, requires: [] };
+    const tinyExport = {
+      format: 4, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['extra'] },
+      entities: [{ id: 'token#1', kind: 'token', fields: { value: 1 } }], links: [{ rel: 'near', from: 'token#1', to: 'x' }],
+      build: { steps: [{ scenario: tinyScenario(), log: [{ t: 'seed' }] }] },
+    };
     const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
     const runtime = Object.fromEntries(
       DOCUMENT_TYPES.map((type) => [type, ajv.compile(schemas[type])]),
@@ -169,6 +174,7 @@ describe('standalone document validators', () => {
         ruleset: { id: 'tiny', version: '1.0.0' },
         entries: { Grunt_1: { kind: 'token', fields: {}, links: [{ rel: 'near', to: 'x' }] } },
       },
+      entityExport: tinyExport,
     };
 
     const invalidDocs: Record<DocumentType, unknown[]> = {
@@ -218,6 +224,13 @@ describe('standalone document validators', () => {
         { format: 4, content: { id: 'c' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
         { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { 'a#1': { kind: 'token' } } },
         { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token', checks: [] } } },
+      ],
+      entityExport: [
+        { ...tinyExport, format: 2 },
+        { ...tinyExport, entities: [] },
+        { ...tinyExport, build: { steps: [{ scenario: tinyScenario() }] } },
+        { ...tinyExport, build: { steps: [{ scenario: 1, log: [2] }] } },
+        { ...tinyExport, export: { ruleset: { id: 'tiny' } } },
       ],
     };
 

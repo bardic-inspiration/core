@@ -1,16 +1,18 @@
 // Scenarios: who sits where, what exists at the start, and when the match
 // ends. A scenario is checked against its ruleset as strictly as the ruleset
-// is checked against the format, and refused with every reason found.
+// is checked against the format, and refused with every reason found. What
+// fills a scenario's slots is proved in `export.ts`, whose `loadScenario` is
+// the way in.
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Registry } from '../compile/program.ts';
-import type { ScenarioDoc } from '../format.ts';
+import type { BuildStep, ExportDoc, ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { refuse, type Issue } from '../validate.ts';
 import type { ContentLibrary } from './content.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
-import { placement, sharedReached } from './placement.ts';
+import { placement, refsIn, sharedReached } from './placement.ts';
 import { buildMap, createGround, fitsRuleset, isVertical, listedCells, loadMap } from './map.ts';
 import { Session, invalid, normalize, type World } from './session.ts';
 import { apply, emptyState, type State, type Value, type Write } from './state.ts';
@@ -28,7 +30,29 @@ export interface Scenario {
   setup: Write[];
   end: { at?: string; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
+  /** The build steps of the characters in its slots, each once, in order. Absent when they have none. */
+  history?: BuildStep[];
 }
+
+/** What fills one slot. */
+export interface Brought {
+  /** The character, whose fields the slot's are laid over, then what came with it. Every field is given. */
+  entities: ExportDoc['entities'];
+  links: ExportDoc['links'];
+  /** The ids that these may name, beside the match's shared entities. */
+  own: Set<string>;
+}
+
+/** Where the characters of a scenario's slots come from. */
+export interface Filling {
+  /** Every entity and link they bring, for the shared entries these reach. */
+  reaches: Pick<ExportDoc, 'entities' | 'links'>;
+  /** What fills each slot, by name, given every write made before the slots. A slot with a reason against it is left out. */
+  slots(setup: readonly Write[]): Map<string, Brought>;
+}
+
+/** The slots in the order they are filled. The scenario hash ignores the order they are written in, so the log does too. */
+export const slotNames = (doc: ScenarioDoc): string[] => Object.keys(doc.slots ?? {}).sort();
 
 export interface ScenarioOptions {
   /** The engine's space host, built from the map core works out. Absent: the reference grid host. */
@@ -37,11 +61,13 @@ export interface ScenarioOptions {
   maps?: Record<string, unknown>;
   /** The content an entity's `from` names, loaded by `loadContent` against the same registry. */
   content?: ContentLibrary;
-  /** What fills each of the scenario's slots, by slot name. */
-  characters?: Record<string, unknown>;
+  /** The export that fills each of the scenario's slots, by slot name. */
+  characters?: Record<string, ExportDoc>;
 }
 
-export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
+export function buildScenario(
+  registry: Registry, raw: unknown, options: Omit<ScenarioOptions, 'characters'>, fill: (doc: ScenarioDoc, issues: Issue[]) => Filling,
+): Scenario {
   const refused = refuse('scenario', 'scenario', raw);
   if (refused.length > 0) throw new CompileError(refused);
   const issues: Issue[] = [];
@@ -156,7 +182,8 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
   };
 
   // Shared entries are written before the scenario's own entities, in the order of the content documents.
-  const shared = content ? sharedReached(registry, content, doc.entities ?? []) : [];
+  const filling = fill(doc, issues);
+  const shared = content ? sharedReached(registry, content, doc.entities ?? [], filling.reaches) : [];
   for (const id of shared) {
     const entry = content!.entries.get(id)!;
     create(id, entry.kind, entry.fields, `content.${id}`);
@@ -190,27 +217,58 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     if (built) for (const link of links) write({ t: 'link', ...link });
   });
 
-  for (const [name, slot] of Object.entries(doc.slots ?? {})) {
+  const filled = filling.slots(setup);
+  const arrivals: { path: string; own: Set<string>; id: string; kind: string; given: Record<string, unknown>; set: Record<string, unknown> }[] = [];
+  for (const name of slotNames(doc)) {
+    const slot = doc.slots![name];
     const path = `slots.${name}`;
-    if (!Object.hasOwn(options.characters ?? {}, name)) issue('invalid', path, 'no character was given for the slot');
-    else issue('invalid', path, 'core cannot read an export, so it fills no slot');
     const kind = registry.kinds.get(slot.kind);
     if (!kind) issue('unknown', `${path}.kind`, `the ruleset declares no kind "${slot.kind}"`);
     else if (kind.shared) issue('invalid', `${path}.kind`, `${slot.kind} is shared, so no character is one`);
-    else {
-      for (const [field, value] of Object.entries(placed(slot.kind, slot.fields ?? {}, path))) {
-        const spec = kind.fields.get(field);
-        if (!spec) issue('unknown', `${path}.fields.${field}`, `${slot.kind} has no field "${field}"`);
-        // A place the map lacks is reported already, and is still the name.
-        else if (!(spec.type.k === 'cell' && typeof value === 'string')) {
-          const reason = invalid(registry, world, state, spec.type, normalize(spec.type, value));
-          if (reason) issue('type', `${path}.fields.${field}`, reason);
-        }
+    const set: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(kind && !kind.shared ? placed(slot.kind, slot.fields ?? {}, path) : {})) {
+      const spec = kind!.fields.get(field);
+      if (!spec) issue('unknown', `${path}.fields.${field}`, `${slot.kind} has no field "${field}"`);
+      // A place the map lacks is reported already, and is still the name.
+      else if (!(spec.type.k === 'cell' && typeof value === 'string')) {
+        set[field] = normalize(spec.type, value);
+        const reason = invalid(registry, world, state, spec.type, set[field]);
+        if (reason) issue('type', `${path}.fields.${field}`, reason);
       }
     }
+    filled.get(name)?.entities.forEach(({ id, kind: is, fields }, index) => {
+      if (index === 0 && is !== slot.kind) issue('type', `${path}.entities.0.kind`, `the slot takes a ${slot.kind}, and "${id}" is a ${is}`);
+      arrivals.push({ path: `${path}.entities.${index}`, own: filled.get(name)!.own, id, kind: is, given: fields, set: index === 0 ? set : {} });
+    });
   }
-  for (const name of Object.keys(options.characters ?? {})) {
-    if (!Object.hasOwn(doc.slots ?? {}, name)) issue('unknown', `slots.${name}`, 'the scenario declares no such slot');
+  // The characters first, one for each slot, so that a log says which entity fills which.
+  const isCharacter = ({ path }: { path: string }) => path.endsWith('.entities.0');
+  for (const { path, id, kind, given, set } of [...arrivals.filter(isCharacter), ...arrivals.filter((arrival) => !isCharacter(arrival))]) {
+    if (state.entities[id]) issue('duplicate', path, `an entity "${id}" already exists`);
+    else write({ t: 'create', id, kind, fields: { ...given, ...set } as Record<string, Value> });
+  }
+  // What arrives may name what arrives after it, so its fields are checked once all of it is there.
+  const reachable = (own: Set<string>, id: string) => own.has(id) || registry.kinds.get(state.entities[id]?.kind)?.shared === true;
+  for (const { path, own, kind, given, set } of arrivals) {
+    for (const [field, value] of Object.entries(given)) {
+      if (Object.hasOwn(set, field)) continue;
+      const { type } = registry.kinds.get(kind)!.fields.get(field)!;
+      const reason = invalid(registry, world, state, type, value);
+      const outside = reason ? undefined : refsIn(type, value).find((id) => !reachable(own, id as string));
+      if (reason) issue('type', `${path}.fields.${field}`, reason);
+      else if (outside !== undefined) issue('unknown', `${path}.fields.${field}`, `"${outside}" is neither in the export nor a shared entity of this match`);
+    }
+  }
+  for (const name of slotNames(doc)) {
+    filled.get(name)?.links.forEach(({ rel, from, to }, index) => {
+      const at = `slots.${name}.links.${index}`;
+      const { own } = filled.get(name)!;
+      const relation = registry.relations.get(rel);
+      if (!relation) issue('unknown', `${at}.rel`, `unknown relation "${rel}"`);
+      else if (!own.has(from) || state.entities[from]?.kind !== relation.from) issue('unknown', `${at}.from`, `"${from}" is not a ${relation.from} of the export`);
+      else if (!reachable(own, to) || state.entities[to]?.kind !== relation.to) issue('unknown', `${at}.to`, `"${to}" is not a ${relation.to} of the export, nor a shared one of this match`);
+      else write({ t: 'link', rel, from, to });
+    });
   }
 
   (doc.links ?? []).forEach((link, index) => {

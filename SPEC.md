@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Functions](#functions), [Public globals](#public-globals), [Heights in a map's legend](#heights-in-a-maps-legend), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Functions](#functions), [Public globals](#public-globals), [Heights in a map's legend](#heights-in-a-maps-legend), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -250,73 +250,6 @@ rows:
 
 - [`docs/format.md`](docs/format.md#maps): `legend` holds only layers, an empty entry is every layer at its default, and a size that disagrees with the picture is refused; and under [Vertical space](docs/format.md#vertical-space), `rows` draws every level.
 
-## The content level
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** Content is a document level between extensions and scenarios, holding reusable
-instances of declared kinds (stat blocks, spells, weapons, items, cards).
-Why: 5e's stat blocks and spells are the largest case; a standard deck's
-cards, defined once and dealt in every card-game scenario, are the second.
-[Content documents](docs/format.md#content-documents) hold them, and the pieces below build the rest, in order.
-
-### Entity export and choice-replay import
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** An entity outlives its match as an export, and an import proves it legal by replaying the choices that built it.
-Why: a kind's checks alone cannot tell every character the intents could
-not have built, because legality depends on the order of choices. Only
-building is replayed, so an import costs as much as a character's build,
-not its whole campaign; what play changed travels as `carry` fields, held
-only by `kind.checks`. A ruleset fix that makes an old build illegal
-refuses that character's import, naming the step.
-
-**Shape.**
-
-- A scenario may declare `build: true`: a match on it builds what it
-  exports, and its decisions are replayed on import.
-- A field may declare `carry: true`: play state that travels with an export
-  without being rebuilt (hit points, spent slots, experience).
-- `exportEntities(match: Match, ids: string[]): ExportDoc` is exported from
-  `src/index.ts`. The `ExportDoc` is
-  `{ format: 4, export: { ruleset, extensions }, entities, links, build: { steps } }`:
-  - `entities`: every field of every entity in `ids`;
-  - `links`: every link whose endpoints are both in `ids` or target a
-    `shared` content entry; links to other entities are dropped, and an
-    exported entity with a required `ref` field pointing outside `ids` and
-    not `shared` throws `RuleError`;
-  - `build.steps`: the steps of every export imported into this match, in
-    order, followed by this match when its scenario declares `build: true`.
-    A step is `{ scenario, log }`: the scenario document and the match's
-    complete log.
-- `options.characters[slotName]` is the `ExportDoc` that fills a scenario's
-  [slot](docs/format.md#character-slots), and the slot's `fields` override the
-  values it carries.
-- On import in `loadScenario`:
-  1. checks `format: 4`, `versionSatisfies(registry.version, export.ruleset.version)`,
-     and that every extension named by the export is loaded;
-  2. replays every step in order through `registry` with `replay`, which
-     checks each step log's metadata, `scenarioHash` included; a step's slots
-     are filled by what the steps before it built. A step the rules refuse
-     rejects the import with `CompileError` naming the step and entry
-     (`INV-2`);
-  3. for each exported entity the steps built: requires every field not
-     marked `carry` to equal the replayed value, else `CompileError`, then
-     overlays the exported `carry` fields;
-  4. takes each exported entity no step built (an item picked up in play) as
-     data;
-  5. applies the slot's override fields, verifies every `kind.checks`,
-     refuses any dangling link, and emits the resulting `create` and `link`
-     writes into `scenario.setup`, so the match's log stands alone (`INV-4`).
-
-**Not changing.** `replay` and what it checks, and that a log alone rebuilds its match (`INV-4`).
-
-**Makes false.**
-
-- [`docs/api.md`](docs/api.md#every-export): the list of exports.
-- [`docs/format.md`](docs/format.md#character-slots): core reads no export.
-
 ## Fixture rulesets and kit patterns
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -534,6 +467,17 @@ file.
   are under the ORC licence and this repo is MIT. Whether what is derived from
   them must stay under ORC has not been checked against the licence's text.
   Settle it with the owner before a ruleset or a doc of the slice is merged.
+
+- **Should an import prove links?** An [import](docs/format.md#exports) takes a
+  link as exported, held to the kinds' checks alone, so a link added by hand from
+  a character to a spell it never learned is not caught. Links can't all be held
+  to the build, because play makes and breaks them too (an item picked up, a
+  weapon drawn). A relation could say `carry`, as a field does.
+
+- **How do two characters with an id in common meet?** An entity keeps its id
+  through an [import](docs/format.md#exports), so two characters that each bring a
+  `gear#5`, made by builds on the same scenario, can't enter one match. An import
+  could give new ids, if an export then said which entity of its steps each one is.
 
 - **How does an agent learn what a referee changed?** A referee's `author`
   writes facts and tells no agent, so an offer built from reports is made again

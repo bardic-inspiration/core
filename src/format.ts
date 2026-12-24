@@ -3,6 +3,8 @@
 // These are what a YAML file parses into; `schemas.ts` holds the JSON Schemas
 // that refuse anything else, and `docs/format.md` describes them in prose.
 
+import type { GameEvent, Value } from './runtime/state.ts';
+
 /** The format version this build of core reads. Rulesets are versioned separately. */
 export const FORMAT_VERSION = 4;
 
@@ -32,6 +34,8 @@ export interface FieldDoc {
 export interface KindFieldDoc extends FieldDoc {
   /** Whether every agent knows its value. Absent: private. */
   public?: boolean;
+  /** Whether play may change it between builds, so that an import takes an export's value as it is. Absent: the build must give it. */
+  carry?: boolean;
 }
 
 export interface DerivedDoc {
@@ -461,6 +465,23 @@ export interface ContentDoc {
   entries: Record<string, { kind: string; fields?: Record<string, unknown>; links?: { rel: string; to: string }[] }>;
 }
 
+/** One match that built what an export holds: its scenario, and its whole log. */
+export interface BuildStep {
+  scenario: ScenarioDoc;
+  log: GameEvent[];
+}
+
+/** Entities that have left their match, with how they were built. Plain data, written by `exportEntities`. */
+export interface ExportDoc {
+  format: number;
+  /** What the match was played with: the ruleset, and the ids of the extensions. */
+  export: { ruleset: { id: string; version: string }; extensions: string[] };
+  /** Whole, in the order asked for. The first is the one that fills a slot. */
+  entities: { id: string; kind: string; fields: Record<string, Value> }[];
+  links: { rel: string; from: string; to: string }[];
+  build: { steps: BuildStep[] };
+}
+
 export interface ScenarioDoc {
   format: number;
   scenario: { id: string; title?: string };
@@ -478,5 +499,7 @@ export interface ScenarioDoc {
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */
   end?: { at?: string; when: Expr; outcome: Record<string, Expr> }[];
+  /** Whether a match on it builds what it exports, so that an import replays it. */
+  build?: boolean;
   limits?: { maxDecisions?: number };
 }

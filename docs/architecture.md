@@ -183,6 +183,7 @@ documents (YAML, parsed to plain data by the caller)
   map ───────────────────────loadMap──────────▶ map         (against a registry)
   content documents ─────────loadContent──────▶ library     (against a registry)
   scenario ──────────────────loadScenario─────▶ scenario    (against a registry and maps)
+  exports of characters ─────loadScenario─────▶ its slots   (proved by replaying their builds)
 
 registry + scenario + seed ──Match──▶ log ──fold──▶ state
                                ▲  │
@@ -230,7 +231,7 @@ All but the commands are versioned
 
 | Surface | Described in | Version |
 |---|---|---|
-| The format: ruleset, extension, kit, behavior set, map, content, scenario | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
+| The format: ruleset, extension, kit, behavior set, map, content, scenario, export | [`format.md`](format.md) | `format:` in each document; core reads format 4 |
 | A ruleset's own declarations | The ruleset | `version:` in its `ruleset.yaml` |
 | The space host contract | [`host.md`](host.md) | `version` in `package.json` |
 | The published package and exported API (`@bardic-inspiration/core`, `./kit`, `./node`, `./schemas/*.json`) | [`api.md`](api.md) | `version` in `package.json` |

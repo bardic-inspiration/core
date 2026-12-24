@@ -11,11 +11,11 @@ const field = {
   ],
 };
 
-// A field of a kind may also say whether every agent knows its value.
+// A field of a kind may also say whether every agent knows its value, and whether an export carries it.
 const kindField = united({
   anyOf: [
     { type: 'string' },
-    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' }, public: { type: 'boolean' } }, ['type']),
+    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' }, public: { type: 'boolean' }, carry: { type: 'boolean' } }, ['type']),
   ],
 });
 

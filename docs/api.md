@@ -33,7 +33,7 @@ points can be imported:
 | `@bardic-inspiration/core` | Everything [Every export](#every-export) lists. | Node, a browser, a Web Worker |
 | `@bardic-inspiration/core/kit` | `standardKit` ([Standard kit](#standard-kit)). | Anywhere |
 | `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([Node helpers](#node-helpers)). | Node |
-| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`, `content`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
+| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`, `content`, `entityExport`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
 
 Nothing reachable from `@bardic-inspiration/core` or `@bardic-inspiration/core/kit`
 imports Node (`INV-5`).
@@ -433,9 +433,13 @@ by `src/index.ts` or `src/kit.ts`):
     merged in that order;
   - it loads together the content documents whose `extensions` are loaded, and
     gives them to every scenario;
-  - returns `{ registry, behaviors, maps, scenarios, content }`, with `maps` the
-    loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
-    scenario id, and `content` a `ContentLibrary`.
+  - returns `{ registry, behaviors, maps, scenarios, slotted, content }`, with
+    `maps` the loaded `SpaceMap`s by map id, `scenarios` the loaded `Scenario`s
+    by scenario id, and `content` a `ContentLibrary`;
+  - a scenario with [character slots](format.md#character-slots) is in `slotted`
+    and not in `scenarios`, as `{ doc, load(characters) }`. `load` gives the
+    `Scenario`, with the project's maps, content and host. Anything wrong with it
+    beside its empty slots refuses the project.
 - `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
   plays the same matrix as `simulate` across Node worker threads:
   - `setup` is a module URL or file path whose default export (`WorkerSetup`)
@@ -501,7 +505,7 @@ them. Both tables are closed and guarded by tests.
 | `hidden` | Reading something hidden from the viewer. |
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
-| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt. |
+| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt, an export that could not be imported. |
 | `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
@@ -536,7 +540,8 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `compile` | function | Kit, ruleset, modules, and extensions to a `Registry`. |
 | `compileBehaviors` | function | Behavior sets to `Behaviors`, against a registry. |
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
-| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions`: `host`; `maps`, by id; `content`, a `ContentLibrary` of the same registry; `characters`, by [slot](format.md#character-slots). |
+| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions`: `host`; `maps`, by id; `content`, a `ContentLibrary` of the same registry; `characters`, an `ExportDoc` for each [slot](format.md#character-slots), by name. |
+| `exportEntities` | function | Entities of a match, by id, to an `ExportDoc` that a slot of another scenario takes ([Exports](format.md#exports)). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `loadContent` | function | [Content documents](format.md#content-documents) to a `ContentLibrary`, against a registry. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
@@ -556,7 +561,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `ContentLibrary`, `ContentEntry` | type | Loaded content: `registry`, and `entries` by id in the order written; an entry is its document's id (`content`), `kind`, `fields` and `links`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
-| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
+| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, `maxDecisions`, and `history`, the build steps of the characters in its slots. |
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
@@ -566,4 +571,4 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
-| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |
+| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, `ExportDoc` with its `BuildStep`s, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

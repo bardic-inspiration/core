@@ -10,3 +10,4 @@ export { behaviorSet } from './validators/behaviorSet.ts';
 export { map } from './validators/map.ts';
 export { scenario } from './validators/scenario.ts';
 export { content } from './validators/content.ts';
+export { entityExport } from './validators/entityExport.ts';
