@@ -55,7 +55,7 @@
     "kit": "node --experimental-strip-types --no-warnings scripts/kit.ts"
   },
   "dependencies": {
-    "@marcbachmann/cel-js": "^8.0.0",
+    "@marcbachmann/cel-js": "8.0.0",
     "immer": "^11.2.14",
     "yaml": "^2.6.0"
   },
