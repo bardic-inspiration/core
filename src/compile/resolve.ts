@@ -598,10 +598,40 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
   const kindOf = (type: string | undefined): string | undefined => /^kind\.(.+)$/.exec(type ?? '')?.[1];
 
-  const checkAwareCalls = (
+  /** The name a member or an index access gives, or undefined when it is computed. */
+  const namedBy = (node: Node): string | undefined => {
+    const index = (node.args as [Node, Node | string])[1];
+    return typeof index === 'string' ? index : index.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
+  };
+  /** The declared type of a fact read as `game.f` or `e.f`, or of an entry of one, which says more than its CEL type: what the keys of a map are. */
+  const declaredOf = (node: Node): ValueType | undefined => {
+    if (!isMember(node) && node.op !== '[]') return undefined;
+    const [target] = node.args as [Node];
+    const name = namedBy(node) ?? '';
+    const owner = typeOf(target);
+    if (owner === 'Game') return globals.get(name)?.type;
+    const kind = kinds.get(kindOf(owner) ?? '');
+    if (kind) return (kind.fields.get(name) ?? kind.derived.get(name))?.type;
+    const holder = declaredOf(target);
+    return holder?.k === 'map' ? holder.val : holder?.k === 'list' ? holder.of : undefined;
+  };
+  /** Why `key` can never be a key of a map of this type, or undefined when it can. */
+  const keyProblem = (map: ValueType & { k: 'map' }, key: string): string | undefined => {
+    if (map.key.k === 'enum' && !enums.get(map.key.name)!.includes(key)) return `"${key}" is not a ${map.key.name}`;
+    if (map.key.k === 'seat' && doc.seats && !doc.seats.includes(key)) return `"${key}" is not a seat`;
+    return undefined;
+  };
+
+  /** Refuses a name no declaration has where only its text shows it: the field of `aware(e, 'field')`, and the literal key of a map. */
+  const checkLiterals = (
     node: Node, text: string, path: string, report: (code: CompileErrorCode, path: string, message: string) => void,
   ): void => {
     const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
+    if (name === 'has') return; // It asks whether something is there, and reads nothing.
+    const key = isMember(node) || node.op === '[]' ? namedBy(node) : undefined;
+    const map = key === undefined ? undefined : declaredOf((node.args as [Node])[0]);
+    const problem = map?.k === 'map' ? keyProblem(map, key!) : undefined;
+    if (problem !== undefined) report('type', path, `${problem} (in \`${text}\`)`);
     if (name === 'aware' && given?.length === 2) {
       const [entity, field] = given;
       const kind = kinds.get(kindOf(typeOf(entity)) ?? '');
@@ -611,7 +641,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         report('unknown', path, `kind "${kind.name}" has no field or derived value "${field.args}" (in \`${text}\`)`);
       }
     }
-    for (const child of childrenOf(node)) checkAwareCalls(child, text, path, report);
+    for (const child of childrenOf(node)) checkLiterals(child, text, path, report);
   };
 
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
@@ -646,7 +676,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
-      checkAwareCalls(parsed.ast, code, path, report);
+      checkLiterals(parsed.ast, code, path, report);
       onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
@@ -712,9 +742,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
   /** Refuses what an agent cannot read by one member or index access: a private layer, kind, field, derived value or relation. */
   const checkAccess = (node: Node, refuseRead: (message: string) => void): void => {
-    const [target, index] = node.args as [Node, Node | string];
-    const targetType = typeOf(target);
-    const member = typeof index === 'string' ? index : index.op === 'value' && typeof index.args === 'string' ? index.args : undefined;
+    const targetType = typeOf((node.args as [Node])[0]);
+    const member = namedBy(node);
     if (targetType === 'CellData') {
       if (member === undefined) refuseRead("a cell's layer must be named, not computed, in evidence");
       else if (!publicLayer(member)) refuseRead(`the layer "${member}" is private: an agent cannot read it`);
@@ -1147,10 +1176,14 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
               issue('type', at, `"${field}" has no keys`);
               return [];
             }
-            if (spec.type.key.k === 'enum' && !enums.get(spec.type.key.name)!.includes(key)) {
-              issue('type', at, `"${key}" is not a ${spec.type.key.name}`);
-            }
+            const problem = keyProblem(spec.type, key);
+            if (problem !== undefined) issue('type', at, problem);
             target = spec.type.val;
+            // Only the scenario says which seats there are, so the key is checked when the write runs, as a computed one is.
+            if (spec.type.key.k === 'seat' && !doc.seats) {
+              const index = expr(JSON.stringify(key), here(), `${at}.key`, ['string']);
+              return [{ target: { owner, field, index, type: target }, value: expr(source, here(), at, [celType(target)]) }];
+            }
           }
           return [{ target: { owner, field, key, type: target }, value: expr(source, here(), at, [celType(target)]) }];
         });

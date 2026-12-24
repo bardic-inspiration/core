@@ -71,8 +71,14 @@ reports, maps and tables, are data and not names, so these are allowed there.
 
 Every fact has an address: `creature.hp`, `creature.ability.str`,
 `creature.mod.dex`, `creature.wields`, `game.round`, `tables.hitDie`. The
-compiled registry lists them all (`registry.addresses`); nothing outside that
-list can be read or written.
+compiled registry lists them all (`registry.addresses`), with a key's own
+address only where the map is keyed by an enum. A name that no declaration has
+is refused at compile time, and so is a literal key read or written straight
+from a fact (`actor.ability.str`, `game.score['a']`) that its map cannot hold:
+one that is not in the enum, or not one of the seats the ruleset fixes. Any
+other key is checked when it is used: a computed one, one of a map held in a
+local, and a seat where the scenario names the seats. Writing one the map cannot
+hold, or reading one it does not hold, stops the match with an error.
 
 ## Expressions
 
