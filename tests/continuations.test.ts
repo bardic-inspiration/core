@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { fork, loadScenario, Match, replay, RuleError, type Registry, type Scenario, type Snapshot, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { compileWith, tiny, tinyScenario } from './helpers.ts';
 
 
 /**
@@ -299,6 +300,24 @@ describe('a snapshot that is this match', () => {
     for (const run of [match, restored]) run.author('ref', [{ create: { kind: 'figure', id: 'f3' } }]);
     expect(restored.log).toEqual(match.log);
     expect(replay(registry, scenario, match.log, { from: snapshot }).log).toEqual(match.log);
+  });
+});
+
+describe('a match a referee ended at a pending decision', () => {
+  it('is restored ended, with its outcome and nothing left to decide', () => {
+    const registry = compileWith(tiny());
+    const doc = tinyScenario();
+    doc.seats.ref = { referee: true };
+    const scenario = loadScenario(registry, doc);
+    const match = new Match(registry, scenario, 1);
+    expect(match.advance()).not.toBeNull();
+    match.author('ref', ['t1', 't2'].map((id) => ({ set: { id, field: 'value', value: 3 } })));
+    expect(match.outcome).toEqual({ result: 'done', turns: 0 });
+    const restored = Match.restore(registry, scenario, JSON.parse(JSON.stringify(match.snapshot())));
+    expect(restored.outcome).toEqual(match.outcome);
+    expect(restored.advance()).toBeNull();
+    expect(restored.log).toEqual(match.log);
+    expect(restored.state).toEqual(match.state);
   });
 });
 
