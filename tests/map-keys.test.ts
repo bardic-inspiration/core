@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { apply, fold, Match, replay, type State, type Value } from '../src/index.ts';
-import { compileWith, loadScenario, read, tiny, tinyScenario } from './helpers.ts';
+import { compileWith, loadScenario, read, refusal, tiny, tinyScenario } from './helpers.ts';
 
 const names = ['__proto__', 'constructor', 'toString'];
 
@@ -62,5 +62,57 @@ describe('a computed key of a map-typed value', () => {
     expect(Object.getPrototypeOf(next.game.note)).toBe(Object.prototype);
     expect(before.game.note).toEqual({});
     expect(next.entities).toBe(before.entities);
+  });
+});
+
+describe('a literal key of a map-typed value', () => {
+  const doc = (change: (doc: any) => void): any => {
+    const made = tiny();
+    made.globals.score = { type: 'map<seat,int>', default: {} };
+    made.globals.price = { type: 'map<color,int>', default: { red: 1, blue: 2 } };
+    made.kinds.token.fields.ab = { type: 'map<color,int>', default: { red: 1, blue: 2 } };
+    made.kinds.token.derived.twice = { type: 'map<color,int>', each: 'c', value: 'self.ab[c] * 2' };
+    made.kinds.token.fields.deep = { type: 'map<string,map<color,int>>', default: {} };
+    change(made);
+    return made;
+  };
+  const bump = (effect: any, seats?: string[]) => doc((d) => { d.intents.bump.effects.push(effect); if (seats) d.seats = seats; });
+  const reading = (source: string) => doc((d) => { d.intents.bump.effects.push({ let: { x: source } }); });
+
+  it('is refused when a write names no seat of the ones the ruleset fixes', () => {
+    expect(refusal(() => compileWith(bump({ set: { 'game.score.nobody': '1' } }, ['a', 'b'])))).toMatch(/effects\.2\.set\.game\.score\.nobody: "nobody" is not a seat/);
+    expect(refusal(() => compileWith(bump({ set: { 'game.score.a': '1' } }, ['a', 'b'])))).toBe('');
+  });
+
+  it('is checked when it is written where the scenario names the seats', () => {
+    const run = (seat: string) => {
+      const registry = compileWith(bump({ set: { [`game.score.${seat}`]: '1' } }));
+      const match = new Match(registry, loadScenario(registry, tinyScenario()), 1);
+      match.advance();
+      match.submit(0);
+      match.advance();
+      return match.state.game.score;
+    };
+    expect(run('a')).toEqual({ a: 1 });
+    expect(() => run('nobody')).toThrow(/game\.score\.nobody.*"nobody" is not a seat in this match/);
+  });
+
+  it('is refused when a read names what the enum does not hold', () => {
+    for (const map of ['actor.ab', '(actor).ab', 'all.token[0].ab', "actor['ab']", 'actor.twice', 'game.price', "actor.deep['x']"]) {
+      for (const read of ['.purple', "['purple']"]) expect(refusal(() => compileWith(reading(`${map}${read}`))), map).toMatch(/"purple" is not a color/);
+      expect(refusal(() => compileWith(reading(`${map}.red + ${map}['blue']`))), map).toBe('');
+    }
+    expect(refusal(() => compileWith(reading('cel.bind(t, actor, t.ab.purple)')))).toMatch(/"purple" is not a color/);
+    // What is computed is checked when it is read, and `has` asks and reads nothing.
+    for (const source of ["actor.ab['pur' + 'ple']", 'actor.ab[actor.color]', 'has(actor.ab.purple)', 'actor.note.purple']) {
+      expect(refusal(() => compileWith(doc((d) => { d.kinds.token.fields.note = { type: 'map<string,int>', default: {} }; d.intents.bump.effects.push({ let: { x: source } }); }))), source).toBe('');
+    }
+  });
+
+  it('is refused when a read names no seat of the ones the ruleset fixes', () => {
+    const fixed = (source: string) => doc((d) => { d.seats = ['a', 'b']; d.intents.bump.effects.push({ let: { x: source } }); });
+    expect(refusal(() => compileWith(fixed('game.score.nobody')))).toMatch(/"nobody" is not a seat/);
+    expect(refusal(() => compileWith(fixed('game.score.a')))).toBe('');
+    expect(refusal(() => compileWith(reading('game.score.nobody')))).toBe('');
   });
 });

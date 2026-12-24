@@ -51,9 +51,10 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
     }
   }
   // At a pending decision the snapshot holds the offer's bindings. Without them it is a match whose offer a referee
-  // discarded, and a referee's change is then the last entry of its log, or one stopped by a failed check.
+  // discarded, and a referee's change is then the last entry of its log, or one stopped by a failed check. An ended
+  // match has nothing left to offer.
   const stack = input.stack ?? [];
-  if (stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
+  if (!input.state!.ended && stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
     throw diverged('the snapshot is at a pending decision, but holds no bindings for its offer (offered)');
   }
 }
@@ -371,6 +372,11 @@ export class Match {
     this.rolls = [...rolls];
   }
 
+  /** @internal The failed check that stopped play, or null. */
+  get stoppedBy(): RuleError | null {
+    return this.stopped;
+  }
+
   /** @internal */
   setReplayRoll(fn: ((at: number, n: number, d: number) => number[] | null) | null): void {
     this.replayRoll = fn;
@@ -582,6 +588,8 @@ export class Match {
   submit(index: number, values?: Record<string, number>, rng?: number): void {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
+    // A driver may answer with parsed JSON, and a string would read a member of the array.
+    if (!Number.isInteger(index)) throw new RuleError('no-option', `an option is chosen by its integer index, not by ${typeof index === 'number' ? index : `a value of type ${typeof index}`}`);
     const option = decision.options[index];
     if (!option) throw new RuleError('no-option', `there is no option ${index} to choose`);
     if (!option.ranges) {
@@ -699,8 +707,9 @@ export class Match {
     const seat = seats[decision.seat];
     if (!seat) throw new RuleError('missing', `no driver for seat "${decision.seat}"`);
     const choice = seat.choose(this.request());
-    if (typeof choice === 'number') this.submit(choice);
-    else this.submit(choice.index, choice.values);
+    // `submit` refuses whatever is not an index, a missing choice included.
+    if (typeof choice === 'object' && choice !== null) this.submit(choice.index, choice.values);
+    else this.submit(choice);
     return decision;
   }
 
@@ -827,7 +836,8 @@ export class Match {
     this.restoredAtPending = false;
     this.restoredOffer = null;
     this.drawn = null;
-    for (const event of events) this.record(event, seat, undefined, wasPending);
+    // Only the first entry says a decision was pending, so the log shows where one batch ends and the next begins.
+    events.forEach((event, i) => this.record(event, seat, undefined, wasPending && i === 0));
     // A batch outside an outer action settles on commit. While one is suspended, victory waits for it.
     if (!this.inRoot()) this.settle();
   }

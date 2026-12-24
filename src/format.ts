@@ -50,8 +50,6 @@ export interface CheckDoc {
 export interface AgentDoc {
   /** A declared field of type `seat` on this kind. */
   seat: string;
-  /** Optional string or enum expression over `self`, evaluated and checked against the kind's fields. */
-  archetype?: Expr;
 }
 
 export interface KindDoc {

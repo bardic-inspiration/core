@@ -1,6 +1,6 @@
 {
   "name": "@bardic-inspiration/core",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "description": "A ludematic core: open-ended game rulesets as pure data, played by one generic runtime.",
   "type": "module",
   "license": "MIT",
@@ -55,7 +55,7 @@
     "kit": "node --experimental-strip-types --no-warnings scripts/kit.ts"
   },
   "dependencies": {
-    "@marcbachmann/cel-js": "^8.0.0",
+    "@marcbachmann/cel-js": "8.0.0",
     "immer": "^11.2.14",
     "yaml": "^2.6.0"
   },

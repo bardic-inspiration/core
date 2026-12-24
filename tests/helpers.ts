@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { parse as parseCel } from '@marcbachmann/cel-js';
 import { parse } from 'yaml';
 import { existsSync, readdirSync } from 'node:fs';
 import {
@@ -94,6 +95,63 @@ export function refusal(run: () => unknown): string {
     if ((error as Error).name !== 'CompileError') throw error;
     return (error as Error).message;
   }
+}
+
+/** `source` with every receiver (what a member, an index or a method is read from) written as `wrap` gives it. */
+export function rewriteReceivers(source: string, wrap: (receiver: string) => string): string {
+  type Node = { op: string; args: any };
+  const list = (nodes: Node[], w = wrap): string => nodes.map((node) => show(node, w)).join(', ');
+  const show = ({ op, args }: Node, w = wrap): string => {
+    switch (op) {
+      case 'value': return typeof args === 'string' ? JSON.stringify(args) : typeof args === 'number' && Number.isInteger(args) ? `${args}.0` : String(args);
+      case 'id': return args;
+      case '.': return `${w(show(args[0], w))}.${args[1]}`;
+      case '[]': return `${w(show(args[0], w))}[${show(args[1], w)}]`;
+      // `has` takes a chain of names, which parentheses leave as it is and nothing else does.
+      case 'call': return `${args[0]}(${list(args[1], args[0] === 'has' ? (receiver) => `(${receiver})` : w)})`;
+      case 'rcall': return `${args[1].op === 'id' && args[1].args === 'cel' ? '(cel)' : w(show(args[1], w))}.${args[0]}(${list(args[2], w)})`;
+      case 'list': return `[${list(args, w)}]`;
+      case 'map': return `{${args.map(([key, value]: [Node, Node]) => `${show(key, w)}: ${show(value, w)}`).join(', ')}}`;
+      case '?:': return `((${show(args[0], w)}) ? (${show(args[1], w)}) : (${show(args[2], w)}))`;
+      case '!_': case '-_': return `${op[0]}(${show(args, w)})`;
+      default: return `((${show(args[0], w)}) ${op} (${show(args[1], w)}))`;
+    }
+  };
+  return show(parseCel(source).ast as unknown as Node);
+}
+
+/** Ways to write the same receiver: they change how an expression reads, and never what it reads. */
+const RECEIVERS: ((receiver: string) => string)[] = [
+  (receiver) => `(${receiver})`,
+  (receiver) => `(  ( ${receiver} )\t)`,
+  (receiver) => `(${receiver} // a comment (with a parenthesis, and \u00e9\u{1f600}\n)`,
+  (receiver) => `(true ? ${receiver} : ${receiver})`,
+];
+
+/**
+ * The refusal of `run`, or '' when it is accepted. `run` passes each expression through what it is given, and every
+ * way to write the receivers must be refused for the same reasons, or accepted as the plain one is.
+ */
+export function refusalInEveryForm(run: (form: (source: any) => any) => unknown): string {
+  const plain = refusal(() => run((source) => source));
+  const bare = (message: string) => message.replace(/ \(in `[^`]*`\)/g, '');
+  for (const wrap of RECEIVERS) {
+    const other = refusal(() => run((source) => (typeof source === 'string' ? rewriteReceivers(source, wrap) : source)));
+    if (bare(other) !== bare(plain)) throw new Error(`written ${wrap('x')}, it is refused with\n${other || '(nothing)'}\nand plainly with\n${plain || '(nothing)'}`);
+  }
+  return plain;
+}
+
+/** Passes every expression of a ruleset that is compiled in evidence scope, and every derived value one may read, through `form`. */
+export function formOffers(doc: any, form: (source: any) => any): void {
+  const each = (holder: any, keys = Object.keys(holder ?? {})) => { for (const key of keys) if (holder[key] !== undefined) holder[key] = form(holder[key]); };
+  for (const kind of Object.values<any>(doc.kinds ?? {})) for (const derived of Object.values<any>(kind.derived ?? {})) each(derived, ['value']);
+  for (const intent of Object.values<any>(doc.intents ?? {})) {
+    each(intent, ['gate']);
+    for (const param of Object.values<any>(intent.params ?? {})) if (typeof param !== 'string') { each(param, ['in']); each(param.range); }
+  }
+  const effects = (list: any[]): void => { for (const fx of list ?? []) { each(fx.prompt?.with); effects(fx.do); } };
+  effects(doc.flow);
 }
 
 /** Loads a scenario with the maps that ship for its ruleset on hand, unless others are given. */

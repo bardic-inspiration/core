@@ -93,7 +93,11 @@ export function generateValidators(documentSchemas: Record<string, Record<string
   if (leftover) {
     throw new Error(`standalone Ajv validator emitted unsupported require(): ${leftover[0]}`);
   }
-  const sections = [HEADER, ...helpers, code.trimEnd()];
+  // The patterns of names are long and written at every place that has a name, twice, so each is written once.
+  const patterns = [...new Set(code.match(/"\^\(\?!(?:[^"\\]|\\.)*"/g) ?? [])];
+  patterns.forEach((pattern, index) => { code = code.replaceAll(pattern, `namePattern${index}`); });
+  const constants = patterns.map((pattern, index) => `const namePattern${index} = ${pattern};`);
+  const sections = [HEADER, ...helpers, ...(constants.length > 0 ? [constants.join('\n')] : []), code.trimEnd()];
   return `${sections.join('\n\n')}\n`;
 }
 

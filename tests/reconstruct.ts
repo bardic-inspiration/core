@@ -130,9 +130,19 @@ export function reconstruct(registry: Registry, scenario: Scenario, seed: string
     const forked = fork(registry, scenario, live.log as never, at[n].seq);
     same('forking', n, finish(forked, registry, choices, n), { ...live, requests: requests.slice(n) });
   }
-  if (stopped === null) same('replaying', null, signature(replay(registry, scenario, match.log), registry, requests, null), live);
-  else {
-    // A stopped match's log ends where the rules refused to go on, so its replay is refused there for the same reason.
+  if (stopped === null || match.snapshot().stopped) {
+    // A match a failed check stopped replays to the same stop, which every later step raises.
+    const replayed = replay(registry, scenario, match.log);
+    let raised: string | null = null;
+    if (stopped !== null) {
+      try { replayed.advance(); } catch (error) {
+        if (!(error instanceof RuleError)) throw error;
+        raised = `${error.code}: ${error.message}`;
+      }
+    }
+    same('replaying', null, signature(replayed, registry, requests, raised), live);
+  } else {
+    // Any other rule error ends the log where the rules refused to go on, so its replay is refused there for the same reason.
     let refused: unknown = null;
     try { replay(registry, scenario, match.log); } catch (error) { refused = error; }
     const reason = stopped.slice(stopped.indexOf(': ') + 2);

@@ -1,12 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   compile, FORMAT_VERSION, hashLog, hashMap, hashScenario, loadScenario, Match, RandomSeat, replay, RuleError,
   type GameEvent, type SpaceMap,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
+
+// The core that is running: this one, unless a test sets another. A release `x.0.0` has no older core of its major.
+const running = vi.hoisted(() => ({ core: undefined as string | undefined }));
+vi.mock('../src/version.ts', async (original) => {
+  const { CORE_VERSION } = await original<typeof import('../src/version.ts')>();
+  return { get CORE_VERSION() { return running.core ?? CORE_VERSION; } };
+});
+afterEach(() => { running.core = undefined; });
 
 const pkgVersion = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 
@@ -244,6 +252,7 @@ describe('replay compatibility checks', () => {
   });
 
   it('replays a log from an older compatible core, ruleset, or extension of the same major', () => {
+    running.core = '1.2.0';
     const reg = compile({
       base: makeRuleset({ version: '1.2.0' }),
       extensions: [makeExtension('ext1', '1.2.0')],
@@ -264,6 +273,7 @@ describe('replay compatibility checks', () => {
   });
 
   it('names differing version fields if a compatible older log diverges mid-match', () => {
+    running.core = '1.2.0';
     const reg = compile({
       base: makeRuleset({ version: '1.2.0' }),
       extensions: [makeExtension('ext1', '1.2.0')],
@@ -284,7 +294,7 @@ describe('replay compatibility checks', () => {
     if (older[globalIdx].t === 'global') older[globalIdx].value = 999;
 
     const err = expectDiverged(() => replay(reg, scenario, older));
-    expect(err.message).toContain('core');
+    expect(err.message).toContain('core (log has 1.0.0, running 1.2.0)');
     expect(err.message).toContain('ruleset.version');
     expect(err.message).toContain('ext1');
   });

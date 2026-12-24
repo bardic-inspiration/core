@@ -4,8 +4,13 @@
 
 import { FORMAT_VERSION } from './format.ts';
 
-const NAME = '^[a-z][A-Za-z0-9_]*$';
-const DOTTED = '^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$';
+/**
+ * Refuses the members of `Object.prototype` that a name could be, whole. Core keys plain objects by the names an
+ * author gives, and every object already has these. The others start with `_`, which no name does.
+ */
+const NOT_INHERITED = '^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|to(Locale)?String|valueOf)$)';
+const NAME = `${NOT_INHERITED}[a-z][A-Za-z0-9_]*$`;
+const DOTTED = `${NOT_INHERITED}[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$`;
 const format = { const: FORMAT_VERSION };
 
 type Schema = Record<string, unknown>;
@@ -139,7 +144,7 @@ const space = closed({
 // A kind may also say whether every agent knows, at every moment, which of its entities are live.
 const kinds = united(named(closed({
   doc: { type: 'string' },
-  agent: closed({ seat: $name, archetype: $expr }, ['seat']),
+  agent: closed({ seat: $name }, ['seat']),
   visible,
   fields: named(kindField),
   derived: named(closed({ type: { type: 'string' }, value: $expr, each: $name, doc: { type: 'string' } }, ['type', 'value'])),
@@ -268,7 +273,7 @@ const scenarioSchema = closed({
   game: { type: 'object' },
   entities: {
     type: 'array',
-    items: closed({ id: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]*$' }, kind: $name, fields: { type: 'object' } }, ['kind']),
+    items: closed({ id: { type: 'string', pattern: `${NOT_INHERITED}[A-Za-z][A-Za-z0-9_-]*$` }, kind: $name, fields: { type: 'object' } }, ['kind']),
   },
   links: { type: 'array', items: closed({ rel: $name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
   end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: $expr, outcome: $exprMap }, ['when', 'outcome']) },

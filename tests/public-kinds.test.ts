@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  compile as compileRuleset, compileBehaviors, loadScenario as loadScenarioWith, Match, replay, type Behaviors, type Registry, type Scenario,
+  compile as compileRuleset, compileBehaviors, compileExpression, loadScenario as loadScenarioWith, Match, replay, type Behaviors, type Registry, type Scenario,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { refusal, tiny } from './helpers.ts';
+import { formOffers, refusal, refusalInEveryForm, tiny } from './helpers.ts';
 
 
 /**
@@ -125,7 +125,7 @@ describe('declaring what is public', () => {
 });
 
 describe('what an offer reads of a public kind', () => {
-  const refused = (gate: string): string => refusal(() => compile((d) => { d.intents.grow.gate = gate; }));
+  const refused = (gate: string): string => refusalInEveryForm((form) => compile((d) => { d.intents.grow.gate = gate; formOffers(d, form); }));
 
   it('reads the list, ids, public fields, derived values over them, and the actor', () => {
     for (const gate of [
@@ -164,6 +164,63 @@ describe('what an offer reads of a public kind', () => {
   it('refuses a derived value that reads a private field, through any number of derived values', () => {
     expect(refused('all.piece.exists(p, p.danger)')).toMatch(/the derived value piece\.danger cannot be read: .*the field piece\.mined is private/);
     expect(refused('all.piece.exists(p, p.chain)')).toMatch(/the derived value piece\.chain cannot be read: the derived value piece\.danger cannot be read: .*the field piece\.mined is private/);
+  });
+
+  it('refuses a private read whatever stands before the dot', () => {
+    for (const receiver of [
+      '(all.piece)[0]', '((all.piece))[0]', '((all).piece)[0]', "(all)['piece'][0]", '(true ? all.piece : all.piece)[0]', '(piece == piece ? piece : all.piece[0])',
+      '(all.piece.filter(p, p.weight > 0))[0]', '(all.piece + all.piece)[0]', '(all.piece).first()', '(sortBy(all.piece, all.piece.map(p, p.weight)))[0]',
+      "([piece])[0]", "({'a': piece})['a']", '(all.piece.map(p, p)).first()', '(cel.bind(q, (all.piece)[0], q))',
+      "(all.piece.filter(p, p.owner == ')'))[0]", '(all.piece // ) the board (\n)[0]', "(all.piece.filter(p, p.owner != '\u{1f600}('))[0]",
+    ]) {
+      expect(refused(`${receiver}.mined`), receiver).toMatch(/the field piece\.mined is private/);
+      expect(refused(`${receiver}['mined']`), receiver).toMatch(/the field piece\.mined is private/);
+      expect(refused(`${receiver}.danger`), receiver).toMatch(/the derived value piece\.danger cannot be read/);
+      expect(refused(`cel.bind(q, ${receiver}, (q).mined)`), receiver).toMatch(/the field piece\.mined is private/);
+      expect(refused(`[${receiver}].exists(q, (q).mined)`), receiver).toMatch(/the field piece\.mined is private/);
+      expect(refused(`${receiver}.weight > 0`), receiver).toBe('');
+    }
+    expect(refused('(all.piece).exists(p, (p).mined)')).toMatch(/the field piece\.mined is private/);
+    expect(refused('(all.piece).filter(p, true).exists(q, [q].exists(r, (r).mined))')).toMatch(/the field piece\.mined is private/);
+    // `bind` runs whatever it is called on, which the checker never looks at.
+    expect(refused('all.bind(q, all.piece[0], q.mined)')).toMatch(/cannot be determined|is private/);
+  });
+
+  it('asks `has` only of what an agent may read, along the whole chain', () => {
+    const chain = (gate: string): string => refusalInEveryForm((form) => compile((d) => {
+      d.kinds.piece.fields.twin = { type: 'piece', public: true };
+      d.kinds.piece.fields.spy = 'piece';
+      d.intents.grow.gate = form(gate);
+    }));
+    expect(chain('has(piece.twin.weight)')).toBe('');
+    expect(chain('has(piece.twin.nothing)')).toBe('');
+    expect(chain('has(piece.twin.mined)')).toMatch(/the field piece\.mined is private/);
+    expect(chain('has(piece.spy.weight)')).toMatch(/the field piece\.spy is private/);
+    expect(chain('has(all.ghost)')).toMatch(/the kind "ghost" is private/);
+    expect(chain('has(piece.nothing.weight)')).toMatch(/cannot be determined/);
+  });
+
+  it('gives a derived value in a cycle the same verdict whichever is read first, and again after a refusal', () => {
+    // Each reads the others over other pieces, which only play can tell from a cycle, and one reads a private field.
+    const others = (name: string) => `all.piece.filter(p, p.weight > self.weight).exists(p, p.${name})`;
+    const names = ['one', 'two', 'three'];
+    const registry = (): Registry => compile((d) => {
+      Object.assign(d.kinds.piece.derived, {
+        one: { type: 'bool', value: others('two') }, two: { type: 'bool', value: `${others('three')} || ${others('one')}` },
+        three: { type: 'bool', value: `${others('one')} || self.mined` },
+        open: { type: 'bool', value: others('shut') }, shut: { type: 'bool', value: others('open') },
+      });
+    });
+    const read = (on: Registry, name: string): string => refusal(() => compileBehaviors(on, {
+      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores: { step: `piece.${name} ? 1 : 2` } } },
+    }));
+    const alone = new Map(names.map((name) => [name, read(registry(), name)]));
+    for (const name of names) expect(alone.get(name)).toMatch(new RegExp(`the derived value piece\\.${name} cannot be read: .*the field piece\\.mined is private`));
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const on = registry();
+      for (const at of [...order, ...order]) expect(read(on, names[at]), `${names[at]} in ${order}`).toBe(alone.get(names[at]));
+      expect([read(on, 'open'), read(on, 'shut')]).toEqual(['', '']);
+    }
   });
 
   it('refuses a relation', () => {
@@ -205,16 +262,30 @@ describe('what an offer reads of a public kind', () => {
     expect(refused('all.player.exists(q, recallOf(q).tip.size() > 0)')).toMatch(/recallOf reads/);
   });
 
+  const changed = (change: (doc: any) => void): string => refusalInEveryForm((form) => compile((d) => { change(d); formOffers(d, form); }));
+
   it('reads the actor only where the intent\'s actor kind is public, and never in a prompt binding', () => {
-    expect(refusal(() => compile((d) => { d.kinds.player.public = false; d.intents.grow.gate = 'actor.owner == "a"'; }))).toMatch(/"actor" is outside the agent's evidence/);
-    expect(refusal(() => compile((d) => { d.intents.say = { actor: 'player', params: { word: 'string' }, effects: [] }; d.flow[0].do[0].do[0].prompt.offer = ['say']; d.flow[0].do[0].do[0].prompt.with = { word: 'actor.owner' }; })))
+    expect(changed((d) => { d.kinds.player.public = false; d.intents.grow.gate = 'actor.owner == "a"'; })).toMatch(/"actor" is outside the agent's evidence/);
+    expect(changed((d) => { d.intents.say = { actor: 'player', params: { word: 'string' }, effects: [] }; d.flow[0].do[0].do[0].prompt.offer = ['say']; d.flow[0].do[0].do[0].prompt.with = { word: 'actor.owner' }; }))
       .toMatch(/prompt\.with\.word: "actor" is outside the agent's evidence/);
-    expect(refusal(() => compile((d) => { d.intents.grow.gate = 'actor.owner == "a"'; }))).toBe('');
-    expect(refusal(() => compile((d) => { d.intents.grow.params.piece.in = 'all.piece.filter(p, p.owner == actor.owner)'; d.intents.grow.params.n = { type: 'int', range: { min: '0', max: 'actor.owner == "a" ? 2 : 1' } }; }))).toBe('');
+    expect(changed((d) => { d.intents.grow.gate = 'actor.owner == "a"'; })).toBe('');
+    expect(changed((d) => { d.intents.grow.params.piece.in = 'all.piece.filter(p, p.owner == actor.owner)'; d.intents.grow.params.n = { type: 'int', range: { min: '0', max: 'actor.owner == "a" ? 2 : 1' } }; })).toBe('');
   });
 
   it('refuses a private derived value even when the kind and the intent read it indirectly in a bound', () => {
-    expect(refusal(() => compile((d) => { d.intents.grow.params.n = { type: 'int', range: { min: '0', max: 'all.piece.first().danger ? 2 : 1' } }; }))).toMatch(/piece\.danger cannot be read/);
+    expect(changed((d) => { d.intents.grow.params.n = { type: 'int', range: { min: '0', max: 'all.piece.first().danger ? 2 : 1' } }; })).toMatch(/piece\.danger cannot be read/);
+  });
+});
+
+describe('aware(e, field)', () => {
+  it('names a field or derived value of the kind, whatever stands for the entity', () => {
+    const registry = compile();
+    const refused = (source: string): string => refusalInEveryForm((form) => compileExpression(registry, form(source)));
+    for (const entity of ['all.piece[0]', '(all.piece)[0]', '((all).piece)[0]', '(all.piece.filter(p, true)).first()', 'cel.bind(q, (all.piece)[0], q)', '(true ? all.piece[0] : all.piece[1])']) {
+      expect(refused(`aware(${entity}, 'nope')`), entity).toMatch(/kind "piece" has no field or derived value "nope"/);
+      expect(refused(`aware(${entity}, 'mined') && aware(${entity}, 'danger')`), entity).toBe('');
+    }
+    expect(refused("(all.piece).exists(p, aware((p), 'nope'))")).toMatch(/has no field or derived value "nope"/);
   });
 });
 
@@ -223,7 +294,9 @@ describe('what a score reads of a public kind', () => {
     compileBehaviors(registry, {
       format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores, ...(goals ? { goals } : {}) } },
     });
-  const bad = (scores: Record<string, string>, goals?: unknown[]): string => refusal(() => behaviors(compile(), scores, goals));
+  const bad = (scores: Record<string, string>, goals?: any[]): string => refusalInEveryForm((form) => behaviors(
+    compile(), Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])), goals?.map((goal) => ({ ...goal, when: form(goal.when) })),
+  ));
 
   it('reads the actor, the parameters, and public fields', () => {
     expect(bad({ step: 'piece.weight + (actor.owner == "a" ? 1 : 0)', grow: 'all.piece.size()' })).toBe('');

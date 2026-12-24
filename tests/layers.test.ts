@@ -2,9 +2,10 @@
 // only what the base marks open.
 
 import { describe, expect, it } from 'vitest';
-import { compileBehaviors, loadScenario, Match, UtilitySeat, fold } from '../src/index.ts';
+import { parse } from 'yaml';
+import { compile, compileBehaviors, loadScenario, Match, UtilitySeat, fold } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
-import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny } from './helpers.ts';
+import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScenario } from './helpers.ts';
 
 const base = () => readYaml('rulesets/dnd-5e-2024-slice/ruleset.yaml');
 const extension = (body: Record<string, unknown>, wants = '0.7.0') => ({
@@ -143,5 +144,57 @@ describe('a tick-driven sandbox (fixture)', () => {
     doc.entities.push(...[1, 2, 3].map((n) => ({ id: `p${n}`, kind: 'part', fields: { power: 1, armor: 1 } })));
     doc.links = [1, 2, 3].map((n) => ({ rel: 'mounts', from: 'first', to: `p${n}` }));
     expect(refusal(() => loadScenario(registry, doc))).toMatch(/mounts holds at most self\.sockets/);
+  });
+});
+
+describe('a key named __proto__', () => {
+  const doc = (text: string): any => parse(`format: 4\nextension: { id: x, version: 1.0.0 }\nextends: { id: tiny, version: 1.0.0 }\n${text}`);
+  /** A kit whose one pattern names a kind, and a field of it, by its param. */
+  const naming = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: { put: { params: { name: {} }, emits: { kinds: { '${name}': { fields: { polluted: 'int' } } } } } } };
+  /** Whether running this left every object as it was. */
+  const clean = (run: () => string): string => {
+    const before = Reflect.ownKeys(Object.prototype);
+    try {
+      return run();
+    } finally {
+      const added = Reflect.ownKeys(Object.prototype).filter((key) => !before.includes(key));
+      for (const key of added) delete (Object.prototype as any)[key];
+      expect(added).toEqual([]);
+    }
+  };
+
+  it.each([
+    ['in an extension of a closed base', [], 'kinds: { __proto__: { polluted: 1 } }', 'extensions.0.kinds.__proto__: adds this'],
+    ['in an extension of an open base', ['kinds'], 'kinds: { __proto__: { polluted: 1 } }', 'ruleset.kinds.__proto__: "__proto__" is not a valid name'],
+    ['in an extension that also uses a pattern', [], 'uses:\n  - { pattern: pool, with: { kind: token, name: hp, max: "10" } }\nkinds: { __proto__: { polluted: 1 } }', 'extensions.0.kinds.__proto__: adds this'],
+    ['deeper in something the base has', ['kinds'], 'kinds: { token: { fields: { __proto__: { type: int } } } }', 'ruleset.kinds.token.fields.__proto__: "__proto__" is not a valid name'],
+    ['in a list item', ['reactions'], 'reactions: [{ on: bumped, do: [{ let: { __proto__: "1" } }] }]', 'ruleset.reactions.1.do.0.let.__proto__: "__proto__" is not a valid name'],
+  ])('is refused at its path %s, and changes no object', (_where, open, text, message) => {
+    expect(clean(() => refusal(() => compileWith({ ...tiny(), open }, [doc(text)])))).toContain(message);
+  });
+
+  it('is refused at its path in a base, and where a pattern puts it', () => {
+    const using = (name: string) => ({ ...tiny(), uses: [{ pattern: 'put', with: { name } }, { pattern: 'put', with: { name } }] });
+    expect(clean(() => refusal(() => compile({ kit: naming, base: using('x') })))).toBe('');
+    expect(clean(() => refusal(() => compile({ kit: naming, base: using('__proto__') })))).toContain('ruleset.kinds.__proto__: "__proto__" is not a valid name');
+    expect(clean(() => refusal(() => compile({ kit: naming, base: tiny(), extensions: [{ ...doc(''), uses: using('__proto__').uses }] })))).toContain('extensions.0.kinds.__proto__: adds this');
+  });
+
+  it('is an entry like any other in data: a table, and the default of a map', () => {
+    const base = { ...tiny(), open: ['tables', 'globals'] };
+    base.tables = parse('limits: { a: 1 }');
+    base.globals.note = parse('{ type: "map<string,int>", default: { a: 1 } }');
+    const registry = compileWith(base, [doc('tables: { limits: { __proto__: 2 } }\nglobals: { note: { default: { __proto__: 3 } } }')]);
+    const scenario = loadScenario(registry, tinyScenario());
+    const { state } = new Match(registry, scenario, 1);
+    expect(read(registry, scenario, state, "[tables.limits['a'], tables.limits['__proto__'], game.note['a'], game.note['__proto__']]")).toEqual([1, 2, 1, 3]);
+  });
+
+  it('reads no param that an object only inherits', () => {
+    const using = (use: any) => refusal(() => compile({ kit: naming, base: { ...tiny(), uses: [use] } }));
+    expect(using({ pattern: 'put', with: { name: 'x', toString: 1 } })).toMatch(/has no param "toString"/);
+    const inherits = structuredClone(naming) as any;
+    inherits.patterns.put.emits.kinds['${toString}'] = {};
+    expect(refusal(() => compile({ kit: inherits, base: { ...tiny(), uses: [{ pattern: 'put', with: { name: 'x' } }] } }))).toMatch(/\$\{toString\}, which is not one of its params/);
   });
 });

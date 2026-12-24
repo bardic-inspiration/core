@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compileBehaviors, loadScenario as loadScenarioWith, Match, replay, RuleError, type Behaviors, type Registry, type Scenario, compile as compileRuleset } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { refusal } from './helpers.ts';
+import { formOffers, refusal, refusalInEveryForm } from './helpers.ts';
 
 
 /** Two scouts on a 3 by 3 map. A rock is public and a trap is not. A scout is told where it stands and what it was told. */
@@ -101,7 +101,7 @@ describe('evidence lists', () => {
 });
 
 describe('what an offer cannot read', () => {
-  const refused = (change: (doc: any) => void): string => refusal(() => compile(change));
+  const refused = (change: (doc: any) => void): string => refusalInEveryForm((form) => compile((d) => { change(d); formOffers(d, form); }));
 
   it('refuses world globals, entities, seats and effect locals, in a gate, a domain, a bound, and a prompt binding', () => {
     expect(refused((d) => { d.intents.trust.gate = "game.secret == 'hidden'"; })).toMatch(/intents\.trust\.gate\.0: "game" is outside/);
@@ -137,11 +137,14 @@ describe('what an offer cannot read', () => {
   });
 
   it('refuses another observer, the random stream, and memory, in scores and goals', () => {
-    const behaviors = (scores: unknown, goals?: unknown) => ({
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' }, behaviors: { eager: { scores, ...(goals ? { goals } : {}) } },
+    const behaviors = (scores: Record<string, string>, goals?: any[]) => (form: (source: string) => string) => ({
+      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' }, behaviors: { eager: {
+        scores: Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])),
+        ...(goals ? { goals: goals.map((goal) => ({ ...goal, when: form(goal.when) })) } : {}),
+      } },
     });
     const registry = compile();
-    const bad = (doc: unknown) => refusal(() => compileBehaviors(registry, doc));
+    const bad = (doc: ReturnType<typeof behaviors>) => refusalInEveryForm((form) => compileBehaviors(registry, doc(form)));
     expect(bad(behaviors({ trust: 'game.secret.size()' }))).toMatch(/"game" is outside/);
     expect(bad(behaviors({ trust: 'memory.actions.size()' }))).toMatch(/"memory" is outside/);
     expect(bad(behaviors({ trust: 'seat == seat ? 1 : 2' }))).toMatch(/"seat" is outside/);
@@ -164,7 +167,7 @@ describe('what an offer cannot read', () => {
 });
 
 describe('the public map', () => {
-  const refused = (gate: string): string => refusal(() => compile((d) => { d.intents.trust.gate = gate; }));
+  const refused = (gate: string): string => refusalInEveryForm((form) => compile((d) => { d.intents.trust.gate = form(gate); }));
 
   it('reads a public layer and the geometry that follows public layers', () => {
     for (const gate of [
@@ -203,6 +206,28 @@ describe('the public map', () => {
     for (const gate of [`[${here}, 1][0].trap == true`, `{'a': ${here}, 'b': 1}['a'].trap == true`]) expect(refused(gate), gate).not.toBe('');
     // Erasing a type that holds no cell is still allowed.
     expect(refused('dyn(reports.here.size()) == 0')).toBe('');
+  });
+
+  it('refuses a private layer of a cell however it is reached', () => {
+    const here = 'cellAt(reports.here[0].fields.at)';
+    for (const receiver of [`(${here})`, `([${here}])[0]`, `([${here}]).first()`, `({'a': ${here}})['a']`, `(true ? ${here} : ${here})`, `(cel.bind(c, (${here}), c))`]) {
+      expect(refused(`${receiver}.trap`), receiver).toMatch(/layer "trap" is private/);
+      expect(refused(`${receiver}.rock`), receiver).toBe('');
+    }
+  });
+
+  it('tells nothing of a private layer when lists or maps of cells are compared', () => {
+    const [near, far] = ['cellAt(cell(0, 0))', 'cellAt(cell(1, 1))'];
+    for (const same of [`[${near}] == [${far}]`, `{'a': ${near}} == {'a': ${far}}`, `${near} in [${far}]`, `[${near}] != [${near}]`]) {
+      const registry = compile((d) => { d.intents.trust.gate = same; });
+      const [clear, trapped] = [[], [{ at: [0, 0], trap: true }]].map((marked) => {
+        const doc = scenarioDoc();
+        doc.space.cells = marked;
+        return new Match(registry, loadScenarioWith(registry, doc), 'seed').advance()!.options;
+      });
+      expect(trapped, same).toEqual(clear);
+    }
+    expect(refused(`${near} == ${far}`)).toMatch(/no such overload/);
   });
 
   it('closes the geometry that follows a space rule reading the whole cell', () => {
