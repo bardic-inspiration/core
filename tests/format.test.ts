@@ -267,6 +267,10 @@ describe('types, schemas, and generated validators', () => {
           .map((field) => ({ ...tiny(), globals: { x: field } })),
         ...['true', true, ['a', 1], [[]], {}].map((gate) => ({ ...tiny(), intents: { go: { gate, params: { p: { type: 'int' }, q: 'int' }, effects: [] } } })),
       ],
+      module: [
+        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, flow: [{ done: true }] },
+        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, open: [] },
+      ],
       extension: [extension({}), extension({ enums: 1 }), { ...extension({}), format: 3 }],
       kit: [standardKit, { ...standardKit, patterns: { a: {} } }],
       behaviorSet: [tinyBehaviors(), tinyBehaviors({ bad: { nope: 1 } })],

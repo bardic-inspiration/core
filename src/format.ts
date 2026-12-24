@@ -261,8 +261,19 @@ export interface RulesBody {
 export interface RulesetDoc extends RulesBody {
   format: number;
   ruleset: { id: string; version: string; title?: string };
+  /** The ids of the module documents that are part of this ruleset, beside what it declares itself. */
+  modules?: string[];
   /** What extensions may change. `x` opens everything at or under x; `x.+` allows only additions directly under x; `*` is any one key. */
   open?: string[];
+}
+
+/** Part of a base ruleset, in its own document. */
+export interface ModuleDoc extends RulesBody {
+  format: number;
+  module: { id: string; title?: string };
+  ruleset: { id: string; version: string };
+  /** The modules whose declarations this one may name. */
+  requires?: string[];
 }
 
 export interface ExtensionDoc extends RulesBody {

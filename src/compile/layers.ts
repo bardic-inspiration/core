@@ -1,10 +1,11 @@
-// Layers: the pattern kit expands into each layer, then extensions merge onto
-// the base under the base's `open` list. The result is one plain document,
+// Layers: the pattern kit expands into each layer, the base's modules merge into
+// it, and extensions merge onto it under its `open` list. The result is one plain document,
 // the input to `resolve.ts`.
 
-import type { ExtensionDoc, KitDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
+import type { ExtensionDoc, KitDoc, ModuleDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
 import { own } from '../runtime/state.ts';
 import { refuse, type Issue } from '../validate.ts';
+import { mergeModules, orderModules, type Ownership } from './modules.ts';
 
 type Json = unknown;
 const isObject = (value: Json): value is Record<string, Json> =>
@@ -109,9 +110,10 @@ function isOpen(open: string[], path: string, change: Change): boolean {
   });
 }
 
-/** Merges an extension onto the base, refusing every change the base does not mark open. */
+/** Merges an extension onto the base, refusing every change the base does not mark open. `wrote` is told each path it writes. */
 function mergeExtension(
   target: Record<string, Json>, source: Record<string, Json>, open: string[], path: string, prefix: string, issues: Issue[],
+  wrote: (path: string) => void,
 ): void {
   for (const [key, value] of Object.entries(source)) {
     const at = path ? `${path}.${key}` : key;
@@ -119,19 +121,26 @@ function mergeExtension(
     const refuse = (what: string) =>
       issues.push({ code: 'closed', path: `${prefix}.${at}`, message: `${what}, but the base ruleset does not mark "${at}" open` });
     if (existing === undefined) {
-      if (isOpen(open, at, 'add')) define(target, key, structuredClone(value));
-      else refuse('adds this');
+      if (isOpen(open, at, 'add')) {
+        define(target, key, structuredClone(value));
+        wrote(at);
+      } else refuse('adds this');
     } else if (isObject(existing) && isObject(value)) {
-      mergeExtension(existing, value, open, at, prefix, issues);
+      mergeExtension(existing, value, open, at, prefix, issues, wrote);
     } else if (Array.isArray(existing) && Array.isArray(value)) {
       if (isOpen(open, at, 'append')) {
         for (const item of value) {
-          if (isObject(item) || !existing.some((have) => equal(have, item))) existing.push(structuredClone(item));
+          if (isObject(item) || !existing.some((have) => equal(have, item))) {
+            wrote(`${at}.${existing.length}`);
+            existing.push(structuredClone(item));
+          }
         }
       } else refuse('appends to this');
     } else if (!equal(existing, value)) {
-      if (isOpen(open, at, 'replace')) define(target, key, structuredClone(value));
-      else refuse('replaces this');
+      if (isOpen(open, at, 'replace')) {
+        define(target, key, structuredClone(value));
+        wrote(at);
+      } else refuse('replaces this');
     }
   }
 }
@@ -154,6 +163,8 @@ export function versionSatisfies(actual: string, wanted: string): boolean {
 export interface LayerInput {
   kit?: unknown;
   base: unknown;
+  /** The documents of the modules the base lists, as parsed, in any order. */
+  modules?: unknown[];
   extensions?: unknown[];
 }
 
@@ -162,11 +173,13 @@ export interface Layered {
   doc: RulesetDoc;
   /** The id and version of every layer that went in, base first. */
   layers: { id: string; version: string }[];
+  /** Who declared what, in a ruleset with modules. */
+  ownership?: Ownership;
 }
 
 /** Validates each document's structure and merges them. Issues are collected, never thrown. */
 export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
-  const structure = (which: 'ruleset' | 'extension' | 'kit', doc: unknown, prefix: string): boolean => {
+  const structure = (which: 'ruleset' | 'module' | 'extension' | 'kit', doc: unknown, prefix: string): boolean => {
     const found = refuse(which, prefix, doc);
     issues.push(...found);
     return found.length === 0;
@@ -175,13 +188,23 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   // A fault in one document does not hide another's.
   if (input.kit !== undefined) structure('kit', input.kit, 'kit');
   structure('ruleset', input.base, 'ruleset');
+  // A module's sections are a ruleset's, so what they hold is checked as a ruleset with those sections.
+  (input.modules ?? []).forEach((raw, index) => {
+    if (!structure('module', raw, `modules.${index}`)) return;
+    const { format, module: _module, ruleset, requires: _requires, ...body } = raw as ModuleDoc;
+    structure('ruleset', { format, ruleset, ...body }, `modules.${index}`);
+  });
   (input.extensions ?? []).forEach((raw, index) => structure('extension', raw, `extensions.${index}`));
   if (issues.length > 0) return undefined;
 
   const kit = input.kit as KitDoc | undefined;
   const base = input.base as RulesetDoc;
-  const { format, ruleset, open = [], ...baseBody } = base;
-  const merged = expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>;
+  const { format, ruleset, open = [], modules: _listed, ...baseBody } = base;
+  const ordered = orderModules(base, (input.modules ?? []) as ModuleDoc[], issues);
+  if (!ordered) return undefined;
+  const { body: merged, ownership } = ordered.length > 0
+    ? mergeModules(base, baseBody, ordered, kit, issues)
+    : { body: expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>, ownership: undefined };
   const layers = [{ id: ruleset.id, version: ruleset.version }];
 
   (input.extensions ?? []).forEach((raw, index) => {
@@ -192,12 +215,12 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
       return;
     }
     const expanded = expandPatterns(body, kit, prefix, issues, prefix) as Record<string, Json>;
-    mergeExtension(merged, expanded, open, '', prefix, issues);
+    mergeExtension(merged, expanded, open, '', prefix, issues, (path) => ownership?.authors.set(path, ''));
     layers.push({ id: extension.id, version: extension.version });
   });
 
   const doc = { format, ruleset, open, ...merged } as RulesetDoc;
   // Substitution can produce shapes no single layer was checked for.
   if (!structure('ruleset', doc, 'ruleset')) return undefined;
-  return { doc, layers };
+  return { doc, layers, ...(ownership ? { ownership } : {}) };
 }

@@ -13,6 +13,7 @@ import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
 import { checkStatic, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
+import { authorAt, outOfReach } from './modules.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
@@ -141,8 +142,26 @@ export function compile(input: LayerInput): Registry {
 }
 
 /** Resolves a merged document, adding every reason to refuse it to `issues`. */
-export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
+export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): Registry {
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
+
+  /** Refuses a module's naming, at `path`, of what its `requires` does not cover. `key` is what `Ownership` calls it. */
+  const reach = (path: string, key: string, what: string, report: (code: CompileErrorCode, path: string, message: string) => unknown = issue) => {
+    const why = ownership && outOfReach(ownership, authorAt(ownership, path), key, what);
+    if (why) report('closed', path, why);
+  };
+  const reachName = (path: string, noun: string, name: string) => reach(path, `${noun} ${name}`, `${noun} "${name}"`);
+  const reachMember = (path: string, kind: string, member: string, report?: Parameters<typeof reach>[3]) =>
+    reach(path, `member ${kind}.${member}`, `member "${kind}.${member}"`, report);
+  const reachType = (path: string, t: ValueType): void => {
+    if (t.k === 'enum') reachName(path, 'enum', t.name);
+    else if (t.k === 'ref') reachName(path, 'kind', t.kind);
+    else if (t.k === 'list') reachType(path, t.of);
+    else if (t.k === 'map') {
+      reachType(path, t.key);
+      reachType(path, t.val);
+    }
+  };
 
   // ── Names and types ──────────────────────────────────────────────────────
   const enums = new Map(Object.entries(doc.enums ?? {}));
@@ -155,7 +174,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   const type = (text: string, path: string): ValueType => {
     try {
-      return parseType(text, names);
+      const parsed = parseType(text, names);
+      reachType(path, parsed);
+      return parsed;
     } catch (error) {
       const message = (error as Error).message;
       issue(message.startsWith('unknown type') ? 'unknown' : 'type', path, message);
@@ -242,6 +263,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       const at = `${path}.fields.${field}`;
       try {
         const fieldType = parseType(text, names);
+        reachType(at, fieldType);
         const item = fieldType.k === 'list' ? fieldType.of : fieldType;
         if (SCALAR_FIELDS.has(item.k)) fields.set(field, fieldType);
         else issue('type', at, `a report field holds a bool, int, number, string, enum, cell, or a list of one of these, not a ${showType(fieldType)}`);
@@ -251,6 +273,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
     }
     if (report.subject !== undefined && !names.kinds.has(report.subject)) issue('unknown', `${path}.subject`, `unknown kind "${report.subject}"`);
+    else if (report.subject !== undefined) reachName(`${path}.subject`, 'kind', report.subject);
     registry.reports.set(name, { name, fields, ...(report.subject === undefined ? {} : { subject: report.subject }), recall: report.recall !== false });
   }
 
@@ -290,6 +313,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       spec.derived.set(derived, { name: derived, type: derivedType, each, value: undefined as never });
     }
     if (kindDoc.agent) {
+      reachMember(`kinds.${name}.agent.seat`, name, kindDoc.agent.seat);
       const seatField = spec.fields.get(kindDoc.agent.seat);
       if (!seatField) {
         issue('unknown', `kinds.${name}.agent.seat`, `unknown field "${kindDoc.agent.seat}" on kind "${name}"`);
@@ -308,6 +332,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (!from) issue('unknown', `${path}.from`, `unknown kind "${relation.from}"`);
     if (!to) issue('unknown', `${path}.to`, `unknown kind "${relation.to}"`);
     if (!from || !to) continue;
+    reachName(`${path}.from`, 'kind', from.name);
+    reachName(`${path}.to`, 'kind', to.name);
     relations.set(name, { from: relation.from, to: relation.to });
     claim(from.name, name, path);
     from.traversals.set(name, { rel: name, side: 'from', other: to.name });
@@ -646,6 +672,37 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const child of childrenOf(node)) checkLiterals(child, text, path, report);
   };
 
+  /** A type whose members are names a ruleset declares. */
+  const NAMING_TYPE = /\b(Game|All|Tables|Reports|Recalls|CellData|kind\.[A-Za-z_]\w*)\b/;
+  const NOUNS: Record<string, string> = { Game: 'global', All: 'kind', Tables: 'table', Reports: 'report', Recalls: 'report', CellData: 'layer' };
+  /** Refuses every declaration a module's expression names that its `requires` does not cover (`INV-2`). */
+  const checkReach = (node: Node, path: string, report: (code: CompileErrorCode, path: string, message: string) => unknown): void => {
+    const refuseHere = (why: string) => report('closed', path, `module "${authorAt(ownership!, path)}" ${why}`);
+    if (!binds(node)) {
+      // A value held where its type is lost could be asked for any name, so it may not be held there at all.
+      if (/\bdyn\b/.test(typeOf(node) ?? '') && childrenOf(node).some((child) => NAMING_TYPE.test(typeOf(child) ?? ''))) {
+        refuseHere('holds a value here where its type is lost, so what it names cannot be checked against requires');
+      }
+      if (isMember(node) || node.op === '[]' || node.op === '[?]') {
+        const target = typeOf((node.args as [Node])[0]) ?? '';
+        const kind = kindOf(target);
+        const noun = Object.hasOwn(NOUNS, target) ? NOUNS[target] : undefined;
+        const name = namedBy(node);
+        if ((kind !== undefined || noun !== undefined) && name === undefined) refuseHere('computes a name here, so it cannot be checked against requires');
+        else if (kind !== undefined) reachMember(path, kind, name!, report);
+        else if (noun !== undefined) reach(path, `${noun} ${name}`, `${noun} "${name}"`, report);
+      }
+      if (node.op === 'call') {
+        const [called, given] = node.args as [string, Node[]];
+        const kind = called === 'aware' && given.length === 2 ? kindOf(typeOf(given[0])) : undefined;
+        if (kind !== undefined && typeof given[1].args === 'string') reachMember(path, kind, given[1].args, report);
+      }
+    }
+    for (const child of childrenOf(node)) checkReach(child, path, report);
+  };
+  /** Where the expression being looked into notes the derived values it reads, in place of a verdict on them. */
+  let noting: (string | { kind: string; name: string })[] | undefined;
+
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
     source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
@@ -679,6 +736,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
       checkLiterals(parsed.ast, code, path, report);
+      // A derived value looked into for another's sake is checked where it is declared, not here.
+      if (ownership && prefix === 'ruleset.' && !noting && authorAt(ownership, path)) {
+        checkReach(parsed.ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
+      }
       onAst?.(parsed.ast);
       return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
     } catch (error) {
@@ -712,8 +773,6 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   /** What one derived value's own expression reads that an agent might not: a reason it cannot be read, or another derived value, in the order found. */
   type Finding = string | { kind: string; name: string };
   const findings = new Map<string, Finding[]>();
-  /** Where the expression being looked into notes the derived values it reads, in place of a verdict on them. */
-  let noting: Finding[] | undefined;
   const findingsOf = (kindName: string, name: string): Finding[] => {
     const key = `${kindName}.${name}`;
     const known = findings.get(key);
@@ -920,6 +979,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       } else if (!agentKindSet.has(key)) {
         issue('unknown', `${path}.${key}`, `"${key}" is not a declared agent kind`);
       } else {
+        reachName(`${path}.${key}`, 'kind', key);
         const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: key }]]);
         byKind.set(key, expr(value, vars, `${path}.${key}`, ['bool']));
       }
@@ -1031,6 +1091,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
       }
       if (param.contact !== undefined) {
+        reachName(`intents.${name}.params.${param.name}.contact`, 'report', param.contact);
         const reportSpec = registry.reports.get(param.contact);
         if (param.type.k !== 'string') issue('type', `intents.${name}.params.${param.name}.contact`, 'a contact is offered by its key: the parameter must be a string');
         else if (!reportSpec) issue('unknown', `intents.${name}.params.${param.name}.contact`, `unknown report "${param.contact}"`);
@@ -1046,6 +1107,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
     }
     const actorKind = intent.actor;
+    reachName(`intents.${name}.actor`, 'kind', actorKind);
     if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
     // The acting agent is in evidence when every agent knows its kind.
     else if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
@@ -1099,9 +1161,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   for (const [name, entries] of Object.entries(doc.menus ?? {})) {
     if (registry.intents.has(name)) issue('duplicate', `menus.${name}`, `"${name}" is already an intent`);
-    for (const entry of entries) {
+    entries.forEach((entry, index) => {
       if (!registry.intents.has(entry)) issue('unknown', `menus.${name}`, `unknown intent "${entry}"`);
-    }
+      reachName(`menus.${name}.${index}`, 'intent', entry);
+    });
   }
 
   // ── Effects ─────────────────────────────────────────────────────────────
@@ -1161,6 +1224,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const at = expr(fx.at, here(), `${path}.at`, ['Cell']);
         const writes = Object.entries(fx.set as Record<string, Expr>).flatMap(([name, source]) => {
           const layer = registry.cellLayers.get(name);
+          reachName(`${path}.set.${name}`, 'layer', name);
           if (!layer) issue('unknown', `${path}.set.${name}`, 'the ruleset declares no such cell layer');
           else if (!layer.mutable) issue('invalid', `${path}.set.${name}`, `the layer "${name}" is not mutable, so play cannot write it`);
           else return [{ layer: name, type: layer.type, value: expr(source, here(), `${path}.set.${name}`, [celType(layer.type)]) }];
@@ -1174,13 +1238,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           const indexed = /^([^.[\]]+)\.([^.[\]]+)\[(.+)\]$/.exec(address);
           const [owner, field, key, ...rest] = indexed ? [indexed[1], indexed[2]] : address.split('.');
           let spec: FieldSpec | undefined;
-          if (owner === 'game') spec = globals.get(field);
-          else {
+          if (owner === 'game') {
+            spec = globals.get(field);
+            reachName(at, 'global', field);
+          } else {
             const ownerType = here().get(owner);
             if (!ownerType || ownerType.k !== 'ref') {
               issue(ownerType ? 'type' : 'unknown', at, `"${owner}" is not an entity in scope`);
               return [];
             }
+            reachMember(at, ownerType.kind, field);
             spec = kinds.get(ownerType.kind)!.fields.get(field);
             if (!spec && kinds.get(ownerType.kind)!.derived.has(field)) {
               issue('invalid', at, `"${field}" is derived; write its inputs instead`);
@@ -1223,7 +1290,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           issue('unknown', `${path}.create.kind`, `unknown kind "${fx.create.kind}"`);
           return;
         }
+        reachName(`${path}.create.kind`, 'kind', kind.name);
         const given = (fx.create.fields ?? {}) as Record<string, Expr>;
+        for (const name of Object.keys(given)) reachMember(`${path}.create.fields.${name}`, kind.name, name);
         const fields: Binding[] = [];
         for (const [name, source] of Object.entries(given)) {
           const spec = kind.fields.get(name);
@@ -1245,6 +1314,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const op = 'link' in fx ? 'link' : 'unlink';
         const spec = fx[op];
         const relation = relations.get(spec.rel);
+        reachName(`${path}.${op}.rel`, 'relation', spec.rel);
         if (!relation) {
           issue('unknown', `${path}.${op}.rel`, `unknown relation "${spec.rel}"`);
           return;
@@ -1291,6 +1361,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
         const menus = doc.menus ?? {};
+        // Only the names written here are reached: what another module adds to a menu is offered with it.
+        (spec.offer as string[]).forEach((entry, at) => reachName(`${path}.prompt.offer.${at}`, Object.hasOwn(menus, entry) ? 'menu' : 'intent', entry));
         const offer = [...new Set((spec.offer as string[]).flatMap((entry) => menus[entry] ?? [entry]))];
         for (const offered of offer) {
           const intent = registry.intents.get(offered);
@@ -1368,6 +1440,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'done' });
       } else if ('emit' in fx) {
         const signal = registry.signals.get(fx.emit);
+        reachName(`${path}.emit`, 'signal', fx.emit);
         if (!signal) {
           issue('unknown', `${path}.emit`, `unknown signal "${fx.emit}"`);
           return;
@@ -1388,6 +1461,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'emit', signal: signal.name, args, as });
       } else if ('call' in fx) {
         const procedure = registry.procedures.get(fx.call);
+        reachName(`${path}.call`, 'procedure', fx.call);
         if (!procedure) {
           issue('unknown', `${path}.call`, `unknown procedure "${fx.call}"`);
           return;
@@ -1407,6 +1481,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const spec = (op === 'observe' ? (fx as ObserveDoc).observe : (fx as WithdrawDoc).withdraw);
         const here_ = `${path}.${op}`;
         const report = registry.reports.get(spec.report);
+        reachName(`${here_}.report`, 'report', spec.report);
         if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
         const to = expr(spec.to, here(), `${here_}.to`);
         if (to !== FAILED && !(to.type.startsWith('kind.') && kinds.get(to.type.slice(5))?.agent)) {
@@ -1441,6 +1516,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const spec = (fx as unknown as Record<MemoryOp, MemoryDoc>)[op];
         const here_ = `${path}.${op}`;
         const report = registry.reports.get(spec.report);
+        reachName(`${here_}.report`, 'report', spec.report);
         if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
         else if (!report.recall) issue('invalid', `${here_}.report`, `report "${report.name}" is current evidence only: nothing is recalled`);
         const to = expr(spec.to, here(), `${here_}.to`);
@@ -1495,6 +1571,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   (doc.reactions ?? []).forEach((reaction, index) => {
     const signal = registry.signals.get(reaction.on);
+    reachName(`reactions.${index}.on`, 'signal', reaction.on);
     if (!signal) {
       issue('unknown', `reactions.${index}.on`, `unknown signal "${reaction.on}"`);
       return;

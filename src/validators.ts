@@ -3,6 +3,7 @@
 // Run `npm run validators` to regenerate after changing a schema.
 
 export { ruleset } from './validators/ruleset.ts';
+export { module } from './validators/module.ts';
 export { extension } from './validators/extension.ts';
 export { kit } from './validators/kit.ts';
 export { behaviorSet } from './validators/behaviorSet.ts';

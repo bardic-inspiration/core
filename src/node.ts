@@ -11,6 +11,7 @@ import { parse } from 'yaml';
 import { compileBehaviors, type Behaviors } from './compile/behaviors.ts';
 import { CompileError, type CompileIssue, type Registry } from './compile/program.ts';
 import { compile } from './compile/resolve.ts';
+import { listedModules } from './compile/modules.ts';
 import { standardKit } from './kit.ts';
 import type { SpaceMap } from './lib/functions.ts';
 import { loadMap } from './runtime/map.ts';
@@ -21,6 +22,8 @@ import type { MainToWorkerMessage, WorkerInitData, WorkerToMainMessage } from '.
 /** Plain parsed documents of a ruleset directory, keyed by file name without `.yaml`. */
 export interface ProjectDocs {
   ruleset: unknown;
+  /** Every module file there, whether or not the ruleset lists it. */
+  modules: Record<string, unknown>;
   extensions: Record<string, unknown>;
   behaviors: Record<string, unknown>;
   maps: Record<string, unknown>;
@@ -77,11 +80,12 @@ function readYamlDir(dir: string): Record<string, unknown> {
 
 /**
  * Reads a ruleset directory laid out with `ruleset.yaml` and optional
- * `extensions/`, `behaviors/`, `maps/`, and `scenarios/` subdirectories.
+ * `modules/`, `extensions/`, `behaviors/`, `maps/`, and `scenarios/` subdirectories.
  */
 export function readProject(dir: string): ProjectDocs {
   return {
     ruleset: readYaml(join(dir, 'ruleset.yaml')),
+    modules: readYamlDir(join(dir, 'modules')),
     extensions: readYamlDir(join(dir, 'extensions')),
     behaviors: readYamlDir(join(dir, 'behaviors')),
     maps: readYamlDir(join(dir, 'maps')),
@@ -106,6 +110,7 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   const registry = compile({
     kit,
     base: docs.ruleset,
+    modules: listedModules(docs.ruleset, docs.modules),
     extensions: extensionNames.map((name) => docs.extensions[name]),
   });
 

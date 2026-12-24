@@ -105,7 +105,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** The ruleset is divided into modules under `rulesets/dnd-5e-2024/modules/` and
 listed in `ruleset.yaml`, subject to core's direct-dependency rules
-([Modules](../SPEC.md#modules)).
+([Modules](../docs/format.md#modules)).
 Why: twelve classes to level 20 in one file cannot be read, tested, or changed
 a part at a time; direct `requires` and signal-based hooks keep classes
 isolated from each other and from lower-layer procedure bodies.
@@ -337,7 +337,7 @@ Not contract. Resolve one by editing this file, then delete it here.
   `SPEC.md` before building the rules that depend on it.
 - **Which module owns the `creature` kind?** [`combat`](#the-combat-module)
   does, but `core` keeps hit points and conditions, and `equipment` adds `ac`,
-  on a creature, and neither requires `combat`. Core's [Modules](../SPEC.md#modules)
+  on a creature, and neither requires `combat`. Core's [Modules](../docs/format.md#modules)
   let a module add only to a kind it requires. Settle it before the `core`
   module.
 - **Does `dnd-5e-2024` use [vertical space](../docs/format.md#vertical-space)?** SRD

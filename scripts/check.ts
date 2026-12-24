@@ -18,9 +18,10 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build as esbuild } from 'esbuild';
-import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc } from '../src/index.ts';
+import { listedModules } from '../src/compile/modules.ts';
+import { compile, compileBehaviors, CompileError, loadMap, type BehaviorSetDoc, type Registry } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { readProject } from '../src/node.ts';
+import { readProject, type ProjectDocs } from '../src/node.ts';
 import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
 import { behaviorSetsOf, extensionsOf, measure, readRecords, RECORDS_DIR, recordsName, RULESETS_DIR, shipped } from './measure.ts';
@@ -87,6 +88,16 @@ export function checkDevNodeVersion(version: string = process.versions.node): st
   return `Node >=22.6 is required to develop in this repository (running v${version.replace(/^v/, '')}); see CONTRIBUTING.md`;
 }
 
+/** Compiles a project's ruleset, its modules included, with the standard kit and the extensions named. */
+export function compileDocs(docs: ProjectDocs, extensions: string[] = []): Registry {
+  return compile({
+    kit: standardKit,
+    base: docs.ruleset,
+    modules: listedModules(docs.ruleset, docs.modules),
+    extensions: extensions.map((name) => docs.extensions[name]),
+  });
+}
+
 async function runCheck(): Promise<number> {
   const failures: string[] = [];
   const ok = (line: string) => console.log(`  ok    ${line}`);
@@ -131,7 +142,7 @@ async function runCheck(): Promise<number> {
       ok(`${registry.id}@${registry.version}: ${registry.kinds.size} kinds, ${registry.intents.size} intents, ${registry.addresses.size} addresses`);
       for (const extension of extensionsOf(ruleset)) {
         try {
-          compile({ kit: standardKit, base: docs.ruleset, extensions: [docs.extensions[extension]] });
+          compileDocs(docs, [extension]);
           ok(`${registry.id} + ${extension}`);
         } catch (error) {
           if (!(error instanceof CompileError)) throw error;
@@ -142,7 +153,7 @@ async function runCheck(): Promise<number> {
       for (const set of behaviorSetsOf(ruleset)) {
         try {
           const needs = (docs.behaviors[set] as BehaviorSetDoc).extensions ?? [];
-          const withExt = compile({ kit: standardKit, base: docs.ruleset, extensions: needs.map((ext) => docs.extensions[ext]) });
+          const withExt = compileDocs(docs, needs);
           const compiled = compileBehaviors(withExt, set === 'default' ? [docs.behaviors.default] : [docs.behaviors.default, docs.behaviors[set]]);
           ok(`${registry.id} behaviors/${set}${needs.length > 0 ? ` (with ${needs.join(', ')})` : ''}: ${compiled.byName.size} behaviors`);
         } catch (error) {

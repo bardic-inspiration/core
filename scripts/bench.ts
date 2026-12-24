@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindSeats, compile, compileBehaviors, loadScenario, Match } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { listedModules } from '../src/compile/modules.ts';
 import { readProject } from '../src/node.ts';
 import { RULESETS_DIR } from './measure.ts';
 
@@ -40,7 +41,7 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
   for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
     const docs = readProject(join(RULESETS_DIR, ruleset));
     const compileStart = performance.now();
-    const registry = compile({ kit: standardKit, base: docs.ruleset });
+    const registry = compile({ kit: standardKit, base: docs.ruleset, modules: listedModules(docs.ruleset, docs.modules) });
     const compileMs = performance.now() - compileStart;
 
     const behaviors = compileBehaviors(registry, [docs.behaviors.default]);

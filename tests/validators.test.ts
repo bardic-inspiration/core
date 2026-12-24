@@ -15,7 +15,7 @@ import { schemaIssues, validators } from '../src/validate.ts';
 import { checkValidatorsFresh, generateValidators, SRC_DIR, writeValidators } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
-const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -128,7 +128,8 @@ describe('standalone document validators', () => {
     }
   });
 
-  it('matches runtime Ajv validation and schemaIssues for all six document types', () => {
+  it('matches runtime Ajv validation and schemaIssues for every document type', () => {
+    const tinyModule = { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, requires: [] };
     const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
     const runtime = Object.fromEntries(
       DOCUMENT_TYPES.map((type) => [type, ajv.compile(schemas[type])]),
@@ -136,6 +137,7 @@ describe('standalone document validators', () => {
 
     const validDocs: Record<DocumentType, unknown> = {
       ruleset: tiny(),
+      module: tinyModule,
       extension: {
         format: 4,
         extension: { id: 'extra', version: '0.1.0' },
@@ -171,6 +173,12 @@ describe('standalone document validators', () => {
         { ...tiny(), flow: [{ teleport: 'token' }] },
         { format: 4 },
         { ...tiny(), format: 3 },
+      ],
+      module: [
+        { ...tinyModule, format: 2 },
+        { ...tinyModule, open: [] },
+        { ...tinyModule, requires: ['a', 'a'] },
+        { format: 4, module: { id: 'm' } },
       ],
       extension: [
         { format: 2, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },

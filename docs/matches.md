@@ -11,6 +11,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   expression, or a `format` other than the one core reads is refused.
 - A refusal is a `CompileError` listing every reason found, each with the
   path of what it refuses, not only the first (`INV-2`).
+- A base ruleset may be split into [modules](format.md#modules), each naming
+  only what it `requires`.
 - An extension may change only what its base lists under `open`. Two
   declarations that disagree are a conflict, not a merge.
 - An extension, a behavior set, a map, and a scenario each name the ruleset

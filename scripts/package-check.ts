@@ -21,7 +21,7 @@ import { buildPackage } from './build.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TSC_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
-const DOCUMENT_TYPES = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'] as const;
+const DOCUMENT_TYPES = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'] as const;
 const PACKAGED_ENTRIES = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs'] as const;
 // Representative tracked files from every excluded top-level area, so `npm pack`
 // genuinely tests `package.json`'s `files` allowlist without copying untracked
@@ -323,13 +323,14 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
         "import { standardKit } from '@bardic-inspiration/core/kit';",
         "import { loadProject, readProject, simulateInWorkers } from '@bardic-inspiration/core/node';",
         "import rulesetSchema from '@bardic-inspiration/core/schemas/ruleset.json' with { type: 'json' };",
+        "import moduleSchema from '@bardic-inspiration/core/schemas/module.json' with { type: 'json' };",
         "import extensionSchema from '@bardic-inspiration/core/schemas/extension.json' with { type: 'json' };",
         "import kitSchema from '@bardic-inspiration/core/schemas/kit.json' with { type: 'json' };",
         "import behaviorSetSchema from '@bardic-inspiration/core/schemas/behaviorSet.json' with { type: 'json' };",
         "import mapSchema from '@bardic-inspiration/core/schemas/map.json' with { type: 'json' };",
         "import scenarioSchema from '@bardic-inspiration/core/schemas/scenario.json' with { type: 'json' };",
         '',
-        'for (const [name, schema] of Object.entries({ rulesetSchema, extensionSchema, kitSchema, behaviorSetSchema, mapSchema, scenarioSchema })) {',
+        'for (const [name, schema] of Object.entries({ rulesetSchema, moduleSchema, extensionSchema, kitSchema, behaviorSetSchema, mapSchema, scenarioSchema })) {',
         "  assert.equal(schema.type, 'object', `${name} must be an object schema`);",
         "  assert.equal(typeof schema.$schema, 'string', `${name} must declare $schema`);",
         '}',
