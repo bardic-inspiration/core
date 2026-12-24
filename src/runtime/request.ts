@@ -14,6 +14,7 @@ import { applyCurve, combineTerms } from '../lib/score.ts';
 import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
 import { precedentsOf, type Precedent } from './precedents.ts';
+import { PREDICTOR, predictorOf, type Predictions } from './predict.ts';
 import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
 import { Session, type World } from './session.ts';
@@ -120,12 +121,16 @@ function scoreTerms({ path, combine, terms }: ScoredTerms, session: Session, var
 }
 
 /** A behavior's utility for each option, with `varsOf` giving the variables an option's expressions read. */
-export function scoreOptions(behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>): number[] {
+export function scoreOptions(
+  behavior: BehaviorSpec, session: Session, options: readonly Option[], varsOf: (option: Option) => Record<string, unknown>,
+  predictions: Predictions = new Map(),
+): number[] {
+  const predictor = predictorOf(behavior, session, predictions);
   return options.map((option) => {
     const score = behavior.scores.get(option.intent);
     const scored = behavior.terms.get(option.intent);
     if (!score && !scored) return 0;
-    const vars = varsOf(option);
+    const vars = { ...varsOf(option), [PREDICTOR]: predictor };
     let value = score ? Number(session.eval(score, vars)) : scoreTerms(scored!, session, vars);
     for (const goal of behavior.goals) {
       const scale = goal.scale.get(option.intent);
@@ -136,10 +141,12 @@ export function scoreOptions(behavior: BehaviorSpec, session: Session, options: 
 }
 
 /** A behavior's chosen value for each ranged parameter of one option, clamped and snapped to step. */
-export function chooseValues(behavior: BehaviorSpec, session: Session, option: Option, vars: () => Record<string, unknown>): Record<string, number> {
+export function chooseValues(
+  behavior: BehaviorSpec, session: Session, option: Option, vars: () => Record<string, unknown>, predictions: Predictions = new Map(),
+): Record<string, number> {
   if (!option.ranges) return {};
   const exprs = behavior.chooseParam.get(option.intent);
-  const given = exprs ? vars() : undefined;
+  const given = exprs ? { ...vars(), [PREDICTOR]: predictorOf(behavior, session, predictions) } : undefined;
   const out: Record<string, number> = {};
   for (const [key, spec] of Object.entries(option.ranges)) {
     const expr = exprs?.get(key);
@@ -204,11 +211,13 @@ function varsFor(registry: Registry, request: SeatRequest, session: Session, age
 }
 
 /** A behavior's utility for each option of a request, worked out from the request alone. */
-export function scoreRequest(behavior: BehaviorSpec, request: SeatRequest, host: HostFactory = createGridHost): number[] {
+export function scoreRequest(
+  behavior: BehaviorSpec, request: SeatRequest, host: HostFactory = createGridHost, predictions?: Predictions,
+): number[] {
   const { registry } = behavior;
   const { session, agent } = sessionOf(registry, request, host);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
-  return scoreOptions(behavior, session, request.options, (option) => varsFor(registry, request, session, agent, evidence, option));
+  return scoreOptions(behavior, session, request.options, (option) => varsFor(registry, request, session, agent, evidence, option), predictions);
 }
 
 /** The precedents a behavior reads in a request, each with its weight, worked out from the request alone. */
@@ -219,10 +228,12 @@ export function requestPrecedents(behavior: BehaviorSpec, request: SeatRequest, 
 }
 
 /** The ranged parameter values a behavior chooses for option `index` of a request, worked out from the request alone. */
-export function chooseRequestValues(behavior: BehaviorSpec, request: SeatRequest, index: number, host: HostFactory = createGridHost): Record<string, number> {
+export function chooseRequestValues(
+  behavior: BehaviorSpec, request: SeatRequest, index: number, host: HostFactory = createGridHost, predictions?: Predictions,
+): Record<string, number> {
   const { registry } = behavior;
   const { session, agent } = sessionOf(registry, request, host);
   const evidence = registry.evidenceFor?.(session, agent) ?? {};
   const option = request.options[index];
-  return chooseValues(behavior, session, option, () => varsFor(registry, request, session, agent, evidence, option));
+  return chooseValues(behavior, session, option, () => varsFor(registry, request, session, agent, evidence, option), predictions);
 }

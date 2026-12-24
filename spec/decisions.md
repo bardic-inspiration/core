@@ -30,75 +30,6 @@ mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.
 
-## Prediction
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A **prediction** of another agent is a probability distribution over the
-intents it may choose next, worked out from the deciding agent's evidence.
-Nothing of the other agent's is played forward.
-
-**Shape.**
-
-- **No peeking:** Prediction reads only the deciding agent's evidence and
-  profile — never another agent's fields, behavior, or gates.
-- **Priors.** A profile declares `priors`:
-  - `default`: pseudo-counts per intent name (each ≥ 0);
-  - `byArchetype` and `byKind`: maps from an archetype value or a kind name
-    to pseudo-counts that replace `default`'s for the intents they name;
-  - `precedentWeight` (`w_mem`, ≥ 0, default `1`) and `archetypeShare` (in
-    `[0, 1]`, default `0`).
-  For a target `T`, whose archetype and kind are the ones that
-  [`actors`](../docs/format.md#precedents) gives, if any, `prior(i)` is
-  `byArchetype[T's archetype][i]`, else `byKind[T's kind][i]`, else
-  `default[i]`, else `0`.
-  Refused at compile time (`INV-2`): an intent name the ruleset does not
-  declare, and a member of `byKind` that names none of its kinds.
-- **With nothing to read.** Also refused (`INV-2`), as a behavior's `memory`
-  is: `priors`, `predict` or `predictTop` in a set with no
-  [`precedents`](../docs/format.md#precedents), and `predict` or `predictTop`
-  in one with no `actors`; `priors.byArchetype`, or a `priors.archetypeShare`
-  above 0, when no entry of `actors` gives an `archetype`, and `priors.byKind`
-  when none gives a `kind`; and `predict` or `predictTop` in `precedents`,
-  `actors` or `memory`, directly or through a helper, since a prediction is
-  worked out from them.
-- [`extends`](../docs/format.md#inheritance-and-merging) inherits `priors`,
-  and a child overrides them by intent name.
-- **Counts.** `decayedCount(T, i)` is the sum of `weight` over the
-  precedents (as the behavior's `length` cuts them) whose actor is `T` and
-  intent is `i`, plus `archetypeShare` times the same sum over precedents
-  of other actors whose archetype is `T`'s. A target with no archetype has no
-  such share: two actors with none are not alike.
-- **Candidates.** The intents with `prior(i) + w_mem * decayedCount(T, i) > 0`,
-  at most `MAX_PREDICTED_INTENTS` of them: when there are more, those with
-  the greatest value, ties broken by the registry's declaration order.
-- **Probability.** For a candidate `i`:
-  ```
-  P(i | T) = (prior(i) + w_mem * decayedCount(T, i))
-             / sum over candidates j of (prior(j) + w_mem * decayedCount(T, j))
-  ```
-  Any other intent has probability `0`. With no precedent, `P` reduces to the
-  normalized prior (allowing optimistic, pessimistic, or neutral defaults
-  under uncertainty); more and more consistent precedent shifts it toward
-  observed behavior.
-- **Expression functions in behaviors:**
-  - `predict(target, intentName): number` — `P(intentName | target)`;
-  - `predictTop(target): string` — the candidate with the highest
-    probability, ties broken by declaration order, or `''` when there is no
-    candidate.
-  `target` is a key that [`actors`](../docs/format.md#precedents) lists for the deciding
-  agent (`RuleError` otherwise): a public entity's id, or a contact's key, so
-  two disguises of one agent are two targets until a rule connects them. A
-  target with no precedent of its own is predicted all the same. More than
-  `MAX_PREDICTION_TARGETS` distinct targets in one decision is a `RuleError`.
-- Within a profile, predictions are cached per `(decidingAgent, target)`
-  and recomputed only when the deciding agent's evidence changes. Scoring a
-  second profile on the same decision gives the same results as scoring it first.
-
-**Not changing.** What an agent perceives (`INV-6`), and every expression outside a behavior set: `predict` and `predictTop` are a behavior's alone.
-
-**Makes false.** If the cache outlives a request, [`docs/decisions.md`](../docs/decisions.md#choose): bundled drivers keep no private state between decisions; and [`docs/format.md`](../docs/format.md#behaviors): a utility seat keeps nothing between requests.
-
 ## Explaining a choice
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -199,8 +130,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 | Bound | Value | Built with |
 |---|---|---|
-| `MAX_PREDICTION_TARGETS` | `16` predicted agents per decision | [Prediction](#prediction) |
-| `MAX_PREDICTED_INTENTS` | `16` candidate intents per predicted target | [Prediction](#prediction) |
 | `MAX_PATH_NODES` | `4096` expanded nodes per path query | [Path distance](#path-distance) |
 
 **Not changing.** The bounds in [`docs/format.md`](../docs/format.md#suspension-and-limits).

@@ -439,7 +439,7 @@ describe('profiles that extend one another', () => {
     expect(refusal({ behaviors: { a: { extends: 'nobody' } } }).issues[0]).toMatchObject({ code: 'unknown', path: 'behaviors.a.extends' });
   });
 
-  it('refuses a behavior that names priors', () => {
-    expect(refusal({ behaviors: { a: { priors: { default: {} } } } }).issues[0].code).toBe('schema');
+  it('refuses a behavior that names priors in a set with nothing to read', () => {
+    expect(refusal({ behaviors: { a: { priors: { default: {} } } } }).issues[0]).toMatchObject({ code: 'invalid', path: 'behaviors.a.priors' });
   });
 });

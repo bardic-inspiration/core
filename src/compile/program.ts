@@ -178,6 +178,19 @@ export interface BehaviorSpec {
   /** The entries of the set's `actors`, in the order written. */
   actors: ActorSpec[];
   memory: MemorySpec;
+  /** What it expects of others before it has seen them act; absent when it declares none. */
+  priors?: PriorsSpec;
+}
+
+/** Pseudo-counts by intent name. */
+export type Counts = ReadonlyMap<string, number>;
+
+export interface PriorsSpec {
+  default: Counts;
+  byArchetype: ReadonlyMap<string, Counts>;
+  byKind: ReadonlyMap<string, Counts>;
+  precedentWeight: number;
+  archetypeShare: number;
 }
 
 export interface PrecedentSpec {

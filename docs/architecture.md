@@ -285,4 +285,6 @@ Documents are passed to the API parsed, as plain data; core reads no file.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions. A behavior gives an
   intent at most 32 terms, and reads at most 256
-  [precedents](format.md#precedents).
+  [precedents](format.md#precedents). It
+  [predicts](format.md#prediction) at most 16 agents in one decision, each
+  with at most 16 candidate intents.

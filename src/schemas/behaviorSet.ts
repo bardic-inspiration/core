@@ -61,6 +61,22 @@ const decay = {
 
 const memory = closed({ length: $expr, decay });
 
+// The counts and the maps of them are defined once, so the validator holds one copy of each and costs the worker bundle
+// less. An archetype is whatever the rules report, and compiling refuses a kind or an intent nobody declared, so neither
+// map limits its names.
+const count = { type: 'number', minimum: 0 };
+const counts = { $ref: '#/$defs/counts' };
+const countsByName = { $ref: '#/$defs/countsByName' };
+const priorDefs = { counts: named(count), countsByName: { type: 'object', additionalProperties: counts } };
+
+const priors = closed({
+  default: counts,
+  byArchetype: countsByName,
+  byKind: countsByName,
+  precedentWeight: count,
+  archetypeShare: { type: 'number', minimum: 0, maximum: 1 },
+});
+
 const behavior = closed({
   doc: { type: 'string' },
   extends: $name,
@@ -69,6 +85,7 @@ const behavior = closed({
   scores: $exprMap,
   chooseParam: named($exprMap),
   memory,
+  priors,
   goals: {
     type: 'array',
     items: closed({ name: { type: 'string' }, when: $expr, scale: named({ type: 'number' }) }, ['name', 'when', 'scale']),
@@ -87,4 +104,5 @@ const document = closed({
   behaviors: named(behavior),
 }, ['format', 'behaviorSet', 'ruleset', 'behaviors']);
 
-export const behaviorSetSchema: Schema = finish(document);
+const finished = finish(document);
+export const behaviorSetSchema: Schema = { ...finished, $defs: { ...(finished.$defs as Schema), ...priorDefs } };

@@ -74,10 +74,12 @@ export class UtilitySeat implements Seat {
     this.#host = options.host;
   }
   choose(request: SeatRequest): SeatChoice {
-    const scores = scoreRequest(this.behavior, request, this.#host);
+    // One decision: its scores and its values predict the same agents.
+    const predictions = new Map();
+    const scores = scoreRequest(this.behavior, request, this.#host, predictions);
     const index = selectOption(this.behavior.select, scores, request.pick);
     if (!request.options[index].ranges) return index;
-    return { index, values: chooseRequestValues(this.behavior, request, index, this.#host) };
+    return { index, values: chooseRequestValues(this.behavior, request, index, this.#host, predictions) };
   }
 }
 

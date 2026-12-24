@@ -5,15 +5,16 @@
 // a set can be swapped or varied without recompiling them.
 
 import type {
-  ActorsDoc, BehaviorDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc, PrecedentsDoc, ProfileMemoryDoc, SelectDoc,
+  ActorsDoc, BehaviorDoc, CountsDoc, PriorsDoc, BehaviorSetDoc, ConsiderationDoc, Expr, GoalDoc, HelperDoc, PrecedentsDoc, ProfileMemoryDoc, SelectDoc,
 } from '../format.ts';
 import { celType, parseType, type ValueType } from '../types.ts';
 import { refuse, type Issue } from '../validate.ts';
 import { findCycles } from './checks.ts';
 import { versionSatisfies } from './layers.ts';
+import { PREDICTOR, type Predictor } from '../runtime/predict.ts';
 import {
   CompileError, RuleError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
-  type ActorSpec, type DecaySpec, type MemorySpec, type PrecedentSpec, type ScopedCompile, type SelectSpec, type TermSpec,
+  type ActorSpec, type Counts, type DecaySpec, type MemorySpec, type PrecedentSpec, type ScopedCompile, type SelectSpec, type TermSpec, type PriorsSpec,
 } from './program.ts';
 
 export interface Behaviors {
@@ -45,9 +46,26 @@ interface Profile {
   chooseParam: Record<string, Record<string, Expr>>;
   goals: GoalDoc[];
   memory?: ProfileMemoryDoc;
+  priors?: PriorsDoc;
 }
 
 const emptyProfile = (): Profile => ({ intents: new Map(), chooseParam: {}, goals: [] });
+
+/** Each name's counts, `over`'s replacing `base`'s by intent. */
+function mergeCounts(base: Record<string, CountsDoc> = {}, over: Record<string, CountsDoc> = {}): Record<string, CountsDoc> {
+  const out = new Map(Object.entries(base));
+  for (const [name, counts] of Object.entries(over)) out.set(name, { ...out.get(name), ...counts });
+  return Object.fromEntries(out);
+}
+
+function mergePriors(base: PriorsDoc | undefined, over: PriorsDoc | undefined): PriorsDoc | undefined {
+  if (!base || !over) return over ?? base;
+  const out: PriorsDoc = { ...base, ...over };
+  if (out.default) out.default = { ...base.default, ...over.default };
+  if (out.byArchetype) out.byArchetype = mergeCounts(base.byArchetype, over.byArchetype);
+  if (out.byKind) out.byKind = mergeCounts(base.byKind, over.byKind);
+  return out;
+}
 
 /** `over` laid on `base`: intents, params and goals by name, and terms by `use`. */
 function overlay(base: Profile, over: Profile): Profile {
@@ -67,11 +85,11 @@ function overlay(base: Profile, over: Profile): Profile {
     else goals[at] = goal;
   }
   const memory = base.memory || over.memory ? { ...base.memory, ...over.memory } : undefined;
-  return { extends: over.extends ?? base.extends, select: over.select ?? base.select, intents, chooseParam, goals, memory };
+  return { extends: over.extends ?? base.extends, select: over.select ?? base.select, intents, chooseParam, goals, memory, priors: mergePriors(base.priors, over.priors) };
 }
 
 function profileOf(behavior: BehaviorDoc, path: string, report: Report): Profile {
-  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {}, memory: behavior.memory };
+  const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {}, memory: behavior.memory, priors: behavior.priors };
   profile.goals = behavior.goals ?? [];
   for (const [intent, source] of Object.entries(behavior.scores ?? {})) profile.intents.set(intent, { at: 'scores', source });
   for (const [intent, entry] of Object.entries(behavior.intents ?? {})) {
@@ -159,12 +177,54 @@ function typeNamed(registry: Registry, text: string, path: string, report: Repor
   return type;
 }
 
+/** The functions that predict another agent: a behavior's alone. */
+const PREDICTIONS = ['predict', 'predictTop'] as const;
+
+/** Compiles a behavior's `priors`, refusing what names nothing and what nothing could read. */
+function compilePriors(
+  registry: Registry, priors: PriorsDoc, actors: readonly ActorSpec[], path: string, report: Report,
+): PriorsSpec {
+  const number = (value: number, at: string) => {
+    if (!Number.isFinite(value)) report('invalid', at, `${value} is not a finite number`);
+    return value;
+  };
+  const counts = (given: CountsDoc, at: string): Counts => new Map(Object.entries(given).map(([intent, value]) => {
+    if (!registry.intents.has(intent)) report('unknown', `${at}.${intent}`, `unknown intent "${intent}"`);
+    return [intent, number(value, `${at}.${intent}`)];
+  }));
+  const each = (given: Record<string, CountsDoc> = {}, at: string) =>
+    new Map(Object.entries(given).map(([name, of]) => [name, counts(of, `${at}.${name}`)]));
+
+  const { byArchetype, byKind, precedentWeight = 1, archetypeShare = 0 } = priors;
+  const needs = (member: 'archetype' | 'kind', used: boolean, at: string) => {
+    if (used && !actors.some((entry) => entry[member])) report('invalid', at, `no entry of \`actors\` gives a \`${member}\``);
+  };
+  needs('archetype', byArchetype !== undefined, `${path}.byArchetype`);
+  needs('archetype', archetypeShare > 0, `${path}.archetypeShare`);
+  needs('kind', byKind !== undefined, `${path}.byKind`);
+  for (const kind of Object.keys(byKind ?? {})) {
+    if (!registry.kinds.has(kind)) report('unknown', `${path}.byKind.${kind}`, `unknown kind "${kind}"`);
+  }
+  return {
+    default: counts(priors.default ?? {}, `${path}.default`),
+    byArchetype: each(byArchetype, `${path}.byArchetype`),
+    byKind: each(byKind, `${path}.byKind`),
+    precedentWeight: number(precedentWeight, `${path}.precedentWeight`),
+    archetypeShare,
+  };
+}
+
+/** What predictions are worked out from, so none of it may ask for one. */
+const READING = /^(precedents\.|actors\.|behaviors\.[^.]+\.memory\.)/;
+
 /**
  * The scope a behavior set's expressions are compiled in: evidence scope with its helpers, each called by name. A
  * helper's body sees what its caller sees of the evidence, and its own params.
  */
-function helperScope(registry: Registry, helpers: ReadonlyMap<string, HelperDoc>, issues: Issue[], report: Report): ScopedCompile {
-  const taken = new Set([...registry.evidenceFunctions(), 'targets']);
+function helperScope(
+  registry: Registry, helpers: ReadonlyMap<string, HelperDoc>, issues: Issue[], report: Report,
+): { compile: ScopedCompile; calls: ReadonlyMap<string, ReadonlySet<string>> } {
+  const taken = new Set([...registry.evidenceFunctions(), 'targets', ...PREDICTIONS]);
   const bodies = new Map<string, Compiled>();
   /** The variables of the expression being evaluated, which a helper it calls reads its evidence from. */
   let frame: Record<string, unknown> = {};
@@ -208,6 +268,13 @@ function helperScope(registry: Registry, helpers: ReadonlyMap<string, HelperDoc>
       }
     },
   }));
+  // A behavior's scoring carries its predictor beside its evidence.
+  const predicted = (target: unknown) => (frame[PREDICTOR] as Predictor)(frame, String(target));
+  const [predict, predictTop] = PREDICTIONS;
+  functions.push(
+    { name: predict, type: { k: 'number' }, params: [{ k: 'string' }, { k: 'string' }], call: ([target, intent]) => predicted(target).get(String(intent)) ?? 0 },
+    { name: predictTop, type: { k: 'string' }, params: [{ k: 'string' }], call: ([target]) => predicted(target).keys().next().value ?? '' },
+  );
   const scope = registry.evidenceScope(functions);
   const compile: ScopedCompile = (...args) => framed(scope(...args));
 
@@ -220,7 +287,7 @@ function helperScope(registry: Registry, helpers: ReadonlyMap<string, HelperDoc>
   for (const cycle of findCycles(calls)) {
     report('cycle', `helpers.${cycle[0]}`, `helpers call one another: ${cycle.join(' -> ')}`);
   }
-  return compile;
+  return { compile, calls };
 }
 
 /** An expression that is nothing but a string literal, and what it holds. */
@@ -371,7 +438,13 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
     }
   });
 
-  const compile = helperScope(registry, helpers, issues, report);
+  const scope = helperScope(registry, helpers, issues, report);
+  /** Every expression compiled, with the functions it calls. */
+  const sites: [path: string, calls: Set<string>][] = [];
+  const compile: ScopedCompile = (source, vars, path, into, expected, calls = new Set()) => {
+    sites.push([path, calls]);
+    return scope.compile(source, vars, path, into, expected, calls);
+  };
 
   const reading = compileReading(registry, compile, precedents, actors, issues, report);
 
@@ -397,6 +470,11 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       name, registry, select, scores: new Map(), terms: new Map(), chooseParam: new Map(), goals: [],
       precedents: reading.precedents, actors: reading.actors, memory: { decay: { kind: 'none' } },
     };
+    if (behavior.priors) {
+      const path = `behaviors.${name}.priors`;
+      if (!precedents) report('invalid', path, 'there are no precedents to read: the set has no `precedents`');
+      else spec.priors = compilePriors(registry, behavior.priors, reading.actors, path, report);
+    }
     if (behavior.memory) {
       const path = `behaviors.${name}.memory`;
       if (!precedents) report('invalid', path, 'there are no precedents to read: the set has no `precedents`');
@@ -479,6 +557,20 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       spec.goals.push({ name: goal.name, scale });
     });
     byName.set(name, spec);
+  }
+  // A call is a prediction when it is one itself, or reaches one through helpers.
+  const predicts = (called: ReadonlySet<string>, seen = new Set<string>()): boolean => [...called].some((name) => {
+    if ((PREDICTIONS as readonly string[]).includes(name)) return true;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return predicts(scope.calls.get(name) ?? new Set(), seen);
+  });
+  // A goal's condition is compiled once for each intent it scales, so a path is refused once.
+  for (const path of new Set(sites.filter(([, called]) => predicts(called)).map(([path]) => path))) {
+    if (READING.test(path)) report('invalid', path, 'a prediction is worked out from this, so it cannot ask for one');
+    else if (!precedents || actors.length === 0) {
+      report('invalid', path, `a prediction needs the set's \`precedents\` and \`actors\``);
+    }
   }
   if (issues.length > 0) throw new CompileError(issues);
   return { registry, sets: ids, byName };
