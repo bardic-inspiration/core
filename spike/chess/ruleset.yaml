@@ -1,0 +1,171 @@
+# SPIKE (#183): chess in format 4, to find what the format cannot say.
+# Throwaway. Everything on the board is public, so offers read it directly and
+# nothing is reported. Legality is one derived value, `stands`.
+format: 4
+ruleset: { id: chess, version: 0.0.1, title: Chess (spike) }
+
+seats: [white, black]
+
+space:
+  grid: square
+  adjacency: 8
+  size: { min: [8, 8], max: [8, 8] }
+  map: { standard: board, only: true }
+
+enums:
+  pieceType: [pawn, knight, bishop, rook, queen, king]
+
+tables:
+  worth: { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 }
+
+globals:
+  turn: { type: seat, default: white, doc: The seat to move. }
+  blocked: { type: string, default: "", doc: The seat that had no legal move. }
+  quiet: { type: int, default: 0, doc: Half-moves since a capture or a pawn move. }
+  seen: { type: "map<string,int>", default: {}, doc: How often each position has stood since the last capture or pawn move. }
+  repeats: { type: int, default: 0, doc: How often the position on the board has stood. }
+
+kinds:
+  player:
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+  piece:
+    public: true
+    fields:
+      owner: { type: seat, public: true }
+      type: { type: pieceType, public: true }
+      pos: { type: cell, public: true }
+      moved: { type: bool, default: false, public: true, doc: Whether it has ever moved. Castling reads it. }
+      passed: { type: bool, default: false, public: true, doc: A pawn that advanced two squares on the last move. }
+    derived:
+      forward: { type: int, value: "self.owner == 'white' ? 1 : -1" }
+      farRow: { type: int, value: "self.owner == 'white' ? space.height - 1 : 0" }
+      homeRow: { type: int, value: "self.owner == 'white' ? 1 : space.height - 2" }
+      slides: { type: bool, value: "self.type in ['bishop', 'rook', 'queen']" }
+      aim:
+        type: list<cell>
+        doc: The squares it would bear on if the board were otherwise empty.
+        value: >-
+          range(space.width * space.height).map(i, cell(i % space.width, i / space.width)).filter(c,
+            cel.bind(dx, abs(c.x - self.pos.x), cel.bind(dy, abs(c.y - self.pos.y),
+              self.type == 'knight' ? dx * dy == 2
+              : self.type == 'king' ? max(dx, dy) == 1
+              : self.type == 'pawn' ? dx == 1 && c.y - self.pos.y == self.forward
+              : dx + dy > 0 && ((self.type != 'bishop' && dx * dy == 0) || (self.type != 'rook' && dx == dy)))))
+      tries:
+        type: list<cell>
+        doc: Every square a move of its could end on, whatever else is on the board.
+        value: >-
+          self.aim + (self.type == 'pawn' ? [self.pos.offset(0, self.forward), self.pos.offset(0, 2 * self.forward)]
+            : self.type == 'king' ? [self.pos.offset(2, 0), self.pos.offset(-2, 0)]
+            : []).filter(c, inBounds(c))
+      stands:
+        type: list<cell>
+        doc: >-
+          The squares it may stand on once its side has moved without its king
+          being attacked: its own square, when the king is not in check as the
+          board stands, and every square it may legally move to.
+        value: >-
+          ([self.pos] + self.tries).filter(t,
+            cel.bind(taken, all.piece.filter(q, q.owner != self.owner
+                && (q.pos == t || (self.type == 'pawn' && q.passed && q.pos == cell(t.x, self.pos.y)))),
+            cel.bind(castle, self.type == 'king' && t.y == self.pos.y && abs(t.x - self.pos.x) == 2,
+            cel.bind(kingAt, castle ? [self.pos, self.pos.mid(t), t]
+                : self.type == 'king' ? [t]
+                : all.piece.filter(k, k.owner == self.owner && k.type == 'king').map(k, k.pos),
+            cel.bind(board, all.piece.filter(q, q != self && !(q in taken)).map(q, q.pos) + [t],
+              (t == self.pos || !all.piece.exists(q, q.pos == t && q.owner == self.owner))
+              && ([self] + all.piece.filter(e, e.owner != self.owner && !(e in taken))).all(e,
+                (e == self ? [t] : kingAt).all(g,
+                  cel.bind(hit, g in e.aim && (!e.slides || !board.exists(b,
+                      (b.x - e.pos.x) * (g.y - e.pos.y) == (b.y - e.pos.y) * (g.x - e.pos.x)
+                      && sign(b.x - e.pos.x) == sign(g.x - e.pos.x) && sign(b.y - e.pos.y) == sign(g.y - e.pos.y)
+                      && abs(b.x - e.pos.x) + abs(b.y - e.pos.y) < abs(g.x - e.pos.x) + abs(g.y - e.pos.y))),
+                    e != self ? !hit
+                    : t == self.pos ? true
+                    : self.type == 'pawn' ? (hit && taken.size() > 0)
+                      || (t.x == self.pos.x && !all.piece.exists(q, q.pos == t)
+                        && (t.y == self.pos.y + self.forward
+                          || (t.y == self.pos.y + 2 * self.forward && self.pos.y == self.homeRow
+                            && !all.piece.exists(q, q.pos == self.pos.mid(t)))))
+                    : castle ? !self.moved && all.piece.exists(r, r.type == 'rook' && r.owner == self.owner && !r.moved
+                        && r.pos == cell(t.x > self.pos.x ? space.width - 1 : 0, self.pos.y)
+                        && !all.piece.exists(q, q.pos.y == self.pos.y
+                          && q.pos.x > min(r.pos.x, self.pos.x) && q.pos.x < max(r.pos.x, self.pos.x)))
+                    : hit))))))))
+      moves:
+        type: list<cell>
+        doc: The squares it may legally move to.
+        value: "self.stands.filter(t, t != self.pos)"
+    checks:
+      - that: "inBounds(self.pos)"
+        message: a piece stands on the board
+      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
+        message: two pieces cannot share a square
+
+intents:
+  move:
+    doc: Move a piece. A pawn reaching the far row becomes the piece chosen.
+    actor: player
+    params:
+      piece: { type: piece, in: "all.piece.filter(p, p.owner == actor.seat)" }
+      to: { type: cell, in: piece.moves }
+      becomes:
+        type: pieceType
+        doc: What the piece is once it has moved.
+        in: "piece.type == 'pawn' && to.y == piece.farRow ? ['queen', 'rook', 'bishop', 'knight'] : [piece.type]"
+    effects:
+      - let: { quiet: "piece.type != 'pawn'" }
+      - each: captured
+        in: "all.piece.filter(q, q.owner != piece.owner && (q.pos == to || (piece.type == 'pawn' && q.passed && q.pos == cell(to.x, piece.pos.y))))"
+        do:
+          - destroy: captured
+          - let: { quiet: false }
+      - each: pawn
+        in: "all.piece.filter(q, q.passed)"
+        do:
+          - set: { pawn.passed: false }
+      - if: "piece.type == 'king' && abs(to.x - piece.pos.x) == 2"
+        then:
+          - each: rook
+            in: "all.piece.filter(r, r.type == 'rook' && r.owner == piece.owner && r.pos == cell(to.x > piece.pos.x ? space.width - 1 : 0, piece.pos.y))"
+            do:
+              - set: { rook.pos: "piece.pos.mid(to)", rook.moved: true }
+      - set:
+          piece.passed: "piece.type == 'pawn' && abs(to.y - piece.pos.y) == 2"
+          piece.pos: to
+          piece.moved: true
+          piece.type: becomes
+          game.quiet: "quiet ? game.quiet + 1 : 0"
+          game.turn: "seats.filter(s, s != game.turn).first()"
+      - call: record
+
+procedures:
+  record:
+    doc: Counts the position on the board. Two positions are the same when the same side is to move and every piece, castling right and en passant capture is the same.
+    do:
+      - let: { key: "string(game.turn)" }
+      - each: q
+        in: "sortBy(all.piece, all.piece.map(p, p.pos.y * space.width + p.pos.x))"
+        do:
+          - let: { key: "key + ' ' + string(q.pos.x) + string(q.pos.y) + string(q.owner) + string(q.type) + (q.passed ? '+' : !q.moved && q.type in ['king', 'rook'] ? '*' : '')" }
+      - set: { "game.seen[key]": "key in game.seen ? game.seen[key] + 1 : 1" }
+      - set: { game.repeats: "game.seen[key]" }
+
+flow:
+  - each: s
+    in: seats
+    do:
+      - create: { kind: player, fields: { seat: s } }
+  - call: record
+  - while: true
+    do:
+      - prompt:
+          agent: "all.player.filter(p, p.seat == game.turn)[0]"
+          offer: [move]
+          ifNone:
+            - set: { game.blocked: game.turn }
+            - evaluateEnd: blocked

@@ -1,0 +1,14 @@
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: chess, version: 0.0.1 }
+behaviors:
+  simple:
+    doc: >-
+      Takes the most valuable piece it can, likes a queen, and would sooner not
+      stand where an enemy bears. It reads the board as it is: it cannot ask
+      what the board would be after the move.
+    scores:
+      move: >-
+        1 + all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum() * 10
+        + (becomes == 'queen' && piece.type == 'pawn' ? 80 : 0)
+        - (all.piece.exists(e, e.owner != piece.owner && e.pos != to && to in e.aim) ? tables.worth[piece.type] : 0)

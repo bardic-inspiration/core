@@ -1,0 +1,19 @@
+ok   start       depth 1: 20  52 ms
+ok   start       depth 2: 400  915 ms
+ok   start       depth 3: 8902  18403 ms
+ok   kiwipete    depth 1: 48  34 ms
+ok   kiwipete    depth 2: 2039  2608 ms
+ok   kiwipete    depth 3: 97862  113332 ms
+ok   position 3  depth 1: 14  5 ms
+ok   position 3  depth 2: 191  123 ms
+ok   position 3  depth 3: 2812  1856 ms
+ok   position 3  depth 4: 43238  27611 ms
+ok   position 4  depth 1: 6  30 ms
+ok   position 4  depth 2: 264  316 ms
+ok   position 4  depth 3: 9467  13959 ms
+ok   position 5  depth 1: 44  23 ms
+ok   position 5  depth 2: 1486  1722 ms
+ok   position 5  depth 3: 62379  64712 ms
+ok   position 6  depth 1: 46  33 ms
+ok   position 6  depth 2: 2079  2782 ms
+ok   position 6  depth 3: 89890  125334 ms
