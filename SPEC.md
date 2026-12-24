@@ -6,7 +6,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 | Read | For |
 |---|---|
-| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's selection, explanations and measures. |
+| [`spec/decisions.md`](spec/decisions.md) | v2.1.0: the bundled strategy's selection and measures. |
 | [`spec/srd-ruleset.md`](spec/srd-ruleset.md) | v2.1.0: the SRD 5.2 ruleset's document hierarchy, modules, content, characters, monsters, coverage ledger and testing. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Decision directions after v2.1.0, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
@@ -195,48 +195,6 @@ Why: 5e's stat blocks and spells are the largest case; a standard deck's
 cards, defined once and dealt in every card-game scenario, are the second.
 [Content documents](docs/format.md#content-documents) hold them, and the pieces below build the rest, in order.
 
-### Scenarios placing content and character slots
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A scenario places content entries by id, and names the places that exported characters fill.
-
-**Shape.**
-
-```yaml
-entities:
-  - { id: worg1, from: worg, fields: { seat: wild, side: monsters, pos: [2, 6] } }
-  - { id: worg2, from: worg, fields: { seat: wild, side: monsters, pos: [4, 6] } }
-slots:
-  hero1:
-    kind: creature
-    fields: { seat: party, side: adventurers, pos: start }
-```
-
-- `loadScenario(registry, doc, { maps?, content?, characters?, host? })`:
-  - an `entities` entry may give `from: <contentId>` (inheriting `kind` from
-    the content entry), merging its `fields` over the template's;
-  - a placed template's `links` are instantiated: a link to a `shared` entry
-    targets that entry, and a link to a `template` entry targets a fresh
-    clone with id `<placementId>/<entryId>`, one per placement;
-  - every `shared` entry a placement reaches, directly or through links and
-    `ref` fields, is created once, with its content id as its entity id, before the
-    scenario's own entities, in the order of the content documents and their
-    entries. A scenario entity id equal to a created shared entry's id is a
-    `CompileError`;
-  - `loadProject` gives the content it loads to every scenario;
-  - `slots` declares named character places filled by
-    `options.characters[slotName]` (an `ExportDoc`), with the slot's `fields`
-    overriding the export's carried values. Missing a declared slot or passing
-    an unknown slot id is a `CompileError` (`INV-2`).
-
-**Not changing.** An `entities` entry that gives its own `kind` and `fields`, and what `maps` and `host` do.
-
-**Makes false.**
-
-- [`docs/format.md`](docs/format.md#scenarios): a scenario writes each entity out in full, with its links.
-- [`docs/api.md`](docs/api.md#every-export): `ScenarioOptions` is `host` and `maps`.
-
 ### Entity export and choice-replay import
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -267,6 +225,9 @@ refuses that character's import, naming the step.
     order, followed by this match when its scenario declares `build: true`.
     A step is `{ scenario, log }`: the scenario document and the match's
     complete log.
+- `options.characters[slotName]` is the `ExportDoc` that fills a scenario's
+  [slot](docs/format.md#character-slots), and the slot's `fields` override the
+  values it carries.
 - On import in `loadScenario`:
   1. checks `format: 4`, `versionSatisfies(registry.version, export.ruleset.version)`,
      and that every extension named by the export is loaded;
@@ -286,7 +247,10 @@ refuses that character's import, naming the step.
 
 **Not changing.** `replay` and what it checks, and that a log alone rebuilds its match (`INV-4`).
 
-**Makes false.** [`docs/api.md`](docs/api.md#every-export): the list of exports, and `ScenarioOptions` is `host` and `maps`.
+**Makes false.**
+
+- [`docs/api.md`](docs/api.md#every-export): the list of exports.
+- [`docs/format.md`](docs/format.md#character-slots): core reads no export.
 
 ## Fixture rulesets and kit patterns
 

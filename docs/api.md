@@ -65,6 +65,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
+| `match.explainChoice(behavior)` | How `behavior` scores the pending decision's options ([Explaining a choice](#explaining-a-choice)). |
 | `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
@@ -116,6 +117,30 @@ gate is evaluated, also past the first that fails; one that cannot be
 evaluated then (it relied on an earlier gate holding) is an `error` with its
 message. The legal candidates are exactly the decision's options, in order.
 Explaining changes nothing in the match.
+
+### Explaining a choice
+
+`match.explainChoice(behavior)` returns a `ChoiceExplanation`: how `behavior`
+scores the pending decision's options for its agent. With no decision pending
+it throws a `RuleError` (`no-decision`).
+
+| Field | Holds |
+|---|---|
+| `seat`, `agent`, `selectionMode` | Whose decision it is, and the mode of the behavior's [`select`](format.md#selection). |
+| `options[]` | Each option in order: its `index`, `intent`, `params` and `ranges`, and the fields below. |
+| `options[].score` | The number `match.scores` gives. |
+| `options[].combine` | `sum` or `product` for [terms](format.md#considerations); `scalar` for a score written as one expression. |
+| `options[].terms` | Each term's `name`, `input`, `curved` value, `weight` and `contribution`. A `scalar` score has one term, `score`, with its value and a weight of 1. An intent the behavior does not score has none. |
+| `options[].goals` | Each goal that scales the intent, in order: `name`, whether it is `active`, and its `factor`. |
+| `options[].chosenValues` | The values the behavior chooses for the option's ranged params, when it has any. |
+| `predictions` | `{ target, intent, p }` for each target and intent that scoring asked `predict` or `predictTop` for, in the order first asked. `p` is 0 for an intent with no chance, and `intent` is `''` when `predictTop` had none to name. |
+
+A score is its terms combined, then multiplied by the `factor` of each active
+goal. Under `sum` and `scalar` the terms combine by adding their
+`contribution`s. Under `product` a `contribution` is
+`weight * ln(max(curved, 1e-6)) / total weight`, and the combined value is the
+`exp` of their sum, except that it is 0 when a term with a weight above 0 has
+a `curved` of 0, or the total weight is 0.
 
 ### Expressions of your own
 
@@ -406,7 +431,8 @@ by `src/index.ts` or `src/kit.ts`):
   - `options.behaviorSets` (default: `default` first if present, then the
     remaining sets in name order whose required `extensions` are loaded),
     merged in that order;
-  - it loads together the content documents whose `extensions` are loaded;
+  - it loads together the content documents whose `extensions` are loaded, and
+    gives them to every scenario;
   - returns `{ registry, behaviors, maps, scenarios, content }`, with `maps` the
     loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
     scenario id, and `content` a `ContentLibrary`.
@@ -510,7 +536,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `compile` | function | Kit, ruleset, modules, and extensions to a `Registry`. |
 | `compileBehaviors` | function | Behavior sets to `Behaviors`, against a registry. |
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
-| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
+| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions`: `host`; `maps`, by id; `content`, a `ContentLibrary` of the same registry; `characters`, by [slot](format.md#character-slots). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
 | `loadContent` | function | [Content documents](format.md#content-documents) to a `ContentLibrary`, against a registry. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
@@ -534,6 +560,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
+| `ChoiceExplanation`, `OptionScore`, `ScoreParts`, `TermScore`, `GoalScore`, `PredictionAsked` | type | [Explaining a choice](#explaining-a-choice). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |

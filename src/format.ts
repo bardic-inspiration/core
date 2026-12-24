@@ -471,7 +471,10 @@ export interface ScenarioDoc {
   /** A map written inline. Each entry of `cells` gives one cell's layer values: `{ at: [x, y], terrain: wall }`. */
   space?: { width: number; height: number; levels?: number; cells?: MapCells; places?: MapPlaces };
   game?: Record<string, unknown>;
-  entities?: { id?: string; kind: string; fields?: Record<string, unknown> }[];
+  /** Each gives its own `kind`, or is placed `from` a content entry, whose fields its own are laid over. */
+  entities?: { id?: string; kind?: string; from?: string; fields?: Record<string, unknown> }[];
+  /** The places that characters fill, by name. */
+  slots?: Record<string, { kind: string; fields?: Record<string, unknown> }>;
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */
   end?: { at?: string; when: Expr; outcome: Record<string, Expr> }[];

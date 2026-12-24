@@ -29,38 +29,6 @@ mechanical effect. Neither a prediction nor a zero memory weight changes
 such a rule. The [exploratory brief](decisions-brief.md) covers lookahead,
 hidden-value inference, reflection and cross-match memory.
 
-## Explaining a choice
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** The match shows how a behavior scores the pending decision's options, term by term.
-
-**Shape.**
-
-- **`match.explainChoice(behavior: BehaviorSpec): ChoiceExplanation`** (and
-  its types, exported from `src/index.ts`) returns, for the pending decision
-  and `behavior`:
-  - `seat`, `agent`, and `selectionMode`;
-  - for each legal option (`index`, `intent`, `params`, `ranges?`):
-    - `score`: final numeric score;
-    - `combine`: `'sum' | 'product' | 'scalar'`;
-    - `terms`: `[{ name, input, curved, weight, contribution }]`;
-    - `goals`: `[{ name, active, factor }]`;
-    - `chosenValues?`: computed ranged parameter values for this behavior;
-  - `predictions`: `[{ target, intent, p }]` for every prediction queried
-    while scoring.
-- Like [`docs/decisions.md`](../docs/decisions.md) "Explaining", it changes
-  nothing in the match and never advances any random stream.
-- The explanation gives the named behavior's evaluation of an offer. It
-  cannot establish why an external driver chose or reveal an unobserved
-  outcome. With a fixed profile and identical evidence and options, the
-  [paired tests](../docs/testing.md#paired-runs) require identical terms,
-  predictions and parameter suggestions.
-
-**Not changing.** `match.explain()`, which explains the offer, and `match.scores` and `match.chooseParams`.
-
-**Makes false.** [`docs/api.md`](../docs/api.md#driving-a-match): the calls on `Match`; and [Every export](../docs/api.md#every-export).
-
 ## What scoring is held to
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).

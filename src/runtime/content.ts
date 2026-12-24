@@ -30,6 +30,13 @@ export interface ContentLibrary {
   entries: Map<string, ContentEntry>;
 }
 
+/** Whether every extension a document says it needs is among the registry's layers. A document that is no object is left to be refused. */
+export function extensionsLoaded(registry: Registry, raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return true;
+  const needed = (raw as { extensions?: unknown }).extensions;
+  return !Array.isArray(needed) || needed.every((id) => registry.layers.some((layer) => layer.id === id));
+}
+
 export function loadContent(registry: Registry, docs: unknown[]): ContentLibrary {
   const issues: Issue[] = [];
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path, message });
