@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Modules](#modules), [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is [Composed derived values](#composed-derived-values), [The content level](#the-content-level), [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -28,78 +28,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Makes false.** Nothing by itself. Each section lists its own.
 
-## Modules
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** A ruleset may be split across **modules** that compile together into one base
-`Registry`.
-Why: a ruleset the size of the SRD can't be read, tested, or changed a part
-at a time in one file. Pathfinder 2e among the fixtures, and any large card
-game with variant rule sets, are the same shape.
-
-**Shape.**
-
-- **Modules vs. extensions:** Modules are internal parts of one base ruleset
-  with a declared dependency graph; together they form the base and declare
-  its `open` list. Extensions are external overlays constrained by `open`.
-- **Manifest and module documents:**
-  ```yaml
-  # ruleset.yaml
-  format: 4
-  ruleset: { id: dnd-5e-2024, version: 0.1.0, title: D&D 5e (SRD 5.2) }
-  modules: [core, equipment, combat, magic, characters, fighter, monsters]
-  open: [...]
-  ```
-  ```yaml
-  # modules/fighter.yaml
-  format: 4
-  module: { id: fighter, title: Fighter }
-  ruleset: { id: dnd-5e-2024, version: 0.1.0 }
-  requires: [core, combat, characters]
-  ```
-- `compile({ kit?, base, modules?, extensions? })` accepts `modules?: unknown[]`
-  as plain parsed documents (`INV-5`).
-- Refused at compile time (`INV-2`):
-  - a module listed in `base.modules` missing from `modules`, an unlisted
-    module, a duplicate module id, or a `ruleset.id`/`version` mismatch;
-  - a `requires` id not listed in `base.modules`, or a circular `requires`
-    graph (reported with the cycle path);
-  - **undeclared reach:** any reference inside module `M` (in types,
-    expressions, effects, reports, relations, `uses`, `menus`, or `reactions`) to a
-    declaration owned by a module not directly listed in `M.requires` — a
-    module reachable only through another's `requires` counts as undeclared;
-  - overwriting a field, derived value, derived source, procedure, intent,
-    report, global, or table declared by another module. Modules compose additively:
-    adding fields, derived values, or checks to a required kind, adding
-    sources to a composed derived value ([Composed derived
-    values](#composed-derived-values)), appending enum values or menu
-    entries, and attaching reactions to required signals;
-  - `space` or `flow` declared by more than one document.
-  Why: direct dependencies prevent hidden coupling between peer modules (such
-  as two classes) and make each module readable from its own `requires` list.
-- **On disk**, a module is `modules/<id>.yaml` beside `ruleset.yaml`.
-  `readProject` returns every file there as `modules`, and `loadProject` gives
-  `compile` the ones the ruleset lists.
-  Why: a module can be written and tested before the ruleset lists it; `compile`
-  itself still refuses an unlisted one. This was the planning session's call.
-- **Module order.** The topological order of `requires`, ties broken by
-  `base.modules` order. Within the base ruleset it orders the reactions to one
-  signal ([Signal returns](docs/format.md#signal-returns)) and the sources of a
-  composed derived value (`INV-3`).
-
-**Not changing.**
-
-- What an extension may change: only what the base lists under `open`.
-- Core reads no file: `modules` are parsed documents, as every document is.
-
-**Makes false.**
-
-- [`docs/api.md`](docs/api.md#driving-a-match): `compile` takes `{ kit?, base, extensions? }`; and under [Node helpers](docs/api.md#node-helpers), the directories `readProject` reads.
-- [`docs/api.md`](docs/api.md#package-and-entry-points): the list of document types that have a schema.
-- [`docs/architecture.md`](docs/architecture.md#concepts): a ruleset is one document, and a registry is a ruleset with its extensions; the [Components](docs/architecture.md#components) diagram shows the same inputs.
-- [`docs/format.md`](docs/format.md#signal-returns): reactions run in the base ruleset's order, then each extension's.
-
 ## Composed derived values
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -108,7 +36,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 extensions where the base leaves it `open`, add to.
 Why: a class feature that changes how a number is worked out (Unarmored
 Defense, a species' natural armor, Mage Armor) otherwise has to overwrite a
-derived value another module owns, which [Modules](#modules) refuses. A
+derived value another module owns, which [Modules](docs/format.md#modules) refuses. A
 card game's hand value built from bonuses that different rules grant is
 the same shape.
 
@@ -139,7 +67,7 @@ kinds:
   `int` and `number`, and `any` or `all` for `bool`. Each source type-checks
   as the derived value's type.
 - The value is `combine` over every source's value, taken in order: the
-  owning module's sources, then each other module's in module order, then
+  owning module's sources, then each other module's in [module order](docs/format.md#modules), then
   each extension's in the order given to `compile`; within one document, in
   declaration order. (`sum` of `number` values adds in that order.)
 - Refused at compile time (`INV-2`): a composed derived value with no source

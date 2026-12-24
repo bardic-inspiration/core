@@ -87,9 +87,10 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Term | Meaning |
 |---|---|
 | Ruleset | A document declaring what may exist and what may happen in a game. It carries its own `version`. |
+| Module | A document holding part of a ruleset, which names only what it `requires` ([Modules](format.md#modules)). |
 | Extension | A document that changes what its base ruleset leaves `open`, and nothing else. |
 | Kit, pattern | The kit holds named templates; a ruleset or extension uses a pattern with arguments, and it expands into ordinary declarations. |
-| Registry | A compiled ruleset with its extensions: every declaration resolved, every expression type-checked, every address listed. |
+| Registry | A compiled ruleset, its modules included, with its extensions: every declaration resolved, every expression type-checked, every address listed. |
 | Entity | An instance of a kind, with an id. |
 | State | The facts at a point in play, including entities, links, globals, ground, each agent's reports, counters, random streams and any outcome. |
 | Event | An occurrence in the match log, such as a write, a roll, a choice or a signal. An event can occur without any player seeing it. |
@@ -176,7 +177,7 @@ adds nothing.
 
 ```
 documents (YAML, parsed to plain data by the caller)
-  kit, ruleset, extensions ──compile──────────▶ registry
+  kit, ruleset, modules, extensions ─compile──▶ registry
   behavior sets ─────────────compileBehaviors─▶ behaviors   (against a registry)
   map ───────────────────────loadMap──────────▶ map         (against a registry)
   scenario ──────────────────loadScenario─────▶ scenario    (against a registry and maps)
@@ -188,7 +189,7 @@ registry + scenario + seed ──Match──▶ log ──fold──▶ state
 
 | Component | Owns | Never |
 |---|---|---|
-| Compiler (`src/compile/`) | Schema checks, pattern expansion, merging extensions under `open`, resolving names, type-checking expressions. | Runs a rule. |
+| Compiler (`src/compile/`) | Schema checks, pattern expansion, merging modules, merging extensions under `open`, resolving names, type-checking expressions. | Runs a rule. |
 | Runtime (`src/runtime/`) | Loading maps and scenarios, running the flow, enumerating decisions, applying effects, the log, fold, replay, forks, snapshots, seat streams, the ground. | Knows a game (`INV-1`); keeps state outside the log and a snapshot. |
 | Function library (`src/lib/`) | The functions an expression may call, [core's `exp`, `ln` and `pow`](#deterministic-math), and the types of the host contract. | |
 | Reference host (`src/host/`) | The worked example of the host contract, used when an engine gives none. | Reads the ruleset or the match. |

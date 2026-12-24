@@ -1,6 +1,6 @@
 # The format
 
-How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
+How a ruleset, a module, an extension, a kit, a behavior set, a map, and a scenario are
 written. This is format version 4 (`format: 4`); core refuses any other
 `format` value, naming the one it received ([Older inputs](#older-inputs)),
 and each ruleset carries its own `version`.
@@ -701,6 +701,77 @@ Everything else is closed. An extension names the base and version it
 extends, and holds the same sections as a ruleset
 ([example](../rulesets/dnd-5e-2024-slice/extensions/second-wind.yaml)).
 
+## Modules
+
+One base ruleset may be split across modules that compile together into one
+`Registry`. The ruleset document lists them, and each is a document of its own
+that says what it requires:
+
+```yaml
+# ruleset.yaml
+format: 4
+ruleset: { id: dnd-5e-2024, version: 0.1.0, title: D&D 5e (SRD 5.2) }
+modules: [core, equipment, combat, magic, characters, fighter, monsters]
+open: []
+```
+
+```yaml
+# modules/fighter.yaml
+format: 4
+module: { id: fighter, title: Fighter }
+ruleset: { id: dnd-5e-2024, version: 0.1.0 }
+requires: [core, combat, characters]
+```
+
+A module holds the same sections as a ruleset, `uses` included, and has no
+`open`. Modules are parts of the base, and together with the ruleset document
+they are what extensions change, under the `open` list that the document alone
+gives. [`compile`](api.md#driving-a-match) takes the documents as parsed data,
+in any order.
+
+**Module order** is each module after everything it `requires`, ties going to
+the earlier in the ruleset's `modules`. The documents merge in that order, the
+ruleset document first, so it orders declarations and the reactions to one
+signal ([Signal returns](#signal-returns)).
+
+**Adding.** A document may add to what another declares:
+
+- fields, derived values and checks to a kind;
+- values to an enum, and entries to a menu;
+- reactions to a signal.
+
+It may declare nothing that another has declared: a field, a derived value, a
+procedure, an intent, a report, a signal, a relation, a global or a table has
+one declaration, even where a second would say the same. `seats`, `space` and
+`flow` are each declared by one document. What a kind itself says (`agent`,
+`public`, `visible`, `doc`) is said by one document: the ruleset document, or
+else the first module in module order to name the kind.
+
+**Reach.** A module names only what it declares, what a module in its
+`requires` declares, and what the ruleset document declares. A module that is
+required only through another does not count. This covers every name written in
+its types, expressions, effects, reports, relations, `uses`, menus and
+reactions, and the addition of anything to another module's kind, enum or menu.
+
+- A kind or enum is reached as what the first module to name it declares, and
+  by every module when the ruleset document names it.
+- A prompt reaches the names in its `offer`. What other modules add to an
+  offered menu is offered with it, and is not reached by the prompt.
+- An expression may not compute the name of a member of `game`, `all`,
+  `tables` or an entity, nor hold one of these where its type is lost, as in
+  `dyn(self)`, since what it names could not be checked.
+- A string that happens to be an enum value, as in `self.color == 'red'`, is a
+  string: what is reached is the enum, by the type that names it.
+
+The ruleset document reaches every module, and what an extension writes is not
+held to any module's `requires`.
+
+Refused with every reason found (`INV-2`): a listed module that is not given,
+a module that is given and not listed, two modules with one `id`, a module
+written for another `id` or `version` than the ruleset's exactly, a `requires`
+that is not listed, a circular `requires` (with the path of the cycle), a second
+declaration, and a name out of reach.
+
 ## Scenarios
 
 ```yaml
@@ -749,8 +820,8 @@ something. Neither implies the other. A `visible` expression can guide what an
 author chooses to report, and stays available to engine inspection; it grants a
 driver no access to state.
 
-Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
-and scenario.
+Every document says `format: 4`: ruleset, module, extension, kit, behavior set,
+map, and scenario.
 
 ### Report declarations
 
@@ -1612,8 +1683,9 @@ reactions:
   is optional: it maps local names to the return names it takes, which are
   assigned in the emitter's scope once the reactions have finished.
 - Reactions run in a fixed order: the base ruleset's, then each extension's in
-  the order the extensions were given to `compile`; within one document, in
-  declaration order. A kit pattern's reactions stand where it is used.
+  the order the extensions were given to `compile`. Within the base, the ruleset
+  document's come first, then each module's in [module order](#modules). Within
+  one document, in declaration order. A kit pattern's reactions stand where it is used.
 - A reaction's `when` and `do` see the params as emitted, whatever an earlier
   reaction did to its own copy of them, and the current values of the returns.
   A `let` of a return is checked against its declared type. What a reaction
@@ -1641,11 +1713,15 @@ fault. For a missing or unknown key, that is the path of the key itself
 | An unknown name: a kind, an enum, a type | `unknown` |
 | A type that is not allowed there | `type` |
 | Two declarations that conflict | `duplicate` |
+| A module that is missing or unlisted, or a `requires` that is not listed | `unknown` |
+| A module written for another ruleset or version | `version` |
+| A circular `requires` | `cycle` |
+| A module's naming of what its `requires` does not cover ([Modules](#modules)) | `closed` |
 | An extension's change to something the base does not mark open | `closed` |
 
 Independent faults are reported together, stage by stage. The kit, the
-ruleset, and every extension are checked against their formats and schemas
-first; then the layers are merged; then names are resolved and expressions
+ruleset, every module, and every extension are checked against their formats
+and schemas first; then the modules and layers are merged; then names are resolved and expressions
 checked. A stage runs only when the one before it found nothing, so another
 format is refused before any name is resolved. A fault found after the merge
 is reported at its path in the merged ruleset.

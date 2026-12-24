@@ -1,6 +1,6 @@
 // The JSON Schema of the `ruleset` document type.
 
-import { DOTTED, format, expr, exprMap, closed, named, united, effects, $expr, $name, $typeMap, upTo3, header, finish, type Schema } from './shared.ts';
+import { DOTTED, format, expr, exprMap, closed, id, named, united, effects, $expr, $name, $typeMap, upTo3, header, finish, type Schema } from './shared.ts';
 
 const visible = { anyOf: [expr, exprMap] };
 
@@ -97,7 +97,8 @@ export const body = {
 
 const document = closed({
   format, ruleset: header(),
-  open: { type: 'array', items: { type: 'string' } }, ...body,
+  open: { type: 'array', items: { type: 'string' } },
+  modules: { type: 'array', items: id, uniqueItems: true }, ...body,
 }, ['format', 'ruleset']);
 
 export const rulesetSchema: Schema = finish(document, { effects: true, alternatives: ['space', 'intents', 'signals'] });

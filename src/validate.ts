@@ -6,7 +6,7 @@
 import type { CompileIssue as Issue } from './compile/program.ts';
 import { FORMAT_VERSION } from './format.ts';
 import type { DocumentType } from './schemas.ts';
-import { behaviorSet, extension, kit, map, ruleset, scenario } from './validators.ts';
+import { behaviorSet, extension, kit, map, module, ruleset, scenario } from './validators.ts';
 
 export type { Issue };
 
@@ -26,6 +26,7 @@ export interface Validator {
 
 export const validators: Record<DocumentType, Validator> = {
   ruleset: ruleset as Validator,
+  module: module as Validator,
   extension: extension as Validator,
   kit: kit as Validator,
   behaviorSet: behaviorSet as Validator,

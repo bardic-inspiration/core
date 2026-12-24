@@ -7,14 +7,16 @@ import { behaviorSetSchema } from './schemas/behaviorSet.ts';
 import { extensionSchema } from './schemas/extension.ts';
 import { kitSchema } from './schemas/kit.ts';
 import { mapSchema } from './schemas/map.ts';
+import { moduleSchema } from './schemas/module.ts';
 import { rulesetSchema } from './schemas/ruleset.ts';
 import { scenarioSchema } from './schemas/scenario.ts';
 import type { Schema } from './schemas/shared.ts';
 
-export type DocumentType = 'ruleset' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';
+export type DocumentType = 'ruleset' | 'module' | 'extension' | 'kit' | 'behaviorSet' | 'map' | 'scenario';
 
 export const schemas: Record<DocumentType, Schema> = {
   ruleset: rulesetSchema,
+  module: moduleSchema,
   extension: extensionSchema,
   kit: kitSchema,
   behaviorSet: behaviorSetSchema,

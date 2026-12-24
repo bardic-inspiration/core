@@ -33,7 +33,7 @@ points can be imported:
 | `@bardic-inspiration/core` | Everything [Every export](#every-export) lists. | Node, a browser, a Web Worker |
 | `@bardic-inspiration/core/kit` | `standardKit` ([Standard kit](#standard-kit)). | Anywhere |
 | `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([Node helpers](#node-helpers)). | Node |
-| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. An editor's YAML support can validate a game's documents with them. | Data |
+| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
 
 Nothing reachable from `@bardic-inspiration/core` or `@bardic-inspiration/core/kit`
 imports Node (`INV-5`).
@@ -41,7 +41,7 @@ imports Node (`INV-5`).
 ## Driving a match
 
 ```ts
-const registry = compile({ kit, base, extensions });        // plain data in
+const registry = compile({ kit, base, modules, extensions }); // plain data in
 const behaviors = compileBehaviors(registry, [defaults, variant]);
 const scenario = loadScenario(registry, scenarioDoc, { maps });   // the map documents, by id
 const match = new Match(registry, scenario, seed);
@@ -71,7 +71,9 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
-`compile` takes `{ kit?, base, extensions? }`. `registry.tables` holds the
+`compile` takes `{ kit?, base, modules?, extensions? }`, where `modules` are the
+documents of the [modules](format.md#modules) the base lists, in any order.
+`registry.tables` holds the
 ruleset's tables after extensions, by name, as plain `Value`s, so a caller
 can read a table without compiling an expression. `compile`,
 `compileBehaviors`, `loadScenario`, `loadMap`, `compileExpression`, and
@@ -388,12 +390,14 @@ by `src/index.ts` or `src/kit.ts`):
 
 - `readYaml(path: string): unknown` parses one YAML file from disk.
 - `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
-  like `rulesets/<name>/` — `ruleset.yaml`, and optional `extensions/`,
-  `behaviors/`, `maps/`, and `scenarios/` — from any path. Each directory's
-  `.yaml` files are returned as parsed data keyed by file name without `.yaml`,
-  in name order.
+  like `rulesets/<name>/` — `ruleset.yaml`, and optional `modules/`,
+  `extensions/`, `behaviors/`, `maps/`, and `scenarios/` — from any path. Each
+  directory's `.yaml` files are returned as parsed data keyed by file name
+  without `.yaml`, in name order.
 - `loadProject(dir: string, options?: LoadProjectOptions): Project` compiles
-  what `readProject` reads:
+  what `readProject` reads. Of the files in `modules/`, it gives `compile` those
+  the ruleset lists, by file name: a module's file is `modules/<id>.yaml`, so
+  one can be written and tested before it is listed.
   - `options.kit` (default `standardKit`), `options.extensions` (extension file
     names to compile with; default none), `options.host` (passed to
     `loadScenario`);
@@ -500,7 +504,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 
 | Export | Kind | Is |
 |---|---|---|
-| `compile` | function | Kit, ruleset, and extensions to a `Registry`. |
+| `compile` | function | Kit, ruleset, modules, and extensions to a `Registry`. |
 | `compileBehaviors` | function | Behavior sets to `Behaviors`, against a registry. |
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
 | `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |

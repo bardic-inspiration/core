@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listedModules } from './compile/modules.ts';
 import { compile, loadScenario, type Registry, type Scenario } from './index.ts';
 import { standardKit } from './kit.ts';
 import { readProject, readYaml as readYamlFile } from './node.ts';
@@ -22,6 +23,7 @@ export function loadRuleset(name: string, extensions: string[] = []): Registry {
   return compile({
     kit: standardKit,
     base: docs.ruleset,
+    modules: listedModules(docs.ruleset, docs.modules),
     extensions: extensions.map((file) => docs.extensions[file]),
   });
 }
