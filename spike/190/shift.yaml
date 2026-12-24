@@ -1,0 +1,384 @@
+# Spike for #190. Throwaway: never merged.
+#
+# Changing form as an overlay. A creature's stored fields are its true form and
+# are never written by a change of form. A `shape` is a lasting effect that
+# links the creature to a stat block; every statistic a form replaces is a
+# derived value that reads through that link. Ending the form destroys the
+# `shape`, its links go with it, and every statistic reads as before.
+#
+# Stat blocks are a kind of their own, read-only in play (what the spec calls
+# `content: shared`), so one Wolf serves the wolf a scenario places (`block`),
+# the forms a druid knows (`knowsForm`) and the form it is in (`takes`).
+#
+# A stat block is private, as a creature is: a public one would hand every
+# driver every monster's numbers. A creature is told the forms it knows and
+# the attacks it has now, and picks one by its key, as it picks a target.
+format: 4
+ruleset: { id: spike-shift, version: 0.0.1 }
+
+uses:
+  # "You retain your Hit Points": the maximum reads the creature's own Constitution, never the form's.
+  - pattern: pool
+    with: { kind: creature, name: hp, max: "self.block.size() > 0 ? self.block[0].hp : self.hitDice * (5 + self.modOwn['con'])" }
+  - { pattern: check, with: { name: d20Test, sides: 20 } }
+
+enums:
+  ability: [str, dex, con, int, wis, cha]
+  size: [tiny, small, medium, large]
+  gear: [worn, merged]
+
+globals:
+  time: { type: int, default: 0 }
+
+kinds:
+  statBlock:
+    fields:
+      name: string
+      size: size
+      ac: int
+      hp: int
+      speed: int
+      ability: "map<ability,int>"
+      saves: { type: "map<ability,int>", doc: The published saving throw modifiers. }
+      packTactics: { type: bool, default: false }
+
+  attack:
+    fields:
+      name: string
+      bonus: int
+      dice: int
+      die: int
+      flat: int
+
+  creature:
+    agent: { seat: seat }
+    fields:
+      name: string
+      seat: seat
+      side: string
+      # Its own statistics. A monster placed from a stat block leaves them at their defaults and reads its `block`.
+      size: { type: size, default: medium }
+      speed: { type: int, default: 30 }
+      ability: { type: "map<ability,int>", default: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } }
+      saveProf: { type: list<ability>, default: [] }
+      pb: { type: int, default: 2 }
+      hitDice: { type: int, default: 1 }
+      armor: { type: int, default: 0, doc: What worn armor and a shield add to 10 + Dexterity. }
+      unarmoredDefense: { type: bool, default: false, doc: A class feature. 10 + Dexterity + Wisdom with no armor. }
+      druid: { type: int, default: 0, doc: Druid levels. }
+      wildShapes: { type: int, default: 0 }
+      tempHp: { type: int, default: 0 }
+      action: { type: int, default: 1 }
+      bonus: { type: int, default: 1 }
+      defeated: { type: bool, default: false }
+    derived:
+      shifted: { type: bool, value: "self.shapes.size() > 0" }
+      keepsMind: { type: bool, value: "self.shifted && self.shapes[0].keepsMind" }
+      # The stat block its statistics come from now: the form it is in, or the block it was placed from, or none.
+      stats: { type: list<statBlock>, value: "self.shifted ? self.shapes[0].takes : self.block" }
+      abilityNow:
+        type: "map<ability,int>"
+        each: a
+        value: "self.stats.size() > 0 && !(self.keepsMind && a in ['int', 'wis', 'cha']) ? self.stats[0].ability[a] : self.ability[a]"
+      mod: { type: "map<ability,int>", each: a, value: "floorDiv(self.abilityNow[a] - 10, 2)" }
+      modOwn: { type: "map<ability,int>", each: a, value: "floorDiv(self.ability[a] - 10, 2)" }
+      sizeNow: { type: size, value: "self.stats.size() > 0 ? self.stats[0].size : self.size" }
+      speedNow: { type: int, value: "self.stats.size() > 0 ? self.stats[0].speed : self.speed" }
+      gearWorks: { type: bool, value: "!self.shifted || self.shapes[0].gear == 'worn'" }
+      # Written as the sources of a composed derived value with `combine: max` would be.
+      acNow:
+        type: int
+        value: >-
+          [ 10 + self.mod['dex'] + (self.gearWorks ? self.armor : 0),
+            self.stats.size() > 0 ? self.stats[0].ac : 0,
+            self.unarmoredDefense && !(self.gearWorks && self.armor > 0) ? 10 + self.mod['dex'] + self.mod['wis'] : 0 ].max()
+      saveNow:
+        type: "map<ability,int>"
+        each: a
+        doc: Its own modifier where it keeps its proficiencies, and the stat block's where that is higher or is all it has.
+        value: >-
+          cel.bind(own, self.mod[a] + (a in self.saveProf ? self.pb : 0),
+            self.stats.size() == 0 ? own : (self.keepsMind ? max(own, self.stats[0].saves[a]) : self.stats[0].saves[a]))
+      packTactics: { type: bool, value: "self.stats.size() > 0 && self.stats[0].packTactics" }
+      canCast: { type: bool, value: "!self.shifted" }
+      concentrating: { type: bool, value: "all.shape.exists(s, s.concentration && s.source == self)" }
+      looks: { type: string, value: "self.shifted ? self.shapes[0].takes[0].name : self.name" }
+    checks:
+      - { that: "self.shapes.size() <= 1", message: a creature is in one form at a time }
+      - { that: "self.tempHp >= 0", message: temporary hit points cannot be negative }
+
+  shape:
+    doc: A form a creature is in for a time. Destroying it is the whole of reverting.
+    fields:
+      source: creature
+      wild: { type: bool, default: false, doc: "Wild Shape, which the creature may leave and which ends when it cannot act." }
+      keepsMind: { type: bool, default: false, doc: "Keeps Intelligence, Wisdom, Charisma and its own proficiencies." }
+      gear: { type: gear, default: merged }
+      expiresAt: int
+      concentration: { type: bool, default: false }
+      tempVanish: { type: bool, default: false, doc: The temporary hit points it gave vanish when it ends. }
+      endsAtNoTemp: { type: bool, default: false }
+
+relations:
+  block: { from: creature, to: statBlock, inverse: instances }
+  knowsForm: { from: creature, to: statBlock, inverse: knownBy }
+  reshapes: { from: shape, to: creature, inverse: shapes }
+  takes: { from: shape, to: statBlock, inverse: takenBy }
+  strikes: { from: statBlock, to: attack, inverse: strikeOf }
+
+reports:
+  known:
+    fields: { self: string, side: string, forms: "list<string>" }
+  me:
+    recall: false
+    fields:
+      hp: int
+      hpMax: int
+      tempHp: int
+      ac: int
+      speed: int
+      size: size
+      str: int
+      wis: int
+      shifted: bool
+      wild: bool
+      form: string
+      canCast: bool
+      concentrating: bool
+      action: int
+      bonus: int
+      wildShapes: int
+  contact:
+    subject: creature
+    fields: { side: string, looks: string, size: size }
+  # A form it knows, keyed by the stat block's id.
+  form:
+    subject: statBlock
+    fields: { name: string, size: size, ac: int, speed: int }
+  # An attack of the stat block its statistics come from now.
+  strikeWith:
+    subject: attack
+    recall: false
+    fields: { name: string, bonus: int }
+
+procedures:
+  refresh:
+    params: { who: creature }
+    do:
+      - observe: { to: who, report: known, key: "'known'", with: { self: who.id, side: who.side, forms: "who.knowsForm.map(b, b.id)" } }
+      - observe:
+          to: who
+          report: me
+          key: "'me'"
+          with:
+            hp: who.hp
+            hpMax: who.hpMax
+            tempHp: who.tempHp
+            ac: who.acNow
+            speed: who.speedNow
+            size: who.sizeNow
+            str: "who.abilityNow['str']"
+            wis: "who.abilityNow['wis']"
+            shifted: who.shifted
+            wild: "who.shifted && who.shapes[0].wild"
+            form: "who.shifted ? who.shapes[0].takes[0].id : ''"
+            canCast: who.canCast
+            concentrating: who.concentrating
+            action: who.action
+            bonus: who.bonus
+            wildShapes: who.wildShapes
+      - each: other
+        in: "all.creature.filter(c, !c.defeated)"
+        do:
+          - observe: { to: who, report: contact, key: other.id, subject: other, with: { side: other.side, looks: other.looks, size: other.sizeNow } }
+      - each: block
+        in: who.knowsForm
+        do:
+          - observe: { to: who, report: form, key: block.id, subject: block, with: { name: block.name, size: block.size, ac: block.ac, speed: block.speed } }
+      - withdraw: { to: who, report: strikeWith }
+      - each: attack
+        in: "who.stats.size() > 0 ? who.stats[0].strikes : []"
+        do:
+          - observe: { to: who, report: strikeWith, key: attack.id, subject: attack, with: { name: attack.name, bonus: attack.bonus } }
+
+  endShape:
+    doc: The one way a form ends. Nothing is restored, because nothing was overwritten.
+    params: { shape: shape }
+    do:
+      - let: { who: "shape.reshapes[0]" }
+      - if: shape.tempVanish
+        then:
+          - set: { who.tempHp: 0 }
+      - destroy: shape
+
+  harm:
+    params: { target: creature, amount: int }
+    do:
+      - let: { soaked: "min(target.tempHp, amount)" }
+      - set: { target.tempHp: "target.tempHp - soaked" }
+      - emit: hp.lose
+        with: { target: target, amount: "amount - soaked" }
+      - each: shape
+        in: "target.shapes.filter(s, (s.endsAtNoTemp && target.tempHp == 0) || (s.wild && target.hp == 0))"
+        do:
+          - call: endShape
+            with: { shape: shape }
+
+  expire:
+    do:
+      - each: shape
+        in: "all.shape.filter(s, s.expiresAt <= game.time)"
+        do:
+          - call: endShape
+            with: { shape: shape }
+
+reactions:
+  - on: hp.empty
+    do:
+      - set: { target.defeated: true }
+
+intents:
+  wildShape:
+    actor: creature
+    params:
+      form: { type: string, contact: form }
+      gear: { type: gear, in: "['merged', 'worn']" }
+    gate: "reports.me[0].fields.bonus > 0 && reports.me[0].fields.wildShapes > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.wildShapes: "actor.wildShapes - 1" }
+      - each: old
+        in: "actor.shapes.filter(s, s.wild)"
+        do:
+          - call: endShape
+            with: { shape: old }
+      - each: block
+        in: "targets(form)"
+        do:
+          - create:
+              kind: shape
+              as: shape
+              fields: { source: actor, wild: true, keepsMind: true, gear: gear, expiresAt: "game.time + floorDiv(actor.druid, 2) * 3600" }
+          - link: { rel: reshapes, from: shape, to: actor }
+          - link: { rel: takes, from: shape, to: block }
+          - set: { actor.tempHp: "max(actor.tempHp, actor.druid)" }
+      - call: refresh
+        with: { who: actor }
+
+  revert:
+    actor: creature
+    gate: "reports.me[0].fields.wild && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: shape
+        in: "actor.shapes.filter(s, s.wild)"
+        do:
+          - call: endShape
+            with: { shape: shape }
+      - call: refresh
+        with: { who: actor }
+
+  polymorph:
+    actor: creature
+    params:
+      form: { type: string, contact: form }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
+    gate: "reports.me[0].fields.canCast && reports.me[0].fields.action > 0 && !reports.me[0].fields.concentrating"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: d20Test
+            with: { bonus: "victim.saveNow['wis']", mode: 0 }
+            as: { total: total }
+          - if: "total < 8 + actor.pb + actor.mod['wis']"
+            then:
+              - each: old
+                in: victim.shapes
+                do:
+                  - call: endShape
+                    with: { shape: old }
+              - each: block
+                in: "targets(form)"
+                do:
+                  - create:
+                      kind: shape
+                      as: shape
+                      fields: { source: actor, concentration: true, tempVanish: true, endsAtNoTemp: true, expiresAt: "game.time + 3600" }
+                  - link: { rel: reshapes, from: shape, to: victim }
+                  - link: { rel: takes, from: shape, to: block }
+                  - set: { victim.tempHp: block.hp }
+      - call: refresh
+        with: { who: actor }
+
+  drop:
+    doc: Stop concentrating.
+    actor: creature
+    gate: "reports.me[0].fields.concentrating"
+    effects:
+      - each: shape
+        in: "all.shape.filter(s, s.concentration && s.source == actor)"
+        do:
+          - call: endShape
+            with: { shape: shape }
+      - call: refresh
+        with: { who: actor }
+
+  strike:
+    doc: An attack of the stat block it is reading now.
+    actor: creature
+    params:
+      attack: { type: string, contact: strikeWith }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
+    gate: "reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - each: blow
+            in: "targets(attack)"
+            do:
+              - call: d20Test
+                with: { bonus: blow.bonus, mode: 0 }
+                as: { total: total }
+              - if: "total >= victim.acNow"
+                then:
+                  - roll: { as: dealt, n: blow.dice, d: blow.die }
+                  - call: harm
+                    with: { target: victim, amount: "dealt + blow.flat" }
+      - call: refresh
+        with: { who: actor }
+
+  wait:
+    doc: Let an hour pass.
+    actor: creature
+    effects:
+      - set: { game.time: "game.time + 3600" }
+      - call: expire
+      - call: refresh
+        with: { who: actor }
+
+  endTurn:
+    actor: creature
+    effects:
+      - done: true
+
+menus:
+  turn: [wildShape, revert, polymorph, drop, strike, wait, endTurn]
+
+flow:
+  - while: "true"
+    do:
+      - set: { game.time: "game.time + 6" }
+      - call: expire
+      - each: actor
+        in: "all.creature.filter(c, !c.defeated)"
+        do:
+          - set: { actor.action: 1, actor.bonus: 1 }
+          - each: who
+            in: "all.creature.filter(c, !c.defeated)"
+            do:
+              - call: refresh
+                with: { who: who }
+          - prompt: { agent: actor, offer: [turn], repeat: true }

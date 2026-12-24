@@ -1,0 +1,154 @@
+# Spike for #190. Throwaway: never merged.
+#
+# Spell slots for one class or several, from the one Multiclass Spellcaster
+# table, with Pact Magic beside it. Each class's levels are a field of their
+# own, as a class module would add it, and the caster level is their sum, as
+# the sources of a composed derived value with `combine: sum` would give it.
+# What is stored is what was spent and what was created, never what is left.
+format: 4
+ruleset: { id: spike-slots, version: 0.0.1 }
+
+enums:
+  pool: [slots, pact]
+
+tables:
+  # Multiclass Spellcaster: slots per spell level 1 to 9, by caster level. SRD 5.2.1, page 25.
+  spellSlots:
+    "0": [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    "1": [2, 0, 0, 0, 0, 0, 0, 0, 0]
+    "2": [3, 0, 0, 0, 0, 0, 0, 0, 0]
+    "3": [4, 2, 0, 0, 0, 0, 0, 0, 0]
+    "4": [4, 3, 0, 0, 0, 0, 0, 0, 0]
+    "5": [4, 3, 2, 0, 0, 0, 0, 0, 0]
+    "6": [4, 3, 3, 0, 0, 0, 0, 0, 0]
+    "7": [4, 3, 3, 1, 0, 0, 0, 0, 0]
+    "8": [4, 3, 3, 2, 0, 0, 0, 0, 0]
+    "9": [4, 3, 3, 3, 1, 0, 0, 0, 0]
+    "10": [4, 3, 3, 3, 2, 0, 0, 0, 0]
+    "11": [4, 3, 3, 3, 2, 1, 0, 0, 0]
+    "12": [4, 3, 3, 3, 2, 1, 0, 0, 0]
+    "13": [4, 3, 3, 3, 2, 1, 1, 0, 0]
+    "14": [4, 3, 3, 3, 2, 1, 1, 0, 0]
+    "15": [4, 3, 3, 3, 2, 1, 1, 1, 0]
+    "16": [4, 3, 3, 3, 2, 1, 1, 1, 0]
+    "17": [4, 3, 3, 3, 2, 1, 1, 1, 1]
+    "18": [4, 3, 3, 3, 3, 1, 1, 1, 1]
+    "19": [4, 3, 3, 3, 3, 2, 1, 1, 1]
+    "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
+  # Warlock Features: how many Pact Magic slots, and their level, by Warlock level. SRD 5.2.1, page 71.
+  pactSlots: { "0": 0, "1": 1, "2": 2, "3": 2, "4": 2, "5": 2, "6": 2, "7": 2, "8": 2, "9": 2, "10": 2, "11": 3, "12": 3, "13": 3, "14": 3, "15": 3, "16": 3, "17": 4, "18": 4, "19": 4, "20": 4 }
+  pactLevel: { "0": 0, "1": 1, "2": 1, "3": 2, "4": 2, "5": 3, "6": 3, "7": 4, "8": 4, "9": 5, "10": 5, "11": 5, "12": 5, "13": 5, "14": 5, "15": 5, "16": 5, "17": 5, "18": 5, "19": 5, "20": 5 }
+
+kinds:
+  creature:
+    agent: { seat: seat }
+    fields:
+      seat: seat
+      bard: { type: int, default: 0 }
+      cleric: { type: int, default: 0 }
+      druid: { type: int, default: 0 }
+      sorcerer: { type: int, default: 0 }
+      wizard: { type: int, default: 0 }
+      paladin: { type: int, default: 0 }
+      ranger: { type: int, default: 0 }
+      warlock: { type: int, default: 0 }
+      spent: { type: "map<string,int>", default: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0 }, doc: "Slots spent since the last Long Rest, by slot level." }
+      created: { type: "map<string,int>", default: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0 }, doc: "Slots a feature made, which the table does not count and a Long Rest removes." }
+      pactSpent: { type: int, default: 0 }
+    derived:
+      # One source per class in the modular ruleset. Half-casters round up, each by itself.
+      casterLevel:
+        type: int
+        value: "self.bard + self.cleric + self.druid + self.sorcerer + self.wizard + ceilDiv(self.paladin, 2) + ceilDiv(self.ranger, 2)"
+      slotMax: { type: list<int>, value: "tables.spellSlots[string(self.casterLevel)]" }
+      slotsLeft: { type: list<int>, value: "range(9).map(i, self.slotMax[i] + self.created[string(i + 1)] - self.spent[string(i + 1)])" }
+      pactLevel: { type: int, value: "tables.pactLevel[string(self.warlock)]" }
+      pactMax: { type: int, value: "tables.pactSlots[string(self.warlock)]" }
+      pactLeft: { type: int, value: "self.pactMax - self.pactSpent" }
+    checks:
+      - { that: "self.slotsLeft.all(n, n >= 0)", message: a creature cannot spend a slot it does not have }
+      - { that: "self.pactLeft >= 0", message: a creature cannot spend a pact slot it does not have }
+      - { that: "self.casterLevel <= 20 && self.warlock <= 20", message: levels stop at 20 }
+
+reports:
+  me:
+    recall: false
+    fields: { slotsLeft: "list<int>", pactLevel: int, pactLeft: int }
+
+procedures:
+  tell:
+    params: { who: creature }
+    do:
+      - observe: { to: who, report: me, key: "'me'", with: { slotsLeft: who.slotsLeft, pactLevel: who.pactLevel, pactLeft: who.pactLeft } }
+
+intents:
+  cast:
+    doc: Spend a slot of a level, from either pool that has one.
+    actor: creature
+    params:
+      level:
+        type: int
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            range(9).map(i, i + 1).filter(l, me.slotsLeft[l - 1] > 0 || (me.pactLevel == l && me.pactLeft > 0)))
+      from:
+        type: pool
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (me.slotsLeft[level - 1] > 0 ? ['slots'] : []) + (me.pactLevel == level && me.pactLeft > 0 ? ['pact'] : []))
+    effects:
+      - if: "from == 'pact'"
+        then:
+          - set: { actor.pactSpent: "actor.pactSpent + 1" }
+        else:
+          - set: { "actor.spent[string(level)]": "actor.spent[string(level)] + 1" }
+      - call: tell
+        with: { who: actor }
+
+  createSlot:
+    doc: A feature makes a slot the table does not give (Font of Magic, Wild Resurgence, Nature Magician).
+    actor: creature
+    params:
+      level: { type: int, in: "[1, 2, 8]" }
+    effects:
+      - set: { "actor.created[string(level)]": "actor.created[string(level)] + 1" }
+      - call: tell
+        with: { who: actor }
+
+  shortRest:
+    actor: creature
+    effects:
+      - set: { actor.pactSpent: 0 }
+      - call: tell
+        with: { who: actor }
+
+  longRest:
+    actor: creature
+    effects:
+      - each: l
+        in: "range(9).map(i, string(i + 1))"
+        do:
+          - set: { "actor.spent[l]": 0, "actor.created[l]": 0 }
+      - set: { actor.pactSpent: 0 }
+      - call: tell
+        with: { who: actor }
+
+  gainWizardLevel:
+    actor: creature
+    effects:
+      - set: { actor.wizard: "actor.wizard + 1" }
+      - call: tell
+        with: { who: actor }
+
+flow:
+  - each: who
+    in: all.creature
+    do:
+      - call: tell
+        with: { who: who }
+  - while: "true"
+    do:
+      - each: actor
+        in: all.creature
+        do:
+          - prompt: { agent: actor, offer: [cast, createSlot, shortRest, longRest, gainWizardLevel] }
