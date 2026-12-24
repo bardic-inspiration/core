@@ -9,7 +9,7 @@ import { RuleError, type Registry } from '../compile/program.ts';
 import { canonicalJson } from '../hash.ts';
 import { checkMetadata } from './metadata.ts';
 import type { CoverageTracker } from './coverage.ts';
-import { Match, type Authored, type Option, type Snapshot } from './match.ts';
+import { Match, type Authored, type Decision, type Option, type Snapshot } from './match.ts';
 import type { Scenario } from './scenario.ts';
 import type { GameEvent } from './state.ts';
 
@@ -46,6 +46,13 @@ function authored(event: GameEvent): Authored {
   }
 }
 
+export interface ForkOptions {
+  /** A snapshot taken earlier in this same log, to start from instead of the beginning. */
+  from?: Snapshot;
+  /** FIFO queue of individual die outcomes for the new branch after `seq`. */
+  rolls?: number[];
+}
+
 /**
  * Replays a log through the rules: every decision is chosen again, and every
  * referee change and ruling is made again, each where the log has it. The
@@ -54,14 +61,15 @@ function authored(event: GameEvent): Authored {
  * is no longer legal, it is an error naming the entry: the rules or the log
  * changed.
  */
-export interface ForkOptions {
-  /** A snapshot taken earlier in this same log, to start from instead of the beginning. */
-  from?: Snapshot;
-  /** FIFO queue of individual die outcomes for the new branch after `seq`. */
-  rolls?: number[];
+export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
+  return replayVisiting(registry, scenario, log, options);
 }
 
-export function replay(registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions = {}): Match {
+/** `replay`, calling `visit` at each seat's decision, with the match pending at it and before the choice is made. */
+export function replayVisiting(
+  registry: Registry, scenario: Scenario, log: readonly GameEvent[], options: ReplayOptions,
+  visit?: (match: Match, decision: Decision) => void,
+): Match {
   const until = options.until ?? log.length;
   if (until < 0 || until > log.length) throw new RuleError('diverged', `the log has no entry ${until}`);
   const first = log[0];
@@ -122,6 +130,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
     return [...entry.values];
   });
 
+  let visitFailed: { error: unknown } | null = null;
   try {
     let decision = null as ReturnType<Match['advance']>;
     while (logIndex < until) {
@@ -152,6 +161,13 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
           const values = option.ranges
             ? Object.fromEntries(Object.keys(option.ranges).map((k) => [k, next.params[k] as number]))
             : undefined;
+          try {
+            visit?.(match, decision);
+          } catch (error) {
+            // What the visitor refuses is not a difference between the log and the rules.
+            visitFailed = { error };
+            throw error;
+          }
           match.submit(index, values, next.rng);
           decision = null;
         } else {
@@ -160,6 +176,7 @@ export function replay(registry: Registry, scenario: Scenario, log: readonly Gam
         }
         check();
       } catch (error) {
+        if (visitFailed) throw visitFailed.error;
         // A failed check stops the replay as it stopped the match, once everything written before it is what the log holds.
         const stop = match.stoppedBy;
         if (stop && error === stop) {
