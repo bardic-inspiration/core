@@ -60,7 +60,11 @@ choice is informed.
   `public: true` on each field the offer reads. What v1.1.1 hid with `visible`
   is private by saying nothing, and no offer can read it. Keep its `visible` if
   you show `match.view` or `match.agentView` to a player: a view hides nothing
-  else. A field that says `public: true` may not say `visible`. For example:
+  else. In it, `viewer` is the viewing agent, not a seat: `viewer == self.owner`
+  becomes `viewer == self` on the agent's own kind, or
+  `viewer.owner == self.owner` on another. With several agent kinds, one that
+  reads `viewer` is a map by agent kind ([Visibility](format.md#visibility)). A
+  field that says `public: true` may not say `visible`. For example:
 
   ```yaml
   # v1.1.1
@@ -104,8 +108,14 @@ choice is informed.
   ([Public kinds](format.md#public-kinds), [Public layers](format.md#public-layers)).
   A param cannot be an entity of a private kind: one that names a thing the
   agent knows by a report takes `contact:`, and its effects reach the entity
-  with `targets(param)` ([Attempts](format.md#attempts)). A `prompt`'s `with`
-  binds no entity of a private kind either.
+  with `targets(param)` ([Attempts](format.md#attempts)).
+- A `prompt`'s `with` reads evidence too: no effect local, no global, no entity
+  of a private kind. Where it passed one, such as `with: { target: foe }`,
+  `observe` the value to the agent before the prompt and read it from `reports`,
+  or offer it as a contact.
+- An entity of a public kind gets an id that counts its own kind alone, where
+  every generated id shared one counter. Give an entity an `id` of its own
+  where a scenario's `links` or an engine names it.
 - `visible` is for an engine that inspects a match with `match.view` and
   `match.agentView`. A driver never sees through it.
 
@@ -113,15 +123,20 @@ choice is informed.
 
 - v1.1.1 ran a scenario's `end` conditions after every write, and a kind's
   `checks` when a scenario loaded, when a rule created an entity, on a
-  referee's changes, and when an engine called `match.violations()`. Both now
-  run at **settlement**, and a failed check stops the match with
-  `RuleError('invalid-value')`. That is when a whole outer action has finished
-  ([Settlement](format.md#settlement)); `validate` and `evaluateEnd` run them
-  where a rule says so. A ruleset whose end condition relied on running after
+  referee's changes, and when an engine called `match.violations()`. The ends
+  now run at **settlement**, when a whole outer action has finished
+  ([Settlement](format.md#settlement)). The checks still run where they did, a
+  referee's changes now checking every live entity, and at settlement too, where
+  a failed one stops the match with `RuleError('invalid-value')`. `validate` and
+  `evaluateEnd` run them where a rule says so. A ruleset whose end condition relied on running after
   every write now has it run after the action. An end that says
   `at: <label>` runs only where an `evaluateEnd: <label>` effect asks for it.
 - A suspended action resumes once, and play inside it is bounded
   ([Suspension and limits](format.md#suspension-and-limits)).
+- The compiler refuses three faults that v1.1.1 left to play: a cycle of
+  derived values on one kind, a `done` outside an intent that a repeating prompt
+  offers, and procedures or signals that call themselves without a condition
+  ([Static checks](format.md#static-checks)).
 - Vertical space: a ruleset's `space` may say `vertical: true`, and its maps then
   have `levels` and its cells a `z` ([Vertical space](format.md#vertical-space)).
 
@@ -129,7 +144,8 @@ choice is informed.
 
 - `kit/patterns.yaml` and the standard patterns are format 4.
 - A behavior set is format 4. It reads reports, public entities and the public
-  map in place of the view. The shipped behavior sets show how.
+  map in place of the view. `seat` is not in scope: a score reads the acting
+  agent as `actor` when its kind is public. The shipped behavior sets show how.
 - The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.1,
   `junkyard` 0.5.1, `dnd-5e-2024-slice` 0.7.0 and `second-wind` 0.2.0.
   `battleship` 0.2.1 is new in format 4. A ruleset or extension of your own
@@ -159,12 +175,20 @@ Everything below is in [`api.md`](api.md).
   third argument, after `values`.
   `match.request()` gives the pending driver's request.
   `match.scores` remains, and `match.chooseParams` is new, for an engine's own
-  inspection.
+  inspection. Where the ruleset says `visible`, both need the `agent` argument
+  for a seat with no pending decision.
+  `match.explain()` lists the host's own calls: `distance`, `adjacent`,
+  `cellsInRange` and `lineOfSight`.
 - **Agents.** `match.adjudicate(seat, agentId, intent, params)` takes the acting
   agent's entity id where it took the acting seat; the deciding seat comes from its declared seat field.
+  It refuses a parameter the intent does not declare. What `match.author`
+  changes reaches an offer built from reports only when the rules report it
+  again ([Referees](matches.md#referees)).
   `match.view(seat)` unions the views of the seat's live agents, and
   the new `match.agentView(agentId)` gives one agent's. A viewer id shared by a live
-  agent and a referee seat selects the agent.
+  agent and a referee seat selects the agent. The `viewer` that an expression's
+  `evaluate` takes is a live agent's id or a referee seat, and any other seat is
+  refused.
 - **Replay and snapshots.** `replay` and `fork` check `log[0]` first and take
   `{ from: snapshot }`. A snapshot is restored with `Match.restore` alone:
   `new Match(registry, scenario, seed, options?)` takes `MatchOptions`
@@ -174,6 +198,8 @@ Everything below is in [`api.md`](api.md).
   logged with `pending: true` so a replay reproduces them. A replay compares
   every entry.
 - **State.** `State` gains `kindIds` and `experience`.
+  A write to one key of a map-typed global logs `key` and that entry's `value`,
+  where it logged the whole map: a log reader of your own must apply the key.
   The log has `observe`, `withdraw` and `memory` (with `op` one of `forget`,
   `replaceMemory`, `fabricate` and `restoreMemory`), and the other entries that
   [`format.md`](format.md#the-log) lists. An `intent` entry carries `agent`, and `ranged: true` when its
@@ -183,8 +209,8 @@ Everything below is in [`api.md`](api.md).
   `{ rolls }` overrides dice for a test; `playMatch(..., options?)` takes
   `{ coverage }`; `hashMap` and `hashScenario` are exported.
 - **Records.** A match record's `logHash` is of the new log, and a record
-  counts `overriddenRolls` when dice were overridden. Regenerate stored
-  records with `npm run sim`.
+  counts `overriddenRolls` when dice were overridden. Play the matches of
+  stored records again with `playMatch`.
 - **Types.** `Seat` and `SeatRequest` change as above. `Evidence`, `Report`,
   `PublicMap`, `PublicGrid`, `PublicPlane`, `PublicEntity`, `RangeSpec`, `SeatChoice`, `MatchOptions`,
   `ForkOptions`, `PlayMatchOptions` and the coverage types are new exports.
