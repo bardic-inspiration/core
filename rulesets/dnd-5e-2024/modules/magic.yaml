@@ -197,6 +197,7 @@ kinds:
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
       castFrom: { type: string, default: "", carry: true, doc: "The source of the casting under way, whose ability it uses." }
     derived:
+      recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0 || self.castingAs.size() > 0" } }
       ownCastingAbility:
@@ -302,7 +303,7 @@ kinds:
         value: >-
           range(10).map(l, max(0, self.slotsTotal[l] + (string(l) in self.slotsMade ? self.slotsMade[string(l)] : 0)
             - (string(l) in self.slotsSpent ? self.slotsSpent[string(l)] : 0)))
-      pactAt: { type: int, doc: The level of its Pact Magic slots., value: "min(5, ceilDiv(self.pactLevel, 2))" }
+      pactAt: { type: int, doc: "The level of its Pact Magic slots.", value: "min(5, ceilDiv(self.pactLevel, 2))" }
       pactLeft:
         type: int
         value: >-
@@ -832,10 +833,15 @@ procedures:
       - if: "!works && slotted"
         then:
           - set: { caster.slotSpent: false }
-      - if: "works && pool == 'slot'"
+      - let: { kept: false }
+      - if: "works && slotted && level <= 4 && caster.recalls"
+        then:
+          - roll: { as: recall, d: 4 }
+          - let: { kept: "recall == level" }
+      - if: "works && pool == 'slot' && !kept"
         then:
           - set: { "caster.slotsSpent[string(level)]": "1 + (string(level) in caster.slotsSpent ? caster.slotsSpent[string(level)] : 0)" }
-      - if: "works && pool == 'pact'"
+      - if: "works && pool == 'pact' && !kept"
         then:
           - set: { caster.pactSpent: "caster.pactSpent + 1" }
       - if: "works && pool == 'free'"
@@ -952,6 +958,10 @@ procedures:
         else:
           - call: spend
             with: { caster: caster, time: time }
+      - if: "time == 'action' && caster.actsTold"
+        then:
+          - emit: action.taken
+            with: { actor: caster }
 
   uphold:
     doc: Says which spell left an effect, and has the caster's latest casting of it keep the effect up.
@@ -1076,7 +1086,7 @@ procedures:
       - set: { game.spellRoll: "true" }
       - call: attackRoll
         with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.reach == 'feet' && spell.range > 5", normalRange: "max(5, spell.range)", unwieldy: false }
-        as: { landed: hit, critical: critical }
+        as: { landed: hit, critical: critical, natural: natural }
       - set: { game.spellRoll: "false" }
       - let: { hit: landed }
       - if: hit
@@ -1089,7 +1099,7 @@ procedures:
             as: { opened: opened, held: held, before: before }
           - set: { game.critical: critical }
           - call: wound
-            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
+            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, damageType: damageType }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"

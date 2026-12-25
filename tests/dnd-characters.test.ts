@@ -15,8 +15,10 @@ const abilities = (match: Match) => hero(match).ability;
 const classes = (...names: string[]): Pick[] => names.map((cls) => ['takeClass', { cls }]);
 /** Where the Standard Array goes, 15 first. */
 const scores = (...to: string[]): Pick[] => to.map((ability) => ['assignScore', { to: ability }]);
+/** An Ability Score Improvement, one raise at a time. */
+const asi = (...up: string[]): Pick[] => [['pickFeat', { feat: 'abilityScoreImprovement' }], ...up.map((of): Pick => ['raiseScore', { of }])];
 /** Every test class's primary ability at 13 or more: Str 15, Dex 14, Wis 13, Cha 12 and 2, Con 10, Int 8. */
-const able: Pick[] = [...scores('str', 'dex', 'wis', 'cha', 'con', 'int'), ['testBackground', { ability: 'cha' }]];
+const able: Pick[] = [...scores('str', 'dex', 'wis', 'cha', 'con', 'int'), ['chooseBackground', { background: 'acolyte' }]];
 /** A build of `level` played to the first decision that offers `intent`. */
 function until(intent: string, fields: Record<string, unknown> = {}, picks: Pick[] = [], reg = registry, nth = 1): Match {
   const match = new Match(reg, load(creation(fields, reg), undefined, reg), 1);
@@ -70,8 +72,8 @@ describe('creating a character', () => {
   });
 
   it('asks for a background and a species, which set size and Speed, and two standard languages beside Common', () => {
-    const match = created({}, [['testSpecies', { species: 'small' }], ['testBackground', { ability: 'con' }], ['pickLanguage', { language: 'elvish' }], ['pickLanguage', { language: 'orc' }]]);
-    expect([hero(match).size, hero(match).speed, abilities(match).con, hero(match).languages]).toEqual(['small', 25, 15, ['common', 'elvish', 'orc']]);
+    const match = created({}, [['chooseSpecies', { species: 'halfling' }], ['chooseBackground', { background: 'soldier' }], ['pickLanguage', { language: 'elvish' }], ['pickLanguage', { language: 'orc' }]]);
+    expect([hero(match).size, hero(match).speed, abilities(match).con, hero(match).languages]).toEqual(['small', 30, 14, ['common', 'elvish', 'orc']]);
   });
 
   it('offers no rare language, which a feature may grant', () => {
@@ -81,14 +83,16 @@ describe('creating a character', () => {
   });
 
   it('puts the Standard Array where the player chooses', () => {
-    const match = created({}, [...scores('cha', 'wis', 'int', 'con', 'dex', 'str'), ['testBackground', { ability: 'str' }]]);
-    expect(abilities(match)).toEqual({ cha: 15, wis: 14, int: 13, con: 12, dex: 10, str: 10 });
+    const match = created({}, [...scores('cha', 'wis', 'int', 'con', 'dex', 'str'), ['chooseBackground', { background: 'soldier' }]]);
+    // The Soldier raises Strength, Dexterity and Constitution by 1.
+    expect(abilities(match)).toEqual({ cha: 15, wis: 14, int: 13, con: 13, dex: 11, str: 9 });
   });
 
   it('rolls four d6s six times and keeps the highest three of each', () => {
-    const match = created({}, [['scoreBy', { by: 'random' }], ['testBackground', { ability: 'int' }]], 1,
+    const match = created({}, [['scoreBy', { by: 'random' }]], 1,
       [6, 6, 6, 1, 5, 5, 1, 5, 4, 4, 4, 4, 3, 2, 2, 1, 1, 1, 1, 1, 6, 1, 6, 1]);
-    expect(abilities(match)).toEqual({ str: 18, dex: 15, con: 12, int: 9, wis: 3, cha: 13 });
+    // 18, 15, 12, 7, 3 and 13, and the Acolyte's 1 more in Intelligence, Wisdom and Charisma.
+    expect(abilities(match)).toEqual({ str: 18, dex: 15, con: 12, int: 8, wis: 4, cha: 14 });
   });
 
   it('buys scores of 8 to 15 with 27 points', () => {
@@ -96,8 +100,8 @@ describe('creating a character', () => {
     expect(options(match, 'buyScore', 'value')).toEqual([8, 9, 10, 11, 12, 13, 14, 15]);
     for (const bought of [15, 15, 15]) takes(match, 'buyScore', { value: bought });
     expect(options(match, 'buyScore', 'value')).toEqual([8]);
-    build(match, [['testBackground', { ability: 'int' }]]);
-    expect(abilities(match)).toEqual({ str: 15, dex: 15, con: 15, int: 10, wis: 8, cha: 8 });
+    build(match);
+    expect(abilities(match)).toEqual({ str: 15, dex: 15, con: 15, int: 9, wis: 9, cha: 9 });
   });
 
   it('gives the class’s Hit Die, its maximum and the Constitution modifier in Hit Points', () => {
@@ -109,15 +113,15 @@ describe('creating a character', () => {
   it('trains it with the armor and weapons of its class', () => {
     const match = created({}, classes('adept'));
     expect([hero(match).armorTraining, hero(match).weaponTraining, hero(match).saves, hero(match).skills])
-      .toEqual([['light', 'medium', 'shield'], ['simple', 'martial'], ['str', 'con'], ['athletics', 'history']]);
+      .toEqual([['light', 'medium', 'shield'], ['simple', 'martial'], ['str', 'con'], ['athletics', 'history', 'insight', 'religion']]);
   });
 
   it('gives the class’s equipment, and lets its coins buy more at once', () => {
     const arms = created({}, [['adeptKit', { kit: 'arms' }], ['buyWeapon', { weapon: 'javelin' }]]);
     expect([links(arms, 'wields'), hero(arms).extra, hero(arms).stowed, links(arms, 'dons'), value(arms, 'wealth'), value(arms, 'hands')])
-      .toEqual([['mace', 'javelin'], ['javelin', 'javelin'], ['javelin', 'javelin', 'javelin'], ['chain-shirt', 'round-shield'], 950, 1]);
+      .toEqual([['mace', 'javelin'], ['javelin', 'javelin'], ['javelin', 'javelin', 'javelin'], ['chain-shirt', 'round-shield'], 1750, 1]);
     const coins = created({}, [['adeptKit', { kit: 'coins' }], ['buyArmor', { armor: 'chain-shirt' }], ['buyWeapon', { weapon: 'saber' }], ['doneShopping']]);
-    expect([links(coins, 'dons'), links(coins, 'wields'), value(coins, 'wealth')]).toEqual([['chain-shirt'], ['saber'], 1000]);
+    expect([links(coins, 'dons'), links(coins, 'wields'), value(coins, 'wealth')]).toEqual([['chain-shirt'], ['saber'], 1800]);
   });
 
   it('starts a higher-level one with the least XP of its level, and takes each level in turn', () => {
@@ -157,15 +161,15 @@ describe('a new level', () => {
   });
 
   it('gives a feat where the class says, which may raise an ability to 20 and no higher', () => {
-    const match = created({ startLevel: 8 }, [['testGift', { ability: 'str' }], ['testGift', { ability: 'str' }]]);
-    // 15, 2 from the background, then 2 and 2.
+    const match = created({ startLevel: 12 }, [...asi('str', 'str'), ...asi('str', 'str'), ...asi('str', 'dex')]);
+    // 15, then 2, 2 and 1, the last raise going elsewhere.
     expect(abilities(match).str).toBe(20);
     expect(value(match, 'mod["str"]')).toBe(5);
   });
 
   it('adds 1 Hit Point for each level when the Constitution modifier rises by 1', () => {
     const before = created({ startLevel: 3 });
-    const after = created({ startLevel: 4 }, [['testGift', { ability: 'con' }]]);
+    const after = created({ startLevel: 4 }, asi('con', 'con'));
     // Constitution 13 to 15: the three levels behind it gain 1 each, beside what level 4 gives.
     expect(value(after, 'hpMax') - value(before, 'hpMax')).toBe((6 + 2) + 3);
   });
@@ -184,7 +188,7 @@ describe('multiclassing', () => {
     expect(second(scores('dex', 'str', 'wis', 'con', 'int', 'cha'))).toEqual(['adept', 'sentry']);
     expect(second(able)).toEqual(['adept', 'binder', 'sentry']);
     // Strength 10 is short of the Adept it has, whatever the new class asks.
-    expect(second([...scores('dex', 'wis', 'con', 'int', 'str', 'cha'), ['testBackground', { ability: 'dex' }]])).toEqual(['adept']);
+    expect(second([...scores('dex', 'wis', 'con', 'int', 'str', 'cha'), ['chooseBackground', { background: 'soldier' }]])).toEqual(['adept']);
   });
 
   it('takes XP by total level, not by the level in a class', () => {
@@ -219,7 +223,7 @@ describe('multiclassing', () => {
   it('grants only some of a second class’s proficiencies', () => {
     const match = created({ startLevel: 2 }, [...classes('binder', 'adept'), ...able]);
     expect([hero(match).saves, hero(match).armorTraining, hero(match).weaponTraining, hero(match).skills.length])
-      .toEqual([['wis', 'cha'], ['light'], ['simple'], 3]);
+      .toEqual([['wis', 'cha'], ['light'], ['simple'], 5]);
   });
 
   it('gives a new class’s level 1 features', () => {
@@ -230,7 +234,7 @@ describe('multiclassing', () => {
   it('counts one Armor Class calculation, the best', () => {
     // Dexterity 15, Wisdom 13, Constitution 14: the Adept's Guard gives 14, the Sentry's feature 13.
     const match = created({ startLevel: 2 }, [...classes('adept', 'sentry'), ...scores('dex', 'str', 'wis', 'con', 'int', 'cha'),
-      ['testBackground', { ability: 'con' }], ['adeptStyle', { style: 'guard' }], ['adeptKit', { kit: 'coins' }], ['doneShopping']]);
+      ['chooseBackground', { background: 'soldier' }], ['adeptStyle', { style: 'guard' }], ['adeptKit', { kit: 'coins' }], ['doneShopping']]);
     expect(value(match, 'ac')).toBe(14);
   });
 
@@ -264,7 +268,7 @@ describe('multiclassing', () => {
 describe('Expertise', () => {
   it('is chosen among skills the character is proficient in and has no Expertise in', () => {
     const match = until('pickExpertise', { startLevel: 3 });
-    expect(options(match, 'pickExpertise', 'skill')).toEqual(['athletics', 'history']);
+    expect(options(match, 'pickExpertise', 'skill')).toEqual(['athletics', 'history', 'insight']);
     build(match);
     expect([hero(match).expertise, value(match, 'proficiencyHalves["athletics"]')]).toEqual([['athletics'], 4]);
   });
