@@ -14,3 +14,6 @@ entries:
   shield-armor:
     kind: armor
     fields: { name: Shield, category: shield, weight: 6 }
+  chain-mail-plus-1:
+    kind: armor
+    fields: { name: Chain Mail +1, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, bonus: 1, weight: 55 }

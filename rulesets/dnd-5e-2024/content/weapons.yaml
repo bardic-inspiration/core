@@ -64,3 +64,16 @@ entries:
   goblin-shortbow:
     kind: weapon
     fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2 }
+  # Magic weapons: a bonus, or extra damage, on a mundane one's numbers.
+  longsword-plus-1:
+    kind: weapon
+    fields: { name: Longsword +1, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, weight: 3 }
+  flame-tongue:
+    kind: weapon
+    fields: { name: Flame Tongue, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3 }
+  dragon-slayer:
+    kind: weapon
+    fields: { name: Dragon Slayer, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, extraDice: 3, extraType: slashing, extraAgainst: [dragon], weight: 3 }
+  sun-blade:
+    kind: weapon
+    fields: { name: Sun Blade, category: martial, properties: [finesse, versatile], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3 }

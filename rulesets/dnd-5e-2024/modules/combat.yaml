@@ -448,7 +448,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            unwieldy || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            unwieldy || (ranged && target.activeItems.exists(i, i.hampersRanged)) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || (target.invisible && !attacker.seesInvisible)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
@@ -534,7 +534,7 @@ procedures:
           attacker: attacker
           target: target
           ability: ability
-          bonus: "proficiency + modifier"
+          bonus: "proficiency + modifier + weapon.bonus"
           ranged: ranged
           normalRange: "ranged ? weapon.range : weapon.meleeReach"
           unwieldy: "'heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13"
@@ -547,7 +547,7 @@ procedures:
           - if: "weapon.dice > 0"
             then:
               - roll: { as: rolled, n: "weapon.dice * (critical ? 2 : 1)", d: die }
-              - let: { damage: "rolled + weapon.flat", added: "bare ? min(0, modifier) : modifier" }
+              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
           - let: { extra: 0 }
           - if: "edge && weapon.advantageDie > 0"
             then:
@@ -559,6 +559,11 @@ procedures:
           - let: { before: "target.hp + target.tempHp" }
           - call: harm
             with: { by: attacker, target: target, amount: "damage + extra + added", damageType: weapon.damageType }
+          - if: "weapon.extraDice > 0 && !target.defeated && (weapon.extraAgainst.size() == 0 || target.ownCreatureType in weapon.extraAgainst)"
+            then:
+              - roll: { as: magic, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
+              - call: harm
+                with: { by: attacker, target: target, amount: magic, damageType: weapon.extraType }
           - let: { wounded: "target.hp + target.tempHp < before" }
           - if: "unlocked && !target.defeated"
             then:

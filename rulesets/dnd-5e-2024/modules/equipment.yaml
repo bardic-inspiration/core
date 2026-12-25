@@ -79,6 +79,7 @@ kinds:
         combine: any
         sources:
           training: "c in self.armorTraining"
+          items: "self.activeItems.exists(i, c in i.grantsArmor)"
           monster: "self.statBlock.size() > 0"
       weaponTrained:
         type: "map<weaponCategory,bool>"
@@ -86,6 +87,7 @@ kinds:
         combine: any
         sources:
           training: "c in self.weaponTraining"
+          items: "self.activeItems.exists(i, c in i.grantsWeapons)"
           monster: "self.statBlock.size() > 0"
       ac:
         type: int
@@ -95,10 +97,17 @@ kinds:
           stated: self.ownAc
           unarmored: "self.ownAc == 0 && self.suit.size() == 0 ? 10 + self.mod['dex'] : 0"
           armor: >-
-            self.suit.size() == 0 ? 0 : self.suit[0].ac
+            self.suit.size() == 0 ? 0 : self.suit[0].ac + self.suit[0].bonus
               + (self.suit[0].category == 'light' ? self.mod['dex'] : self.suit[0].category == 'medium' ? min(self.mod['dex'], 2) : 0)
-      shieldBonus: { type: int, value: "self.ownAc == 0 && self.shieldHeld && self.armorTrained['shield'] ? 2 : 0" }
-      curAc: { type: int, value: "self.shaped ? self.wears[0].form.ac : self.ac + self.shieldBonus" }
+      shieldBonus:
+        type: int
+        value: >-
+          self.ownAc == 0 && self.shieldHeld && self.armorTrained['shield']
+            ? 2 + self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0].bonus : 0
+      curAc:
+        type: int
+        value: >-
+          self.shaped ? self.wears[0].form.ac : self.ac + self.shieldBonus + ([0] + self.activeItems.map(i, i.acBonus)).sum()
       # What it wears does nothing to a form it is in.
       untrainedArmor: { type: bool, value: "!self.shaped && self.suit.exists(a, !self.armorTrained[a.category])" }
       armorSlow: { type: int, value: "!self.shaped && self.suit.exists(a, a.strength > self.curAbility['str']) ? 10 : 0" }
@@ -113,6 +122,21 @@ kinds:
           self.load + floorDiv(self.coins, 50) + ([0] + self.dons.map(a, a.weight)).sum()
             + ([0] + self.wields.map(w, w.weight * (1 + self.extra.filter(i, i == w.id).size()))).sum()
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
+      activeItems:
+        type: list<item>
+        doc: The items that work for it. One that needs Attunement works only once attuned, and a form merges them all.
+        value: "self.shaped ? [] : self.holds.filter(i, !i.attunement || i.id in self.attuned)"
+      abilityScore:
+        sources:
+          itemSets: "([0] + self.activeItems.filter(i, i.setsScore > 0 && i.setsAbility == a).map(i, i.setsScore)).max()"
+          itemRaises: >-
+            ([0] + self.activeItems.filter(i, i.raisesBy > 0 && i.raisesAbility == a)
+              .map(i, min(i.raisesTo, self.naturalAbility[a] + i.raisesBy))).max()
+      resisting: { sources: { items: "self.activeItems.exists(i, t in i.resists)" } }
+      immuneTo: { sources: { items: "self.activeItems.exists(i, t in i.immune)" } }
+      immuneToCondition: { sources: { items: "self.activeItems.exists(i, c in i.conditionImmunities)" } }
+      checkAdvantage: { sources: { items: "self.activeItems.exists(i, s in i.checkAdvantage)" } }
+      proficiencyHalves: { sources: { items: "self.activeItems.exists(i, s in i.grantsSkills) ? 2 : 0" } }
       attacks: { type: list<attack>, value: "self.shaped ? self.wears[0].form.strikes : self.statBlock.size() > 0 ? self.statBlock[0].strikes : []" }
       reach:
         type: int
@@ -141,6 +165,11 @@ kinds:
       range: { type: int, default: 0, public: true }
       longRange: { type: int, default: 0, public: true }
       weight: { type: int, default: 0, public: true }
+      bonus: { type: int, default: 0, public: true, doc: "Added to attack and damage rolls made with it, as a magic weapon's." }
+      extraDice: { type: int, default: 0, public: true }
+      extraDie: { type: int, default: 6, public: true }
+      extraType: { type: damageType, default: piercing, public: true }
+      extraAgainst: { type: list<creatureType>, default: [], public: true, doc: "The creature types its extra dice hurt, or every one when empty." }
       oneHandedMounted: { type: bool, default: false, public: true, doc: "Two-Handed only while its wielder is not mounted, as a Lance is." }
       advantageDie: { type: int, default: 0, public: true, doc: An extra damage die of this many sides when the attack roll had Advantage. }
     derived:
@@ -185,6 +214,7 @@ kinds:
       ac: { type: int, default: 0, public: true, doc: "A suit's base Armor Class before Dexterity." }
       strength: { type: int, default: 0, public: true, doc: The Strength under which it slows its wearer. }
       stealthDisadvantage: { type: bool, default: false, public: true }
+      bonus: { type: int, default: 0, public: true, doc: "Added to the Armor Class it gives, as magic armor's." }
       weight: { type: int, default: 0, public: true }
     checks:
       - { that: "self.category == 'shield' || self.ac >= 1", message: a suit of armor gives its Armor Class }
@@ -195,6 +225,26 @@ kinds:
     fields:
       name: string
       cursed: { type: bool, default: false, doc: Its Attunement can't be ended by choice. }
+      attunement: { type: bool, default: false, doc: It works only for a creature attuned to it. }
+      acBonus: { type: int, default: 0 }
+      saveBonus: { type: int, default: 0 }
+      checkBonus: { type: int, default: 0 }
+      checkBonusSkills: { type: list<skill>, default: [] }
+      checkAdvantage: { type: list<skill>, default: [] }
+      resists: { type: list<damageType>, default: [] }
+      immune: { type: list<damageType>, default: [] }
+      conditionImmunities: { type: list<condition>, default: [] }
+      grantsSkills: { type: list<skill>, default: [] }
+      grantsArmor: { type: list<armorCategory>, default: [] }
+      grantsWeapons: { type: list<weaponCategory>, default: [] }
+      setsAbility: { type: ability, default: str }
+      setsScore: { type: int, default: 0, doc: "The score its ability is while this works, unless already as high. 0 for none." }
+      raisesAbility: { type: ability, default: str }
+      raisesBy: { type: int, default: 0 }
+      raisesTo: { type: int, default: 20 }
+      reducesTypes: { type: list<damageType>, default: [], doc: Damage types it takes some of away from. }
+      reducesDie: { type: int, default: 0, doc: "The die rolled for how much, or 0 for none." }
+      hampersRanged: { type: bool, default: false, doc: Ranged attack rolls against its bearer have Disadvantage. }
 
   effect:
     fields:
@@ -204,6 +254,22 @@ kinds:
       vexed: { type: int, default: 0, doc: "The source has Advantage on its next attack against it, for this many of the source's turn ends (Vex)." }
 
 reactions:
+  - on: d20.prepare
+    doc: An item's bonus to saving throws, or to checks with the skills it names.
+    when: "test == 'save' || test == 'check'"
+    do:
+      - let:
+          bonus: >-
+            bonus + ([0] + roller.activeItems.map(i,
+              test == 'save' ? i.saveBonus : i.checkBonusSkills.exists(s, s in skills) ? i.checkBonus : 0)).sum()
+  - on: wound.incoming
+    doc: An item that takes some of a hit away.
+    do:
+      - each: guard
+        in: "target.activeItems.filter(i, i.reducesDie > 0 && damageType in i.reducesTypes)"
+        do:
+          - roll: { as: off, d: guard.reducesDie }
+          - let: { amount: "max(0, amount - off)" }
   - on: d20.prepare
     doc: Armor without training hampers every Strength and Dexterity test, and a Sap the next attack.
     do:

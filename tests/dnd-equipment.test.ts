@@ -567,3 +567,123 @@ describe('what the Unconscious drop', () => {
     expect([value(match, 'a', 'wields.map(w, w.id)'), value(match, 'a', 'attacks.map(x, x.id)')]).toEqual([[], ['fang']]);
   });
 });
+
+describe('what an item gives', () => {
+  /** `a` holds a copy of each item named, and is attuned to those in `attuned`. */
+  const bears = (ids: string[], options: { attuned?: string[]; fields?: Record<string, unknown>; b?: Partial<Who> } & Table = {}) => {
+    const { attuned = ids, fields: extra = {}, b = {}, ...rest } = options;
+    return duel({ wields: ['club'], fields: { attuned, ...extra } }, b, {
+      ...rest, entities: ids.map((id) => ({ id, from: id })), links: [...ids.map((to) => ({ rel: 'holds', from: 'a', to })), ...(rest.links ?? [])],
+    });
+  };
+  const hurt = (match: Match, amount: number, damageType: string) => {
+    rule(match, 'a', 'hurt', { amount, damageType });
+    return lost(match, 'a');
+  };
+
+  it('gives nothing to one not attuned to an item that needs it', () => {
+    expect([value(bears(['ring-of-protection']), 'a', 'armorClass'), value(bears(['ring-of-protection'], { attuned: [] }), 'a', 'armorClass')]).toEqual([11, 10]);
+  });
+
+  it('adds its bonus to Armor Class', () => {
+    const match = bears(['ring-of-protection'], { fields: { statedAc: 0, armorTraining: ['shield'] }, links: wears('a', 'shield-armor') });
+    expect(value(match, 'a', 'armorClass')).toBe(10 + 2 + 2 + 1);
+  });
+
+  it('adds its bonus to saving throws', () => {
+    // 13 on the die, +1 Wisdom: the Stone's +1 meets 15.
+    for (const [items, saved] of [[['stone-of-good-luck'], true], [[], false]] as const) {
+      const match = bears([...items], { rolls: [13] });
+      rule(match, 'a', 'askSave', { ability: 'wis', dc: 15 });
+      rollSaves(match);
+      expect(signals(match, 'save.rolled').at(-1)!.saved).toBe(saved);
+    }
+  });
+
+  it('adds its bonus to the checks it names', () => {
+    const match = bears(['stone-of-good-luck'], { rolls: [10] });
+    rule(match, 'a', 'callFor', { dc: 14, other: '', near: true });
+    act(match, 'a', 'skillCheck', { skill: 'athletics', ability: 'str' });
+    expect(signals(match, 'check.rolled').at(-1)!.total).toBe(14);
+  });
+
+  it('gives Advantage on the checks it names', () => {
+    expect(value(bears(['cloak-of-elvenkind']), 'a', "checkAdvantage['stealth']")).toBe(true);
+  });
+
+  it('gives Resistance, or Immunity, to its damage types', () => {
+    expect(hurt(bears(['ring-of-warmth']), 9, 'cold')).toBe(4);
+    expect(hurt(bears(['periapt-of-proof-against-poison']), 9, 'poison')).toBe(0);
+  });
+
+  it('gives Immunity to its conditions', () => {
+    const match = bears(['periapt-of-proof-against-poison']);
+    inflict(match, 'a', 'poisoned');
+    expect(value(match, 'a', 'conditions')).toEqual([]);
+  });
+
+  it('sets an ability score, with no effect on one as high', () => {
+    const str = (score: number) =>
+      value(bears(['gauntlets-of-ogre-power'], { fields: { ability: { str: score, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }), 'a', "curAbility['str']");
+    expect([str(16), str(20)]).toEqual([19, 20]);
+  });
+
+  it('raises an ability score by 2, up to its maximum', () => {
+    const str = (score: number) =>
+      value(bears(['ioun-stone-of-strength'], { fields: { ability: { str: score, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }), 'a', "curAbility['str']");
+    expect([str(16), str(19), str(20)]).toEqual([18, 20, 20]);
+  });
+
+  it('gives a proficiency its bearer lacks', () => {
+    expect(value(bears(['gloves-of-thievery']), 'a', "skillBonus['sleightOfHand']")).toBe(2 + 2);
+    const trained = bears(['war-banner'], { fields: { weaponTraining: [] } });
+    expect([value(trained, 'a', "armorTrained['heavy']"), value(trained, 'a', "weaponTrained['martial']")]).toEqual([true, true]);
+  });
+
+  it('gives ranged attacks against its bearer Disadvantage', () => {
+    const match = bears(['cloak-of-displacement'], { b: { at: [8, 2], wields: ['bow'] }, rolls: [15, 1] });
+    act(match, 'a', 'endTurn', {});
+    const before = d20s(match);
+    act(match, 'b', 'attack', { weapon: 'bow', target: 'a' });
+    expect(d20s(match) - before).toBe(2);
+  });
+
+  it('takes a roll away from the damage of its types', () => {
+    expect(hurt(bears(['adamant-bracer'], { rolls: [3] }), 9, 'slashing')).toBe(6);
+  });
+});
+
+describe('magic weapons and armor', () => {
+  const swing = (weapon: string, rolls: number[], b: Partial<Who> = {}) => {
+    const match = duel({ wields: [weapon] }, b, { rolls, entities: from(weapon) });
+    attack(match, weapon);
+    return match;
+  };
+
+  it('adds a magic weapon’s bonus to the attack and the damage', () => {
+    // 9 + 3 + 2 is 14: a hit on 15 only with the +1.
+    expect(lost(swing('longsword-plus-1', [9, 1], { fields: { statedAc: 15, hitDice: 20 } }))).toBe(5);
+  });
+
+  it('deals extra dice of another damage type on a hit', () => {
+    const match = swing('flame-tongue', [10, 4, 2, 3]);
+    expect(lost(match)).toBe(4 + 3 + 5);
+    expect(signals(match, 'wound.incoming').map((s) => s.damageType)).toEqual(['slashing', 'fire']);
+  });
+
+  it('deals extra damage only against the creature types it names', () => {
+    expect(lost(swing('dragon-slayer', [10, 4]))).toBe(4 + 3 + 1);
+    expect(lost(swing('dragon-slayer', [10, 4, 1, 2, 3], { fields: { creatureType: 'dragon', hitDice: 20 } }))).toBe(8 + 6);
+  });
+
+  it('deals the damage type the weapon says', () => {
+    expect(signals(swing('sun-blade', [10, 4]), 'wound.incoming')[0].damageType).toBe('radiant');
+  });
+
+  it('adds magic armor’s bonus only while it is worn', () => {
+    const match = duel({ fields: { statedAc: 0, armorTraining: ['heavy'] } }, {}, { entities: from('chain-mail-plus-1'), links: wears('a', 'chain-mail-plus-1') });
+    expect(value(match, 'a', 'armorClass')).toBe(17);
+    rule(match, 'a', 'doffArmor');
+    expect(value(match, 'a', 'armorClass')).toBe(12);
+  });
+});
