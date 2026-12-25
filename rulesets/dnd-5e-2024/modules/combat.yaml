@@ -1010,6 +1010,10 @@ signals:
     params: { mover: creature, from: cell, to: cell }
     returns: { barred: bool }
     doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+  cover.sheltering:
+    params: { from: cell, target: creature }
+    returns: { cover: int }
+    doc: A saving throw is about to be made against what comes from `from`, with `cover` in the way. A reaction may raise it.
   weapon.striking:
     params: { attacker: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType }
@@ -1443,6 +1447,12 @@ procedures:
           screens: "all.creature.filter(c, c.id != target.id && !c.defeated && !within(c.pos, from, side))"
       - let:
           cover: "coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))"
+      - if: "game.ongoings > 0"
+        then:
+          - emit: cover.sheltering
+            with: { from: from, target: target, cover: cover }
+            as: { behind: cover }
+          - let: { cover: behind }
       - set: { game.saveCover: "cover == 1 ? 2 : (cover == 2 ? 5 : 0)" }
 
   useUp:

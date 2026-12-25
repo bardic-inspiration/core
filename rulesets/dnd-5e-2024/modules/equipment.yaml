@@ -8,7 +8,7 @@ requires: [core]
 uses:
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
+    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
 
 enums:
   weaponCategory: [simple, martial, improvised]
@@ -194,11 +194,14 @@ kinds:
         doc: The classes it is a member of. Each class module adds a source.
         sources: { none: "false" }
       spellcaster: { type: bool, combine: any, sources: { none: "false" }, doc: "It casts at least one spell by its traits or features." }
+      armorClass: { type: int, value: "max(self.armorSum, self.acFloor)" }
+      acFloor: { type: int, combine: max, sources: { none: "0" }, doc: "The lowest its Armor Class is while something holds it up." }
+      itemsNulled: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic items' properties don't work for it, an Artifact's aside." }
       activeItems:
         type: list<item>
         doc: The items that work for it. One that needs Attunement works only once attuned, and a form merges them all.
         value: >-
-          self.shaped ? [] : self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned)
+          self.shaped ? [] : self.holds.filter(i, !i.mundane && (!self.itemsNulled || i.rarity == 'artifact') && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned)
             && (i.pair == '' || self.holds.filter(j, j.pair == i.pair && !(j.id in self.doffed)).size() >= 2))
       abilityScore:
         sources:

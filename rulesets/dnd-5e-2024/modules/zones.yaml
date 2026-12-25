@@ -40,6 +40,7 @@ kinds:
       imaged: { type: list<cell>, default: [], doc: The cells its image or sensor is at. }
       moved: { type: bool, default: false, carry: true, doc: It has been moved for free this turn. }
       spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
+      hushed: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures something keeps its area from reaching for now." }
       wasTerrain: { type: list<terrain>, default: [] }
       wasObscure: { type: list<obscure>, default: [] }
       wasLight: { type: list<light>, default: [] }
@@ -70,7 +71,7 @@ functions:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || (work.spell.spotted && who.invisible)"
+    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || who.id in work.hushed || (work.spell.spotted && who.invisible)"
 
 signals:
   spell.area:
