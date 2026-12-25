@@ -11,7 +11,12 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 60 }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true }
+    links:
+      - { rel: calls, to: raised-ghoul }
+      - { rel: calls, to: raised-ghast }
+      - { rel: calls, to: raised-wight }
+      - { rel: calls, to: raised-mummy }
   creation:
     kind: spell
     fields:
@@ -211,41 +216,19 @@ entries:
   find-familiar:
     kind: spell
     fields:
-      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000, variants: [bat-celestial, bat-fey, bat-fiend, cat-celestial, cat-fey, cat-fiend, frog-celestial, frog-fey, frog-fiend, hawk-celestial, hawk-fey, hawk-fiend, lizard-celestial, lizard-fey, lizard-fiend, octopus-celestial, octopus-fey, octopus-fiend, owl-celestial, owl-fey, owl-fiend, rat-celestial, rat-fey, rat-fiend, raven-celestial, raven-fey, raven-fiend, spider-celestial, spider-fey, spider-fiend, weasel-celestial, weasel-fey, weasel-fiend] }
+      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000 }
     links:
-      - { rel: calls, to: bat-celestial }
-      - { rel: calls, to: bat-fey }
-      - { rel: calls, to: bat-fiend }
-      - { rel: calls, to: cat-celestial }
-      - { rel: calls, to: cat-fey }
-      - { rel: calls, to: cat-fiend }
-      - { rel: calls, to: frog-celestial }
-      - { rel: calls, to: frog-fey }
-      - { rel: calls, to: frog-fiend }
-      - { rel: calls, to: hawk-celestial }
-      - { rel: calls, to: hawk-fey }
-      - { rel: calls, to: hawk-fiend }
-      - { rel: calls, to: lizard-celestial }
-      - { rel: calls, to: lizard-fey }
-      - { rel: calls, to: lizard-fiend }
-      - { rel: calls, to: octopus-celestial }
-      - { rel: calls, to: octopus-fey }
-      - { rel: calls, to: octopus-fiend }
-      - { rel: calls, to: owl-celestial }
-      - { rel: calls, to: owl-fey }
-      - { rel: calls, to: owl-fiend }
-      - { rel: calls, to: rat-celestial }
-      - { rel: calls, to: rat-fey }
-      - { rel: calls, to: rat-fiend }
-      - { rel: calls, to: raven-celestial }
-      - { rel: calls, to: raven-fey }
-      - { rel: calls, to: raven-fiend }
-      - { rel: calls, to: spider-celestial }
-      - { rel: calls, to: spider-fey }
-      - { rel: calls, to: spider-fiend }
-      - { rel: calls, to: weasel-celestial }
-      - { rel: calls, to: weasel-fey }
-      - { rel: calls, to: weasel-fiend }
+      - { rel: calls, to: familiar-bat }
+      - { rel: calls, to: familiar-cat }
+      - { rel: calls, to: familiar-frog }
+      - { rel: calls, to: familiar-hawk }
+      - { rel: calls, to: familiar-lizard }
+      - { rel: calls, to: familiar-octopus }
+      - { rel: calls, to: familiar-owl }
+      - { rel: calls, to: familiar-rat }
+      - { rel: calls, to: familiar-raven }
+      - { rel: calls, to: familiar-spider }
+      - { rel: calls, to: familiar-weasel }
   find-steed:
     kind: spell
     fields:
@@ -338,138 +321,50 @@ entries:
       { classes: [wizard], name: Summon Dragon, level: 5, school: conjuration, form: summon, range: 60, material: true, component: true, acPerSlot: 1, casterAttack: true, concentration: true, lasts: 3600, variants: [draconic-spirit] }
     links:
       - { rel: calls, to: draconic-spirit }
-  bat-celestial:
+  familiar-bat:
     kind: statBlock
     fields:
-      { name: Bat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
-  bat-fey:
+      { name: Bat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
+  familiar-cat:
     kind: statBlock
     fields:
-      { name: Bat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
-  bat-fiend:
+      { name: Cat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
+  familiar-frog:
     kind: statBlock
     fields:
-      { name: Bat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
-  cat-celestial:
+      { name: Frog, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
+  familiar-hawk:
     kind: statBlock
     fields:
-      { name: Cat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
-  cat-fey:
+      { name: Hawk, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
+  familiar-lizard:
     kind: statBlock
     fields:
-      { name: Cat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
-  cat-fiend:
+      { name: Lizard, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
+  familiar-octopus:
     kind: statBlock
     fields:
-      { name: Cat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
-  frog-celestial:
+      { name: Octopus, size: small, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
+  familiar-owl:
     kind: statBlock
     fields:
-      { name: Frog, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
-  frog-fey:
+      { name: Owl, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
+  familiar-rat:
     kind: statBlock
     fields:
-      { name: Frog, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
-  frog-fiend:
+      { name: Rat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
+  familiar-raven:
     kind: statBlock
     fields:
-      { name: Frog, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
-  hawk-celestial:
+      { name: Raven, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
+  familiar-spider:
     kind: statBlock
     fields:
-      { name: Hawk, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
-  hawk-fey:
+      { name: Spider, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
+  familiar-weasel:
     kind: statBlock
     fields:
-      { name: Hawk, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
-  hawk-fiend:
-    kind: statBlock
-    fields:
-      { name: Hawk, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
-  lizard-celestial:
-    kind: statBlock
-    fields:
-      { name: Lizard, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
-  lizard-fey:
-    kind: statBlock
-    fields:
-      { name: Lizard, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
-  lizard-fiend:
-    kind: statBlock
-    fields:
-      { name: Lizard, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
-  octopus-celestial:
-    kind: statBlock
-    fields:
-      { name: Octopus, size: small, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
-  octopus-fey:
-    kind: statBlock
-    fields:
-      { name: Octopus, size: small, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
-  octopus-fiend:
-    kind: statBlock
-    fields:
-      { name: Octopus, size: small, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
-  owl-celestial:
-    kind: statBlock
-    fields:
-      { name: Owl, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
-  owl-fey:
-    kind: statBlock
-    fields:
-      { name: Owl, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
-  owl-fiend:
-    kind: statBlock
-    fields:
-      { name: Owl, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
-  rat-celestial:
-    kind: statBlock
-    fields:
-      { name: Rat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
-  rat-fey:
-    kind: statBlock
-    fields:
-      { name: Rat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
-  rat-fiend:
-    kind: statBlock
-    fields:
-      { name: Rat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
-  raven-celestial:
-    kind: statBlock
-    fields:
-      { name: Raven, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
-  raven-fey:
-    kind: statBlock
-    fields:
-      { name: Raven, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
-  raven-fiend:
-    kind: statBlock
-    fields:
-      { name: Raven, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
-  spider-celestial:
-    kind: statBlock
-    fields:
-      { name: Spider, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
-  spider-fey:
-    kind: statBlock
-    fields:
-      { name: Spider, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
-  spider-fiend:
-    kind: statBlock
-    fields:
-      { name: Spider, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
-  weasel-celestial:
-    kind: statBlock
-    fields:
-      { name: Weasel, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
-  weasel-fey:
-    kind: statBlock
-    fields:
-      { name: Weasel, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
-  weasel-fiend:
-    kind: statBlock
-    fields:
-      { name: Weasel, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
+      { name: Weasel, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
   steed-slam-celestial:
     kind: attack
     fields: { name: Otherworldly Slam, ability: int, die: 8, damageType: radiant }
@@ -515,3 +410,39 @@ entries:
       { name: Zombie, size: medium, creatureType: undead, cr: "1/4", hitDice: 2, ac: 8, speed: 20, ability: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 }, darkvision: 60, immune: [poison], conditionImmunities: [exhaustion, poisoned] }
     links:
       - { rel: strikes, to: zombie-slam }
+  ghoul-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, die: 6, damageType: piercing }
+  raised-ghoul:
+    kind: statBlock
+    fields:
+      { name: Ghoul, size: medium, creatureType: undead, cr: "1", hitDice: 5, ac: 12, speed: 30, attacksPerAction: 2, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, darkvision: 60, immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned] }
+    links:
+      - { rel: strikes, to: ghoul-bite }
+  ghast-bite:
+    kind: attack
+    fields: { name: Bite, ability: str, die: 8, damageType: piercing }
+  raised-ghast:
+    kind: statBlock
+    fields:
+      { name: Ghast, size: medium, creatureType: undead, cr: "2", hitDice: 8, ac: 13, speed: 30, ability: { str: 16, dex: 17, con: 10, int: 11, wis: 10, cha: 8 }, saves: [wis], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned] }
+    links:
+      - { rel: strikes, to: ghast-bite }
+  wight-sword:
+    kind: attack
+    fields: { name: Necrotic Sword, ability: str, die: 8, damageType: slashing }
+  raised-wight:
+    kind: statBlock
+    fields:
+      { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, attacksPerAction: 2, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned] }
+    links:
+      - { rel: strikes, to: wight-sword }
+  mummy-fist:
+    kind: attack
+    fields: { name: Rotting Fist, ability: str, die: 10, damageType: bludgeoning }
+  raised-mummy:
+    kind: statBlock
+    fields:
+      { name: Mummy, size: medium, creatureType: undead, cr: "3", hitDice: 9, ac: 11, speed: 20, attacksPerAction: 2, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 }, saves: [wis], darkvision: 60, vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned] }
+    links:
+      - { rel: strikes, to: mummy-fist }

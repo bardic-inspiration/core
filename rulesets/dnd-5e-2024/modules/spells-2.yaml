@@ -9,10 +9,16 @@ enums:
   spellForm: [kindle, door, firestorm, dispel, feather, resize]
 
 globals:
+  parcels: { type: int, default: 0, doc: How many items lie where a creature left them. }
   swinging: { type: string, default: "", doc: "The creature whose attack is being made, while it has an effect that changes its size." }
   swung: { type: damageType, default: bludgeoning, doc: "The damage type of that attack's last blow." }
 
 kinds:
+  parcel:
+    doc: An item lying on the map.
+    fields:
+      item: item
+      pos: cell
   item:
     fields:
       created: { type: bool, default: false, doc: "Made by Creation, so that no spell can use it as a Material component." }
@@ -26,6 +32,7 @@ kinds:
             self.effects.size() == 0 ? 0
               : (self.effects.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-enlarge')) ? 1 : 0)
                 - (self.effects.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-reduce')) ? 1 : 0)
+      pacifist: { sources: { spells2: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id in ['gaseous-form', 'find-familiar']))" } }
       flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
       curSwim: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'freedom-of-movement')) ? self.curSpeed : 0" } }
       resisting: { sources: { spirit: "self.effects.size() > 0 && self.effects.exists(e, e.shared == string(t))" } }
@@ -42,6 +49,8 @@ kinds:
       shared: { type: string, default: "", doc: "The damage type a summoned spirit shares its Resistance to." }
       stowed: { type: bool, default: false, carry: true, doc: "A conjured blade that has been let go." }
       used: { type: bool, default: false, carry: true, doc: "What it grants once a turn has been used." }
+      rot: { type: int, default: 0, doc: Dice of Necrotic damage its blows add. }
+      rotDie: { type: int, default: 6 }
       levelled: { type: int, default: 0, doc: "The level of the slot a servant was summoned with." }
   ongoing:
     fields:
@@ -50,6 +59,7 @@ kinds:
       thrown: { type: bool, default: false, carry: true }
       fissured: { type: bool, default: false, carry: true }
       wasSize: { type: size, default: medium }
+      kindred: { type: creatureType, default: fey, carry: true, doc: The type a familiar is to have. }
 
 relations:
   lights: { from: ongoing, to: glow, inverse: litBy, carry: true }
@@ -72,6 +82,18 @@ reports:
   # A creature that its Faithful Hound barks at.
   bark:
     fields: { at: string }
+  # An item it can see lying where one left it, keyed by the parcel's id.
+  lying:
+    recall: false
+    fields: { name: string, pos: cell }
+  # The forms a familiar may take, told to one that knows the spell.
+  beasts:
+    recall: false
+    fields: { forms: "list<string>" }
+  # The Humanoid corpses within 10 feet that Create Undead may raise, told to one that knows it.
+  corpses:
+    recall: false
+    fields: { ids: "list<string>" }
   # What Find Traps tells: what kind of danger is in sight, not where.
   danger:
     fields: { kind: string }
@@ -84,6 +106,19 @@ signals:
     params: { work: ongoing, caster: creature }
 
 functions:
+  corpseFor:
+    doc: Whether a creature is a corpse Create Undead can raise where the caster stands.
+    params: { caster: creature, c: creature }
+    type: bool
+    value: >-
+      c.dead && c.plane == caster.plane && c.ownCreatureType == 'humanoid' && c.curSize in ['small', 'medium']
+        && feetBetween(caster.pos, caster.takes, c.pos, c.takes) <= 10
+  undeadCount:
+    doc: How many of an undead a slot of the level raises or holds.
+    params: { form: string, level: int }
+    type: int
+    value: >-
+      form == 'raised-ghoul' ? level - 3 : (form == 'raised-mummy' ? (level >= 9 ? level - 7 : 0) : (level >= 8 ? level - 6 : 0))
   granting:
     doc: Whether a creature has an effect of one of these spells.
     params: { who: creature, ids: "list<string>" }
@@ -104,6 +139,27 @@ functions:
     value: "p.x >= at.x && p.x < at.x + n && p.y >= at.y && p.y < at.y + n"
 
 procedures:
+  setDownItem:
+    doc: Leaves an item a creature has on the floor of its space, where it may be gathered up.
+    params: { who: creature, item: item }
+    do:
+      - unlink: { rel: holds, from: who, to: item }
+      - withdraw: { to: who, report: gear, key: item.id }
+      - create: { kind: parcel, as: lying, fields: { item: item, pos: who.pos } }
+      - set: { game.parcels: "game.parcels + 1" }
+
+  shed:
+    doc: A creature leaves all it wields and carries in its space.
+    params: { who: creature }
+    do:
+      - call: letFall
+        with: { who: who }
+      - each: kept
+        in: who.holds
+        do:
+          - call: setDownItem
+            with: { who: who, item: kept }
+
   letFall:
     doc: What a creature holds is dropped where it is.
     params: { who: creature }
@@ -170,8 +226,13 @@ procedures:
     params: { caster: creature, work: ongoing }
     do:
       - let: { at: "work.thrown ? work.aim : caster.pos" }
+      - call: takeNumbers
+        with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+        as: { was: was, had: had }
       - call: spellArea
         with: { caster: caster, spell: work.spell, level: work.level, from: at, aim: at, damageType: work.spell.damageType }
+      - call: takeNumbers
+        with: { caster: caster, from: was, numbers: had }
 
 reactions:
   # ---- Water ------------------------------------------------------------------------------------------------
@@ -275,6 +336,9 @@ reactions:
       - each: burst
         in: "all.spell.filter(s, s.id == 'delayed-blast-fireball-burst')"
         do:
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
           - roll: { as: total, n: "12 + max(0, work.level - 7) + work.grown", d: burst.die }
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
@@ -283,6 +347,8 @@ reactions:
                 with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
           - emit: spell.swept
             with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
   - on: creature.entered
     doc: One that touches the bead saves, or sets it off. On a success it may throw it.
     when: "game.ongoings > 0"
@@ -291,7 +357,7 @@ reactions:
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'delayed-blast-fireball' && overlaps(creature.pos, creature.takes, w.aim, 1))"
         do:
           - call: savingThrow
-            with: { creature: creature, ability: "'dex'", dc: work.caster.spellDc }
+            with: { creature: creature, ability: "'dex'", dc: work.spellDc }
             as: { safe: saved }
           - if: "!safe"
             then:
@@ -326,13 +392,21 @@ reactions:
         then:
           - set: { target.missingVital: true, target.missingParts: true }
           - each: lost
-            in: "target.holds.filter(i, i.mundane)"
+            in: target.holds
             do:
-              - unlink: { rel: holds, from: target, to: lost }
+              - if: "lost.rarity == 'mundane' || lost.mundane"
+                then:
+                  - unlink: { rel: holds, from: target, to: lost }
+                  - withdraw: { to: target, report: gear, key: lost.id }
+                else:
+                  - call: setDownItem
+                    with: { who: target, item: lost }
           - each: blade
-            in: target.wields
+            in: "target.wields.filter(w, !w.magical)"
             do:
               - unlink: { rel: wields, from: target, to: blade }
+          - call: letFall
+            with: { who: target }
   - on: spell.aimed
     doc: A Humanoid it kills rises at the start of its caster's next turn.
     when: "hit && spell.id == 'finger-of-death' && target.hp == 0 && target.ownCreatureType == 'humanoid'"
@@ -414,7 +488,7 @@ reactions:
             in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
             do:
               - call: savingThrow
-                with: { creature: shaken, ability: "'dex'", dc: actor.spellDc }
+                with: { creature: shaken, ability: "'dex'", dc: work.spellDc }
                 as: { held: saved }
               - if: "!held"
                 then:
@@ -436,20 +510,39 @@ reactions:
                       as: { spot: at }
                       default: { at: "work.aim" }
                   - withdraw: { to: actor, report: granted, key: "'fissures'" }
-                  - each: faller
-                    in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
-                    do:
-                      - call: savingThrow
-                        with: { creature: faller, ability: "'dex'", dc: actor.spellDc }
-                        as: { clung: saved }
-                      - if: "!clung"
+                  # Levels of the map filled below the spot, as many as the crack is deep.
+                  - roll: { as: depth, d: 10 }
+                  - let:
+                      below: >-
+                        range(depth * 2).filter(i, range(i + 1).all(j, solid(spot.offset(0, 0, -1 - j))
+                          && cellAt(spot.offset(0, 0, -1 - j)).terrain != 'bars')).map(i, spot.offset(0, 0, -1 - i))
+                  - if: "below.size() > 0"
+                    then:
+                      - each: faller
+                        in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
+                        do:
+                          - call: savingThrow
+                            with: { creature: faller, ability: "'dex'", dc: work.spellDc }
+                            as: { clung: saved }
+                          # One that saves goes with the edge of the crack.
+                          - if: clung
+                            then:
+                              - let: { edge: "cellsWithin(faller.pos, 10).filter(p, p != spot && p.z == faller.pos.z && fits(p, faller.takes, faller.digs) && rests(p, faller.takes) && !overlaps(p, faller.takes, spot, 1) && !all.creature.exists(c, c.id != faller.id && !c.defeated && overlaps(p, faller.takes, c.pos, c.takes)))" }
+                              - if: "edge.size() > 0"
+                                then:
+                                  - set: { faller.pos: "sortBy(edge, edge.map(p, distance(faller.pos, p))).first()" }
+                      - each: rock
+                        in: below
+                        do:
+                          - at: rock
+                            set: { terrain: "'open'" }
+                      - call: settle
+                    else:
+                      - if: "inBounds(spot)"
                         then:
-                          - roll: { as: depth, d: 10 }
-                          - roll: { as: bruise, n: depth, d: 6 }
-                          - call: harm
-                            with: { by: actor, target: faller, amount: bruise, damageType: "'bludgeoning'" }
-                          - call: impose
-                            with: { target: faller, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+                          - at: spot
+                            set: { terrain: "'difficult'" }
+                      - observe: { to: actor, report: danger, key: "'fissure'", with: { kind: "'a crack with no depth to fall into: Difficult Terrain'" } }
 
   # ---- Enlarge/Reduce ------------------------------------------------------------------------------------------
   - on: attack.aimed
@@ -634,7 +727,7 @@ reactions:
                 in: "[near[0]]"
                 do:
                   - call: savingThrow
-                    with: { creature: prey, ability: "'dex'", dc: actor.spellDc }
+                    with: { creature: prey, ability: "'dex'", dc: work.spellDc }
                     as: { dodged: saved }
                   - if: "!dodged"
                     then:
@@ -806,7 +899,7 @@ reactions:
           - if: "!stopped && insideRing(work.aim, floorDiv(work.spell.size, 5), from) != insideRing(work.aim, floorDiv(work.spell.size, 5), to)"
             then:
               - call: savingThrow
-                with: { creature: who, ability: "'cha'", dc: work.caster.spellDc }
+                with: { creature: who, ability: "'cha'", dc: work.spellDc }
                 as: { through: saved }
               - let: { stopped: "!through" }
 
@@ -890,6 +983,7 @@ reactions:
   - on: creature.summoned
     when: "work.spell.id == 'find-familiar'"
     do:
+      - set: { creature.turned: "[work.kindred]" }
       - create: { kind: effect, as: bond, fields: { source: work.caster } }
       - link: { rel: gives, from: bond, to: work.spell }
       - link: { rel: affects, from: bond, to: creature }
@@ -977,7 +1071,7 @@ reactions:
             with: { work: work }
       - if: "granting(creature, ['find-familiar'])"
         then:
-          - call: letFall
+          - call: shed
             with: { who: creature }
 
   # ---- Detecting ---------------------------------------------------------------------------------------------
@@ -1025,15 +1119,53 @@ reactions:
     when: "who.effects.size() > 0"
     do:
       - let:
+          stowed: "who.effects.exists(e, e.stowed) ? ['blade-stowed'] : []"
           mine: >-
             who.effects.filter(e, e.gives.size() > 0).map(e, e.gives[0].id).filter(i, i.startsWith('dragons-breath-')
               || i in ['detect-magic', 'detect-thoughts', 'dispel-evil-and-good', 'expeditious-retreat', 'flame-blade', 'gaseous-form', 'find-familiar', 'freedom-of-movement', 'summon-dragon'])
       - if: "mine.size() > 0"
         then:
-          - observe: { to: who, report: granted, key: "'mine'", with: { what: mine } }
+          - observe: { to: who, report: granted, key: "'mine'", with: { what: "mine + stowed" } }
         else:
           - withdraw: { to: who, report: granted, key: "'mine'" }
 
+  - on: creature.told
+    when: "who.knows.exists(s, s.id == 'find-familiar')"
+    do:
+      - observe: { to: who, report: beasts, key: "'beasts'", with: { forms: "all.statBlock.filter(b, b.creatureType == 'beast' && b.cr == '0').map(b, b.id)" } }
+  - on: creature.told
+    when: "who.knows.exists(s, s.id == 'create-undead')"
+    do:
+      - observe: { to: who, report: corpses, key: "'corpses'", with: { ids: "all.creature.filter(c, corpseFor(who, c)).map(c, c.id)" } }
+  - on: creature.summoned
+    doc: A raised undead's blows deal Necrotic damage besides.
+    when: "work.spell.id == 'create-undead'"
+    do:
+      - create: { kind: effect, as: taint, fields: { source: work.caster, rot: "{'Ghoul': 1, 'Ghast': 2, 'Wight': 1, 'Mummy': 3}[creature.name]", rotDie: "{'Ghoul': 6, 'Ghast': 8, 'Wight': 8, 'Mummy': 6}[creature.name]" } }
+      - link: { rel: gives, from: taint, to: work.spell }
+      - link: { rel: affects, from: taint, to: creature }
+  - on: blow.landed
+    when: "attacker.effects.size() > 0 && !target.defeated"
+    do:
+      - each: taint
+        in: "attacker.effects.filter(e, e.rot > 0)"
+        do:
+          - roll: { as: rotting, n: "taint.rot * (critical ? 2 : 1)", d: taint.rotDie }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: rotting, damageType: "'necrotic'" }
+          - set: { game.sameHit: "false" }
+  - on: creature.told
+    when: "game.parcels > 0"
+    do:
+      - each: left
+        in: all.parcel
+        do:
+          - if: "lineOfSight(who.pos, left.pos)"
+            then:
+              - observe: { to: who, report: lying, key: left.id, with: { name: left.item.name, pos: left.pos } }
+            else:
+              - withdraw: { to: who, report: lying, key: left.id }
   - on: creature.told
     doc: One who can see a creature that Ensnaring Strike holds is told, so that it may help.
     when: "game.ongoings > 0"
@@ -1128,14 +1260,14 @@ intents:
         in: "targets(target).filter(c, atFeet(actor, c, 30))"
         do:
           - observe: { to: mind, report: probed, key: actor.id, with: { by: actor.id } }
-          - call: savingThrow
-            with: { creature: mind, ability: "'wis'", dc: actor.spellDc }
-            as: { shut: saved }
-          - if: shut
-            then:
-              - each: work
-                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'detect-thoughts')"
-                do:
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'detect-thoughts')"
+            do:
+              - call: savingThrow
+                with: { creature: mind, ability: "'wis'", dc: work.spellDc }
+                as: { shut: saved }
+              - if: shut
+                then:
                   - call: endSpell
                     with: { work: work }
       - call: refresh
@@ -1152,7 +1284,7 @@ intents:
         in: "all.ongoing.filter(w, w.caster.id == by && w.spell.id == 'detect-thoughts')"
         do:
           - call: abilityTest
-            with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: work.caster.spellDc, advantage: false, disadvantage: false }
+            with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: work.spellDc, advantage: false, disadvantage: false }
             as: { out: success }
           - if: out
             then:
@@ -1172,24 +1304,28 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'door') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
     gate: "!reports.me[0].fields.crowded"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1212,6 +1348,8 @@ intents:
                   - roll: { as: wrench, n: 4, d: 6 }
                   - call: harm
                     with: { by: actor, target: caught, amount: wrench, damageType: "'force'" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1225,24 +1363,28 @@ intents:
         in: >-
           all.spell.filter(s, (s.id == 'disintegrate') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       thing: { type: string, in: "['']" }
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1255,6 +1397,8 @@ intents:
             do:
               - call: endSpell
                 with: { work: work }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1289,18 +1433,18 @@ intents:
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
-      - each: outsider
-        in: "targets(target).filter(c, atFeet(actor, c, 5) && c.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
-        do:
-          - call: savingThrow
-            with: { creature: outsider, ability: "'cha'", dc: actor.spellDc }
-            as: { stays: saved }
-          - if: "!stays"
-            then:
-              - set: { outsider.plane: "'away'" }
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'dispel-evil-and-good')"
         do:
+          - each: outsider
+            in: "targets(target).filter(c, atFeet(actor, c, 5) && c.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            do:
+              - call: savingThrow
+                with: { creature: outsider, ability: "'cha'", dc: work.spellDc }
+                as: { stays: saved }
+              - if: "!stays"
+                then:
+                  - set: { outsider.plane: "'away'" }
           - call: endSpell
             with: { work: work }
       - call: refresh
@@ -1316,26 +1460,30 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1349,6 +1497,8 @@ intents:
                 do:
                   - call: dispelOne
                     with: { caster: actor, work: work, level: slot }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   castDispelArea:
@@ -1360,24 +1510,28 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
     gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1386,6 +1540,8 @@ intents:
             do:
               - call: dispelOne
                 with: { caster: actor, work: work, level: slot }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1423,21 +1579,25 @@ intents:
         in: >-
           all.spell.filter(s, (s.id == 'dream') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       target: { type: string, in: "['']" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: true, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: true, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1453,6 +1613,8 @@ intents:
                   - roll: { as: terror, n: 3, d: 6 }
                   - call: harm
                     with: { by: actor, target: sleeper, amount: terror, damageType: "'psychic'" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1466,25 +1628,29 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'kindle') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       thing: { type: string, in: "['']" }
       lit: { type: bool, in: "spell.id == 'druidcraft' ? [true, false] : [true]" }
     gate: "reports.me[0].fields.action > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1492,6 +1658,8 @@ intents:
             in: "all.thing.filter(t, t.id == thing && t.flammable && t.lies.exists(p, feetBetween(actor.pos, actor.takes, p, 1) <= 30))"
             do:
               - set: { it.burning: lit }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1542,27 +1710,31 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'resize') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       option: { type: string, in: "spell.options" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1593,6 +1765,8 @@ intents:
                           - set: { work.spell: form }
                       - call: afflict
                         with: { caster: actor, spell: form, target: victim }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1605,24 +1779,28 @@ intents:
         in: >-
           all.spell.filter(s, (s.id == 'enlarge-reduce') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       thing: { type: string, in: "['']" }
       way: { type: int, in: "[1, -1]" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1635,6 +1813,8 @@ intents:
                   - set: { work.wasSize: it.size }
                   - link: { rel: resizes, from: work, to: it }
               - set: { it.size: "['tiny', 'small', 'medium', 'large'][clamp(tables.sizeRank[it.size] + way, 0, 3)]" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -1694,8 +1874,13 @@ intents:
                 in: "all.spell.filter(s, s.id == effect)"
                 do:
                   - set: { actor.action: "actor.action - 1", work.spell: form }
+                  - call: takeNumbers
+                    with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                    as: { was: was, had: had }
                   - call: resolveSpell
                     with: { caster: actor, spell: form, level: work.level, target: victim }
+                  - call: takeNumbers
+                    with: { caster: actor, from: was, numbers: had }
       - call: refresh
         with: { who: actor }
 
@@ -1710,24 +1895,30 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'feather') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
     gate: "reports.me[0].fields.reaction > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.reaction: "actor.reaction - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - let: { caught: works }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
 
   # ---- Fire Storm ---------------------------------------------------------------------------------------------
   castStorm:
@@ -1741,24 +1932,28 @@ intents:
         in: >-
           all.spell.filter(s, (s.form == 'firestorm') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
     gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -1791,6 +1986,8 @@ intents:
             do:
               - emit: spell.swept
                 with: { caster: actor, spell: spell, level: slot, origin: cube, aim: cube, size: 10, extra: 1, total: total, more: 0, damageType: spell.damageType }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   addCube:
@@ -1808,6 +2005,63 @@ intents:
     effects:
       - let: { one: "cell(0, 0, 0)", go: false }
 
+  # ---- Gaseous Form ----
+  seep:
+    doc: >-
+      A creature in Gaseous Form passes through bars, a narrow opening, to the space beyond them, at a foot of its Fly
+      Speed for each foot.
+    actor: creature
+    params:
+      to:
+        type: cell
+        in: >-
+          reports.granted.exists(r, 'gaseous-form' in r.fields.what) ? cel.bind(at, reports.me[0].fields.pos, cel.bind(n, reports.me[0].fields.takes,
+            cellsWithin(at, 5 * n + 5).filter(p, inBounds(p) && p != at
+              && [p.x - at.x, p.y - at.y, p.z - at.z].all(d, d == 0 || abs(d) == n + 1)
+              && cellAt(at.offset(p.x > at.x ? n : (p.x < at.x ? -1 : 0), p.y > at.y ? n : (p.y < at.y ? -1 : 0),
+                p.z > at.z ? n : (p.z < at.z ? -1 : 0))).terrain == 'bars'))) : []
+    gate: >-
+      !reports.me[0].fields.defeated && reports.gait.filter(g, g.key == 'self').exists(g, !g.fields.halted
+        && g.fields.left[4] >= distance(g.fields.pos, to))
+    effects:
+      - let: { from: actor.pos, price: "distance(actor.pos, to)" }
+      - call: leaveReach
+        with: { mover: actor, to: to }
+      - if: "!actor.defeated && actor.pos == from && fits(to, actor.takes, actor.digs)"
+        then:
+          - set: { actor.pos: to, actor.hold: "'flying'", actor.movement: "actor.movement - price" }
+          - emit: creature.entered
+            with: { creature: actor, from: from }
+          - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Items left lying ----
+  gatherItem:
+    doc: Pick up an item left lying within 5 feet, as the one object a turn gives freely or else with an action.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.lying.map(r, r.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.crowded && !me.handless && (me.grabs > 0 || me.action > 0)
+        && reports.lying.exists(r, r.key == which && feetBetween(me.pos, me.takes, r.fields.pos, 1) <= 5))
+    effects:
+      - if: "actor.grabs > 0"
+        then:
+          - set: { actor.grabs: "actor.grabs - 1" }
+        else:
+          - set: { actor.action: "actor.action - 1" }
+      - each: left
+        in: "all.parcel.filter(p, p.id == which)"
+        do:
+          - call: takeUp
+            with: { who: actor, item: left.item }
+          - set: { game.parcels: "max(0, game.parcels - 1)" }
+          - withdraw: { to: actor, report: lying, key: which }
+          - destroy: left
+      - call: refresh
+        with: { who: actor }
+
   # ---- Flame Blade --------------------------------------------------------------------------------------------
   slashBlade:
     doc: With Flame Blade in a free hand, a Magic action makes a melee spell attack with it.
@@ -1816,48 +2070,60 @@ intents:
       target: { type: string, contact: contact, in: "reports.granted.exists(r, 'flame-blade' in r.fields.what) ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key) : []" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5
-          && reports.granted.exists(r, 'flame-blade' in r.fields.what)))
+        me.able && me.action > 0 && me.hands + (me.shield ? 1 : 0) < 2 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5
+          && reports.granted.exists(r, 'flame-blade' in r.fields.what && !('blade-stowed' in r.fields.what))))
     effects:
       - each: blade
         in: "actor.effects.filter(e, !e.stowed && e.gives.exists(s, s.id == 'flame-blade'))"
         do:
-          - if: "actor.freeHand"
+          - if: "actor.freeHand && blade.upheldBy.size() > 0"
             then:
               - set: { actor.action: "actor.action - 1" }
-              - each: foe
-                in: "targets(target)"
+              - each: work
+                in: blade.upheldBy
                 do:
-                  - set: { game.spellRoll: "true" }
-                  - call: attackRoll
-                    with: { attacker: actor, target: foe, ability: actor.ownCastingAbility, bonus: actor.spellAttack, ranged: false, normalRange: 5, unwieldy: false }
-                    as: { landed: hit, keen: critical }
-                  - set: { game.spellRoll: "false" }
-                  - if: landed
-                    then:
-                      - roll: { as: flames, n: "(3 + max(0, (blade.upheldBy.size() > 0 ? blade.upheldBy[0].level : 2) - 2)) * (keen ? 2 : 1)", d: 6 }
-                      - call: harm
-                        with: { by: actor, target: foe, amount: "flames + actor.castingModifier", damageType: "'fire'" }
+                  - call: takeNumbers
+                    with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                    as: { was: was, had: had }
+                  - each: foe
+                    in: "targets(target)"
+                    do:
+                      - set: { game.spellRoll: "true" }
+                      - call: attackRoll
+                        with: { attacker: actor, target: foe, ability: actor.ownCastingAbility, bonus: actor.spellAttack, ranged: false, normalRange: 5, unwieldy: false }
+                        as: { landed: hit, keen: critical }
+                      - set: { game.spellRoll: "false" }
+                      - if: landed
+                        then:
+                          - roll: { as: flames, n: "(3 + max(0, work.level - 2)) * (keen ? 2 : 1)", d: 6 }
+                          - call: harm
+                            with: { by: actor, target: foe, amount: "flames + actor.castingModifier", damageType: "'fire'" }
+                  - call: takeNumbers
+                    with: { caster: actor, from: was, numbers: had }
       - call: refresh
         with: { who: actor }
   dropBlade:
     doc: Let go of a Flame Blade, which disappears.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.granted.exists(r, 'flame-blade' in r.fields.what)"
+    gate: "reports.me[0].fields.able && reports.granted.exists(r, 'flame-blade' in r.fields.what && !('blade-stowed' in r.fields.what))"
     effects:
       - each: blade
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'flame-blade'))"
         do:
           - set: { blade.stowed: true }
+      - call: refresh
+        with: { who: actor }
   evokeBlade:
     doc: A Bonus Action evokes a dropped Flame Blade again.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'flame-blade' in r.fields.what)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'blade-stowed' in r.fields.what)"
     effects:
       - each: blade
         in: "actor.effects.filter(e, e.stowed && e.gives.exists(s, s.id == 'flame-blade'))"
         do:
           - set: { actor.bonus: "actor.bonus - 1", blade.stowed: false }
+      - call: refresh
+        with: { who: actor }
 
   # ---- Flaming Sphere ----------------------------------------------------------------------------------------
   rollSphere:
@@ -1874,7 +2140,7 @@ intents:
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor && distance(w.aim, to) <= 30)"
         do:
           - set: { actor.bonus: "actor.bonus - 1" }
-          - let: { stop: work.aim, going: true }
+          - let: { stop: work.aim, going: true, gap: 0 }
           - each: p
             in: "lineCells(work.aim, to).filter(x, x != work.aim && x != to) + (to == work.aim ? [] : [to])"
             do:
@@ -1883,7 +2149,12 @@ intents:
                   - let: { going: false }
               - if: going
                 then:
-                  - if: "!solid(p)"
+                  # It jumps a pit up to 10 feet wide, two cells, and falls short of a wider one.
+                  - let: { gap: "solid(p) || rests(p, 1) ? 0 : gap + 1" }
+                  - if: "gap > 2"
+                    then:
+                      - let: { going: false }
+                  - if: "!solid(p) && rests(p, 1)"
                     then:
                       - let: { stop: p }
                   - if: "all.creature.exists(c, !c.defeated && overlaps(p, 1, c.pos, c.takes))"
@@ -1936,7 +2207,7 @@ intents:
                 in: "all.creature.filter(c, c.id != actor.id && !c.defeated && c.plane == actor.plane && catches('cone', beamFrom('cone', actor.pos, actor.takes, at), at, 30, actor.takes, c.pos, c.takes))"
                 do:
                   - call: savingThrow
-                    with: { creature: caught, ability: "'dex'", dc: work.caster.spellDc }
+                    with: { creature: caught, ability: "'dex'", dc: work.spellDc }
                     as: { saved: saved }
                   - call: harm
                     with: { by: actor, target: caught, amount: "saved ? floorDiv(total, 2) : total", damageType: work.damageType }
@@ -1944,6 +2215,165 @@ intents:
         with: { who: actor }
 
   # ---- Find Familiar ---------------------------------------------------------------------------------------
+  callFamiliar:
+    doc: >-
+      Cast Find Familiar, taking the form of any Beast of Challenge Rating 0 among the match's stat blocks, as a
+      Celestial, Fey or Fiend.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id == 'find-familiar' && s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      variant: { type: string, in: "reports.beasts.size() > 0 ? reports.beasts[0].fields.forms : []" }
+      kindred: { type: creatureType, in: "['celestial', 'fey', 'fiend']" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cellsWithin(me.pos, spell.range).filter(p, !solid(p) && rests(p, 1)
+              && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
+              && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id && !w.casting)"
+            do:
+              - set: { work.kindred: kindred }
+          - each: form
+            in: "all.statBlock.filter(b, b.id == variant)"
+            do:
+              - call: bring
+                with: { caster: actor, spell: spell, block: form, to: to }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+  # ---- Create Undead ----
+  raiseUndead:
+    doc: >-
+      Cast Create Undead on Humanoid corpses within 10 feet, or to hold the undead it already has for another 24 hours.
+      The GM holds it to the night.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id == 'create-undead' && s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      form: { type: string, in: "['raised-ghoul', 'raised-ghast', 'raised-wight', 'raised-mummy'].filter(f, undeadCount(f, slot) > 0)" }
+      corpse:
+        type: string
+        in: >-
+          (reports.corpses.size() > 0 ? reports.corpses[0].fields.ids : []) + (reports.servants.exists(r, r.fields.spell == 'create-undead') ? ['hold'] : [])
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          - let: { left: "undeadCount(form, slot)", next: corpse }
+          - if: "next == 'hold'"
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id && w.raises.size() > 0 && w.raises[0].statBlock[0].id == form)"
+                do:
+                  - if: "work.raises.size() <= left"
+                    then:
+                      - let: { left: "left - work.raises.size()" }
+                      - set: { work.left: 86400 }
+              # The casting itself keeps nothing up.
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id && !w.casting && w.raises.size() == 0)"
+                do:
+                  - call: endSpell
+                    with: { work: work }
+            else:
+              - while: "next != '' && left > 0"
+                do:
+                  - each: dead
+                    in: "all.creature.filter(c, c.id == next && corpseFor(actor, c))"
+                    do:
+                      - let: { place: dead.pos }
+                      - set: { dead.plane: "'away'" }
+                      - call: summon
+                        with: { caster: actor, spell: spell, variant: form, to: place }
+                      - let: { left: "left - 1" }
+                  - let: { next: "''" }
+                  - if: "left > 0 && all.creature.exists(c, corpseFor(actor, c))"
+                    then:
+                      - call: refresh
+                        with: { who: actor }
+                      - prompt:
+                          agent: actor
+                          offer: [addCorpse, stopRaising]
+                          as: { more: more }
+                          default: { more: "''" }
+                      - let: { next: more }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+  addCorpse:
+    actor: creature
+    returns: { more: string }
+    params:
+      corpse: { type: string, in: "reports.corpses.size() > 0 ? reports.corpses[0].fields.ids : []" }
+    effects:
+      - let: { more: corpse }
+  stopRaising:
+    actor: creature
+    returns: { more: string }
+    effects:
+      - let: { more: "''" }
   familiarEyes:
     doc: A Bonus Action lets the caster see through a familiar within 100 feet until its next turn.
     actor: creature
@@ -1967,20 +2397,24 @@ intents:
         in: >-
           all.spell.filter(s, (s.reach == 'touch' && s.form in ['attack', 'save', 'heal', 'temporary', 'bestow', 'special'] && s.castSeconds == 0 && reports.sustained.exists(r, r.fields.spell == 'find-familiar')) && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - each: pet
         in: "targets(familiar).filter(c, c.reaction > 0 && atFeet(actor, c, 100) && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
         do:
@@ -1991,12 +2425,14 @@ intents:
               - call: spend
                 with: { caster: actor, time: spell.time }
               - call: declare
-                with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+                with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
                 as: { works: works }
               - if: works
                 then:
                   - call: resolveSpell
                     with: { caster: actor, spell: spell, level: slot, target: touched }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   dismissFamiliar:
@@ -2011,7 +2447,7 @@ intents:
         in: "targets(familiar).filter(c, c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
         do:
           - set: { actor.action: "actor.action - 1" }
-          - call: letFall
+          - call: shed
             with: { who: pet }
           - if: forever
             then:
@@ -2065,27 +2501,33 @@ intents:
         in: >-
           all.spell.filter(s, (s.id == 'freezing-sphere') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
-          - create: { kind: ongoing, as: orb, fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, globe: true } }
+          - create: { kind: ongoing, as: orb, fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, globe: true, castDc: actor.castDc, castAttack: actor.castAttack, castMod: actor.castMod, castTier: actor.castTier, castFrom: actor.castFrom } }
           - set: { game.ongoings: "game.ongoings + 1" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   throwGlobe:
@@ -2118,4 +2560,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollSphere, spiritBreath, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]
+  turn: [seep, gatherItem, castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollSphere, spiritBreath, callFamiliar, raiseUndead, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]

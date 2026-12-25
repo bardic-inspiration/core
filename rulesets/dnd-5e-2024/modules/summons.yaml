@@ -261,49 +261,56 @@ reports:
 
 procedures:
   summon:
-    doc: Brings the creature of a spell's stat block to the nearest free space to `to`.
+    doc: Brings the creature of a stat block the spell calls, named `variant`, to the nearest free space to `to`.
     params: { caster: creature, spell: spell, variant: string, to: cell }
     do:
-      - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - each: block
         in: "spell.calls.filter(b, b.id == variant)"
         do:
-          - let: { side: "tables.squaresBySize[block.size]" }
-          - let:
-              free: >-
-                cellsWithin(to, 30).filter(p, fits(p, side, block.burrow > 0)
-                  && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
-          - if: "free.size() > 0"
+          - call: bring
+            with: { caster: caster, spell: spell, block: block, to: to }
+
+  bring:
+    doc: Brings a creature of a stat block for a spell, to the nearest free space to `to`.
+    params: { caster: creature, spell: spell, block: statBlock, to: cell }
+    do:
+      - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+      - let: { side: "tables.squaresBySize[block.size]" }
+      - let:
+          free: >-
+            cellsWithin(to, 30).filter(p, fits(p, side, block.burrow > 0)
+              && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
+      - if: "free.size() > 0"
+        then:
+          - create:
+              kind: creature
+              as: beast
+              fields:
+                name: block.name
+                seat: caster.seat
+                side: "spell.hostile ? 'uncontrolled' : caster.side"
+                statBlock: "[block]"
+                pos: "sortBy(free, free.map(p, distance(to, p))).first()"
+                initiative: caster.initiative
+                tieRank: caster.tieRank - 1
+                rolled: true
+                fresh: true
+                movement: 0
+                action: 0
+                bonus: 0
+                reaction: 1
+          - if: "mine.size() > 0"
             then:
-              - create:
-                  kind: creature
-                  as: beast
-                  fields:
-                    name: block.name
-                    seat: caster.seat
-                    side: "spell.hostile ? 'uncontrolled' : caster.side"
-                    statBlock: "[block]"
-                    pos: "sortBy(free, free.map(p, distance(to, p))).first()"
-                    initiative: caster.initiative
-                    tieRank: caster.tieRank - 1
-                    rolled: true
-                    fresh: true
-                    movement: 0
-                    action: 0
-                    bonus: 0
-                    reaction: 1
-              - if: "mine.size() > 0"
-                then:
-                  - link: { rel: raises, from: "mine[mine.size() - 1]", to: beast }
-              - set: { beast.hp: beast.hpMax }
-              # A spell that keeps nothing up raises a creature for good.
-              - if: "mine.size() > 0"
-                then:
-                  - emit: creature.summoned
-                    with: { creature: beast, work: "mine[mine.size() - 1]" }
-              - call: introduce
-                with: { who: beast }
-              - call: settle
+              - link: { rel: raises, from: "mine[mine.size() - 1]", to: beast }
+          - set: { beast.hp: beast.hpMax }
+          # A spell that keeps nothing up raises a creature for good.
+          - if: "mine.size() > 0"
+            then:
+              - emit: creature.summoned
+                with: { creature: beast, work: "mine[mine.size() - 1]" }
+          - call: introduce
+            with: { who: beast }
+          - call: settle
 
   reshape:
     doc: Gives a creature a spell's new shape, unless it saves against it or the shape is beyond it.

@@ -771,6 +771,7 @@ kinds:
               self.curBurrow].map(s,
               s <= 0 || self.halted ? 0 : cel.bind(now, max(0, s + self.speedNow - self.curSpeed),
                 cel.bind(cut, self.speedHalved ? floorDiv(now, 2) : now, self.overCapacity ? min(5, cut) : cut)))
+      pacifist: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't attack, so it is offered no attack, grapple or shove. A module that stops it adds a source." }
       flyOnly: { type: bool, combine: any, sources: { none: "false" }, doc: "It moves only by flying, and may share any creature's space." }
       riding: { type: bool, value: "self.rides.size() > 0" }
       squares:
@@ -908,6 +909,7 @@ reports:
       halted: bool
       blinded: bool
       shaped: bool
+      handless: bool
       burning: bool
       shield: bool
       spareShield: bool
@@ -1704,6 +1706,7 @@ procedures:
             halted: who.halted
             blinded: who.blinded
             shaped: who.shaped
+            handless: who.flyOnly
             burning: who.burning
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
@@ -1720,7 +1723,8 @@ procedures:
             grabs: who.grabs
             offHanded: who.offHanded
             mounted: who.mounted
-            charmers: "who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
+            # Those it won't be offered to attack: who charmed it, or everyone where it can't attack at all.
+            charmers: "who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: who.action
             bonus: who.bonus
@@ -2959,7 +2963,8 @@ intents:
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(far, feetBetween(me.pos, me.takes, at, 1),
-          !me.crowded && (me.attacksLeft > 0 || me.action > 0) && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
+          !me.crowded && !(reports.known[0].fields.self in me.charmers) && (me.attacksLeft > 0 || me.action > 0)
+            && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
             && !(('loading' in weapon.properties) && weapon.id in me.fired && me.attacksLeft > 0)
             && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
             && !((weapon.ranged || far > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
@@ -3181,7 +3186,7 @@ intents:
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.stowed)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2)
+        !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2)
     effects:
       - call: interact
         with: { who: actor }
@@ -3196,7 +3201,7 @@ intents:
     params:
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.held)" }
     gate: >-
-      cel.bind(me, reports.me[0].fields, !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0))
+      cel.bind(me, reports.me[0].fields, !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0))
     effects:
       - call: interact
         with: { who: actor }
@@ -3213,7 +3218,7 @@ intents:
       item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2
+        !me.crowded && !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2
           && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5
             && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
     effects:

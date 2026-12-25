@@ -1,3 +1,74 @@
 # Spells, Create or Destroy Water to Gaseous Form
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #326 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). The spells from Create or Destroy Water to
+Gaseous Form with a rule of their own are in
+[`content/spells-2.yaml`](../../../rulesets/dnd-5e-2024/content/spells-2.yaml),
+and their rules in
+[`modules/spells-2.yaml`](../../../rulesets/dnd-5e-2024/modules/spells-2.yaml),
+which finds each spell by its id. Rule by rule, with its tests:
+[the ledger](../../../rulesets/dnd-5e-2024/ledger.yaml).
+
+A spell cast from one of several sources keeps that source's numbers for all it
+does later: its saves, its attacks and its damage.
+
+## What a creature is offered
+
+| Spell | What is offered |
+|---|---|
+| Create Undead | `raiseUndead`, on Humanoid corpses within 10 feet or to `hold` those it has for another 24 hours; `addCorpse`; `command` |
+| Dancing Lights | `placeLight`, `moveLights` |
+| Delayed Blast Fireball | `throwBead`, to one that touches the bead and saves |
+| Detect Magic, Detect Thoughts | `seeAuras`, `probeThoughts`; the probed creature `shutOut` |
+| Dimension Door | `castDoor` |
+| Disintegrate | `disintegrateThing`, for an object or a wall of force |
+| Dispel Evil and Good | `breakEnchantment`, `dismissOutsider` |
+| Dispel Magic | `castDispel`, `castDispelArea` |
+| Dragon's Breath | `exhale` |
+| Dream | `nightmare` |
+| Druidcraft, Elementalism | `kindleFlame` |
+| Earthquake | `quakeFissure`; `collapseStructure`, on the GM's word |
+| Enlarge/Reduce | `castResize`, `resizeThing` |
+| Ensnaring Strike | `freeVines`, to one beside a creature of its side that is held |
+| Expeditious Retreat | `retreatDash` |
+| Eyebite | `gaze` |
+| Feather Fall | `castFeather`, as a creature falls |
+| Find Familiar | `callFamiliar`, `familiarEyes`, `deliverTouch`, `dismissFamiliar`, `recallFamiliar` |
+| Fire Storm | `castStorm`, `addCube`, `stopStorm` |
+| Flame Blade | `slashBlade`, `dropBlade`, `evokeBlade` |
+| Flaming Sphere | `rollSphere` |
+| Forbiddance | `chooseBane` |
+| Freedom of Movement | `slipFree` |
+| Freezing Sphere | `holdGlobe`, `throwGlobe` |
+| Gaseous Form | `seep`, through bars; `endMist` |
+| Summon Dragon | `pickResistance`, `spiritBreath` |
+
+## Familiars and what lies where it fell
+
+A familiar takes the form of any Beast of Challenge Rating 0 whose stat block is
+in the match, as a Celestial, Fey or Fiend. What it wields and carries stays in
+its space when it goes. So does a magic item of a creature Disintegrate turns to
+dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
+`gatherItem`.
+
+## Where a spell does less than the SRD
+
+| Spell | Not done |
+|---|---|
+| Create Undead | Night is the GM's to hold the caster to. One onyx pays for a casting, not one a corpse. The four undead attack with their first attack and its Necrotic damage, without their other attacks and traits. The command has no range. |
+| Disguise Self | Nothing is told what a creature looks like, so the changed look is played. |
+| Earthquake | The GM says what is a structure, and brings it down. A fissure is one cell, and on a map with nothing below it is Difficult Terrain. |
+| Enlarge/Reduce | A weapon on the map has no size. |
+| Floating Disk | Nothing is put on the disk. |
+
+## What other modules can use
+
+| Name | Where | What it says |
+|---|---|---|
+| `pacifist` | `combat` | It can't attack, so it is offered no attack, grapple or shove. |
+| `handless` (report `me`) | `combat` | It handles no objects. A creature that moves only by flying is. |
+| `turned` | `core` | A creature type in place of its stat block's. |
+| `flyOnly`, `sizeShift` | `combat`, `core` | It moves only by flying; it is a size larger or smaller. |
+| `hp.dropping`, `death.coming` | `core` | A creature is about to drop to 0 Hit Points, or to die without damage. |
+| `spell.riding` | `spell-rules` | A spell is riding a hit. |
+| `creature.summoned` | `summons` | A casting that keeps its creature up has brought one. |
+| `bring` | `summons` | Brings a creature of any stat block for a spell. |
