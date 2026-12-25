@@ -891,7 +891,10 @@ export class Match {
           throw new RuleError('invalid-value', `${link.rel} joins a ${relation.from} to a ${relation.to}`);
         }
         refuseShared(registry, link.from, scratch.entities[link.from]);
-        stage({ t: op, ...link });
+        // A link that exists is not made again, as with the `link` effect. A replay, which alone overrides rolls this
+        // way, makes what its log holds: a log of v2.0.0 may hold a repeat.
+        const exists = scratch.links[link.rel]?.some(([a, b]) => a === link.from && b === link.to);
+        if (!(op === 'link' && exists && this.replayRoll === null)) stage({ t: op, ...link });
       }
     }
     if (events.length === 0) return;

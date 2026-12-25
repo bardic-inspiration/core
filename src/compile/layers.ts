@@ -42,24 +42,28 @@ const define = (target: Record<string, Json>, key: string, value: Json): void =>
 
 const equal = (a: Json, b: Json): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** A call gives arguments by position, so the params of a function or a path are one list: merging two would reorder it. */
+const POSITIONAL = /^(functions|space\.paths)\.[^.]+\.params$/;
+
 /**
  * Merges `source` into `target` within one layer. Maps merge by key, lists of
  * scalars union, lists of objects append, and two different values at the
  * same place are a conflict.
  */
-function mergeInto(target: Record<string, Json>, source: Record<string, Json>, path: string, issues: Issue[]): void {
+function mergeInto(target: Record<string, Json>, source: Record<string, Json>, root: string, issues: Issue[], path = ''): void {
   for (const [key, value] of Object.entries(source)) {
     const at = path ? `${path}.${key}` : key;
     const existing = own(target, key);
+    const conflict = () => issues.push({ code: 'duplicate', path: root ? `${root}.${at}` : at, message: 'declared twice with different values' });
     if (existing === undefined) define(target, key, structuredClone(value));
-    else if (isObject(existing) && isObject(value)) mergeInto(existing, value, at, issues);
+    else if (POSITIONAL.test(at)) {
+      if (!equal(existing, value)) conflict();
+    } else if (isObject(existing) && isObject(value)) mergeInto(existing, value, root, issues, at);
     else if (Array.isArray(existing) && Array.isArray(value)) {
       for (const item of value) {
         if (isObject(item) || !existing.some((have) => equal(have, item))) existing.push(structuredClone(item));
       }
-    } else if (!equal(existing, value)) {
-      issues.push({ code: 'duplicate', path: at, message: 'declared twice with different values' });
-    }
+    } else if (!equal(existing, value)) conflict();
   }
 }
 
@@ -166,8 +170,7 @@ function mergeExtension(
         define(target, key, structuredClone(value));
         wrote(at);
       } else refuse('adds this');
-    } else if (/^functions\.[^.]+\.params$/.test(at) && !equal(existing, value)) {
-      // A call gives arguments by position, so a function's params are one list, and merging two would reorder it.
+    } else if (POSITIONAL.test(at) && !equal(existing, value)) {
       if (isOpen(open, at, 'replace')) {
         define(target, key, structuredClone(value));
         wrote(at);

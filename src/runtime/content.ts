@@ -138,7 +138,8 @@ export function loadContent(registry: Registry, docs: unknown[]): ContentLibrary
       if (!kindOf(id)!.shared) return;
       // A template is copied for each placement, so a shared entry would have no one copy to link to.
       if (!kindOf(link.to)!.shared) return against(id, 'invalid', `${at}.to`, `a shared entry links only to shared entries, and "${link.to}" is a template`);
-      state = apply(state, { t: 'link', rel: link.rel, from: id, to: link.to });
+      // A repeat is one link, as it is in a match.
+      if (!state.links[link.rel]?.some(([a, b]) => a === id && b === link.to)) state = apply(state, { t: 'link', rel: link.rel, from: id, to: link.to });
     });
   }
 

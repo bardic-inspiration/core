@@ -69,7 +69,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
-| `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
+| `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. A `link` that exists writes nothing. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
 `compile` takes `{ kit?, base, modules?, extensions? }`, where `modules` are the
@@ -464,10 +464,9 @@ by `src/index.ts` or `src/kit.ts`):
     and not in `scenarios`, as `{ doc, load(characters) }`. `load` gives the
     `Scenario`, with the project's maps, content and host. Anything wrong with it
     beside its empty slots refuses the project. A scenario link that may name
-    what a character brings, and the checks of the entities it joins, wait for
-    `load`. Every other check of the scenario's own entities is made as the
-    scenario stands, so one that reads what a character brings some other way
-    (through `all`, say) refuses the project.
+    what a character brings waits for `load`, as does a check that fails having
+    read what may yet change: the entities of a kind (`all`), either end of
+    such a link, or who links to a shared entity.
 - `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
   plays the same matrix as `simulate` across Node worker threads:
   - `setup` is a module URL or file path whose default export (`WorkerSetup`)
