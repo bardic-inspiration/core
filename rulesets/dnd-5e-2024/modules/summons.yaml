@@ -1,0 +1,306 @@
+# Spells that bring a creature, and spells that change one's shape. The forms a spell has are stat blocks it `calls`,
+# named in `variants` for its caster to choose among.
+format: 4
+module: { id: summons, title: Summoning and changing shape }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic, lasting]
+
+tables:
+  # Challenge Ratings in eighths, to compare them.
+  crEighths:
+    { "0": 0, "1/8": 1, "1/4": 2, "1/2": 4, "1": 8, "2": 16, "3": 24, "4": 32, "5": 40, "6": 48, "7": 56, "8": 64, "9": 72,
+      "10": 80, "11": 88, "12": 96, "13": 104, "14": 112, "15": 120, "16": 128, "17": 136, "18": 144, "19": 152,
+      "20": 160, "21": 168, "22": 176, "23": 184, "24": 192, "25": 200, "26": 208, "27": 216, "28": 224, "29": 232,
+      "30": 240 }
+
+kinds:
+  creature:
+    fields:
+      fresh: { type: bool, default: false, carry: true, doc: "Summoned this turn, with no turn of its own yet." }
+    derived:
+      acExtra: { sources: { summoned: "self.raisedBy.size() > 0 ? self.raisedBy[0].spell.acPerSlot * self.raisedBy[0].level : 0" } }
+      hpBoost:
+        sources:
+          summoned: >-
+            self.raisedBy.size() > 0
+              ? self.raisedBy[0].spell.hpPerLevel * max(0, self.raisedBy[0].level - self.raisedBy[0].spell.level) : 0
+      toHit: { sources: { summoned: "self.raisedBy.size() > 0 && self.raisedBy[0].spell.casterAttack ? self.raisedBy[0].caster.spellAttack : -1000" } }
+  spell:
+    fields:
+      variants: { type: "list<string>", default: [], public: true, doc: Ids of the stat blocks it calls that its caster may choose. }
+      hpPerLevel: { type: int, default: 0, public: true, doc: "Hit Points a summoned creature gains for each slot level above the spell's." }
+      acPerSlot: { type: int, default: 0, public: true, doc: "Added to a summoned creature's Armor Class for each level of the slot." }
+      casterAttack: { type: bool, default: false, public: true, doc: "A summoned creature attacks with its caster's spell attack bonus." }
+      commandCosts: { type: bool, default: false, public: true, doc: "Commanding the summoned creature takes a Bonus Action, without which it Dodges." }
+      outlives: { type: bool, default: false, public: true, doc: "The creature stays, out of control, when the spell ends." }
+      crLimit: { type: bool, default: false, public: true, doc: "A new shape's Challenge Rating is at most the target's, or its level." }
+
+relations:
+  calls: { from: spell, to: statBlock, inverse: calledBy }
+  raises: { from: ongoing, to: creature, inverse: raisedBy, carry: true }
+  changes: { from: ongoing, to: shape, inverse: changedBy, carry: true }
+
+functions:
+  blockHp:
+    doc: A stat block's Hit Points, at the average of its Hit Dice.
+    params: { block: statBlock }
+    type: int
+    value: >-
+      max(1, floorDiv(block.hitDice * (tables.hitDie[block.size] + 1), 2) + block.hitDice * floorDiv(block.ability['con'] - 10, 2))
+
+signals:
+  creature.summoned: { params: { creature: creature, work: ongoing } }
+
+reactions:
+  - on: spell.ended
+    do:
+      - withdraw: { to: caster, report: servants, key: work.id }
+      - each: beast
+        in: work.raises
+        do:
+          - if: work.spell.outlives
+            then:
+              - set: { beast.side: "'uncontrolled'" }
+            else:
+              # It vanishes. It stays an entity, out of the fight, so that nothing that names it is left naming nothing.
+              - if: "!beast.defeated"
+                then:
+                  - set: { beast.hp: 0, beast.tempHp: 0, beast.dead: true, beast.defeated: true }
+      - each: worn
+        in: work.changes
+        do:
+          - each: who
+            in: "all.creature.filter(c, c.wears.exists(f, f.id == worn.id))"
+            do:
+              - call: endShape
+                with: { creature: who }
+  - on: creature.told
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == who && w.spell.commandCosts && w.raises.size() > 0)"
+        do:
+          - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id } }
+  - on: turn.start
+    doc: A summoned creature given no command, where one costs, or whose summoner can do nothing, takes the Dodge action.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.raises.size() > 0)"
+        do:
+          - set: { work.kept: false }
+      - if: >-
+          actor.raisedBy.size() > 0 && (!actor.raisedBy[0].caster.able
+            || (actor.raisedBy[0].spell.commandCosts && !actor.raisedBy[0].kept))
+        then:
+          - set: { actor.dodging: true, actor.action: 0, actor.bonus: 0 }
+  - on: turn.end
+    doc: >-
+      A summoned creature takes its turn right after its caster's. One brought this round has no place in it yet, and is
+      given its turn here. A new shape that has ended ends its spell.
+    do:
+      - each: beast
+        in: "all.creature.filter(c, c.fresh && !c.defeated && c.raisedBy.exists(w, w.caster == actor))"
+        do:
+          - set: { beast.fresh: false }
+          - emit: turn.start
+            with: { actor: beast }
+          - if: "beast.able || (!beast.halted && beast.movement > 0)"
+            then:
+              - call: refresh
+                with: { who: beast }
+              - prompt:
+                  agent: beast
+                  offer: [turn]
+                  repeat: true
+          - emit: turn.end
+            with: { actor: beast }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.spell.form == 'shape' && w.changes.size() == 0)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+intents:
+  castSummon:
+    doc: >-
+      Cast a spell that brings a creature, into a free space beside one the caster knows of. It is on the caster's side,
+      plays from the caster's seat and takes its turn right after the caster's.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && s.form == 'summon'
+              && (s.id in reports.magicState[0].fields.ready || (s.castSeconds == 0 && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      variant: { type: string, in: "spell.variants" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cellsWithin(me.pos, spell.range).filter(p, !solid(p) && rests(p, 1)
+              && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
+              && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
+    effects:
+      - call: spend
+        with: { caster: actor, spell: spell }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        as: { works: works }
+      - if: works
+        then:
+          - call: summon
+            with: { caster: actor, spell: spell, variant: variant, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  castShape:
+    doc: >-
+      Cast a spell that gives a creature a new shape. An unwilling one, of another side, saves against it.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'shape'
+              && (s.id in reports.magicState[0].fields.ready || (s.castSeconds == 0 && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      variant: { type: string, in: "spell.variants" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, spell.reach == 'self' ? c.key == reports.known[0].fields.self
+            : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+          !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= (spell.reach == 'feet' ? spell.range : 5)
+            && clearLine(me.pos, me.takes, there.pos, there.takes)))
+    effects:
+      - call: spend
+        with: { caster: actor, spell: spell }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        as: { works: works }
+      - if: works
+        then:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: reshape
+                with: { caster: actor, spell: spell, variant: variant, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  command:
+    doc: Command a creature it summoned, which takes a Bonus Action where the spell says so.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.servants.map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { work.kept: true }
+      - call: refresh
+        with: { who: actor }
+
+reports:
+  # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id.
+  servants:
+    recall: false
+    fields: { spell: string }
+
+procedures:
+  summon:
+    doc: Brings the creature of a spell's stat block to the nearest free space to `to`.
+    params: { caster: creature, spell: spell, variant: string, to: cell }
+    do:
+      - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+      - each: block
+        in: "spell.calls.filter(b, b.id == variant)"
+        do:
+          - let: { side: "tables.squaresBySize[block.size]" }
+          - let:
+              free: >-
+                cellsWithin(to, 30).filter(p, fits(p, side, block.burrow > 0)
+                  && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
+          - if: "free.size() > 0"
+            then:
+              - create:
+                  kind: creature
+                  as: beast
+                  fields:
+                    name: block.name
+                    seat: caster.seat
+                    side: caster.side
+                    statBlock: "[block]"
+                    pos: "sortBy(free, free.map(p, distance(to, p))).first()"
+                    initiative: caster.initiative
+                    tieRank: caster.tieRank - 1
+                    rolled: true
+                    fresh: true
+                    movement: 0
+                    action: 0
+                    bonus: 0
+                    reaction: 1
+              - if: "mine.size() > 0"
+                then:
+                  - link: { rel: raises, from: "mine[mine.size() - 1]", to: beast }
+              - set: { beast.hp: beast.hpMax }
+              - emit: creature.summoned
+                with: { creature: beast, work: "mine[mine.size() - 1]" }
+              - call: introduce
+                with: { who: beast }
+              - call: settle
+
+  reshape:
+    doc: Gives a creature a spell's new shape, unless it saves against it or the shape is beyond it.
+    params: { caster: creature, spell: spell, variant: string, target: creature }
+    do:
+      - let: { willing: "target.side == caster.side", taken: false }
+      - if: "!willing"
+        then:
+          - call: savingThrow
+            with: { creature: target, ability: spell.save, dc: caster.spellDc }
+            as: { saved: saved }
+          - let: { willing: "!saved" }
+      - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+      - each: block
+        in: >-
+          spell.calls.filter(b, b.id == variant && willing && (!spell.crLimit || tables.crEighths[b.cr]
+            <= (target.characterLevel > 0 ? 8 * target.characterLevel : tables.crEighths[target.ownCr])))
+        do:
+          - call: takeShape
+            with: { creature: target, form: block, keeps: "'polymorph'", temporary: blockHp(block), lasts: 0 }
+          - if: "mine.size() > 0 && target.shaped"
+            then:
+              - link: { rel: changes, from: "mine[mine.size() - 1]", to: "target.wears[0]" }
+              - let: { taken: true }
+      - if: "!taken && mine.size() > 0"
+        then:
+          - call: endSpell
+            with: { work: "mine[mine.size() - 1]" }

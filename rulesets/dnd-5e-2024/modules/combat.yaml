@@ -348,7 +348,8 @@ functions:
     value: >-
       cellAt(c).light == 'bright' ? 2
         : ([cellAt(c).light == 'dim' ? 1 : 0]
-          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))).max()
+          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))
+          + all.glow.map(g, !lineOfSight(g.pos, c) ? 0 : distance(g.pos, c) <= g.bright ? 2 : (distance(g.pos, c) <= g.reach ? 1 : 0))).max()
   fogged:
     doc: Whether Heavy Obscurement lies on the line between two cells, either end included.
     params: { a: cell, b: cell }
@@ -705,6 +706,7 @@ kinds:
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
       canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
+      toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
       speedExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to or taken from Speed by what a module above keeps." }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
@@ -798,6 +800,16 @@ kinds:
       speedBonus: { type: int, default: 0 }
       hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
+
+  glow:
+    doc: Something set down that sheds light where it lies. Everyone sees the light, so it is public.
+    public: true
+    content: template
+    fields:
+      pos: { type: cell, public: true }
+      bright: { type: int, default: 0, public: true, doc: Feet of Bright Light it sheds. }
+      reach: { type: int, default: 0, public: true, doc: Feet to the far edge of its Dim Light. }
+      item: { type: string, default: "", public: true, doc: The id of the item that sheds it. }
 
   loose:
     doc: A weapon lying on the map, thrown or let fall.
@@ -2034,7 +2046,7 @@ procedures:
               attacker: attacker
               target: victim
               ability: attack.ability
-              bonus: "attacker.pb + modifier"
+              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
               ranged: attack.ranged
               normalRange: "attack.ranged ? attack.range : attack.reach"
               unwieldy: "wet && (attack.ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"

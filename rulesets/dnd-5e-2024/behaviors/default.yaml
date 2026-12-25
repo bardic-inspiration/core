@@ -40,6 +40,11 @@ behaviors:
       shake: -1
       throwOff: -1
       moveSpell: -1
+      castSummon: -1
+      castShape: -1
+      command: -1
+      setDown: -1
+      takeUp: -1
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -130,6 +135,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -225,6 +235,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -326,6 +341,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -406,6 +426,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -501,6 +526,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -620,6 +650,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -717,6 +752,11 @@ behaviors:
       shake: 0
       throwOff: 0
       moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1

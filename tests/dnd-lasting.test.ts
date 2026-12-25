@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, offers, rule, table, time, value, type Table, type Who } from './dnd-table.ts';
+import { readContent } from '../src/load.ts';
+import { fields, offers, registry, rule, table, time, value, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'bestow', range: 60, lasts: 60, ...more } });
@@ -475,5 +476,183 @@ describe('areas that last', () => {
     const match = cast({ disperses: true, dice: 0, shroud: 'heavy' }, []);
     rule(match, 'a', 'blowAway', { at: cell(6, 2) });
     expect(works(match)).toEqual([]);
+  });
+});
+
+const HOUND = {
+  id: 'hound-stats', kind: 'statBlock',
+  fields: { name: 'Hound', size: 'medium', cr: '1/4', hitDice: 2, ac: 12, speed: 40, creatureType: 'beast', ability: { str: 14, dex: 14, con: 12, int: 3, wis: 12, cha: 6 } },
+};
+const BITE = { id: 'hound-bite', kind: 'attack', fields: { name: 'Bite', ability: 'str', die: 6, damageType: 'piercing' } };
+const called = (from: string) => ({ entities: [HOUND, BITE], links: [{ rel: 'calls', from, to: 'hound-stats' }, { rel: 'strikes', from: 'hound-stats', to: 'hound-bite' }] });
+const summoned = (match: Match) => Object.entries(match.state.entities).find(([, e]) => e.kind === 'creature' && (e.fields as any).name === 'Hound')?.[0]!;
+
+describe('summoning', () => {
+  const pack = (more: Record<string, unknown> = {}, who: Parameters<typeof party>[1] = {}) => {
+    const match = party([spell('s', { form: 'summon', range: 60, variants: ['hound-stats'], concentration: true, ...more })], { b: { at: [8, 2] }, ...who }, called('s'));
+    act(match, 'a', 'castSummon', { spell: 's', variant: 'hound-stats', to: cell(2, 1) });
+    return match;
+  };
+
+  it('brings a creature of a stat block, on the caster’s side and seat', () => {
+    const match = pack();
+    const hound = summoned(match);
+    expect([fields(match, hound).side, fields(match, hound).seat, fields(match, hound).pos, fields(match, hound).hp]).toEqual(['red', 'a', cell(2, 1), 11]);
+  });
+
+  it('gives it its turn right after its caster’s', () => {
+    const match = pack();
+    act(match, 'a', 'endTurn');
+    const next = rollSaves(match)!;
+    expect([next.seat, next.options.some((o) => o.intent === 'move')]).toEqual(['a', true]);
+    expect(value(match, summoned(match), 'movement')).toBe(40);
+  });
+
+  it('has it Dodge when a command costs a Bonus Action and none is given', () => {
+    const idle = pack({ commandCosts: true });
+    act(idle, 'a', 'endTurn');
+    expect([value(idle, summoned(idle), 'dodging'), value(idle, summoned(idle), 'action')]).toEqual([true, 0]);
+    const told = pack({ commandCosts: true });
+    act(told, 'a', 'command');
+    act(told, 'a', 'endTurn');
+    expect(value(told, summoned(told), 'action')).toBe(1);
+  });
+
+  it('vanishes when the spell ends, and drops out at 0 Hit Points', () => {
+    const match = pack();
+    const hound = summoned(match);
+    act(match, 'a', 'dismiss');
+    expect(fields(match, hound).defeated).toBe(true);
+    const hit = pack();
+    hurt(hit, summoned(hit), 20);
+    expect(fields(hit, summoned(hit)).defeated).toBe(true);
+  });
+
+  it('takes its Hit Points, Armor Class and attack from the slot and the caster where the spell says so', () => {
+    const match = party([spell('s', { form: 'summon', variants: ['hound-stats'], hpPerLevel: 10, acPerSlot: 1, casterAttack: true })], { b: { at: [8, 2] } }, called('s'));
+    act(match, 'a', 'castSummon', { spell: 's', slot: 3, variant: 'hound-stats', to: cell(2, 1) });
+    const hound = summoned(match);
+    expect([fields(match, hound).hp, value(match, hound, 'armorClass'), value(match, hound, 'toHit')]).toEqual([31, 15, value(match, 'a', 'spellAttack')]);
+  });
+});
+
+describe('changing shape', () => {
+  const shift = (more: Record<string, unknown>, target: string, rolls: number[] = [], who: Parameters<typeof party>[1] = {}) => {
+    const match = party([spell('s', { form: 'shape', variants: ['hound-stats'], concentration: true, save: 'wis', ...more })], who, { rolls, ...called('s') });
+    act(match, 'a', 'castShape', { spell: 's', variant: 'hound-stats', target });
+    return match;
+  };
+
+  it('takes the shape’s statistics, with its Hit Points as Temporary Hit Points', () => {
+    const match = shift({}, 'c');
+    expect([value(match, 'c', 'curSpeed'), fields(match, 'c').tempHp, value(match, 'c', "curAbility['int']"), value(match, 'c', 'canSpeak'), fields(match, 'c').hp]).toEqual([40, 11, 3, false, 22]);
+  });
+
+  it('is saved against by a creature that is not willing', () => {
+    expect(value(shift({}, 'b', [20]), 'b', 'shaped')).toBe(false);
+    expect(value(shift({}, 'b', [1]), 'b', 'shaped')).toBe(true);
+  });
+
+  it('is no higher in Challenge Rating than the creature, where the spell limits it', () => {
+    const low = shift({ crLimit: true }, 'c', [], { c: { at: [2, 2], fields: { cr: '1/8' } } });
+    expect([value(low, 'c', 'shaped'), works(low)]).toEqual([false, []]);
+  });
+
+  it('ends with the spell, when the creature gets back its own shape and loses the Temporary Hit Points', () => {
+    const match = shift({}, 'c');
+    act(match, 'a', 'dismiss');
+    expect([value(match, 'c', 'shaped'), value(match, 'c', 'curSpeed'), fields(match, 'c').tempHp]).toEqual([false, 30, 0]);
+  });
+
+  it('ends when its Temporary Hit Points run out, and the spell with it', () => {
+    const match = shift({}, 'c');
+    hurt(match, 'c', 12);
+    expect([value(match, 'c', 'shaped'), fields(match, 'c').hp]).toEqual([false, 21]);
+    until(match, 'c');
+    until(match, 'a');
+    expect(works(match)).toEqual([]);
+  });
+});
+
+describe('light', () => {
+  const dark = { rows: ['................', '................', '................'], legend: { '.': { terrain: 'open', light: 'dark' } } };
+  const lightAt = (match: Match, x: number, y: number) => read(match, `lightOn(cell(${x}, ${y}, 0))`);
+
+  it('is shed by a lit lamp that nobody holds, until it burns out', () => {
+    const lamp = { id: 'lamp', kind: 'item', fields: { name: 'lamp', burns: true, lit: true, burnSeconds: 60, brightRadius: 10, dimRadius: 10 } };
+    const match = party([], {}, { entities: [lamp], links: [{ rel: 'holds', from: 'a', to: 'lamp' }], space: { width: 16, height: 5, levels: 4 } });
+    act(match, 'a', 'setDown', { item: 'lamp' });
+    expect(read(match, 'all.glow.map(g, g.reach)')).toEqual([20]);
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(read(match, 'all.glow.map(g, g.reach)')).toEqual([]);
+  });
+
+  it('is shed by a creature a spell makes a light, and by what is set down, and taken up again', () => {
+    const match = party([spell('s', { sheds: 10, shedsDim: 10, lasts: 60, level: 0 })]);
+    act(match, 'a', 'cast', { spell: 's', target: 'c' });
+    expect([value(match, 'c', 'shineBright'), value(match, 'c', 'shineReach')]).toEqual([10, 20]);
+    const lamp = { id: 'lamp', kind: 'item', fields: { name: 'lamp', burns: true, lit: true, burnSeconds: 600, brightRadius: 10, dimRadius: 10 } };
+    const held = party([], {}, { entities: [lamp], links: [{ rel: 'holds', from: 'a', to: 'lamp' }] });
+    act(held, 'a', 'setDown', { item: 'lamp' });
+    act(held, 'a', 'takeUp', { item: 'lamp' });
+    expect([read(held, 'all.glow.map(g, g.reach)'), value(held, 'a', 'shineReach')]).toEqual([[], 20]);
+  });
+});
+
+describe('the spells in content', () => {
+  const content = readContent(registry, 'dnd-5e-2024');
+  const from = (...ids: string[]) => ids.map((id) => { const { kind, fields } = content.entries.get(id)!; return { id, kind, fields: { ...fields } }; });
+  const linked = (...ids: string[]) => ids.flatMap((id) => (content.entries.get(id)!.links ?? []).map((link) => ({ rel: link.rel, from: id, to: link.to })));
+  /** A caster of level 9 who knows one spell from content, with what its stat blocks link to. */
+  const knowing = (id: string, more: string[] = [], who: Parameters<typeof party>[1] = {}, rolls: number[] = []) => {
+    const ids = [id, ...more];
+    return party([], { ...who, a: { knows: [id], fields: { fullCasterLevels: 9, noMaterial: true } } }, { rolls, entities: from(...ids), links: linked(...ids) });
+  };
+
+  it('Light makes what it touches shine', () => {
+    const match = knowing('light');
+    act(match, 'a', 'cast', { spell: 'light', target: 'c' });
+    expect([value(match, 'c', 'shineBright'), value(match, 'c', 'shineReach')]).toEqual([20, 40]);
+  });
+
+  it('Bless takes up to three, and Invisibility hides until its target attacks', () => {
+    const blessed = knowing('bless');
+    act(blessed, 'a', 'cast', { spell: 'bless', slot: 1, target: 'c' });
+    act(blessed, 'a', 'aim', { target: 'a' });
+    act(blessed, 'a', 'stopAiming');
+    expect(['a', 'c'].map((id) => value(blessed, id, 'boons.size()'))).toEqual([1, 1]);
+    const unseen = knowing('invisibility');
+    act(unseen, 'a', 'cast', { spell: 'invisibility', slot: 2, target: 'c' });
+    expect(has(unseen, 'c', 'invisible')).toBe(true);
+  });
+
+  it('Detect Magic is cast as a Ritual, and Fog Cloud fills a place with fog', () => {
+    const rite = knowing('detect-magic');
+    act(rite, 'a', 'beginCast', { spell: 'detect-magic', rite: true });
+    expect(read(rite, 'all.ongoing.map(w, w.pending)')).toEqual([600]);
+    const fog = knowing('fog-cloud');
+    act(fog, 'a', 'castAt', { spell: 'fog-cloud', slot: 1, mark: 'b' });
+    expect(read(fog, 'cellsWithin(cell(6, 2, 0), 5).exists(p, onMap(p) && cellAt(p).obscure == \'heavy\')')).toBe(true);
+  });
+
+  it('Animate Dead raises a Skeleton after a minute, which stays when the spell ends', () => {
+    const match = knowing('animate-dead', ['skeleton-stats', 'skeleton-shortsword']);
+    act(match, 'a', 'beginCast', { spell: 'animate-dead', slot: 3 });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'skeleton-stats', to: cell(2, 1) });
+    const skeleton = Object.entries(match.state.entities).find(([, e]) => (e.fields as any).name === 'Skeleton' && e.kind === 'creature')![0];
+    expect([fields(match, skeleton).hp, value(match, skeleton, 'armorClass')]).toEqual([13, 14]);
+    rule(match, 'a', 'advanceTime', { seconds: 86400 });
+    expect([fields(match, skeleton).defeated, fields(match, skeleton).side]).toEqual([false, 'uncontrolled']);
+  });
+
+  it('Spirit Guardians surrounds its caster, and Polymorph turns a creature into a Wolf', () => {
+    const aura = knowing('spirit-guardians', [], { b: { at: [4, 2] } }, [2, 2, 2, 1]);
+    act(aura, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });
+    act(aura, 'a', 'include', { take: true });
+    expect(fields(aura, 'b').hp).toBe((value(aura, 'b', 'hpMax') as number) - 6);
+    const wolf = knowing('polymorph', ['wolf-stats', 'wolf-bite'], { c: { at: [2, 2], fields: { cr: '1' } } });
+    act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, variant: 'wolf-stats', target: 'c' });
+    expect([value(wolf, 'c', 'curSpeed'), fields(wolf, 'c').tempHp]).toEqual([40, 11]);
   });
 });

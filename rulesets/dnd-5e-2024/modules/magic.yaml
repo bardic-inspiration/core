@@ -12,7 +12,7 @@ enums:
   castTime: [action, bonus, reaction]
   # How a spell resolves. Spells are content; these are the parts the rules know, each with its numbers left open. A
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
-  spellForm: [attack, save, darts, heal, temporary, bestow, area, ward, counter, step, ground, special]
+  spellForm: [attack, save, darts, heal, temporary, bestow, area, ward, counter, step, ground, summon, shape, special]
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the

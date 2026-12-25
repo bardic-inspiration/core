@@ -617,6 +617,11 @@ reactions:
               - if: flame.consumable
                 then:
                   - destroy: flame
+      # A light set down goes out with what sheds it.
+      - each: dead
+        in: "all.glow.filter(g, !all.item.exists(i, i.id == g.item && i.lit))"
+        do:
+          - destroy: dead
       - each: hurt
         in: "all.item.filter(i, i.selfRepairs && i.hp > 0 && i.hp < i.hpMax)"
         do:
@@ -1721,6 +1726,50 @@ intents:
           - if: "actor.action > 0"
             then:
               - set: { actor.action: "actor.action - 1", flame.lit: false }
+      - call: refresh
+        with: { who: actor }
+
+  setDown:
+    doc: "Set a lit light down where it stands, which takes a hand's movement and no action. It goes on shining there."
+    actor: creature
+    gate: "!reports.me[0].fields.crowded"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.lit && !g.fields.cone).map(g, g.key) : []"
+    effects:
+      - each: flame
+        in: "targets(item)"
+        do:
+          - create:
+              kind: glow
+              as: left
+              fields:
+                pos: actor.pos
+                bright: "flame.hooded ? 0 : flame.brightRadius"
+                reach: "flame.hooded ? 5 : flame.brightRadius + flame.dimRadius"
+                item: flame.id
+          - unlink: { rel: holds, from: actor, to: flame }
+          - withdraw: { to: actor, report: gear, key: flame.id }
+      - call: refresh
+        with: { who: actor }
+
+  takeUp:
+    doc: Pick up a light set down within 5 feet, as the free object interaction of a turn.
+    actor: creature
+    params:
+      item: { type: string, in: "all.glow.filter(g, distance(reports.me[0].fields.pos, g.pos) <= 5).map(g, g.item)" }
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded"
+    effects:
+      - each: flame
+        in: "all.item.filter(i, i.id == item)"
+        do:
+          - link: { rel: holds, from: actor, to: flame }
+      - each: left
+        in: "all.glow.filter(g, g.item == item)"
+        do:
+          - destroy: left
       - call: refresh
         with: { who: actor }
 

@@ -58,3 +58,44 @@ entries:
   healing-word:
     kind: spell
     fields: { name: Healing Word, level: 1, form: heal, time: bonus, somatic: false, range: 60, dice: 2, die: 4, dicePerLevel: 2, addsModifier: true }
+  # Spells that last.
+  light:
+    kind: spell
+    fields: { name: Light, level: 0, form: bestow, reach: touch, somatic: false, material: true, sheds: 20, shedsDim: 20, lasts: 3600, endsOnRecast: true }
+  bless:
+    kind: spell
+    fields:
+      { name: Bless, level: 1, school: enchantment, form: bestow, range: 30, material: true, targets: 3, targetsPerLevel: 1, bonusDie: 4, bonusOn: [attack, save],
+        concentration: true, lasts: 60 }
+  detect-magic:
+    kind: spell
+    fields: { name: Detect Magic, level: 1, school: divination, form: special, reach: self, ritual: true, concentration: true, lasts: 600 }
+  fog-cloud:
+    kind: spell
+    fields:
+      { name: Fog Cloud, level: 1, school: conjuration, form: area, shape: sphere, size: 20, sizePerLevel: 20, range: 120, shroud: heavy, disperses: true,
+        concentration: true, lasts: 3600 }
+  invisibility:
+    kind: spell
+    fields:
+      { name: Invisibility, level: 2, school: illusion, form: bestow, reach: touch, material: true, targetsPerLevel: 1, applies: invisible,
+        endsOn: [offensiveAct], concentration: true, lasts: 3600 }
+  animate-dead:
+    kind: spell
+    fields:
+      { name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats],
+        commandCosts: true, outlives: true, lasts: 86400 }
+    links:
+      - { rel: calls, to: skeleton-stats }
+  spirit-guardians:
+    kind: spell
+    fields:
+      { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true,
+        triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
+  polymorph:
+    kind: spell
+    fields:
+      { name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, variants: [wolf-stats], save: wis, crLimit: true,
+        concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }

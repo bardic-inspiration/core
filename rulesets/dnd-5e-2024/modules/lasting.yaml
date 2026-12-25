@@ -45,6 +45,8 @@ kinds:
       grantsSwim: { type: int, default: 0, public: true }
       grantsHover: { type: bool, default: false, public: true }
       grantsSpiderClimb: { type: bool, default: false, public: true }
+      sheds: { type: int, default: 0, public: true, doc: "Feet of Bright Light the creature it is on sheds." }
+      shedsDim: { type: int, default: 0, public: true, doc: "Feet of Dim Light beyond that." }
       endsOn: { type: list<spellEnd>, default: [], public: true }
       throwOffTime: { type: castTime, default: action, public: true, doc: What throwing it off takes. }
       tether: { type: int, default: 0, public: true, doc: "The spell ends when its caster and a creature it keeps get farther apart than this, or never when 0." }
@@ -75,6 +77,8 @@ kinds:
       curFly: { sources: { spells: "([0] + self.boons.map(b, b.grantsFly)).max()" } }
       curClimb: { sources: { spells: "([0] + self.boons.map(b, b.grantsClimb)).max()" } }
       curSwim: { sources: { spells: "([0] + self.boons.map(b, b.grantsSwim)).max()" } }
+      shineBright: { sources: { spells: "([0] + self.boons.map(b, b.sheds)).max()" } }
+      shineReach: { sources: { spells: "([0] + self.boons.map(b, b.sheds > 0 || b.shedsDim > 0 ? b.sheds + b.shedsDim : 0)).max()" } }
       canHover: { sources: { spells: "self.boons.exists(b, b.grantsHover)" } }
       spider: { sources: { spells: "self.boons.exists(b, b.grantsSpiderClimb)" } }
       acExtra: { sources: { spells: "([0] + self.boons.map(b, b.acBonus)).sum()" } }

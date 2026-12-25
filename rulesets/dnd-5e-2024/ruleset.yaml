@@ -10,7 +10,7 @@
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
 ruleset: { id: dnd-5e-2024, version: 0.17.0, title: D&D 5e (SRD 5.2) }
-modules: [core, equipment, combat, magic, lasting, zones, gear, trade, toolbox, ice-knife]
+modules: [core, equipment, combat, magic, lasting, zones, summons, gear, trade, toolbox, ice-knife]
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
@@ -33,4 +33,4 @@ open:
 # The turn's intents, in the order they are offered. A seat that scores two alike draws between them in that order, so
 # it is given here rather than in parts by the modules that declare them.
 menus:
-  turn: [attack, useAttack, attackSpot, offHandAttack, punch, grapple, shove, helpAttack, cast, castAt, castGround, castStep, beginCast, keepCasting, dismiss, shake, throwOff, moveSpell, move, jump, ride, rideDash, rideDisengage, mount, dismount, dash, specialDash, disengage, dodge, rideDodge, ready, hide, seek, nimbleEscape, nimbleHide, standUp, dropProne, breakGrapple, release, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, use, endEffect, throwItem, spread, bind, escape, burst, pickBond, utilize, light, hood, aimLantern, putOut, coat, anchor, unanchor, raiseLadder, endTurn]
+  turn: [attack, useAttack, attackSpot, offHandAttack, punch, grapple, shove, helpAttack, cast, castAt, castGround, castStep, beginCast, keepCasting, dismiss, shake, throwOff, moveSpell, castSummon, castShape, command, move, jump, ride, rideDash, rideDisengage, mount, dismount, dash, specialDash, disengage, dodge, rideDodge, ready, hide, seek, nimbleEscape, nimbleHide, standUp, dropProne, breakGrapple, release, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, use, endEffect, throwItem, spread, bind, escape, burst, pickBond, utilize, light, hood, aimLantern, putOut, setDown, takeUp, coat, anchor, unanchor, raiseLadder, endTurn]
