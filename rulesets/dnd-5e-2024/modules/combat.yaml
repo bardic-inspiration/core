@@ -404,7 +404,7 @@ functions:
       watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         (watcher.plane == target.plane || onPlane(watcher, target, feet))
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
-            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden) || watcher.id in target.exposedTo)
               && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
@@ -424,7 +424,7 @@ functions:
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
-            && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5)))))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -436,7 +436,7 @@ functions:
     doc: "Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more."
     params: { who: creature, from: creature }
     type: bool
-    value: "!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)"
+    value: "!(from.id in who.exposedTo) && (!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible))"
   dimTo:
     doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
     params: { watcher: creature, target: creature }
@@ -699,6 +699,7 @@ kinds:
       pos: { type: cell, carry: true }
       climbSpeed: { type: int, default: 0, doc: "Climb Speed, or 0 for none." }
       swimSpeed: { type: int, default: 0 }
+      exposedTo: { type: "list<string>", default: [], carry: true, doc: "Ids of creatures its Invisibility and hiding do not work against." }
       flySpeed: { type: int, default: 0 }
       burrowSpeed: { type: int, default: 0 }
       hovers: { type: bool, default: false, doc: It can hover. }
