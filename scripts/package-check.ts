@@ -318,7 +318,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
       verifyScript,
       [
         "import assert from 'node:assert/strict';",
-        "import { Match, bindSeats, compile, compileBehaviors, fold, hashLog, loadScenario, playMatch, replay } from '@bardic-inspiration/core';",
+        "import { Match, bindSeats, compile, compileBehaviors, fold, hashLog, loadContent, loadScenario, playMatch, replay } from '@bardic-inspiration/core';",
         "import { consume } from './consume.mjs';",
         "import { standardKit } from '@bardic-inspiration/core/kit';",
         "import { loadProject, readProject, simulateInWorkers } from '@bardic-inspiration/core/node';",
@@ -345,7 +345,8 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
         'const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules) });',
         'const behaviors = compileBehaviors(registry, [docs.behaviors.default]);',
         "const maps = Object.fromEntries(Object.values(docs.maps).map((doc) => [doc.map.id, doc]));",
-        "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps });",
+        "const content = loadContent(registry, Object.values(docs.content));",
+        "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps, content });",
         'const { record, log, match } = playMatch(registry, scenario, 1, bindSeats(scenario, behaviors));',
         'assert.deepEqual(fold(log), match.state);',
         '',

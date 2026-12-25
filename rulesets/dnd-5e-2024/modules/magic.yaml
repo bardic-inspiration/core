@@ -4,24 +4,29 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
 requires: [core, equipment, combat]
 
 enums:
   condition: [slowed, shielded]
   castTime: [action, bonus, reaction]
-  # How a spell resolves. Spells are scenario content; these are the shapes the rules know.
+  # How a spell resolves. Spells are content; these are the shapes the rules know.
   spellForm: [attack, save, darts, heal, burst, ward, counter, step, ground]
 
 kinds:
+  statBlock:
+    fields:
+      castingAbility: { type: ability, default: int }
+
   creature:
     fields:
       castingAbility: { type: ability, default: int }
       slots: { type: "map<string,int>", default: {}, carry: true, doc: "Spell slots left, by slot level ('1', '2', ...)." }
       slotSpent: { type: bool, default: false, carry: true, doc: Has cast a spell with a slot this turn. Only one is allowed per turn. }
     derived:
-      spellAttack: { type: int, value: "self.pb + self.mod[self.castingAbility]" }
-      spellDc: { type: int, value: "8 + self.pb + self.mod[self.castingAbility]" }
+      ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
+      spellAttack: { type: int, value: "self.pb + self.mod[self.ownCastingAbility]" }
+      spellDc: { type: int, value: "8 + self.pb + self.mod[self.ownCastingAbility]" }
       shielded: { type: bool, value: "'shielded' in self.conditions" }
       slotLevels:
         type: list<int>
@@ -36,13 +41,15 @@ kinds:
             && self.knows.exists(s, s.form == 'ward' && self.slotLevels.exists(l, l >= s.level))
     checks:
       - { that: "self.slots.all(l, self.slots[l] >= 0)", message: a creature cannot have fewer than no spell slots }
+      - { that: "self.statBlock.size() == 0 || self.castingAbility == 'int'", message: a creature with a stat block takes its spellcasting ability from it }
 
   spell:
     doc: >-
       A spell in the catalogue. `form` picks how it resolves and the other
-      fields fill that form in, so a scenario can add a spell without a new rule.
+      fields fill that form in, so content can add a spell without a new rule.
       Which spells a creature knows is its own `known` report.
     public: true
+    content: shared
     fields:
       name: { type: string, public: true }
       level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
@@ -329,7 +336,7 @@ procedures:
         then:
           - roll: { as: healed, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
           - emit: hp.gain
-            with: { target: target, amount: "healed + spell.flat + (spell.addsModifier ? max(0, caster.mod[caster.castingAbility]) : 0)" }
+            with: { target: target, amount: "healed + spell.flat + (spell.addsModifier ? max(0, caster.mod[caster.ownCastingAbility]) : 0)" }
 
 intents:
   cast:

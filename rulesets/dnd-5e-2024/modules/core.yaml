@@ -3,7 +3,7 @@
 # them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
 requires: []
 
 uses:
@@ -12,7 +12,7 @@ uses:
       kind: creature
       name: hp
       # Average hit points: Hit Dice at their average, rounded down, plus Constitution.
-      max: "max(1, floorDiv(self.hitDice * (tables.hitDie[self.size] + 1), 2) + self.hitDice * self.mod['con'])"
+      max: "max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.mod['con'])"
   - { pattern: check, with: { name: d20Test, sides: 20 } }
 
 enums:
@@ -34,6 +34,21 @@ tables:
       "21": 7, "22": 7, "23": 7, "24": 7, "25": 8, "26": 8, "27": 8, "28": 8, "29": 9, "30": 9 }
 
 kinds:
+  statBlock:
+    doc: A creature's published numbers. A monster is a creature linked to one; many may share it. Modules above add theirs.
+    content: shared
+    fields:
+      name: string
+      size: size
+      cr: string
+      hitDice: int
+      ability: "map<ability,int>"
+      saves: { type: list<ability>, default: [] }
+      resists: { type: list<damageType>, default: [] }
+    checks:
+      - { that: "self.cr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
+      - { that: "self.hitDice >= 1", message: a creature has at least one Hit Die }
+
   creature:
     agent:
       seat: seat
@@ -41,34 +56,53 @@ kinds:
       name: string
       seat: seat
       side: string
-      size: size
-      cr: string
-      hitDice: int
-      ability: "map<ability,int>"
+      statBlock:
+        type: list<statBlock>
+        default: []
+        doc: >-
+          The stat block it has its published numbers from, at most one. A creature with one leaves the fields that
+          hold those numbers unsaid, and a creature without one holds them itself.
+      size: { type: size, default: medium }
+      cr: { type: string, default: "" }
+      hitDice: { type: int, default: 0 }
+      ability: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }
       hp: { type: int, carry: true }
       defeated: { type: bool, default: false, carry: true }
       saves: { type: list<ability>, default: [], doc: Saving throws it is proficient in. }
       resists: { type: list<damageType>, default: [], doc: Damage types it has Resistance to. }
     derived:
+      # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
+      ownSize: { type: size, value: "self.statBlock.size() > 0 ? self.statBlock[0].size : self.size" }
+      ownCr: { type: string, value: "self.statBlock.size() > 0 ? self.statBlock[0].cr : self.cr" }
+      ownHitDice: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].hitDice : self.hitDice" }
+      ownAbility: { type: "map<ability,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].ability : self.ability" }
+      ownSaves: { type: list<ability>, value: "self.statBlock.size() > 0 ? self.statBlock[0].saves : self.saves" }
+      ownResists: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].resists : self.resists" }
       mod:
         type: "map<ability,int>"
         each: a
         doc: Ability modifiers. 5e rounds down, so a 9 gives -1.
-        value: "floorDiv(self.ability[a] - 10, 2)"
-      pb: { type: int, value: "tables.proficiencyByCr[self.cr]" }
+        value: "floorDiv(self.ownAbility[a] - 10, 2)"
+      pb: { type: int, value: "tables.proficiencyByCr[self.ownCr]" }
       save:
         type: "map<ability,int>"
         each: a
         doc: Saving throw bonuses.
-        value: "self.mod[a] + (a in self.saves ? self.pb : 0)"
+        value: "self.mod[a] + (a in self.ownSaves ? self.pb : 0)"
       conditions: { type: list<string>, value: "self.effects.map(e, e.condition)" }
       prone: { type: bool, value: "'prone' in self.conditions" }
       paralyzed: { type: bool, value: "'paralyzed' in self.conditions" }
       incapacitated: { type: bool, doc: "Cannot take actions, Bonus Actions, or Reactions.", value: "self.paralyzed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
     checks:
-      - { that: "self.cr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
-      - { that: "self.hitDice >= 1", message: a creature has at least one Hit Die }
+      - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
+      - that: >-
+          self.statBlock.size() == 0 || (self.size == 'medium' && self.cr == '' && self.hitDice == 0 && self.ability.all(a, self.ability[a] == 0)
+            && self.saves.size() == 0 && self.resists.size() == 0)
+        message: a creature with a stat block gives none of the numbers the stat block gives
+      - { that: "self.ownCr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
+      - { that: "self.ownHitDice >= 1", message: a creature has at least one Hit Die }
+      - { that: "self.ownAbility.all(a, self.ownAbility[a] >= 1)", message: a creature has all six ability scores }
 
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
@@ -110,7 +144,7 @@ reactions:
           - destroy: lapsed
   - on: wound.incoming
     doc: Resistance halves the damage.
-    when: "damageType in target.resists"
+    when: "damageType in target.ownResists"
     do:
       - let: { amount: "floorDiv(amount, 2)" }
 
@@ -127,7 +161,7 @@ procedures:
         with: { target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { dealt: amount }
       - let: { dealt: "max(0, dealt)" }
-      - if: "damageType in target.resists && amount > 0"
+      - if: "damageType in target.ownResists && amount > 0"
         then:
           - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
       - emit: hp.lose
