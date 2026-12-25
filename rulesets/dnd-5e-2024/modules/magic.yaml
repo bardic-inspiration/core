@@ -320,6 +320,10 @@ signals:
     params: { caster: creature, via: string, spell: spell, level: int, countered: bool }
     returns: { failed: bool }
   spell.done: { params: { caster: creature }, doc: A casting from an item is over. }
+  spell.stepping:
+    params: { caster: creature, spell: spell }
+    returns: { took: "list<string>" }
+    doc: A spell is about to teleport its caster. A reaction names the creatures that go along.
   spell.countered: { params: { caster: creature, spell: spell, level: int } }
   spell.aimed:
     params: { caster: creature, spell: spell, level: int, target: creature, hit: bool }
@@ -1148,8 +1152,16 @@ intents:
         as: { works: works }
       - if: works
         then:
+          - emit: spell.stepping
+            with: { caster: actor, spell: spell, took: "['']" }
+            as: { along: took }
           - call: arrive
             with: { who: actor, to: to }
+          - each: friend
+            in: "all.creature.filter(c, c.id in along && !c.defeated)"
+            do:
+              - call: arrive
+                with: { who: friend, to: actor.pos }
       - if: "via != ''"
         then:
           - emit: spell.done

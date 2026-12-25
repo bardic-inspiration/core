@@ -10,7 +10,7 @@
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
 ruleset: { id: dnd-5e-2024, version: 0.17.0, title: D&D 5e (SRD 5.2) }
-modules: [core, equipment, combat, magic, gear, trade, toolbox, ice-knife, item-spells]
+modules: [core, equipment, combat, magic, gear, trade, toolbox, ice-knife, item-spells, spell-move]
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,

@@ -19,7 +19,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0]", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -699,11 +699,11 @@ kinds:
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, value: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)" }
-      curSwim: { type: int, value: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)" }
-      curFly: { type: int, value: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)" }
+      curClimb: { type: int, value: "([(self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed))] + self.effects.map(e, e.grantsClimb)).max()" }
+      curSwim: { type: int, value: "([(self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed))] + self.effects.map(e, e.grantsSwim)).max()" }
+      curFly: { type: int, value: "([(self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed))] + self.effects.map(e, e.grantsFly)).max()" }
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, value: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)" }
+      canHover: { type: bool, value: "(self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)) || self.effects.exists(e, e.grantsHover)" }
       spider: { type: bool, value: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
@@ -795,6 +795,13 @@ kinds:
   effect:
     fields:
       speedBonus: { type: int, default: 0 }
+      doublesSpeed: { type: bool, default: false }
+      halvesSpeed: { type: bool, default: false }
+      stops: { type: bool, default: false, doc: "Speed 0." }
+      grantsFly: { type: int, default: 0, doc: A Fly Speed it gives. }
+      grantsSwim: { type: int, default: 0 }
+      grantsClimb: { type: int, default: 0 }
+      grantsHover: { type: bool, default: false }
       hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
 

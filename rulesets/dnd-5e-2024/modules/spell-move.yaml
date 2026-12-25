@@ -1,0 +1,197 @@
+# Spells that move creatures or change how they move: forced and compelled movement, Speed, and taking companions
+# along on a teleport. Each acts on `spell.aimed`, so a spell's content says what it does and no part changes.
+format: 4
+module: { id: spell-move, title: Spells and movement }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic, gear]
+
+enums:
+  compel: [none, away, toward]
+
+kinds:
+  spell:
+    fields:
+      push: { type: int, default: 0, public: true, doc: "Feet it pushes what it affects straight away from the caster, or pulls it closer when negative." }
+      compels: { type: compel, default: none, public: true, doc: "What it affects moves away from the caster, or toward it, by the safest way." }
+      compelsAt: { type: string, default: turn, public: true, doc: "`now`, with its Reaction, or `turn`, on its own turns while the effect lasts." }
+      doublesSpeed: { type: bool, default: false, public: true }
+      halvesSpeed: { type: bool, default: false, public: true }
+      stops: { type: bool, default: false, public: true, doc: "What it affects has Speed 0." }
+      grantsFly: { type: int, default: 0, public: true }
+      grantsSwim: { type: int, default: 0, public: true }
+      grantsClimb: { type: int, default: 0, public: true }
+      grantsHover: { type: bool, default: false, public: true }
+      companions: { type: int, default: 0, public: true, doc: "How many willing creatures a teleport may take along." }
+      companionRange: { type: int, default: 5, public: true, doc: How near the caster a companion must be. }
+    checks:
+      - { that: "self.compelsAt in ['now', 'turn']", message: a compelled creature moves now or on its turns }
+      - { that: "self.compels == 'none' || self.compelsAt == 'now' || self.ends != 'never' || self.concentration", message: a creature compelled on its turns is so for a time }
+
+  effect:
+    fields:
+      compels: { type: compel, default: none }
+
+functions:
+  lasting:
+    doc: Whether a spell leaves something on a creature that moves or speeds it for a while.
+    params: { compelled: bool, doubles: bool, halves: bool, stops: bool, fly: int, swim: int, climb: int, hover: bool }
+    type: bool
+    value: "compelled || doubles || halves || stops || fly > 0 || swim > 0 || climb > 0 || hover"
+
+procedures:
+  pull:
+    doc: Draws a creature straight toward another along the level, up to `feet`, stopping beside it.
+    params: { by: creature, target: creature, feet: int }
+    do:
+      - each: rider
+        in: target.riders
+        do:
+          - call: unseat
+            with: { rider: rider, save: true }
+      - let:
+          dx: "sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes))"
+          dy: "sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes))"
+          side: target.takes
+          moved: false
+      - each: pace
+        in: "range(floorDiv(feet, 5))"
+        do:
+          - let: { next: "target.pos.offset(dx, dy, 0)" }
+          - if: >-
+              squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+                && inRope(target.anchor, next, side)
+                && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
+            then:
+              - let: { left: target.pos }
+              - set: { target.pos: next }
+              - emit: creature.entered
+                with: { creature: target, from: left }
+              - let: { moved: true }
+      - if: moved
+        then:
+          - call: carry
+            with: { mount: target }
+          - call: settle
+
+  drive:
+    doc: >-
+      Moves a creature a step at a time away from another, or toward it, while a step helps and it has the movement, by
+      the steps that cross no patch on the ground. The steps are its own, so they can be struck at.
+    params: { who: creature, from: creature, toward: bool }
+    do:
+      - let: { going: true }
+      - while: "going && who.able && who.movement >= 5"
+        do:
+          - let:
+              mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')"
+              away: "feetBetween(who.pos, who.takes, from.pos, from.takes)"
+          - let:
+              steps: >-
+                cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, mode, who.squares, who.digs, who.spider)
+                  && (toward ? feetBetween(p, who.takes, from.pos, from.takes) < away : feetBetween(p, who.takes, from.pos, from.takes) > away)
+                  && !all.patch.exists(g, g.cells.exists(x, overlaps(p, who.takes, x, 1)))
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
+          - if: "steps.size() == 0"
+            then:
+              - let: { going: false }
+            else:
+              - let:
+                  best: "sortBy(steps, steps.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes))).first()"
+                  before: who.pos
+              - call: step
+                with: { mover: who, mode: mode, to: best }
+              - if: "who.pos == before"
+                then:
+                  - let: { going: false }
+
+reactions:
+  - on: spell.aimed
+    when: "hit && spell.push != 0 && !target.defeated && target.id != caster.id"
+    do:
+      - if: "spell.push > 0"
+        then:
+          - call: thrust
+            with: { by: caster, target: target, feet: spell.push }
+        else:
+          - call: pull
+            with: { by: caster, target: target, feet: "-spell.push" }
+  - on: spell.aimed
+    doc: What moves or speeds it for a while is left on it.
+    when: "hit && !target.defeated && lasting(spell.compels != 'none' && spell.compelsAt == 'turn', spell.doublesSpeed, spell.halvesSpeed, spell.stops, spell.grantsFly, spell.grantsSwim, spell.grantsClimb, spell.grantsHover)"
+    do:
+      - create:
+          kind: effect
+          as: mark
+          fields:
+            source: caster
+            ends: spell.ends
+            save: spell.save
+            dc: caster.spellDc
+            concentration: spell.concentration
+            doublesSpeed: spell.doublesSpeed
+            halvesSpeed: spell.halvesSpeed
+            stops: spell.stops
+            grantsFly: spell.grantsFly
+            grantsSwim: spell.grantsSwim
+            grantsClimb: spell.grantsClimb
+            grantsHover: spell.grantsHover
+            compels: "spell.compelsAt == 'turn' ? spell.compels : 'none'"
+      - link: { rel: affects, from: mark, to: target }
+  - on: spell.aimed
+    when: "hit && spell.compels != 'none' && spell.compelsAt == 'now' && target.able && target.reaction > 0"
+    do:
+      - set: { target.reaction: "target.reaction - 1", target.movement: "target.pace" }
+      - call: drive
+        with: { who: target, from: caster, toward: "spell.compels == 'toward'" }
+      - set: { target.movement: "0" }
+  - on: spell.stepping
+    when: "spell.companions > 0"
+    do:
+      - let: { more: true, n: 0 }
+      - while: "more && n < spell.companions"
+        do:
+          - call: refresh
+            with: { who: caster }
+          - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: took, distinct: true } }
+          - prompt:
+              agent: caster
+              offer: [takeAlong, stopAiming]
+              as: { one: next }
+              default: { next: "''" }
+          - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+          - if: "one == ''"
+            then:
+              - let: { more: false }
+            else:
+              - let: { took: "took + [one]", n: "n + 1" }
+  - on: turn.start
+    doc: A compelled creature spends its movement on getting away or closer.
+    when: "actor.effects.exists(e, e.compels != 'none')"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.compels != 'none')"
+        do:
+          - call: drive
+            with: { who: actor, from: order.source, toward: "order.compels == 'toward'" }
+  - on: turn.start
+    doc: What a spell held aloft falls once nothing holds it up.
+    when: "all.creature.exists(c, c.hold == 'flying' && !c.heldUp)"
+    do:
+      - call: settle
+
+intents:
+  takeAlong:
+    doc: Name a willing creature near the caster to teleport with it.
+    actor: creature
+    returns: { next: string }
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self
+            && !(c.key in reports.aiming[0].fields.chosen)
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
+              <= all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0].companionRange).map(c, c.key)
+    effects:
+      - let: { next: target }
