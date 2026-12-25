@@ -175,3 +175,23 @@ describe('an item whose effect is no one’s spell', () => {
     expect(value(match, 'a', 'conditions')).not.toContain('invisible');
   });
 });
+
+describe('what an item summons, on its turns', () => {
+  it('acts right after its user, who can dismiss it', () => {
+    const hound = { id: 'hound', kind: 'statBlock', fields: { name: 'hound', size: 'medium', cr: '1/8', hitDice: 2, speed: 30, ac: 12, ability: { str: 12, dex: 14, con: 12, int: 3, wis: 12, cha: 6 } } };
+    const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }], {
+      initiative: [20, 1], blocks: [hound],
+      entities: [power('call', { level: 1, form: 'summon', variants: ['hound'], range: 30, lasts: 60 }), item('figurine', { spells: ['call'], spellLevel: { call: 1 } })],
+      links: [{ rel: 'holds', from: 'a', to: 'figurine' }, { rel: 'calls', from: 'call', to: 'hound' }],
+    });
+    const read = (path: string) => readState(match.registry, match.scenario, match.state, path) as unknown[];
+    match.advance();
+    choose(match, 'a', 'castSummon', { spell: 'call', via: 'figurine' });
+    match.advance();
+    expect(read("all.creature.filter(c, c.id != 'a' && c.id != 'b').map(c, c.initiative)")).toEqual([value(match, 'a', 'initiative')]);
+    const [work] = read('all.ongoing.map(w, w.id)');
+    choose(match, 'a', 'dismiss', { which: work });
+    match.advance();
+    expect(read('all.creature.filter(c, c.dead).map(c, c.side)')).toEqual(['red']);
+  });
+});

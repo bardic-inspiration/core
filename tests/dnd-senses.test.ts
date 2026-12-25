@@ -98,11 +98,25 @@ describe('sensors', () => {
 });
 
 describe('what Truesight discerns', () => {
-  it('succeeds on a save against an illusion, and knows a changed creature for what it is', () => {
+  it('succeeds on a save against an illusion', () => {
     const phantasm = spell('phantasm', { form: 'save', save: 'wis', school: 'illusion', applies: 'frightened' });
     const match = duel([phantasm], { fields: { truesight: 60 } }, [1]);
     act(match, 'a', 'cast', { spell: 'phantasm', target: 'b' });
     expect(value(match, 'b', 'conditions')).not.toContain('frightened');
+  });
+
+  it('knows a changed creature for what it is', () => {
+    const wolf = { id: 'wolf', kind: 'statBlock', fields: { name: 'wolf', size: 'medium', cr: '1/4', hitDice: 2, speed: 40, ac: 13, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } };
+    const shift = { id: 'shift', kind: 'spell', fields: { name: 'shift', level: 1, form: 'shape', range: 60, lasts: 600, variants: ['wolf'] } };
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['shift'], fields: { fullCasterLevels: 7 } },
+      { id: 'c', side: 'red', at: [2, 2] },
+      { id: 'b', side: 'blue', at: [6, 2], fields: { truesight: 60 } },
+    ], { initiative: [20, 10, 1], blocks: [wolf], entities: [shift], links: [{ rel: 'calls', from: 'shift', to: 'wolf' }] });
+    act(match, 'a', 'castShape', { spell: 'shift', target: 'c' });
+    act(match, 'a', 'endTurn');
+    act(match, 'c', 'endTurn');
+    expect(read(match, "recallOf(all.creature.filter(x, x.id == 'b')[0]).truth.map(r, r.fields.own)")).toEqual(['c']);
   });
 });
 
