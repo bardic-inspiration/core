@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { rule, table, value, type Who } from './dnd-table.ts';
+import { registry, rule, table, value, withModule, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', save: 'wis', range: 60, lasts: 600, applies: 'frightened', ...more } });
@@ -105,5 +105,82 @@ describe('sunlight', () => {
     ], { initiative: [20, 1], entities: [sun] });
     act(match, 'a', 'castAt', { spell: 'sun', mark: 'b' });
     expect([value(match, 'b', 'inSunlight'), value(match, 'a', 'inSunlight')]).toEqual([true, false]);
+  });
+});
+
+describe('areas that are moved, slowed and drawn on things', () => {
+  const orb = (more: Record<string, unknown>) =>
+    ({ id: 'orb', kind: 'spell', fields: { name: 'orb', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, onAppear: false, moveFeet: 30, ...more } });
+  const caster = (one: ReturnType<typeof orb>, rolls: number[] = [], reg = registry) => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { fullCasterLevels: 5 } },
+      { id: 'b', side: 'blue', at: [8, 2] },
+    ], { initiative: [20, 1], reg, entities: [one, { id: 'stone', kind: 'thing', fields: { name: 'stone', material: 'stone', lies: [[8, 2, 0]] } }], rolls });
+    act(match, 'a', 'castAt', { spell: 'orb', mark: 'b' });
+    return match;
+  };
+
+  it('costs more feet to move through', () => {
+    const match = caster(orb({ drag: 2 }));
+    expect(read(match, 'stepCost(cell(6, 2, 0), cell(7, 2, 0), "walk", 1, false, false, false, false, false)')).toBe(15);
+    expect(read(match, 'stepCost(cell(1, 2, 0), cell(2, 2, 0), "walk", 1, false, false, false, false, false)')).toBe(5);
+  });
+
+  it('is moved at no cost once a turn, where it says so', () => {
+    const match = caster(orb({ movesFree: true }));
+    act(match, 'a', 'moveSpell', { to: { x: 7, y: 2, z: 0 } });
+    expect(value(match, 'a', 'bonus')).toBe(1);
+    expect(() => choose(match, 'a', 'moveSpell', {})).toThrow();
+  });
+
+  it('strikes from the thing it conjured after moving it', () => {
+    const blade = { id: 'blade', kind: 'spell', fields: { name: 'blade', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, onAppear: false, moveFeet: 30, again: 'bonus', atThing: true, save: 'dex', dice: 1, die: 8 } };
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['blade'], fields: { fullCasterLevels: 5 } },
+      { id: 'b', side: 'blue', at: [8, 2] },
+    ], { initiative: [20, 1], entities: [blade], rolls: [4, 1] });
+    act(match, 'a', 'castAt', { spell: 'blade', mark: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'useAgain', { target: 'b' });
+    expect([value(match, 'b', 'hp'), value(match, 'a', 'bonus')]).toEqual([18, 0]);
+  });
+
+  it('breaks, if hidden, once its object is carried more than 10 feet, and otherwise moves with it', () => {
+    const reg = withModule({
+      intents: { carry: { actor: 'creature', effects: [{ each: 'it', in: 'all.thing', do: [{ set: { 'it.lies': '[cell(12, 2, 0)]' } }] }] } },
+    });
+    for (const [hidden, left] of [[true, 0], [false, 1]] as const) {
+      const match = caster(orb({ onObject: true, hidden }), [], reg);
+      rule(match, 'a', 'setOnObject', { thing: 'stone' });
+      rule(match, 'a', 'carry', {});
+      act(match, 'a', 'endTurn');
+      expect(read(match, 'all.ongoing.size()')).toBe(left);
+      if (left) expect(read(match, 'all.ongoing[0].aim.x')).toBe(12);
+    }
+  });
+
+  it('becomes permanent after enough castings on one place, or a full duration of Concentration', () => {
+    const match = caster(orb({ permanentAfter: 1 }));
+    expect(read(match, 'all.ongoing[0].left')).toBe(0);
+    const held = caster(orb({ concentration: true, staysIfHeld: true, lasts: 6 }));
+    rule(held, 'a', 'advanceTime', { seconds: 6 });
+    expect([read(held, 'all.ongoing[0].left'), value(held, 'a', 'concentrating')]).toEqual([0, false]);
+  });
+
+  it('cannot be ended by dispelling where it says so', () => {
+    const reg = withModule({
+      intents: { dispel: { actor: 'creature', effects: [{ each: 'work', in: 'all.ongoing', do: [{ call: 'dispelWork', with: { work: 'work' } }] }] } },
+      requires: ['core', 'magic', 'spellcraft'],
+    });
+    for (const [undispellable, left] of [[true, 1], [false, 0]] as const) {
+      const match = table([
+        { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { fullCasterLevels: 5 } },
+        { id: 'b', side: 'blue', at: [8, 2] },
+      ], { initiative: [20, 1], reg, entities: [orb({ undispellable })] });
+      act(match, 'a', 'castAt', { spell: 'orb', mark: 'b' });
+      rule(match, 'a', 'dispel', {});
+      expect(read(match, 'all.ongoing.size()')).toBe(left);
+    }
   });
 });

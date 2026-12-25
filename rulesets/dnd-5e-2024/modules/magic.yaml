@@ -490,12 +490,14 @@ reactions:
           - if: "work.left <= seconds && work.concentration && work.spell.staysIfHeld"
             then:
               - set: { work.left: 0, work.concentration: false }
-          - if: "work.left <= seconds"
+          - if: "work.left > 0 && work.left <= seconds"
             then:
               - call: endSpell
                 with: { work: work }
             else:
-              - set: { work.left: "work.left - seconds" }
+              - if: "work.left > 0"
+                then:
+                  - set: { work.left: "work.left - seconds" }
   - on: turn.start
     doc: A casting of a minute or more takes the Magic action on each of its caster's turns.
     do:
@@ -773,7 +775,7 @@ procedures:
     doc: Leaves a spell's lasting effect on a creature, replacing the same effect from the same caster.
     params: { caster: creature, spell: spell, target: creature }
     do:
-      - if: "(spell.applies != 'none' || spell.lasts > 0) && !target.defeated"
+      - if: "(spell.applies != 'none' || spell.lasts > 0) && !target.defeated && caster.plane == target.plane"
         then:
           - each: old
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
@@ -874,7 +876,10 @@ procedures:
         then:
           - let: { saved: true }
         else:
-          - if: "!(target.creatureType in spell.autoFails) && !game.saveFailed"
+          - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
+            then:
+              - let: { saved: true }
+          - if: "!saved && !(target.creatureType in spell.autoFails) && !game.saveFailed"
             then:
               - set: { game.saveAgainst: spell.applies, game.saveMagic: true }
               - set:
@@ -932,7 +937,7 @@ procedures:
           - let: { total: rolled, more: second }
       - each: caught
         in: >-
-          all.creature.filter(c, strikes && !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
+          all.creature.filter(c, strikes && !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
             && (!all.ongoing.exists(w, w.spell.barrier) || coverFrom(spot, side, c.pos, c.takes, [], []) < 3))
         do:
           - let: { take: true }

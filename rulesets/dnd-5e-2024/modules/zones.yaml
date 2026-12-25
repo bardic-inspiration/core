@@ -36,6 +36,7 @@ kinds:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells it has written. }
+      imaged: { type: list<cell>, default: [], doc: The cells its image or sensor is at. }
       moved: { type: bool, default: false, carry: true, doc: It has been moved for free this turn. }
       spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
       wasTerrain: { type: list<terrain>, default: [] }

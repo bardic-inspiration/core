@@ -1,0 +1,244 @@
+# Illusions, sensors, planes and telepathy. An illusion's image is the map's `image` layer, which hides what lies
+# behind it from a creature that has not seen through it. A sensor is a place its caster also sees from. A creature on
+# another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
+format: 4
+module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spell-move]
+
+kinds:
+  spell:
+    fields:
+      illusory: { type: bool, default: false, public: true, doc: Its area is filled with an image that only looks real. }
+      sensor: { type: bool, default: false, public: true, doc: Its area's point is a sensor its caster sees from. }
+      toPlane: { type: plane, default: material, public: true, doc: The plane it sends what it affects to. }
+      commands: { type: bool, default: false, public: true, doc: While it lasts its caster gives the one it affects telepathic orders. }
+
+  creature:
+    fields:
+      telepathy: { type: int, default: 0, doc: "Feet of telepathy, or 0 for none." }
+      languages: { type: "list<string>", default: [common], doc: The languages it understands. }
+    derived:
+      outOfPlay: { type: bool, value: "self.plane == 'away'" }
+
+  effect:
+    fields:
+      sent: { type: bool, default: false, carry: true, doc: "It sent its creature to another plane, and brings it back when it ends." }
+
+relations:
+  contacts: { from: creature, to: creature, inverse: contactedBy, carry: true }
+
+reports:
+  # A telepathic link, told to both ends and keyed by the other's id.
+  mindlink:
+    fields: { with: string, starter: bool }
+  # What Truesight discerns of a transformed or disguised creature, keyed by its id.
+  truth:
+    fields: { own: string }
+
+reactions:
+  - on: spell.placed
+    when: "spell.illusory"
+    do:
+      - set: { game.illusions: "game.illusions + 1" }
+      - each: square
+        in: "work.spell.size > 0 ? cellsWithin(work.aim, zoneSize(work)).filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1)) : [work.aim]"
+        do:
+          - at: square
+            set: { image: "cellAt(square).image + 1" }
+          - set: { work.imaged: "work.imaged + [square]" }
+      # Its caster knows it for an illusion.
+      - set: { caster.seesThrough: "caster.seesThrough + work.imaged" }
+  - on: spell.ended
+    when: "spell.illusory"
+    do:
+      - if: "work.imaged.size() > 0"
+        then:
+          - set: { game.illusions: "game.illusions - 1" }
+          - each: square
+            in: work.imaged
+            do:
+              - at: square
+                set: { image: "max(0, cellAt(square).image - 1)" }
+          - set: { work.imaged: "[]" }
+  - on: creature.entered
+    doc: Passing into an image shows it for what it is.
+    when: "game.illusions > 0"
+    do:
+      - if: "cellAt(creature.pos).image > 0 && !(creature.pos in creature.seesThrough)"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, creature.pos in w.imaged)"
+            do:
+              - set: { creature.seesThrough: "creature.seesThrough + work.imaged" }
+  - on: spell.placed
+    when: "spell.sensor"
+    do:
+      - set: { caster.sensors: "caster.sensors + [work.aim]", work.imaged: "[work.aim]" }
+  - on: spell.ended
+    when: "spell.sensor && work.imaged.size() > 0"
+    do:
+      - set: { caster.sensors: "caster.sensors.filter(p, p != work.imaged[0])" }
+  - on: spell.aimed
+    when: "spell.sensor && hit"
+    doc: A sensor on a creature sees as that creature.
+    do:
+      - link: { rel: watches, from: caster, to: target }
+  - on: spell.ended
+    when: "spell.sensor"
+    do:
+      - each: seen
+        in: caster.watches
+        do:
+          - unlink: { rel: watches, from: caster, to: seen }
+  - on: spell.aimed
+    doc: Sent to another plane, a creature is there until the spell ends. Sent away, it can do nothing there.
+    when: "hit && spell.toPlane != 'material' && !target.defeated"
+    do:
+      - set: { target.plane: spell.toPlane }
+      - create:
+          kind: effect
+          as: mark
+          fields:
+            source: caster
+            sent: "true"
+            condition: "spell.toPlane == 'away' ? 'incapacitated' : 'none'"
+            stops: "spell.toPlane == 'away'"
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+  - on: spell.ended
+    doc: One brought back appears where it left, or in the nearest free space.
+    when: "spell.toPlane != 'material'"
+    do:
+      - each: held
+        in: "work.upholds.filter(e, e.sent)"
+        do:
+          - each: who
+            in: held.affects
+            do:
+              - set: { who.plane: "'material'" }
+              - call: arrive
+                with: { who: who, to: who.pos }
+  - on: creature.told
+    doc: Truesight discerns the true form of what has been transformed.
+    when: "who.curTruesight > 0"
+    do:
+      - each: other
+        in: "all.creature.filter(c, c.shaped && atFeet(who, c, who.curTruesight) && clearLine(who.pos, who.takes, c.pos, c.takes))"
+        do:
+          - observe: { to: who, report: truth, key: other.id, with: { own: other.name } }
+  - on: turn.start
+    doc: Telepathic contact breaks when either is Incapacitated or they get farther apart than its range.
+    do:
+      - call: breakContacts
+  - on: creature.entered
+    when: "creature.contacts.size() > 0 || creature.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+  - on: damage.landed
+    when: "target.contacts.size() > 0 || target.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+
+procedures:
+  breakContacts:
+    do:
+      - each: telepath
+        in: "all.creature.filter(c, c.contacts.size() > 0 && c.contacts.exists(o, c.incapacitated || o.incapacitated || !atFeet(c, o, c.telepathy) || c.plane != o.plane))"
+        do:
+          - call: hangUp
+            with: { telepath: telepath }
+  hangUp:
+    params: { telepath: creature }
+    do:
+      - each: other
+        in: telepath.contacts
+        do:
+          - withdraw: { to: telepath, report: mindlink, key: other.id }
+          - withdraw: { to: other, report: mindlink, key: telepath.id }
+          - unlink: { rel: contacts, from: telepath, to: other }
+
+intents:
+  contactMind:
+    doc: >-
+      Start telepathic contact with a creature in range, seen or not, which understands a language or is telepathic. It
+      ends any contact it had. Only the one who started it may end it; the other may reply.
+    actor: creature
+    params:
+      target: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: other
+        in: "all.creature.filter(c, c.id == target && c.id != actor.id && atFeet(actor, c, actor.telepathy) && (c.languages.size() > 0 || c.telepathy > 0) && !actor.incapacitated && !c.incapacitated)"
+        do:
+          - call: hangUp
+            with: { telepath: actor }
+          - link: { rel: contacts, from: actor, to: other }
+          - observe: { to: actor, report: mindlink, key: other.id, with: { with: other.id, starter: "true" } }
+          - observe: { to: other, report: mindlink, key: actor.id, with: { with: actor.id, starter: "false" } }
+
+  endContact:
+    doc: End the telepathic contact it started.
+    actor: creature
+    gate: "reports.mindlink.exists(r, r.fields.starter)"
+    effects:
+      - call: hangUp
+        with: { telepath: actor }
+
+  studyIllusion:
+    doc: Take the Study action to examine a place for an illusion, with an Investigation check against its caster's save DC.
+    actor: creature
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, at in w.imaged && w.spell.illusory)"
+        do:
+          - call: abilityTest
+            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            as: { found: success }
+          - if: found
+            then:
+              - set: { actor.seesThrough: "actor.seesThrough + work.imaged" }
+
+  order:
+    doc: Give a charmed creature it commands a telepathic order, at no action, which it obeys with its movement.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      way: { type: string, in: "['away', 'toward', 'halt']" }
+    gate: "reports.me[0].fields.able && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
+    effects:
+      - each: whom
+        in: "targets(target)"
+        do:
+          - each: held
+            in: "whom.effects.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
+            do:
+              - set: { held.compels: "way == 'halt' ? 'none' : way", held.stops: "way == 'halt'" }
+
+  commandReaction:
+    doc: Spend its own Reaction to have the creature it commands spend its Reaction attacking the target.
+    actor: creature
+    params:
+      puppet: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
+    effects:
+      - each: whom
+        in: "targets(puppet)"
+        do:
+          - if: "whom.effects.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
+            then:
+              - set: { actor.reaction: "actor.reaction - 1", whom.readyDo: "'attack'" }
+              - call: refresh
+                with: { who: whom }
+              - observe: { to: whom, report: leaving, key: "'leaving'", with: { who: target } }
+              - prompt:
+                  agent: whom
+                  offer: [readied]
+              - withdraw: { to: whom, report: leaving, key: "'leaving'" }
+              - set: { whom.readyDo: "''" }

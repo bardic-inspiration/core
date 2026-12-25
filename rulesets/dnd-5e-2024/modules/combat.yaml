@@ -372,6 +372,22 @@ functions:
       !watcher.blinded && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
         && spaceAt(target.pos, target.takes).exists(c, onMap(c) && !fogged(watcher.pos, c)
           && (cellAt(c).light == 'bright' || watcher.curDarkvision >= feet || watcher.curTruesight >= feet || lightOn(c) > 0))
+  onPlane:
+    doc: >-
+      Whether what is at a creature's distance is on a plane it can see: its own, the material one from the Ethereal as
+      far as 60 feet, or with Truesight the Ethereal.
+    params: { watcher: creature, target: creature, feet: int }
+    type: bool
+    value: >-
+      watcher.plane == target.plane
+        || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && watcher.curTruesight >= feet)
+  behindImage:
+    doc: Whether an illusion the watcher has not seen through lies in the way.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      lineCells(watcher.pos, target.pos).exists(x, onMap(x) && cellAt(x).image > 0 && !(x in watcher.seesThrough))
   sees:
     doc: >-
       Whether a creature sees another: with Blindsight, anything not behind Total Cover; else by eye, where the
@@ -380,9 +396,12 @@ functions:
     type: bool
     value: >-
       watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
-        (watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
-          || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
-            && lookAt(watcher, target, feet))))
+        onPlane(watcher, target, feet)
+          && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
+            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+              && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target)))
+            || watcher.watches.exists(w, w.id != watcher.id && !target.invisible && clearLine(w.pos, w.takes, target.pos, target.takes))
+            || (watcher.sensors.size() > 0 && !target.invisible && watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes))))))
   grounded:
     params: { who: creature }
     type: bool
@@ -395,8 +414,8 @@ functions:
     type: bool
     value: >-
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
-        (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
-          || (clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+        watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
+          || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
             && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
@@ -434,7 +453,7 @@ functions:
     params: { who: creature, other: creature }
     type: bool
     value: >-
-      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny'
+      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
         || abs(tables.sizeRank[who.curSize] - tables.sizeRank[other.curSize]) >= 2
   atFeet:
     doc: Whether one creature is within `feet` of another.
@@ -605,6 +624,7 @@ space:
     sealed: { type: bool, default: false, mutable: true, public: true }
     sunlit: { type: bool, default: false, mutable: true, public: true }
     drag: { type: int, default: 0, mutable: true, public: true }
+    image: { type: int, default: 0, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars' || cell.barrier"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
@@ -635,6 +655,7 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  illusions: { type: int, default: 0, doc: How many illusions are on the map. }
   round: { type: int, default: 0 }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
@@ -670,6 +691,8 @@ kinds:
       hovers: { type: bool, default: false, doc: It can hover. }
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
+      sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
+      seesThrough: { type: list<cell>, default: [], doc: The cells of illusions it has seen for what they are. }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
@@ -844,6 +867,7 @@ relations:
   # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
   # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
   sees: { from: creature, to: creature, inverse: seenBy, carry: true }
+  watches: { from: creature, to: creature, inverse: watchedBy, carry: true }
   notices: { from: creature, to: loose, inverse: noticedBy, carry: true }
 
 # What a creature is told. Every report is refreshed before the creature
