@@ -1046,6 +1046,12 @@ signals:
     params: { target: creature, total: int }
     returns: { hit: bool }
     doc: An attack roll that is not a natural 20 is about to hit. A reaction may turn it into a miss.
+  attack.struck:
+    params: { attacker: creature, target: creature }
+    returns: { hit: bool }
+    doc: >-
+      An attack roll has hit a creature with an effect on it, a natural 20 too, after any warding. A reaction may have
+      something else take the hit.
   creature.told:
     params: { who: creature }
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
@@ -1916,6 +1922,12 @@ procedures:
         then:
           - emit: attack.landing
             with: { target: target, total: total - shelter, hit: true }
+            as: { stands: hit }
+          - let: { hit: stands }
+      - if: "hit && target.effects.size() > 0"
+        then:
+          - emit: attack.struck
+            with: { attacker: attacker, target: target, hit: true }
             as: { stands: hit }
           - let: { hit: stands }
       - let:
