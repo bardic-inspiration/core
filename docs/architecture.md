@@ -253,7 +253,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   compiles every shipped ruleset alone and with each of its extensions;
   compiles every behavior set; loads every content document, map and scenario; plays seeds 1 to
   3 of every scenario to an end other than `limit`, and compares each with its
-  recorded match; builds, packs, installs, and verifies `@bardic-inspiration/core`
+  recorded match; checks each ruleset's coverage ledger; builds, packs, installs, and verifies `@bardic-inspiration/core`
   outside the repository in plain `node` (confirming every entry point works
   and the browser bundle contains neither `new Function` nor `eval`); builds
   the minified browser worker bundle from `src/index.ts` and checks it fits

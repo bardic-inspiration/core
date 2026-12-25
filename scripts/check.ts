@@ -10,10 +10,12 @@
 //   6. the built `@bardic-inspiration/core` tarball installs outside the repo,
 //      plays a shipped scenario through its entry points in plain `node`, and
 //      bundles for the browser with neither `new Function` nor `eval`;
-//   7. the minified worker bundle from src/index.ts fits within the size budget.
+//   7. the minified worker bundle from src/index.ts fits within the size budget;
+//   8. a ruleset's coverage ledger (ledger.yaml) names only statuses, modules and tests that hold, and its coverage
+//      is printed.
 //   npm run check
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -24,6 +26,7 @@ import { standardKit } from '../src/kit.ts';
 import { readProject, type ProjectDocs } from '../src/node.ts';
 import { CORE_VERSION } from '../src/version.ts';
 import { checkKitFresh } from './kit.ts';
+import { checkLedger, coverageLines, readLedger } from './ledger.ts';
 import { behaviorSetsOf, extensionsOf, measure, readRecords, RECORDS_DIR, recordsName, RULESETS_DIR, shipped } from './measure.ts';
 import { verifyPackage } from './package-check.ts';
 import { checkValidatorsFresh } from './validators.ts';
@@ -235,6 +238,18 @@ async function runCheck(): Promise<number> {
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;
     fail(error.message);
+  }
+
+  console.log('Ledgers');
+  for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
+    const path = join(RULESETS_DIR, ruleset, 'ledger.yaml');
+    if (!existsSync(path)) continue;
+    const ledger = readLedger(path);
+    const { modules = [] } = readProject(join(RULESETS_DIR, ruleset)).ruleset as { modules?: string[] };
+    const faults = checkLedger(ledger, { modules, root: fileURLToPath(new URL('..', import.meta.url)) });
+    for (const fault of faults) fail(`${ruleset}/ledger.yaml ${fault}`);
+    if (faults.length === 0) ok(`${ruleset}/ledger.yaml: ${ledger.units.length} units`);
+    for (const line of coverageLines(ledger)) console.log(`        ${line}`);
   }
 
   console.log('Package');
