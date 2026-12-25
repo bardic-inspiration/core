@@ -1,0 +1,48 @@
+# A gatehouse yard, on several levels. The ground stands 10 feet above the bottom of the map, so that a pit can be cut
+# into it, and a ledge 5 feet above the yard holds the east end, reached by stairs or a ladder. A low wall crosses the
+# middle, and a wall 15 feet high closes part of the north side. 18 by 10 squares of 5 feet.
+format: 4
+map: { id: gatehouse, title: Gatehouse yard }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+levels: 7
+legend:
+  ' ': {}                                  # nothing: in the yard, a pit 10 feet deep
+  '.': { terrain: rock, levels: 2 }        # the ground
+  '^': { terrain: rock, levels: 3 }        # the ledge
+  '#': { terrain: rock, levels: 5 }        # the north wall
+  '-': {}                                  # keeps what is below
+  '/': { terrain: stairs }
+  'H': { terrain: ladder }
+  'w': { low: 3 }                          # a low wall
+  '"': { terrain: difficult }              # rubble
+rows:
+  - - '....########......'
+    - '............^^^^^^'
+    - '.......  ...^^^^^^'
+    - '.......  ...^^^^^^'
+    - '............^^^^^^'
+    - '............^^^^^^'
+    - '..................'
+    - '..................'
+    - '..................'
+    - '..................'
+  - - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+    - '------------------'
+  - - '------------------'
+    - '-----------/------'
+    - '---------w--------'
+    - '---------w--------'
+    - '-----------H------'
+    - '---------w--------'
+    - '----""---w--------'
+    - '----""------------'
+    - '------------------'
+    - '------------------'

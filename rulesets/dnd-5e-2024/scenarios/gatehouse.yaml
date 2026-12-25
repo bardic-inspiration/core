@@ -1,0 +1,38 @@
+# A patrol of four comes into a gatehouse yard held by two goblin archers on the ledge and two wolves below, one of
+# them a worg, which is Large. The yard has a pit, a low wall, rubble, stairs and a ladder: maps/gatehouse.yaml.
+format: 4
+scenario: { id: gatehouse, title: The gatehouse }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+
+seats:
+  vanguard: { behavior: defender }
+  ranger: { behavior: skirmisher }
+  healer: { behavior: medic }
+  pack: { behavior: packHunter }
+  goblins: { behavior: sniper }
+  referee: { referee: true }
+
+map: gatehouse
+
+entities:
+  - { id: tough, from: tough, fields: { seat: vanguard, side: adventurers, pos: [2, 4, 2] } }
+  - { id: scout, from: scout, fields: { seat: ranger, side: adventurers, pos: [1, 2, 2] } }
+  - { id: acolyte, from: priest-acolyte, fields: { seat: healer, side: adventurers, pos: [1, 6, 2] } }
+
+  - { id: worg, from: worg, fields: { seat: pack, side: monsters, pos: [13, 7, 2] } }
+  - { id: wolf, from: wolf, fields: { seat: pack, side: monsters, pos: [13, 9, 2] } }
+  - { id: goblin-a, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [13, 2, 3] } }
+  - { id: goblin-b, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [13, 5, 3] } }
+
+end:
+  - when: "!all.creature.exists(c, !c.defeated && all.creature.exists(d, !d.defeated && d.side != c.side))"
+    outcome:
+      result: "'win'"
+      winner: "all.creature.filter(c, !c.defeated).map(c, c.side).first()"
+      rounds: game.round
+      standing: "all.creature.filter(c, !c.defeated).size()"
+  - at: round
+    when: "game.round > 30"
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, !c.defeated).size()" }
+
+limits: { maxDecisions: 6000 }

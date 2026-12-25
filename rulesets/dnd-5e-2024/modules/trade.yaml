@@ -2,7 +2,7 @@
 # creature do each.
 format: 4
 module: { id: trade, title: "Coins, crafting and vehicles" }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -105,7 +105,7 @@ kinds:
 
 relations:
   pulls: { from: creature, to: vehicle, inverse: pullers, carry: true }
-  rides: { from: creature, to: vehicle, inverse: riders, carry: true }
+  boards: { from: creature, to: vehicle, inverse: riders, carry: true }
   imbues: { from: item, to: spell, inverse: imbuedIn }
 
 signals:
@@ -517,12 +517,12 @@ intents:
       - each: old
         in: "all.vehicle.filter(v, v.riders.exists(c, c.id == actor.id))"
         do:
-          - unlink: { rel: rides, from: actor, to: old }
+          - unlink: { rel: boards, from: actor, to: old }
           - set: { actor.aboard: "0", actor.aboardHours: "8" }
       - each: rig
         in: "all.vehicle.filter(v, v.id == vehicle && v.riders.size() < v.berths + max(v.crew, 1))"
         do:
-          - link: { rel: rides, from: actor, to: rig }
+          - link: { rel: boards, from: actor, to: rig }
 
   crewUp:
     doc: Hire or lose skilled hands for a ship.

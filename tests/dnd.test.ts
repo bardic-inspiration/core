@@ -16,7 +16,7 @@ const creature = (id: string) => `all.creature.filter(c, c.id == '${id}').first(
 /** The worg and scout standing next to each other, so tests can skip the approach. */
 const adjacent = () => {
   const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
-  doc.entities[0].fields.pos = [10, 6, 0];
+  doc.entities[0].fields.pos = [9, 6, 0];
   doc.entities[1].fields.pos = [11, 6, 0];
   return loadScenario(registry, doc);
 };
@@ -124,7 +124,7 @@ describe('combat', () => {
     // The scout has not moved yet: the worg's seat decides first.
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('wild');
-    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityStrike', 'holdReaction']);
+    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityStrike', 'opportunityPunch', 'holdReaction']);
     expect(match.state.entities.scout.fields.pos).toEqual({ x: 11, y: 6, z: 0 });
     choose(match, 'wild', 'opportunityStrike');
     const back = match.advance();

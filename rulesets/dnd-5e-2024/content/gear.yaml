@@ -1,7 +1,7 @@
 # Adventuring gear, tools and a few magic items, each priced in Copper Pieces. A scenario places one to a copy.
 format: 4
 content: { id: gear, version: 0.1.0, title: Gear }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 entries:
   potion-of-healing:
     kind: item
@@ -24,6 +24,12 @@ entries:
   oil:
     kind: item
     fields: { name: Oil, consumable: true, throwRange: 20, oils: true, fuel: true, spreadRange: 5, weight: 1, price: 10, craftTool: alchemists }
+  climbers-kit:
+    kind: item
+    fields: { name: "Climber's Kit", anchors: true, weight: 12, price: 2500, craftTool: cobblers }
+  ladder:
+    kind: item
+    fields: { name: Ladder, ladder: true, weight: 25, price: 10, craftTool: carpenters }
   ball-bearings:
     kind: item
     fields: { name: Ball Bearings, spreadRange: 10, spreadWidth: 2, spreadDc: 10, imposes: prone, weight: 2, price: 100, craftTool: smiths }

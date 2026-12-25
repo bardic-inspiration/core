@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 
 behaviors:
   hunter:
@@ -26,12 +26,12 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : foes.map(c, distance(me.pos, c.pos)).min() <= kn.reach
+              : foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() <= kn.reach
                 ? -1
-                : (foes.map(c, distance(me.pos, c.pos)).min() - foes.map(c, distance(to, c.pos)).min()) * 2)))
+                : (foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min()) * 2)))
       dash: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-          me.movement == 0 && !reports.contact.exists(c, c.fields.side != kn.side && distance(me.pos, c.fields.pos) <= kn.reach) ? 30 : -1))
+          me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 0
       holdReaction: 0
@@ -44,11 +44,32 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
       firstAid: 90
-
+    goals:
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   skirmisher:
     doc: Keeps its distance and shoots; fights hand to hand once bloodied.
     scores:
@@ -56,7 +77,7 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
           !weapon.ranged ? 80
             : me.threatened ? 40
-            : distance(me.pos, t.pos) > weapon.range ? 60
+            : feetBetween(me.pos, me.takes, t.pos, t.takes) > weapon.range ? 60
             : 100))
       useAttack: 100
       opportunityAttack: 90
@@ -68,12 +89,12 @@ behaviors:
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             cel.bind(arms, all.weapon.filter(w, w.id in kn.weapons && !(string(w.ammunition) in me.emptied)),
               foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-                : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                    cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
+                : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                    cel.bind(next, foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min(),
                       reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
                         : near < 30 && next > near ? 120
-                        : arms.exists(w, foes.exists(c, distance(me.pos, c.pos) <= w.maxRange && lineOfSight(me.pos, c.pos))) ? -5
-                        : arms.exists(w, foes.exists(c, distance(to, c.pos) <= w.maxRange && lineOfSight(to, c.pos))) ? 60
+                        : arms.exists(w, foes.exists(c, feetBetween(me.pos, me.takes, c.pos, c.takes) <= w.maxRange && clearLine(me.pos, me.takes, c.pos, c.takes))) ? -5
+                        : arms.exists(w, foes.exists(c, feetBetween(to, me.takes, c.pos, c.takes) <= w.maxRange && clearLine(to, me.takes, c.pos, c.takes))) ? 60
                         : (near - next) * 2))))))
       dash: -1
       disengage: -1
@@ -88,6 +109,24 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
@@ -96,7 +135,9 @@ behaviors:
       - name: stand and fight
         when: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
         scale: { move: 0 }
-
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   packHunter:
     doc: >-
       Hunts as a pack. Goes for whoever is down, marked, or already hurt, and
@@ -118,14 +159,14 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(prey, sortBy(foes, foes.map(c, distance(me.pos, c.pos) + c.hp)).first(),
-                  cel.bind(closer, distance(me.pos, prey.pos) - distance(to, prey.pos),
-                    foes.exists(c, distance(me.pos, c.pos) <= kn.reach) ? closer * 2 - 3
+              : cel.bind(prey, sortBy(foes, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes) + c.hp)).first(),
+                  cel.bind(closer, feetBetween(me.pos, me.takes, prey.pos, prey.takes) - feetBetween(to, me.takes, prey.pos, prey.takes),
+                    foes.exists(c, feetBetween(me.pos, me.takes, c.pos, c.takes) <= kn.reach) ? closer * 2 - 3
                       : closer == 0 ? 2
                       : closer * 2)))))
       dash: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-          me.movement == 0 && !reports.contact.exists(c, c.fields.side != kn.side && distance(me.pos, c.fields.pos) <= kn.reach) ? 30 : -1))
+          me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 1
       holdReaction: 0
@@ -138,6 +179,24 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
@@ -150,7 +209,9 @@ behaviors:
               && reports.contact.filter(c, c.fields.side == kn.side).size()
                 < reports.contact.filter(c, c.fields.side != kn.side).size()))
         scale: { attack: 0, useAttack: 0, move: -1 }
-
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   sniper:
     doc: >-
       Shoots from a distance and favours a target it has an edge on. When an
@@ -160,7 +221,7 @@ behaviors:
       attack: >-
         cel.bind(me, reports.me[0].fields, cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
           (weapon.ranged ? (me.threatened ? 40 : 100) : 70)
-            + (t.prone && distance(me.pos, t.pos) <= 5 ? 20 : 0)
+            + (t.prone && feetBetween(me.pos, me.takes, t.pos, t.takes) <= 5 ? 20 : 0)
             + (t.marked ? 20 : 0)
             + 20 - floorDiv(20 * t.hp, t.hpMax)))
       useAttack: 100
@@ -173,13 +234,13 @@ behaviors:
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             cel.bind(arms, all.weapon.filter(w, w.id in kn.weapons && !(string(w.ammunition) in me.emptied)),
               foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-                : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                    cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
+                : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                    cel.bind(next, foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min(),
                       reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
                         : me.threatened && !me.disengaged ? -5
                         : near < 20 && next > near ? 150
-                        : arms.exists(w, foes.exists(c, distance(me.pos, c.pos) <= w.maxRange && lineOfSight(me.pos, c.pos))) ? -5
-                        : arms.exists(w, foes.exists(c, distance(to, c.pos) <= w.maxRange && lineOfSight(to, c.pos))) ? 60
+                        : arms.exists(w, foes.exists(c, feetBetween(me.pos, me.takes, c.pos, c.takes) <= w.maxRange && clearLine(me.pos, me.takes, c.pos, c.takes))) ? -5
+                        : arms.exists(w, foes.exists(c, feetBetween(to, me.takes, c.pos, c.takes) <= w.maxRange && clearLine(to, me.takes, c.pos, c.takes))) ? 60
                         : (near - next) * 2))))))
       dash: -1
       disengage: -1
@@ -194,11 +255,32 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
       firstAid: 90
-
+    goals:
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   defender:
     doc: Holds the line. Fights whoever is closest, and will not stray far from the weakest ally it can see.
     scores:
@@ -213,8 +295,8 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                  near <= kn.reach ? -1 : (near - foes.map(c, distance(to, c.pos)).min()) * 2))))
+              : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                  near <= kn.reach ? -1 : (near - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min()) * 2))))
       dash: -1
       disengage: -1
       endTurn: 1
@@ -228,6 +310,24 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
@@ -238,9 +338,11 @@ behaviors:
           cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
             cel.bind(allies, reports.contact.filter(c, c.fields.side == kn.side && c.key != kn.self).map(c, c.fields),
               allies.size() > 0 && cel.bind(charge, sortBy(allies, allies.map(c, c.hpMax)).first(),
-                distance(to, charge.pos) > 15 && distance(to, charge.pos) > distance(me.pos, charge.pos)))))
+                feetBetween(to, me.takes, charge.pos, charge.takes) > 15 && feetBetween(to, me.takes, charge.pos, charge.takes) > feetBetween(me.pos, me.takes, charge.pos, charge.takes)))))
         scale: { move: 0 }
-
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   medic:
     doc: Heals an ally who is bloodied, the worse off the sooner. Otherwise harries the enemy from behind the line.
     scores:
@@ -258,12 +360,12 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                  cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
+              : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                  cel.bind(next, foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min(),
                     reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
                       : near < 20 && next > near ? 60
-                      : foes.exists(c, distance(me.pos, c.pos) <= 60 && lineOfSight(me.pos, c.pos)) ? -5
-                      : foes.exists(c, distance(to, c.pos) <= 60 && lineOfSight(to, c.pos)) ? 40
+                      : foes.exists(c, feetBetween(me.pos, me.takes, c.pos, c.takes) <= 60 && clearLine(me.pos, me.takes, c.pos, c.takes)) ? -5
+                      : foes.exists(c, feetBetween(to, me.takes, c.pos, c.takes) <= 60 && clearLine(to, me.takes, c.pos, c.takes)) ? 40
                       : (near - next) * 2)))))
       dash: -1
       disengage: -1
@@ -278,10 +380,32 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
       firstAid: 90
+    goals:
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
 
   # Both spellcasters value a spell the same way: by the damage it should do,
   # in tenths of a hit point, less what the slot is worth. Resistance halves
@@ -305,13 +429,13 @@ behaviors:
       castAt: &burstValue >-
         cel.bind(kn, reports.known[0].fields,
           cel.bind(each, (spell.dice + spell.dicePerLevel * max(0, slot - spell.level)) * (spell.die + 1) * 5,
-            200 - slot * 10 + reports.contact.filter(c, distance(at, c.fields.pos) <= spell.radius)
+            200 - slot * 10 + reports.contact.filter(c, feetBetween(at, 1, c.fields.pos, c.fields.takes) <= spell.radius)
               .map(c, (c.fields.side == kn.side ? -2 : 1)
                 * floorDiv(each, reports.resist.exists(r, r.key == c.key + '/' + string(spell.damageType)) ? 2 : 1)).sum()))
       castStep: &escapeValue >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           me.threatened && reports.contact.filter(c, c.fields.side != kn.side)
-            .all(c, distance(to, c.fields.pos) >= 30) ? 500 : -1))
+            .all(c, feetBetween(to, me.takes, c.fields.pos, c.fields.takes) >= 30) ? 500 : -1))
       castWard: &wardValue "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
       counterspell: &counterValue "reports.casting[0].fields.level >= 2 ? 300 + reports.casting[0].fields.level * 50 : -1"
       attack: &bladeValue "reports.contact.filter(c, c.key == target)[0].fields.paralyzed ? 450 : 30"
@@ -324,8 +448,8 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                  cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
+              : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                  cel.bind(next, foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min(),
                     near <= 60 && next > near ? 700 : near > 120 && next < near ? 700 : -5)))))
       dash: -1
       disengage: -1
@@ -340,11 +464,32 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
       firstAid: 90
-
+    goals:
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
   controller:
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
     scores:
@@ -358,8 +503,8 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? -1
-              : me.threatened ? (foes.all(c, distance(to, c.pos) >= 30) ? 500 : -1)
-              : foes.map(c, distance(me.pos, c.pos)).min() > 90 && foes.map(c, distance(to, c.pos)).min() <= 60 ? 430 : -1)))
+              : me.threatened ? (foes.all(c, feetBetween(to, me.takes, c.pos, c.takes) >= 30) ? 500 : -1)
+              : foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() > 90 && foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min() <= 60 ? 430 : -1)))
       castWard: *wardValue
       counterspell: *counterValue
       attack: *bladeValue
@@ -371,9 +516,9 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
-                  near > 60 ? (near - foes.map(c, distance(to, c.pos)).min()) * 140
-                    : foes.exists(c, c.paralyzed) && near > 5 ? (near - foes.map(c, distance(to, c.pos)).min()) * 140
+              : cel.bind(near, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min(),
+                  near > 60 ? (near - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min()) * 140
+                    : foes.exists(c, c.paralyzed) && near > 5 ? (near - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min()) * 140
                     : -5))))
       dash: -1
       disengage: -1
@@ -388,6 +533,24 @@ behaviors:
       offHandAttack: 90
       cleaveAttack: 100
       pushTarget: 1
+      opportunityPunch: 5
+      punch: 5
+      grapple: -1
+      shove: -1
+      helpAttack: -1
+      breakGrapple: 130
+      release: -1
+      braceStr: 1
+      braceDex: 0
+      breakFall: 1
+      jump: -1
+      dropProne: -1
+      mount: -1
+      dismount: -1
+      ride: -1
+      rideDash: -1
+      rideDisengage: -1
+      specialDash: -1
       donShield: -1
       doffShield: -1
       extinguish: 120
@@ -398,3 +561,6 @@ behaviors:
           cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
             spell.applies == 'paralyzed' && !t.paralyzed && !reports.magicState[0].fields.concentrating)
         scale: { cast: 1.5 }
+      - name: keep its feet
+        when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
+        scale: { move: 0 }
