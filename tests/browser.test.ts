@@ -15,7 +15,7 @@ import { runJob } from '../scripts/browser/job.ts';
 import { bundleWorker, findFallbackChromium, openBrowser, runInBareRealm, shippedJob, type Browser } from '../scripts/browser/harness.ts';
 
 const jobs = [
-  shippedJob('dnd-5e-2024-slice', 'worg-vs-scout', [1, 2, 3]),
+  shippedJob('dnd-5e-2024', 'worg-vs-scout', [1, 2, 3]),
   shippedJob('holdem', 'four-handed', [1]),
 ];
 

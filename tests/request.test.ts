@@ -499,9 +499,9 @@ describe('an engine with its own geometry', () => {
   const straight = (map: SpaceMap): SpaceHost => ({
     ...createGridHost(map), distance: (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y)) * map.unit,
   });
-  const registry = loadRuleset('dnd-5e-2024-slice');
-  const maps = readMaps('dnd-5e-2024-slice');
-  const doc = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'mage-duel').doc;
+  const registry = loadRuleset('dnd-5e-2024');
+  const maps = readMaps('dnd-5e-2024');
+  const doc = loadScenarioFile(registry, 'dnd-5e-2024', 'mage-duel').doc;
   const scenario = loadScenario(registry, doc, { maps, host: straight });
   const set = behaviorsFor(registry);
 

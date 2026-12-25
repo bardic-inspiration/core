@@ -210,9 +210,9 @@ describe('package-check guards', () => {
   });
 
   it('throws when expectedRecordedHash cannot find the matches file or scenario record', () => {
-    expect(expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1)).toMatch(/^[0-9a-f]{8}$/);
-    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'no-such-scenario', 1)).toThrow(/no recorded match/);
-    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1, '/nonexistent/matches')).toThrow(/missing/);
+    expect(expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1)).toMatch(/^[0-9a-f]{8}$/);
+    expect(() => expectedRecordedHash('dnd-5e-2024', 'no-such-scenario', 1)).toThrow(/no recorded match/);
+    expect(() => expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1, '/nonexistent/matches')).toThrow(/missing/);
   });
 
   it('enforces Node >=22.6 for repository scripts while allowing >=22 for consumers', () => {

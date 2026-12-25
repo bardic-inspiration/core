@@ -1,0 +1,53 @@
+# What a creature wears and wields: its Armor Class, the weapons of the
+# catalogue, and the reach they give it.
+format: 4
+module: { id: equipment, title: Equipment }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+requires: [core]
+
+uses:
+  - pattern: slots
+    with: { relation: wields, holder: creature, item: weapon, inverse: wielders, capacity: 2 }
+  # Armor Class is a stat-block number plus whatever lasting effects add or take away.
+  - pattern: stacking
+    with: { kind: creature, name: armorClass, base: self.ac, source: "self.effects.map(e, e.acBonus)", rule: sum }
+
+kinds:
+  creature:
+    fields:
+      ac: int
+    derived:
+      reach:
+        type: int
+        doc: The longest reach among the melee weapons it wields.
+        value: "self.wields.exists(w, !w.ranged) ? self.wields.filter(w, !w.ranged).map(w, w.reach).max() : 0"
+
+  weapon:
+    doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
+    public: true
+    fields:
+      name: { type: string, public: true }
+      ability: { type: ability, public: true }
+      dice: { type: int, public: true }
+      die: { type: int, public: true }
+      damageType: { type: damageType, public: true }
+      ranged: { type: bool, default: false, public: true }
+      reach: { type: int, default: 5, public: true }
+      range: { type: int, default: 0, public: true }
+      longRange: { type: int, default: 0, public: true }
+      exposes:
+        type: bool
+        default: false
+        public: true
+        doc: On a hit, the next attack roll against the target before the attacker's next turn has Advantage.
+      knocksProne: { type: bool, default: false, public: true, doc: "A Large or smaller target it hits has the Prone condition." }
+      advantageDie: { type: int, default: 0, public: true, doc: An extra damage die of this many sides when the attack roll had Advantage. }
+    derived:
+      maxRange: { type: int, value: "self.ranged ? self.longRange : self.reach" }
+    checks:
+      - { that: "self.dice >= 1 && self.die >= 2", message: a weapon rolls at least one die }
+      - { that: "!self.ranged || (self.range > 0 && self.longRange >= self.range)", message: a ranged weapon needs a normal and a long range }
+
+  effect:
+    fields:
+      acBonus: { type: int, default: 0 }

@@ -8,6 +8,8 @@ import { bindSeats, compile, compileBehaviors, loadScenario, playMatch, type Gam
 export interface Job {
   kit: unknown;
   ruleset: unknown;
+  /** The documents of the modules the ruleset lists. */
+  modules?: unknown[];
   behaviors: unknown[];
   scenario: unknown;
   /** The ruleset's map documents, by id. */
@@ -24,7 +26,7 @@ export interface JobResult {
 
 export function runJob(job: Job): JobResult {
   const started = performance.now();
-  const registry = compile({ kit: job.kit, base: job.ruleset });
+  const registry = compile({ kit: job.kit, base: job.ruleset, modules: job.modules });
   const behaviors = compileBehaviors(registry, job.behaviors);
   const scenario = loadScenario(registry, job.scenario, { maps: job.maps });
   const compileMs = performance.now() - started;

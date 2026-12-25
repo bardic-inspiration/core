@@ -89,7 +89,7 @@ defect.
   expression reads a field by the name it was declared with. There is no
   split between code and data names.
 - **Ids** of rulesets, scenarios, maps, and behavior sets are `kebab-case`,
-  and match their file or directory name (`rulesets/dnd-5e-2024-slice/`,
+  and match their file or directory name (`rulesets/dnd-5e-2024/`,
   `maps/rocky-pass.yaml`).
 - **Signals** are dotted: `subject.event` (`turn.start`, `hp.lose`).
 

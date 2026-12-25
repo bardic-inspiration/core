@@ -65,7 +65,7 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 |---|---|
 | [checkers](rulesets/checkers/ruleset.yaml) | A closed game with a forced move and chained moves. |
 | [Texas Hold 'Em](rulesets/holdem/ruleset.yaml) | Private cards, public bets and a choice of how much to raise. |
-| [D&D 5e combat slice](rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, reactions, spells, and conditions on a grid. |
+| [D&D 5e combat](rulesets/dnd-5e-2024/ruleset.yaml) | A ruleset in modules: dice, derived stats, reactions, spells, and conditions on a grid. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
 | [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss, and which ship it has sunk. |
 
@@ -115,7 +115,7 @@ cd core && npm install
 Play a match and print its event log, by ruleset, scenario, and seed:
 
 ```bash
-npm run play -- dnd-5e-2024-slice mage-duel 3
+npm run play -- dnd-5e-2024 mage-duel 3
 ```
 
 Run the full check: the typecheck, every ruleset compiled and played against
@@ -169,6 +169,6 @@ person. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) to get set up, and
 
 ## License
 
-[MIT](LICENSE). The D&D 5e slice includes material from the System Reference
+[MIT](LICENSE). The D&D 5e ruleset includes material from the System Reference
 Document 5.2 by Wizards of the Coast LLC, licensed under
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).

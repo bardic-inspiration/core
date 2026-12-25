@@ -1,0 +1,482 @@
+# Initiative, turns, movement, the action economy, attacks and opportunity
+# attacks, and what a creature is told of itself and of others. The terrain is
+# a public layer, so every offer and score asks the map about steps, cover and
+# sight. A module above this one that has more to tell declares a report of its
+# own, and tells it in a reaction to `creature.told`.
+format: 4
+module: { id: combat, title: Combat }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+requires: [core, equipment]
+
+uses:
+  - pattern: budget
+    with: { kind: creature, name: movement, amount: "self.incapacitated ? 0 : max(0, self.speedNow)", signal: turn.start, who: actor }
+  - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
+  - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
+  - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
+  - pattern: duration
+    with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
+  # Speed is a stat-block number plus whatever lasting effects add or take away.
+  - pattern: stacking
+    with: { kind: creature, name: speedNow, base: self.speed, source: "self.effects.map(e, e.speedBonus)", rule: sum }
+
+enums:
+  # What fills a 5-foot square. Rock stands for anything that fills its space: a wall, a boulder, a large tree.
+  terrain: [open, difficult, rock]
+
+tables:
+  # Feet of movement it costs to enter a square. Difficult Terrain costs 1 extra foot per foot. Rock is never entered.
+  squareCost: { open: 5, difficult: 10, rock: 0 }
+
+# The map: a grid of 5-foot cubes, each with a terrain. A diagonal step
+# costs the same as any other, but cannot cross the corner of a square that is
+# filled. Rock cannot be entered or seen through; the host works movement and
+# line of sight out from these two rules. A map is a document under maps/.
+# Terrain is mutable: a spell can change what a square holds during play.
+space:
+  grid: square
+  adjacency: 8
+  corners: closed
+  vertical: true
+  unit: 5
+  increment: 5
+  layers:
+    terrain: { type: terrain, default: open, mutable: true, public: true }
+  blocksMove: "cell.terrain == 'rock'"
+  blocksSight: "cell.terrain == 'rock'"
+
+globals:
+  round: { type: int, default: 0 }
+
+kinds:
+  creature:
+    fields:
+      speed: int
+      pos: { type: cell, carry: true }
+      movement: { type: int, carry: true }
+      action: { type: int, carry: true }
+      bonus: { type: int, carry: true }
+      reaction: { type: int, carry: true }
+      attacksPerAction: { type: int, default: 1, doc: "How many attacks the Attack action gives (Multiattack)." }
+      attacksLeft: { type: int, default: 0, carry: true }
+      initiative: { type: int, default: 0, carry: true }
+      packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
+      nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
+      disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
+    derived:
+      threatened:
+        type: bool
+        doc: An able enemy is within 5 feet.
+        value: "all.creature.exists(c, c.side != self.side && c.able && distance(c.pos, self.pos) <= 5)"
+    checks:
+      - { that: "self.speed >= 0 && self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
+
+  effect:
+    fields:
+      speedBonus: { type: int, default: 0 }
+
+relations:
+  exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
+  # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
+  # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
+  sees: { from: creature, to: creature, inverse: seenBy, carry: true }
+
+# What a creature is told. Every report is refreshed before the creature
+# decides (the `refresh` procedure), and a few are told for one decision alone.
+reports:
+  # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
+  # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
+  # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
+  known:
+    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>" }
+  # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
+  # and before a reaction is asked of it.
+  me:
+    recall: false
+    fields:
+      pos: cell
+      hp: int
+      movement: int
+      action: int
+      bonus: int
+      reaction: int
+      attacksLeft: int
+      armorClass: int
+      able: bool
+      defeated: bool
+      prone: bool
+      disengaged: bool
+      threatened: bool
+  # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
+  # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
+  # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
+  # nothing there. `marked` says that the next attack roll against it has Advantage.
+  contact:
+    subject: creature
+    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool }
+  # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
+  leaving:
+    recall: false
+    fields: { who: string }
+
+signals:
+  turn.start: { params: { actor: creature } }
+  turn.end: { params: { actor: creature } }
+  attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
+  attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
+  attack.landing:
+    params: { target: creature, total: int }
+    returns: { hit: bool }
+    doc: An attack roll that is not a natural 20 is about to hit. A reaction may turn it into a miss.
+  creature.told:
+    params: { who: creature }
+    doc: A creature has been told what it can know now. A module with more to tell tells it here.
+
+reactions:
+  - on: turn.start
+    do:
+      - set: { actor.attacksLeft: 0, actor.disengaged: false }
+      - each: expired
+        in: "all.effect.filter(e, e.ends == 'sourceTurnStart' && e.source == actor)"
+        do:
+          - destroy: expired
+  - on: turn.end
+    doc: An effect that a save ends is saved against at the end of each of the creature's turns.
+    do:
+      - each: lasting
+        in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: lasting.save, dc: lasting.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: lasting
+
+procedures:
+  introduce:
+    doc: >-
+      Tells a creature what it knows of itself that its own turns do not
+      change, if it has not been told or a referee has changed it since. So a
+      creature a referee adds during play is told before it is asked anything.
+    params: { who: creature }
+    do:
+      - let: { weapons: "who.wields.map(w, w.id)" }
+      - if: >-
+          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.speed && k.fields.hpMax == who.hpMax
+            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.nimbleEscape && k.fields.weapons == weapons)
+        then:
+          - observe:
+              to: who
+              report: known
+              key: "'known'"
+              with:
+                self: who.id
+                side: who.side
+                speed: who.speed
+                hpMax: who.hpMax
+                reach: who.reach
+                nimbleEscape: who.nimbleEscape
+                weapons: weapons
+
+  refresh:
+    doc: >-
+      Tells a creature what it can know now: its own state, and each creature
+      it can see, itself included, if what shows of it has changed. A creature that has gone out of sight or
+      been defeated is taken back, and a memory of where it was is forgotten
+      once it is known to be gone. The rules call it when the creature's turn
+      comes, after each thing it does, and before it is asked for a reaction.
+    params: { who: creature }
+    do:
+      - call: introduce
+        with: { who: who }
+      - observe:
+          to: who
+          report: me
+          key: "'me'"
+          with:
+            pos: who.pos
+            hp: who.hp
+            movement: who.movement
+            action: who.action
+            bonus: who.bonus
+            reaction: who.reaction
+            attacksLeft: who.attacksLeft
+            armorClass: who.armorClass
+            able: who.able
+            defeated: who.defeated
+            prone: who.prone
+            disengaged: who.disengaged
+            threatened: who.threatened
+      - each: c
+        in: all.creature
+        do:
+          - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
+            then:
+              # Told only when it is new to the creature's sight, or says something new.
+              - if: >-
+                  !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
+                    && r.fields.pos == c.pos && r.fields.hp == c.hp && r.fields.hpMax == c.hpMax && r.fields.side == c.side
+                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed && r.fields.marked == (c.exposures.size() > 0))
+                then:
+                  - observe:
+                      to: who
+                      report: contact
+                      key: c.id
+                      subject: c
+                      with:
+                        side: c.side
+                        pos: c.pos
+                        hp: c.hp
+                        hpMax: c.hpMax
+                        able: c.able
+                        prone: c.prone
+                        paralyzed: c.paralyzed
+                        marked: "c.exposures.size() > 0"
+                  - link: { rel: sees, from: who, to: c }
+            else:
+              - withdraw: { to: who, report: contact, key: c.id }
+              - unlink: { rel: sees, from: who, to: c }
+              # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
+                then:
+                  - forget: { to: who, report: contact, key: c.id }
+      - emit: creature.told
+        with: { who: who }
+
+  attackRoll:
+    doc: >-
+      One attack roll against a creature's Armor Class, with whatever gives
+      Advantage or Disadvantage. A hit that is not a natural
+      20 is announced by `attack.landing`, and a reaction may turn it into a miss.
+    params: { attacker: creature, target: creature, bonus: int, ranged: bool, normalRange: int }
+    returns: { hit: bool, critical: bool, advantage: bool }
+    do:
+      - let: { span: "distance(attacker.pos, target.pos)" }
+      - let:
+          advantage: >-
+            target.exposures.size() > 0 || target.incapacitated || (target.prone && span <= 5)
+              || (attacker.packTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
+                && c.able && distance(c.pos, target.pos) <= 5))
+          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet.
+          disadvantage: >-
+            attacker.prone || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+      - each: used
+        in: target.exposures
+        do:
+          - destroy: used
+      - call: d20Test
+        with: { bonus: bonus, mode: "(advantage ? 1 : 0) - (disadvantage ? 1 : 0)" }
+        as: { natural: natural, total: total }
+      # A 20 on the die always hits; a 1 always misses.
+      - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass)" }
+      - if: "hit && natural != 20"
+        then:
+          - emit: attack.landing
+            with: { target: target, total: total, hit: true }
+            as: { stands: hit }
+          - let: { hit: stands }
+      - let:
+          # A 20 is a Critical Hit, and so is any hit on a Paralyzed creature from within 5 feet.
+          critical: "hit && (natural == 20 || (target.paralyzed && span <= 5))"
+          advantage: "advantage && !disadvantage"
+
+  strike:
+    doc: One weapon attack, from the roll to the damage.
+    params: { attacker: creature, weapon: weapon, target: creature }
+    do:
+      - call: attackRoll
+        with:
+          attacker: attacker
+          target: target
+          bonus: "attacker.pb + attacker.mod[weapon.ability]"
+          ranged: weapon.ranged
+          normalRange: "weapon.ranged ? weapon.range : weapon.reach"
+        as: { hit: hit, critical: critical, edge: advantage }
+      - if: hit
+        then:
+          - roll: { as: damage, n: "weapon.dice * (critical ? 2 : 1)", d: weapon.die }
+          - let: { extra: 0 }
+          - if: "edge && weapon.advantageDie > 0"
+            then:
+              - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
+              - let: { extra: more }
+          - emit: attack.hit
+            with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
+          - call: harm
+            with: { by: attacker, target: target, amount: "damage + extra + attacker.mod[weapon.ability]", damageType: weapon.damageType }
+          - if: "weapon.exposes && !target.defeated"
+            then:
+              - create: { kind: exposure, as: mark, fields: { source: attacker } }
+              - link: { rel: exposureOn, from: mark, to: target }
+          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.size] <= tables.sizeRank['large']"
+            then:
+              - create: { kind: effect, as: floored, fields: { condition: "'prone'", source: attacker } }
+              - link: { rel: affects, from: floored, to: target }
+        else:
+          - emit: attack.miss
+            with: { attacker: attacker, target: target, weapon: weapon }
+
+intents:
+  move:
+    doc: >-
+      Move one square, paying what the square costs to enter. Leaving the reach of an enemy that can see the mover gives
+      it an Opportunity Attack first, unless the mover has Disengaged. The enemy is told who is leaving before it is asked.
+    actor: creature
+    params:
+      to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
+    gate:
+      - "reports.me[0].fields.able && !reports.me[0].fields.prone"
+      - "reports.me[0].fields.movement >= tables.squareCost[cellAt(to).terrain]"
+      - "!reports.contact.exists(c, c.fields.pos == to)"
+    effects:
+      - each: foe
+        in: >-
+          all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
+            && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach && lineOfSight(c.pos, actor.pos))
+        do:
+          - if: "!actor.defeated"
+            then:
+              - call: refresh
+                with: { who: foe }
+              - observe: { to: foe, report: leaving, key: "'leaving'", with: { who: actor.id } }
+              - prompt:
+                  agent: foe
+                  offer: [reaction]
+              - withdraw: { to: foe, report: leaving, key: "'leaving'" }
+      - if: "!actor.defeated"
+        then:
+          - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain]" }
+      - call: refresh
+        with: { who: actor }
+
+  attack:
+    doc: Attack with a wielded weapon. The first attack of a turn spends the action.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons)" }
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          (me.attacksLeft > 0 || me.action > 0) && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)))
+    effects:
+      - if: "actor.attacksLeft == 0"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.attacksPerAction }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  dash:
+    doc: Spend the action for extra movement equal to Speed.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + max(0, actor.speedNow)" }
+      - call: refresh
+        with: { who: actor }
+
+  disengage:
+    doc: Spend the action so that movement provokes no Opportunity Attacks this turn.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.disengaged"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.disengaged: true }
+      - call: refresh
+        with: { who: actor }
+
+  nimbleEscape:
+    doc: Disengage as a Bonus Action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0 && !reports.me[0].fields.disengaged"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: true }
+      - call: refresh
+        with: { who: actor }
+
+  standUp:
+    doc: End the Prone condition, for half of Speed.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.prone && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)"
+    effects:
+      - each: down
+        in: "actor.effects.filter(e, e.condition == 'prone')"
+        do:
+          - destroy: down
+      - set: { actor.movement: "actor.movement - ceilDiv(actor.speed, 2)" }
+      - call: refresh
+        with: { who: actor }
+
+  endTurn:
+    actor: creature
+    gate: "!reports.me[0].fields.defeated"
+    effects:
+      - done: true
+
+  opportunityAttack:
+    doc: A reaction - one melee attack against a creature leaving reach.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim }
+
+  holdReaction:
+    doc: Let it pass.
+    actor: creature
+    effects: []
+
+menus:
+  reaction: [opportunityAttack, holdReaction]
+
+flow:
+  # Initiative: a Dexterity check each, highest first, ties to the higher Dexterity.
+  - each: combatant
+    in: all.creature
+    do:
+      - roll: { as: d20, d: 20 }
+      # Nobody is surprised: a reaction is ready before a creature's first turn.
+      - set: { combatant.initiative: "d20 + combatant.mod['dex']", combatant.reaction: combatant.reactionMax }
+      - call: introduce
+        with: { who: combatant }
+  - while: true
+    do:
+      - set: { game.round: "game.round + 1" }
+      # The scenario may call time at the top of a round, before anyone acts in it.
+      - evaluateEnd: round
+      - each: actor
+        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ability['dex'])))"
+        do:
+          - if: "!actor.defeated"
+            then:
+              - emit: turn.start
+                with: { actor: actor }
+              # An incapacitated creature has a turn, but nothing to do with it.
+              - if: actor.able
+                then:
+                  - call: refresh
+                    with: { who: actor }
+                  - prompt:
+                      agent: actor
+                      offer: [turn]
+                      repeat: true
+              - if: "!actor.defeated"
+                then:
+                  - emit: turn.end
+                    with: { actor: actor }
