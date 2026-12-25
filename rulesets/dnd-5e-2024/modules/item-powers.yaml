@@ -27,7 +27,7 @@ kinds:
       departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
     derived:
       breathesWater: { type: bool, value: "self.activeItems.exists(i, i.waterBreathing)" }
-      magicResistant: { type: bool, value: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" }
+      magicResistant: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" } }
       unharmedOnSave: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.turnsSpells)" } }
       quickToAct: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.initiativeAdvantage)" } }
       coverIgnored: { sources: { item: "self.holds.size() > 0 ? ([0] + self.activeItems.map(i, i.ignoresCover)).max() : 0" } }
@@ -60,10 +60,6 @@ reactions:
           - if: "thing.talisman && thing.charges > 0"
             then:
               - observe: { to: who, report: talismans, key: thing.id, with: { item: thing.id } }
-  - on: d20.prepare
-    when: "test == 'save' && game.saveMagic && roller.magicResistant"
-    do:
-      - let: { advantage: true }
   - on: d20.rolled
     doc: A failed save may be turned into a success.
     when: "test == 'save' && total < dc && roller.reaction > 0 && roller.holds.size() > 0 && roller.activeItems.exists(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
@@ -121,11 +117,10 @@ reactions:
       A save made against a turned spell leaves the bearer unaffected, and a spell on it alone can then be sent back.
     when: "only && !stopped && level <= 7 && spell.form == 'save' && target.holds.size() > 0 && target.activeItems.exists(i, i.turnsSpells)"
     do:
-      - set: { game.saveMagic: true }
-      - call: savingThrow
-        with: { creature: target, ability: spell.save, dc: caster.spellDc }
+      - call: saveAgainstSpell
+        with: { caster: caster, spell: spell, target: target }
         as: { resisted: saved }
-      - set: { game.saveMagic: false, game.saveFailed: "!resisted" }
+      - set: { game.saveFailed: "!resisted" }
       - if: resisted
         then:
           - let: { stopped: true }
@@ -335,13 +330,12 @@ intents:
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
             do:
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: caught, ability: "'dex'", dc: 17 }
                 as: { held: saved }
-              - set: { game.saveMagic: false }
               - call: harm
-                with: { by: actor, target: caught, amount: "held ? floorDiv(power, 2) : power", damageType: "'force'" }
+                with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', held, true, power)", damageType: "'force'" }
           - if: escaped
             then:
               - call: depart
@@ -368,11 +362,10 @@ intents:
               - set: { actor.action: "actor.action - 1" }
               - call: spendCharges
                 with: { item: thing, count: 1 }
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: victim, ability: "'dex'", dc: 20 }
                 as: { held: saved }
-              - set: { game.saveMagic: false }
               - if: "!held"
                 then:
                   - call: die
