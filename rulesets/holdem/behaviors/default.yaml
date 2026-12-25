@@ -122,8 +122,9 @@ considerations:
 behaviors:
   shark:
     doc: >-
-      Tight and aggressive: folds far more than a station and calls less, and bets in proportion to the pot with a
-      strong hand or against opponents who tend to fold. Gives way to opponents who have been raising.
+      Tight: folds far more than a station and calls less. Bets in proportion to the pot when no one has, with a
+      strong hand or against opponents who tend to fold, calls a bet with a strong hand, and gives way to
+      opponents who have been raising.
     memory:
       decay: { kind: exponential, halfLife: 8 }
     priors:
