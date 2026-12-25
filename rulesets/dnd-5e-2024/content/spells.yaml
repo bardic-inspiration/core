@@ -2,7 +2,7 @@
 # checked against ttrpg-library.
 format: 4
 content: { id: spells, version: 0.1.0, title: Spells }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   # Cantrips, as a caster of this level casts them.
   fire-bolt:

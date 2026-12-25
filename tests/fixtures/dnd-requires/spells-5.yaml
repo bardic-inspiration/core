@@ -1,0 +1,2 @@
+# What the modules of this place require (tests/dnd-modules.test.ts).
+spells-5: [core, equipment, combat, magic]

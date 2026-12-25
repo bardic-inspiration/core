@@ -6,7 +6,7 @@
 # seats use it are a behavior set of their own (behaviors/second-wind.yaml).
 format: 4
 extension: { id: second-wind, version: 0.8.0, title: Second Wind for everyone }
-extends: { id: dnd-5e-2024, version: 0.21.0 }
+extends: { id: dnd-5e-2024, version: 0.22.0 }
 
 kinds:
   creature:

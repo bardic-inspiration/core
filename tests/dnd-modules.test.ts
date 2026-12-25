@@ -1,6 +1,7 @@
 // How `dnd-5e-2024` is split: what each module requires, that the lower ones stand without the ones above, and that
 // whatever play writes is carried, so that a character can be imported again.
 
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { listedModules } from '../src/compile/modules.ts';
 import { compile } from '../src/index.ts';
@@ -11,6 +12,10 @@ import { play } from './helpers.ts';
 const NAME = 'dnd-5e-2024';
 const docs = readProject(`rulesets/${NAME}`);
 const modules = docs.modules as Record<string, { requires?: string[] }>;
+
+/** What the modules of each place filled side by side require, each place in a file of its own. */
+const PLACED = 'tests/fixtures/dnd-requires';
+const placed = Object.assign({}, ...readdirSync(PLACED).sort().map((file) => readYaml(`${PLACED}/${file}`))) as Record<string, string[]>;
 
 /** The ruleset with only the first modules listed, and without the turn menu, which names what the last one declares. */
 const upTo = (listed: string[]) => {
@@ -23,6 +28,7 @@ const upTo = (listed: string[]) => {
 describe('the modules of dnd-5e-2024', () => {
   it('each require what the spec says', () => {
     expect(Object.fromEntries(Object.entries(modules).map(([id, doc]) => [id, doc.requires ?? []]))).toEqual({
+      ...placed,
       core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'], characters: ['core', 'equipment', 'combat', 'magic'], lasting: ['core', 'equipment', 'combat', 'magic'], zones: ['core', 'equipment', 'combat', 'magic', 'lasting'], summons: ['core', 'equipment', 'combat', 'magic', 'lasting'], gear: ['core', 'equipment', 'combat', 'magic'],
       trade: ['core', 'equipment', 'combat', 'magic', 'gear'], toolbox: ['core', 'equipment', 'combat', 'magic', 'gear'],
       'ice-knife': ['core', 'equipment', 'combat', 'magic'],

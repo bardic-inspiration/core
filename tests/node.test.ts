@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CompileError, createGridHost, RandomSeat, simulate, type SpaceMap, compile } from '../src/index.ts';
 import { loadProject, readProject, readYaml, simulateInWorkers } from '../src/node.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
+import { unplaced } from './dnd-places.ts';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const rulesetDir = (name: string) => join(repoRoot, 'rulesets', name);
@@ -71,12 +72,12 @@ describe('readYaml, readProject, and loadProject', () => {
     // dnd-5e-2024 has behaviors/second-wind.yaml requiring extension `second-wind`.
     const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
     expect(baseDnd.registry.id).toBe('dnd-5e-2024');
-    expect(baseDnd.behaviors.sets).toEqual(['default']);
+    expect(unplaced(baseDnd.behaviors.sets)).toEqual(['default']);
     expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['gatehouse', 'mage-duel', 'pack-ambush', 'worg-vs-scout']);
 
     const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['second-wind'] });
     expect(withExt.registry.intents.has('secondWind')).toBe(true);
-    expect(withExt.behaviors.sets).toEqual(['default', 'second-wind']);
+    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'second-wind']);
   });
 
   it('loadProject merges behaviorSets with default first, supports explicit options, and passes host', () => {

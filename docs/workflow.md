@@ -166,7 +166,10 @@ change. How each moves:
 - **A ruleset's `version`** is bumped in the PR that changes the ruleset
   (additive → minor, breaking → major), with every document written for it,
   so the compiler's version check ([`matches.md`](matches.md) "Compiling")
-  stays true on `main`.
+  stays true on `main`. PRs built side by side into one
+  [integration branch](#branches) may share one bump, since `main` gets the
+  branch as one PR: a PR that goes in before them makes it, naming them, and
+  they leave the version alone. A breaking one still says so.
 - **`format:`** goes up by one in the PR that breaks the format.
 - **Core's `version`** in `package.json` is the latest release's. PRs leave
   it alone; the release PR sets it from the changes since the last tag
