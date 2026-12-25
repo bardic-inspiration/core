@@ -381,7 +381,7 @@ functions:
     value: >-
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
-        || (watcher.plane == 'material' && target.plane == 'ethereal' && watcher.curTruesight >= feet)
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
   inGloom:
     doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
@@ -786,6 +786,7 @@ kinds:
             : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
+      seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }

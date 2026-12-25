@@ -1,0 +1,5 @@
+# Spells from Mending to Shillelagh about the creatures they bring, bind, raise and change (SRD 5.2).
+format: 4
+module: { id: spells-4-beings, title: "Spells, Mending to Shillelagh: creatures" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, spells-4]

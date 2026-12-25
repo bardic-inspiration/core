@@ -82,4 +82,68 @@ entries:
     fields: { classes: [cleric, paladin, warlock, wizard], name: Remove Curse, level: 3, school: abjuration, form: special, reach: touch, friendly: true, removesCurse: true }
   see-invisibility:
     kind: spell
-    fields: { classes: [bard, sorcerer, wizard], name: See Invisibility, level: 2, school: divination, form: special, reach: self, friendly: true, material: true, grantsSeeInvisible: true, lasts: 3600 }
+    fields: { classes: [bard, sorcerer, wizard], name: See Invisibility, level: 2, school: divination, form: special, reach: self, friendly: true, material: true, grantsSeeInvisible: true, grantsSeeEthereal: true, lasts: 3600 }
+  # Places, planes and illusions.
+  minor-illusion:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Minor Illusion, level: 0, school: illusion, form: area, shape: cube, size: 5, range: 30, verbal: false, material: true,
+      illusory: true, onAppear: false, endsOnRecast: true, lasts: 60 }
+  moonbeam:
+    kind: spell
+    fields: { classes: [druid], name: Moonbeam, level: 2, school: evocation, form: area, shape: cylinder, size: 5, height: 40, range: 120, material: true, save: con, dice: 2, die: 10, dicePerLevel: 1,
+      half: true, damageType: radiant, moveFeet: 60, moveTime: action, triggers: [enter, endTurn, moved], whileInside: true, concentration: true, lasts: 60 }
+  rope-trick:
+    kind: spell
+    fields: { classes: [wizard], name: Rope Trick, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, lasts: 3600 }
+  plant-growth:
+    kind: spell
+    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, drag: 3, lasts: 31536000 }
+  private-sanctum:
+    kind: spell
+    fields: { classes: [wizard], name: Private Sanctum, level: 4, school: abjuration, form: area, shape: cube, size: 100, sizePerLevel: 100, range: 120, material: true, onAppear: false, seals: true,
+      castSeconds: 600, lasts: 86400 }
+  mislead:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Mislead, level: 5, school: illusion, form: special, reach: self, friendly: true, verbal: false, applies: invisible, endsOn: [offensiveAct],
+      concentration: true, lasts: 3600 }
+  passwall:
+    kind: spell
+    fields: { classes: [wizard], name: Passwall, level: 5, school: transmutation, form: own, range: 30, material: true, lasts: 3600 }
+  scrying:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Scrying, level: 5, school: divination, form: own, reach: self, material: true, save: wis, castSeconds: 600,
+      concentration: true, lasts: 600 }
+  secret-chest:
+    kind: spell
+    fields: { classes: [wizard], name: Secret Chest, level: 4, school: conjuration, form: own, reach: touch, material: true, lasts: 31536000 }
+  move-earth:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Move Earth, level: 6, school: transmutation, form: own, range: 120, material: true, concentration: true, lasts: 7200 }
+  programmed-illusion:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Programmed Illusion, level: 6, school: illusion, form: area, shape: cube, size: 30, range: 120, material: true, onAppear: false, lasts: 31536000 }
+  mirage-arcane:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, castSeconds: 600, lasts: 864000,
+      options: [mirage-arcane-hinder, mirage-arcane-smooth] }
+  mirage-arcane-hinder:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, leaves: difficult, lasts: 864000 }
+  mirage-arcane-smooth:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, lasts: 864000 }
+  plane-shift:
+    kind: spell
+    fields: { classes: [cleric, druid, sorcerer, warlock, wizard], name: Plane Shift, level: 7, school: conjuration, form: own, reach: touch, material: true }
+  project-image:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Project Image, level: 7, school: illusion, form: area, shape: cube, size: 5, range: 2640000, material: true, illusory: true, sensor: true,
+      onAppear: false, moveFeet: 60, moveTime: action, concentration: true, lasts: 86400 }
+  reverse-gravity:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Reverse Gravity, level: 7, school: transmutation, form: area, shape: cylinder, size: 50, height: 100, range: 100, material: true, save: dex,
+      concentration: true, lasts: 60 }
+  prismatic-wall:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 6, chooses: true, shroud: heavy, undispellable: true,
+      triggers: [enter], onAppear: false, save: dex, lasts: 600 }
