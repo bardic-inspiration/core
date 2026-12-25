@@ -196,7 +196,8 @@ intents:
   by the cycle guard, as one that passes through another entity is.
 - An extension adds a function where the base [opens](#layers) `functions.+`,
   and replaces one where it opens that function. The `params` it gives replace
-  the base's whole, since a call gives arguments by position. A function belongs
+  the base's whole, since a call gives arguments by position: params that differ
+  from the base's, in order too, are refused as `closed` where they aren't open. A function belongs
   to the [module](#modules) that declares it: another module calls it only when
   it `requires` that module, and can't declare it again.
 
@@ -229,9 +230,11 @@ A kind's `content` says what a match makes of a
 - `template`: each placement is an entity of its own.
 - `shared`: an entry is one entity of a match, which every placement refers to,
   such as a spell's definition. So that no user of it can change it for
-  another, `compile` refuses a `set` on a field of a `shared` kind and a
-  `destroy` of one, and a referee's `set` or `destroy` of one throws
-  `RuleError` (`INV-2`).
+  another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
+  `set` on a field of one, and a `link` or `unlink` from one, and a referee's
+  like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
+  as any other. Content and a scenario's starting state are what give a shared
+  entity its fields and links.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -1213,14 +1216,14 @@ It may declare nothing that another has declared: a field, a derived value, a
 procedure, an intent, a report, a signal, a relation, a global, a table or a
 function has one declaration, even where a second would say the same. `seats`, `space` and
 `flow` are each declared by one document. What a kind itself says (`agent`,
-`public`, `visible`, `doc`) is said by one document: the ruleset document, or
+`public`, `visible`, `content`, `doc`) is said by one document: the ruleset document, or
 else the first module in module order to name the kind.
 
 **Reach.** A module names only what it declares, what a module in its
 `requires` declares, and what the ruleset document declares. A module that is
 required only through another does not count. This covers every name written in
 its types, expressions, effects, reports, relations, `uses`, menus and
-reactions, and the addition of anything to another module's kind, enum or menu.
+reactions, the [path](#paths) that a path function names, and the addition of anything to another module's kind, enum or menu.
 
 - A kind or enum is reached as what the first module to name it declares, and
   by every module when the ruleset document names it.
@@ -1402,7 +1405,8 @@ gives and a [slot](#character-slots) takes. It is plain data:
   same list. A step whose scenario has no slots has none.
 
 - A link is kept when it joins two of the entities, or one of them to an entity
-  of a [`shared` kind](#kinds). Any other is dropped.
+  of a [`shared` kind](#kinds). Any other is dropped. An import refuses a link
+  that the export gives twice.
 - A field that names any other entity, in a list or a map too, is a `RuleError`,
   as is an id that is not live, is given twice, or is of a shared kind.
 - What an agent holds and recalls is not exported.
@@ -1411,7 +1415,9 @@ gives and a [slot](#character-slots) takes. It is plain data:
 export from one adds that match as a step, after the steps of the characters in
 its slots, each step once. A match on any other scenario adds none. A build is
 exported once it has ended, and never with
-[overridden rolls](api.md#roll-overrides).
+[overridden rolls](api.md#roll-overrides) or a referee's changes or rulings
+(`author`, `adjudicate`): replay puts those back as they were, so it proves none
+of them. A build scenario may have a referee seat, as long as it changes nothing.
 
 A kind's field may say `carry: true`: play may change it after the build, and an
 export takes it along (hit points, spent slots, experience). A relation may say it
@@ -1438,7 +1444,8 @@ relations:
    its extensions is loaded.
 2. Every step [replays](api.md#replay-and-forks), in order, under the ruleset as
    it is now. A refusal names the step and the log entry. A step's scenario says
-   `build: true`, its log is complete, and it holds no overridden roll. Its slots
+   `build: true`, its log is complete, and it holds no overridden roll and nothing
+   a referee did (no entry with `by`). Its slots
    are filled by what the steps before it built.
 3. Each entity that says it was `built` is one that its step left, of the same kind,
    and has every field. Those that don't `carry` are as that step left them.
@@ -1454,7 +1461,7 @@ relations:
    that carries.
 7. Every field is of its type, every link and every field that names an entity
    reaches one in the export or a `shared` one of the new match, no id is given
-   twice, and every check holds.
+   twice, no link is given twice, and every check holds.
 
 A step is replayed with the `maps`, `content` and `host` given for the new
 scenario. A step whose scenario names a map needs that map document among them,
@@ -1463,9 +1470,24 @@ entries a build used must be unchanged too, since its log holds them. A build
 scenario that writes its `space` inline needs no map kept.
 
 A carried field, a link of a relation that carries, the order of links, and an
-entity that no step built are held to their types and the kinds' checks alone. **Core does not judge a step's scenario**: a scenario
-that starts with a level 20 creature proves one. An engine that takes exports from
-strangers compares `build.steps[].scenario` with the build scenarios it accepts.
+entity that no step built are held to their types and the kinds' checks alone.
+
+**What an engine that takes exports from strangers must do itself**, since an
+import proves only that the steps follow the rules:
+
+- **Accept the build scenarios.** Core does not judge a step's scenario: one that
+  starts with a level 20 creature proves one. Compare `build.steps[].scenario`
+  with those it accepts.
+- **Issue the seed of every build.** A player who picks their own can try seeds
+  until the dice are good. Compare `build.steps[].log[0].seed` with the seed it
+  issued.
+- **Take an item with no `built` as data.** An item that a step built is held to
+  what it was built as only while the export says so: with its `built` removed, it
+  gets in with any fields its types and checks allow. What is proved is the entity
+  that fills the slot, each entity that says it was `built`, and the links that
+  don't `carry`.
+- **Expect that something left out isn't noticed.** A curse that is an entity of
+  its own, and its links, can be dropped from an export.
 
 **In the new match** the writes are part of the match's own start, so its log replays
 without the export (`INV-4`): after the scenario's entities come the characters, by

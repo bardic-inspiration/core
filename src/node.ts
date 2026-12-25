@@ -18,7 +18,7 @@ import type { SpaceMap } from './lib/functions.ts';
 import { extensionsLoaded, loadContent, type ContentLibrary } from './runtime/content.ts';
 import { loadMap } from './runtime/map.ts';
 import { loadScenario } from './runtime/export.ts';
-import type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
+import { waitsForCharacter, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
 import type { MainToWorkerMessage, WorkerInitData, WorkerToMainMessage } from './worker.ts';
 
@@ -171,8 +171,7 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
     } catch (error) {
       if (!(error instanceof CompileError)) throw error;
       // Empty slots are all that may be wrong with a scenario that waits for its characters.
-      const empty = new Set(Object.keys((rawScenario as ScenarioDoc | null)?.slots ?? {}).map((name) => `scenario.slots.${name}`));
-      const issues = error.issues.filter(({ path }) => !empty.has(path));
+      const issues = error.issues.filter((issue) => !waitsForCharacter(issue));
       if (issues.length > 0) throw new CompileError(issues);
     }
     const doc = rawScenario as ScenarioDoc;

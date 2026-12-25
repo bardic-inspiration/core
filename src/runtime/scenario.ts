@@ -56,6 +56,11 @@ export type NewIds = Map<string, Map<string, string>>;
 /** The slots in the order they are filled. The scenario hash ignores the order they are written in, so the log does too. */
 export const slotNames = (doc: ScenarioDoc): string[] => Object.keys(doc.slots ?? {}).sort();
 
+export const NO_CHARACTER = 'no character was given for the slot';
+
+/** Whether an issue is only that a slot waits for its character. */
+export const waitsForCharacter = ({ path, message }: Issue): boolean => path.startsWith('scenario.slots.') && message === NO_CHARACTER;
+
 export interface ScenarioOptions {
   /** The engine's space host, built from the map core works out. Absent: the reference grid host. */
   host?: (map: SpaceMap) => SpaceHost;
@@ -186,6 +191,8 @@ export function buildScenario(
 
   // Shared entries are written before the scenario's own entities, in the order of the content documents.
   const filled = fill(doc, issues);
+  // With a slot empty, what only a character would settle is left until there is one.
+  const waiting = issues.some(waitsForCharacter);
   const shared = content ? sharedReached(registry, content, doc, [...filled.values()]) : [];
   for (const id of shared) {
     const entry = content!.entries.get(id)!;
@@ -281,6 +288,7 @@ export function buildScenario(
   for (const name of slotNames(doc)) {
     const theirs = ids.get(name);
     if (!theirs) continue;
+    const linked = new Set<string>();
     filled.get(name)!.links.forEach(({ rel, from: exportedFrom, to: exportedTo, against }, index) => {
       const at = `slots.${name}.links.${index}`;
       const relation = registry.relations.get(rel);
@@ -289,13 +297,31 @@ export function buildScenario(
       else if (!theirs.has(exportedFrom) || state.entities[from]?.kind !== relation.from) issue('unknown', `${at}.from`, `"${exportedFrom}" is not a ${relation.from} of the export`);
       else if (!reachable(theirs, exportedTo) || state.entities[to]?.kind !== relation.to) issue('unknown', `${at}.to`, `"${exportedTo}" is not a ${relation.to} of the export, nor a shared one of this match`);
       else if (against) issue('invalid', at, against);
-      else write({ t: 'link', rel, from, to });
+      // Play never makes a link twice, and one given twice would count twice.
+      else if (linked.has(JSON.stringify([rel, from, to]))) issue('duplicate', at, `the export gives the link "${exportedFrom}" ${rel} "${exportedTo}" twice`);
+      else {
+        linked.add(JSON.stringify([rel, from, to]));
+        write({ t: 'link', rel, from, to });
+      }
     });
   }
 
+  /** The entities of links that wait, whose checks may read them. */
+  const unlinked = new Set<string>();
+  /**
+   * Whether `id` may yet arrive as a `kind`: in an export, which holds no shared entity, or as a shared entry that a
+   * character reaches.
+   */
+  const mayArrive = (id: string, kind: string) =>
+    waiting && !state.entities[id] && (!registry.kinds.get(kind)!.shared || content?.entries.get(id)?.kind === kind);
   (doc.links ?? []).forEach((link, index) => {
     const relation = registry.relations.get(link.rel);
     if (!relation) return issue('unknown', `links.${index}.rel`, `unknown relation "${link.rel}"`);
+    const ends = [[link.from, relation.from], [link.to, relation.to]] as const;
+    if (ends.some(([id, kind]) => mayArrive(id, kind)) && ends.every(([id, kind]) => mayArrive(id, kind) || state.entities[id]?.kind === kind)) {
+      unlinked.add(link.from).add(link.to);
+      return;
+    }
     if (state.entities[link.from]?.kind !== relation.from) {
       return issue(state.entities[link.from] ? 'type' : 'unknown', `links.${index}.from`, `"${link.from}" is not an existing ${relation.from}`);
     }
@@ -305,9 +331,9 @@ export function buildScenario(
     write({ t: 'link', rel: link.rel, from: link.from, to: link.to });
   });
 
-  if (issues.length === 0) {
+  if (issues.every(waitsForCharacter)) {
     const session = new Session(registry, state, world);
-    for (const id of Object.keys(state.entities)) {
+    for (const id of Object.keys(state.entities).filter((id) => !unlinked.has(id))) {
       try {
         for (const message of session.failedChecks(id)) issue('invalid', `entities.${id}`, message);
       } catch (error) {

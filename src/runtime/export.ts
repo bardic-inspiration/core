@@ -13,7 +13,7 @@ import { refuse, type Issue } from '../validate.ts';
 import type { Match } from './match.ts';
 import { refsIn, renameRefs } from './placement.ts';
 import { replay } from './replay.ts';
-import { buildScenario, slotNames, type Brought, type Scenario, type ScenarioOptions } from './scenario.ts';
+import { buildScenario, NO_CHARACTER, slotNames, type Brought, type Scenario, type ScenarioOptions } from './scenario.ts';
 import { own, type State, type Value } from './state.ts';
 
 type Say = (code: CompileErrorCode, path: string, message: string) => void;
@@ -36,7 +36,10 @@ const keyOf = ({ step, id }: Origin) => `${step} ${id}`;
 function unprovable({ outcome, log }: Match): string | undefined {
   if (!outcome) return 'the match has not ended, so its log is not complete';
   const chosen = log.find((entry) => entry.t === 'roll' && entry.override);
-  return chosen && `the roll at entry ${chosen.seq} was overridden`;
+  if (chosen) return `the roll at entry ${chosen.seq} was overridden`;
+  // Replay puts a referee's changes and rulings back as they were, so it proves none of them.
+  const ruled = log.find((entry) => entry.by !== undefined);
+  return ruled && `entry ${ruled.seq} is a referee's doing`;
 }
 
 const isShared = (registry: Registry, state: State, id: string) => registry.kinds.get(own(state.entities, id)?.kind ?? '')?.shared === true;
@@ -183,7 +186,7 @@ function fillSlots<T>(
   for (const name of slotNames(doc)) {
     const say: Say = (code, path, message) => issues.push({ code, path: `scenario.slots.${name}${path}`, message });
     if (!Object.hasOwn(characters, name)) {
-      say('invalid', '', 'no character was given for the slot');
+      say('invalid', '', NO_CHARACTER);
       continue;
     }
     const brought = take(characters[name], name, say);

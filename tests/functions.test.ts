@@ -475,6 +475,13 @@ describe('the documents a function comes from', () => {
     expect(value('feetBetween(cell(7, 0), cell(4, 3))', play(whole).state, whole)).toBe(3);
   });
 
+  it('refuses an extension whose params differ, in order too, where the function is not open (INV-2)', () => {
+    const { a, b } = FUNCTIONS().feetBetween.params;
+    const reordered = () => extended(['functions.feetBetween.value'], { feetBetween: { params: { b, a }, value: 'b.x - a.x' } });
+    expect(refusal(reordered)).toMatch(/does not mark "functions\.feetBetween\.params" open/);
+    expect(refusal(() => extended([], { feetBetween: { params: { a, b } } }))).toBe('');
+  });
+
   it('expands one from a pattern', () => {
     const kit: any = { format, kit: { id: 'k', version: '1.0.0' }, patterns: { scale: { params: { name: {}, by: {} }, emits: { functions: { '${name}': { params: { n: 'int' }, type: 'int', value: 'n * ${by}' } } } } } };
     const registry = compileRuleset({ kit, base: { ...ruleset(), uses: [{ pattern: 'scale', with: { name: 'triple', by: '3' } }] } });

@@ -78,6 +78,17 @@ describe('a shared kind', () => {
     expect(issuesOf(() => registryOf(place(destroy)))).toEqual([expect.objectContaining({ code: 'invalid', message: expect.stringContaining('shared') })]);
   });
 
+  it.each(places.filter(([name]) => name !== 'a ref param'))('is not linked from, unlinked from, or created in %s (INV-2)', (_name, place) => {
+    for (const effect of [{ link: { rel: 'strikes', from: 'b', to: 'b.strikes[0]' } }, { unlink: { rel: 'strikes', from: 'b', to: 'b.strikes[0]' } }, { create: { kind: 'attack', fields: { name: "'Claw'" } } }]) {
+      expect(issuesOf(() => registryOf(place(effect)))).toEqual([expect.objectContaining({ code: 'invalid', message: expect.stringContaining('shared') })]);
+    }
+  });
+
+  it('may be linked to (INV-2)', () => {
+    const effect = { each: 'c', in: 'all.creature', do: [{ each: 'b', in: 'all.statBlock', do: [{ link: { rel: 'block', from: 'c', to: 'b' } }] }] };
+    expect(() => registryOf({ flow: [effect] })).not.toThrow();
+  });
+
   it('refuses a write to one key of a map', () => {
     const effect = { each: 'a', in: 'all.attack', do: [{ set: { 'a.uses.x': 1 } }, { set: { 'a.uses["y"]': 1 } }] };
     expect(issuesOf(() => registryOf({ flow: [effect] }))).toHaveLength(2);
@@ -105,6 +116,25 @@ describe('a shared kind', () => {
     for (const change of [{ set: { id: 'b', field: 'name', value: 'Claw' } }, { destroy: 'b' }]) {
       expect(() => match.author('wild', [change])).toThrow(RuleError);
     }
+  });
+
+  it('is not linked from, unlinked from, or created by a referee, who may link to it (INV-2)', () => {
+    const registry = registryOf();
+    const scenario = loadScenario(registry, {
+      format: 4, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
+      entities: [
+        { id: 'b', kind: 'attack', fields: { name: 'Bite' } }, { id: 's', kind: 'statBlock', fields: { name: 'Worg', ac: 13 } },
+        { id: 'c', kind: 'creature', fields: { seat: 'wild', name: 'Worg', pos: [0, 0] } },
+      ],
+      links: [{ rel: 'strikes', from: 's', to: 'b' }],
+    });
+    const match = new Match(registry, scenario, 1);
+    const link = { rel: 'strikes', from: 's', to: 'b' };
+    for (const change of [{ link }, { unlink: link }, { create: { kind: 'attack', fields: { name: 'Claw' } } }]) {
+      expect(() => match.author('wild', [change])).toThrow(/shared kind/);
+    }
+    match.author('wild', [{ link: { rel: 'block', from: 'c', to: 's' } }]);
+    expect(match.state.links.block).toEqual([['c', 's']]);
   });
 });
 
