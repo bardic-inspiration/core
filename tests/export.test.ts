@@ -82,12 +82,12 @@ const creation = (id = 'mira', extra: Record<string, unknown> = {}) => scenarioD
 const slot = { kind: 'hero', fields: { seat: 'party', pos: [2, 2] } };
 const quest = (extra: Record<string, unknown> = {}) => scenarioDoc({ scenario: { id: 'quest' }, seats: { party: {} }, slots: { hero1: slot }, ...extra });
 
-const load = (doc: unknown, characters?: Record<string, ExportDoc>, options: ScenarioOptions = {}, on = registry) =>
-  loadScenario(on, doc, { content, ...(characters ? { characters } : {}), ...options });
+const load = (doc: unknown, entrants?: Record<string, ExportDoc>, options: ScenarioOptions = {}, on = registry) =>
+  loadScenario(on, doc, { content, ...(entrants ? { entrants } : {}), ...options });
 
 /** Plays a match in which each hero in turn does what it is told, and then stops. */
-function play(doc: unknown, intents: string[][], characters?: Record<string, ExportDoc>, options: ScenarioOptions = {}, seed = 1): Match {
-  const match = new Match(registry, load(doc, characters, options), seed);
+function play(doc: unknown, intents: string[][], entrants?: Record<string, ExportDoc>, options: ScenarioOptions = {}, seed = 1): Match {
+  const match = new Match(registry, load(doc, entrants, options), seed);
   for (const mine of intents) for (const intent of [...mine, 'stop']) choose(match, match.advance()!.seat, intent);
   expect(match.advance()).toBeNull();
   return match;
@@ -555,8 +555,8 @@ describe('characters with ids in common', () => {
     base.flow[0].do[0].prompt.offer.push('study');
     const on = compile({ base });
     const options = { content: contentOf(on) };
-    const run = (doc: unknown, intents: string[][], characters?: Record<string, ExportDoc>) => {
-      const match = new Match(on, load(doc, characters, options, on), 1);
+    const run = (doc: unknown, intents: string[][], entrants?: Record<string, ExportDoc>) => {
+      const match = new Match(on, load(doc, entrants, options, on), 1);
       for (const mine of intents) for (const intent of [...mine, 'stop']) choose(match, match.advance()!.seat, intent);
       match.advance();
       return match;
@@ -624,6 +624,13 @@ describe('the steps of a build', () => {
     entities: [{ from: 'unused' }, { id: 'desk', kind: 'chest' }], slots: { hero1: slot }, ...extra,
   });
 
+  it('refuses a step under the key `characters`, as it does any unknown key (INV-2)', () => {
+    const doc = plain(exportEntities(play(lesson(), [['train']], { hero1: mira }), ['mira']));
+    const old = changed(doc, (copy) => { const step = copy.build.steps[1]; step.characters = step.entrants; delete step.entrants; });
+    expect(imports(old).some((issue) => issue.includes('build.steps.1'))).toBe(true);
+    expect(found(() => load(quest(), undefined, { characters: { hero1: mira } } as ScenarioOptions))).toContain('invalid scenario.slots.hero1');
+  });
+
   it('adds a step for each later build, and imports the longer history', () => {
     const second = play(lesson(), [['train', 'forge', 'scrap', 'forge']], { hero1: plain(exportEntities(play(quest(), [['fight']], { hero1: mira }), ['mira', 'gear#5'])) });
     const ids = Object.keys(second.state.entities).filter((id) => id.startsWith('gear#'));
@@ -640,10 +647,10 @@ describe('the steps of a build', () => {
     expect(issue.path).toBe('scenario.slots.hero1.build.steps.1');
     expect(issue.message).toMatch(new RegExp(`step 1: .*entry ${at}\\b`));
     // So is the character it was given, and what the first left can go on only once.
-    const given = (change: (party: any, copy: any) => void) => refusal(changed(doc, (copy) => { change(copy.build.steps[1].characters.hero1, copy); }));
+    const given = (change: (party: any, copy: any) => void) => refusal(changed(doc, (copy) => { change(copy.build.steps[1].entrants.hero1, copy); }));
     expect(given((party) => { party.entities[0].fields.level = 1; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1.entities.0.fields.level');
     expect(given((party) => { party.links = []; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1.links');
-    expect(given((_party, copy) => { delete copy.build.steps[1].characters; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1');
+    expect(given((_party, copy) => { delete copy.build.steps[1].entrants; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1');
     expect(given((_party, copy) => { copy.entities[0].built = { step: 0, id: 'mira' }; })).toMatchObject({ code: 'duplicate', path: 'scenario.slots.hero1.entities.0.built' });
     // A third step, on that.
     const third = exportEntities(play(lesson(), [['learn']], { hero1: doc }), ['mira']);
@@ -656,8 +663,8 @@ describe('the steps of a build', () => {
     base.flow = [{ create: { kind: 'chest' } }, { create: { kind: 'chest' } }, ...base.flow];
     const on = compile({ base });
     const options = { content: contentOf(on) };
-    const run = (doc: unknown, characters?: Record<string, ExportDoc>) => {
-      const match = new Match(on, load(doc, characters, options, on), 1);
+    const run = (doc: unknown, entrants?: Record<string, ExportDoc>) => {
+      const match = new Match(on, load(doc, entrants, options, on), 1);
       for (let decision = match.advance(); decision; decision = match.advance()) choose(match, decision.seat, 'stop');
       return match;
     };
@@ -698,8 +705,8 @@ describe('a link that exists is not made again', () => {
   const mine = { rel: 'carries', from: 'mira', to: 'gear#5' };
   const knows = { rel: 'knows', from: 'mira', to: 'parry' };
   /** Plays `doc` with one hero who stops, and gives the export of `ids`. */
-  const exported = (doc: unknown, characters?: Record<string, ExportDoc>, ids = ['mira', 'gear#5']) =>
-    plain(exportEntities(play(doc, [[]], characters), ids));
+  const exported = (doc: unknown, entrants?: Record<string, ExportDoc>, ids = ['mira', 'gear#5']) =>
+    plain(exportEntities(play(doc, [[]], entrants), ids));
 
   it('by a referee, so that the character is taken on (INV-2)', () => {
     const doc = quest({ seats: { party: {}, dm: { referee: true } } });

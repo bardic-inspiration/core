@@ -1448,9 +1448,10 @@ are made as written, a repeat included.
 
 A `ref` or a scenario link may name a copy or a shared entry by its id.
 
-### Character slots
+### Slots
 
-`slots` names the places that characters fill:
+`slots` names the places that entrants fill, each entrant an entity that comes
+from an earlier match, with what it brings:
 
 ```yaml
 slots:
@@ -1460,16 +1461,16 @@ slots:
 ```
 
 Each is filled by an [export](#exports), given to
-[`loadScenario`](api.md#every-export) as `characters`, by slot name. The export's
+[`loadScenario`](api.md#every-export) as `entrants`, by slot name. The export's
 first entity fills the slot, so it is of the slot's `kind`, and the slot's
-`fields` are laid over its own. A declared slot with no character, and a
-character for no declared slot, are refused. `loadProject` lists a scenario with
-slots [apart](api.md#node-helpers), since it has no characters to give.
+`fields` are laid over its own. A declared slot with no entrant, and an
+entrant for no declared slot, are refused. `loadProject` lists a scenario with
+slots [apart](api.md#node-helpers), since it has no entrants to give.
 
 ### Exports
 
 An entity outlives its match as an export, which `exportEntities(match, ids)`
-gives and a [slot](#character-slots) takes. It is plain data:
+gives and a [slot](#slots) takes. It is plain data:
 
 ```ts
 {
@@ -1477,13 +1478,13 @@ gives and a [slot](#character-slots) takes. It is plain data:
   export: { ruleset: { id, version }, extensions },   // extensions by id
   entities: [{ id, kind, fields, built }],            // whole, in the order of `ids`
   links: [{ rel, from, to }],
-  build: { steps: [{ scenario, characters, log }] },  // how they were built
+  build: { steps: [{ scenario, entrants, log }] },  // how they were built
 }
 ```
 
 - An entity's `built` is `{ step, id }`: which step last held it, by index, and
   the id it had there. One that no step built has none.
-- A step's `characters` is what filled each slot of its scenario, by slot name, as
+- A step's `entrants` is what filled each slot of its scenario, by slot name, as
   `{ entities, links }` in the form above. Their `built` names earlier steps of the
   same list. A step whose scenario has no slots has none.
 
@@ -1495,7 +1496,7 @@ gives and a [slot](#character-slots) takes. It is plain data:
 - What an agent holds and recalls is not exported.
 
 **Builds.** A scenario that says `build: true` builds what its matches export: an
-export from one adds that match as a step, after the steps of the characters in
+export from one adds that match as a step, after the steps of the entrants in
 its slots, each step once. A match on any other scenario adds none. A build is
 exported once it has ended, and never with
 [overridden rolls](api.md#roll-overrides) or a referee's changes or rulings
@@ -1506,7 +1507,7 @@ A kind's field may say `carry: true`: play may change it after the build, and an
 export takes it along (hit points, spent slots, experience). A relation may say it
 too: play may make and break its links (an item picked up, a weapon drawn).
 Whatever play outside a build writes, and whatever a slot sets, is declared
-`carry`, or the next import refuses the character.
+`carry`, or the next import refuses the entrant.
 
 ```yaml
 kinds:
@@ -1533,7 +1534,7 @@ relations:
 3. Each entity that says it was `built` is one that its step left, of the same kind,
    and has every field. Those that don't `carry` are as that step left them.
 4. An entity of a step goes on once, into one later step or the export. So one sword
-   is not two, and what a step left of a character is not replaced by what an
+   is not two, and what a step left of an entrant is not replaced by what an
    earlier one did.
 5. The entity that fills the slot is one a step built. Any other may be one that no
    step did (an item picked up in play), and is taken as data.
@@ -1575,26 +1576,26 @@ import proves only that the steps follow the rules:
   its own, and its links, can be dropped from an export.
 
 **In the new match** the writes are part of the match's own start, so its log replays
-without the export (`INV-4`): after the scenario's entities come the characters, by
+without the export (`INV-4`): after the scenario's entities come the entrants, by
 slot name in UTF-16 order, then what each brought, then their links.
 
 **An entity keeps its id unless it is taken**, by the scenario, by content, or by
 what arrived before it. Then it gets the id core would give it if play created it at
 that point, `<kind>#<n>`. That passes over the ids of everything still to arrive, so
-the same scenario and characters give the same ids (`INV-3`). An id that core gives
+the same scenario and entrants give the same ids (`INV-3`). An id that core gives
 later in play passes over those taken.
 
 - Links, `ref` fields and lists and maps of refs follow the entity to its new id, so
-  each character's reach its own items. An id in an export always means the entity
+  each entrant's reach its own items. An id in an export always means the entity
   that the export holds by it, before a shared one.
 - **An id held as text stays as it was written**: a `string` field, or the key of a
   map. It may then name nothing in the new match, or another entity. A rule that
   must find an entity again holds a reference or a link. The keys of
   [reports](#reports) and of what is [recalled](#recall) are text too, and none is
   exported: an agent starts a match having been told nothing.
-- A character given a new id exports as any other does: `built` says which entity of
+- An entrant given a new id exports as any other does: `built` says which entity of
   its steps it is.
-- One export may fill two slots. Each is a character of its own from there on, with
+- One export may fill two slots. Each is an entrant of its own from there on, with
   its own copy of the steps.
 
 ## What an agent is told

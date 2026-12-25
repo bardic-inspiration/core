@@ -4,7 +4,7 @@
 // their entries, so that a log never depends on how an entry was reached.
 
 import type { Registry } from '../compile/program.ts';
-import type { Party, ScenarioDoc } from '../format.ts';
+import type { Entrant, ScenarioDoc } from '../format.ts';
 import type { ValueType } from '../types.ts';
 import type { ContentEntry, ContentLibrary } from './content.ts';
 
@@ -28,7 +28,7 @@ export function renameRefs(type: ValueType, value: unknown, rename: (id: string)
 
 /** The shared entries reached by the placements, named by `from`, and by what fills the slots: through links and `ref` fields. */
 export function sharedReached(
-  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, parties: Party[],
+  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, entrants: Entrant[],
 ): string[] {
   const seen = new Set<string>();
   const shared = new Set<string>();
@@ -58,8 +58,8 @@ export function sharedReached(
     refs(entry.kind, fields ?? {});
   }
   for (const { kind, fields } of Object.values(slots)) refs(kind, fields ?? {});
-  for (const { entities: arriving, links } of parties) {
-    // An id that a character brings is its own, whatever the content calls by it.
+  for (const { entities: arriving, links } of entrants) {
+    // An id that an entrant brings is its own, whatever the content calls by it.
     const theirs = new Set(arriving.map(({ id }) => id));
     for (const { kind, fields } of arriving) refs(kind, fields, theirs);
     for (const { to } of links) if (!theirs.has(to)) reachShared(to);

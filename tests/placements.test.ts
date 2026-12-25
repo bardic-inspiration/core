@@ -180,7 +180,7 @@ describe('placing content', () => {
   });
 });
 
-describe('character slots', () => {
+describe('slots', () => {
   const slots = { hero1: { kind: 'creature', fields: { seat: 'wild', pos: 'start' } } };
 
   it('refuses a declared slot that is not filled', () => {
@@ -188,7 +188,7 @@ describe('character slots', () => {
   });
 
   it('refuses a character for a slot that is not declared', () => {
-    expect(found(() => load({}, { characters: { hero2: {} as ExportDoc } }))).toEqual(['unknown scenario.slots.hero2']);
+    expect(found(() => load({}, { entrants: { hero2: {} as ExportDoc } }))).toEqual(['unknown scenario.slots.hero2']);
   });
 
   it('checks what a slot declares', () => {

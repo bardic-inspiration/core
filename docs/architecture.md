@@ -183,7 +183,7 @@ documents (YAML, parsed to plain data by the caller)
   map ───────────────────────loadMap──────────▶ map         (against a registry)
   content documents ─────────loadContent──────▶ library     (against a registry)
   scenario ──────────────────loadScenario─────▶ scenario    (against a registry and maps)
-  exports of characters ─────loadScenario─────▶ its slots   (proved by replaying their builds)
+  exports of entrants ───────loadScenario─────▶ its slots   (proved by replaying their builds)
 
 registry + scenario + seed ──Match──▶ log ──fold──▶ state
                                ▲  │
