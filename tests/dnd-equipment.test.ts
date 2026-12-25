@@ -19,7 +19,7 @@ const ammo = (kind: 'arrow' | 'bolt' | 'needle', n: number) => ({ none: 0, arrow
 
 /** `a` against `b`, 5 feet apart, unless said otherwise. Both have Armor Class 10. */
 function duel(a: Partial<Who> = {}, b: Partial<Who> = {}, options: Table = {}): Match {
-  return table([{ id: 'a', ...a }, { id: 'b', fields: { hitDice: 20 }, ...b }], { ...options, entities: from(...CATALOGUE) });
+  return table([{ id: 'a', ...a }, { id: 'b', fields: { hitDice: 20 }, ...b }], { ...options, entities: [...from(...CATALOGUE), ...(options.entities ?? [])] });
 }
 const act = (match: Match, seat: string, intent: string, params: Record<string, unknown>) => {
   choose(match, seat, intent, params);
@@ -436,10 +436,98 @@ describe('Attunement', () => {
   });
 });
 
+/** Where the weapons lying on the map are, and which each is. */
+const loose = (match: Match) =>
+  Object.values(match.state.entities).filter((e) => e.kind === 'loose').map((e) => [e.fields.weapon, (e.fields.pos as { x: number }).x]);
+const held = (match: Match, id = 'a') => [value(match, id, 'wields.map(w, w.id)'), fields(match, id).extra];
+const pickUps = (match: Match) => match.request().options.filter((o) => o.intent === 'pickUp').map((o) => o.params.item);
+
+describe('two of a weapon', () => {
+  const two = (other: Partial<Who> = {}, options: Table = {}) => duel({ wields: ['dagger'], fields: { extra: ['dagger'] } }, other, options);
+
+  it('lets two daggers use the Light extra attack', () => {
+    const match = two({}, { rolls: [10, 4, 10, 3] });
+    attack(match, 'dagger');
+    act(match, 'a', 'offHandAttack', { weapon: 'dagger', target: 'b' });
+    expect(lost(match)).toBe(7 + 3);
+    const one = duel({ wields: ['dagger'] }, {}, { rolls: [10, 4] });
+    attack(one, 'dagger');
+    expect(offers(one)).not.toContain('offHandAttack');
+  });
+
+  it('counts the weight of both', () => {
+    expect(value(two(), 'a', 'carried')).toBe(2);
+  });
+
+  it('keeps the other when one is thrown, which can make the extra attack', () => {
+    const match = two({ at: [6, 2] }, { rolls: [10, 4, 10, 3] });
+    attack(match, 'dagger');
+    expect(held(match)).toEqual([['dagger'], []]);
+    act(match, 'a', 'offHandAttack', { weapon: 'dagger', target: 'b' });
+    expect(held(match)).toEqual([[], []]);
+    expect(loose(match)).toEqual([['dagger', 6], ['dagger', 6]]);
+  });
+});
+
+describe('a thrown weapon', () => {
+  it('leaves the hand and lands on its target, hit or miss', () => {
+    for (const roll of [10, 1]) {
+      const match = duel({ wields: ['javelin'] }, { at: [6, 2] }, { rolls: [roll, 1] });
+      attack(match, 'javelin');
+      expect([held(match)[0], loose(match)]).toEqual([[], [['javelin', 6]]]);
+      expect(attacks(match)).toEqual([]);
+    }
+  });
+
+  it('stays in hand in melee', () => {
+    const match = duel({ wields: ['javelin'] }, {}, { rolls: [10, 1] });
+    attack(match, 'javelin');
+    expect([held(match)[0], loose(match)]).toEqual([['javelin'], []]);
+  });
+
+  it('can be picked up by anyone within 5 feet', () => {
+    const match = duel({ wields: ['javelin'] }, { at: [6, 2] }, { rolls: [10, 1] });
+    attack(match, 'javelin');
+    expect(pickUps(match)).toEqual([]);
+    act(match, 'a', 'endTurn', {});
+    act(match, 'b', 'pickUp', { item: pickUps(match)[0] });
+    expect([held(match, 'b')[0], loose(match)]).toEqual([['javelin'], []]);
+  });
+
+  it('is picked up as a second of its kind by one who holds one', () => {
+    const match = duel({ wields: ['dagger'] }, { at: [6, 2], wields: ['dagger'] }, { rolls: [10, 1] });
+    attack(match, 'dagger');
+    act(match, 'a', 'endTurn', {});
+    act(match, 'b', 'pickUp', { item: pickUps(match)[0] });
+    expect(held(match, 'b')).toEqual([['dagger'], ['dagger']]);
+  });
+});
+
+/** A weapon lying under `a`. */
+const lying = (id: string, weapon: string) => ({ id, kind: 'loose', fields: { weapon, pos: [1, 2, 0], owner: 'a' } });
+
+describe('picking up', () => {
+  it('takes one weapon a turn, and one more with each attack', () => {
+    const match = duel({ wields: ['club'] }, {}, { rolls: [10, 1], entities: [lying('one', 'mace'), lying('two', 'mace')] });
+    act(match, 'a', 'pickUp', { item: 'one' });
+    expect(pickUps(match)).toEqual([]);
+    attack(match, 'club');
+    expect(pickUps(match)).toEqual(['two']);
+    act(match, 'a', 'pickUp', { item: 'two' });
+    expect(held(match)).toEqual([['club', 'mace'], ['mace']]);
+  });
+
+  it('takes no third kind of weapon', () => {
+    const match = duel({ wields: ['club', 'mace'] }, { wields: ['dagger'] });
+    inflict(match, 'b', 'unconscious');
+    expect(pickUps(match)).toEqual([]);
+  });
+});
+
 describe('what the Unconscious drop', () => {
   it('keeps its natural weapons', () => {
     const match = table([{ id: 'a', wields: ['club', 'wolf-bite'] }, { id: 'b' }], { entities: from('wolf-bite') });
     inflict(match, 'a', 'unconscious');
-    expect(fields(match, 'a').dropped).toEqual(['club']);
+    expect(value(match, 'a', 'wields.map(w, w.id)')).toEqual(['wolf-bite']);
   });
 });

@@ -36,7 +36,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
 
@@ -71,7 +71,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
     goals:
@@ -110,7 +110,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
     goals:
@@ -157,7 +157,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
 
@@ -182,7 +182,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
     goals:
@@ -223,7 +223,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
 
@@ -276,7 +276,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
 
@@ -315,7 +315,7 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: 170
+      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       extinguish: 120
       firstAid: 90
     goals:

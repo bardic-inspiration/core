@@ -84,7 +84,9 @@ kinds:
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
       fired: { type: "list<string>", default: [], carry: true, doc: Ids of the Loading weapons it has fired with this action. }
       lightWith: { type: string, default: "", carry: true, doc: The Light weapon it attacked with as part of the Attack action this turn. }
+      lightThrown: { type: bool, default: false, carry: true, doc: "The `lightWith` weapon has left its hand, so another of the same kind is a different weapon." }
       offHanded: { type: bool, default: false, carry: true, doc: Has made the Light property's extra attack this turn. }
+      grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still pick up this turn: one, and one with each attack." }
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
@@ -121,11 +123,20 @@ kinds:
     fields:
       speedBonus: { type: int, default: 0 }
 
+  loose:
+    doc: A weapon lying on the map, thrown or let fall.
+    content: template
+    fields:
+      weapon: weapon
+      pos: cell
+      owner: { type: string, doc: The id of the creature it left. }
+
 relations:
   exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
   # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
   # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
   sees: { from: creature, to: creature, inverse: seenBy, carry: true }
+  notices: { from: creature, to: loose, inverse: noticedBy, carry: true }
 
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
@@ -147,13 +158,15 @@ reports:
       blinded: bool
       shaped: bool
       burning: bool
-      disarmed: bool
       shield: bool
       spareShield: bool
       hindered: bool
       emptied: "list<string>"
       fired: "list<string>"
       lightWith: string
+      lightThrown: bool
+      extra: "list<string>"
+      grabs: int
       offHanded: bool
       mounted: bool
       charmers: "list<string>"
@@ -179,6 +192,11 @@ reports:
   leaving:
     recall: false
     fields: { who: string }
+  # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  loot:
+    recall: false
+    subject: loose
+    fields: { weapon: string, pos: cell, mine: bool }
   # Who a Cleave may reach, and with which weapon, told before the attacker is asked.
   cleavable:
     recall: false
@@ -202,9 +220,23 @@ signals:
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
 
 reactions:
+  - on: condition.gained
+    doc: The Unconscious drop what they hold, where they are.
+    when: "condition == 'unconscious'"
+    do:
+      - each: held
+        in: "target.wields.filter(w, w.category != 'natural')"
+        do:
+          - each: spare
+            in: "target.extra.filter(i, i == held.id)"
+            do:
+              - call: letGo
+                with: { from: target, weapon: held, at: target.pos }
+          - call: letGo
+            with: { from: target, weapon: held, at: target.pos }
   - on: turn.start
     do:
-      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.offHanded: false }
+      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
       - each: fresh
         in: all.creature
         do:
@@ -266,7 +298,7 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.filter(w, !(w.id in who.dropped)).map(w, w.id)" }
+      - let: { weapons: "who.wields.map(w, w.id)" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.reach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
@@ -309,13 +341,15 @@ procedures:
             blinded: who.blinded
             shaped: who.shaped
             burning: who.burning
-            disarmed: who.dropped.size() > 0
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
             hindered: who.untrainedArmor
             emptied: "['arrow', 'bolt', 'bullet', 'needle'].filter(k, who.ammo[k] <= 0)"
             fired: who.fired
             lightWith: who.lightWith
+            lightThrown: who.lightThrown
+            extra: who.extra
+            grabs: who.grabs
             offHanded: who.offHanded
             mounted: who.mounted
             charmers: "who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
@@ -366,6 +400,18 @@ procedures:
               - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
+      - each: lost
+        in: all.loose
+        do:
+          - if: "!who.defeated && !who.unconscious && lineOfSight(who.pos, lost.pos)"
+            then:
+              - if: "!who.notices.exists(n, n.id == lost.id)"
+                then:
+                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: lost.weapon.id, pos: lost.pos, mine: "lost.owner == who.id" } }
+                  - link: { rel: notices, from: who, to: lost }
+            else:
+              - withdraw: { to: who, report: loot, key: lost.id }
+              - unlink: { rel: notices, from: who, to: lost }
       - emit: creature.told
         with: { who: who }
 
@@ -423,6 +469,26 @@ procedures:
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
 
+  letGo:
+    doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
+    params: { from: creature, weapon: weapon, at: cell }
+    do:
+      - if: "weapon.id in from.extra"
+        then:
+          - let: { kept: "from.extra.filter(i, false)", taken: false }
+          - each: spare
+            in: from.extra
+            do:
+              - if: "!taken && spare == weapon.id"
+                then:
+                  - let: { taken: true }
+                else:
+                  - let: { kept: "kept + [spare]" }
+          - set: { from.extra: kept }
+        else:
+          - unlink: { rel: wields, from: from, to: weapon }
+      - create: { kind: loose, as: lost, fields: { weapon: weapon, pos: at, owner: from.id } }
+
   strike:
     doc: >-
       One weapon attack, from the roll to the damage and what its mastery property does, if a feature unlocks it.
@@ -442,6 +508,13 @@ procedures:
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
+      - if: "ranged && weapon.thrown"
+        then:
+          - call: letGo
+            with: { from: attacker, weapon: weapon, at: target.pos }
+          - if: "weapon.id == attacker.lightWith"
+            then:
+              - set: { attacker.lightThrown: true }
       - call: attackRoll
         with:
           attacker: attacker
@@ -609,13 +682,13 @@ intents:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
-      - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1" }
       - if: "'loading' in weapon.properties"
         then:
           - set: { actor.fired: "actor.fired + [weapon.id]" }
       - if: "'light' in weapon.properties"
         then:
-          - set: { actor.lightWith: weapon.id }
+          - set: { actor.lightWith: weapon.id, actor.lightThrown: false }
       - each: victim
         in: "targets(target)"
         do:
@@ -634,7 +707,8 @@ intents:
         type: weapon
         in: >-
           all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons && 'light' in w.properties
-            && reports.me[0].fields.lightWith != '' && w.id != reports.me[0].fields.lightWith)
+            && reports.me[0].fields.lightWith != ''
+            && (w.id != reports.me[0].fields.lightWith || reports.me[0].fields.lightThrown || w.id in reports.me[0].fields.extra))
       target:
         type: string
         contact: contact
@@ -736,11 +810,32 @@ intents:
         with: { who: actor }
 
   pickUp:
-    doc: Pick up what it dropped.
+    doc: >-
+      Pick up a weapon lying within 5 feet, one's own or not. Once a turn, and once more with each attack of the Attack
+      action.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.disarmed"
+    params:
+      item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && !me.shaped && me.grabs > 0
+          && reports.loot.exists(l, l.key == item && distance(me.pos, l.fields.pos) <= 5
+            && (l.fields.weapon in reports.known[0].fields.weapons || reports.known[0].fields.weapons.size() < 2)))
     effects:
-      - set: { actor.dropped: "[]" }
+      - each: found
+        in: "targets(item)"
+        do:
+          - set: { actor.grabs: "actor.grabs - 1" }
+          - if: "actor.wields.exists(w, w.id == found.weapon.id)"
+            then:
+              - set: { actor.extra: "actor.extra + [found.weapon.id]" }
+            else:
+              - link: { rel: wields, from: actor, to: found.weapon }
+          - each: other
+            in: all.creature
+            do:
+              - withdraw: { to: other, report: loot, key: found.id }
+          - destroy: found
       - call: refresh
         with: { who: actor }
 

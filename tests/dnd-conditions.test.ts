@@ -318,17 +318,21 @@ describe('Stunned', () => {
   });
 });
 
+const offeredItems = (match: ReturnType<typeof table>) =>
+  match.request().options.filter((o) => o.intent === 'pickUp').map((o) => o.params.item);
+
 describe('Unconscious', () => {
   it('is Incapacitated and Prone, and drops what it holds', () => {
     const match = table([{ id: 'a' }, { id: 'b', at: [2, 2], wields: ['club'] }]);
     inflict(match, 'b', 'unconscious');
-    expect([value(match, 'b', 'incapacitated'), value(match, 'b', 'prone'), fields(match, 'b').dropped, value(match, 'b', 'reach')])
-      .toEqual([true, true, ['club'], 0]);
+    expect([value(match, 'b', 'incapacitated'), value(match, 'b', 'prone'), value(match, 'b', 'wields.map(w, w.id)'), value(match, 'b', 'reach')])
+      .toEqual([true, true, [], 0]);
     rule(match, 'b', 'cure', { condition: 'unconscious' });
     choose(match, 'a', 'endTurn');
-    choose(match, 'b', 'pickUp');
     match.advance();
-    expect(fields(match, 'b').dropped).toEqual([]);
+    choose(match, 'b', 'pickUp', { item: offeredItems(match)[0] });
+    match.advance();
+    expect(value(match, 'b', 'wields.map(w, w.id)')).toEqual(['club']);
   });
 
   it('stays Prone when it ends', () => {

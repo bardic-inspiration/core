@@ -45,7 +45,11 @@ kinds:
         type: int
         default: 0
         doc: A published or natural Armor Class, which counts whatever it wears. 0 when it is worked out from what it wears.
-      dropped: { type: "list<string>", default: [], carry: true, doc: Ids of the weapons it has let fall. }
+      extra:
+        type: "list<string>"
+        default: []
+        carry: true
+        doc: "Ids of the weapons it holds more than one of, once for each beyond the first, such as a second dagger."
       doffed: { type: "list<string>", default: [], carry: true, doc: "Ids of its armor and Shields that are off." }
       weaponTraining: { type: list<weaponCategory>, default: [simple, martial], doc: Weapon categories it is proficient with. }
       armorTraining: { type: list<armorCategory>, default: [], doc: Armor categories it has training with. }
@@ -108,14 +112,13 @@ kinds:
         doc: The weight of what it carries, in pounds.
         value: >-
           self.load + floorDiv(self.coins, 50) + ([0] + self.dons.map(a, a.weight)).sum()
-            + ([0] + self.wields.filter(w, !(w.id in self.dropped)).map(w, w.weight)).sum()
+            + ([0] + self.wields.map(w, w.weight * (1 + self.extra.filter(i, i == w.id).size()))).sum()
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
       reach:
         type: int
         doc: The longest reach among the melee weapons it wields.
         value: >-
-          self.wields.exists(w, !w.ranged && !(w.id in self.dropped))
-            ? self.wields.filter(w, !w.ranged && !(w.id in self.dropped)).map(w, w.meleeReach).max() : 0
+          self.wields.exists(w, !w.ranged) ? self.wields.filter(w, !w.ranged).map(w, w.meleeReach).max() : 0
 
   weapon:
     doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
@@ -184,11 +187,6 @@ kinds:
       vexed: { type: int, default: 0, doc: "The source has Advantage on its next attack against it, for this many of the source's turn ends (Vex)." }
 
 reactions:
-  - on: condition.gained
-    doc: The Unconscious drop what they hold.
-    when: "condition == 'unconscious'"
-    do:
-      - set: { target.dropped: "target.wields.filter(w, w.category != 'natural').map(w, w.id)" }
   - on: d20.prepare
     doc: Armor without training hampers every Strength and Dexterity test, and a Sap the next attack.
     do:
