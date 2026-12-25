@@ -154,6 +154,11 @@ kinds:
       burnSeconds: { type: int, default: 0, carry: true }
       usesOil: { type: bool, default: false }
       lit: { type: bool, default: false, carry: true }
+      brightRadius: { type: int, default: 0, doc: "Feet of Bright Light it sheds while lit." }
+      dimRadius: { type: int, default: 0, doc: Feet of Dim Light beyond that. }
+      cone: { type: bool, default: false, doc: "It sheds its light in a Cone, as a Bullseye Lantern does." }
+      hoods: { type: bool, default: false, doc: "It has a hood, as a Hooded Lantern does, which lowers it to Dim Light in 5 feet." }
+      hooded: { type: bool, default: false, carry: true }
       lightsFire: { type: bool, default: false, doc: A tinderbox. }
       focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
       air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
@@ -228,6 +233,10 @@ kinds:
 
   creature:
     derived:
+      shineBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()" } }
+      shineReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()" } }
+      coneBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius)).max()" } }
+      coneReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius + i.dimRadius)).max()" } }
       abilityScore:
         sources:
           study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
@@ -281,6 +290,8 @@ reports:
       administer: bool
       anchors: bool
       stabilizes: bool
+      cone: bool
+      hoods: bool
       ladder: bool
       throwRange: int
       spreadRange: int
@@ -663,6 +674,8 @@ procedures:
             administer: item.administer
             anchors: item.anchors
             stabilizes: item.stabilizes
+            cone: item.cone
+            hoods: item.hoods
             ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
@@ -1632,6 +1645,38 @@ intents:
                           heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && atFeet(c, actor, thing.soundFeet)).map(c, c.id)"
                   - emit: task.done
                     with: { creature: actor, task: task, success: success }
+      - call: refresh
+        with: { who: actor }
+
+  hood:
+    doc: Lower a Hooded Lantern's hood to Dim Light in 5 feet, or raise it, as a Bonus Action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 ? reports.gear.filter(g, g.fields.hoods && g.fields.lit).map(g, g.key) : []"
+    effects:
+      - each: lamp
+        in: "targets(item)"
+        do:
+          - if: "actor.bonus > 0"
+            then:
+              - set: { actor.bonus: "actor.bonus - 1", lamp.hooded: "!lamp.hooded" }
+      - call: refresh
+        with: { who: actor }
+
+  aimLantern:
+    doc: Point a lit lantern that sheds a Cone another way.
+    actor: creature
+    params:
+      way:
+        type: cell
+        in: "reports.gear.exists(g, g.fields.cone && g.fields.lit) ? cellsWithin(reports.me[0].fields.pos, 5).filter(p, p != reports.me[0].fields.pos) : []"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able"
+    effects:
+      - set: { actor.beamX: "way.x - actor.pos.x", actor.beamY: "way.y - actor.pos.y", actor.beamZ: "way.z - actor.pos.z" }
       - call: refresh
         with: { who: actor }
 

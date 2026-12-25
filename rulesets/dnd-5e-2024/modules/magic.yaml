@@ -145,6 +145,11 @@ reactions:
         do:
           - destroy: lost
   - on: spell.cast
+    doc: A spell with a Verbal component is heard, which gives away a hidden caster.
+    do:
+      - call: reveal
+        with: { who: caster }
+  - on: spell.cast
     doc: Casting a spell other than a cantrip stops a rest.
     when: "level > 0"
     do:
@@ -385,7 +390,7 @@ intents:
         in: >-
           reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == (spell.form == 'heal')
             && (spell.form == 'heal' || !(c.key in reports.me[0].fields.charmers))
-            && (spell.form == 'attack' || !c.fields.invisible || c.key == reports.known[0].fields.self)).map(c, c.key)
+            && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,

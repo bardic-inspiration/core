@@ -305,6 +305,93 @@ functions:
     value: >-
       spaceAt(a, sideA).exists(p, coverAt(p, b, sideB, screens, sides) == 0) ? 0
         : spaceAt(a, sideA).map(p, coverAt(p, b, sideB, screens, sides)).min()
+  inBeam:
+    doc: Whether a cell lies in a Cone from `o` toward `v`.
+    params: { o: cell, vx: int, vy: int, vz: int, c: cell }
+    type: bool
+    value: >-
+      cel.bind(x, c.x - o.x, cel.bind(y, c.y - o.y, cel.bind(z, c.z - o.z,
+        cel.bind(s, x * vx + y * vy + z * vz,
+          s > 0 && 4 * (x * x + y * y + z * z) * (vx * vx + vy * vy + vz * vz) <= 5 * s * s))))
+  shineOn:
+    doc: "The light one creature's lamps shed on a cell: 2 for Bright Light, 1 for Dim, 0 for none."
+    params: { holder: creature, c: cell }
+    type: int
+    value: >-
+      cel.bind(d, feetBetween(holder.pos, holder.takes, c, 1),
+        !lineOfSight(holder.pos, c) ? 0
+          : d <= holder.shineBright || (d <= holder.coneBright && inBeam(holder.pos, holder.beamX, holder.beamY, holder.beamZ, c)) ? 2
+          : d <= holder.shineReach || (d <= holder.coneReach && inBeam(holder.pos, holder.beamX, holder.beamY, holder.beamZ, c)) ? 1 : 0)
+  lightOn:
+    doc: "The light on a cell, from the map and from what creatures hold: 2 Bright, 1 Dim, 0 Darkness."
+    params: { c: cell }
+    type: int
+    value: >-
+      cellAt(c).light == 'bright' ? 2
+        : ([cellAt(c).light == 'dim' ? 1 : 0]
+          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))).max()
+  fogged:
+    doc: Whether Heavy Obscurement lies on the line between two cells, either end included.
+    params: { a: cell, b: cell }
+    type: bool
+    value: >-
+      cellAt(a).obscure == 'heavy' || cellAt(b).obscure == 'heavy'
+        || lineCells(a, b).exists(x, onMap(x) && cellAt(x).obscure == 'heavy')
+  lookAt:
+    doc: >-
+      Whether eyes can make out a creature, whatever it does to hide: a line to it that no fog lies across, and light
+      enough on it, or Darkvision or Truesight that reaches it.
+    params: { watcher: creature, target: creature, feet: int }
+    type: bool
+    value: >-
+      !watcher.blinded && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+        && spaceAt(target.pos, target.takes).exists(c, onMap(c) && !fogged(watcher.pos, c)
+          && (watcher.curDarkvision >= feet || watcher.curTruesight >= feet || lightOn(c) > 0))
+  sees:
+    doc: >-
+      Whether a creature sees another: with Blindsight, anything not behind Total Cover; else by eye, where the
+      Invisible take Truesight or a feature that sees them.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
+        (watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
+          || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+            && lookAt(watcher, target, feet))))
+  grounded:
+    params: { who: creature }
+    type: bool
+    value: "who.hold != 'flying' && who.hold != 'jumping'"
+  located:
+    doc: >-
+      Whether a creature knows where another is without seeing it: by Tremorsense on a shared surface, by ear for one that
+      isn't hidden (touch alone for the Deafened), or because it is of its own side.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
+        (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
+          || (clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+            && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+  openTo:
+    doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      !watcher.unconscious && lookAt(watcher, target, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes))
+        && coverFrom(watcher.pos, watcher.takes, target.pos, target.takes, [], []) < 2
+  concealed:
+    doc: "Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more."
+    params: { who: creature, from: creature }
+    type: bool
+    value: "!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)"
+  dimTo:
+    doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      spaceAt(target.pos, target.takes).all(c, onMap(c) && (cellAt(c).obscure == 'light'
+        || lightOn(c) == (watcher.curDarkvision >= feetBetween(watcher.pos, watcher.takes, c, 1) ? 0 : 1)))
   yoked:
     doc: A rider and its mount, which share a space.
     params: { one: creature, other: creature }
@@ -354,6 +441,8 @@ enums:
   hold: [ground, climbing, flying, jumping]
   moveMode: [walk, crawl, climb, swim, fly, burrow]
   saddle: [none, riding, military, exotic]
+  light: [dark, dim, bright]
+  obscure: [none, light, heavy]
   control: [controlled, independent]
 
 tables:
@@ -376,6 +465,8 @@ space:
     low: { type: int, default: 0, mutable: true, public: true }
     cover: { type: int, default: 0, mutable: true, public: true }
     grip: { type: grip, default: good, mutable: true, public: true }
+    light: { type: light, default: bright, mutable: true, public: true }
+    obscure: { type: obscure, default: none, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
@@ -464,6 +555,9 @@ kinds:
       dodging: { type: bool, default: false, carry: true, doc: Has taken the Dodge action since its last turn started. }
       readyOn: { type: string, default: "", carry: true, doc: "The trigger it has readied for, or nothing." }
       readyDo: { type: string, default: "", carry: true, doc: What it readied to do about it. }
+      beamX: { type: int, default: 1, carry: true, doc: "The way a lantern that sheds a Cone points, in cells." }
+      beamY: { type: int, default: 0, carry: true }
+      beamZ: { type: int, default: 0, carry: true }
       surrendered: { type: bool, default: false, carry: true }
       fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
@@ -511,6 +605,11 @@ kinds:
           self.riding ? max(1, roomAt(self.pos, self.rides[0].squares, self.rides[0].digs))
             : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
+      hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
+      shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
+      shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
+      coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
+      coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
         type: bool
@@ -567,6 +666,7 @@ kinds:
   effect:
     fields:
       speedBonus: { type: int, default: 0 }
+      hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
 
   loose:
@@ -632,6 +732,9 @@ reports:
       prone: bool
       disengaged: bool
       dodging: bool
+      hidden: bool
+      mayHide: bool
+      lost: bool
       readyDo: string
       threatened: bool
       takes: int
@@ -669,7 +772,7 @@ reports:
   # nothing there. `marked` says that the next attack roll against it has Advantage.
   contact:
     subject: creature
-    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
+    fields: { seen: bool, side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -897,7 +1000,7 @@ reactions:
       attacks against anyone but the grappler, which `attackRoll` gives.
     when: >-
       test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
-        && clearLine(roller.pos, roller.takes, e.source.pos, e.source.takes))
+        && sees(roller, e.source))
     do:
       - let: { disadvantage: true }
   - on: turn.end
@@ -969,6 +1072,16 @@ procedures:
                 && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? 5 : 1000)))
             do:
               - destroy: grip
+      # An enemy with a plain view of one who hides finds it if its Passive Perception meets the DC.
+      - each: hider
+        in: "all.creature.filter(c, c.hidden)"
+        do:
+          - if: >-
+              hider.effects.exists(h, h.hiding && all.creature.exists(e, e.side != hider.side && e.able
+                && e.passive['perception'] >= h.dc && openTo(e, hider)))
+            then:
+              - call: reveal
+                with: { who: hider }
       - each: loose
         in: all.creature
         do:
@@ -1075,7 +1188,7 @@ procedures:
       - each: foe
         in: >-
           all.creature.filter(c, !quiet && c.id != mover.id && !yoked(mover, c) && c.side != mover.side && c.able
-            && c.reaction > 0 && c.reach > 0 && !c.blinded && (!mover.invisible || c.seesInvisible)
+            && c.reaction > 0 && c.reach > 0 && sees(c, mover)
             && !c.effects.exists(e, e.condition == 'charmed' && 'charmed' in c.conditions && e.source == mover)
             && feetBetween(c.pos, c.takes, mover.pos, mover.takes) <= c.reach
             && feetBetween(c.pos, c.takes, to, side) > c.reach && clearLine(c.pos, c.takes, mover.pos, mover.takes))
@@ -1361,6 +1474,11 @@ procedures:
             prone: who.prone
             disengaged: who.disengaged
             dodging: who.dodging
+            hidden: who.hidden
+            mayHide: "all.creature.all(e, e.side == who.side || !e.able || concealed(who, e) || !sees(who, e))"
+            lost: >-
+              !who.sees.exists(s, s.side != who.side)
+                || recallOf(who).contact.exists(r, r.fields.side != who.side && !who.sees.exists(s, s.id == r.key))
             readyDo: who.readyDo
             threatened: who.threatened
             takes: who.takes
@@ -1376,20 +1494,32 @@ procedures:
       - each: c
         in: all.creature
         do:
-          # The Unconscious are unaware of their surroundings.
-          - if: "!c.defeated && (c.id == who.id || (!who.unconscious && clearLine(who.pos, who.takes, c.pos, c.takes)))"
+          # What a creature sees it is told all that shows of. One it only knows the place of, by ear, touch or
+          # Tremorsense, it is told the place and size of, and nothing that takes eyes. The Unconscious are unaware.
+          - let: { seen: "!c.defeated && sees(who, c)" }
+          - if: "!c.defeated && (seen || located(who, c))"
             then:
               - let:
+                  health: "seen ? c.hp : 1"
+                  most: "seen ? c.hpMax : 1"
+                  ready: "seen ? c.able : true"
+                  down: "seen && c.prone"
+                  stiff: "seen && c.paralyzed"
+                  marked: "seen && c.exposures.size() > 0"
+                  unseen: "seen && c.invisible"
+                  asleep: "seen && c.unconscious"
+                  steady: "seen && c.stable"
                   rideable: >-
-                    c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
+                    seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
                       && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
-              # Told only when it is new to the creature's sight, or says something new.
+                  trained: "seen && c.trained"
+              # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.pos == c.pos && r.fields.hp == c.hp && r.fields.hpMax == c.hpMax && r.fields.side == c.side
-                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed && r.fields.marked == (c.exposures.size() > 0) && r.fields.invisible == c.invisible && r.fields.unconscious == c.unconscious && r.fields.stable == c.stable
+                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.hp == health && r.fields.hpMax == most && r.fields.side == c.side
+                    && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
                     && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-                    && r.fields.rideable == rideable && r.fields.trained == c.trained)
+                    && r.fields.rideable == rideable && r.fields.trained == trained)
                 then:
                   - observe:
                       to: who
@@ -1397,34 +1527,35 @@ procedures:
                       key: c.id
                       subject: c
                       with:
+                        seen: seen
                         side: c.side
                         pos: c.pos
-                        hp: c.hp
-                        hpMax: c.hpMax
-                        able: c.able
-                        prone: c.prone
-                        paralyzed: c.paralyzed
-                        marked: "c.exposures.size() > 0"
-                        invisible: c.invisible
-                        unconscious: c.unconscious
-                        stable: c.stable
+                        hp: health
+                        hpMax: most
+                        able: ready
+                        prone: down
+                        paralyzed: stiff
+                        marked: marked
+                        invisible: unseen
+                        unconscious: asleep
+                        stable: steady
                         takes: c.takes
                         hold: c.hold
                         rank: tables.sizeRank[c.curSize]
                         rideable: rideable
-                        trained: c.trained
+                        trained: trained
                   - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }
               - unlink: { rel: sees, from: who, to: c }
               # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
-              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && clearLine(who.pos, who.takes, c.pos, c.takes)) || distance(who.pos, r.fields.pos) <= 5))"
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && !who.blinded && clearLine(who.pos, who.takes, c.pos, c.takes)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
       - each: lost
         in: all.loose
         do:
-          - if: "!who.defeated && !who.unconscious && clearLine(who.pos, who.takes, lost.pos, 1)"
+          - if: "!who.defeated && !who.unconscious && !who.blinded && clearLine(who.pos, who.takes, lost.pos, 1)"
             then:
               - if: "!who.notices.exists(n, n.id == lost.id)"
                 then:
@@ -1469,7 +1600,7 @@ procedures:
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
-              || (attacker.invisible && !target.seesInvisible)
+              || !sees(target, attacker)
               || (attacker.curPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
                 && c.able && atFeet(c, target, 5)))
               || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
@@ -1477,8 +1608,8 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && target.sees.exists(s, s.id == attacker.id)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
-              || (target.invisible && !attacker.seesInvisible)
+            (target.dodgeActive && sees(target, attacker)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+              || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
         in: target.exposures
@@ -1503,6 +1634,9 @@ procedures:
           disadvantage: disadvantage
           dc: target.armorClass + shelter
         as: { natural: natural, total: total }
+      # Attacking gives a hidden attacker away, after the roll has had its Advantage.
+      - call: reveal
+        with: { who: attacker }
       # A 20 on the die always hits; a 1 always misses.
       - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
       - if: "hit && natural != 20"
@@ -1515,6 +1649,31 @@ procedures:
           # A 20 is a Critical Hit, and so is any hit on a Paralyzed or Unconscious creature from within 5 feet.
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
+
+  reveal:
+    doc: Ends a creature's hiding.
+    params: { who: creature }
+    do:
+      - each: cloak
+        in: "who.effects.filter(e, e.hiding)"
+        do:
+          - destroy: cloak
+
+  tryHide:
+    doc: >-
+      A DC 15 Dexterity (Stealth) check by a creature that no enemy has a plain view of. On a success it is hidden, and
+      Invisible while it is, and the check's total is the DC to find it.
+    params: { who: creature }
+    do:
+      - if: "all.creature.all(e, e.side == who.side || !e.able || concealed(who, e))"
+        then:
+          - call: abilityTest
+            with: { creature: who, ability: "'dex'", skills: "['stealth']", dc: 15, advantage: false, disadvantage: false }
+            as: { success: success, rolled: total }
+          - if: success
+            then:
+              - create: { kind: effect, as: cloak, fields: { condition: "'invisible'", source: who, hiding: true, dc: rolled } }
+              - link: { rel: affects, from: cloak, to: who }
 
   letGo:
     doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
@@ -2425,6 +2584,111 @@ intents:
     effects:
       - set: { actor.action: "actor.action - 1", actor.disengaged: true }
       - call: refresh
+        with: { who: actor }
+
+  hide:
+    doc: The Hide action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: tryHide
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  nimbleHide:
+    doc: Hide as a Bonus Action, as Nimble Escape allows.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0
+        && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: tryHide
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  seek:
+    doc: >-
+      The Search action for those who hide: one Wisdom (Perception) check, which finds each enemy not behind Total Cover
+      whose DC it meets. It has Disadvantage where all of them are lightly obscured.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.lost"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - let:
+          hiders: >-
+            all.creature.filter(c, c.side != actor.side && c.hidden && !c.defeated
+              && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+      - call: abilityTest
+        with:
+          creature: actor
+          ability: "'wis'"
+          skills: "['perception']"
+          dc: 0
+          advantage: false
+          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c))"
+        as: { rolled: total }
+      - each: hider
+        in: hiders
+        do:
+          - if: "hider.effects.exists(h, h.hiding && rolled >= h.dc)"
+            then:
+              - call: reveal
+                with: { who: hider }
+      - call: refresh
+        with: { who: actor }
+
+  attackSpot:
+    doc: >-
+      An attack at where an enemy it can no longer tell the place of was last known to be. Whoever is there is attacked,
+      with Disadvantage as any unseen target is; with no one there it misses.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons)" }
+      at:
+        type: cell
+        in: >-
+          recall.contact.filter(c, c.fields.side != reports.known[0].fields.side && !reports.contact.exists(r, r.key == c.key))
+            .map(c, c.fields.pos)
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(far, feetBetween(me.pos, me.takes, at, 1),
+          !me.crowded && (me.attacksLeft > 0 || me.action > 0) && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
+            && !(('loading' in weapon.properties) && weapon.id in me.fired && me.attacksLeft > 0)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
+            && !((weapon.ranged || far > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
+    effects:
+      - if: "actor.attacksLeft == 0"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
+      - let: { there: "all.creature.filter(c, !c.defeated && c.id != actor.id && at in spaceAt(c.pos, c.takes)).map(c, c.id)" }
+      - if: "there.size() > 0"
+        then:
+          - each: victim
+            in: "all.creature.filter(c, c.id == there[0])"
+            do:
+              - call: strike
+                with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+        else:
+          - if: "weapon.ranged && weapon.ammunition != 'none'"
+            then:
+              - set: { "actor.ammo[weapon.ammunition]": "actor.ammo[weapon.ammunition] - 1", "actor.ammoSpent[weapon.ammunition]": "actor.ammoSpent[weapon.ammunition] + 1" }
+          - call: reveal
+            with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  makeNoise:
+    doc: The creature makes a sound louder than a whisper, which gives away where it hides.
+    actor: creature
+    effects:
+      - call: reveal
         with: { who: actor }
 
   dodge:

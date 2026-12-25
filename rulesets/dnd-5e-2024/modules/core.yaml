@@ -121,6 +121,10 @@ kinds:
     doc: A creature's published numbers. A monster is a creature linked to one; many may share it. Modules above add theirs.
     content: shared
     fields:
+      darkvision: { type: int, default: 0, doc: "Feet its Darkvision reaches, or 0 for none." }
+      blindsight: { type: int, default: 0, doc: "Feet its Blindsight reaches, or 0 for none." }
+      tremorsense: { type: int, default: 0, doc: "Feet its Tremorsense reaches, or 0 for none." }
+      truesight: { type: int, default: 0, doc: "Feet its Truesight reaches, or 0 for none." }
       name: string
       size: size
       cr: string
@@ -144,6 +148,10 @@ kinds:
     agent:
       seat: seat
     fields:
+      darkvision: { type: int, default: 0 }
+      blindsight: { type: int, default: 0 }
+      tremorsense: { type: int, default: 0 }
+      truesight: { type: int, default: 0 }
       name: string
       seat: seat
       side: string
@@ -370,10 +378,14 @@ kinds:
       failsPhysicalSaves: { type: bool, value: "self.paralyzed || self.petrified || self.stunned || self.unconscious" }
       attackedWithAdvantage:
         type: bool
-        value: "self.blinded || self.paralyzed || self.petrified || self.restrained || self.stunned || self.unconscious"
+        value: "self.paralyzed || self.petrified || self.restrained || self.stunned || self.unconscious"
       seesInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: A feature that lets it see the Invisible adds a source. }
       canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
+      curDarkvision: { type: int, value: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" }
+      curBlindsight: { type: int, value: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" }
+      curTremorsense: { type: int, value: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" }
+      curTruesight: { type: int, value: "self.shaped ? self.wears[0].form.truesight : (self.statBlock.size() > 0 ? self.statBlock[0].truesight : self.truesight)" }
       character:
         type: bool
         doc: A creature with no stat block is a character, and so is one the GM treats as one.
@@ -389,7 +401,8 @@ kinds:
           self.statBlock.size() == 0 || (self.size == 'medium' && self.cr == '' && self.hitDice == 0 && self.ability.all(a, self.ability[a] == 0)
             && self.saves.size() == 0 && self.resists.size() == 0 && self.skills.size() == 0 && self.expertise.size() == 0
             && self.vulnerable.size() == 0 && self.immune.size() == 0 && self.conditionImmunities.size() == 0
-            && self.creatureType == 'humanoid' && self.tags.size() == 0 && self.perDay.size() == 0)
+            && self.creatureType == 'humanoid' && self.tags.size() == 0 && self.perDay.size() == 0 && self.darkvision == 0
+            && self.blindsight == 0 && self.tremorsense == 0 && self.truesight == 0)
         message: a creature with a stat block gives none of the numbers the stat block gives
       - { that: "self.characterLevel > 0 || self.ownCr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
       - { that: "self.ownHitDice >= 1", message: a creature has at least one Hit Die }
@@ -570,7 +583,7 @@ reactions:
       - if: "test != 'save' && roller.poisoned"
         then:
           - let: { disadvantage: true }
-      - if: "test == 'attack' && (roller.blinded || roller.restrained || roller.prone)"
+      - if: "test == 'attack' && (roller.restrained || roller.prone)"
         then:
           - let: { disadvantage: true }
       - if: "test == 'save' && ability == 'dex' && roller.restrained"

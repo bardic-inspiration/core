@@ -53,16 +53,19 @@ entries:
     fields: { name: Manacles, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: sleightOfHand, escapeDc: 20, burstDc: 25, lockDc: 15, shackles: true, bindsUpTo: medium, weight: 6, price: 200, craftTool: tinkers }
   candle:
     kind: item
-    fields: { name: Candle, consumable: true, burns: true, burnSeconds: 3600, price: 1, craftTool: herbalism }
+    fields: { name: Candle, consumable: true, burns: true, burnSeconds: 3600, brightRadius: 5, dimRadius: 5, price: 1, craftTool: herbalism }
   torch-light:
     kind: item
-    fields: { name: Torch, consumable: true, burns: true, burnSeconds: 3600, weight: 1, price: 1, craftTool: carpenters }
+    fields: { name: Torch, consumable: true, burns: true, burnSeconds: 3600, brightRadius: 20, dimRadius: 20, weight: 1, price: 1, craftTool: carpenters }
   lamp:
     kind: item
-    fields: { name: Lamp, burns: true, usesOil: true, weight: 1, price: 50, craftTool: potters }
+    fields: { name: Lamp, burns: true, usesOil: true, brightRadius: 15, dimRadius: 30, weight: 1, price: 50, craftTool: potters }
   hooded-lantern:
     kind: item
-    fields: { name: Hooded Lantern, burns: true, usesOil: true, weight: 2, price: 500, craftTool: tinkers }
+    fields: { name: Hooded Lantern, burns: true, usesOil: true, hoods: true, brightRadius: 30, dimRadius: 30, weight: 2, price: 500, craftTool: tinkers }
+  bullseye-lantern:
+    kind: item
+    fields: { name: Bullseye Lantern, burns: true, usesOil: true, cone: true, brightRadius: 60, dimRadius: 60, weight: 2, price: 1000, craftTool: tinkers }
   tinderbox:
     kind: item
     fields: { name: Tinderbox, lightsFire: true, weight: 1, price: 50, craftTool: tinkers }

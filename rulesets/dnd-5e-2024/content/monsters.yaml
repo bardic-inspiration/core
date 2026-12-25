@@ -83,7 +83,7 @@ entries:
   worg-stats:
     kind: statBlock
     fields:
-      { name: Worg, creatureType: fey, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
+      { darkvision: 60, name: Worg, creatureType: fey, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
     links:
       - { rel: strikes, to: worg-bite }
   worg:
@@ -92,7 +92,7 @@ entries:
   wolf-stats:
     kind: statBlock
     fields:
-      { name: Wolf, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
+      { darkvision: 60, name: Wolf, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
     links:
       - { rel: strikes, to: wolf-bite }
   wolf:
@@ -101,7 +101,7 @@ entries:
   goblin-warrior-stats:
     kind: statBlock
     fields:
-      { name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
+      { darkvision: 60, name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
   goblin-warrior:
     kind: creature
     fields: { name: Goblin Warrior, statBlock: [goblin-warrior-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
