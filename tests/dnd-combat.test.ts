@@ -89,10 +89,23 @@ describe('a creature’s space', () => {
     expect([0, 1, 2].some((y) => may(match, 2, y))).toBe(false);
   });
 
-  it('squeezes down through a hole in a floor, and is not pushed into a squeeze', () => {
-    const shaft = map(['##.###', '##.###'], ['......', '......']);
-    const match = play([{ id: 'a', at: [3, 0, 1], wields: ['club'] }, { id: 'b', at: [1, 0, 1], ...big }], { space: shaft, rolls: [] });
-    expect([value(match, 'b', 'takes'), value(match, 'b', 'heldUp')]).toEqual([2, true]);
+  it('squeezes down through a hole in a floor, both ways', () => {
+    const floor = map(['......', '......'], ['##.###', '######']);
+    const match = play([{ id: 'a', at: [2, 0, 2], fields: { size: 'large', hitDice: 8, flySpeed: 60, hold: 'flying' } }, { id: 'z', at: [5, 1, 3] }], { space: floor });
+    step(match, 2, 0, 1, 'fly');
+    expect([value(match, 'a', 'takes'), pos(match)]).toEqual([1, at(2, 0, 1)]);
+    step(match, 2, 0, 0, 'fly');
+    step(match, 2, 0, 1, 'fly');
+    step(match, 2, 0, 2, 'fly');
+    expect([value(match, 'a', 'takes'), pos(match)]).toEqual([2, at(2, 0, 2)]);
+  });
+
+  it('is not pushed where only a squeeze would fit it', () => {
+    const match = play([{ id: 'a', at: [3, 0, 0] }, { id: 'b', at: [1, 0, 0], fields: { size: 'large', hitDice: 8 } }], { space: map(['#.....', '#.....']), rolls: [2] });
+    choose(match, 'a', 'shove', { target: 'b', outcome: 'push' });
+    choose(match, 'b', 'braceStr');
+    rollSaves(match);
+    expect([signals(match, 'save.rolled')[0].saved, pos(match, 'b')]).toEqual([false, at(1)]);
   });
 
   it('keeps a space when occupied or filled cells are around it: occupied means a creature or an object is in it', () => {
@@ -588,14 +601,13 @@ describe('unarmed strikes', () => {
   });
 
   it('ends when the two are farther apart than its range', () => {
-    const match = grabbed([{ id: 'c', at: [3, 2], side: 'a' }], [2]);
+    const match = grabbed([{ id: 'c', at: [1, 1], side: 'a' }], [2]);
     choose(match, 'a', 'endTurn');
     choose(match, 'b', 'endTurn');
     choose(match, 'c', 'shove', { target: 'b', outcome: 'push' });
     choose(match, 'b', 'braceStr');
     rollSaves(match);
-    match.advance();
-    expect(value(match, 'b', 'halted')).toBe(true);
+    expect([pos(match, 'b'), value(match, 'b', 'halted')]).toEqual([at(3, 3), false]);
   });
 
   it('is released at any time without an action', () => {

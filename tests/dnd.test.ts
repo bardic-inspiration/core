@@ -16,7 +16,7 @@ const creature = (id: string) => `all.creature.filter(c, c.id == '${id}').first(
 /** The worg and scout standing next to each other, so tests can skip the approach. */
 const adjacent = () => {
   const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
-  doc.entities[0].fields.pos = [10, 6, 0];
+  doc.entities[0].fields.pos = [9, 6, 0];
   doc.entities[1].fields.pos = [11, 6, 0];
   return loadScenario(registry, doc);
 };

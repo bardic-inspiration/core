@@ -33,8 +33,8 @@ describe('the 5e ruleset, as recorded', () => {
   const records = [...readRecords(RECORDS_DIR).values()].filter((record) => record.ruleset === NAME);
 
   it('has a record for every scenario and seed, and every match ends', () => {
-    expect(records).toHaveLength(120);
-    for (const scenario of ['mage-duel', 'pack-ambush', 'worg-vs-scout']) {
+    expect(records).toHaveLength(160);
+    for (const scenario of ['gatehouse', 'mage-duel', 'pack-ambush', 'worg-vs-scout']) {
       expect(records.filter((record) => record.scenario === scenario).map((record) => Number(record.seed)).sort((a, b) => a - b))
         .toEqual(Array.from({ length: 40 }, (_, at) => at + 1));
     }

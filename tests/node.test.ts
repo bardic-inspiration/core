@@ -72,7 +72,7 @@ describe('readYaml, readProject, and loadProject', () => {
     const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
     expect(baseDnd.registry.id).toBe('dnd-5e-2024');
     expect(baseDnd.behaviors.sets).toEqual(['default']);
-    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['mage-duel', 'pack-ambush', 'worg-vs-scout']);
+    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['gatehouse', 'mage-duel', 'pack-ambush', 'worg-vs-scout']);
 
     const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['second-wind'] });
     expect(withExt.registry.intents.has('secondWind')).toBe(true);
