@@ -5,12 +5,12 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 requires: [core, equipment]
 
 uses:
   - pattern: budget
-    with: { kind: creature, name: movement, amount: "self.incapacitated ? 0 : max(0, self.speedNow)", signal: turn.start, who: actor }
+    with: { kind: creature, name: movement, amount: "self.halted ? 0 : max(0, self.speedNow)", signal: turn.start, who: actor }
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
@@ -18,7 +18,8 @@ uses:
     with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: speedNow, base: self.ownSpeed, source: "self.effects.map(e, e.speedBonus)", rule: sum }
+    # Each Exhaustion level takes 5 feet.
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion]", rule: sum }
 
 enums:
   # What fills a 5-foot square. Rock stands for anything that fills its space: a wall, a boulder, a large tree.
@@ -77,6 +78,16 @@ kinds:
       ownAttacksPerAction: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].attacksPerAction : self.attacksPerAction" }
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
+      curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : self.ownSpeed" }
+      curAttacksPerAction: { type: int, value: "self.shaped ? self.wears[0].form.attacksPerAction : self.ownAttacksPerAction" }
+      curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
+      curNimbleEscape: { type: bool, value: "self.shaped ? self.wears[0].form.nimbleEscape : self.ownNimbleEscape" }
+      hampered: { sources: { halved: "self.speedNow * 2 <= self.curSpeed" } }
+      # Travel by a high Speed, as with a Carpet of Flying: miles an hour, and a day of 8 hours at each pace.
+      specialMilesPerHour: { type: int, value: "floorDiv(self.speedNow, 10)" }
+      specialMilesPerDay: { type: int, value: "self.specialMilesPerHour * 8" }
+      specialFastPerDay: { type: int, value: "floorDiv(self.specialMilesPerDay * 4, 3)" }
+      specialSlowPerDay: { type: int, value: "floorDiv(self.specialMilesPerDay * 2, 3)" }
       threatened:
         type: bool
         doc: An able enemy is within 5 feet.
@@ -112,6 +123,13 @@ reports:
       pos: cell
       hp: int
       movement: int
+      halted: bool
+      blinded: bool
+      shaped: bool
+      burning: bool
+      disarmed: bool
+      charmers: "list<string>"
+      fears: "list<string>"
       action: int
       bonus: int
       reaction: int
@@ -128,7 +146,7 @@ reports:
   # nothing there. `marked` says that the next attack roll against it has Advantage.
   contact:
     subject: creature
-    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool }
+    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -151,10 +169,31 @@ reactions:
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false }
+      - if: actor.burning
+        then:
+          - roll: { as: flames, d: 4 }
+          - call: harm
+            with: { by: actor, target: actor, amount: flames, damageType: "'fire'" }
       - each: expired
         in: "all.effect.filter(e, e.ends == 'sourceTurnStart' && e.source == actor)"
         do:
           - destroy: expired
+  - on: turn.end
+    doc: Out of breath or choking, it gains a level of Exhaustion at the end of each of its turns.
+    when: "actor.choking"
+    do:
+      - call: exhaust
+        with: { creature: actor, levels: 1 }
+      - set: { actor.choked: "actor.choked + 1" }
+  - on: d20.prepare
+    doc: >-
+      The Frightened have Disadvantage on checks and attacks while they can see what they fear. The Grappled have it on
+      attacks against anyone but the grappler, which `attackRoll` gives.
+    when: >-
+      test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
+        && lineOfSight(roller.pos, e.source.pos))
+    do:
+      - let: { disadvantage: true }
   - on: turn.end
     doc: An effect that a save ends is saved against at the end of each of the creature's turns.
     do:
@@ -176,10 +215,10 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id)" }
+      - let: { weapons: "who.wields.filter(w, !(w.id in who.dropped)).map(w, w.id)" }
       - if: >-
-          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.ownSpeed && k.fields.hpMax == who.hpMax
-            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.ownNimbleEscape && k.fields.weapons == weapons)
+          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
+            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons)
         then:
           - observe:
               to: who
@@ -188,10 +227,10 @@ procedures:
               with:
                 self: who.id
                 side: who.side
-                speed: who.ownSpeed
+                speed: who.curSpeed
                 hpMax: who.hpMax
                 reach: who.reach
-                nimbleEscape: who.ownNimbleEscape
+                nimbleEscape: who.curNimbleEscape
                 weapons: weapons
 
   refresh:
@@ -213,6 +252,13 @@ procedures:
             pos: who.pos
             hp: who.hp
             movement: who.movement
+            halted: who.halted
+            blinded: who.blinded
+            shaped: who.shaped
+            burning: who.burning
+            disarmed: who.dropped.size() > 0
+            charmers: "who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
+            fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: who.action
             bonus: who.bonus
             reaction: who.reaction
@@ -226,13 +272,14 @@ procedures:
       - each: c
         in: all.creature
         do:
-          - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
+          # The Unconscious are unaware of their surroundings.
+          - if: "!c.defeated && (c.id == who.id || (!who.unconscious && lineOfSight(who.pos, c.pos)))"
             then:
               # Told only when it is new to the creature's sight, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
                     && r.fields.pos == c.pos && r.fields.hp == c.hp && r.fields.hpMax == c.hpMax && r.fields.side == c.side
-                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed && r.fields.marked == (c.exposures.size() > 0))
+                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed && r.fields.marked == (c.exposures.size() > 0) && r.fields.invisible == c.invisible && r.fields.unconscious == c.unconscious)
                 then:
                   - observe:
                       to: who
@@ -248,6 +295,8 @@ procedures:
                         prone: c.prone
                         paralyzed: c.paralyzed
                         marked: "c.exposures.size() > 0"
+                        invisible: c.invisible
+                        unconscious: c.unconscious
                   - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }
@@ -270,12 +319,16 @@ procedures:
       - let: { span: "distance(attacker.pos, target.pos)" }
       - let:
           advantage: >-
-            target.exposures.size() > 0 || target.incapacitated || (target.prone && span <= 5)
-              || (attacker.ownPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
+            target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
+              || (attacker.invisible && !target.seesInvisible)
+              || (attacker.curPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
                 && c.able && distance(c.pos, target.pos) <= 5))
-          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet.
+          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
+          # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            attacker.prone || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+              || (target.invisible && !attacker.seesInvisible)
+              || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
         in: target.exposures
         do:
@@ -300,8 +353,8 @@ procedures:
             as: { stands: hit }
           - let: { hit: stands }
       - let:
-          # A 20 is a Critical Hit, and so is any hit on a Paralyzed creature from within 5 feet.
-          critical: "hit && (natural == 20 || (target.paralyzed && span <= 5))"
+          # A 20 is a Critical Hit, and so is any hit on a Paralyzed or Unconscious creature from within 5 feet.
+          critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
 
   strike:
@@ -327,16 +380,17 @@ procedures:
               - let: { extra: more }
           - emit: attack.hit
             with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
+          - set: { game.melee: "!weapon.ranged" }
           - call: harm
             with: { by: attacker, target: target, amount: "damage + extra + attacker.mod[weapon.ability]", damageType: weapon.damageType }
           - if: "weapon.exposes && !target.defeated"
             then:
               - create: { kind: exposure, as: mark, fields: { source: attacker } }
               - link: { rel: exposureOn, from: mark, to: target }
-          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.ownSize] <= tables.sizeRank['large']"
+          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
             then:
-              - create: { kind: effect, as: floored, fields: { condition: "'prone'", source: attacker } }
-              - link: { rel: affects, from: floored, to: target }
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
         else:
           - emit: attack.miss
             with: { attacker: attacker, target: target, weapon: weapon }
@@ -350,13 +404,20 @@ intents:
     params:
       to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
     gate:
-      - "reports.me[0].fields.able && !reports.me[0].fields.prone"
-      - "reports.me[0].fields.movement >= tables.squareCost[cellAt(to).terrain]"
+      - "!reports.me[0].fields.defeated && !reports.me[0].fields.halted"
+      # A Prone creature crawls, at 1 extra foot for each foot.
+      - "reports.me[0].fields.movement >= tables.squareCost[cellAt(to).terrain] + (reports.me[0].fields.prone ? 5 : 0)"
       - "!reports.contact.exists(c, c.fields.pos == to)"
+      # The Frightened can't willingly move closer to what they fear, where they can see it.
+      - >-
+        !reports.contact.exists(c, c.key in reports.me[0].fields.fears
+          && distance(to, c.fields.pos) < distance(reports.me[0].fields.pos, c.fields.pos))
     effects:
       - each: foe
         in: >-
           all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
+            && !c.blinded && (!actor.invisible || c.seesInvisible)
+            && !c.effects.exists(e, e.condition == 'charmed' && 'charmed' in c.conditions && e.source == actor)
             && distance(c.pos, actor.pos) <= c.reach && distance(c.pos, to) > c.reach && lineOfSight(c.pos, actor.pos))
         do:
           - if: "!actor.defeated"
@@ -370,7 +431,7 @@ intents:
               - withdraw: { to: foe, report: leaving, key: "'leaving'" }
       - if: "!actor.defeated"
         then:
-          - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain]" }
+          - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain] - (actor.prone ? 5 : 0)" }
       - call: refresh
         with: { who: actor }
 
@@ -382,7 +443,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
@@ -390,7 +451,7 @@ intents:
     effects:
       - if: "actor.attacksLeft == 0"
         then:
-          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.ownAttacksPerAction }
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction }
       - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
       - each: victim
         in: "targets(target)"
@@ -405,7 +466,7 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
-      - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + max(0, actor.speedNow)" }
+      - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + (actor.halted ? 0 : max(0, actor.speedNow))" }
       - call: refresh
         with: { who: actor }
 
@@ -430,13 +491,65 @@ intents:
   standUp:
     doc: End the Prone condition, for half of Speed.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.prone && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.prone && !reports.me[0].fields.halted
+        && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)
     effects:
       - each: down
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.ownSpeed, 2)" }
+      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - call: refresh
+        with: { who: actor }
+
+  pickUp:
+    doc: Pick up what it dropped.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.disarmed"
+    effects:
+      - set: { actor.dropped: "[]" }
+      - call: refresh
+        with: { who: actor }
+
+  extinguish:
+    doc: Spend the action rolling on the ground to put out its own fire, which leaves it Prone.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.burning"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: douse
+        with: { creature: actor }
+      - if: "!actor.prone"
+        then:
+          - call: impose
+            with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+      - call: refresh
+        with: { who: actor }
+
+  firstAid:
+    doc: Spend the action on a DC 10 Wisdom (Medicine) check to wake a knocked-out creature within 5 feet.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.fields.unconscious
+            && c.key != reports.known[0].fields.self && distance(reports.me[0].fields.pos, c.fields.pos) <= 5).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: abilityTest
+        with: { creature: actor, ability: "'wis'", skills: "['medicine']", dc: 10, advantage: false, disadvantage: false }
+        as: { success: success }
+      - if: success
+        then:
+          - each: patient
+            in: "targets(target)"
+            do:
+              - call: wake
+                with: { target: patient }
       - call: refresh
         with: { who: actor }
 
@@ -452,7 +565,7 @@ intents:
     params:
       target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)"
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
       - each: victim
@@ -474,8 +587,13 @@ flow:
   - each: combatant
     in: all.creature
     do:
+      # Rolling Initiative stops a rest.
+      - call: interrupt
+        with: { creature: combatant }
       - call: abilityTest
-        with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: false, disadvantage: false }
+        with:
+          { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: combatant.invisible,
+            disadvantage: combatant.incapacitated }
         as: { rolled: total }
       # Nobody is surprised: a reaction is ready before a creature's first turn.
       - set: { combatant.initiative: rolled, combatant.reaction: combatant.reactionMax }
@@ -493,8 +611,8 @@ flow:
             then:
               - emit: turn.start
                 with: { actor: actor }
-              # An incapacitated creature has a turn, but nothing to do with it.
-              - if: actor.able
+              # An incapacitated creature has a turn, and can still move if nothing holds it.
+              - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
                 then:
                   - call: refresh
                     with: { who: actor }
@@ -506,3 +624,6 @@ flow:
                 then:
                   - emit: turn.end
                     with: { actor: actor }
+      # A round is 6 seconds.
+      - call: passTime
+        with: { seconds: 6 }

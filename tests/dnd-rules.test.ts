@@ -159,11 +159,11 @@ describe('what a hit leaves', () => {
 
 describe('the Paralyzed condition', () => {
   it('gives attackers Advantage, and a Critical Hit from within 5 feet', () => {
-    expect(lost(swing([2, 15, 4, 5], {}, { has: 'paralyzed' }))).toBe(12);
+    expect(lost(swing([1, 2, 15, 4, 5], {}, { has: 'paralyzed' }))).toBe(12);
   });
 
   it('fails Strength and Dexterity saves without a roll', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['burning'], fields: { slots: { 1: 1 } } }, { id: 'b', at: [2, 2], has: 'paralyzed' }], [20, 1, 6, 6, 6]);
+    const match = table([{ id: 'a', at: [1, 2], knows: ['burning'], fields: { slots: { 1: 1 } } }, { id: 'b', at: [2, 2], has: 'paralyzed' }], [20, 1, 1, 6, 6, 6]);
     choose(match, 'a', 'cast', { spell: 'burning', slot: 1, target: 'b' });
     rollSaves(match);
     expect(lost(match)).toBe(18);

@@ -80,19 +80,30 @@ describe('pack tactics', () => {
 });
 
 describe('prone', () => {
-  it('follows a wolf\'s bite, stops movement, and costs half of Speed to end', () => {
+  it('follows a wolf\'s bite, leaves only crawling, and costs half of Speed to end', () => {
     const scenario = arranged({ 'wolf-a': [8, 8] });
     // 10 initiative rolls, then wolf-a's bite: d20 = 19 (hits, not a crit), 2d4 = [1, 1] (non-lethal).
-    const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 19, 1, 1] });
-    turnOf(match, 'wolf-a');
-    take(match, 'attack', { target: 'guard' });
-    match.advance();
+    const bitten = () => {
+      const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 19, 1, 1] });
+      turnOf(match, 'wolf-a');
+      take(match, 'attack', { target: 'guard' });
+      match.advance();
+      return match;
+    };
+    const match = bitten();
     expect(readState(registry, scenario, match.state, "all.creature.filter(c, c.id == 'guard').first().prone")).toBe(true);
     expect(match.state.entities.guard.fields.defeated).toBe(false);
     const turn = turnOf(match, 'guard');
     const intents = new Set(turn.options.map((option) => option.intent));
     expect(intents.has('standUp')).toBe(true);
-    expect(intents.has('move')).toBe(false);
+    // Crawling costs 1 extra foot for each foot, so a square costs 10.
+    expect(intents.has('move')).toBe(true);
+    const crawling = bitten();
+    turnOf(crawling, 'guard');
+    // A square still beside the wolf, so that no Opportunity Attack comes first.
+    take(crawling, 'move', { to: { x: 7, y: 7, z: 0 } });
+    crawling.advance();
+    expect(crawling.state.entities.guard.fields.movement).toBe(20);
     take(match, 'standUp');
     const after = match.advance()!;
     expect(match.state.entities.guard.fields.movement).toBe(15);
