@@ -1,5 +1,517 @@
-# Empty: #326 fills it.
+# SRD 5.2 spells from Create or Destroy Water to Gaseous Form that have a rule of their own. A spell's rule is in
+# modules/spells-2.yaml, found by the spell's id. Stat-block numbers are the SRD's.
 format: 4
 content: { id: spells-2, version: 0.1.0, title: "Spells, Create or Destroy Water to Gaseous Form" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  create-or-destroy-water:
+    kind: spell
+    fields:
+      { classes: [cleric, druid], name: Create or Destroy Water, level: 1, school: transmutation, form: area, shape: cube, size: 30, sizePerLevel: 5, range: 30, material: true, douses: true }
+  create-undead:
+    kind: spell
+    fields:
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 60 }
+  creation:
+    kind: spell
+    fields:
+      { classes: [sorcerer, wizard], name: Creation, level: 5, school: illusion, form: special, reach: self, material: true, castSeconds: 60 }
+  dancing-lights:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, wizard], name: Dancing Lights, level: 0, school: illusion, form: special, reach: self, range: 120, material: true, concentration: true, lasts: 60 }
+  darkness:
+    kind: spell
+    fields:
+      { classes: [sorcerer, warlock, wizard], name: Darkness, level: 2, school: evocation, form: area, shape: sphere, size: 15, range: 60, somatic: false, material: true, gloom: true, concentration: true, lasts: 600 }
+  daylight:
+    kind: spell
+    fields:
+      { classes: [cleric, druid, paladin, ranger, sorcerer], name: Daylight, level: 3, school: evocation, form: area, shape: sphere, size: 60, range: 60, illumines: true, sunlight: true, lasts: 3600 }
+  death-ward:
+    kind: spell
+    fields:
+      { classes: [cleric, paladin], name: Death Ward, level: 4, school: abjuration, form: bestow, reach: touch, lasts: 28800 }
+  delayed-blast-fireball:
+    kind: spell
+    fields:
+      { classes: [sorcerer, wizard], name: Delayed Blast Fireball, level: 7, school: evocation, form: area, shape: sphere, size: 5, range: 150, material: true, onAppear: false, concentration: true, lasts: 60 }
+  delayed-blast-fireball-burst:
+    kind: spell
+    fields:
+      { name: Delayed Blast Fireball burst, level: 7, form: area, shape: sphere, size: 20, save: dex, dice: 12, die: 6, damageType: fire, half: true, ignites: true }
+  demiplane:
+    kind: spell
+    fields:
+      { classes: [sorcerer, warlock, wizard], name: Demiplane, level: 8, school: conjuration, form: special, reach: self, range: 60, verbal: false, lasts: 3600 }
+  detect-evil-and-good:
+    kind: spell
+    fields:
+      { classes: [cleric, paladin], name: Detect Evil and Good, level: 1, school: divination, form: special, reach: self, concentration: true, lasts: 600 }
+  detect-poison-and-disease:
+    kind: spell
+    fields:
+      { classes: [cleric, druid, paladin, ranger], name: Detect Poison and Disease, level: 1, school: divination, form: special, reach: self, material: true, ritual: true, concentration: true, lasts: 600 }
+  detect-thoughts:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, wizard], name: Detect Thoughts, level: 2, school: divination, form: special, reach: self, material: true, save: wis, concentration: true, lasts: 60 }
+  dimension-door:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, warlock, wizard], name: Dimension Door, level: 4, school: conjuration, form: door, reach: self, range: 500, somatic: false, companions: 1, companionRange: 5 }
+  disguise-self:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, wizard], name: Disguise Self, level: 1, school: illusion, form: special, reach: self, lasts: 3600 }
+  disintegrate:
+    kind: spell
+    fields:
+      { classes: [sorcerer, wizard], name: Disintegrate, level: 6, school: transmutation, form: save, range: 60, material: true, save: dex, dice: 10, die: 6, dicePerLevel: 3, flat: 40, damageType: force }
+  dispel-evil-and-good:
+    kind: spell
+    fields:
+      { classes: [cleric, paladin], name: Dispel Evil and Good, level: 5, school: abjuration, form: special, reach: self, material: true, save: cha, concentration: true, lasts: 60 }
+  dispel-magic:
+    kind: spell
+    fields:
+      { classes: [bard, cleric, druid, paladin, ranger, sorcerer, warlock, wizard], name: Dispel Magic, level: 3, school: abjuration, form: dispel, range: 120 }
+  dissonant-whispers:
+    kind: spell
+    fields:
+      { classes: [bard], name: Dissonant Whispers, level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, dice: 3, die: 6, dicePerLevel: 1, damageType: psychic, half: true, compels: away, compelsAt: now }
+  divine-smite:
+    kind: spell
+    fields:
+      { classes: [paladin], name: Divine Smite, level: 1, school: evocation, form: rider, time: bonus, reach: self, somatic: false, dice: 2, die: 8, dicePerLevel: 1, damageType: radiant }
+  divine-word:
+    kind: spell
+    fields:
+      { classes: [cleric], name: Divine Word, level: 7, school: evocation, form: save, time: bonus, range: 30, somatic: false, save: cha, targets: 20 }
+  dragons-breath-acid:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath (acid)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+  dragons-breath-acid-cone:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath acid cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: acid, half: true }
+  dragons-breath-cold:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath (cold)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+  dragons-breath-cold-cone:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath cold cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: cold, half: true }
+  dragons-breath-fire:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath (fire)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+  dragons-breath-fire-cone:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath fire cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: fire, half: true }
+  dragons-breath-lightning:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath (lightning)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+  dragons-breath-lightning-cone:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath lightning cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: lightning, half: true }
+  dragons-breath-poison:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath (poison)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+  dragons-breath-poison-cone:
+    kind: spell
+    fields:
+      { name: "Dragon's Breath poison cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: poison, half: true }
+  dragons-breath:
+    kind: spell
+    fields:
+      { classes: [sorcerer, wizard], name: "Dragon's Breath", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60, options: [dragons-breath-acid, dragons-breath-cold, dragons-breath-fire, dragons-breath-lightning, dragons-breath-poison] }
+  dream:
+    kind: spell
+    fields:
+      { classes: [bard, warlock, wizard], name: Dream, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
+  druidcraft:
+    kind: spell
+    fields:
+      { classes: [druid], name: Druidcraft, level: 0, school: transmutation, form: kindle, range: 30 }
+  elementalism:
+    kind: spell
+    fields:
+      { classes: [druid, sorcerer, wizard], name: Elementalism, level: 0, school: transmutation, form: kindle, range: 30 }
+  earthquake:
+    kind: spell
+    fields:
+      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, concentration: true, lasts: 60 }
+  eldritch-blast:
+    kind: spell
+    fields:
+      { classes: [warlock], name: Eldritch Blast, level: 0, school: evocation, form: attack, range: 120, dice: 1, die: 10, damageType: force, beams: true, atObjects: true }
+  enlarge-reduce-enlarge:
+    kind: spell
+    fields:
+      { name: Enlarge/Reduce (enlarge), level: 2, school: transmutation, form: bestow, range: 30, material: true, save: con, concentration: true, lasts: 60, advantageOn: [check, save], abilities: [str] }
+  enlarge-reduce-reduce:
+    kind: spell
+    fields:
+      { name: Enlarge/Reduce (reduce), level: 2, school: transmutation, form: bestow, range: 30, material: true, save: con, concentration: true, lasts: 60, disadvantageOn: [check, save], abilities: [str] }
+  enlarge-reduce:
+    kind: spell
+    fields:
+      { classes: [bard, druid, sorcerer, wizard], name: Enlarge/Reduce, level: 2, school: transmutation, form: resize, range: 30, material: true, save: con, options: [enlarge-reduce-enlarge, enlarge-reduce-reduce], concentration: true, lasts: 60 }
+  ensnaring-strike:
+    kind: spell
+    fields:
+      { classes: [ranger], name: Ensnaring Strike, level: 1, school: conjuration, form: rider, time: bonus, reach: self, somatic: false, meleeRider: false, save: str, die: 6, damageType: piercing, escapes: true, concentration: true, lasts: 60 }
+  etherealness:
+    kind: spell
+    fields:
+      { classes: [bard, cleric, sorcerer, warlock, wizard], name: Etherealness, level: 7, school: conjuration, form: special, range: 10, friendly: true, targetsPerLevel: 3, toPlane: ethereal, grantsFly: 30, grantsHover: true, lasts: 28800 }
+  expeditious-retreat:
+    kind: spell
+    fields:
+      { classes: [sorcerer, warlock, wizard], name: Expeditious Retreat, level: 1, school: transmutation, form: special, time: bonus, reach: self, concentration: true, lasts: 600 }
+  eyebite-asleep:
+    kind: spell
+    fields:
+      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+  eyebite-panicked:
+    kind: spell
+    fields:
+      { name: Eyebite (panicked), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: frightened, compels: away, concentration: true, lasts: 60 }
+  eyebite-sickened:
+    kind: spell
+    fields:
+      { name: Eyebite (sickened), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: poisoned, concentration: true, lasts: 60 }
+  eyebite:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], concentration: true, lasts: 60 }
+  fabricate:
+    kind: spell
+    fields:
+      { classes: [wizard], name: Fabricate, level: 4, school: transmutation, form: special, reach: self, range: 120, castSeconds: 600 }
+  faithful-hound:
+    kind: spell
+    fields:
+      { classes: [wizard], name: Faithful Hound, level: 4, school: conjuration, form: area, shape: sphere, size: 5, range: 30, material: true, onAppear: false, designates: true, moveFeet: 30, moveTime: action, tether: 0, lasts: 28800 }
+  fear:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, warlock, wizard], name: Fear, level: 3, school: illusion, form: area, shape: cone, size: 30, reach: self, material: true, save: wis, applies: frightened, compels: away, concentration: true, lasts: 60 }
+  feather-fall:
+    kind: spell
+    fields:
+      { classes: [bard, sorcerer, wizard], name: Feather Fall, level: 1, school: transmutation, form: feather, time: reaction, range: 60, somatic: false, material: true, targets: 5, lasts: 60 }
+  find-familiar:
+    kind: spell
+    fields:
+      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000, variants: [bat-celestial, bat-fey, bat-fiend, cat-celestial, cat-fey, cat-fiend, frog-celestial, frog-fey, frog-fiend, hawk-celestial, hawk-fey, hawk-fiend, lizard-celestial, lizard-fey, lizard-fiend, octopus-celestial, octopus-fey, octopus-fiend, owl-celestial, owl-fey, owl-fiend, rat-celestial, rat-fey, rat-fiend, raven-celestial, raven-fey, raven-fiend, spider-celestial, spider-fey, spider-fiend, weasel-celestial, weasel-fey, weasel-fiend] }
+    links:
+      - { rel: calls, to: bat-celestial }
+      - { rel: calls, to: bat-fey }
+      - { rel: calls, to: bat-fiend }
+      - { rel: calls, to: cat-celestial }
+      - { rel: calls, to: cat-fey }
+      - { rel: calls, to: cat-fiend }
+      - { rel: calls, to: frog-celestial }
+      - { rel: calls, to: frog-fey }
+      - { rel: calls, to: frog-fiend }
+      - { rel: calls, to: hawk-celestial }
+      - { rel: calls, to: hawk-fey }
+      - { rel: calls, to: hawk-fiend }
+      - { rel: calls, to: lizard-celestial }
+      - { rel: calls, to: lizard-fey }
+      - { rel: calls, to: lizard-fiend }
+      - { rel: calls, to: octopus-celestial }
+      - { rel: calls, to: octopus-fey }
+      - { rel: calls, to: octopus-fiend }
+      - { rel: calls, to: owl-celestial }
+      - { rel: calls, to: owl-fey }
+      - { rel: calls, to: owl-fiend }
+      - { rel: calls, to: rat-celestial }
+      - { rel: calls, to: rat-fey }
+      - { rel: calls, to: rat-fiend }
+      - { rel: calls, to: raven-celestial }
+      - { rel: calls, to: raven-fey }
+      - { rel: calls, to: raven-fiend }
+      - { rel: calls, to: spider-celestial }
+      - { rel: calls, to: spider-fey }
+      - { rel: calls, to: spider-fiend }
+      - { rel: calls, to: weasel-celestial }
+      - { rel: calls, to: weasel-fey }
+      - { rel: calls, to: weasel-fiend }
+  find-steed:
+    kind: spell
+    fields:
+      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 0, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
+    links:
+      - { rel: calls, to: steed-celestial }
+      - { rel: calls, to: steed-fey }
+      - { rel: calls, to: steed-fiend }
+  find-the-path:
+    kind: spell
+    fields:
+      { classes: [bard, cleric, druid], name: Find the Path, level: 6, school: divination, form: special, reach: self, material: true, castSeconds: 60, concentration: true, lasts: 86400 }
+  find-traps:
+    kind: spell
+    fields:
+      { classes: [cleric, druid, ranger], name: Find Traps, level: 2, school: divination, form: special, reach: self, range: 120 }
+  finger-of-death:
+    kind: spell
+    fields:
+      { classes: [sorcerer, warlock, wizard], name: Finger of Death, level: 7, school: necromancy, form: save, range: 60, save: con, dice: 7, die: 8, flat: 30, damageType: necrotic, half: true }
+    links:
+      - { rel: calls, to: zombie-stats }
+  fire-shield-warm:
+    kind: spell
+    fields:
+      { name: Fire Shield (warm), level: 4, school: evocation, form: bestow, reach: self, material: true, resist: [cold], sheds: 10, shedsDim: 10, lasts: 600 }
+  fire-shield-chill:
+    kind: spell
+    fields:
+      { name: Fire Shield (chill), level: 4, school: evocation, form: bestow, reach: self, material: true, resist: [fire], sheds: 10, shedsDim: 10, lasts: 600 }
+  fire-shield:
+    kind: spell
+    fields:
+      { classes: [druid, sorcerer, wizard], name: Fire Shield, level: 4, school: evocation, form: bestow, reach: self, material: true, options: [fire-shield-warm, fire-shield-chill], lasts: 600 }
+  fire-storm:
+    kind: spell
+    fields:
+      { classes: [cleric, druid, sorcerer], name: Fire Storm, level: 7, school: evocation, form: firestorm, range: 150, save: dex, dice: 7, die: 10, damageType: fire, half: true, shape: cube, size: 10, ignites: true }
+  flame-blade:
+    kind: spell
+    fields:
+      { classes: [druid, sorcerer], name: Flame Blade, level: 2, school: evocation, form: bestow, time: bonus, reach: self, material: true, dice: 3, die: 6, dicePerLevel: 1, damageType: fire, sheds: 10, shedsDim: 10, concentration: true, lasts: 600 }
+  flaming-sphere:
+    kind: spell
+    fields:
+      { classes: [druid, sorcerer, wizard], name: Flaming Sphere, level: 2, school: conjuration, form: area, shape: sphere, size: 5, range: 60, material: true, onAppear: false, triggers: [endTurn], save: dex, dice: 2, die: 6, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
+  flesh-to-stone:
+    kind: spell
+    fields:
+      { classes: [druid, sorcerer, wizard], name: Flesh to Stone, level: 6, school: transmutation, form: save, range: 60, material: true, save: con, autoSaves: [construct], applies: restrained, tally: true, concentration: true, lasts: 60 }
+  floating-disk:
+    kind: spell
+    fields:
+      { classes: [wizard], name: Floating Disk, level: 1, school: conjuration, form: area, shape: sphere, size: 5, range: 30, material: true, ritual: true, onAppear: false, lasts: 3600 }
+  forbiddance:
+    kind: spell
+    fields:
+      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
+  forcecage-cage:
+    kind: spell
+    fields:
+      { name: Forcecage (cage), level: 7, school: evocation, form: area, shape: cube, size: 20, range: 100, material: true, component: true, consumesComponent: true, onAppear: false, leaves: bars, undispellable: true, concentration: true, lasts: 3600 }
+  forcecage-box:
+    kind: spell
+    fields:
+      { name: Forcecage (box), level: 7, school: evocation, form: area, shape: cube, size: 10, range: 100, material: true, component: true, consumesComponent: true, onAppear: false, barrier: true, undispellable: true, concentration: true, lasts: 3600 }
+  forcecage:
+    kind: spell
+    fields:
+      { classes: [bard, warlock, wizard], name: Forcecage, level: 7, school: evocation, form: area, shape: cube, size: 20, range: 100, material: true, component: true, consumesComponent: true, onAppear: false, options: [forcecage-cage, forcecage-box], undispellable: true, concentration: true, lasts: 3600 }
+  freedom-of-movement:
+    kind: spell
+    fields:
+      { classes: [bard, cleric, druid, ranger], name: Freedom of Movement, level: 4, school: abjuration, form: bestow, reach: touch, material: true, targetsPerLevel: 1, ignoresDifficult: true, lasts: 3600 }
+  freezing-sphere:
+    kind: spell
+    fields:
+      { classes: [sorcerer, wizard], name: Freezing Sphere, level: 6, school: evocation, form: area, shape: sphere, size: 60, range: 300, material: true, save: con, dice: 10, die: 6, dicePerLevel: 1, damageType: cold, half: true }
+  freezing-sphere-ice:
+    kind: spell
+    fields:
+      { name: Freezing Sphere ice, level: 6, form: area, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+  gaseous-form:
+    kind: spell
+    fields:
+      { classes: [sorcerer, warlock, wizard], name: Gaseous Form, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, resist: [bludgeoning, piercing, slashing], proof: [prone], advantageOn: [save], abilities: [str, dex, con], mutes: true, grantsFly: 10, grantsHover: true, concentration: true, lasts: 3600 }
+  summon-dragon:
+    kind: spell
+    fields:
+      { classes: [wizard], name: Summon Dragon, level: 5, school: conjuration, form: summon, range: 60, material: true, component: true, acPerSlot: 1, casterAttack: true, concentration: true, lasts: 3600, variants: [draconic-spirit] }
+    links:
+      - { rel: calls, to: draconic-spirit }
+  bat-celestial:
+    kind: statBlock
+    fields:
+      { name: Bat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
+  bat-fey:
+    kind: statBlock
+    fields:
+      { name: Bat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
+  bat-fiend:
+    kind: statBlock
+    fields:
+      { name: Bat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
+  cat-celestial:
+    kind: statBlock
+    fields:
+      { name: Cat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
+  cat-fey:
+    kind: statBlock
+    fields:
+      { name: Cat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
+  cat-fiend:
+    kind: statBlock
+    fields:
+      { name: Cat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60 }
+  frog-celestial:
+    kind: statBlock
+    fields:
+      { name: Frog, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
+  frog-fey:
+    kind: statBlock
+    fields:
+      { name: Frog, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
+  frog-fiend:
+    kind: statBlock
+    fields:
+      { name: Frog, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30 }
+  hawk-celestial:
+    kind: statBlock
+    fields:
+      { name: Hawk, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
+  hawk-fey:
+    kind: statBlock
+    fields:
+      { name: Hawk, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
+  hawk-fiend:
+    kind: statBlock
+    fields:
+      { name: Hawk, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60 }
+  lizard-celestial:
+    kind: statBlock
+    fields:
+      { name: Lizard, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
+  lizard-fey:
+    kind: statBlock
+    fields:
+      { name: Lizard, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
+  lizard-fiend:
+    kind: statBlock
+    fields:
+      { name: Lizard, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30 }
+  octopus-celestial:
+    kind: statBlock
+    fields:
+      { name: Octopus, size: small, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
+  octopus-fey:
+    kind: statBlock
+    fields:
+      { name: Octopus, size: small, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
+  octopus-fiend:
+    kind: statBlock
+    fields:
+      { name: Octopus, size: small, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30 }
+  owl-celestial:
+    kind: statBlock
+    fields:
+      { name: Owl, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
+  owl-fey:
+    kind: statBlock
+    fields:
+      { name: Owl, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
+  owl-fiend:
+    kind: statBlock
+    fields:
+      { name: Owl, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120 }
+  rat-celestial:
+    kind: statBlock
+    fields:
+      { name: Rat, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
+  rat-fey:
+    kind: statBlock
+    fields:
+      { name: Rat, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
+  rat-fiend:
+    kind: statBlock
+    fields:
+      { name: Rat, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30 }
+  raven-celestial:
+    kind: statBlock
+    fields:
+      { name: Raven, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
+  raven-fey:
+    kind: statBlock
+    fields:
+      { name: Raven, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
+  raven-fiend:
+    kind: statBlock
+    fields:
+      { name: Raven, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50 }
+  spider-celestial:
+    kind: statBlock
+    fields:
+      { name: Spider, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
+  spider-fey:
+    kind: statBlock
+    fields:
+      { name: Spider, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
+  spider-fiend:
+    kind: statBlock
+    fields:
+      { name: Spider, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30 }
+  weasel-celestial:
+    kind: statBlock
+    fields:
+      { name: Weasel, size: tiny, creatureType: celestial, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
+  weasel-fey:
+    kind: statBlock
+    fields:
+      { name: Weasel, size: tiny, creatureType: fey, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
+  weasel-fiend:
+    kind: statBlock
+    fields:
+      { name: Weasel, size: tiny, creatureType: fiend, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60 }
+  steed-slam-celestial:
+    kind: attack
+    fields: { name: Otherworldly Slam, ability: int, die: 8, damageType: radiant }
+  steed-celestial:
+    kind: statBlock
+    fields:
+      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+    links:
+      - { rel: strikes, to: steed-slam-celestial }
+  steed-slam-fey:
+    kind: attack
+    fields: { name: Otherworldly Slam, ability: int, die: 8, damageType: psychic }
+  steed-fey:
+    kind: statBlock
+    fields:
+      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+    links:
+      - { rel: strikes, to: steed-slam-fey }
+  steed-slam-fiend:
+    kind: attack
+    fields: { name: Otherworldly Slam, ability: int, die: 8, damageType: necrotic }
+  steed-fiend:
+    kind: statBlock
+    fields:
+      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+    links:
+      - { rel: strikes, to: steed-slam-fiend }
+  dragon-rend:
+    kind: attack
+    fields: { name: Rend, die: 6, flat: 0, reach: 10, damageType: piercing }
+  draconic-spirit:
+    kind: statBlock
+    fields:
+      { name: Draconic Spirit, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
+    links:
+      - { rel: strikes, to: dragon-rend }
+  zombie-slam:
+    kind: attack
+    fields: { name: Slam, die: 8, damageType: bludgeoning }
+  zombie-stats:
+    kind: statBlock
+    fields:
+      { name: Zombie, size: medium, creatureType: undead, cr: "1/4", hitDice: 2, ac: 8, speed: 20, ability: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 }, darkvision: 60, immune: [poison], conditionImmunities: [exhaustion, poisoned] }
+    links:
+      - { rel: strikes, to: zombie-slam }

@@ -300,8 +300,11 @@ procedures:
                 then:
                   - link: { rel: raises, from: "mine[mine.size() - 1]", to: beast }
               - set: { beast.hp: beast.hpMax }
-              - emit: creature.summoned
-                with: { creature: beast, work: "mine[mine.size() - 1]" }
+              # A spell that keeps nothing up raises a creature for good.
+              - if: "mine.size() > 0"
+                then:
+                  - emit: creature.summoned
+                    with: { creature: beast, work: "mine[mine.size() - 1]" }
               - call: introduce
                 with: { who: beast }
               - call: settle

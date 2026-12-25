@@ -633,7 +633,7 @@ reactions:
                   - destroy: flame
       # A light set down goes out with what sheds it.
       - each: dead
-        in: "all.glow.filter(g, !all.item.exists(i, i.id == g.item && i.lit))"
+        in: "all.glow.filter(g, g.item != '' && !all.item.exists(i, i.id == g.item && i.lit))"
         do:
           - destroy: dead
       - each: hurt

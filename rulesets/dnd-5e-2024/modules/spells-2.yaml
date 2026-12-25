@@ -1,5 +1,2121 @@
-# Empty: #326 fills it.
+# The SRD 5.2 spells from Create or Destroy Water to Gaseous Form that have a rule of their own, found by their ids.
+# content/spells-2.yaml holds their numbers, and docs/rulesets/dnd-5e-2024/spells-2.md says what each does.
 format: 4
 module: { id: spells-2, title: "Spells, Create or Destroy Water to Gaseous Form" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses]
+
+enums:
+  spellForm: [kindle, door, firestorm, dispel, feather, resize]
+
+globals:
+  swinging: { type: string, default: "", doc: "The creature whose attack is being made, while it has an effect that changes its size." }
+  swung: { type: damageType, default: bludgeoning, doc: "The damage type of that attack's last blow." }
+
+kinds:
+  item:
+    fields:
+      created: { type: bool, default: false, doc: "Made by Creation, so that no spell can use it as a Material component." }
+  creature:
+    fields:
+      venomous: { type: bool, default: false, doc: "Poisonous or venomous, which Detect Poison and Disease finds." }
+    derived:
+      sizeShift:
+        sources:
+          spells2: >-
+            self.effects.size() == 0 ? 0
+              : (self.effects.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-enlarge')) ? 1 : 0)
+                - (self.effects.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-reduce')) ? 1 : 0)
+      flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
+      curSwim: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'freedom-of-movement')) ? self.curSpeed : 0" } }
+      resisting: { sources: { spirit: "self.effects.size() > 0 && self.effects.exists(e, e.shared == string(t))" } }
+      hpBoost:
+        sources:
+          servant: >-
+            self.raisedBy.size() == 0 ? 0 : (self.raisedBy[0].spell.id == 'find-steed' ? 5 + 10 * self.raisedBy[0].level - self.hpFromDice
+              : (self.raisedBy[0].spell.id == 'summon-dragon' ? 50 + 10 * (self.raisedBy[0].level - 5) - self.hpFromDice : 0))
+      ownAttacksPerAction:
+        sources:
+          spirit: "self.raisedBy.size() > 0 && self.raisedBy[0].spell.id == 'summon-dragon' ? floorDiv(self.raisedBy[0].level, 2) : 0"
+  effect:
+    fields:
+      shared: { type: string, default: "", doc: "The damage type a summoned spirit shares its Resistance to." }
+      stowed: { type: bool, default: false, carry: true, doc: "A conjured blade that has been let go." }
+      used: { type: bool, default: false, carry: true, doc: "What it grants once a turn has been used." }
+      levelled: { type: int, default: 0, doc: "The level of the slot a servant was summoned with." }
+  ongoing:
+    fields:
+      grown: { type: int, default: 0, carry: true, doc: "Dice a Delayed Blast Fireball's bead has gained." }
+      globe: { type: bool, default: false, doc: "A frozen globe held in the hand." }
+      thrown: { type: bool, default: false, carry: true }
+      fissured: { type: bool, default: false, carry: true }
+      wasSize: { type: size, default: medium }
+
+relations:
+  lights: { from: ongoing, to: glow, inverse: litBy, carry: true }
+  resizes: { from: ongoing, to: thing, inverse: resizedBy, carry: true }
+
+reports:
+  # What a detecting spell senses, keyed by a creature's id, or by what was sensed.
+  sensed:
+    recall: false
+    fields: { what: string }
+  # What a spell lets it do now, told while there is any.
+  granted:
+    recall: false
+    fields: { what: "list<string>" }
+  # A creature it can see that Ensnaring Strike holds, keyed by its id.
+  tangled:
+    recall: false
+    subject: creature
+    fields: { held: bool }
+  # A creature that its Faithful Hound barks at.
+  bark:
+    fields: { at: string }
+  # What Find Traps tells: what kind of danger is in sight, not where.
+  danger:
+    fields: { kind: string }
+  # Told to a creature whose mind is being probed.
+  probed:
+    fields: { by: string }
+
+signals:
+  spell.fissure:
+    params: { work: ongoing, caster: creature }
+
+functions:
+  granting:
+    doc: Whether a creature has an effect of one of these spells.
+    params: { who: creature, ids: "list<string>" }
+    type: bool
+    value: "who.effects.size() > 0 && who.effects.exists(e, e.gives.exists(s, s.id in ids))"
+  ringCells:
+    doc: The cells one cell thick around a square of `n` cells whose lowest corner is `at`, `n` levels high.
+    params: { at: cell, n: int }
+    type: list<cell>
+    value: >-
+      cel.bind(m, n + 2, range(m * m * n).filter(j, j % m == 0 || j % m == m - 1 || floorDiv(j % (m * m), m) == 0
+          || floorDiv(j % (m * m), m) == m - 1)
+        .map(j, at.offset(j % m - 1, floorDiv(j % (m * m), m) - 1, floorDiv(j, m * m))))
+  insideRing:
+    doc: Whether a cell lies within the ring of `ringCells`.
+    params: { at: cell, n: int, p: cell }
+    type: bool
+    value: "p.x >= at.x && p.x < at.x + n && p.y >= at.y && p.y < at.y + n"
+
+procedures:
+  letFall:
+    doc: What a creature holds is dropped where it is.
+    params: { who: creature }
+    do:
+      - each: blade
+        in: who.wields
+        do:
+          - unlink: { rel: wields, from: who, to: blade }
+          - create: { kind: loose, as: lost, fields: { weapon: blade, pos: who.pos, owner: who.id } }
+
+  shakeGround:
+    doc: A creature on the ground loses its footing and its Concentration.
+    params: { who: creature, by: creature }
+    do:
+      - call: impose
+        with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+      - call: breakConcentration
+        with: { who: who }
+
+  dispelOne:
+    doc: One ongoing spell that Dispel Magic meets, at the slot's level or by a check against 10 plus its level.
+    params: { caster: creature, work: ongoing, level: int }
+    do:
+      - if: "work.level <= max(3, level)"
+        then:
+          - call: dispelWork
+            with: { work: work }
+        else:
+          - call: abilityTest
+            with: { creature: caster, ability: caster.ownCastingAbility, skills: "[]", dc: 10 + work.level, advantage: false, disadvantage: false }
+            as: { ended: success }
+          - if: ended
+            then:
+              - call: dispelWork
+                with: { work: work }
+
+  dance:
+    doc: Puts down the lights of Dancing Lights, up to four, each within 20 feet of another.
+    params: { caster: creature, work: ongoing }
+    do:
+      - let: { more: true }
+      - while: "more && work.lights.size() < 4"
+        do:
+          - call: refresh
+            with: { who: caster }
+          - observe: { to: caster, report: granted, key: "'lights'", with: { what: "work.lights.map(g, string(g.pos.x) + ',' + string(g.pos.y))" } }
+          - prompt:
+              agent: caster
+              offer: [placeLight, stopLights]
+              as: { next: next, go: more }
+              default: { next: "cell(0, 0, 0)", more: false }
+          - let: { more: go }
+          - if: go
+            then:
+              - if: "work.lights.size() == 0 || work.lights.exists(g, distance(g.pos, next) <= 20)"
+                then:
+                  - create: { kind: glow, as: light, fields: { pos: next, reach: 10 } }
+                  - link: { rel: lights, from: work, to: light }
+                else:
+                  - let: { more: false }
+      - withdraw: { to: caster, report: granted, key: "'lights'" }
+
+  globeBursts:
+    params: { caster: creature, work: ongoing }
+    do:
+      - let: { at: "work.thrown ? work.aim : caster.pos" }
+      - call: spellArea
+        with: { caster: caster, spell: work.spell, level: work.level, from: at, aim: at, damageType: work.spell.damageType }
+
+reactions:
+  # ---- Water ------------------------------------------------------------------------------------------------
+  - on: spell.swept
+    doc: Rain puts out flames, and destroyed fog is gone.
+    when: "spell.id == 'create-or-destroy-water'"
+    do:
+      - each: wet
+        in: "all.creature.filter(c, catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
+        do:
+          - call: douse
+            with: { creature: wet }
+      - each: ember
+        in: "all.thing.filter(t, t.burning && t.lies.exists(p, catches(spell.shape, origin, aim, size, extra, p, 1)))"
+        do:
+          - set: { ember.burning: false }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.disperses && catches(spell.shape, origin, aim, size, extra, w.aim, 1))"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Creation ----------------------------------------------------------------------------------------------
+  - on: spell.cast
+    doc: A spell whose Material component was made by Creation fails.
+    when: "spell.material && caster.holds.size() > 0 && caster.holds.exists(i, i.created && i.componentFor == spell.id)"
+    do:
+      - let: { countered: true }
+
+  # ---- Lights and darkness ------------------------------------------------------------------------------------
+  - on: spell.lasting
+    when: "spell.id == 'dancing-lights'"
+    do:
+      - call: dance
+        with: { caster: caster, work: work }
+  - on: spell.ended
+    when: "work.lights.size() > 0"
+    do:
+      - each: light
+        in: work.lights
+        do:
+          - destroy: light
+  - on: spell.placed
+    doc: Darkness ends light from a spell of level 2 or lower that it overlaps.
+    when: "spell.id == 'darkness'"
+    do:
+      - let: { mine: "zoneCells(work)" }
+      - each: other
+        in: >-
+          all.ongoing.filter(w, w.id != work.id && w.level <= 2 && !w.casting && (w.spell.illumines || w.spell.sheds > 0 || w.spell.shedsDim > 0 || w.lights.size() > 0)
+            && ((w.placed && zoneCells(w).exists(p, p in mine)) || w.lights.exists(g, g.pos in mine)
+              || w.upholds.exists(e, e.affects.exists(c, c.pos in mine))))
+        do:
+          - call: dispelWork
+            with: { work: other }
+  - on: spell.placed
+    doc: Daylight's sunlight ends darkness from a spell of level 3 or lower that it overlaps, and sheds Dim Light beyond.
+    when: "spell.id == 'daylight'"
+    do:
+      - let: { mine: "zoneCells(work)" }
+      - each: other
+        in: "all.ongoing.filter(w, w.placed && w.spell.gloom && w.level <= 3 && zoneCells(w).exists(p, p in mine))"
+        do:
+          - call: dispelWork
+            with: { work: other }
+      - create: { kind: glow, as: sun, fields: { pos: work.aim, bright: 60, reach: 120 } }
+      - link: { rel: lights, from: work, to: sun }
+
+  # ---- Death Ward ---------------------------------------------------------------------------------------------
+  - on: hp.dropping
+    when: "granting(target, ['death-ward'])"
+    do:
+      - let: { keeps: 1 }
+      - each: ward
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == 'death-ward'))"
+        do:
+          - destroy: ward
+      - call: lapse
+  - on: death.coming
+    when: "granting(creature, ['death-ward'])"
+    do:
+      - let: { warded: true }
+      - each: ward
+        in: "creature.effects.filter(e, e.gives.exists(s, s.id == 'death-ward'))"
+        do:
+          - destroy: ward
+
+  # ---- Delayed Blast Fireball ---------------------------------------------------------------------------------
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'delayed-blast-fireball' && !w.casting)"
+        do:
+          - set: { work.grown: "work.grown + 1" }
+  - on: spell.ended
+    when: "spell.id == 'delayed-blast-fireball' && work.placed"
+    do:
+      # The burst may fell its caster, which must not end the spell a second time.
+      - set: { work.placed: false, work.concentration: false }
+      - each: burst
+        in: "all.spell.filter(s, s.id == 'delayed-blast-fireball-burst')"
+        do:
+          - roll: { as: total, n: "12 + max(0, work.level - 7) + work.grown", d: burst.die }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
+            do:
+              - call: strikeSave
+                with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
+          - emit: spell.swept
+            with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
+  - on: creature.entered
+    doc: One that touches the bead saves, or sets it off. On a success it may throw it.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'delayed-blast-fireball' && overlaps(creature.pos, creature.takes, w.aim, 1))"
+        do:
+          - call: savingThrow
+            with: { creature: creature, ability: "'dex'", dc: work.caster.spellDc }
+            as: { safe: saved }
+          - if: "!safe"
+            then:
+              - call: endSpell
+                with: { work: work }
+            else:
+              - call: refresh
+                with: { who: creature }
+              - prompt:
+                  agent: creature
+                  offer: [throwBead, holdReaction]
+                  as: { toss: toss }
+                  default: { toss: "work.aim" }
+              - if: "toss != work.aim"
+                then:
+                  - let: { hits: "all.creature.exists(c, c.id != creature.id && !c.defeated && overlaps(toss, 1, c.pos, c.takes)) || solid(toss)" }
+                  - set: { work.aim: toss, work.origin: toss }
+                  - if: hits
+                    then:
+                      - call: endSpell
+                        with: { work: work }
+
+  # ---- Disintegrate and Finger of Death ----------------------------------------------------------------------
+  - on: spell.aimed
+    when: "hit && spell.id == 'disintegrate' && target.hp == 0"
+    do:
+      - if: "!target.dead"
+        then:
+          - call: die
+            with: { creature: target }
+      - if: target.dead
+        then:
+          - set: { target.missingVital: true, target.missingParts: true }
+          - each: lost
+            in: "target.holds.filter(i, i.mundane)"
+            do:
+              - unlink: { rel: holds, from: target, to: lost }
+          - each: blade
+            in: target.wields
+            do:
+              - unlink: { rel: wields, from: target, to: blade }
+  - on: spell.aimed
+    doc: A Humanoid it kills rises at the start of its caster's next turn.
+    when: "hit && spell.id == 'finger-of-death' && target.hp == 0 && target.ownCreatureType == 'humanoid'"
+    do:
+      - create: { kind: effect, as: rot, fields: { source: caster, hiding: false } }
+      - link: { rel: gives, from: rot, to: spell }
+      - link: { rel: affects, from: rot, to: target }
+  - on: turn.start
+    when: "all.effect.size() > 0"
+    do:
+      - each: rot
+        in: "all.effect.filter(e, e.source == actor && e.gives.exists(s, s.id == 'finger-of-death'))"
+        do:
+          - each: corpse
+            in: "all.creature.filter(c, c.effects.exists(x, x == rot))"
+            do:
+              - if: corpse.dead
+                then:
+                  - let: { place: corpse.pos }
+                  - call: summon
+                    with: { caster: actor, spell: "rot.gives[0]", variant: "'zombie-stats'", to: place }
+          - destroy: rot
+
+  # ---- Dispel Evil and Good -----------------------------------------------------------------------------------
+  - on: attack.prepare
+    when: "target.effects.size() > 0 && attacker.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead']"
+    do:
+      - if: "granting(target, ['dispel-evil-and-good'])"
+        then:
+          - let: { disadvantage: true }
+
+  # ---- Divine Smite and Divine Word ---------------------------------------------------------------------------
+  - on: spell.riding
+    when: "spell.id == 'divine-smite' && target.ownCreatureType in ['fiend', 'undead'] && !target.defeated"
+    do:
+      - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
+      - set: { game.sameHit: "true" }
+      - call: harm
+        with: { by: caster, target: target, amount: extra, damageType: "'radiant'" }
+      - set: { game.sameHit: "false" }
+  - on: spell.aimed
+    doc: A failed save suffers by the Hit Points it has, and a Celestial, Elemental, Fey or Fiend is sent home.
+    when: "hit && spell.id == 'divine-word' && !target.defeated"
+    do:
+      - let: { hp: target.hp }
+      - if: "hp <= 20"
+        then:
+          - call: die
+            with: { creature: target }
+      - if: "hp > 20 && hp <= 50"
+        then:
+          - if: "hp <= 40"
+            then:
+              - call: impose
+                with: { target: target, condition: "'blinded'", source: caster, ends: "'never'", lasts: "hp <= 30 ? 3600 : 600", knockedOut: false, asleep: false }
+          - call: impose
+            with: { target: target, condition: "'deafened'", source: caster, ends: "'never'", lasts: "hp <= 30 ? 3600 : (hp <= 40 ? 600 : 60)", knockedOut: false, asleep: false }
+          - if: "hp <= 30"
+            then:
+              - call: impose
+                with: { target: target, condition: "'stunned'", source: caster, ends: "'never'", lasts: 3600, knockedOut: false, asleep: false }
+      - if: "!target.defeated && target.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend']"
+        then:
+          - set: { target.plane: "'away'" }
+
+  # ---- Earthquake ----------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "hit && spell.id == 'earthquake' && target.hold == 'ground' && !target.defeated"
+    do:
+      - call: shakeGround
+        with: { who: target, by: caster }
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'earthquake' && w.caster == actor)"
+        do:
+          - each: shaken
+            in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            do:
+              - call: savingThrow
+                with: { creature: shaken, ability: "'dex'", dc: actor.spellDc }
+                as: { held: saved }
+              - if: "!held"
+                then:
+                  - call: shakeGround
+                    with: { who: shaken, by: actor }
+          - if: "!work.fissured"
+            then:
+              - set: { work.fissured: true }
+              - roll: { as: cracks, d: 6 }
+              - each: n
+                in: "range(cracks)"
+                do:
+                  - call: refresh
+                    with: { who: actor }
+                  - observe: { to: actor, report: granted, key: "'fissures'", with: { what: "[work.id]" } }
+                  - prompt:
+                      agent: actor
+                      offer: [quakeFissure]
+                      as: { spot: at }
+                      default: { at: "work.aim" }
+                  - withdraw: { to: actor, report: granted, key: "'fissures'" }
+                  - each: faller
+                    in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
+                    do:
+                      - call: savingThrow
+                        with: { creature: faller, ability: "'dex'", dc: actor.spellDc }
+                        as: { clung: saved }
+                      - if: "!clung"
+                        then:
+                          - roll: { as: depth, d: 10 }
+                          - roll: { as: bruise, n: depth, d: 6 }
+                          - call: harm
+                            with: { by: actor, target: faller, amount: bruise, damageType: "'bludgeoning'" }
+                          - call: impose
+                            with: { target: faller, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  # ---- Enlarge/Reduce ------------------------------------------------------------------------------------------
+  - on: attack.aimed
+    when: "attacker.effects.size() > 0"
+    do:
+      - if: "granting(attacker, ['enlarge-reduce-enlarge', 'enlarge-reduce-reduce'])"
+        then:
+          - set: { game.swinging: attacker.id }
+  - on: weapon.striking
+    do:
+      - if: "granting(attacker, ['enlarge-reduce-enlarge', 'enlarge-reduce-reduce'])"
+        then:
+          - set: { game.swinging: attacker.id }
+  - on: wound.incoming
+    when: "game.swinging != '' && by.id == game.swinging"
+    do:
+      - set: { game.swung: damageType }
+      - if: "granting(by, ['enlarge-reduce-reduce'])"
+        then:
+          - roll: { as: less, d: 4 }
+          - let: { amount: "max(1, amount - less)" }
+          - set: { game.swinging: "''" }
+  - on: blow.landed
+    when: "game.swinging != '' && attacker.id == game.swinging"
+    do:
+      - set: { game.swinging: "''" }
+      - if: "!target.defeated && granting(attacker, ['enlarge-reduce-enlarge'])"
+        then:
+          - roll: { as: more, n: "critical ? 2 : 1", d: 4 }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: more, damageType: game.swung }
+          - set: { game.sameHit: "false" }
+  - on: attack.rolled
+    when: "game.swinging != '' && !hit"
+    do:
+      - set: { game.swinging: "''" }
+  - on: spell.ended
+    when: "work.resizes.size() > 0"
+    do:
+      - each: thing
+        in: work.resizes
+        do:
+          - set: { thing.size: work.wasSize }
+
+  # ---- Ensnaring Strike ----------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'ensnaring-strike' && !target.defeated"
+    do:
+      - each: blank
+        in: "target.effects.filter(e, e.condition == 'none' && e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - destroy: blank
+      - set: { game.saveEdge: "tables.sizeRank[target.curSize] >= 3 ? 1 : 0", game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: "'str'", dc: caster.spellDc }
+        as: { slipped: saved }
+      - set: { game.saveEdge: 0, game.saveMagic: false }
+      - if: "!slipped"
+        then:
+          - create:
+              kind: effect
+              as: vines
+              fields: { condition: "'restrained'", source: caster, escapeDc: caster.spellDc, escapeSkill: "'athletics'", bond: true }
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: vines }
+          - link: { rel: affects, from: vines, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: "'restrained'" }
+        else:
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - call: endSpell
+                with: { work: work }
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - each: vines
+        in: "actor.effects.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
+        do:
+          - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
+          - call: harm
+            with: { by: vines.source, target: actor, amount: thorns, damageType: "'piercing'" }
+  - on: turn.end
+    doc: Vines that no longer hold anyone end their spell.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.spell.id == 'ensnaring-strike' && w.upholds.size() == 0)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Etherealness -------------------------------------------------------------------------------------------
+  - on: spell.cast
+    when: "spell.id == 'etherealness' && caster.plane != 'material'"
+    do:
+      - let: { countered: true }
+  - on: creature.entered
+    doc: Moving up or down there costs an extra foot a foot, and one shunted on return takes twice the feet in Force damage.
+    when: "creature.effects.size() > 0"
+    do:
+      - if: "granting(creature, ['etherealness'])"
+        then:
+          - if: "creature.plane == 'ethereal' && creature.pos.z != from.z"
+            then:
+              - set: { creature.movement: "max(0, creature.movement - 5 * abs(creature.pos.z - from.z))" }
+          - if: "creature.plane == 'material' && creature.pos != from"
+            then:
+              - call: harm
+                with: { by: creature, target: creature, amount: "2 * distance(from, creature.pos)", damageType: "'force'" }
+
+  # ---- Expeditious Retreat ------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'expeditious-retreat'"
+    do:
+      - set: { target.movement: "target.movement + target.pace" }
+
+  # ---- Eyebite and Fear ----------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: One that saves against this casting of Eyebite can't be its target again.
+    when: "!hit && spell.id in ['eyebite-asleep', 'eyebite-panicked', 'eyebite-sickened']"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.spared: "work.spared + [target.id]" }
+  - on: spell.aimed
+    doc: A creature Fear takes drops what it holds.
+    when: "hit && spell.id == 'fear' && !target.defeated"
+    do:
+      - call: letFall
+        with: { who: target }
+  - on: turn.start
+    doc: A creature driven off takes the Dash action, moving again by the same way.
+    when: "actor.effects.size() > 0"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.compels == 'away' && e.gives.exists(s, s.id in ['fear', 'eyebite-panicked']))"
+        do:
+          - set: { actor.movement: "actor.halted ? 0 : actor.pace" }
+          - call: drive
+            with: { who: actor, from: order.source, toward: false }
+          - set: { actor.action: 0 }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: hold
+        in: "actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'fear') && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: "'wis'", dc: hold.dc }
+            as: { calm: saved }
+          - if: calm
+            then:
+              - each: own
+                in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'fear') && e.source == hold.source)"
+                do:
+                  - destroy: own
+      - each: hold
+        in: >-
+          actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'eyebite-panicked')
+            && distance(actor.pos, e.source.pos) >= 60 && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))
+        do:
+          - each: own
+            in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'eyebite-panicked') && e.source == hold.source)"
+            do:
+              - destroy: own
+
+  # ---- Faithful Hound ------------------------------------------------------------------------------------------
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound' && w.caster == actor)"
+        do:
+          - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == actor.plane && feetBetween(work.aim, 1, c.pos, c.takes) <= 5)" }
+          - if: "near.size() > 0"
+            then:
+              - each: prey
+                in: "[near[0]]"
+                do:
+                  - call: savingThrow
+                    with: { creature: prey, ability: "'dex'", dc: actor.spellDc }
+                    as: { dodged: saved }
+                  - if: "!dodged"
+                    then:
+                      - roll: { as: bite, n: 4, d: 8 }
+                      - call: harm
+                        with: { by: actor, target: prey, amount: bite, damageType: "'force'" }
+  - on: creature.entered
+    doc: The hound barks at one who comes near without the password, and ends when its caster goes too far.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound')"
+        do:
+          - if: "creature.id == work.caster.id && distance(creature.pos, work.aim) > 300"
+            then:
+              - call: endSpell
+                with: { work: work }
+            else:
+              - if: "creature.curSize != 'tiny' && creature.side != work.caster.side && !(creature.id in work.spared) && feetBetween(work.aim, 1, creature.pos, creature.takes) <= 30 && feetBetween(work.aim, 1, from, creature.takes) > 30"
+                then:
+                  - observe: { to: work.caster, report: bark, key: creature.id, with: { at: creature.id } }
+
+  # ---- Feather Fall --------------------------------------------------------------------------------------------
+  - on: creature.falling
+    when: "!slowed"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.upholds.size() + w.spared.size() < 5 && atFeet(w.caster, who, 60))"
+        do:
+          - if: "!slowed"
+            then:
+              - set: { work.spared: "work.spared + [who.id]" }
+              - let: { slowed: true }
+      - each: mage
+        in: >-
+          all.creature.filter(c, !slowed && c.able && c.reaction > 0 && (c.id == who.id || atFeet(c, who, 60)) && c.prepared.size() > 0
+            && c.prepared.exists(s, s.form == 'feather' && s.id in c.castable
+              && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0))
+        do:
+          - if: "!slowed"
+            then:
+              - call: refresh
+                with: { who: mage }
+              - observe: { to: mage, report: granted, key: "'falling'", with: { what: "[who.id]" } }
+              - prompt:
+                  agent: mage
+                  offer: [castFeather, holdReaction]
+                  as: { soft: caught }
+                  default: { caught: false }
+              - withdraw: { to: mage, report: granted, key: "'falling'" }
+              - if: soft
+                then:
+                  - let: { slowed: true }
+                  - each: work
+                    in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.caster == mage)"
+                    do:
+                      - set: { work.spared: "work.spared + [who.id]" }
+
+  # ---- Fire Shield ----------------------------------------------------------------------------------------------
+  - on: blow.landed
+    when: "!ranged && target.effects.size() > 0 && attacker.id != target.id && !attacker.defeated && atFeet(attacker, target, 5)"
+    do:
+      - each: flames
+        in: "target.effects.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']))"
+        do:
+          - roll: { as: scorch, n: 2, d: 8 }
+          - call: harm
+            with: { by: target, target: attacker, amount: scorch, damageType: "flames.gives.exists(s, s.id == 'fire-shield-warm') ? 'fire' : 'cold'" }
+
+  # ---- Flesh to Stone --------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: A success still holds it still until its caster's next turn.
+    when: "!hit && spell.id == 'flesh-to-stone' && target.creatureType != 'construct'"
+    do:
+      - create: { kind: effect, as: stiff, fields: { source: caster, stops: true, ends: "'sourceTurnStart'" } }
+      - link: { rel: affects, from: stiff, to: target }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: stone
+        in: "actor.effects.filter(e, e.condition == 'restrained' && e.failed >= 3 && e.gives.exists(s, s.id == 'flesh-to-stone'))"
+        do:
+          - set: { stone.condition: "'petrified'" }
+          - emit: condition.gained
+            with: { target: actor, condition: "'petrified'" }
+
+  # ---- Floating Disk ----------------------------------------------------------------------------------------------
+  - on: creature.entered
+    doc: The disk follows a caster more than 20 feet off, over changes of level under 10 feet, and ends past 100.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'floating-disk' && w.caster == creature)"
+        do:
+          - let: { at: work.aim, going: true }
+          - while: "going && distance(at, creature.pos) > 20"
+            do:
+              - let: { step: "at.offset(sign(creature.pos.x - at.x), sign(creature.pos.y - at.y), 0)" }
+              - let: { ground: "[0, 1, -1].map(d, step.offset(0, 0, d)).filter(p, inBounds(p) && !solid(p) && rests(p, 1))" }
+              - if: "ground.size() > 0 && ground[0] != at"
+                then:
+                  - let: { at: "ground[0]" }
+                else:
+                  - let: { going: false }
+          - if: "at != work.aim"
+            then:
+              - call: shiftArea
+                with: { work: work, to: at }
+          - if: "distance(work.aim, creature.pos) > 100"
+            then:
+              - call: endSpell
+                with: { work: work }
+
+  # ---- Forbiddance --------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    doc: It can't overlap another, and its caster names the creature types it harms.
+    when: "spell.id == 'forbiddance'"
+    do:
+      - let: { mine: "zoneCells(work)" }
+      - if: "all.ongoing.exists(w, w.id != work.id && w.placed && w.spell.id == 'forbiddance' && zoneCells(w).exists(p, p in mine))"
+        then:
+          - call: endSpell
+            with: { work: work }
+        else:
+          - set: { work.choices: "[]" }
+          - each: kind
+            in: "['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead']"
+            do:
+              - observe: { to: caster, report: granted, key: "'bane'", with: { what: "[kind]" } }
+              - prompt:
+                  agent: caster
+                  offer: [chooseBane]
+                  as: { yes: ward }
+                  default: { ward: false }
+              - withdraw: { to: caster, report: granted, key: "'bane'" }
+              - if: yes
+                then:
+                  - set: { work.choices: "work.choices + [kind]" }
+  - on: spell.area
+    when: "work.spell.id == 'forbiddance' && string(target.ownCreatureType) in work.choices"
+    do:
+      - roll: { as: burn, n: 5, d: 10 }
+      - call: harm
+        with: { by: work.caster, target: target, amount: burn, damageType: work.damageType }
+
+  # ---- Forcecage -----------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    doc: The prison stands around the area. What is not wholly inside is pushed out.
+    when: "spell.id in ['forcecage-cage', 'forcecage-box']"
+    do:
+      - call: liftArea
+        with: { work: work }
+      - set: { work.cells: "ringCells(work.aim, floorDiv(spell.size, 5)).filter(p, inBounds(p))" }
+      - call: layArea
+        with: { work: work }
+      - each: caught
+        in: "all.creature.filter(c, !c.defeated && work.cells.exists(p, overlaps(c.pos, c.takes, p, 1)))"
+        do:
+          - let: { away: "cellsWithin(caught.pos, 30).filter(p, fits(p, caught.takes, caught.digs) && !work.cells.exists(x, overlaps(p, caught.takes, x, 1)) && !insideRing(work.aim, floorDiv(spell.size, 5), p) && !all.creature.exists(c, c.id != caught.id && !c.defeated && overlaps(p, caught.takes, c.pos, c.takes)))" }
+          - if: "away.size() > 0"
+            then:
+              - set: { caught.pos: "sortBy(away, away.map(p, distance(caught.pos, p))).first()" }
+  - on: spell.arriving
+    doc: Teleporting or travelling out of or into the prison takes a Charisma save, or the effect is wasted.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.id in ['forcecage-cage', 'forcecage-box'])"
+        do:
+          - if: "!stopped && insideRing(work.aim, floorDiv(work.spell.size, 5), from) != insideRing(work.aim, floorDiv(work.spell.size, 5), to)"
+            then:
+              - call: savingThrow
+                with: { creature: who, ability: "'cha'", dc: work.caster.spellDc }
+                as: { through: saved }
+              - let: { stopped: "!through" }
+
+  # ---- Freedom of Movement ----------------------------------------------------------------------------------
+  - on: condition.gained
+    doc: No magic paralyzes or restrains it.
+    when: "condition in ['paralyzed', 'restrained'] && target.effects.size() > 0"
+    do:
+      - if: "granting(target, ['freedom-of-movement'])"
+        then:
+          - each: held
+            in: "target.effects.filter(e, e.condition == condition && e.gives.size() > 0)"
+            do:
+              - destroy: held
+  - on: spell.aimed
+    doc: Nor does magic reduce its Speed.
+    when: "hit && target.effects.size() > 0"
+    do:
+      - if: "granting(target, ['freedom-of-movement'])"
+        then:
+          - each: slowing
+            in: "target.effects.filter(e, e.gives.size() > 0 && (e.speedBonus < 0 || e.halvesSpeed || e.stops || e.gives.exists(s, s.speed < 0)))"
+            do:
+              - destroy: slowing
+
+  # ---- Freezing Sphere ----------------------------------------------------------------------------------------
+  - on: spell.swept
+    doc: Water struck freezes over a 30-foot square for a minute, and holds those swimming on it.
+    when: "spell.id == 'freezing-sphere'"
+    do:
+      - let: { wet: "cellsWithin(origin, 15).filter(p, p.z == origin.z && inBounds(p) && cellAt(p).terrain == 'water')" }
+      - if: "wet.size() > 0"
+        then:
+          - each: ice
+            in: "all.spell.filter(s, s.id == 'freezing-sphere-ice')"
+            do:
+              - let: { stuck: "all.creature.filter(c, !c.defeated && wet.exists(p, overlaps(c.pos, c.takes, p, 1)))" }
+              - create: { kind: ongoing, as: floe, fields: { spell: ice, caster: caster, level: level, left: 60, placed: true, origin: origin, aim: origin, cells: wet } }
+              - set: { game.ongoings: "game.ongoings + 1" }
+              - set:
+                  floe.laid: wet
+                  floe.wasTerrain: "wet.map(p, cellAt(p).terrain)"
+                  floe.wasObscure: "wet.map(p, cellAt(p).obscure)"
+                  floe.wasLight: "wet.map(p, cellAt(p).light)"
+              - each: square
+                in: wet
+                do:
+                  - at: square
+                    set: { terrain: "'difficult'" }
+              - each: swimmer
+                in: stuck
+                do:
+                  - create: { kind: effect, as: frozen, fields: { condition: "'restrained'", source: caster, escapeDc: caster.spellDc, escapeSkill: "'athletics'", bond: true } }
+                  - call: uphold
+                    with: { caster: caster, spell: ice, mark: frozen }
+                  - link: { rel: affects, from: frozen, to: swimmer }
+  - on: spell.ended
+    doc: A globe that is thrown, or held for a minute, bursts.
+    when: "work.globe"
+    do:
+      - call: globeBursts
+        with: { caster: caster, work: work }
+
+  # ---- Gaseous Form ------------------------------------------------------------------------------------------
+  - on: attack.prepare
+    doc: A mist and a familiar can't attack.
+    when: "attacker.effects.size() > 0"
+    do:
+      - if: "granting(attacker, ['gaseous-form', 'find-familiar'])"
+        then:
+          - let: { lost: true }
+  - on: hp.empty
+    when: "target.effects.size() > 0"
+    do:
+      - each: mist
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == 'gaseous-form'))"
+        do:
+          - destroy: mist
+
+  # ---- Servants: familiar, steed and dragon -----------------------------------------------------------------
+  - on: creature.summoned
+    when: "work.spell.id == 'find-familiar'"
+    do:
+      - create: { kind: effect, as: bond, fields: { source: work.caster } }
+      - link: { rel: gives, from: bond, to: work.spell }
+      - link: { rel: affects, from: bond, to: creature }
+      - roll: { as: turn, d: 20 }
+      - set: { creature.initiative: "turn + creature.mod['dex']", creature.fresh: false, creature.tieRank: 0 }
+      - set: { creature.telepathy: 100 }
+      - set: { game.links: "game.links + 1" }
+      - link: { rel: contacts, from: creature, to: work.caster }
+      - observe: { to: creature, report: mindlink, key: work.caster.id, with: { with: work.caster.id, starter: "true" } }
+      - observe: { to: work.caster, report: mindlink, key: creature.id, with: { with: creature.id, starter: "false" } }
+  - on: creature.summoned
+    when: "work.spell.id == 'find-steed'"
+    do:
+      - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level, grantsFly: "work.level >= 4 ? 60 : 0" } }
+      - link: { rel: gives, from: bond, to: work.spell }
+      - link: { rel: affects, from: bond, to: creature }
+      - set: { creature.mountable: true, creature.trained: true }
+  - on: creature.summoned
+    doc: Its caster chooses the damage its Breath Weapon deals, and the Resistance they share.
+    when: "work.spell.id == 'summon-dragon'"
+    do:
+      - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level } }
+      - link: { rel: gives, from: bond, to: work.spell }
+      - link: { rel: affects, from: bond, to: creature }
+      - each: n
+        in: "['breath', 'shared']"
+        do:
+          - observe: { to: work.caster, report: granted, key: "'dragon'", with: { what: "[n]" } }
+          - prompt:
+              agent: work.caster
+              offer: [pickResistance]
+              as: { chose: kind }
+              default: { kind: "'fire'" }
+          - withdraw: { to: work.caster, report: granted, key: "'dragon'" }
+          - if: "n == 'breath'"
+            then:
+              - set: { work.damageType: chose }
+            else:
+              - create: { kind: effect, as: ally, fields: { source: work.caster, shared: "string(chose)" } }
+              - call: uphold
+                with: { caster: work.caster, spell: work.spell, mark: ally }
+              - link: { rel: affects, from: ally, to: work.caster }
+  - on: blow.landed
+    doc: A steed and a dragon spirit add the spell's level to their hits. The steed's Intelligence modifier is made up.
+    when: "attacker.effects.size() > 0 && !target.defeated"
+    do:
+      - each: bond
+        in: "attacker.effects.filter(e, e.levelled > 0 && e.gives.exists(s, s.id in ['find-steed', 'summon-dragon']))"
+        do:
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with:
+              by: attacker
+              target: target
+              amount: "bond.gives.exists(s, s.id == 'find-steed') ? max(0, bond.levelled - attacker.mod['int']) : bond.levelled"
+              damageType: "attacker.attacks[0].damageType"
+          - set: { game.sameHit: "false" }
+  - on: turn.start
+    doc: A steed whose rider is Incapacitated acts on its own.
+    when: "actor.raisedBy.size() > 0 && !actor.raisedBy[0].caster.able && !actor.raisedBy[0].caster.dead"
+    do:
+      - if: "actor.raisedBy[0].spell.id == 'find-steed'"
+        then:
+          - set: { actor.dodging: false, actor.action: 1, actor.bonus: 1 }
+  - on: turn.start
+    doc: Its once-a-turn powers come back, and a look through a familiar's eyes ends.
+    when: "actor.effects.size() > 0 || actor.watches.size() > 0"
+    do:
+      - each: own
+        in: "actor.effects.filter(e, e.used)"
+        do:
+          - set: { own.used: false }
+      - each: seen
+        in: "actor.watches.filter(c, c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+        do:
+          - unlink: { rel: watches, from: actor, to: seen }
+          - set: { game.sensing: "max(0, game.sensing - 1)" }
+  - on: creature.died
+    doc: A steed goes when its caster dies, and a familiar that drops leaves what it carried.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == creature && w.spell.id == 'find-steed')"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - if: "granting(creature, ['find-familiar'])"
+        then:
+          - call: letFall
+            with: { who: creature }
+
+  # ---- Detecting ---------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'find-traps'"
+    do:
+      - each: it
+        in: "all.trap.filter(t, !t.defused && t.cells.exists(c, feetBetween(caster.pos, caster.takes, c, 1) <= 120 && lineOfSight(caster.pos, c)))"
+        do:
+          - observe: { to: caster, report: danger, key: "string(it.damageType)", with: { kind: "string(it.damageType)" } }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.springs && feetBetween(caster.pos, caster.takes, w.aim, 1) <= 120 && lineOfSight(caster.pos, w.aim))"
+        do:
+          - observe: { to: caster, report: danger, key: "'spell'", with: { kind: "'spell'" } }
+  - on: creature.told
+    when: "who.effects.size() > 0"
+    do:
+      - let:
+          near: "all.creature.filter(c, !c.defeated && c.id != who.id && !c.hiddenFromDivination && feetBetween(who.pos, who.takes, c.pos, c.takes) <= 30 && sensedThrough(who.pos, c.pos))"
+      - if: "granting(who, ['detect-evil-and-good'])"
+        then:
+          - each: c
+            in: "near.filter(c, c.ownCreatureType in ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            do:
+              - observe: { to: who, report: sensed, key: c.id, with: { what: "string(c.ownCreatureType)" } }
+      - if: "granting(who, ['detect-magic'])"
+        then:
+          - each: c
+            in: "near.filter(c, c.effects.exists(e, e.gives.size() > 0))"
+            do:
+              - observe: { to: who, report: sensed, key: c.id, with: { what: "'magic'" } }
+      - if: "granting(who, ['detect-poison-and-disease'])"
+        then:
+          - each: c
+            in: "near.filter(c, c.venomous || c.effects.exists(e, e.poisoning || (e.plague.size() > 0 && !e.immunity)))"
+            do:
+              - observe: { to: who, report: sensed, key: c.id, with: { what: "c.venomous ? 'venomous' : (c.effects.exists(e, e.poisoning) ? 'poison' : 'contagion')" } }
+      - if: "granting(who, ['detect-thoughts'])"
+        then:
+          - each: c
+            in: "near.filter(c, !c.speechless || c.telepathy > 0)"
+            do:
+              - observe: { to: who, report: sensed, key: c.id, with: { what: "'thoughts'" } }
+  - on: creature.told
+    when: "who.effects.size() > 0"
+    do:
+      - let:
+          mine: >-
+            who.effects.filter(e, e.gives.size() > 0).map(e, e.gives[0].id).filter(i, i.startsWith('dragons-breath-')
+              || i in ['detect-magic', 'detect-thoughts', 'dispel-evil-and-good', 'expeditious-retreat', 'flame-blade', 'gaseous-form', 'find-familiar', 'freedom-of-movement', 'summon-dragon'])
+      - if: "mine.size() > 0"
+        then:
+          - observe: { to: who, report: granted, key: "'mine'", with: { what: mine } }
+        else:
+          - withdraw: { to: who, report: granted, key: "'mine'" }
+
+  - on: creature.told
+    doc: One who can see a creature that Ensnaring Strike holds is told, so that it may help.
+    when: "game.ongoings > 0"
+    do:
+      - each: c
+        in: all.creature
+        do:
+          - if: "c.id != who.id && c.side == who.side && c.effects.exists(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike')) && atFeet(who, c, 5)"
+            then:
+              - observe: { to: who, report: tangled, key: c.id, subject: c, with: { held: true } }
+            else:
+              - withdraw: { to: who, report: tangled, key: c.id }
+
+intents:
+  # ---- Dancing Lights ------------------------------------------------------------------------------------------
+  placeLight:
+    actor: creature
+    returns: { next: cell, more: bool }
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 120)" }
+    effects:
+      - let: { next: at, more: true }
+  stopLights:
+    actor: creature
+    returns: { next: cell, more: bool }
+    effects:
+      - let: { next: "cell(0, 0, 0)", more: false }
+  moveLights:
+    doc: As a Bonus Action, move the lights of Dancing Lights to about a cell within 60 feet, each as far as they keep together.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'dancing-lights').map(r, r.key)" }
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - let: { lead: "work.lights[0].pos" }
+          - each: light
+            in: work.lights
+            do:
+              - let: { spot: "to.offset(light.pos.x - lead.x, light.pos.y - lead.y, 0)" }
+              - if: "inBounds(spot) && distance(actor.pos, spot) <= 120"
+                then:
+                  - set: { light.pos: spot }
+                else:
+                  - destroy: light
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Delayed Blast Fireball ---------------------------------------------------------------------------------
+  throwBead:
+    doc: Throw the bead just touched up to 40 feet.
+    actor: creature
+    returns: { toss: cell }
+    params:
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 40)" }
+    effects:
+      - let: { toss: to }
+
+  # ---- Detect Magic and Detect Thoughts -------------------------------------------------------------------------
+  seeAuras:
+    doc: With Detect Magic up, a Magic action shows each magical aura within 30 feet and its school.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'detect-magic' in r.fields.what)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: c
+        in: "all.creature.filter(c, feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+        do:
+          - each: mark
+            in: "c.effects.filter(e, e.gives.size() > 0)"
+            do:
+              - observe: { to: actor, report: sensed, key: c.id + '/' + mark.id, with: { what: "string(mark.gives[0].school)" } }
+      - each: it
+        in: "all.trap.filter(t, t.magical && t.cells.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= 30))"
+        do:
+          - set: { it.found: "it.found + [actor.id + ':aura']" }
+  probeThoughts:
+    doc: >-
+      With Detect Thoughts up, a Magic action probes a mind within 30 feet. On a failed Wisdom save the GM says what is
+      there; on a success the spell ends. Either way it knows.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'detect-thoughts' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'detect-thoughts' in r.fields.what)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: mind
+        in: "targets(target).filter(c, atFeet(actor, c, 30))"
+        do:
+          - observe: { to: mind, report: probed, key: actor.id, with: { by: actor.id } }
+          - call: savingThrow
+            with: { creature: mind, ability: "'wis'", dc: actor.spellDc }
+            as: { shut: saved }
+          - if: shut
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'detect-thoughts')"
+                do:
+                  - call: endSpell
+                    with: { work: work }
+      - call: refresh
+        with: { who: actor }
+  shutOut:
+    doc: A probed creature takes an action for an Intelligence (Arcana) check against the prober's DC, ending the spell.
+    actor: creature
+    params:
+      by: { type: string, in: "reports.probed.map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.caster.id == by && w.spell.id == 'detect-thoughts')"
+        do:
+          - call: abilityTest
+            with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: work.caster.spellDc, advantage: false, disadvantage: false }
+            as: { out: success }
+          - if: out
+            then:
+              - withdraw: { to: actor, report: probed, key: by }
+              - call: endSpell
+                with: { work: work }
+
+  # ---- Dimension Door -------------------------------------------------------------------------------------------
+  castDoor:
+    doc: >-
+      Cast Dimension Door to any place in range, seen or not. Arriving where a creature or something solid is fails, and
+      deals each traveller 4d6 Force damage.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'door') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - emit: spell.stepping
+            with: { caster: actor, spell: spell, took: "['']" }
+            as: { along: took }
+          - if: "!solid(to) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
+            then:
+              - call: arrive
+                with: { who: actor, to: to }
+              - each: friend
+                in: "all.creature.filter(c, c.id in along && !c.defeated)"
+                do:
+                  - call: arrive
+                    with: { who: friend, to: actor.pos }
+            else:
+              - each: caught
+                in: "all.creature.filter(c, c.id == actor.id || c.id in along)"
+                do:
+                  - roll: { as: wrench, n: 4, d: 6 }
+                  - call: harm
+                    with: { by: actor, target: caught, amount: wrench, damageType: "'force'" }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Disintegrate ---------------------------------------------------------------------------------------------
+  disintegrateThing:
+    doc: Disintegrate a nonmagical object the GM names, or the wall of force standing at a cell.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.id == 'disintegrate') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      thing: { type: string, in: "['']" }
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing && !t.magical)"
+            do:
+              - destroy: it
+          - each: work
+            in: "all.ongoing.filter(w, w.placed && w.spell.barrier && at in w.laid)"
+            do:
+              - call: endSpell
+                with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Dispel Evil and Good ---------------------------------------------------------------------------------
+  breakEnchantment:
+    doc: A Magic action frees a creature within 5 feet from such creatures' charm or fear, and ends the spell.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: victim
+        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        do:
+          - each: hold
+            in: "victim.effects.filter(e, e.condition in ['charmed', 'frightened'] && e.source.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            do:
+              - destroy: hold
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'dispel-evil-and-good')"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+  dismissOutsider:
+    doc: A Magic action sends such a creature within 5 feet home on a failed Charisma save, and ends the spell.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: outsider
+        in: "targets(target).filter(c, atFeet(actor, c, 5) && c.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+        do:
+          - call: savingThrow
+            with: { creature: outsider, ability: "'cha'", dc: actor.spellDc }
+            as: { stays: saved }
+          - if: "!stays"
+            then:
+              - set: { outsider.plane: "'away'" }
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'dispel-evil-and-good')"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Dispel Magic -----------------------------------------------------------------------------------------
+  castDispel:
+    doc: Cast Dispel Magic on a creature, ending the spells on it, among them one that summoned or shaped it.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - each: work
+                in: >-
+                  all.ongoing.filter(w, !w.casting && (w.upholds.exists(e, e.affects.exists(c, c == victim)) || w.raises.exists(b, b == victim)
+                    || w.changes.exists(f, victim.wears.exists(x, x == f))))
+                do:
+                  - call: dispelOne
+                    with: { caster: actor, work: work, level: slot }
+      - call: refresh
+        with: { who: actor }
+  castDispelArea:
+    doc: Cast Dispel Magic on a magical effect at a cell, such as a wall or a cloud.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.placed && zoneHolds(w, w.origin, w.aim, at, 1))"
+            do:
+              - call: dispelOne
+                with: { caster: actor, work: work, level: slot }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Dragon's Breath --------------------------------------------------------------------------------------
+  exhale:
+    doc: One with Dragon's Breath takes a Magic action to exhale a 15-foot Cone, with its caster's save DC.
+    actor: creature
+    params:
+      at: { type: cell, in: "reports.granted.exists(r, r.fields.what.exists(i, i.startsWith('dragons-breath-'))) ? cellsWithin(reports.me[0].fields.pos, 15).filter(p, p != reports.me[0].fields.pos) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, r.fields.what.exists(i, i.startsWith('dragons-breath-')))"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: mark
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id.startsWith('dragons-breath-')))"
+        do:
+          - each: cone
+            in: "all.spell.filter(s, s.id == mark.gives[0].id + '-cone')"
+            do:
+              - set: { actor.castDc: mark.dc }
+              - call: spellArea
+                with: { caster: actor, spell: cone, level: "mark.upheldBy.size() > 0 ? mark.upheldBy[0].level : 2", from: actor.pos, aim: at, damageType: cone.damageType }
+              - set: { actor.castDc: 0 }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Dream ------------------------------------------------------------------------------------------------
+  nightmare:
+    doc: >-
+      The GM rules a Dream turned on a sleeper named by the creature's id: on a failed Wisdom save it gains nothing from
+      its rest and takes 3d6 Psychic damage.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.id == 'dream') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      target: { type: string, in: "['']" }
+    effects:
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: true, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: sleeper
+            in: "all.creature.filter(c, c.id == target && !c.defeated)"
+            do:
+              - call: savingThrow
+                with: { creature: sleeper, ability: "'wis'", dc: actor.spellDc }
+                as: { slept: saved }
+              - if: "!slept"
+                then:
+                  - set: { sleeper.resting: "'none'" }
+                  - roll: { as: terror, n: 3, d: 6 }
+                  - call: harm
+                    with: { by: actor, target: sleeper, amount: terror, damageType: "'psychic'" }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Druidcraft and Elementalism -------------------------------------------------------------------------
+  kindleFlame:
+    doc: Light or snuff a candle, torch or campfire within 30 feet. Elementalism only lights one.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'kindle') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      thing: { type: string, in: "['']" }
+      lit: { type: bool, in: "spell.id == 'druidcraft' ? [true, false] : [true]" }
+    gate: "reports.me[0].fields.action > 0"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing && t.flammable && t.lies.exists(p, feetBetween(actor.pos, actor.takes, p, 1) <= 30))"
+            do:
+              - set: { it.burning: lit }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Earthquake ------------------------------------------------------------------------------------------
+  quakeFissure:
+    actor: creature
+    returns: { at: cell }
+    params:
+      where:
+        type: cell
+        in: "cellsWithin(reports.me[0].fields.pos, 600).filter(p, p.z == reports.me[0].fields.pos.z && inBounds(p))"
+    effects:
+      - let: { at: where }
+  collapseStructure:
+    doc: >-
+      The GM rules that a structure an Earthquake shook falls: those within half its height save or take 12d6
+      Bludgeoning damage, fall Prone and are buried. Digging out takes an action and a DC 20 Athletics check.
+    actor: creature
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 600)" }
+      height: { type: int, in: "[10, 20, 30, 40, 60, 100]" }
+    effects:
+      - each: under
+        in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= floorDiv(height, 2))"
+        do:
+          - call: savingThrow
+            with: { creature: under, ability: "'dex'", dc: actor.spellDc }
+            as: { clear: saved }
+          - roll: { as: rubble, n: 12, d: 6 }
+          - call: harm
+            with: { by: actor, target: under, amount: "clear ? floorDiv(rubble, 2) : rubble", damageType: "'bludgeoning'" }
+          - if: "!clear && !under.defeated"
+            then:
+              - call: impose
+                with: { target: under, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+              - create: { kind: effect, as: buried, fields: { condition: "'restrained'", source: actor, escapeDc: 20, escapeSkill: "'athletics'", bond: true } }
+              - link: { rel: affects, from: buried, to: under }
+
+  # ---- Enlarge/Reduce --------------------------------------------------------------------------------------
+  castResize:
+    doc: >-
+      Cast Enlarge/Reduce on a creature of either side. One that is not willing makes a Constitution save, and is
+      unaffected on a success.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'resize') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      option: { type: string, in: "spell.options" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - each: form
+                in: "all.spell.filter(s, s.id == option)"
+                do:
+                  - let: { resisted: false }
+                  - if: "victim.side != actor.side"
+                    then:
+                      - call: savingThrow
+                        with: { creature: victim, ability: "'con'", dc: actor.spellDc }
+                        as: { kept: saved }
+                      - let: { resisted: kept }
+                  - if: resisted
+                    then:
+                      - each: work
+                        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id)"
+                        do:
+                          - call: endSpell
+                            with: { work: work }
+                    else:
+                      - each: work
+                        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id)"
+                        do:
+                          - set: { work.spell: form }
+                      - call: afflict
+                        with: { caster: actor, spell: form, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  resizeThing:
+    doc: Enlarge or reduce an object the GM names, a size at a time.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.id == 'enlarge-reduce') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      thing: { type: string, in: "['']" }
+      way: { type: int, in: "[1, -1]" }
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing && !t.held)"
+            do:
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id)"
+                do:
+                  - set: { work.wasSize: it.size }
+                  - link: { rel: resizes, from: work, to: it }
+              - set: { it.size: "['tiny', 'small', 'medium', 'large'][clamp(tables.sizeRank[it.size] + way, 0, 3)]" }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Ensnaring Strike ------------------------------------------------------------------------------------
+  freeVines:
+    doc: An action and a Strength (Athletics) check free a creature within reach from Ensnaring Strike.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.tangled.size() > 0 ? reports.tangled.map(r, r.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: held
+        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        do:
+          - each: vines
+            in: "held.effects.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
+            do:
+              - call: abilityTest
+                with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: vines.escapeDc, advantage: false, disadvantage: false }
+                as: { freed: success }
+              - if: freed
+                then:
+                  - destroy: vines
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Expeditious Retreat ----------------------------------------------------------------------------------
+  retreatDash:
+    doc: While Expeditious Retreat lasts, Dash as a Bonus Action.
+    actor: creature
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Eyebite --------------------------------------------------------------------------------------------------
+  gaze:
+    doc: With Eyebite up, a Magic action targets another creature within 60 feet with one of its effects.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell.startsWith('eyebite-')).map(r, r.key)" }
+      effect: { type: string, in: "['eyebite-asleep', 'eyebite-panicked', 'eyebite-sickened']" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60 && clearLine(me.pos, me.takes, there.pos, there.takes)))
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target).filter(c, !(c.id in work.spared))"
+            do:
+              - each: form
+                in: "all.spell.filter(s, s.id == effect)"
+                do:
+                  - set: { actor.action: "actor.action - 1", work.spell: form }
+                  - call: resolveSpell
+                    with: { caster: actor, spell: form, level: work.level, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Feather Fall -------------------------------------------------------------------------------------------
+  castFeather:
+    doc: A Reaction as a creature within 60 feet falls slows it, and up to four more while the spell lasts.
+    actor: creature
+    returns: { caught: bool }
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'feather') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+    gate: "reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - let: { caught: works }
+
+  # ---- Fire Storm ---------------------------------------------------------------------------------------------
+  castStorm:
+    doc: >-
+      Cast Fire Storm: a first 10-foot Cube at a cell in range, then up to nine more, each touching one already placed.
+      Every creature in them saves once against one roll.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.form == 'firestorm') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - let: { cubes: "[at]", more: true }
+          - while: "more && cubes.size() < 10"
+            do:
+              - call: refresh
+                with: { who: actor }
+              - observe: { to: actor, report: granted, key: "'storm'", with: { what: "cubes.map(c, string(c.x) + ',' + string(c.y))" } }
+              - prompt:
+                  agent: actor
+                  offer: [addCube, stopStorm]
+                  as: { next: one, go: go }
+                  default: { one: "at", go: false }
+              - withdraw: { to: actor, report: granted, key: "'storm'" }
+              - let: { more: go }
+              - if: "go && !(next in cubes) && cubes.exists(c, abs(c.x - next.x) + abs(c.y - next.y) == 2 && (c.x == next.x || c.y == next.y))"
+                then:
+                  - let: { cubes: "cubes + [next]" }
+          - call: rollDamage
+            with: { caster: actor, spell: spell, level: slot, times: 1 }
+            as: { total: total, spare: more }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && cubes.exists(x, catches('cube', x, x, 10, 1, c.pos, c.takes)))"
+            do:
+              - call: strikeSave
+                with: { caster: actor, spell: spell, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
+          - each: cube
+            in: cubes
+            do:
+              - emit: spell.swept
+                with: { caster: actor, spell: spell, level: slot, origin: cube, aim: cube, size: 10, extra: 1, total: total, more: 0, damageType: spell.damageType }
+      - call: refresh
+        with: { who: actor }
+  addCube:
+    actor: creature
+    returns: { one: cell, go: bool }
+    params:
+      at:
+        type: cell
+        in: "cellsWithin(reports.me[0].fields.pos, 200).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z)"
+    effects:
+      - let: { one: at, go: true }
+  stopStorm:
+    actor: creature
+    returns: { one: cell, go: bool }
+    effects:
+      - let: { one: "cell(0, 0, 0)", go: false }
+
+  # ---- Flame Blade --------------------------------------------------------------------------------------------
+  slashBlade:
+    doc: With Flame Blade in a free hand, a Magic action makes a melee spell attack with it.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'flame-blade' in r.fields.what) ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key) : []" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5
+          && reports.granted.exists(r, 'flame-blade' in r.fields.what)))
+    effects:
+      - each: blade
+        in: "actor.effects.filter(e, !e.stowed && e.gives.exists(s, s.id == 'flame-blade'))"
+        do:
+          - if: "actor.freeHand"
+            then:
+              - set: { actor.action: "actor.action - 1" }
+              - each: foe
+                in: "targets(target)"
+                do:
+                  - set: { game.spellRoll: "true" }
+                  - call: attackRoll
+                    with: { attacker: actor, target: foe, ability: actor.ownCastingAbility, bonus: actor.spellAttack, ranged: false, normalRange: 5, unwieldy: false }
+                    as: { landed: hit, keen: critical }
+                  - set: { game.spellRoll: "false" }
+                  - if: landed
+                    then:
+                      - roll: { as: flames, n: "(3 + max(0, (blade.upheldBy.size() > 0 ? blade.upheldBy[0].level : 2) - 2)) * (keen ? 2 : 1)", d: 6 }
+                      - call: harm
+                        with: { by: actor, target: foe, amount: "flames + actor.castingModifier", damageType: "'fire'" }
+      - call: refresh
+        with: { who: actor }
+  dropBlade:
+    doc: Let go of a Flame Blade, which disappears.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.granted.exists(r, 'flame-blade' in r.fields.what)"
+    effects:
+      - each: blade
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'flame-blade'))"
+        do:
+          - set: { blade.stowed: true }
+  evokeBlade:
+    doc: A Bonus Action evokes a dropped Flame Blade again.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'flame-blade' in r.fields.what)"
+    effects:
+      - each: blade
+        in: "actor.effects.filter(e, e.stowed && e.gives.exists(s, s.id == 'flame-blade'))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", blade.stowed: false }
+
+  # ---- Flaming Sphere ----------------------------------------------------------------------------------------
+  rollSphere:
+    doc: >-
+      A Bonus Action rolls the Flaming Sphere up to 30 feet. It crosses a barrier 5 feet tall and a pit, and stops at a
+      taller one. Rolling into a creature makes it save, and stops the sphere there.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'flaming-sphere').map(r, r.key)" }
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 90).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && distance(w.aim, to) <= 30)"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1" }
+          - let: { stop: work.aim, going: true }
+          - each: p
+            in: "lineCells(work.aim, to).filter(x, x != work.aim)"
+            do:
+              - if: "going && filled(p) && filled(p.offset(0, 0, 1))"
+                then:
+                  - let: { going: false }
+              - if: going
+                then:
+                  - if: "!solid(p)"
+                    then:
+                      - let: { stop: p }
+                  - if: "all.creature.exists(c, !c.defeated && overlaps(p, 1, c.pos, c.takes))"
+                    then:
+                      - let: { going: false }
+          - call: shiftArea
+            with: { work: work, to: stop }
+          - each: hit
+            in: "all.creature.filter(c, !c.defeated && overlaps(stop, 1, c.pos, c.takes))"
+            do:
+              - call: affectArea
+                with: { work: work, target: hit, when: "'moved'" }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Forbiddance and Summon Dragon --------------------------------------------------------------------------
+  chooseBane:
+    actor: creature
+    returns: { ward: bool }
+    params:
+      take: { type: bool, in: "[true, false]" }
+    effects:
+      - let: { ward: take }
+  pickResistance:
+    actor: creature
+    returns: { kind: damageType }
+    params:
+      choice: { type: damageType, in: "['acid', 'cold', 'fire', 'lightning', 'poison']" }
+    effects:
+      - let: { kind: choice }
+  spiritBreath:
+    doc: A dragon spirit's Multiattack uses its Breath Weapon once, a 30-foot Cone of 2d6, along with its Rends.
+    actor: creature
+    params:
+      at: { type: cell, in: "reports.granted.exists(r, 'summon-dragon' in r.fields.what) ? cellsWithin(reports.me[0].fields.pos, 30).filter(p, p != reports.me[0].fields.pos) : []" }
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || reports.me[0].fields.attacksLeft > 0)"
+    effects:
+      - each: bond
+        in: "actor.effects.filter(e, !e.used && e.gives.exists(s, s.id == 'summon-dragon'))"
+        do:
+          - if: "actor.attacksLeft == 0"
+            then:
+              - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction }
+          - set: { bond.used: true }
+          - each: work
+            in: "all.ongoing.filter(w, w.raises.exists(b, b == actor))"
+            do:
+              - roll: { as: total, n: 2, d: 6 }
+              - each: caught
+                in: "all.creature.filter(c, c.id != actor.id && !c.defeated && c.plane == actor.plane && catches('cone', beamFrom('cone', actor.pos, actor.takes, at), at, 30, actor.takes, c.pos, c.takes))"
+                do:
+                  - call: savingThrow
+                    with: { creature: caught, ability: "'dex'", dc: work.caster.spellDc }
+                    as: { saved: saved }
+                  - call: harm
+                    with: { by: actor, target: caught, amount: "saved ? floorDiv(total, 2) : total", damageType: work.damageType }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Find Familiar ---------------------------------------------------------------------------------------
+  familiarEyes:
+    doc: A Bonus Action lets the caster see through a familiar within 100 feet until its next turn.
+    actor: creature
+    params:
+      familiar: { type: string, contact: contact, in: "reports.sustained.exists(r, r.fields.spell == 'find-familiar') ? reports.contact.map(c, c.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: pet
+        in: "targets(familiar).filter(c, atFeet(actor, c, 100) && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", game.sensing: "game.sensing + 1" }
+          - link: { rel: watches, from: actor, to: pet }
+      - call: refresh
+        with: { who: actor }
+  deliverTouch:
+    doc: Cast a touch spell that a familiar within 100 feet delivers, with its Reaction.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.reach == 'touch' && s.form in ['attack', 'save', 'heal', 'temporary', 'bestow', 'special'] && s.castSeconds == 0 && reports.sustained.exists(r, r.fields.spell == 'find-familiar')) && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    effects:
+      - each: pet
+        in: "targets(familiar).filter(c, c.reaction > 0 && atFeet(actor, c, 100) && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+        do:
+          - each: touched
+            in: "targets(target).filter(c, atFeet(pet, c, 5))"
+            do:
+              - set: { pet.reaction: "pet.reaction - 1" }
+              - call: spend
+                with: { caster: actor, time: spell.time }
+              - call: declare
+                with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+                as: { works: works }
+              - if: works
+                then:
+                  - call: resolveSpell
+                    with: { caster: actor, spell: spell, level: slot, target: touched }
+      - call: refresh
+        with: { who: actor }
+  dismissFamiliar:
+    doc: A Magic action sends a familiar to a pocket dimension, or for good. It leaves behind what it carried.
+    actor: creature
+    params:
+      familiar: { type: string, contact: contact, in: "reports.sustained.exists(r, r.fields.spell == 'find-familiar') ? reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key) : []" }
+      forever: { type: bool, in: "[false, true]" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - each: pet
+        in: "targets(familiar).filter(c, c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - call: letFall
+            with: { who: pet }
+          - if: forever
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'find-familiar')"
+                do:
+                  - call: endSpell
+                    with: { work: work }
+            else:
+              - set: { pet.plane: "'away'" }
+      - call: refresh
+        with: { who: actor }
+  recallFamiliar:
+    doc: A Magic action brings a dismissed familiar back to a space within 30 feet.
+    actor: creature
+    params:
+      to: { type: cell, in: "reports.sustained.exists(r, r.fields.spell == 'find-familiar') ? cellsWithin(reports.me[0].fields.pos, 30).filter(p, inBounds(p)) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - each: pet
+        in: "all.creature.filter(c, c.plane == 'away' && !c.defeated && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+        do:
+          - set: { actor.action: "actor.action - 1", pet.plane: "actor.plane" }
+          - call: arrive
+            with: { who: pet, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  # ---- Freedom of Movement, Freezing Sphere and Gaseous Form ----------------------------------------------------
+  slipFree:
+    doc: With Freedom of Movement, 5 feet of movement ends a grapple or a restraint that no magic made.
+    actor: creature
+    gate: "reports.me[0].fields.movement >= 5 && reports.granted.exists(r, 'freedom-of-movement' in r.fields.what)"
+    effects:
+      - if: "granting(actor, ['freedom-of-movement'])"
+        then:
+          - each: bond
+            in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
+            do:
+              - set: { actor.movement: "max(0, actor.movement - 5)" }
+              - destroy: bond
+      - call: refresh
+        with: { who: actor }
+  holdGlobe:
+    doc: Cast Freezing Sphere and keep the globe in hand, to throw later.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, (s.id == 'freezing-sphere') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - create: { kind: ongoing, as: orb, fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, globe: true } }
+          - set: { game.ongoings: "game.ongoings + 1" }
+      - call: refresh
+        with: { who: actor }
+  throwGlobe:
+    doc: Throw a held globe up to 40 feet, where it shatters.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'freezing-sphere').map(r, r.key)" }
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 40).filter(p, inBounds(p))" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && lineOfSight(reports.me[0].fields.pos, to)"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && w.globe)"
+        do:
+          - set: { actor.action: "actor.action - 1", work.aim: to, work.thrown: true }
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+  endMist:
+    doc: A creature in Gaseous Form takes a Magic action to end it on itself.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'gaseous-form' in r.fields.what)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: mist
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'gaseous-form'))"
+        do:
+          - destroy: mist
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollSphere, spiritBreath, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]
