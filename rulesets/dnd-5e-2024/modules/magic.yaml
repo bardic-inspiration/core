@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -106,15 +106,16 @@ kinds:
       castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
     derived:
+      recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
       castingModifier: { type: int, value: "self.castMod > -99 ? self.castMod : self.mod[self.ownCastingAbility]" }
       spellAttack: { type: int, value: "self.castAttack > 0 ? self.castAttack : self.pb + self.castingModifier" }
       spellDc: { type: int, value: "self.castDc > 0 ? self.castDc : 8 + self.pb + self.castingModifier" }
-      unharmedOnSave: { type: bool, combine: any, doc: A spell it saves against does nothing to it., sources: { none: "false" } }
-      itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
-      itemCounter: { type: bool, combine: any, doc: An item it holds can cast a spell that counters., sources: { none: "false" } }
+      unharmedOnSave: { type: bool, combine: any, doc: "A spell it saves against does nothing to it.", sources: { none: "false" } }
+      itemWard: { type: bool, combine: any, doc: "An item it holds can cast a warding spell.", sources: { none: "false" } }
+      itemCounter: { type: bool, combine: any, doc: "An item it holds can cast a spell that counters.", sources: { none: "false" } }
       shielded: { type: bool, value: "'shielded' in self.conditions" }
       halfCasterLevel:
         type: int
@@ -147,7 +148,7 @@ kinds:
         value: >-
           range(10).map(l, max(0, self.slotsTotal[l] + (string(l) in self.slotsMade ? self.slotsMade[string(l)] : 0)
             - (string(l) in self.slotsSpent ? self.slotsSpent[string(l)] : 0)))
-      pactAt: { type: int, doc: The level of its Pact Magic slots., value: "min(5, ceilDiv(self.pactLevel, 2))" }
+      pactAt: { type: int, doc: "The level of its Pact Magic slots.", value: "min(5, ceilDiv(self.pactLevel, 2))" }
       pactLeft:
         type: int
         value: >-
@@ -615,10 +616,15 @@ procedures:
       - if: "!works && slotted"
         then:
           - set: { caster.slotSpent: false }
-      - if: "works && pool == 'slot'"
+      - let: { kept: false }
+      - if: "works && slotted && level <= 4 && caster.recalls"
+        then:
+          - roll: { as: recall, d: 4 }
+          - let: { kept: "recall == level" }
+      - if: "works && pool == 'slot' && !kept"
         then:
           - set: { "caster.slotsSpent[string(level)]": "1 + (string(level) in caster.slotsSpent ? caster.slotsSpent[string(level)] : 0)" }
-      - if: "works && pool == 'pact'"
+      - if: "works && pool == 'pact' && !kept"
         then:
           - set: { caster.pactSpent: "caster.pactSpent + 1" }
       - if: "works && pool == 'free'"
@@ -699,6 +705,10 @@ procedures:
         else:
           - call: spend
             with: { caster: caster, time: time }
+      - if: "time == 'action' && caster.actsTold"
+        then:
+          - emit: action.taken
+            with: { actor: caster }
 
   uphold:
     doc: Says which spell left an effect, and has the caster's latest casting of it keep the effect up.
@@ -821,7 +831,7 @@ procedures:
     do:
       - call: attackRoll
         with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.reach == 'feet' && spell.range > 5", normalRange: "max(5, spell.range)", unwieldy: false }
-        as: { landed: hit, critical: critical }
+        as: { landed: hit, critical: critical, natural: natural }
       - let: { hit: landed }
       - if: hit
         then:
@@ -833,7 +843,7 @@ procedures:
             as: { opened: opened, held: held, before: before }
           - set: { game.critical: critical }
           - call: wound
-            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
+            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, damageType: damageType }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"

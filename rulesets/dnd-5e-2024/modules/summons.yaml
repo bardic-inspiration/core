@@ -2,7 +2,7 @@
 # named in `variants` for its caster to choose among.
 format: 4
 module: { id: summons, title: Summoning and changing shape }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 tables:

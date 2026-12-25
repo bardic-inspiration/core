@@ -1,0 +1,683 @@
+# The SRD's feats. A class names a category with the signal `feat.due`, and a background or a species takes a feat with
+# `takeFeat` or asks for one with `chooseFeat`. What a feat does in play hangs on composed values and signals.
+format: 4
+module: { id: feats, title: Feats }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+requires: [core, equipment, combat, magic, characters, item-spells]
+
+enums:
+  feat:
+    [alert, magicInitiateCleric, magicInitiateDruid, magicInitiateWizard, savageAttacker, skilled,
+     abilityScoreImprovement, grappler, archery, defense, greatWeaponFighting, twoWeaponFighting, boonCombatProwess,
+     boonDimensionalTravel, boonFate, boonIrresistibleOffense, boonSpellRecall, boonNightSpirit, boonTruesight]
+
+tables:
+  featList:
+    all:
+      [alert, magicInitiateCleric, magicInitiateDruid, magicInitiateWizard, savageAttacker, skilled,
+       abilityScoreImprovement, grappler, archery, defense, greatWeaponFighting, twoWeaponFighting, boonCombatProwess,
+       boonDimensionalTravel, boonFate, boonIrresistibleOffense, boonSpellRecall, boonNightSpirit, boonTruesight]
+    tools:
+      [alchemists, brewers, calligraphers, carpenters, cartographers, cobblers, cooks, glassblowers, jewelers,
+       leatherworkers, masons, painters, potters, smiths, tinkers, weavers, woodcarvers, disguise, forgery, dice,
+       dragonchess, playingCards, threeDragonAnte, herbalism, bagpipes, drum, dulcimer, flute, horn, lute, lyre, panFlute,
+       shawm, viol, navigators, poisoners, thieves]
+  featCategory:
+    { alert: origin, magicInitiateCleric: origin, magicInitiateDruid: origin, magicInitiateWizard: origin,
+      savageAttacker: origin, skilled: origin, abilityScoreImprovement: general, grappler: general, archery: fightingStyle,
+      defense: fightingStyle, greatWeaponFighting: fightingStyle, twoWeaponFighting: fightingStyle,
+      boonCombatProwess: epicBoon, boonDimensionalTravel: epicBoon, boonFate: epicBoon, boonIrresistibleOffense: epicBoon,
+      boonSpellRecall: epicBoon, boonNightSpirit: epicBoon, boonTruesight: epicBoon }
+  initiateList: { magicInitiateCleric: cleric, magicInitiateDruid: druid, magicInitiateWizard: wizard }
+
+kinds:
+  creature:
+    fields:
+      feats: { type: list<feat>, default: [] }
+      styleFeature: { type: bool, default: false, doc: "It has had the Fighting Style feature, which its feats ask for." }
+      overwhelmBy: { type: list<ability>, default: [], doc: The score Boon of Irresistible Offense raised. }
+      boonRaised: { type: list<ability>, default: [], doc: "The scores an Epic Boon raised, which may reach 30." }
+      savageSpent: { type: bool, default: false, carry: true, doc: Has used Savage Attacker this turn. }
+      grabSpent: { type: bool, default: false, carry: true, doc: Has used Punch and Grab this turn. }
+      peerlessSpent: { type: bool, default: false, carry: true, doc: Has used Peerless Aim since its turn started. }
+      fateSpent: { type: bool, default: false, carry: true, doc: "Has used Improve Fate since it last rolled Initiative or rested." }
+      blinkReady: { type: bool, default: false, carry: true, doc: "Has just taken the Attack or Magic action, so may take Blink Steps." }
+    derived:
+      abilityCap: { sources: { boon: "a in self.boonRaised ? 30 : 20" } }
+      rangedBonus: { sources: { archery: "'archery' in self.feats ? 2 : 0" } }
+      acExtra: { sources: { defense: "'defense' in self.feats && self.suit.size() > 0 ? 1 : 0" } }
+      dieFloor: { sources: { greatWeapon: "'greatWeaponFighting' in self.feats ? 3 : 0" } }
+      bareOffHand: { sources: { twoWeapon: "!('twoWeaponFighting' in self.feats)" } }
+      rerolls: { sources: { savage: "'savageAttacker' in self.feats && !self.savageSpent" } }
+      peerless: { sources: { boon: "'boonCombatProwess' in self.feats && !self.peerlessSpent" } }
+      overwhelm: { sources: { boon: "self.overwhelmBy.size() > 0 ? self.curAbility[self.overwhelmBy[0]] : 0" } }
+      overcomes: { sources: { boon: "'boonIrresistibleOffense' in self.feats" } }
+      recalls: { sources: { boon: "'boonSpellRecall' in self.feats" } }
+      pins: { sources: { grappler: "'grappler' in self.feats" } }
+      haulsFreely: { sources: { grappler: "'grappler' in self.feats" } }
+      grabsOnHit: { sources: { grappler: "'grappler' in self.feats && !self.grabSpent" } }
+      actsTold: { sources: { blink: "'boonDimensionalTravel' in self.feats" } }
+      curTruesight: { sources: { boon: "'boonTruesight' in self.feats ? 60 : 0" } }
+      resisting:
+        sources:
+          nightSpirit: >-
+            'boonNightSpirit' in self.feats && !(t in ['psychic', 'radiant'])
+              && spaceAt(self.pos, self.takes).all(c, lightOn(c) < 2)
+
+  effect:
+    fields:
+      shadow: { type: bool, default: false, doc: "Boon of the Night Spirit's Invisible condition, which an action ends." }
+      shadowAction: { type: int, default: 0, carry: true }
+      shadowBonus: { type: int, default: 0, carry: true }
+      shadowReaction: { type: int, default: 0, carry: true }
+
+reports:
+  featPick:
+    recall: false
+    fields: { from: "list<feat>" }
+  raisePick:
+    recall: false
+    fields: { from: "list<ability>" }
+  toolPick:
+    recall: false
+    fields: { from: "list<toolKind>" }
+  initiativeAllies:
+    recall: false
+    fields: { who: "list<string>" }
+  # A D20 Test within 60 feet, told to one who may change it.
+  fateRoll:
+    recall: false
+    fields: { who: string, total: int, dc: int, success: bool }
+  damageRoll:
+    recall: false
+    fields: { total: int, dice: int, die: int }
+  # What the feats of a creature let it do now.
+  featState:
+    recall: false
+    fields: { blink: bool, dim: bool }
+
+reactions:
+  - on: feat.due
+    do:
+      - if: "category == 'fightingStyle'"
+        then:
+          - set: { creature.styleFeature: true }
+      - call: chooseFeat
+        with: { creature: creature, category: category }
+
+  - on: class.gained
+    doc: Magic Initiate lets a spell it gave be replaced at each new level.
+    when: "creature.hitDice > 1 && creature.feats.exists(f, string(f) in tables.initiateList)"
+    do:
+      - each: held
+        in: "creature.feats.filter(f, string(f) in tables.initiateList)"
+        do:
+          - call: changeInitiateSpell
+            with: { creature: creature, source: held }
+
+  - on: turn.start
+    when: "all.creature.exists(c, c.savageSpent || c.grabSpent) || actor.peerlessSpent || actor.blinkReady"
+    do:
+      - each: one
+        in: "all.creature.filter(c, c.savageSpent || c.grabSpent)"
+        do:
+          - set: { one.savageSpent: false, one.grabSpent: false }
+      - set: { actor.peerlessSpent: false, actor.blinkReady: false }
+
+  - on: turn.end
+    when: "actor.blinkReady"
+    do:
+      - set: { actor.blinkReady: false }
+
+  - on: creature.entered
+    doc: Blink Steps come right after the action, so moving first loses them.
+    when: "creature.blinkReady"
+    do:
+      - set: { creature.blinkReady: false }
+
+  - on: action.taken
+    when: "'boonDimensionalTravel' in actor.feats"
+    do:
+      - set: { actor.blinkReady: true }
+
+  - on: d20.prepare
+    doc: Alert adds the Proficiency Bonus to Initiative.
+    when: "game.initiating && 'alert' in roller.feats"
+    do:
+      - let: { bonus: "bonus + roller.pb" }
+
+  - on: initiative.set
+    doc: Alert may swap Initiative with a willing ally, and Improve Fate is ready again.
+    when: "all.creature.exists(c, c.feats.size() > 0)"
+    do:
+      - each: one
+        in: "all.creature.filter(c, c.fateSpent)"
+        do:
+          - set: { one.fateSpent: false }
+      - each: one
+        in: "all.creature.filter(c, 'alert' in c.feats && c.able)"
+        do:
+          - let: { allies: "all.creature.filter(c, c.id != one.id && allied(one, c) && c.able).map(c, c.id)" }
+          - if: "allies.size() > 0"
+            then:
+              - observe: { to: one, report: initiativeAllies, key: "'allies'", with: { who: allies } }
+              - prompt:
+                  agent: one
+                  offer: [alertSwapping]
+                  as: { choseAlly: ally }
+                  default: { ally: "''" }
+              - withdraw: { to: one, report: initiativeAllies, key: "'allies'" }
+              - each: friend
+                in: "all.creature.filter(c, c.id == choseAlly)"
+                do:
+                  - prompt:
+                      agent: friend
+                      offer: [alertAnswer]
+                      as: { choseWilling: willing }
+                      default: { willing: false }
+                  - if: choseWilling
+                    then:
+                      - let: { mine: one.initiative }
+                      - set: { one.initiative: friend.initiative }
+                      - set: { friend.initiative: mine }
+
+  - on: damage.rolled
+    doc: Savage Attacker rolls a weapon's damage dice again, once a turn, and uses either roll.
+    when: "'savageAttacker' in attacker.feats && !attacker.savageSpent"
+    do:
+      - observe: { to: attacker, report: damageRoll, key: "'damage'", with: { total: rolled, dice: dice, die: die } }
+      - prompt:
+          agent: attacker
+          offer: [savaging]
+          as: { choseReroll: again }
+          default: { again: false }
+      - withdraw: { to: attacker, report: damageRoll, key: "'damage'" }
+      - if: choseReroll
+        then:
+          - set: { attacker.savageSpent: true }
+          - let: { second: 0 }
+          - each: i
+            in: range(dice)
+            do:
+              - roll: { as: face, d: die }
+              - let: { second: "second + max(face, floor)" }
+          - let: { total: "max(total, second)" }
+
+  - on: attack.missing
+    when: "'boonCombatProwess' in attacker.feats && !attacker.peerlessSpent"
+    do:
+      - prompt:
+          agent: attacker
+          offer: [peerlessAiming]
+          as: { choseHit: hits }
+          default: { hits: false }
+      - if: choseHit
+        then:
+          - set: { attacker.peerlessSpent: true }
+          - let: { hit: true }
+
+  - on: punch.landed
+    doc: Punch and Grab uses the Grapple option beside the damage, once a turn.
+    when: >-
+      'grappler' in attacker.feats && !attacker.grabSpent && attacker.handsBusy + (attacker.shieldHeld ? 1 : 0) < 2
+        && !(target.id in attacker.grapplees) && tables.sizeRank[target.curSize] <= tables.sizeRank[attacker.curSize] + 1
+    do:
+      - prompt:
+          agent: attacker
+          offer: [punchGrabbing]
+          as: { choseGrab: grab }
+          default: { grab: false }
+      - if: choseGrab
+        then:
+          - set: { attacker.grabSpent: true }
+          - call: seize
+            with: { by: attacker, target: target }
+
+  - on: d20.rolled
+    doc: Boon of Fate adds or takes 2d4 from a D20 Test within 60 feet.
+    when: "all.creature.exists(c, !c.fateSpent && 'boonFate' in c.feats)"
+    do:
+      - each: seer
+        in: >-
+          all.creature.filter(c, !c.fateSpent && 'boonFate' in c.feats && c.able
+            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= 60)
+        do:
+          - observe:
+              to: seer
+              report: fateRoll
+              key: "'fate'"
+              with: { who: roller.id, total: total, dc: dc, success: "total >= dc" }
+          - prompt:
+              agent: seer
+              offer: [fating]
+              as: { choseSway: sway }
+              default: { sway: 0 }
+          - withdraw: { to: seer, report: fateRoll, key: "'fate'" }
+          - if: "choseSway != 0"
+            then:
+              - set: { seer.fateSpent: true }
+              - roll: { as: fate, n: 2, d: 4 }
+              - let: { bonus: "bonus + choseSway * fate" }
+
+  - on: rest.finished
+    when: "creature.fateSpent"
+    do:
+      - set: { creature.fateSpent: false }
+
+  - on: creature.told
+    when: "who.feats.size() > 0"
+    do:
+      - each: cloak
+        in: "who.effects.filter(e, e.shadow)"
+        do:
+          - if: "who.action < cloak.shadowAction || who.bonus < cloak.shadowBonus || who.reaction < cloak.shadowReaction"
+            then:
+              - destroy: cloak
+            else:
+              - set: { cloak.shadowAction: who.action, cloak.shadowBonus: who.bonus, cloak.shadowReaction: who.reaction }
+      - observe:
+          to: who
+          report: featState
+          key: "'feats'"
+          with:
+            blink: "who.blinkReady && !who.blinded"
+            dim: "'boonNightSpirit' in who.feats && !who.invisible && spaceAt(who.pos, who.takes).all(c, lightOn(c) < 2)"
+
+procedures:
+  chooseFeat:
+    doc: A feat of the category the creature qualifies for and, unless it is Repeatable, lacks.
+    params: { creature: creature, category: featCategory }
+    do:
+      - let:
+          open: >-
+            tables.featList['all'].filter(f, (category == 'any' || tables.featCategory[f] == string(category))
+              && (f in ['skilled', 'abilityScoreImprovement'] || !creature.feats.exists(h, string(h) == f))
+              && (tables.featCategory[f] != 'general' || creature.hitDice >= 4)
+              && (tables.featCategory[f] != 'fightingStyle' || creature.styleFeature)
+              && (tables.featCategory[f] != 'epicBoon' || creature.hitDice >= 19)
+              && (f != 'grappler' || creature.ability['str'] >= 13 || creature.ability['dex'] >= 13)
+              && (f != 'boonSpellRecall' || creature.casterLevel > 0)
+              && (f != 'abilityScoreImprovement'
+                || ['str', 'dex', 'con', 'int', 'wis', 'cha'].exists(a, creature.ability[a] < 20)))
+      - if: "open.size() > 0"
+        then:
+          - observe: { to: creature, report: featPick, key: "'feat'", with: { from: open } }
+          - prompt:
+              agent: creature
+              offer: [pickFeat]
+              as: { chosePick: picked }
+              default: { picked: "'alert'" }
+          - withdraw: { to: creature, report: featPick, key: "'feat'" }
+          - call: takeFeat
+            with: { creature: creature, feat: chosePick, raises: "[]", casting: "[]", spells: "[]", skills: "[]" }
+
+  takeFeat:
+    doc: >-
+      Gives a feat and asks for its choices. A preset names them in its place: the scores it raises, its spellcasting
+      ability, its spells and its skills.
+    params: { creature: creature, feat: feat, raises: list<ability>, casting: list<ability>, spells: "list<string>", skills: list<skill> }
+    do:
+      - set: { creature.feats: "creature.feats + [feat]" }
+      - if: "feat == 'skilled'"
+        then:
+          - if: "skills.size() > 0"
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: skills }
+            else:
+              - each: i
+                in: range(3)
+                do:
+                  - observe:
+                      to: creature
+                      report: skillPick
+                      key: "'skill'"
+                      with:
+                        from: >-
+                          ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation',
+                            'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion',
+                            'sleightOfHand', 'stealth', 'survival'].filter(s, !creature.skills.exists(h, string(h) == s))
+                  - observe:
+                      to: creature
+                      report: toolPick
+                      key: "'tool'"
+                      with: { from: "tables.featList['tools'].filter(t, !creature.toolTraining.exists(h, string(h) == t))" }
+                  - prompt: { agent: creature, offer: [skilling] }
+                  - withdraw: { to: creature, report: skillPick, key: "'skill'" }
+                  - withdraw: { to: creature, report: toolPick, key: "'tool'" }
+      - if: "feat == 'abilityScoreImprovement'"
+        then:
+          - call: raiseChosen
+            with: { creature: creature, from: "['str', 'dex', 'con', 'int', 'wis', 'cha']", raises: raises, times: 2, boon: false }
+      - if: "feat == 'grappler'"
+        then:
+          - call: raiseChosen
+            with: { creature: creature, from: "['str', 'dex']", raises: raises, times: 1, boon: false }
+      - if: "tables.featCategory[string(feat)] == 'epicBoon'"
+        then:
+          - call: raiseChosen
+            with:
+              creature: creature
+              from: >-
+                feat == 'boonIrresistibleOffense' ? ['str', 'dex']
+                  : feat == 'boonSpellRecall' ? ['int', 'wis', 'cha'] : ['str', 'dex', 'con', 'int', 'wis', 'cha']
+              raises: raises
+              times: 1
+              boon: true
+          - if: "feat == 'boonIrresistibleOffense'"
+            then:
+              - set: { creature.overwhelmBy: "[creature.boonRaised[creature.boonRaised.size() - 1]]" }
+      - if: "string(feat) in tables.initiateList"
+        then:
+          - call: initiate
+            with: { creature: creature, feat: feat, casting: casting, spells: spells }
+
+  raiseChosen:
+    doc: Raises scores by 1, `times` of them, to 20, or to 30 for an Epic Boon.
+    params: { creature: creature, from: list<ability>, raises: list<ability>, times: int, boon: bool }
+    do:
+      - each: i
+        in: range(times)
+        do:
+          - let: { open: "from.filter(a, creature.ability[a] < (boon ? 30 : creature.abilityCap[a]))", up: "'str'" }
+          - if: "open.size() > 0"
+            then:
+              - if: "i < raises.size()"
+                then:
+                  - let: { up: "raises[i]" }
+                else:
+                  - observe: { to: creature, report: raisePick, key: "'raise'", with: { from: open } }
+                  - prompt:
+                      agent: creature
+                      offer: [raiseScore]
+                      as: { choseUp: chosen }
+                      default: { chosen: "'str'" }
+                  - let: { up: choseUp }
+                  - withdraw: { to: creature, report: raisePick, key: "'raise'" }
+              - if: boon
+                then:
+                  - set: { creature.boonRaised: "creature.boonRaised + [up]" }
+              - call: raiseAbility
+                with: { creature: creature, ability: up, by: 1 }
+
+  initiate:
+    doc: "Magic Initiate: two cantrips and a level 1 spell of a class's list, cast with an ability chosen with it."
+    params: { creature: creature, feat: feat, casting: list<ability>, spells: "list<string>" }
+    do:
+      - let: { school: "tables.initiateList[string(feat)]", ability: "'int'" }
+      - if: "casting.size() > 0"
+        then:
+          - let: { ability: "casting[0]" }
+        else:
+          - prompt:
+              agent: creature
+              offer: [featCasting]
+              as: { choseAbility: by }
+              default: { by: "'int'" }
+          - let: { ability: choseAbility }
+      # The first two are cantrips, and the third the spell it always has prepared and may cast once a day without a slot.
+      - each: i
+        in: range(3)
+        do:
+          - let: { how: "i < 2 ? 'known' : 'always'", id: "i < spells.size() ? spells[i] : ''" }
+          - if: "i >= spells.size()"
+            then:
+              - let:
+                  open: >-
+                    all.spell.filter(s, s.level == (i < 2 ? 0 : 1) && school in s.classes
+                      && !((string(feat) + '/' + s.id) in creature.spellSources)).map(s, s.id)
+              - if: "open.size() > 0"
+                then:
+                  - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+                  - prompt:
+                      agent: creature
+                      offer: [pickSpell]
+                      as: { chosePick: picked }
+                      default: { picked: "''" }
+                  - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+                  - let: { id: chosePick }
+          - if: "id != ''"
+            then:
+              - call: grantSpell
+                with: { creature: creature, id: id, how: how, source: string(feat), ability: ability, free: "i < 2 ? 0 : 1" }
+
+  changeInitiateSpell:
+    doc: One of the spells a Magic Initiate feat gave may be replaced with one of its level from the same list.
+    params: { creature: creature, source: feat }
+    do:
+      - let: { prefix: "string(source) + '/'" }
+      - let:
+          given: "all.spell.filter(s, (prefix + s.id) in creature.spellSources).map(s, s.id)"
+      - if: "given.size() > 0"
+        then:
+          - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: given } }
+          - prompt:
+              agent: creature
+              offer: [changingSpell]
+              as: { chosePick: picked }
+              default: { picked: "''" }
+          - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+          - let: { old: chosePick }
+          - each: gone
+            in: "all.spell.filter(s, s.id == old)"
+            do:
+              - let:
+                  open: >-
+                    all.spell.filter(s, s.level == gone.level && s.id != gone.id && tables.initiateList[string(source)] in s.classes
+                      && !((prefix + s.id) in creature.spellSources)).map(s, s.id)
+              - if: "open.size() > 0"
+                then:
+                  - set: { creature.spellSources: "creature.spellSources.filter(e, e != prefix + gone.id)" }
+                  - if: "!creature.spellSources.exists(e, e.endsWith('/' + gone.id))"
+                    then:
+                      - if: "gone.level == 0"
+                        then:
+                          - unlink: { rel: knows, from: creature, to: gone }
+                        else:
+                          - unlink: { rel: always, from: creature, to: gone }
+                          - if: "gone.id in creature.perDay"
+                            then:
+                              - set: { "creature.perDay[old]": 0 }
+                  - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+                  - prompt:
+                      agent: creature
+                      offer: [pickSpell]
+                      as: { chosePick: picked }
+                      default: { picked: "''" }
+                  - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+                  - call: grantSpell
+                    with:
+                      creature: creature
+                      id: chosePick
+                      how: "gone.level == 0 ? 'known' : 'always'"
+                      source: string(source)
+                      ability: "creature.sourceAbility[string(source)]"
+                      free: "gone.level == 0 ? 0 : 1"
+
+intents:
+  pickFeat:
+    actor: creature
+    returns: { picked: feat }
+    params:
+      feat: { type: feat, in: "reports.featPick[0].fields.from" }
+    effects:
+      - let: { picked: feat }
+
+  raiseScore:
+    doc: Raise an ability score by 1.
+    actor: creature
+    returns: { chosen: ability }
+    params:
+      of: { type: ability, in: "reports.raisePick[0].fields.from" }
+    effects:
+      - let: { chosen: of }
+
+  skilledSkill:
+    actor: creature
+    params:
+      skill: { type: skill, in: "reports.skillPick[0].fields.from" }
+    effects:
+      - set: { actor.skills: "actor.skills + [skill]" }
+
+  skilledTool:
+    actor: creature
+    params:
+      tool: { type: toolKind, in: "reports.toolPick[0].fields.from" }
+    effects:
+      - set: { actor.toolTraining: "actor.toolTraining + [tool]" }
+
+  featCasting:
+    doc: The ability a feat's or a species' spells are cast with.
+    actor: creature
+    returns: { by: ability }
+    params:
+      ability: { type: ability, in: "['int', 'wis', 'cha']" }
+    effects:
+      - let: { by: ability }
+
+  keepSpells:
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  dropSpell:
+    doc: Name the spell of a feat to replace.
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellPick[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  alertKeep:
+    doc: Keep its own Initiative.
+    actor: creature
+    returns: { ally: string }
+    effects:
+      - let: { ally: "''" }
+
+  alertSwap:
+    actor: creature
+    returns: { ally: string }
+    params:
+      with: { type: string, in: "reports.initiativeAllies[0].fields.who" }
+    effects:
+      - let: { ally: with }
+
+  alertAccept:
+    actor: creature
+    returns: { willing: bool }
+    effects:
+      - let: { willing: true }
+
+  alertRefuse:
+    actor: creature
+    returns: { willing: bool }
+    effects:
+      - let: { willing: false }
+
+  savageReroll:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: true }
+
+  keepDamage:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
+  aimTrue:
+    doc: "Peerless Aim: hit instead."
+    actor: creature
+    returns: { hits: bool }
+    effects:
+      - let: { hits: true }
+
+  letMiss:
+    actor: creature
+    returns: { hits: bool }
+    effects:
+      - let: { hits: false }
+
+  grabToo:
+    actor: creature
+    returns: { grab: bool }
+    effects:
+      - let: { grab: true }
+
+  noGrab:
+    actor: creature
+    returns: { grab: bool }
+    effects:
+      - let: { grab: false }
+
+  fateKeep:
+    actor: creature
+    returns: { sway: int }
+    effects:
+      - let: { sway: 0 }
+
+  fateBoon:
+    actor: creature
+    returns: { sway: int }
+    effects:
+      - let: { sway: 1 }
+
+  fateBane:
+    actor: creature
+    returns: { sway: int }
+    effects:
+      - let: { sway: -1 }
+
+  blinkStep:
+    doc: "Blink Steps: teleport up to 30 feet to an empty space it can see, right after the Attack or Magic action."
+    actor: creature
+    params:
+      to:
+        type: cell
+        in: >-
+          !reports.featState.exists(r, r.fields.blink) || reports.gait.filter(g, g.key == 'self').size() == 0 ? []
+            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+            cellsWithin(g.pos, 30).filter(p, p != g.pos && fits(p, g.squares, g.digs)
+              && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
+    gate: >-
+      reports.featState.exists(r, r.fields.blink) && !reports.me[0].fields.crowded && reports.me[0].fields.able
+        && lineOfSight(reports.me[0].fields.pos, to)
+    effects:
+      - set: { actor.blinkReady: false }
+      - call: arrive
+        with: { who: actor, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  mergeShadows:
+    doc: "Merge with Shadows: a Bonus Action in Dim Light or Darkness to be Invisible until it next acts."
+    actor: creature
+    gate: >-
+      reports.featState.exists(r, r.fields.dim) && !reports.me[0].fields.crowded && reports.me[0].fields.able
+        && reports.me[0].fields.bonus > 0
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - create:
+          kind: effect
+          as: cloak
+          fields:
+            { condition: "'invisible'", source: actor, shadow: true, shadowAction: actor.action, shadowBonus: actor.bonus,
+              shadowReaction: actor.reaction }
+      - link: { rel: affects, from: cloak, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [blinkStep, mergeShadows]
+  alertSwapping: [alertKeep, alertSwap]
+  alertAnswer: [alertAccept, alertRefuse]
+  savaging: [savageReroll, keepDamage]
+  peerlessAiming: [aimTrue, letMiss]
+  punchGrabbing: [grabToo, noGrab]
+  fating: [fateKeep, fateBoon, fateBane]
+  skilling: [skilledSkill, skilledTool]
+  changingSpell: [keepSpells, dropSpell]

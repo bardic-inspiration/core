@@ -1,7 +1,7 @@
 # A test class: Pact Magic, a d8 Hit Die, and uses that all return on a Short Rest.
 format: 4
 module: { id: binder, title: Binder }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:
@@ -41,4 +41,4 @@ reactions:
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due
-            with: { creature: creature, boon: "level == 19" }
+            with: { creature: creature, category: "'any'" }

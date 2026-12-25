@@ -1,7 +1,7 @@
 # Scores for the Second Wind extension's intent, laid over the default set.
 format: 4
 behaviorSet: { id: second-wind }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 extensions: [second-wind]
 
 behaviors:

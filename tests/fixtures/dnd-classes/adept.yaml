@@ -2,7 +2,7 @@
 # be made of. It adds to composed values, reacts to `class.gained`, and declares the intents its choices are made with.
 format: 4
 module: { id: adept, title: Adept }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]
 
 enums:
@@ -113,7 +113,7 @@ reactions:
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due
-            with: { creature: creature, boon: "level == 19" }
+            with: { creature: creature, category: "'any'" }
 
 intents:
   # A choice is an intent the class offers at a prompt of its own.

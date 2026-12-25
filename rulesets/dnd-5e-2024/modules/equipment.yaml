@@ -2,7 +2,7 @@
 # properties and masteries, the reach weapons give, what it can carry, and what it is attuned to.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core]
 
 uses:
@@ -112,7 +112,7 @@ kinds:
     derived:
       acExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Added to Armor Class by what a module above keeps." }
       coins: { type: int, value: "self.purse['cp'] + self.purse['sp'] + self.purse['ep'] + self.purse['gp'] + self.purse['pp']" }
-      wealth: { type: int, doc: What its coins are worth in Copper Pieces., value: "self.purse['cp'] + 10 * self.purse['sp'] + 50 * self.purse['ep'] + 100 * self.purse['gp'] + 1000 * self.purse['pp']" }
+      wealth: { type: int, doc: "What its coins are worth in Copper Pieces.", value: "self.purse['cp'] + 10 * self.purse['sp'] + 50 * self.purse['ep'] + 100 * self.purse['gp'] + 1000 * self.purse['pp']" }
       ownTools: { type: list<toolKind>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tools : self.toolTraining" }
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.statedAc" }
       suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed))" }
@@ -174,7 +174,8 @@ kinds:
         doc: "A mount's listed capacity, or what its Strength and size give."
         value: >-
           !self.shaped && self.statBlock.size() > 0 && self.statBlock[0].capacity > 0 ? self.statBlock[0].capacity
-            : floorDiv(self.curAbility['str'] * tables.carryHalves[self.curSize], 2)
+            : floorDiv(self.curAbility['str'] * tables.carryHalves[self.curSize] * (self.bulky ? 2 : 1), 2)
+      bulky: { type: bool, combine: any, sources: { none: "false" }, doc: "It counts as one size larger for what it can carry." }
       carried:
         type: int
         doc: The weight of what it carries, in pounds.
