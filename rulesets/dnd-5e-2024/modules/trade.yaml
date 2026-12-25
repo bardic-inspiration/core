@@ -2,7 +2,7 @@
 # creature do each.
 format: 4
 module: { id: trade, title: "Coins, crafting and vehicles" }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -30,14 +30,8 @@ kinds:
   armor:
     fields:
       rarity: { type: rarity, default: mundane, public: true }
-  spell:
-    fields:
-      component: { type: bool, default: false, public: true, doc: It has a Material component that must be at hand. }
-      consumesComponent: { type: bool, default: false, public: true }
-
   item:
     fields:
-      componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
       scrollSpell: { type: string, default: "", doc: "The id of the spell a scroll holds." }
       scrollDc: { type: int, default: 0 }
       scrollAttack: { type: int, default: 0 }

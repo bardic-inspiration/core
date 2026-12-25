@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 requires: [core, equipment]
 
 uses:
@@ -453,7 +453,114 @@ functions:
           ? (shield ? 9 : (w.id in held ? hands - 1 : hands + 1))
           : (w.id in held ? 0 : (hands + (shield ? 1 : 0) < 2 ? 1 : 9))
 
+  # Areas of effect. `o` is the point of origin of an area put at a point, or the caster's cell for one that comes from
+  # the caster, and `aim` the point, or what gives the area its direction: a cell for a Cone or a Line, and the lowest
+  # corner of its block for a Cube that comes from a creature. `size` is the radius, length or side in feet. `extra` is
+  # the height of a Cylinder, the width of a Line, and the squares on a side of the creature an area comes from.
+  along:
+    doc: Whether a cell lies on a Line 5 feet wide from `o` toward `aim`.
+    params: { o: cell, aim: cell, c: cell }
+    type: bool
+    value: >-
+      cel.bind(x, c.x - o.x, cel.bind(y, c.y - o.y, cel.bind(z, c.z - o.z,
+        cel.bind(u, aim.x - o.x, cel.bind(v, aim.y - o.y, cel.bind(w, aim.z - o.z,
+          cel.bind(s, x * u + y * v + z * w,
+            s > 0 && 4 * ((x * x + y * y + z * z) * (u * u + v * v + w * w) - s * s) <= u * u + v * v + w * w)))))))
+  areaCell:
+    doc: Whether an area holds a cell. A cell is in it only when its origin has a line to it.
+    params: { shape: areaShape, o: cell, aim: cell, size: int, extra: int, c: cell }
+    type: bool
+    value: >-
+      shape == 'sphere' ? distance(aim, c) <= size && lineOfSight(aim, c)
+        : shape == 'cylinder'
+          ? distance(aim, cell(c.x, c.y, aim.z)) <= size && c.z >= aim.z && c.z < aim.z + floorDiv(extra, 5) && lineOfSight(aim, c)
+        : shape == 'emanation' ? feetBetween(o, extra, c, 1) <= size && !within(c, o, extra) && clearLine(o, extra, c, 1)
+        : shape == 'cube'
+          ? cel.bind(n, floorDiv(size, 5), cel.bind(low, aim.offset(0 - floorDiv(n - 1, 2), 0 - floorDiv(n - 1, 2), 0),
+              within(c, low, n) && lineOfSight(aim, c)))
+        : shape == 'block'
+          ? within(c, aim, floorDiv(size, 5))
+            && lineOfSight(cell(clamp(aim.x, o.x, o.x + extra - 1), clamp(aim.y, o.y, o.y + extra - 1), clamp(aim.z, o.z, o.z + extra - 1)), c)
+        : shape == 'cone' ? aim != o && inBeam(o, aim.x - o.x, aim.y - o.y, aim.z - o.z, c) && distance(o, c) <= size && lineOfSight(o, c)
+        : shape == 'line'
+          ? aim != o && distance(o, c) <= size && lineOfSight(o, c)
+            && range(max(1, floorDiv(extra, 5))).exists(k, cel.bind(shift, k % 2 == 1 ? floorDiv(k + 1, 2) : 0 - floorDiv(k, 2),
+              along(o, aim, abs(aim.x - o.x) >= abs(aim.y - o.y) ? c.offset(0, shift, 0) : c.offset(shift, 0, 0))))
+        : false
+  beamFrom:
+    doc: >-
+      The origin of an area with its caster's space at `from`, toward `aim`. A Cone or a Line starts at the cell of the
+      space nearest the aim, so from any side of it and never back through it. Any other shape keeps `from`.
+    params: { shape: areaShape, from: cell, side: int, aim: cell }
+    type: cell
+    value: >-
+      shape == 'cone' || shape == 'line'
+        ? cell(clamp(aim.x, from.x, from.x + side - 1), clamp(aim.y, from.y, from.y + side - 1), clamp(aim.z, from.z, from.z + side - 1))
+        : from
+  catches:
+    doc: Whether an area takes in any cell of a space.
+    params: { shape: areaShape, o: cell, aim: cell, size: int, extra: int, at: cell, side: int }
+    type: bool
+    value: "spaceAt(at, side).exists(c, areaCell(shape, o, aim, size, extra, c))"
+  originAt:
+    doc: >-
+      Where an area put at a point comes into being: there, or at the last cell the line reaches, when the caster has no
+      line to it.
+    params: { from: cell, at: cell }
+    type: cell
+    value: >-
+      lineOfSight(from, at) ? at : cel.bind(seen, lineCells(from, at).filter(x, lineOfSight(from, x) && !solid(x)),
+        seen.size() == 0 ? from : seen[seen.size() - 1])
+  blocksAbout:
+    doc: The lowest corner of each block of `n` cells on a side that touches a space of `side` with a face.
+    params: { from: cell, side: int, n: int }
+    type: list<cell>
+    value: >-
+      cel.bind(m, n + side - 1, range(6 * m * m).map(i,
+        cel.bind(a, floorDiv(i, 6) % m - n + 1, cel.bind(b, floorDiv(i, 6 * m) - n + 1,
+          from.offset(
+            i % 6 == 0 ? side : (i % 6 == 1 ? 0 - n : a),
+            i % 6 == 2 ? side : (i % 6 == 3 ? 0 - n : (i % 6 < 2 ? a : b)),
+            i % 6 == 4 ? side : (i % 6 == 5 ? 0 - n : b))))))
+  aimsFor:
+    doc: >-
+      The aims that would catch one space, of those an area may be given. A Cone or a Line may be turned toward any cell
+      within its length of the space it comes from.
+    params: { shape: areaShape, from: cell, side: int, reach: int, size: int, extra: int, at: cell, takes: int }
+    type: list<cell>
+    value: >-
+      (shape == 'emanation' ? [from]
+        : shape == 'cone' || shape == 'line' ? cellsWithin(from, size + 5 * (side - 1))
+        : shape == 'block' ? blocksAbout(from, side, floorDiv(size, 5))
+        : cellsWithin(at, size + 5 * (takes - 1)).filter(p, inBounds(p) && distance(from, p) <= reach && lineOfSight(from, p)))
+      .filter(p, shape == 'sphere' && takes == 1 ? distance(p, at) <= size && lineOfSight(p, at)
+        : shape == 'cone' && takes == 1 && side == 1
+          ? p != from && inBeam(from, p.x - from.x, p.y - from.y, p.z - from.z, at) && distance(from, at) <= size && lineOfSight(from, at)
+        : catches(shape, beamFrom(shape, from, side, p), p, size, extra, at, takes))
+  areaAims:
+    doc: >-
+      One aim for each different set of the spaces an area would catch, among those whose first catch is space `mark`. It
+      is the one whose farthest catch is nearest, then the first in the space's order.
+    params: { shape: areaShape, from: cell, side: int, reach: int, size: int, extra: int, at: "list<cell>", takes: "list<int>", mark: int }
+    type: list<cell>
+    # A Sphere's catch of a one-cell creature is written out, and what is too far is passed over, as a call costs more.
+    value: >-
+      cel.bind(points, aimsFor(shape, from, side, reach, size, extra, at[mark], takes[mark]).filter(p, !range(mark).exists(j,
+            shape == 'sphere' && takes[j] == 1 ? distance(p, at[j]) <= size && lineOfSight(p, at[j])
+              : (!(shape in ['sphere', 'cone', 'line']) || distance(shape == 'sphere' ? p : from, at[j]) <= size + 5 * (takes[j] + side - 2))
+                && catches(shape, beamFrom(shape, from, side, p), p, size, extra, at[j], takes[j]))),
+        cel.bind(hits, points.map(p, range(at.size()).filter(j, j >= mark && (
+            shape == 'sphere' && takes[j] == 1 ? distance(p, at[j]) <= size && lineOfSight(p, at[j])
+              : (!(shape in ['sphere', 'cone', 'line']) || distance(shape == 'sphere' ? p : from, at[j]) <= size + 5 * (takes[j] + side - 2))
+                && catches(shape, beamFrom(shape, from, side, p), p, size, extra, at[j], takes[j])))),
+          cel.bind(keys, hits.map(t, t.map(j, string(j)).join(',')),
+            keys.distinct().map(k,
+              cel.bind(same, range(points.size()).filter(i, keys[i] == k),
+                cel.bind(caught, hits[same[0]].map(j, at[j]),
+                  sortBy(same.map(i, points[i]), same.map(i, caught.map(q, distance(points[i], q)).max())).first()))))))
+
 enums:
+  areaShape: [none, sphere, emanation, cylinder, cube, block, cone, line]
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
   grip: [none, poor, good]

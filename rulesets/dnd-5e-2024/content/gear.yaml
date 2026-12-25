@@ -1,7 +1,7 @@
 # Adventuring gear, tools and a few magic items, each priced in Copper Pieces. A scenario places one to a copy.
 format: 4
 content: { id: gear, version: 0.1.0, title: Gear }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 entries:
   potion-of-healing:
     kind: item
@@ -163,3 +163,16 @@ entries:
   oil-of-etherealness:
     kind: item
     fields: { name: Oil of Vanishing, category: potion, rarity: rare, consumable: true, useCost: free, applySeconds: 600, administer: true, imposes: invisible, lasts: 3600 }
+  # What casters carry for Material components.
+  component-pouch:
+    kind: item
+    fields: { name: Component Pouch, pouch: true, weight: 2, price: 2500, craftTool: leatherworkers }
+  arcane-focus-wand:
+    kind: item
+    fields: { name: Wand (Arcane Focus), focusFor: [sorcerer, warlock, wizard], weight: 1, price: 1000, craftTool: woodcarvers }
+  druidic-focus-staff:
+    kind: item
+    fields: { name: Wooden Staff (Druidic Focus), focusFor: [druid, ranger], weight: 4, price: 500, craftTool: woodcarvers }
+  holy-symbol-amulet:
+    kind: item
+    fields: { name: Amulet (Holy Symbol), focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }

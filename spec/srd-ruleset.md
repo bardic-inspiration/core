@@ -49,7 +49,7 @@ a gate-checked measure of how much of the SRD it covers.
 - **The ruleset is the format's proof.** A rule the format cannot express is a
   gap in the format, never code in the ruleset (`INV-1`). The hard cases,
   [size and height](../docs/rulesets/dnd-5e-2024.md#position), [changing form](#stat-blocks-and-forms),
-  and [multiclass slots](#spell-slots), need nothing that
+  and [multiclass slots](../docs/rulesets/dnd-5e-2024.md#spellcasting), need nothing that
   [`SPEC.md`](../SPEC.md) and the format don't have.
 - **Its completeness is its own.** How much of the SRD it models is measured
   by its ledger and carried by its `version`; core's quality bars do not
@@ -122,14 +122,15 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment)
 
 ### The `combat` module
 
-Requires `[core, equipment]`. It is built, but for [areas](#areas) and the Gameplay Toolbox's units (traps, poisons,
+Requires `[core, equipment]`. It is built, but for [where a lasting area is offered](#areas) and the Gameplay Toolbox's units (traps, poisons,
 contagions, curses and environmental effects): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
 
 ### The `magic` module
 
 Requires `[core, equipment, combat]`. Owns:
 
-`spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, [spell slots](#spell-slots) and pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds).
+It is built, but for the spell forms that last (terrain, summon, shapeshift), rituals, concentration and timed
+durations (`expiresAt` in seconds): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting).
 
 ### The `characters` module
 
@@ -172,61 +173,21 @@ in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-20
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** Which cells an area covers, and which points a spell is offered.
-[Cover](../docs/rulesets/dnd-5e-2024.md#cover) is built, measured from the origin for an area's saving
-throw.
+**What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) and the
+points an area that is over at once is offered are built.
 
 **Shape.**
 
-- **Areas** are sets of cells, measured from a point of origin that is a cell. A
-  cell is in the area only when the origin has `lineOfSight` to it, and a
-  creature is caught when any cell of its space is in. Cover against an area's
-  saving throw is measured from the origin.
-
-  | Shape | Its cells |
-  |---|---|
-  | Sphere | Within the radius of the origin, by `distance` |
-  | Emanation | Within the distance of the creature's space, outside it, with a line from any of its cells |
-  | Cylinder | Within the radius on the level, from the origin's level up through the height, or down when the origin is its top |
-  | Cube | A block of cells. One aimed at a point stands on it, the origin in the middle of its lowest level, or next to the middle toward lower `x` and `y`. One that comes from a creature touches its space with a face, anywhere along it, and the origin is the creature's cell nearest the block |
-  | Cone | Within the length by `distance`, and off the axis by no more than half the distance along it. The origin is left out |
-  | Line | Within the length by `distance`, and off the axis by no more than half of 5 feet. The origin is left out. A wider Line adds rows beside it, lower `x`, then `y`, first |
-
-  For a cell `d` from the origin and an axis `v`, with `s = d·v`, a Cone holds
-  it when `s > 0` and `4 (d·d)(v·v) <= 5 s²`, and a Line when `s > 0` and `4
-  ((d·d)(v·v) - s²) <= v·v`. Both are whole numbers.
-- **Any point may be aimed at**, on the ground or in the air, that is in range,
-  isn't filled, and has a line from the caster's space. What differs is how it
-  is offered:
-
-  - **An area that is over at once** (Fireball, a Cone, a Line) is offered one
-    point for each different set of creatures it would catch, among those the
-    caster recalls, itself and its allies included. The point is the one whose
-    farthest catch is nearest, then the first in the space's order.
-    Why: two points that catch the same creatures are the same choice. In open
-    air they are hundreds of options, and as sets a few.
-  - It has two params: `mark`, a key of `recall.contact`, and `at`, the points
-    whose first catch is `mark`, in key order. `at` looks only within the area's
-    size of `mark`. The slot level comes after both, so the points are worked
-    out once.
-  - A shape that comes from the caster is offered the same way, over directions
-    in place of points: to each cell 15 feet away, 218 in open air, and to each
-    creature the caster recalls. A Cube is offered over the blocks that touch
-    the caster.
-  - **What stays, or arrives** (a cloud, a wall, a summoned creature, a
-    teleport) is offered each cell in range that the ground holds up, as a flat
-    map would offer each square, with a [ranged](../docs/format.md#intents)
-    `up`: the feet above that cell, in steps of 5, to the first filled cell or
-    the end of the range. `up` is 0 for a spell whose text puts it on the
-    ground. A cell is offered when the caster has a line to it, or to a cell
-    above it that `up` can reach. A wall is aimed at its middle, and a prompt
-    then asks which of four ways it runs.
-  - An area put at a point with no line to it comes into being at the last cell
-    the line reaches, as the SRD says of an unseen point. A creature that would
-    arrive at one, or where its whole space doesn't fit, appears in the nearest
-    free space that the caster has a line to.
-- A test compares the sets offered with those of every point in range, worked
-  out one by one.
+- **What stays, or arrives** (a cloud, a wall, a summoned creature, a
+  teleport) is offered each cell in range that the ground holds up, as a flat
+  map would offer each square, with a [ranged](../docs/format.md#intents)
+  `up`: the feet above that cell, in steps of 5, to the first filled cell or
+  the end of the range. `up` is 0 for a spell whose text puts it on the
+  ground. A cell is offered when the caster has a line to it, or to a cell
+  above it that `up` can reach. A wall is aimed at its middle, and a prompt
+  then asks which of four ways it runs.
+- A creature that would arrive where its whole space doesn't fit appears in the
+  nearest free space that the caster has a line to.
 
 **Not changing.** What a ranged param is, and that a gate can't read one.
 
@@ -284,43 +245,6 @@ everything it replaced would have to be copied back.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
-## Spell slots
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** One table gives the slots of every caster, of one class or several, with Pact
-Magic beside it.
-
-**Shape.**
-
-- **Caster level** is `casterLevel`, a [composed derived
-  value](../docs/format.md#composed-derived-values) of `magic` with `combine: sum`. The
-  Bard, Cleric, Druid, Sorcerer, and Wizard modules each add their class's level
-  as a source. The Paladin and Ranger modules add theirs to a second one,
-  `halfCasterLevel`, whose own source is 0, and `magic`'s own source of
-  `casterLevel` is half of that, rounded up. A Paladin 1 / Ranger 1 has caster level 1, and a Ranger 4 /
-  Sorcerer 3 has 5.
-  Why: the SRD halves "your levels in the Paladin and Ranger classes", so they
-  are added before they are halved.
-- **The Multiclass Spellcaster table** gives the slots at each level for that
-  caster level. It matches every single class's own table, so there is no
-  single-class case.
-- **What is stored is what was spent and what was created**, by slot level, each
-  a `carry` field. What is left is the table's number, and those created, less
-  those spent, never below 0. Created slots are those a feature such as Font of
-  Magic makes, which may be of a level the table does not give. A long rest
-  clears both.
-  Why: a level gained with slots spent then follows the table.
-- **Pact Magic is a second pool**, with a count and one slot level from the
-  Warlock level, and its own `carry` field for slots spent. A short rest or a
-  long rest clears it.
-- **Casting** chooses the slot level, then the pool, whose domain depends on the
-  level. A Warlock 3 / Wizard 3 is offered level 2 from either.
-
-**Not changing.** Which spells a character may prepare, which each class works out alone.
-
-**Makes false.** Nothing found.
-
 ## Characters
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
@@ -348,7 +272,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   - a scenario declares character `slots` whose `fields` (position, seat,
     side) override the exported values;
   - play state that travels without being rebuilt — hit points, temporary
-    hit points, [slots spent and created](#spell-slots), spent uses, exhaustion, experience — and what a slot sets are declared
+    hit points, [slots spent and created](../docs/rulesets/dnd-5e-2024.md#spellcasting), spent uses, exhaustion, experience — and what a slot sets are declared
     `carry: true` on their fields, and so are the relations whose links play makes
     and breaks, such as what a creature carries and wields; everything else a
     character holds, the spells it knows among it, is rebuilt by replay and must match;

@@ -10,7 +10,7 @@
 # A `patrol-` entry is one the GM lets make Death Saving Throws as a character does.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 entries:
   tough-stats:
     kind: statBlock
@@ -62,14 +62,14 @@ entries:
       { name: Priest Acolyte, size: medium, cr: "1/4", hitDice: 2, ac: 13, speed: 30, ability: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }, castingAbility: wis }
   priest-acolyte:
     kind: creature
-    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], slots: { "1": 2 } }
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fullCasterLevels: 1 }
     links:
       - { rel: wields, to: mace }
       - { rel: knows, to: sacred-flame }
       - { rel: knows, to: healing-word }
   patrol-priest-acolyte:
     kind: creature
-    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true, slots: { "1": 2 } }
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true, fullCasterLevels: 1 }
     links:
       - { rel: wields, to: mace }
       - { rel: knows, to: sacred-flame }
@@ -114,7 +114,7 @@ entries:
       { name: Ember, size: medium, cr: "5", hitDice: 9, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 12, int: 17, wis: 12, cha: 11 }, saves: [int, wis] }
   ember:
     kind: creature
-    fields: { name: Ember, statBlock: [ember-stats], slots: { "1": 4, "2": 3, "3": 2 } }
+    fields: { name: Ember, statBlock: [ember-stats], fullCasterLevels: 5, noMaterial: true }
     links:
       - { rel: wields, to: dagger }
       - { rel: knows, to: fire-bolt }
@@ -130,7 +130,7 @@ entries:
       { name: Rime, size: medium, cr: "5", hitDice: 9, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 14, int: 17, wis: 12, cha: 11 }, saves: [int, wis], resists: [fire] }
   rime:
     kind: creature
-    fields: { name: Rime, statBlock: [rime-stats], slots: { "1": 4, "2": 3, "3": 2 } }
+    fields: { name: Rime, statBlock: [rime-stats], fullCasterLevels: 5, noMaterial: true }
     links:
       - { rel: wields, to: dagger }
       - { rel: knows, to: ray-of-frost }

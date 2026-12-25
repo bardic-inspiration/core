@@ -17,7 +17,7 @@ const ITEMS = [
   { id: 'burning', kind: 'spell', fields: { name: 'Burning Hands', level: 1, form: 'save', range: 15, save: 'dex', half: true, dice: 3, die: 6, dicePerLevel: 1, damageType: 'fire' } },
   { id: 'cure', kind: 'spell', fields: { name: 'Cure Wounds', level: 1, form: 'heal', range: 5, dice: 2, die: 8, addsModifier: true } },
   { id: 'misty-step', kind: 'spell', fields: { name: 'Misty Step', level: 2, form: 'step', time: 'bonus', range: 30 } },
-  { id: 'grease', kind: 'spell', fields: { name: 'Grease', level: 1, form: 'ground', range: 60, radius: 5, leaves: 'difficult' } },
+  { id: 'grease', kind: 'spell', fields: { name: 'Grease', level: 1, form: 'ground', range: 60, size: 5, leaves: 'difficult' } },
   { id: 'bless', kind: 'spell', fields: { name: 'Held', level: 1, form: 'save', range: 60, save: 'wis', applies: 'paralyzed', concentration: true } },
 ];
 
@@ -188,7 +188,7 @@ describe('spells', () => {
   });
 
   it('takes half on a successful save, rounded down', () => {
-    const match = table([caster(['burning']), { id: 'b', at: [2, 2] }], [20, 1, 13, 4, 4, 3]);
+    const match = table([caster(['burning']), { id: 'b', at: [2, 2] }], [20, 1, 4, 4, 3, 13]);
     choose(match, 'a', 'cast', { spell: 'burning', slot: 1, target: 'b' });
     rollSaves(match);
     expect(lost(match)).toBe(5);
