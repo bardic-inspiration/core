@@ -649,6 +649,7 @@ describe('the spells in content', () => {
   it('Spirit Guardians surrounds its caster, and Polymorph turns a creature into a Wolf', () => {
     const aura = knowing('spirit-guardians', [], { b: { at: [4, 2] } }, [2, 2, 2, 1]);
     act(aura, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });
+    act(aura, 'a', 'include', { take: false });
     act(aura, 'a', 'include', { take: true });
     expect(fields(aura, 'b').hp).toBe((value(aura, 'b', 'hpMax') as number) - 6);
     const wolf = knowing('polymorph', ['wolf-stats', 'wolf-bite'], { c: { at: [2, 2], fields: { cr: '1' } } });
