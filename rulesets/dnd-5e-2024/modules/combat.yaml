@@ -908,6 +908,7 @@ reports:
       halted: bool
       blinded: bool
       shaped: bool
+      formMute: bool
       burning: bool
       shield: bool
       spareShield: bool
@@ -1712,6 +1713,7 @@ procedures:
             halted: who.halted
             blinded: who.blinded
             shaped: who.shaped
+            formMute: who.formMute
             burning: who.burning
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"

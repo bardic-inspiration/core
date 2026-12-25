@@ -31,6 +31,7 @@ kinds:
       hpPerLevel: { type: int, default: 0, public: true, doc: "Hit Points a summoned creature gains for each slot level above the spell's." }
       acPerSlot: { type: int, default: 0, public: true, doc: "Added to a summoned creature's Armor Class for each level of the slot." }
       casterAttack: { type: bool, default: false, public: true, doc: "A summoned creature attacks with its caster's spell attack bonus." }
+      shapeKeeps: { type: shapeKind, default: polymorph, public: true, doc: What a shape it gives keeps. }
       commandCosts: { type: bool, default: false, public: true, doc: "Commanding the summoned creature takes a Bonus Action, without which it Dodges." }
       outlives: { type: bool, default: false, public: true, doc: "The creature stays, out of control, when the spell ends." }
       hostile: { type: bool, default: false, public: true, doc: "The creature it brings is on no side but its own, and may turn on its summoner." }
@@ -131,7 +132,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && s.form == 'summon'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && s.form == 'summon'))
       via:
         type: string
         in: >-
@@ -188,7 +189,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'shape'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'shape'))
       via:
         type: string
         in: >-
@@ -324,7 +325,7 @@ procedures:
             <= (target.characterLevel > 0 ? 8 * target.characterLevel : tables.crEighths[target.ownCr])))
         do:
           - call: takeShape
-            with: { creature: target, form: block, keeps: "'polymorph'", temporary: blockHp(block), lasts: 0 }
+            with: { creature: target, form: block, keeps: spell.shapeKeeps, temporary: blockHp(block), lasts: 0 }
           - if: "mine.size() > 0 && target.shaped"
             then:
               - link: { rel: changes, from: "mine[mine.size() - 1]", to: "target.wears[0]" }
