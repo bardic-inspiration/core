@@ -638,7 +638,7 @@ intents:
         in: "all.ongoing.filter(w, w.id == which)"
         do:
           - call: abilityTest
-            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
             as: { found: success }
           - if: found
             then:

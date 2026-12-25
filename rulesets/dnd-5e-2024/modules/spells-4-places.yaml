@@ -299,7 +299,7 @@ reactions:
           - if: "!target.defeated && target.plane == work.caster.plane"
             then:
               - call: savingThrow
-                with: { creature: target, ability: "'dex'", dc: work.caster.spellDc }
+                with: { creature: target, ability: "'dex'", dc: work.spellDc }
                 as: { saved: saved }
               - call: strikeRay
                 with: { caster: work.caster, spell: work.spell, target: target, face: "{'red': 1, 'orange': 2, 'yellow': 3, 'green': 4, 'blue': 5, 'indigo': 6, 'violet': 7}[layer]", failed: "!saved" }
@@ -388,7 +388,7 @@ procedures:
           - if: "!who.defeated && !who.blinded && work.cells.exists(c, distance(c, who.pos) <= 20 && clearLine(who.pos, who.takes, c, 1))"
             then:
               - call: savingThrow
-                with: { creature: who, ability: "'con'", dc: work.caster.spellDc }
+                with: { creature: who, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
               - if: "!saved"
                 then:
