@@ -244,26 +244,45 @@ export function pathQueries(registry: Registry, space: () => SpaceContext): Path
   };
 
   /** The cheapest node at `to`, or undefined when no route reaches it. */
-  const towards = (ground: SpaceContext, to: Point, solve: (limit: number, done: (search: Search) => boolean) => Search): Node | undefined => {
+  const towards = (ground: SpaceContext, to: Point, farthest: number, solve: (limit: number, done: (search: Search) => boolean) => Search): Node | undefined => {
     // No step ends off the map or in a blocked cell, so nothing is searched for one.
     if (!onMap(ground, to) || ground.blocksMove(to)) return undefined;
     const index = indexOf(ground, to);
-    return solve(Infinity, (search) => search.cheapest.has(index)).cheapest.get(index);
+    const found = solve(farthest, (search) => search.cheapest.has(index)).cheapest.get(index);
+    // An earlier call on the same search may have reached farther than this one looks.
+    return found && found.cost <= farthest ? found : undefined;
+  };
+
+  /**
+   * The farthest cost a call gave after its path's params, taken off `args` so
+   * that calls which differ only in it share a search. No limit when absent.
+   */
+  const farthestOf = (name: string, args: unknown[]): number => {
+    if (args.length === registry.paths.get(name)!.params.length) return Infinity;
+    const given = args.pop() as bigint;
+    if (given < 0n) throw new RuleError('invalid-value', `space.paths.${name}: a farthest cost is 0 or more, not ${given}`);
+    return Number(given);
   };
 
   return {
-    cost: (name, start, end, args) => answer(name, start, args, (ground, from, solve) => {
-      const to = plain(end);
-      if (cellKey(from) === cellKey(to)) return 0n;
-      return BigInt(towards(ground, to, solve)?.cost ?? -1);
-    }),
-    cells: (name, start, end, args) => answer(name, start, args, (ground, from, solve) => {
-      const to = plain(end);
-      const cells: Cell[] = [];
-      if (cellKey(from) === cellKey(to)) return cells;
-      for (let node = towards(ground, to, solve); node?.from; node = node.from) cells.push(lift(node.at));
-      return cells.reverse();
-    }),
+    cost: (name, start, end, args) => {
+      const farthest = farthestOf(name, args);
+      return answer(name, start, args, (ground, from, solve) => {
+        const to = plain(end);
+        if (cellKey(from) === cellKey(to)) return 0n;
+        return BigInt(towards(ground, to, farthest, solve)?.cost ?? -1);
+      });
+    },
+    cells: (name, start, end, args) => {
+      const farthest = farthestOf(name, args);
+      return answer(name, start, args, (ground, from, solve) => {
+        const to = plain(end);
+        const cells: Cell[] = [];
+        if (cellKey(from) === cellKey(to)) return cells;
+        for (let node = towards(ground, to, farthest, solve); node?.from; node = node.from) cells.push(lift(node.at));
+        return cells.reverse();
+      });
+    },
     reachable: (name, start, budget, args) => answer(name, start, args, (_ground, _from, solve) => {
       if (budget < 0n) return [];
       const limit = Number(budget);

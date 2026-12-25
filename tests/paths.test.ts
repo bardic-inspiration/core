@@ -96,7 +96,8 @@ interface Model {
   passable?(to: Point): boolean;
 }
 
-function brute(model: Model, from: Point) {
+/** `farthest` cuts the search off: no route that costs more is ever written down. */
+function brute(model: Model, from: Point, farthest = Infinity) {
   const { width, height, levels } = model.field;
   const listed = new Map((model.field.cells ?? []).map((c) => [c.at.join(), c]));
   const solid = (p: Point) => listed.get([p.x, p.y, ...(levels ? [p.z] : [])].join())?.solid === true;
@@ -123,6 +124,7 @@ function brute(model: Model, from: Point) {
       for (const to of steps(node.at)) {
         if (model.passable && !model.passable(to)) continue;
         const cost = node.cost + model.cost(node.at, to, node.route);
+        if (cost > farthest) continue;
         const route = model.next?.(node.at, to, node.route) ?? node.route;
         const id = `${index(to)}:${route}`;
         const known = best.get(id);
@@ -201,6 +203,26 @@ describe.each([['flat', false, flat], ['vertical', true, tall]] as const)('paths
       }
       for (const budget of [0, 7, 15, 40]) {
         expect(ask(registry, on, `reachable('${rule}', a, n)`, { a: origin, n: budget }), `seed ${seed}, budget ${budget}`).toEqual(slow.reachable(budget));
+      }
+    }
+  });
+
+  it.each(rules)('agrees for %s cut off at a farthest cost', (rule, model) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const field = random(seed, vertical);
+      // One state for each cut, and one shared by all, where a search goes on from an earlier, nearer call.
+      const shared = open(registry, field);
+      for (const farthest of [0, 1, 7, 15, 40, 1000, 3]) {
+        const slow = brute({ field, ...model(field) }, origin, farthest);
+        for (const on of [open(registry, field), shared]) {
+          for (const to of slow.all) {
+            const vars = { a: origin, b: to, n: farthest };
+            const at = `seed ${seed}, farthest ${farthest}, ${JSON.stringify(to)}`;
+            expect(ask(registry, on, `pathCost('${rule}', a, b, n)`, vars), at).toBe(slow.cost(to));
+            expect(ask(registry, on, `pathCells('${rule}', a, b, n)`, vars), at).toEqual(slow.cells(to));
+          }
+          expect(ask(registry, on, `reachable('${rule}', a, n)`, { a: origin, n: farthest })).toEqual(slow.reachable(farthest));
+        }
       }
     }
   });
@@ -309,7 +331,7 @@ describe('the ruleset', () => {
     ['an unknown path', "pathCost('fly', a, a)"],
     ['a computed name', "pathCost(a.x == 0 ? 'walk' : 'walk', a, a)"],
     ['a missing param', "pathCost('clear', a, a)"],
-    ['a param too many', "pathCost('walk', a, a, 1)"],
+    ['a param too many', "pathCost('walk', a, a, 1, 2)"],
     ['a param of another type', "pathCells('clear', a, a, 1)"],
   ])('refuses a call with %s', (_name, source) => {
     expect(() => compileExpression(flat, source, { vars: { a: 'cell' } })).toThrow(/refused/);
@@ -422,4 +444,95 @@ describe('a search', () => {
     expect(match.state.game.seen).toEqual([10, 12, -1]);
   });
 
+});
+
+describe('a farthest cost', () => {
+  const corner = { x: 0, y: 0 };
+  const code = (name: string) => expect.objectContaining({ code: name });
+
+  /** A walk on a 9 by 9 map whose last cell is walled off, noting every cell the search expands. */
+  const walled = () => {
+    const expanded: Point[] = [];
+    const on = open(flat, { width: 9, height: 9, cells: [{ at: [7, 8], solid: true }, { at: [7, 7], solid: true }, { at: [8, 7], solid: true }] }, (host) => ({
+      ...host, adjacent: (cell) => { expanded.push({ ...cell }); return host.adjacent(cell); },
+    }));
+    return { on, expanded };
+  };
+  const unreachable = { a: corner, b: { x: 8, y: 8 } };
+  // A step costs 5 in every direction, so a cell's cost is 5 times the larger of its offsets.
+  const cost = (at: Point) => 5 * Math.max(at.x, at.y);
+
+  it.each([0, 4, 5, 15, 17])('stops the search: nothing past %i is expanded', (farthest) => {
+    const { on, expanded } = walled();
+    expect(ask(flat, on, `pathCost('walk', a, b, ${farthest})`, unreachable)).toBe(-1);
+    // Every cell cheaper than the farthest cost, once each: a cell at exactly that cost leads nowhere within it.
+    const side = Math.ceil(farthest / 5);
+    expect(expanded).toHaveLength(side * side);
+    for (const at of expanded) expect(cost(at)).toBeLessThan(farthest);
+  });
+
+  it('leaves the rest of the map unexpanded for a target no route reaches', () => {
+    const whole = walled();
+    expect(ask(flat, whole.on, "pathCost('walk', a, b)", unreachable)).toBe(-1);
+    const near = walled();
+    expect(ask(flat, near.on, "pathCells('walk', a, b, 10)", unreachable)).toEqual([]);
+    expect(whole.expanded).toHaveLength(77);
+    expect(near.expanded).toHaveLength(4);
+  });
+
+  it('counts a route that costs exactly that much', () => {
+    const on = open(flat, { width: 5, height: 1 });
+    const vars = { a: corner, b: { x: 3, y: 0 } };
+    expect(ask(flat, on, "pathCost('walk', a, b, 15)", vars)).toBe(15);
+    expect(ask(flat, on, "pathCells('walk', a, b, 15)", vars)).toHaveLength(3);
+    expect(ask(flat, on, "pathCost('walk', a, b, 14)", vars)).toBe(-1);
+    expect(ask(flat, on, "pathCells('walk', a, b, 14)", vars)).toEqual([]);
+    expect(ask(flat, on, "pathCost('walk', a, a, 0)", vars)).toBe(0);
+    expect(ask(flat, on, "pathCells('walk', a, a, 0)", vars)).toEqual([]);
+  });
+
+  it('answers past the limit of a search, where a call without one is refused', () => {
+    const on = open(flat, { width: 5000, height: 1 });
+    const vars = { a: corner, b: { x: 4999, y: 0 } };
+    expect(ask(flat, on, "pathCost('walk', a, b, 100)", vars)).toBe(-1);
+    expect(() => ask(flat, on, "pathCost('walk', a, b)", vars)).toThrow(code('limit'));
+    expect(ask(flat, on, "pathCost('walk', a, b, 100)", vars)).toBe(-1);
+    // A farthest cost the limit cannot reach is refused too.
+    expect(() => ask(flat, on, "pathCost('walk', a, b, 100000)", vars)).toThrow(code('limit'));
+  });
+
+  it('follows the params of the path named, though another path takes an int there', () => {
+    const rules = build(false, (d) => {
+      d.space.paths.tax = { params: { rate: 'int' }, cost: 'rate' };
+      d.space.paths.two = { params: { rate: 'int', more: 'int' }, cost: 'rate + more' };
+    });
+    const on = open(rules, { width: 4, height: 1 });
+    const vars = { a: corner, b: { x: 3, y: 0 } };
+    expect(ask(rules, on, "pathCost('walk', a, b, 7)", vars)).toBe(-1);
+    expect(ask(rules, on, "pathCost('tax', a, b, 7)", vars)).toBe(21);
+    expect(ask(rules, on, "pathCost('tax', a, b, 7, 20)", vars)).toBe(-1);
+    expect(ask(rules, on, "pathCells('tax', a, b, 7, 21)", vars)).toHaveLength(3);
+    expect(ask(rules, on, "pathCost('two', a, b, 3, 4)", vars)).toBe(21);
+    expect(ask(rules, on, "pathCost('two', a, b, 3, 4, 14)", vars)).toBe(-1);
+    expect(ask(rules, on, "reachable('tax', a, 14, 7)", { a: corner })).toHaveLength(3);
+  });
+
+  it('is refused below 0 when a match works it out', () => {
+    const on = open(flat, { width: 3, height: 1 });
+    for (const call of ["pathCost('walk', a, b, n)", "pathCells('walk', a, b, n)", "pathCost('walk', a, a, n)"]) {
+      expect(() => ask(flat, on, call, { a: corner, b: { x: 2, y: 0 }, n: -1 })).toThrow(code('invalid-value'));
+    }
+  });
+
+  it.each([
+    ['below 0', "pathCost('walk', a, a, -1)"],
+    ['below 0 in pathCells', "pathCells('walk', a, a, -5)"],
+    ['a decimal', "pathCost('walk', a, a, 1.5)"],
+    ['a string', "pathCost('walk', a, a, '5')"],
+    ['a bool', "pathCells('walk', a, a, true)"],
+    ['a second one', "pathCost('walk', a, a, 5, 5)"],
+    ['one after reachable\'s budget', "reachable('walk', a, 5, 5)"],
+  ])('refuses at compile time a farthest cost that is %s', (_name, source) => {
+    expect(() => compileExpression(flat, source, { vars: { a: 'cell' } })).toThrow(/refused/);
+  });
 });
