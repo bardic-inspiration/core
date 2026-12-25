@@ -26,7 +26,7 @@ kinds:
       morals: { type: string, default: neutral, doc: "`good`, `neutral` or `evil`, which a talisman reads." }
       departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
     derived:
-      breathesWater: { type: bool, value: "self.activeItems.exists(i, i.waterBreathing)" }
+      breathesWater: { type: bool, combine: any, sources: { items: "self.activeItems.exists(i, i.waterBreathing)" } }
       magicResistant: { type: bool, value: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" }
       unharmedOnSave: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.turnsSpells)" } }
       quickToAct: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.initiativeAdvantage)" } }

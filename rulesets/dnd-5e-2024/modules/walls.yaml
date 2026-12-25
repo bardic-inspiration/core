@@ -20,6 +20,11 @@ kinds:
       wallAc: { type: int, default: 0, public: true }
       wallHp: { type: int, default: 0, public: true, doc: "The Hit Points of each 10 feet of it, or 0 for one that can't be damaged." }
       wallMaterial: { type: material, default: stone, public: true }
+      wallVulnerable: { type: list<damageType>, default: [], public: true }
+      wallImmune: { type: list<damageType>, default: [], public: true }
+      sided: { type: bool, default: false, public: true, doc: Its caster chooses a side of it though it pushes nothing. }
+      hurtsPushed: { type: bool, default: false, public: true, doc: What it pushes aside as it appears is affected too. }
+      lingerTypes: { type: list<damageType>, default: [], public: true, doc: "The damage type it deals once it has appeared, where that differs." }
 
   ongoing:
     fields:
@@ -152,7 +157,7 @@ intents:
       - if: works
         then:
           # Which way it runs, and to which side it pushes, is asked once the casting stands.
-          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier" } }
+          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
           - prompt:
               agent: actor
               offer: [runWall]
@@ -183,6 +188,7 @@ procedures:
             range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
               .filter(p, inBounds(p))
       - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.damageType: spell.damageType }
+      - let: { shoved: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
       - if: "spell.leaves == 'rock' || spell.barrier"
         then:
           - each: whom
@@ -207,6 +213,8 @@ procedures:
                     size: "'large'"
                     magical: "true"
                     toughness: spell.wallHp
+                    vulnerable: spell.wallVulnerable
+                    immune: spell.wallImmune
                     statedAc: spell.wallAc
                     wallOf: work.id
                     span: part
@@ -214,10 +222,15 @@ procedures:
       - if: spell.onAppear
         then:
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells))"
+            in: >-
+              all.creature.filter(c, !c.defeated && (spaceAt(c.pos, c.takes).exists(p, p in cells)
+                || spell.hurtsPushed && c.id in shoved))
             do:
               - call: affectArea
                 with: { work: work, target: caught, when: "'appear'" }
+      - if: "spell.lingerTypes.size() > 0"
+        then:
+          - set: { work.damageType: "spell.lingerTypes[0]" }
 
   pushAside:
     doc: Moves a creature a wall cuts through to the nearest space clear of it on the side chosen. It is not moving, so nothing is provoked.
