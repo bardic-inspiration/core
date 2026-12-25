@@ -1,0 +1,430 @@
+# Gin rummy. A game of melds and hidden hands: two players draw and discard
+# until one knocks, lays the hand down, and the other lays cards off on it.
+# Cards are the kit's integers 0 to 51: suit is `c % 4`, and `c / 4` runs from
+# the twos up to the aces. Gin counts the ace low, so a card's rank here is
+# `rankOf(c)`, 0 for an ace up to 12 for a king.
+#
+# Who knows what is written out. Scores, the top of the discard pile, the size
+# of the stock, the card a player may not throw and the melds on the table are
+# public. A hand is reported to its owner alone, with the deadwood it holds.
+# The pile beneath its top card and the stock are told to no one.
+format: 4
+ruleset: { id: gin-rummy, version: 0.1.0, title: Gin rummy }
+
+# Nothing in the rules reads a position. A map has a place for the stock and the
+# pile, for whoever draws the table.
+space:
+  grid: none
+  places: [stock, pile]
+  map: { standard: table }
+
+uses:
+  - { pattern: deck, with: { name: stock, fill: fill, draw: drawCard } }
+
+enums:
+  phase: [deal, upcard, forced, play, knock, done]
+  finish: [none, knock, gin, bigGin, undercut, void]
+
+globals:
+  target: int
+  hand: { type: int, default: 0 }
+  dealer: { type: int, default: 1 }
+  phase: { type: phase, default: done }
+  stockCount: { type: int, default: 0, public: true, doc: The cards left in the stock. }
+  discard: { type: list<int>, default: [], visible: false }
+  top: { type: int, default: -1, public: true, doc: "The card on top of the discard pile, or -1." }
+  turn: { type: int, default: 0 }
+  passes: { type: int, default: 0 }
+  drew: { type: bool, default: false }
+  barred: { type: int, default: -1, public: true, doc: The card taken from the pile this turn. It may not be discarded. }
+  knocker: { type: int, default: -1 }
+  finish: { type: finish, default: none }
+
+functions:
+  rankOf:
+    doc: A card's rank in gin, where the ace is low.
+    params: { c: int }
+    type: int
+    value: "(c / 4 + 1) % 13"
+  pips:
+    params: { c: int }
+    type: int
+    value: "min(10, rankOf(c) + 1)"
+  countOf:
+    params: { held: "list<int>" }
+    type: int
+    value: "held.map(c, pips(c)).sum()"
+  meldsIn:
+    doc: Every meld the cards hold. Index 0 is the empty meld, "no meld here".
+    params: { held: "list<int>" }
+    type: list<list<int>>
+    value: >-
+      [held.filter(c, false)]
+      + range(65).filter(i, cel.bind(g, held.filter(c, c / 4 == i / 5).size(), i % 5 == 4 ? g >= 3 : g == 4))
+          .map(i, held.filter(c, c / 4 == i / 5 && c % 4 != i % 5))
+      + range(held.size() * 11).filter(i, cel.bind(c, held[i / 11], cel.bind(len, i % 11 + 3,
+            rankOf(c) + len <= 13 && range(len).all(k, (((rankOf(c) + k + 12) % 13) * 4 + c % 4) in held))))
+          .map(i, cel.bind(c, held[i / 11], range(i % 11 + 3).map(k, ((rankOf(c) + k + 12) % 13) * 4 + c % 4)))
+  spreadsOf:
+    doc: >-
+      Every way to lay down up to three of the melds that share no card, as
+      `a * n * n + b * n + c` for `n` melds. Eleven cards hold no more than three.
+    params: { m: "list<list<int>>" }
+    type: list<int>
+    value: >-
+      cel.bind(n, m.size(),
+        cel.bind(ps, range(n * n).filter(p, p / n == 0 || (p / n < p % n && !m[p / n].exists(x, x in m[p % n]))),
+          cel.bind(k, ps.size(),
+            range(n * k).filter(t, cel.bind(a, t / k, cel.bind(p, ps[t % k],
+                a == 0 || (a < p / n && !m[a].exists(x, x in m[p / n] || x in m[p % n])))))
+              .map(t, t / k * n * n + ps[t % k]))))
+  spreadCounts:
+    doc: The count each spread takes off the hand.
+    params: { m: "list<list<int>>", ways: "list<int>" }
+    type: list<int>
+    value: >-
+      cel.bind(w, m.map(g, countOf(g)), cel.bind(n, m.size(),
+        ways.map(s, w[s / (n * n)] + w[s / n % n] + w[s % n])))
+  deadwoodOf:
+    doc: The count of the cards that no meld of the best spread holds.
+    params: { held: "list<int>" }
+    type: int
+    value: "cel.bind(m, meldsIn(held), countOf(held) - spreadCounts(m, spreadsOf(m)).max())"
+  bestsOf:
+    doc: Every spread that leaves the least deadwood.
+    params: { m: "list<list<int>>" }
+    type: list<int>
+    value: >-
+      cel.bind(ways, spreadsOf(m), cel.bind(taken, spreadCounts(m, ways), cel.bind(most, taken.max(),
+        range(ways.size()).filter(i, taken[i] == most).map(i, ways[i]))))
+  leftOf:
+    doc: For each card, the deadwood left once it is discarded, in the order the cards are given.
+    params: { held: "list<int>" }
+    type: list<int>
+    value: >-
+      cel.bind(m, meldsIn(held), cel.bind(n, m.size(), cel.bind(ways, spreadsOf(m), cel.bind(taken, spreadCounts(m, ways),
+        cel.bind(total, countOf(held),
+          held.map(x, total - pips(x)
+            - range(ways.size()).filter(i, !(x in m[ways[i] / (n * n)]) && !(x in m[ways[i] / n % n]) && !(x in m[ways[i] % n]))
+                .map(i, taken[i]).max()))))))
+  takeHelps:
+    doc: Whether taking this card, then throwing another, would leave less deadwood.
+    params: { held: "list<int>", card: int }
+    type: bool
+    value: >-
+      cel.bind(more, held + [card], cel.bind(left, leftOf(more),
+        range(held.size()).map(i, left[i]).min() < deadwoodOf(held)))
+
+kinds:
+  player:
+    public: true
+    agent: { seat: seat }
+    fields:
+      seat: { type: seat, public: true }
+      chair: { type: int, public: true }
+      score: { type: int, default: 0, public: true }
+      boxes: { type: int, default: 0, public: true }
+      hand:
+        type: list<int>
+        default: []
+        visible: "viewer == self || (game.phase == 'knock' && self.chair == game.knocker)"
+    derived:
+      melds: { type: "list<list<int>>", value: "meldsIn(self.hand)" }
+      deadwood: { type: int, value: "deadwoodOf(self.hand)" }
+    checks:
+      - { that: "self.hand.size() <= 11", message: a hand holds at most eleven cards }
+      - { that: "self.score >= 0", message: a score cannot go below zero }
+      - that: >-
+          game.phase == 'done' || game.phase == 'deal'
+          || all.player.map(p, p.hand.size()).sum() + game.stock.size() + game.discard.size()
+             + all.meld.map(m, m.cards.size()).sum() == 52
+        message: the pack has fifty-two cards
+
+  meld:
+    public: true
+    doc: A meld laid on the table at a knock. Everyone sees it.
+    fields:
+      cards: { type: list<int>, public: true }
+    derived:
+      isSet: { type: bool, value: "self.cards[0] / 4 == self.cards[1] / 4" }
+      low: { type: int, value: "self.cards.map(c, rankOf(c)).min()" }
+      high: { type: int, value: "self.cards.map(c, rankOf(c)).max()" }
+
+reports:
+  hand:
+    recall: false
+    fields: { cards: "list<int>", left: "list<int>", deadwood: int }
+  theirs:
+    fields: { card: int }
+  layout:
+    # One way the knocker may lay the hand down: its melds end to end, and how many cards each has.
+    recall: false
+    fields: { cards: "list<int>", sizes: "list<int>" }
+  result:
+    recall: false
+    fields: { finish: finish, winner: string, points: int }
+
+signals:
+  hand.scored: { params: { finish: finish, points: int } }
+
+procedures:
+  tell:
+    params: { player: player }
+    do:
+      - observe:
+          to: player
+          report: hand
+          key: "'hand'"
+          with:
+            cards: player.hand
+            left: "player.hand.size() == 11 ? leftOf(player.hand) : player.hand.filter(c, false)"
+            deadwood: player.deadwood
+
+  drawToHand:
+    params: { player: player }
+    do:
+      - call: drawCard
+        as: { card: card }
+      - set: { player.hand: "sortBy(player.hand + [card], player.hand + [card])", game.stockCount: "game.stock.size()" }
+
+  discardPile:
+    doc: Puts the pile's cards as given, and shows the top one.
+    params: { cards: "list<int>" }
+    do:
+      - set: { game.discard: cards, game.top: "cards.size() > 0 ? cards[cards.size() - 1] : -1" }
+
+  deal:
+    do:
+      - set: { game.phase: "'deal'", game.hand: "game.hand + 1", game.knocker: -1, game.finish: "'none'", game.passes: 0, game.barred: -1 }
+      - call: fill
+      - call: discardPile
+        with: { cards: "[]" }
+      - each: player
+        in: all.player
+        do:
+          - set: { player.hand: "[]" }
+          - withdraw: { to: player, report: result }
+      - let: { order: "sortBy(all.player, all.player.map(p, p.chair == game.dealer ? 1 : 0))" }
+      - each: round
+        in: range(10)
+        do:
+          - each: player
+            in: order
+            do:
+              - call: drawToHand
+                with: { player: player }
+      - call: drawCard
+        as: { up: card }
+      - call: discardPile
+        with: { cards: "[up]" }
+      - set: { game.stockCount: "game.stock.size()", game.turn: "order[0].chair", game.phase: "'upcard'" }
+      - each: player
+        in: order
+        do:
+          - call: tell
+            with: { player: player }
+
+  layDown:
+    doc: The knocker's best melds go on the table, the other player lays off, and the hand is scored.
+    do:
+      - let:
+          k: "all.player.filter(p, p.chair == game.knocker).first()"
+          d: "all.player.filter(p, p.chair != game.knocker).first()"
+      - let: { n: "k.melds.size()", ways: bestsOf(k.melds) }
+      - let: { code: "ways[0]" }
+      - if: "ways.size() > 1"
+        then:
+          - each: i
+            in: "range(ways.size())"
+            do:
+              - observe:
+                  to: k
+                  report: layout
+                  key: "string(i)"
+                  with:
+                    cards: "k.melds[ways[i] / (n * n)] + k.melds[ways[i] / n % n] + k.melds[ways[i] % n]"
+                    sizes: "[ways[i] / (n * n), ways[i] / n % n, ways[i] % n].filter(j, j > 0).map(j, k.melds[j].size())"
+          - prompt: { agent: k, offer: [arrange], as: { chosen: pick }, default: { pick: 0 } }
+          - let: { code: "ways[chosen]" }
+          - withdraw: { to: k, report: layout }
+      - let: { picks: "[code / (n * n), code / n % n, code % n].filter(i, i > 0)" }
+      - let: { groups: "picks.map(i, k.melds[i])" }
+      - each: g
+        in: groups
+        do:
+          - create: { kind: meld, as: laid, fields: { cards: g } }
+      - set: { k.hand: "k.hand.filter(c, !groups.exists(g, c in g))" }
+      - let: { kd: countOf(k.hand) }
+      - if: "kd > 0"
+        then:
+          - prompt: { agent: d, offer: [layOff, stand], repeat: true }
+      - let: { dd: d.deadwood }
+      - let:
+          finish: "kd == 0 ? (groups.map(g, g.size()).sum() == 11 ? 'bigGin' : 'gin') : dd <= kd ? 'undercut' : 'knock'"
+      - let:
+          winner: "finish == 'undercut' ? d : k"
+          points: "finish == 'bigGin' ? dd + 31 : finish == 'gin' ? dd + 25 : finish == 'undercut' ? kd - dd + 25 : dd - kd"
+      - set: { winner.score: "winner.score + points", winner.boxes: "winner.boxes + 1", game.finish: finish, game.dealer: "winner == k ? d.chair : k.chair" }
+      - emit: hand.scored
+        with: { finish: finish, points: points }
+      - each: player
+        in: all.player
+        do:
+          - observe: { to: player, report: result, key: "'result'", with: { finish: finish, winner: winner.id, points: points } }
+
+  clear:
+    do:
+      - each: laid
+        in: all.meld
+        do:
+          - destroy: laid
+      - each: player
+        in: all.player
+        do:
+          - set: { player.hand: "[]" }
+          - withdraw: { to: player, report: hand }
+          - withdraw: { to: player, report: theirs }
+          - forget: { to: player, report: theirs }
+
+intents:
+  pass:
+    actor: player
+    effects:
+      - set: { game.passes: "game.passes + 1", game.turn: "1 - game.turn" }
+      - if: "game.passes == 2"
+        then:
+          - set: { game.phase: "'forced'" }
+
+  draw:
+    actor: player
+    effects:
+      - call: drawToHand
+        with: { player: actor }
+      - set: { game.drew: true, game.barred: -1, game.phase: "'play'" }
+      - call: tell
+        with: { player: actor }
+
+  take:
+    actor: player
+    gate: "game.top >= 0"
+    effects:
+      - let: { card: game.top }
+      - call: discardPile
+        with: { cards: "game.discard.filter(c, c != card)" }
+      - set:
+          actor.hand: "sortBy(actor.hand + [card], actor.hand + [card])"
+          game.drew: true
+          game.barred: card
+          game.phase: "'play'"
+      - each: other
+        in: "all.player.filter(p, p != actor)"
+        do:
+          - observe: { to: other, report: theirs, key: "string(card)", with: { card: card } }
+      - call: tell
+        with: { player: actor }
+
+  discard:
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards.filter(c, c != game.barred)" }
+    effects:
+      - set: { actor.hand: "actor.hand.filter(c, c != card)", game.barred: -1 }
+      - call: discardPile
+        with: { cards: "game.discard + [card]" }
+      - each: other
+        in: "all.player.filter(p, p != actor)"
+        do:
+          - withdraw: { to: other, report: theirs, key: "string(card)" }
+      - call: tell
+        with: { player: actor }
+
+  knock:
+    actor: player
+    params:
+      card:
+        type: int
+        in: >-
+          range(reports.hand[0].fields.cards.size())
+            .filter(i, reports.hand[0].fields.left[i] <= 10 && reports.hand[0].fields.cards[i] != game.barred)
+            .map(i, reports.hand[0].fields.cards[i])
+    effects:
+      - set: { actor.hand: "actor.hand.filter(c, c != card)", game.barred: -1, game.knocker: actor.chair, game.phase: "'knock'" }
+      - call: discardPile
+        with: { cards: "game.discard + [card]" }
+
+  bigGin:
+    doc: Lay down all eleven cards, with nothing to discard.
+    actor: player
+    gate: "reports.hand[0].fields.cards.size() == 11 && reports.hand[0].fields.deadwood == 0"
+    effects:
+      - set: { game.barred: -1, game.knocker: actor.chair, game.phase: "'knock'" }
+
+  arrange:
+    doc: Choose which of the equally good spreads to lay down.
+    actor: player
+    params:
+      option: { type: string, in: "reports.layout.map(r, r.key)" }
+    returns: { pick: int }
+    effects:
+      - let: { pick: "int(option)" }
+
+  layOff:
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards" }
+      on:
+        type: meld
+        in: >-
+          all.meld.filter(m, m.isSet
+            ? m.cards[0] / 4 == card / 4
+            : m.cards[0] % 4 == card % 4 && (rankOf(card) == m.low - 1 || rankOf(card) == m.high + 1))
+    effects:
+      - set: { actor.hand: "actor.hand.filter(c, c != card)", on.cards: "sortBy(on.cards + [card], on.cards + [card])" }
+      - call: tell
+        with: { player: actor }
+
+  stand:
+    actor: player
+    effects:
+      - done: true
+
+flow:
+  - while: true
+    do:
+      - call: deal
+      - while: "game.phase == 'upcard' || game.phase == 'forced' || game.phase == 'play'"
+        do:
+          - let: { mover: "all.player.filter(p, p.chair == game.turn).first()" }
+          - set: { game.drew: false }
+          - if: "game.phase == 'upcard'"
+            then:
+              - prompt: { agent: mover, offer: [take, pass] }
+            else:
+              - if: "game.phase == 'forced'"
+                then:
+                  - prompt: { agent: mover, offer: [draw] }
+                else:
+                  - prompt: { agent: mover, offer: [draw, take] }
+          - if: game.drew
+            then:
+              - prompt: { agent: mover, offer: [discard, knock, bigGin] }
+              - if: "game.phase == 'play'"
+                then:
+                  - if: "game.stock.size() <= 2"
+                    then:
+                      - set: { game.finish: "'void'", game.phase: "'done'" }
+                      - emit: hand.scored
+                        with: { finish: "'void'", points: 0 }
+                      - each: player
+                        in: all.player
+                        do:
+                          - observe: { to: player, report: result, key: "'result'", with: { finish: "'void'", winner: "''", points: 0 } }
+                    else:
+                      - set: { game.turn: "1 - game.turn" }
+      - if: "game.phase == 'knock'"
+        then:
+          - call: layDown
+      - call: clear
+      - set: { game.phase: "'done'" }
+      - validate: true
+      - evaluateEnd: hand

@@ -31,6 +31,7 @@ What each one models and who is told what: the worked examples of
 - [Battleship](rulesets/battleship.md)
 - [Checkers](rulesets/checkers.md)
 - [Chess](rulesets/chess.md)
+- [Gin rummy](rulesets/gin-rummy.md)
 - [The 5e slice](rulesets/dnd-5e-2024-slice.md)
 - [Hold 'em](rulesets/holdem.md)
 - [Junkyard](rulesets/junkyard.md)

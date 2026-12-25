@@ -1,0 +1,37 @@
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: gin-rummy, version: 0.1.0 }
+
+behaviors:
+  knocker:
+    doc: Takes the pile's card when that lowers its deadwood, throws the card that leaves least deadwood, and knocks as soon as it may.
+    scores:
+      take: "takeHelps(reports.hand[0].fields.cards, game.top) ? 50 : 0"
+      pass: 10
+      draw: 20
+      knock: &tidy >-
+        cel.bind(h, reports.hand[0].fields,
+          2000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      discard: >-
+        cel.bind(h, reports.hand[0].fields,
+          1000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      bigGin: 5000
+      arrange: 1
+      layOff: 50
+      stand: 1
+  hunter:
+    doc: Plays for gin. Knocks only with no deadwood left, unless six cards or fewer are left in the stock.
+    scores:
+      take: "takeHelps(reports.hand[0].fields.cards, game.top) ? 50 : 0"
+      pass: 10
+      draw: 20
+      knock: >-
+        cel.bind(h, reports.hand[0].fields, cel.bind(l, h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]],
+          l == 0 || game.stockCount <= 6 ? 2000 - 10 * l : 0))
+      discard: >-
+        cel.bind(h, reports.hand[0].fields,
+          1000 - 10 * h.left[range(h.cards.size()).filter(i, h.cards[i] == card)[0]] + min(10, card / 4 + 1))
+      bigGin: 5000
+      arrange: 1
+      layOff: 50
+      stand: 1
