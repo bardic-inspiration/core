@@ -153,7 +153,8 @@ describe('what passes through', () => {
   it('a wall of force stops one on the Ethereal Plane too', () => {
     const wall = { id: 'force', kind: 'spell', fields: { name: 'force', level: 1, form: 'wall', barrier: true, length: 25, tall: 10, range: 60, lasts: 600 } };
     const match = duel([wall as ReturnType<typeof spell>]);
-    act(match, 'a', 'castWall', { at: { x: 8, y: 2, z: 0 }, run: 'south', side: 1 });
+    act(match, 'a', 'castWall', { at: { x: 8, y: 2, z: 0 }, up: 0 });
+    act(match, 'a', 'runWall', { run: 'south', side: 1 });
     expect(read(match, 'inBounds(cell(8, 2, 0))')).toBe(false);
   });
 });

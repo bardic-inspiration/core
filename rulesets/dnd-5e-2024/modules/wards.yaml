@@ -85,6 +85,28 @@ intents:
         do:
           - set: { work.on: thing }
 
+  coverObject:
+    doc: >-
+      Ruled by the GM. Put an opaque cover over an object a lasting area is set on, which blocks it, or take the cover
+      off again.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      shut: { type: bool, in: "[true, false]" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.on == thing && thing != '' && w.placed == shut)"
+        do:
+          - if: shut
+            then:
+              - call: liftArea
+                with: { work: work }
+              - set: { work.placed: "false" }
+            else:
+              - set: { work.placed: "true" }
+              - call: layArea
+                with: { work: work }
+
   searchGlyph:
     doc: Take an action to search a place for hidden glyphs, with a Perception check.
     actor: creature

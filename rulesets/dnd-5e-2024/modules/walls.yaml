@@ -52,6 +52,11 @@ functions:
           : run == 'northeast' ? (p.x - at.x) + (p.y - at.y) : (p.y - at.y) - (p.x - at.x),
         d > 0 ? 1 : (d < 0 ? -1 : 0))
 
+reports:
+  raising:
+    recall: false
+    fields: { ring: bool, sides: bool }
+
 reactions:
   - on: thing.destroyed
     doc: A broken part of a wall leaves a gap, and what stood on it falls.
@@ -87,11 +92,21 @@ reactions:
           - let: { blocked: true }
 
 intents:
+  runWall:
+    doc: Say which way a wall being cast runs, and to which side it pushes.
+    actor: creature
+    returns: { way: wallRun, flank: int }
+    params:
+      run: { type: wallRun, in: "reports.raising[0].fields.ring ? ['east', 'south', 'northeast', 'southeast', 'ring'] : ['east', 'south', 'northeast', 'southeast']" }
+      side: { type: int, in: "reports.raising[0].fields.sides ? [1, -1] : [1]" }
+    effects:
+      - let: { way: run, flank: side }
+
   castWall:
     doc: >-
-      Cast a wall. `at` is its middle cell, or a ring's centre, and `run` the way it goes. It is offered at the cells of
-      the creatures the caster knows of and those beside them. A creature that a solid or force wall cuts through is
-      pushed to the `side` the caster chooses.
+      Cast a wall, aimed at its middle, or a ring's centre: a cell in range that the ground holds up, and `up`, the feet
+      above it. The caster is then asked which way it runs, and to which side a creature that a solid or force wall cuts
+      through is pushed.
     actor: creature
     params:
       spell:
@@ -122,10 +137,8 @@ intents:
         type: cell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            cellsWithin(me.pos, spell.range).filter(q, q.z == me.pos.z && inBounds(q)
-              && reports.contact.exists(c, distance(c.fields.pos, q) <= 5) && lineOfSight(me.pos, q)))
-      run: { type: wallRun, in: "spell.ring > 0 ? ['east', 'south', 'northeast', 'southeast', 'ring'] : ['east', 'south', 'northeast', 'southeast']" }
-      side: { type: int, in: "spell.leaves == 'rock' || spell.barrier ? [1, -1] : [1]" }
+            cellsWithin(me.pos, spell.range).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(me.pos, q)))
+      up: { type: int, range: { min: 0, max: 100, step: 5 } }
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: source
@@ -138,11 +151,20 @@ intents:
         as: { works: works }
       - if: works
         then:
+          # Which way it runs, and to which side it pushes, is asked once the casting stands.
+          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier" } }
+          - prompt:
+              agent: actor
+              offer: [runWall]
+              as: { run: way, side: flank }
+              default: { way: "'south'", flank: "1" }
+          - withdraw: { to: actor, report: raising, key: "'raising'" }
           - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == actor && w.spell.id == spell.id)" }
-          - if: "mine.size() > 0"
+          - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
+          - if: "mine.size() > 0 && inBounds(middle)"
             then:
               - call: raiseWall
-                with: { work: "mine[mine.size() - 1]", at: at, run: run, side: side }
+                with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
       - if: "via != ''"
         then:
           - emit: spell.done

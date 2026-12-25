@@ -160,6 +160,15 @@ describe('areas that are moved, slowed and drawn on things', () => {
     }
   });
 
+  it('is blocked by an opaque cover over its object', () => {
+    const match = caster(orb({ onObject: true, illumines: true, darkens: false, shroud: 'heavy' }));
+    rule(match, 'a', 'setOnObject', { thing: 'stone' });
+    rule(match, 'a', 'coverObject', { thing: 'stone', shut: true });
+    expect(read(match, 'cellAt(cell(8, 2, 0)).obscure')).toBe('none');
+    rule(match, 'a', 'coverObject', { thing: 'stone', shut: false });
+    expect(read(match, 'cellAt(cell(8, 2, 0)).obscure')).toBe('heavy');
+  });
+
   it('becomes permanent after enough castings on one place, or a full duration of Concentration', () => {
     const match = caster(orb({ permanentAfter: 1 }));
     expect(read(match, 'all.ongoing[0].left')).toBe(0);
@@ -193,5 +202,32 @@ describe('stored times', () => {
     rollSaves(match);
     rule(match, 'a', 'advanceTime', { seconds: 30 });
     expect(value(match, 'b', 'deadFor')).toBe(30);
+  });
+});
+
+describe('what combines, and what melds', () => {
+  it('counts two castings of one spell once, and takes the more recent', () => {
+    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['ward'], fields: { fullCasterLevels: 5 } }, { id: 'c', side: 'red', at: [2, 2] }, { id: 'b', side: 'blue' }],
+      { initiative: [20, 10, 1], entities: [spell('ward', { form: 'bestow', applies: 'none', acBonus: 2 })] });
+    act(match, 'a', 'cast', { spell: 'ward', target: 'c' });
+    act(match, 'a', 'endTurn');
+    act(match, 'c', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'ward', target: 'c' });
+    expect(value(match, 'c', 'armorClass')).toBe(12);
+  });
+
+  it('melds gear into a new form, which gives nothing', () => {
+    const boots = { id: 'boots-item', kind: 'item', fields: { name: 'boots', acBonus: 2 } };
+    const reg = withModule({
+      intents: { morph: { actor: 'creature', effects: [{ call: 'takeShape', with: { creature: 'actor', form: "all.statBlock.filter(b, b.id == 'wolf')[0]", keeps: "'polymorph'", temporary: '5', lasts: '0' } }] } },
+      requires: ['core'],
+    });
+    const wolf = { id: 'wolf', kind: 'statBlock', fields: { name: 'wolf', size: 'medium', cr: '1/8', hitDice: 2, speed: 40, ac: 12, ability: { str: 12, dex: 14, con: 12, int: 3, wis: 12, cha: 6 } } };
+    const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }],
+      { reg, blocks: [wolf], entities: [boots], links: [{ rel: 'holds', from: 'a', to: 'boots-item' }] });
+    expect(value(match, 'a', 'activeItems.size()')).toBe(1);
+    rule(match, 'a', 'morph', {});
+    expect(value(match, 'a', 'activeItems.size()')).toBe(0);
   });
 });

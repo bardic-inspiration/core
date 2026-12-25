@@ -25,7 +25,10 @@ const read = (match: Match, path: string): any => readState(match.registry, matc
 const cast = (match: Match, params: Record<string, unknown>) => {
   match.advance();
   rollSaves(match);
-  choose(match, 'a', 'castWall', params);
+  const { run, side, ...aim } = params;
+  choose(match, 'a', 'castWall', { ...aim, up: 0 });
+  match.advance();
+  choose(match, 'a', 'runWall', { run, side });
   match.advance();
   rollSaves(match);
 };
