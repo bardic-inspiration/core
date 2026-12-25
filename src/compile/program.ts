@@ -39,7 +39,7 @@ export interface FieldSpec {
   init?: Compiled;
   /** Who may see the value; absent when every agent may. */
   visible?: VisibleSpec;
-  /** Whether every agent knows the value, in a public kind. */
+  /** Whether every agent knows the value: a public global's, or a public field's of a public kind. */
   public: boolean;
   /** Whether an import takes an export's value as it is, where any other field must be as it was built. */
   carry: boolean;

@@ -47,6 +47,8 @@ export interface SeatRequest {
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>;
   /** The deciding agent's id, when its kind is public; so it names an entry of `entities`. */
   readonly actor?: string;
+  /** Every public global as it stands, in the order declared. Absent when the ruleset declares none. */
+  readonly game?: Readonly<Record<string, Value>>;
   readonly map?: PublicMap;
   readonly options: readonly Option[];
   /** A draw from the deciding seat's own stream: an integer in [0, count). */
@@ -88,6 +90,12 @@ export function publicEntities(registry: Registry, state: State): Record<string,
     out[entity.kind].push({ id, fields });
   }
   return deep(out);
+}
+
+/** Every public global, in the order declared, or undefined when the ruleset declares none. */
+export function publicGlobals(registry: Registry, state: State): Readonly<Record<string, Value>> | undefined {
+  const shown = [...registry.globals.values()].filter((spec) => spec.public);
+  return shown.length === 0 ? undefined : deep(Object.fromEntries(shown.map(({ name }) => [name, state.game[name]])));
 }
 
 /** The map as every agent knows it: public layers alone, where the ground differs from its defaults, in the space's order. */
@@ -211,10 +219,11 @@ export function chooseValues(
 /** Builds the geometry a map is measured with, as `loadScenario` takes it. */
 export type HostFactory = (map: SpaceMap) => SpaceHost;
 
-/** What a request shows, as a session of its own: the public entities, the evidence, the public ground. Nothing is kept between requests. */
+/** What a request shows, as a session of its own: the public entities and globals, the evidence, the public ground. Nothing is kept between requests. */
 function sessionOf(registry: Registry, request: SeatRequest, host: HostFactory): { session: Session; agent: string } {
   const agent = request.actor ?? '\u0000agent';
   const state = emptyState();
+  Object.assign(state.game, request.game);
   for (const [kind, list] of Object.entries(request.entities)) {
     for (const entity of list) state.entities[entity.id] = { kind, fields: { ...entity.fields } };
   }

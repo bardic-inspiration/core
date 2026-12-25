@@ -380,6 +380,13 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (fieldType.k === 'map') return namesPrivateKind(fieldType.val);
     return undefined;
   };
+  for (const [name, raw] of Object.entries(doc.globals ?? {})) {
+    const spec = globals.get(name)!;
+    if (!spec.public) continue;
+    const hidden = namesPrivateKind(spec.type);
+    if (hidden !== undefined) issue('invalid', `globals.${name}.public`, `global "${name}" cannot be public: its type names the private kind "${hidden}"`);
+    else if (typeof raw !== 'string' && raw.visible !== undefined) issue('invalid', `globals.${name}.public`, `global "${name}" cannot be public and also say visible`);
+  }
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const kind = kinds.get(name)!;
     if (kind.public && kindDoc.visible !== undefined) {
@@ -608,10 +615,11 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
     tables: celTables, seats: session.world.seats,
   });
-  // What a deciding agent can read: its evidence, the public map, the tables and the space's dimensions.
+  // What a deciding agent can read: its evidence, the public map, the public globals, the tables and the space's dimensions.
   const evidence = env.clone();
   evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('all', 'All');
+  if ([...globals.values()].some((spec) => spec.public)) evidence.registerVariable('game', 'Game');
 
   const environments = new WeakMap<Environment, Map<string, Environment>>();
   const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment): Environment => {
@@ -798,8 +806,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   };
   // ── Evidence scope ───────────────────────────────────────────────────────
   // A rule that shapes an offer or a score reads the deciding agent's evidence and the public map, and nothing
-  // else of the world: no `game`, `all`, entity, effect local, seat, memory or other observer. Those names are
-  // not in the environment, so a read of one, direct or through a value built from it, fails at the expression.
+  // else of the world: no private global, kind or field, effect local, seat, memory or other observer. A name that
+  // holds nothing public is not in the environment, so a read of it fails at the expression.
   const publicLayer = (name: string): boolean => (doc.space?.layers?.[name] as { public?: boolean } | undefined)?.public === true;
   /** The private layers a space rule reads, which close the map functions that use it. */
   const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
@@ -819,6 +827,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const holds = (node: Node, pattern: RegExp): boolean => childrenOf(node).some((child) => pattern.test(typeOf(child) ?? '') || holds(child, pattern));
   const CELL_TYPE = /\bCellData\b/;
   const ENTITY_TYPE = /\b(All|kind\.[A-Za-z_]\w*)\b/;
+  const GAME_TYPE = /\bGame\b/;
   /** What one derived value's own expression reads that an agent might not: a reason it cannot be read, or another derived value, in the order found. */
   type Finding = string | { kind: string; name: string };
   const findings = new Map<string, Finding[]>();
@@ -879,13 +888,16 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (kind.traversals.has(member)) return `the relation ${kindName}.${member} is private`;
     return undefined;
   };
-  /** Refuses what an agent cannot read by one member or index access: a private layer, kind, field, derived value or relation. */
+  /** Refuses what an agent cannot read by one member or index access: a private layer, global, kind, field, derived value or relation. */
   const checkAccess = (node: Node, refuseRead: (message: string) => void): void => {
     const targetType = typeOf((node.args as [Node])[0]);
     const member = namedBy(node);
     if (targetType === 'CellData') {
       if (member === undefined) refuseRead("a cell's layer must be named, not computed, in evidence");
       else if (!publicLayer(member)) refuseRead(`the layer "${member}" is private: an agent cannot read it`);
+    } else if (targetType === 'Game') {
+      if (member === undefined) refuseRead('a global must be named, not computed, in evidence');
+      else if (globals.has(member) && !globals.get(member)!.public) refuseRead(`the global "${member}" is private: an agent cannot read it`);
     } else if (targetType === 'All') {
       if (member === undefined) refuseRead('a kind must be named, not computed, in evidence');
       else if (kinds.has(member) && !kinds.get(member)!.public) refuseRead(`the kind "${member}" is private: an agent cannot list it`);
@@ -904,11 +916,12 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const own = typeOf(node);
     // Fail closed: nothing is known of what such a node reads.
     if (own === undefined) return refuseRead('the type of what it reads cannot be determined');
-    // A cell or an entity held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1]`, can be asked for
-    // any layer or member by a name the checker cannot see, so one may not be held there at all.
+    // A cell, an entity or `game` held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1]`, can be asked
+    // for any layer or member by a name the checker cannot see, so one may not be held there at all.
     if (/\bdyn\b/.test(own)) {
       if (holds(node, CELL_TYPE)) return refuseRead("a cell's layers must be named, and here its type is lost");
       if (holds(node, ENTITY_TYPE)) return refuseRead("an entity's members must be named, and here its type is lost");
+      if (holds(node, GAME_TYPE)) return refuseRead('a global must be named, and here its type is lost');
     }
     // A value of a private kind, held in any way, is an entity an agent cannot know.
     for (const named of own.matchAll(/\bkind\.([A-Za-z_]\w*)/g)) {
@@ -944,7 +957,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     return expr(source, vars, path, expected, (code, at, message) => {
       const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
       if (name !== undefined) {
-        once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
+        once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds and globals, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
       } else {
         const asked = PATH_FUNCTIONS.find((called) => message.includes(`for '${called}(`) || message.includes(`for ${called}(`) || message.includes(`: ${called}`));
         const own = asked !== undefined && !root.getDefinitions().functions.some((found) => found.name === asked);

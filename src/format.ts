@@ -38,6 +38,12 @@ export interface KindFieldDoc extends FieldDoc {
   carry?: boolean;
 }
 
+/** A fact about the match itself. */
+export interface GlobalDoc extends FieldDoc {
+  /** Whether every agent knows its value at every moment. Absent: private. */
+  public?: boolean;
+}
+
 export interface DerivedDoc {
   /** Absent only where a document adds `sources` to a composed value that another declares. */
   type?: string;
@@ -357,7 +363,7 @@ export interface RulesBody {
   enums?: Record<string, string[]>;
   tables?: Record<string, unknown>;
   space?: SpaceDoc;
-  globals?: Record<string, string | FieldDoc>;
+  globals?: Record<string, string | GlobalDoc>;
   kinds?: Record<string, KindDoc>;
   relations?: Record<string, RelationDoc>;
   signals?: Record<string, SignalDoc>;
