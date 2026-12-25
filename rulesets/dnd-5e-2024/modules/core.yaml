@@ -189,7 +189,8 @@ kinds:
       longRestWait: { type: int, default: 0, carry: true, doc: Seconds before it can start another Long Rest. }
       travelHours: { type: int, default: 0, carry: true, doc: Hours travelled since its last Long Rest. }
       winded: { type: bool, default: false, carry: true, doc: "A mount that has galloped, until it rests." }
-      aboard: { type: int, default: 0, carry: true, doc: "The miles an hour of the vehicle it travels in, or 0." }
+      aboard: { type: int, default: 0, carry: true, doc: "The speed of the vehicle it travels in, in half miles an hour, or 0." }
+      aboardHours: { type: int, default: 8, carry: true, doc: Hours a day the vehicle it travels in moves. }
       snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
       ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
@@ -319,8 +320,8 @@ kinds:
           10 + self.skillBonus[s] + (self.checkAdvantage[s] == self.checkDisadvantage[s] ? 0
             : (self.checkAdvantage[s] ? 5 : -5))
       travelFeetPerMinute: { type: int, value: "tables.paceFeetPerMinute[self.travelling]" }
-      travelMilesPerHour: { type: int, value: "self.aboard > 0 ? self.aboard : tables.paceMilesPerHour[self.travelling]" }
-      travelMilesPerDay: { type: int, value: "self.aboard > 0 ? self.aboard * 8 : tables.paceMilesPerDay[self.travelling]" }
+      travelMilesPerHour: { type: int, value: "self.aboard > 0 ? floorDiv(self.aboard, 2) : tables.paceMilesPerHour[self.travelling]" }
+      travelMilesPerDay: { type: int, value: "self.aboard > 0 ? floorDiv(self.aboard * self.aboardHours, 2) : tables.paceMilesPerDay[self.travelling]" }
       save:
         type: "map<ability,int>"
         each: a
