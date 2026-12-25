@@ -536,3 +536,44 @@ describe('a farthest cost', () => {
     expect(() => compileExpression(flat, source, { vars: { a: 'cell' } })).toThrow(/refused/);
   });
 });
+
+describe("a path's params", () => {
+  const params = { a: 'int', b: 'int' };
+  const swapped = { b: 'int', a: 'int' };
+  const toll = { params, cost: 'a * 10 + b' };
+  const extended = (open: string[], said: Record<string, unknown>): Registry => compile({
+    kit: standardKit, base: doc(false, (d) => { d.open = open; d.space.paths.toll = toll; }),
+    extensions: [{ format: 4, extension: { id: 'x', version: '1.0.0' }, extends: { id: 'routes', version: '1.0.0' }, space: { paths: { toll: said } } }],
+  });
+  const cost = (registry: Registry) => {
+    const on = open(registry, { width: 3, height: 1 });
+    return ask(registry, on, "pathCost('toll', a, b, 1, 2)", { a: { x: 0, y: 0 }, b: { x: 1, y: 0 } });
+  };
+
+  it.each([['whole', ['space.paths.toll']], ['only the params', ['space.paths.toll.params']]])(
+    'are replaced whole and in the order given where the base opens %s', (_name, opened) => {
+      expect(Number(cost(extended(opened, { params: swapped })))).toBe(21);
+    });
+
+  it.each([['closed', []], ['open only in its cost', ['space.paths.toll.cost']]])(
+    'are refused where they differ in order and the path is %s (INV-2)', (_name, opened) => {
+      expect(refusal(() => extended(opened, { params: swapped }))).toMatch(/does not mark "space\.paths\.toll\.params" open/);
+      expect(refusal(() => extended(opened, { params }))).toBe('');
+    });
+});
+
+describe('params that a pattern also gives', () => {
+  const kit = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: { p: { params: {}, emits: {
+    functions: { f: { params: { a: 'int', b: 'int' }, type: 'int', value: 'a - b' } },
+    space: { paths: { toll: { params: { a: 'int', b: 'int' }, cost: 'a * 10 + b' } } },
+  } } } };
+  const using = (change: (d: any) => void) => () => compile({ kit, base: doc(false, (d) => { d.uses = [{ pattern: 'p' }]; change(d); }) });
+
+  it.each([
+    ['functions.f.params', (d: any, params: unknown) => { d.functions = { f: { params, type: 'int', value: 'a - b' } }; }],
+    ['space.paths.toll.params', (d: any, params: unknown) => { d.space.paths.toll = { params, cost: 'a * 10 + b' }; }],
+  ])('conflict in %s unless the same, in order too (INV-2)', (at, say) => {
+    expect(refusal(using((d) => say(d, { b: 'int', a: 'int' })))).toContain(`${at}: declared twice with different values`);
+    expect(refusal(using((d) => say(d, { a: 'int', b: 'int' })))).toBe('');
+  });
+});

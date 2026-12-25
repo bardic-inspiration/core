@@ -148,6 +148,11 @@ export function buildScenario(
     setup.push(event);
     state = apply(state, event);
   };
+  const linked = (rel: string, from: string, to: string) => (state.links[rel] ?? []).some(([a, b]) => a === from && b === to);
+  /** A link that exists is not made again, as with the `link` effect. */
+  const join = (rel: string, from: string, to: string) => {
+    if (!linked(rel, from, to)) write({ t: 'link', rel, from, to });
+  };
 
   for (const name of Object.keys(doc.game ?? {})) {
     if (!registry.globals.has(name)) issue('unknown', `game.${name}`, 'the ruleset declares no such global');
@@ -199,7 +204,7 @@ export function buildScenario(
     create(id, entry.kind, entry.fields, `content.${id}`);
   }
   for (const id of shared) {
-    for (const { rel, to } of content!.entries.get(id)!.links) write({ t: 'link', rel, from: id, to });
+    for (const { rel, to } of content!.entries.get(id)!.links) join(rel, id, to);
   }
 
   (doc.entities ?? []).forEach((entity, index) => {
@@ -224,7 +229,7 @@ export function buildScenario(
     if (!create(id, entry.kind, { ...entry.fields, ...placed(entry.kind, entity.fields ?? {}, path) }, path)) return;
     let built = true;
     for (const clone of clones) built = create(clone.id, clone.entry.kind, clone.entry.fields, path) && built;
-    if (built) for (const link of links) write({ t: 'link', ...link });
+    if (built) for (const { rel, from, to } of links) join(rel, from, to);
   });
 
   const ids: NewIds = new Map([...filled.keys()].map((name) => [name, new Map()]));
@@ -288,7 +293,7 @@ export function buildScenario(
   for (const name of slotNames(doc)) {
     const theirs = ids.get(name);
     if (!theirs) continue;
-    const linked = new Set<string>();
+    const given = new Set<string>();
     filled.get(name)!.links.forEach(({ rel, from: exportedFrom, to: exportedTo, against }, index) => {
       const at = `slots.${name}.links.${index}`;
       const relation = registry.relations.get(rel);
@@ -297,17 +302,20 @@ export function buildScenario(
       else if (!theirs.has(exportedFrom) || state.entities[from]?.kind !== relation.from) issue('unknown', `${at}.from`, `"${exportedFrom}" is not a ${relation.from} of the export`);
       else if (!reachable(theirs, exportedTo) || state.entities[to]?.kind !== relation.to) issue('unknown', `${at}.to`, `"${exportedTo}" is not a ${relation.to} of the export, nor a shared one of this match`);
       else if (against) issue('invalid', at, against);
-      // Play never makes a link twice, and one given twice would count twice.
-      else if (linked.has(JSON.stringify([rel, from, to]))) issue('duplicate', at, `the export gives the link "${exportedFrom}" ${rel} "${exportedTo}" twice`);
+      // Nothing makes a link that exists, so an export with one twice is not one that core wrote.
+      else if (given.has(JSON.stringify([rel, from, to]))) issue('duplicate', at, `the export gives the link "${exportedFrom}" ${rel} "${exportedTo}" twice`);
       else {
-        linked.add(JSON.stringify([rel, from, to]));
-        write({ t: 'link', rel, from, to });
+        given.add(JSON.stringify([rel, from, to]));
+        join(rel, from, to);
       }
     });
   }
 
-  /** The entities of links that wait, whose checks may read them. */
-  const unlinked = new Set<string>();
+  // v2.0.0 made each of a scenario's links as written, and its logs hold what came of that. It had no `build` or `slots`,
+  // and no content, so only a document it could have written keeps a repeat.
+  const asWritten = doc.build === undefined && doc.slots === undefined && !(doc.entities ?? []).some(({ from }) => from !== undefined);
+  /** What reading either end of a link that waits reads. */
+  const pending = new Set<string>();
   /**
    * Whether `id` may yet arrive as a `kind`: in an export, which holds no shared entity, or as a shared entry that a
    * character reaches.
@@ -319,7 +327,7 @@ export function buildScenario(
     if (!relation) return issue('unknown', `links.${index}.rel`, `unknown relation "${link.rel}"`);
     const ends = [[link.from, relation.from], [link.to, relation.to]] as const;
     if (ends.some(([id, kind]) => mayArrive(id, kind)) && ends.every(([id, kind]) => mayArrive(id, kind) || state.entities[id]?.kind === kind)) {
-      unlinked.add(link.from).add(link.to);
+      pending.add(`r:${link.rel}\u0000from\u0000${link.from}`).add(`r:${link.rel}\u0000to\u0000${link.to}`);
       return;
     }
     if (state.entities[link.from]?.kind !== relation.from) {
@@ -328,16 +336,33 @@ export function buildScenario(
     if (state.entities[link.to]?.kind !== relation.to) {
       return issue(state.entities[link.to] ? 'type' : 'unknown', `links.${index}.to`, `"${link.to}" is not an existing ${relation.to}`);
     }
-    write({ t: 'link', rel: link.rel, from: link.from, to: link.to });
+    if (asWritten) write({ t: 'link', rel: link.rel, from: link.from, to: link.to });
+    else join(link.rel, link.from, link.to);
   });
 
+  /**
+   * Whether what a check read may change when the characters arrive: the entities of a kind, the end of a link that
+   * waits, or who links to a shared entity, as a character may.
+   */
+  const mayChange = (dep: string) => {
+    if (dep.startsWith('k:') || pending.has(dep)) return true;
+    const [, side, id] = dep.split('\u0000');
+    return dep.startsWith('r:') && side === 'to' && registry.kinds.get(state.entities[id]?.kind)?.shared === true;
+  };
   if (issues.every(waitsForCharacter)) {
     const session = new Session(registry, state, world);
-    for (const id of Object.keys(state.entities).filter((id) => !unlinked.has(id))) {
-      try {
-        for (const message of session.failedChecks(id)) issue('invalid', `entities.${id}`, message);
-      } catch (error) {
-        issue('invalid', `entities.${id}`, (error as Error).message);
+    for (const [id, { kind }] of Object.entries(state.entities)) {
+      for (const check of registry.kinds.get(kind)!.checks) {
+        const read = new Set<string>();
+        let reason: string;
+        try {
+          if (session.evalTracked(check.that, { self: session.handle(id, kind) }, read) === true) continue;
+          reason = check.message;
+        } catch (error) {
+          reason = (error as Error).message;
+        }
+        // With a slot empty, a check that reads what may yet change is left to `load`.
+        if (!waiting || ![...read].some(mayChange)) issue('invalid', `entities.${id}`, reason);
       }
     }
   }

@@ -693,6 +693,79 @@ describe('the steps of a build', () => {
   });
 });
 
+describe('a link that exists is not made again', () => {
+  const pairs = (match: Match, rel: string) => match.state.links[rel] ?? [];
+  const mine = { rel: 'carries', from: 'mira', to: 'gear#5' };
+  const knows = { rel: 'knows', from: 'mira', to: 'parry' };
+  /** Plays `doc` with one hero who stops, and gives the export of `ids`. */
+  const exported = (doc: unknown, characters?: Record<string, ExportDoc>, ids = ['mira', 'gear#5']) =>
+    plain(exportEntities(play(doc, [[]], characters), ids));
+
+  it('by a referee, so that the character is taken on (INV-2)', () => {
+    const doc = quest({ seats: { party: {}, dm: { referee: true } } });
+    const match = new Match(registry, load(doc, { hero1: mira }), 1);
+    match.advance();
+    const before = match.log.length;
+    match.author('dm', [{ link: mine }, { link: knows }]);
+    expect(match.log).toHaveLength(before);
+    choose(match, 'party', 'stop');
+    match.advance();
+    expect(imports(plain(exportEntities(match, ['mira', 'gear#5'])))).toEqual([]);
+  });
+
+  it('by a scenario that repeats one its character brings (INV-2)', () => {
+    const doc = exported(quest({ links: [mine, knows] }), { hero1: mira });
+    expect(doc.links).toEqual(mira.links);
+    expect(imports(doc)).toEqual([]);
+  });
+
+  it('by a build scenario that gives one twice (INV-2)', () => {
+    const entities = [{ from: 'parry' }, { id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }, { id: 'ring', kind: 'gear', fields: { owner: 'mira' } }];
+    const links = [{ rel: 'carries', from: 'mira', to: 'ring' }, knows];
+    const doc = exported(creation('mira', { entities, links: [...links, ...links] }), undefined, ['mira', 'ring']);
+    expect(doc.links).toEqual([links[0], knows]);
+    expect(imports(doc)).toEqual([]);
+  });
+
+  it('by a content entry that gives one twice, shared or a template (INV-2)', () => {
+    const twice = loadContent(registry, [{
+      format: 4, content: { id: 'twice', version: '1.0.0' }, ruleset: { id: 'guild', version: '1.0.0' },
+      entries: {
+        stance: { kind: 'skill', fields: { power: 1 } },
+        parry: { kind: 'skill', fields: { power: 1 }, links: [{ rel: 'needs', to: 'stance' }, { rel: 'needs', to: 'stance' }] },
+        page: { kind: 'hero', fields: { seat: 'me', pos: [1, 1] } },
+        squire: { kind: 'hero', links: [{ rel: 'rival', to: 'page' }, { rel: 'rival', to: 'page' }, { rel: 'knows', to: 'parry' }] },
+      },
+    }]);
+    const match = new Match(registry, load(scenarioDoc({ entities: [{ id: 'bob', from: 'squire', fields: { seat: 'me', pos: [0, 0] } }] }), undefined, { content: twice }), 1);
+    expect(pairs(match, 'needs')).toEqual([['parry', 'stance']]);
+    expect(pairs(match, 'rival')).toEqual([['bob', 'bob/page']]);
+  });
+
+  // v2.0.0 made each of a scenario's links as written, and its logs hold what came of that.
+  const older = (extra: Record<string, unknown> = {}) => scenarioDoc({
+    entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }, { id: 'ring', kind: 'gear', fields: { owner: 'mira' } }],
+    links: [{ rel: 'carries', from: 'mira', to: 'ring' }, { rel: 'carries', from: 'mira', to: 'ring' }], ...extra,
+  });
+
+  it('but a scenario that v2.0.0 could write keeps its own as written (INV-4)', () => {
+    const match = play(older(), [['fight']]);
+    expect(pairs(match, 'carries')).toHaveLength(2);
+    expect(match.state.entities.ring.fields.wear).toBe(2);
+  });
+
+  it('and a referee\'s repeat that a log holds is replayed (INV-4)', () => {
+    const doc = older({ seats: { me: {}, dm: { referee: true } } });
+    const match = new Match(registry, load(doc), 1);
+    match.advance();
+    const log = plain(match.log);
+    const logged = { seq: log.length, t: 'link', rel: 'carries', from: 'mira', to: 'ring', by: 'dm', pending: true } as GameEvent;
+    const replayed = replay(registry, load(doc), [...log, logged]);
+    expect(replayed.log).toEqual([...log, logged]);
+    expect(pairs(replayed, 'carries')).toHaveLength(3);
+  });
+});
+
 describe('a project', () => {
   const dir = mkdtempSync(join(tmpdir(), 'export-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -738,6 +811,46 @@ describe('a project', () => {
     // Given its character, a link that names nothing is refused.
     const doc = exportEntities(play(scenarioDoc({ scenario: { id: 'creation' }, build: true, entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }] }), [[]]), ['mira']);
     expect(found(() => fill({ hero1: doc }))).toEqual(['unknown scenario.links.1.to']);
+  });
+
+  it('leaves a check that reads what a character may bring until it is given one', () => {
+    const rules = ruleset();
+    const check = (that: string) => ({ that, message: that });
+    rules.relations.sits = { from: 'chest', to: 'hero' };
+    rules.kinds.chest.checks = [
+      check('all.hero.size() > 1'),
+      check('all.hero[1].level > 0'),
+      // Over two links: to Bob, and from Bob to who has yet to arrive.
+      check('self.sits.all(h, h.rival.size() > 0)'),
+    ];
+    const where = mkdtempSync(join(tmpdir(), 'export-'));
+    const write = (path: string, doc: unknown) => {
+      mkdirSync(join(where, path, '..'), { recursive: true });
+      writeFileSync(join(where, path), stringify(doc));
+    };
+    write('ruleset.yaml', rules);
+    write('scenarios/quest.yaml', quest({
+      seats: { party: {}, me: {} },
+      entities: [{ id: 'camp', kind: 'chest' }, { id: 'bob', kind: 'hero', fields: { seat: 'me', pos: [1, 1] } }],
+      links: [{ rel: 'sits', from: 'camp', to: 'bob' }, { rel: 'rival', from: 'bob', to: 'mira' }],
+    }));
+    const { load: fill } = loadProject(where).slotted.quest;
+    expect(found(() => fill({}))).toEqual(['invalid scenario.slots.hero1']);
+    const doc = exportEntities(play(scenarioDoc({ scenario: { id: 'creation' }, build: true, entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }] }), [[]]), ['mira']);
+    expect(Object.keys(fill({ hero1: doc }).doc.slots!)).toEqual(['hero1']);
+    rmSync(where, { recursive: true, force: true });
+  });
+
+  it('leaves the check of a shared entity that counts who links to it (INV-2)', () => {
+    const rules = ruleset();
+    rules.relations.knows.inverse = 'knownBy';
+    // It holds with no one, as the content is checked, and with two, but not with one.
+    rules.kinds.skill.checks = [{ that: 'self.knownBy.size() != 1', message: 'one knows it' }];
+    const on = compile({ base: rules });
+    const skills = contentOf(on);
+    const doc = quest({ entities: [{ id: 'bob', kind: 'hero', fields: { seat: 'party', pos: [1, 1] } }], links: [{ rel: 'knows', from: 'bob', to: 'parry' }] });
+    const reaching = { ...doc, entities: [{ from: 'parry' }, ...(doc as any).entities] };
+    expect(found(() => loadScenario(on, reaching, { content: skills }))).toEqual(['invalid scenario.slots.hero1']);
   });
 
   it('refuses one with anything else wrong, and a second of the same id', () => {

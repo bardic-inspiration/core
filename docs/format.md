@@ -197,7 +197,9 @@ intents:
 - An extension adds a function where the base [opens](#layers) `functions.+`,
   and replaces one where it opens that function. The `params` it gives replace
   the base's whole, since a call gives arguments by position: params that differ
-  from the base's, in order too, are refused as `closed` where they aren't open. A function belongs
+  from the base's, in order too, are refused as `closed` where they aren't open. So it is with a
+  [path](#path-distance)'s. Within one layer, a pattern and the document that uses it give a function or a path
+  the same `params`, in order too, or it is a `duplicate`. A function belongs
   to the [module](#modules) that declares it: another module calls it only when
   it `requires` that module, and can't declare it again.
 
@@ -233,8 +235,9 @@ A kind's `content` says what a match makes of a
   another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
   `set` on a field of one, and a `link` or `unlink` from one, and a referee's
   like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
-  as any other. Content and a scenario's starting state are what give a shared
-  entity its fields and links.
+  as any other, so a `destroy` of the entity it is from removes it, one from a
+  shared entity too when a scenario made it. Content and a scenario's starting
+  state are what give a shared entity its fields and links.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -421,7 +424,7 @@ The closed set. Each effect is one of these.
 | `at: cell`, `set: { layer: expr }` | Writes layers of one cell of the map. Each layer must be declared `mutable`. |
 | `create: { kind, as, fields }` | Makes an instance and binds it. |
 | `destroy: expr` | Removes an entity and its links. |
-| `link` / `unlink: { rel, from, to }` | Joins or separates two entities. |
+| `link` / `unlink: { rel, from, to }` | Joins or separates two entities. A link that exists is not made again. |
 | `roll: { as, n, d }` | Rolls `n` dice of `d` sides from the seeded stream and binds the sum. |
 | `let: { name: expr }` | Binds a variable, or assigns one already bound. |
 | `if: expr`, `then`, `else` | Branches. |
@@ -1363,6 +1366,10 @@ The starting writes come in this order, so the same documents give the same log:
 4. what fills the [slots](#exports);
 5. the scenario's `links`.
 
+A link that exists is not made again, whether content gives it twice or a scenario repeats one. The one
+exception is a scenario with no `build`, no `slots` and no entity placed `from` content, whose own `links`
+are made as written, a repeat included.
+
 A `ref` or a scenario link may name a copy or a shared entry by its id.
 
 ### Character slots
@@ -1478,9 +1485,11 @@ import proves only that the steps follow the rules:
 - **Accept the build scenarios.** Core does not judge a step's scenario: one that
   starts with a level 20 creature proves one. Compare `build.steps[].scenario`
   with those it accepts.
-- **Issue the seed of every build.** A player who picks their own can try seeds
-  until the dice are good. Compare `build.steps[].log[0].seed` with the seed it
-  issued.
+- **Issue the seed of every build, and keep it from the player until the build
+  is in.** Compare `build.steps[].log[0].seed` with the seed it issued. A player
+  who picks their own can try seeds until the dice are good, and one who knows
+  the seed can play the build several ways over the same dice and send the best.
+  An engine that can't keep it from them plays the build itself.
 - **Take an item with no `built` as data.** An item that a step built is held to
   what it was built as only while the export says so: with its `built` removed, it
   gets in with any fields its types and checks allow. What is proved is the entity
