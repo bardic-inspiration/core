@@ -120,7 +120,7 @@ isolated from each other and from lower-layer procedure bodies.
 
 Requires `[]`. Owns:
 
-The `creature` agent kind, with its seat, side, size, abilities, hit points, conditions, saves, and resistances; `statBlock`, `shape`, and what links them to a creature ([Stat blocks and forms](#stat-blocks-and-forms)); `catalogue`; abilities, skills, sizes, damage types, d20 tests, rolls-in-flight signals (`d20.prepare`, `d20.rolled`), `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
+The `creature` agent kind, with its seat, side, size, abilities, hit points, conditions, saves, and resistances; `statBlock`, `shape`, and what links them to a creature ([Stat blocks and forms](#stat-blocks-and-forms)); `catalogue`; sizes, damage types, `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
 
 ### The `equipment` module
 
@@ -725,10 +725,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 - **Combat is played.** It has a scheduler (`flow`), scheduled end conditions, seats with
   real choices, and an end, so it is tested by simulated matches as well as by
   rule tests.
-- **Noncombat rules are correct and callable, not self-playing.** Each is an
-  intent or procedure exercised by scripted decisions and the referee seat.
-  Nothing schedules a noncombat session.
-  The referee supplies the context for calling each rule.
+- **Noncombat rules are correct and callable, not self-playing**, as
+  [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#noncombat-rules) says.
 - **Building a character is played**: simulated matches with random seats
   build legal characters that pass all checks.
 - **Seams and timekeeping:** Entering combat (initiative, surprise), leaving

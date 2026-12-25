@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+ruleset: { id: dnd-5e-2024, version: 0.10.0 }
 requires: [core, equipment]
 
 uses:
@@ -264,7 +264,7 @@ procedures:
       One attack roll against a creature's Armor Class, with whatever gives
       Advantage or Disadvantage. A hit that is not a natural
       20 is announced by `attack.landing`, and a reaction may turn it into a miss.
-    params: { attacker: creature, target: creature, bonus: int, ranged: bool, normalRange: int }
+    params: { attacker: creature, target: creature, ability: ability, bonus: int, ranged: bool, normalRange: int }
     returns: { hit: bool, critical: bool, advantage: bool }
     do:
       - let: { span: "distance(attacker.pos, target.pos)" }
@@ -281,7 +281,15 @@ procedures:
         do:
           - destroy: used
       - call: d20Test
-        with: { bonus: bonus, mode: "(advantage ? 1 : 0) - (disadvantage ? 1 : 0)" }
+        with:
+          roller: attacker
+          test: "'attack'"
+          ability: ability
+          skills: "[]"
+          bonus: bonus
+          advantage: advantage
+          disadvantage: disadvantage
+          dc: target.armorClass
         as: { natural: natural, total: total }
       # A 20 on the die always hits; a 1 always misses.
       - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass)" }
@@ -304,6 +312,7 @@ procedures:
         with:
           attacker: attacker
           target: target
+          ability: weapon.ability
           bonus: "attacker.pb + attacker.mod[weapon.ability]"
           ranged: weapon.ranged
           normalRange: "weapon.ranged ? weapon.range : weapon.reach"
@@ -465,9 +474,11 @@ flow:
   - each: combatant
     in: all.creature
     do:
-      - roll: { as: d20, d: 20 }
+      - call: abilityTest
+        with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: false, disadvantage: false }
+        as: { rolled: total }
       # Nobody is surprised: a reaction is ready before a creature's first turn.
-      - set: { combatant.initiative: "d20 + combatant.mod['dex']", combatant.reaction: combatant.reactionMax }
+      - set: { combatant.initiative: rolled, combatant.reaction: combatant.reactionMax }
       - call: introduce
         with: { who: combatant }
   - while: true

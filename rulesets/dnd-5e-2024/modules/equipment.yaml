@@ -2,7 +2,7 @@
 # catalogue, and the reach they give it.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+ruleset: { id: dnd-5e-2024, version: 0.10.0 }
 requires: [core]
 
 uses:
