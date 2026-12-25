@@ -22,6 +22,8 @@ kinds:
       moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
+      springs: { type: bool, default: false, public: true, doc: It ends once it has affected a creature that set it off. }
+      spotted: { type: bool, default: false, public: true, doc: Only a creature that can be seen sets it off. }
       whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
       disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
       douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
@@ -31,6 +33,7 @@ kinds:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells it has written. }
+      spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
       wasTerrain: { type: list<terrain>, default: [] }
       wasObscure: { type: list<obscure>, default: [] }
       wasLight: { type: list<light>, default: [] }
@@ -61,7 +64,7 @@ functions:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "work.spell.chooses && allied(work.caster, who)"
+    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || (work.spell.spotted && who.invisible)"
 
 signals:
   spell.area:
@@ -181,6 +184,10 @@ procedures:
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
           - set: { caster.castDc: dc, caster.castAttack: attack, caster.castMod: modifier, caster.castTier: tier }
+          - if: spell.springs
+            then:
+              - call: endSpell
+                with: { work: work }
 
   layArea:
     doc: Writes what an area does to the ground, keeping what was there.

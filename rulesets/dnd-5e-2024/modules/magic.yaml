@@ -211,6 +211,7 @@ kinds:
       level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
       barrier: { type: bool, default: false, public: true, doc: "A force barrier, which stops movement, attacks and effects and can be seen through." }
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
+      staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
       school: { type: school, default: none, public: true }
       form: { type: spellForm, public: true }
@@ -302,6 +303,7 @@ kinds:
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
       kept: { type: bool, default: false, carry: true, doc: Its caster has taken the Magic action for it this turn. }
       offered: { type: bool, default: false, carry: true, doc: Its casting was finished as its caster's turn started. }
+      held: { type: bool, default: false, carry: true, doc: It was readied and waits for its trigger. }
       placed: { type: bool, default: false, doc: It has an area on the map. }
       origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
       aim: { type: cell, default: [0, 0] }
@@ -483,6 +485,9 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.left > 0)"
         do:
+          - if: "work.left <= seconds && work.concentration && work.spell.staysIfHeld"
+            then:
+              - set: { work.left: 0, work.concentration: false }
           - if: "work.left <= seconds"
             then:
               - call: endSpell

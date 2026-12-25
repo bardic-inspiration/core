@@ -3276,7 +3276,6 @@ menus:
   reaction: [opportunityAttack, opportunityStrike, opportunityPunch, holdReaction]
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
-  readied: [readyAttack, readyStrike, readyDodge, readyMove, holdReaction]
   readiedMove: [move, endReadied]
   ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]
