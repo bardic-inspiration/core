@@ -9,8 +9,8 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024, version: 0.19.0, title: D&D 5e (SRD 5.2) }
-modules: [core, equipment, combat, magic, lasting, zones, summons, gear, trade, toolbox, ice-knife, item-spells, spell-move, revival, spell-rules, item-powers]
+ruleset: { id: dnd-5e-2024, version: 0.20.0, title: D&D 5e (SRD 5.2) }
+modules: [core, equipment, combat, magic, characters, lasting, zones, summons, gear, trade, toolbox, ice-knife, item-spells, spell-move, revival, spell-rules, item-powers]
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,

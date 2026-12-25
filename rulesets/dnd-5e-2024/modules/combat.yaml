@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: [core, equipment]
 
 uses:
@@ -769,7 +769,11 @@ kinds:
       handsBusy: { type: int, value: "self.hands + self.grapplees.size()", doc: A grapple takes a hand. }
       led: { type: bool, value: "all.creature.exists(r, r.steering && r.rides.exists(m, m.id == self.id))", doc: A controlled mount. }
       ownSpeed: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].speed : self.speed" }
-      ownAttacksPerAction: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].attacksPerAction : self.attacksPerAction" }
+      ownAttacksPerAction:
+        type: int
+        combine: max
+        doc: "How many attacks its Attack action gives. A module that gives more adds a source, and they don't add up."
+        sources: { own: "self.statBlock.size() > 0 ? self.statBlock[0].attacksPerAction : self.attacksPerAction" }
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
       curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : self.ownSpeed" }
@@ -1922,7 +1926,7 @@ procedures:
           unlocked: "weapon.id in attacker.mastered"
       - let:
           modifier: "attacker.mod[ability]"
-          proficiency: "weapon.category != 'improvised' && attacker.weaponTrained[weapon.category] ? attacker.pb : 0"
+          proficiency: "weapon.category != 'improvised' && (attacker.weaponTrained[weapon.category] || (weapon.category == 'martial' && weapon.properties.exists(p, attacker.martialWith[p]))) ? attacker.pb : 0"
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
@@ -3273,79 +3277,84 @@ menus:
   pushing: [pushTarget, holdPush]
 
 flow:
-  # Initiative: a Dexterity check each, highest first, ties to the higher Dexterity.
-  - each: combatant
-    in: all.creature
-    do:
-      # Rolling Initiative stops a rest.
-      - call: interrupt
-        with: { creature: combatant }
-      # Identical monsters on a side act on one roll, which the first of them makes.
-      - let:
-          twins: >-
-            all.creature.filter(c, c.rolled && !c.character && !combatant.character && c.id != combatant.id
-              && c.side == combatant.side && c.surprised == combatant.surprised
-              && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
-              .map(c, c.initiative)
-          favored: combatant.invisible || combatant.quickToAct
-          hindered: "combatant.incapacitated || combatant.surprised"
-      - if: "twins.size() > 0"
-        then:
-          - set: { combatant.initiative: "twins[0]" }
-        else:
-          - if: combatant.fixedInitiative
-            then:
-              # A score in place of a roll: 10 plus the Dexterity modifier, 5 either way for Advantage or Disadvantage.
-              - set:
-                  combatant.initiative: >-
-                    10 + combatant.mod['dex'] + (favored && !hindered ? 5 : 0) - (hindered && !favored ? 5 : 0)
-            else:
-              - call: abilityTest
-                with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: favored, disadvantage: hindered }
-                as: { rolled: total }
-              - set: { combatant.initiative: rolled }
-      # A reaction is ready before a creature's first turn.
-      - set: { combatant.rolled: true, combatant.reaction: combatant.reactionMax }
-      - call: introduce
-        with: { who: combatant }
-  # What a scenario places with nothing under it falls before anything is decided.
-  - call: settle
-  - while: true
-    do:
-      - set: { game.round: "game.round + 1" }
-      # The scenario may call time at the top of a round, before anyone acts in it.
-      - evaluateEnd: round
-      - each: actor
-        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))"
-        do:
-          # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
-          - if: "!actor.defeated && !actor.led"
-            then:
-              - emit: turn.start
-                with: { actor: actor }
-              - each: beast
-                in: "actor.steering ? actor.rides : []"
-                do:
-                  - emit: turn.start
-                    with: { actor: beast }
-              # An incapacitated creature has a turn, and can still move if nothing holds it.
-              - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
-                then:
-                  - call: refresh
-                    with: { who: actor }
-                  - prompt:
-                      agent: actor
-                      offer: [turn]
-                      repeat: true
-              - if: "!actor.defeated"
-                then:
-                  - emit: turn.end
-                    with: { actor: actor }
-                  - each: beast
-                    in: "actor.steering ? actor.rides : []"
-                    do:
-                      - emit: turn.end
-                        with: { actor: beast }
-      # A round is 6 seconds.
-      - call: passTime
-        with: { seconds: 6 }
+  # A scenario that builds a character places one that is `building`, and then there is no fight.
+  - if: "all.creature.exists(c, c.building)"
+    then:
+      - emit: build.requested
+    else:
+        # Initiative: a Dexterity check each, highest first, ties to the higher Dexterity.
+        - each: combatant
+          in: all.creature
+          do:
+            # Rolling Initiative stops a rest.
+            - call: interrupt
+              with: { creature: combatant }
+            # Identical monsters on a side act on one roll, which the first of them makes.
+            - let:
+                twins: >-
+                  all.creature.filter(c, c.rolled && !c.character && !combatant.character && c.id != combatant.id
+                    && c.side == combatant.side && c.surprised == combatant.surprised
+                    && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
+                    .map(c, c.initiative)
+                favored: combatant.invisible || combatant.quickToAct
+                hindered: "combatant.incapacitated || combatant.surprised"
+            - if: "twins.size() > 0"
+              then:
+                - set: { combatant.initiative: "twins[0]" }
+              else:
+                - if: combatant.fixedInitiative
+                  then:
+                    # A score in place of a roll: 10 plus the Dexterity modifier, 5 either way for Advantage or Disadvantage.
+                    - set:
+                        combatant.initiative: >-
+                          10 + combatant.mod['dex'] + (favored && !hindered ? 5 : 0) - (hindered && !favored ? 5 : 0)
+                  else:
+                    - call: abilityTest
+                      with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: favored, disadvantage: hindered }
+                      as: { rolled: total }
+                    - set: { combatant.initiative: rolled }
+            # A reaction is ready before a creature's first turn.
+            - set: { combatant.rolled: true, combatant.reaction: combatant.reactionMax }
+            - call: introduce
+              with: { who: combatant }
+        # What a scenario places with nothing under it falls before anything is decided.
+        - call: settle
+        - while: true
+          do:
+            - set: { game.round: "game.round + 1" }
+            # The scenario may call time at the top of a round, before anyone acts in it.
+            - evaluateEnd: round
+            - each: actor
+              in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))"
+              do:
+                # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
+                - if: "!actor.defeated && !actor.led"
+                  then:
+                    - emit: turn.start
+                      with: { actor: actor }
+                    - each: beast
+                      in: "actor.steering ? actor.rides : []"
+                      do:
+                        - emit: turn.start
+                          with: { actor: beast }
+                    # An incapacitated creature has a turn, and can still move if nothing holds it.
+                    - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
+                      then:
+                        - call: refresh
+                          with: { who: actor }
+                        - prompt:
+                            agent: actor
+                            offer: [turn]
+                            repeat: true
+                    - if: "!actor.defeated"
+                      then:
+                        - emit: turn.end
+                          with: { actor: actor }
+                        - each: beast
+                          in: "actor.steering ? actor.rides : []"
+                          do:
+                            - emit: turn.end
+                              with: { actor: beast }
+            # A round is 6 seconds.
+            - call: passTime
+              with: { seconds: 6 }

@@ -10,7 +10,7 @@ const spell = (id: string, more: Record<string, unknown> = {}) =>
 
 function duel(one: Record<string, unknown>, a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table & { extra?: Who[] } = {}): Match {
   return table([
-    { id: 'a', at: [1, 2], knows: [(one as any).id], fields: { fullCasterLevels: 5 }, ...a },
+    { id: 'a', at: [1, 2], knows: [(one as any).id], fields: { castsAs: 5 }, ...a },
     { id: 'b', at: [5, 2], ...b },
     ...(more.extra ?? []),
   ], { ...more, entities: [one, ...(more.entities ?? [])] });

@@ -3,7 +3,7 @@
 # spell through that link: two castings of one spell count once, whoever cast them.
 format: 4
 module: { id: lasting, title: Lasting spells }
-ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: [core, equipment, combat, magic]
 
 enums:

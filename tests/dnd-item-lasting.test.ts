@@ -69,7 +69,7 @@ describe('a Concentration spell cast from an item', () => {
 
   it('takes none while it is only being stored', () => {
     const ring = item('ring', { category: 'ring', stores: 5 });
-    const match = party([veil, ring], [holds('a', 'ring'), { rel: 'knows', from: 'a', to: 'veil' }], { a: { fields: { fullCasterLevels: 5 } } });
+    const match = party([veil, ring], [holds('a', 'ring'), { rel: 'knows', from: 'a', to: 'veil' }], { a: { fields: { castsAs: 5 } } });
     act(match, 'a', 'storeSpell', { spell: 'veil', item: 'ring' });
     expect([value(match, 'a', 'concentrating'), works(match)]).toEqual([false, []]);
   });
@@ -102,7 +102,7 @@ describe('one blow', () => {
     const match = party([focus, mark, smite, zap], [
       ...['mark', ...(rider ? ['smite'] : []), 'zap'].map((to) => ({ rel: 'knows', from: 'a', to })),
       { rel: 'knows', from: 'b', to: 'focus' },
-    ], { a: { wields: ['club'], fields: { fullCasterLevels: 5 } }, b: { at: [2, 3] } }, { initiative: [10, 1, 20], rolls: intent === 'cast' ? [15, 15, 4, 4, 4, 4] : [15, 4, 4, 4, 4, 18] });
+    ], { a: { wields: ['club'], fields: { castsAs: 5 } }, b: { at: [2, 3] } }, { initiative: [10, 1, 20], rolls: intent === 'cast' ? [15, 15, 4, 4, 4, 4] : [15, 4, 4, 4, 4, 18] });
     act(match, 'b', 'cast', { spell: 'focus', target: 'b' });
     until(match, 'a');
     act(match, 'a', 'cast', { spell: 'mark', target: 'b' });
@@ -138,7 +138,7 @@ describe('a long casting that is countered', () => {
     const rite = spell('rite', { applies: 'invisible', castSeconds: 60 });
     const no = spell('no', { form: 'counter', level: 3, time: 'reaction', range: 60, save: 'con', lasts: 0 });
     const match = party([rite, no], [{ rel: 'knows', from: 'a', to: 'rite' }, { rel: 'knows', from: 'b', to: 'no' }],
-      { a: { fields: { fullCasterLevels: 5 } }, b: { fields: { fullCasterLevels: 5 } } }, { rolls: [1] });
+      { a: { fields: { castsAs: 5 } }, b: { fields: { castsAs: 5 } } }, { rolls: [1] });
     act(match, 'a', 'beginCast', { spell: 'rite' });
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     const slots = value(match, 'a', 'slotsLeft');

@@ -1,0 +1,20 @@
+# The weapons and armor the tests of characters use, and the catalogue that brings them into a match.
+format: 4
+content: { id: test-classes, version: 0.20.0, title: Test classes }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+extensions: []
+entries:
+  mace: { kind: weapon, fields: { name: Mace, dice: 1, die: 6, damageType: bludgeoning, price: 500, weight: 4 } }
+  javelin: { kind: weapon, fields: { name: Javelin, properties: [thrown], dice: 1, die: 6, damageType: piercing, range: 30, longRange: 120, price: 50, weight: 2 } }
+  saber: { kind: weapon, fields: { name: Saber, category: martial, dice: 1, die: 8, damageType: slashing, price: 5000, weight: 2 } }
+  chain-shirt: { kind: armor, fields: { name: Chain Shirt, category: medium, ac: 13, price: 5000, weight: 20 } }
+  round-shield: { kind: armor, fields: { name: Round Shield, category: shield, price: 1000, weight: 6 } }
+  stock:
+    kind: catalogue
+    fields: { name: Stock }
+    links:
+      - { rel: offersWeapons, to: mace }
+      - { rel: offersWeapons, to: javelin }
+      - { rel: offersWeapons, to: saber }
+      - { rel: offersArmor, to: chain-shirt }
+      - { rel: offersArmor, to: round-shield }
