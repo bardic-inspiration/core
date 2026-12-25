@@ -22,15 +22,22 @@ uses:
     with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0]", rule: sum }
 
 functions:
-  wieldable:
-    doc: >-
-      Whether the hands allow an attack with the weapon. A Shield takes one, so a Two-Handed weapon can't be used beside
-      it, nor a one-handed Ammunition weapon loaded. A form uses no weapons.
-    params: { w: weapon, shield: bool, mounted: bool, shaped: bool }
+  bothHands:
+    doc: Whether an attack with the weapon takes both hands, one of them to load an Ammunition weapon.
+    params: { w: weapon, mounted: bool }
     type: bool
+    value: "('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties"
+  handCost:
+    doc: >-
+      How many weapons a creature has to draw or stow before its hands can attack with one, or 9 when they can't. A Shield
+      is put away only by a Utilize action, and a form uses no weapons.
+    params: { w: weapon, held: "list<string>", hands: int, shield: bool, mounted: bool, shaped: bool }
+    type: int
     value: >-
-      !shaped
-        && !(shield && (('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties))
+      shaped ? 9
+        : bothHands(w, mounted)
+          ? (shield ? 9 : (w.id in held ? hands - 1 : hands + 1))
+          : (w.id in held ? 0 : (hands + (shield ? 1 : 0) < 2 ? 1 : 9))
 
 enums:
   # What fills a 5-foot square. Rock stands for anything that fills its space: a wall, a boulder, a large tree.
@@ -86,7 +93,7 @@ kinds:
       lightWith: { type: string, default: "", carry: true, doc: The Light weapon it attacked with as part of the Attack action this turn. }
       lightThrown: { type: bool, default: false, carry: true, doc: "The `lightWith` weapon has left its hand, so another of the same kind is a different weapon." }
       offHanded: { type: bool, default: false, carry: true, doc: Has made the Light property's extra attack this turn. }
-      grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still pick up this turn: one, and one with each attack." }
+      grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still draw, stow or pick up without an action: one a turn, and one with each attack." }
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
@@ -160,6 +167,10 @@ reports:
       burning: bool
       shield: bool
       spareShield: bool
+      held: "list<string>"
+      hands: int
+      stowed: "list<string>"
+      room: int
       hindered: bool
       emptied: "list<string>"
       fired: "list<string>"
@@ -230,15 +241,14 @@ reactions:
     when: "condition == 'unconscious'"
     do:
       - each: held
-        in: target.wields
+        in: target.held
         do:
-          - each: spare
-            in: "target.extra.filter(i, i == held.id)"
+          - let: { count: "1 + target.extra.filter(i, i == held.id).size() - target.stowed.filter(i, i == held.id).size()" }
+          - each: copy
+            in: "range(count)"
             do:
               - call: letGo
                 with: { from: target, weapon: held, at: target.pos }
-          - call: letGo
-            with: { from: target, weapon: held, at: target.pos }
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
@@ -306,7 +316,7 @@ procedures:
       - let: { weapons: "who.wields.map(w, w.id)", attacks: "who.attacks.map(a, a.id)" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
-            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
+            && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
             && k.fields.mastered == who.mastered && k.fields.attacks == attacks)
         then:
           - each: other
@@ -326,7 +336,7 @@ procedures:
                 side: who.side
                 speed: who.curSpeed
                 hpMax: who.hpMax
-                reach: who.reach
+                reach: who.carriedReach
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
                 mastered: who.mastered
@@ -357,6 +367,10 @@ procedures:
             burning: who.burning
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
+            held: who.held.map(w, w.id)
+            hands: who.hands
+            stowed: who.stowed
+            room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
             emptied: "['arrow', 'bolt', 'bullet', 'needle'].filter(k, who.ammo[k] <= 0)"
             fired: who.fired
@@ -503,6 +517,46 @@ procedures:
           - unlink: { rel: wields, from: from, to: weapon }
       - create: { kind: loose, as: lost, fields: { weapon: weapon, pos: at, owner: from.id } }
 
+  takeOut:
+    doc: One stowed copy of a weapon is in its hand.
+    params: { who: creature, weapon: weapon }
+    do:
+      - let: { kept: "who.stowed.filter(i, false)", taken: false }
+      - each: put
+        in: who.stowed
+        do:
+          - if: "!taken && put == weapon.id"
+            then:
+              - let: { taken: true }
+            else:
+              - let: { kept: "kept + [put]" }
+      - set: { who.stowed: kept }
+
+  ready:
+    doc: Gets a creature's hands ready to attack with a weapon it carries, stowing the others where it takes both.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "bothHands(weapon, who.mounted)"
+        then:
+          - set: { who.stowed: "who.wields.map(w, w.id) + who.extra" }
+          - call: takeOut
+            with: { who: who, weapon: weapon }
+        else:
+          - if: "!who.held.exists(w, w.id == weapon.id)"
+            then:
+              - call: takeOut
+                with: { who: who, weapon: weapon }
+
+  interact:
+    doc: One draw, stow or pick-up, which takes a Utilize action once the free ones are spent.
+    params: { who: creature }
+    do:
+      - if: "who.grabs > 0"
+        then:
+          - set: { who.grabs: "who.grabs - 1" }
+        else:
+          - set: { who.action: "who.action - 1" }
+
   strike:
     doc: >-
       One weapon attack, from the roll to the damage and what its mastery property does, if a feature unlocks it.
@@ -542,7 +596,7 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld ? weapon.versatileDie : weapon.die" }
+          - let: { die: "!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die" }
           - let: { damage: weapon.flat, added: 0 }
           - if: "weapon.dice > 0"
             then:
@@ -725,13 +779,16 @@ intents:
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
           (me.attacksLeft > 0 || me.action > 0) && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)
             && !(('loading' in weapon.properties) && weapon.id in me.fired && me.attacksLeft > 0)
-            && wieldable(weapon, me.shield, me.mounted, me.shaped)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
             && !((weapon.ranged || distance(me.pos, there) > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
     effects:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
-      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1" }
+      # Each attack allows one draw or stow, which readying the weapon may use.
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.hands, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
       - if: "'loading' in weapon.properties"
         then:
           - set: { actor.fired: "actor.fired + [weapon.id]" }
@@ -797,9 +854,13 @@ intents:
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
           !me.offHanded && (me.bonus > 0 || (weapon.mastery == 'nick' && weapon.id in reports.known[0].fields.mastered))
             && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)
-            && wieldable(weapon, me.shield, me.mounted, me.shaped)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + (weapon.mastery == 'nick' && weapon.id in reports.known[0].fields.mastered ? 1 : 0)
             && !((weapon.ranged || distance(me.pos, there) > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
     effects:
+      # A Nick attack is part of the Attack action, so it allows a draw or stow as the others do.
+      - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.mastered ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.hands, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
       - set: { actor.offHanded: true }
       - if: "!(weapon.mastery == 'nick' && weapon.id in actor.mastered)"
         then:
@@ -888,23 +949,55 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  draw:
+    doc: >-
+      Draw a weapon it carries: the turn's free interaction, the one an attack allows, or else a Utilize action.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.stowed)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2)
+    effects:
+      - call: interact
+        with: { who: actor }
+      - call: takeOut
+        with: { who: actor, weapon: weapon }
+      - call: refresh
+        with: { who: actor }
+
+  stow:
+    doc: Sheathe or sling a weapon in its hand, which costs what drawing one does.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.held)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.shaped && (me.grabs > 0 || me.action > 0))
+    effects:
+      - call: interact
+        with: { who: actor }
+      - set: { actor.stowed: "actor.stowed + [weapon.id]" }
+      - call: refresh
+        with: { who: actor }
+
   pickUp:
     doc: >-
-      Pick up a weapon lying within 5 feet, one's own or not. Once a turn, and once more with each attack of the Attack
-      action.
+      Pick up a weapon lying within 5 feet, one's own or not, into a free hand. It costs what drawing one does, and takes
+      no more than the creature can carry.
     actor: creature
     params:
       item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        me.able && !me.shaped && me.grabs > 0
+        me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2
           && reports.loot.exists(l, l.key == item && distance(me.pos, l.fields.pos) <= 5
-            && (l.fields.weapon in reports.known[0].fields.weapons || reports.known[0].fields.weapons.size() < 2)))
+            && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
     effects:
       - each: found
         in: "targets(item)"
         do:
-          - set: { actor.grabs: "actor.grabs - 1" }
+          - call: interact
+            with: { who: actor }
           - if: "actor.wields.exists(w, w.id == found.weapon.id)"
             then:
               - set: { actor.extra: "actor.extra + [found.weapon.id]" }
@@ -921,7 +1014,7 @@ intents:
   donShield:
     doc: Take up a Shield, a Utilize action.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.spareShield"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.spareShield && reports.me[0].fields.hands < 2"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: held
@@ -1001,7 +1094,7 @@ intents:
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)
-        && wieldable(weapon, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped)
+        && handCost(weapon, reports.me[0].fields.held, reports.me[0].fields.hands, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 0
         && reports.contact.exists(c, c.key == target && distance(reports.me[0].fields.pos, c.fields.pos) <= weapon.meleeReach)
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }

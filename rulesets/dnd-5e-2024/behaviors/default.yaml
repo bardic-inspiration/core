@@ -38,7 +38,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
 
@@ -75,7 +77,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -118,7 +122,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -167,7 +173,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
 
@@ -194,7 +202,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -237,7 +247,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
 
@@ -292,7 +304,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
 
@@ -333,7 +347,9 @@ behaviors:
       rollSave: 1
       finishOff: 1
       knockOutBlow: 0
-      pickUp: "reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      draw: -1
+      stow: -1
       extinguish: 120
       firstAid: 90
     goals:

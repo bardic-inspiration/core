@@ -6,8 +6,6 @@ ruleset: { id: dnd-5e-2024, version: 0.12.0 }
 requires: [core]
 
 uses:
-  - pattern: slots
-    with: { relation: wields, holder: creature, item: weapon, inverse: wielders, capacity: 2 }
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
     with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
@@ -50,6 +48,11 @@ kinds:
         default: []
         carry: true
         doc: "Ids of the weapons it holds more than one of, once for each beyond the first, such as a second dagger."
+      stowed:
+        type: "list<string>"
+        default: []
+        carry: true
+        doc: "Ids of the weapons it carries that are sheathed or slung, once for each copy. The rest are in its hands."
       doffed: { type: "list<string>", default: [], carry: true, doc: "Ids of its armor and Shields that are off." }
       weaponTraining: { type: list<weaponCategory>, default: [simple, martial], doc: Weapon categories it is proficient with. }
       armorTraining: { type: list<armorCategory>, default: [], doc: Armor categories it has training with. }
@@ -67,12 +70,19 @@ kinds:
       - { that: "self.ac >= 1", message: a creature has an Armor Class }
       - { that: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed)).size() <= 1", message: a creature wears at most one suit of armor }
       - { that: "self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed)).size() <= 1", message: a creature wields at most one Shield }
+      - { that: "self.stowed.all(i, self.wields.exists(w, w.id == i) && self.stowed.filter(j, j == i).size() <= 1 + self.extra.filter(j, j == i).size())", message: a creature stows only what it carries }
+      - { that: "self.hands + (self.shieldHeld ? 1 : 0) <= 2", message: "two hands hold at most two things, a Shield among them" }
       - { that: "self.attuned.size() <= 3", message: a creature is attuned to at most three items }
       - { that: "self.load >= 0 && self.coins >= 0 && self.hauling >= 0", message: weights are never negative }
     derived:
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.statedAc" }
       suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed))" }
       shieldHeld: { type: bool, value: "self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed))" }
+      hands: { type: int, value: "self.wields.size() + self.extra.size() - self.stowed.size()", doc: How many weapons its hands hold. }
+      held:
+        type: list<weapon>
+        doc: The weapons at least one copy of which is in its hands.
+        value: "self.wields.filter(w, 1 + self.extra.filter(i, i == w.id).size() > self.stowed.filter(i, i == w.id).size())"
       armorTrained:
         type: "map<armorCategory,bool>"
         each: c
@@ -140,7 +150,13 @@ kinds:
       attacks: { type: list<attack>, value: "self.shaped ? self.wears[0].form.strikes : self.statBlock.size() > 0 ? self.statBlock[0].strikes : []" }
       reach:
         type: int
-        doc: The longest reach among its melee attacks and the melee weapons it wields, which a form has none of.
+        doc: The longest reach among its melee attacks and the melee weapons in its hands, which a form has none of.
+        value: >-
+          ([0] + (self.shaped ? [] : self.held.filter(w, !w.ranged).map(w, w.meleeReach))
+            + self.attacks.filter(a, !a.ranged).map(a, a.reach)).max()
+      carriedReach:
+        type: int
+        doc: The reach it could have with the best melee weapon it carries drawn.
         value: >-
           ([0] + (self.shaped ? [] : self.wields.filter(w, !w.ranged).map(w, w.meleeReach))
             + self.attacks.filter(a, !a.ranged).map(a, a.reach)).max()

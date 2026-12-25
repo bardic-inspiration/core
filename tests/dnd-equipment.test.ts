@@ -513,20 +513,92 @@ describe('a thrown weapon', () => {
 const lying = (id: string, weapon: string) => ({ id, kind: 'loose', fields: { weapon, pos: [1, 2, 0], owner: 'a' } });
 
 describe('picking up', () => {
-  it('takes one weapon a turn, and one more with each attack', () => {
-    const match = duel({ wields: ['club'] }, {}, { rolls: [10, 1], entities: [lying('one', 'mace'), lying('two', 'mace')] });
+  const two = [lying('one', 'mace'), lying('two', 'mace')];
+
+  it('takes one without an action, then another with a Utilize action', () => {
+    const match = duel({}, {}, { entities: two });
     act(match, 'a', 'pickUp', { item: 'one' });
-    expect(pickUps(match)).toEqual([]);
-    attack(match, 'club');
-    expect(pickUps(match)).toEqual(['two']);
+    expect(fields(match, 'a').action).toBe(1);
     act(match, 'a', 'pickUp', { item: 'two' });
-    expect(held(match)).toEqual([['club', 'mace'], ['mace']]);
+    expect([held(match), fields(match, 'a').action]).toEqual([[['mace'], ['mace']], 0]);
   });
 
-  it('takes no third kind of weapon', () => {
-    const match = duel({ wields: ['club', 'mace'] }, { wields: ['dagger'] });
-    inflict(match, 'b', 'unconscious');
+  it('takes a free hand', () => {
+    const match = duel({ wields: ['club'] }, {}, { entities: two });
+    act(match, 'a', 'pickUp', { item: 'one' });
     expect(pickUps(match)).toEqual([]);
+  });
+
+  it('takes no more than the creature can carry', () => {
+    const heavy = { id: 'anvil', kind: 'weapon', fields: { name: 'anvil', die: 6, damageType: 'bludgeoning', weight: 10 } };
+    const offered = (load: number) => pickUps(duel({ fields: { load } }, {}, { entities: [heavy, lying('one', 'anvil')] }));
+    expect([offered(230), offered(231)]).toEqual([['one'], []]);
+  });
+});
+
+/** The intents offered that name the weapon. */
+const offeredWith = (match: Match, intent: string) =>
+  match.request().options.filter((o) => o.intent === intent).map((o) => o.params.weapon).sort();
+
+describe('drawing and stowing', () => {
+  const three = (extra: Record<string, unknown> = {}, options: Table = {}) =>
+    duel({ wields: ['club', 'mace', 'dagger'], fields: { stowed: ['dagger'], ...extra } }, {}, options);
+
+  it('carries more than two kinds of weapon, holding at most two', () => {
+    expect([value(three(), 'a', 'wields.size()'), value(three(), 'a', 'held.map(w, w.id)')]).toEqual([3, ['club', 'mace']]);
+    expect(() => duel({ wields: ['club', 'mace', 'dagger'] })).toThrow(/two hands hold at most two things/);
+    expect(() => duel({ wields: ['club'], fields: { stowed: ['mace'] } })).toThrow(/stows only what it carries/);
+  });
+
+  it('draws into a free hand only', () => {
+    const match = three();
+    expect(offeredWith(match, 'draw')).toEqual([]);
+    expect(offeredWith(match, 'stow')).toEqual(['club', 'mace']);
+    act(match, 'a', 'stow', { weapon: 'mace' });
+    expect(offeredWith(match, 'draw')).toEqual(['dagger', 'mace']);
+  });
+
+  it('gives one draw or stow without an action, and a Utilize action for the next', () => {
+    const match = three();
+    act(match, 'a', 'stow', { weapon: 'mace' });
+    expect(fields(match, 'a').action).toBe(1);
+    act(match, 'a', 'draw', { weapon: 'dagger' });
+    expect([value(match, 'a', 'held.map(w, w.id)'), fields(match, 'a').action]).toEqual([['club', 'dagger'], 0]);
+    expect(offeredWith(match, 'stow')).toEqual([]);
+  });
+
+  it('gives one more with each attack', () => {
+    const match = three({ attacksPerAction: 2 }, { rolls: [10, 1] });
+    act(match, 'a', 'stow', { weapon: 'mace' });
+    attack(match, 'club');
+    act(match, 'a', 'draw', { weapon: 'dagger' });
+    expect(value(match, 'a', 'held.map(w, w.id)')).toEqual(['club', 'dagger']);
+  });
+
+  it('draws the weapon an attack is made with, where a hand is free for it', () => {
+    expect(attacks(three()).sort()).toEqual(['club', 'mace']);
+    const match = duel({ wields: ['club', 'dagger'], fields: { stowed: ['dagger'] } }, {}, { rolls: [10, 1] });
+    attack(match, 'dagger');
+    expect([value(match, 'a', 'held.map(w, w.id)'), fields(match, 'a').grabs]).toEqual([['club', 'dagger'], 1]);
+  });
+
+  it('stows the other weapon to shoot a bow, which holds on to neither an Opportunity Attack nor a free draw', () => {
+    const match = duel({ wields: ['club', 'longbow'], fields: { ammo: ammo('arrow', 1) } }, { at: [8, 2] }, { rolls: [10, 1] });
+    expect(value(match, 'a', 'reach')).toBe(5);
+    attack(match, 'longbow');
+    expect([value(match, 'a', 'held.map(w, w.id)'), value(match, 'a', 'reach'), fields(match, 'a').grabs]).toEqual([['longbow'], 0, 1]);
+  });
+
+  it('takes the other hand for a Versatile weapon’s larger die only when it is empty', () => {
+    const match = duel({ wields: ['longsword', 'dagger'] }, {}, { rolls: [10, 8] });
+    attack(match, 'longsword');
+    expect((match.log as any[]).filter((e) => e.t === 'roll').map((e) => e.d)).toContain(8);
+  });
+
+  it('drops only what is in hand', () => {
+    const match = three();
+    inflict(match, 'a', 'unconscious');
+    expect([value(match, 'a', 'wields.map(w, w.id)'), loose(match).map(([w]) => w).sort()]).toEqual([['dagger'], ['club', 'mace']]);
   });
 });
 

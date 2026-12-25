@@ -83,8 +83,8 @@ describe('scenario checks', () => {
     expect(written((f) => { delete f.ability; })).toMatch(/all six ability scores/);
       });
 
-  it('refuses more wielded weapons than the slots allow', () => {
-    expect(broken((d) => { d.entities.push(CLUB); d.links = [{ rel: 'wields', from: 'scout', to: 'club' }]; })).toMatch(/wields holds at most 2/);
+  it('refuses more in a creature’s hands than two hold', () => {
+    expect(broken((d) => { d.entities.push(CLUB); d.links = [{ rel: 'wields', from: 'scout', to: 'club' }]; })).toMatch(/two hands hold at most two things/);
   });
 });
 

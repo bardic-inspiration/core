@@ -33,4 +33,4 @@ open:
 # The turn's intents, in the order they are offered. A seat that scores two alike draws between them in that order, so
 # it is given here rather than in parts by the modules that declare them.
 menus:
-  turn: [attack, useAttack, offHandAttack, cast, castAt, castGround, castStep, move, dash, disengage, nimbleEscape, standUp, pickUp, extinguish, firstAid, donShield, doffShield, endTurn]
+  turn: [attack, useAttack, offHandAttack, cast, castAt, castGround, castStep, move, dash, disengage, nimbleEscape, standUp, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, endTurn]
