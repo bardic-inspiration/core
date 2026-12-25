@@ -41,7 +41,7 @@ const core = (): any => {
 /** The sections each module of a split ruleset takes. Each module requires every one before it. */
 const SPLIT: [string, string[]][] = [
   ['names', ['seats', 'enums', 'tables', 'space']],
-  ['things', ['kinds', 'relations', 'globals', 'reports', 'signals', 'uses']],
+  ['things', ['kinds', 'relations', 'globals', 'functions', 'reports', 'signals', 'uses']],
   ['verbs', ['procedures', 'intents', 'menus']],
   ['rules', ['reactions', 'flow']],
 ];
