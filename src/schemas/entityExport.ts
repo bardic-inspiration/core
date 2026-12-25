@@ -5,7 +5,7 @@ import { ENTITY_ID, format, closed, named, $name, version, id, finish, type Sche
 const string = { type: 'string' };
 
 // An id is one a match gave, so it need not be one a document could.
-const party = {
+const entrant = {
   entities: {
     type: 'array', minItems: 1,
     items: closed({ id: string, kind: $name, fields: { type: 'object' }, built: closed({ step: { type: 'integer', minimum: 0 }, id: string }, ['step', 'id']) }, ['id', 'kind', 'fields']),
@@ -19,13 +19,13 @@ const document = closed({
     ruleset: closed({ id: string, version }, ['id', 'version']),
     extensions: { type: 'array', items: id, uniqueItems: true },
   }, ['ruleset', 'extensions']),
-  ...party,
+  ...entrant,
   // Replaying a step checks its scenario and its log.
   build: closed({
     steps: {
       type: 'array',
       items: closed({
-        scenario: { type: 'object' }, characters: named(closed(party, ['entities', 'links']), ENTITY_ID), log: { type: 'array', items: { type: 'object' } },
+        scenario: { type: 'object' }, entrants: named(closed(entrant, ['entities', 'links']), ENTITY_ID), log: { type: 'array', items: { type: 'object' } },
       }, ['scenario', 'log']),
     },
   }, ['steps']),

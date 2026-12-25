@@ -6,7 +6,7 @@
 
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, RuleError, type CompileErrorCode, type Compiled, type Registry } from '../compile/program.ts';
-import type { BuildStep, ExportDoc, ExportedEntity, Party, ScenarioDoc } from '../format.ts';
+import type { BuildStep, ExportDoc, ExportedEntity, Entrant, ScenarioDoc } from '../format.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
 import type { SpaceHost, SpaceMap } from '../lib/functions.ts';
 import { refuse, type Issue } from '../validate.ts';
@@ -30,24 +30,24 @@ export interface Scenario {
   setup: Write[];
   end: { at?: string; when: Compiled; outcome: { name: string; value: Compiled }[] }[];
   maxDecisions: number;
-  /** What built the characters in its slots. Absent when it has none. */
+  /** What built the entrants in its slots. Absent when it has none. */
   history?: History;
 }
 
-/** What built the characters of a scenario, for the exports of its matches. */
+/** What built the entrants of a scenario, for the exports of its matches. */
 export interface History {
-  /** The build steps of every character, in order. A step that several share is there once. */
+  /** The build steps of every entrant, in order. A step that several share is there once. */
   steps: BuildStep[];
   /** What fills each slot, by name, as it was exported, with `built` counted in `steps`. */
-  characters: Record<string, Party>;
+  entrants: Record<string, Entrant>;
   /** Which entity of `steps` each one that arrived is, by its id in this match. */
   built: Map<string, NonNullable<ExportedEntity['built']>>;
 }
 
 /** What fills one slot, by the ids it was exported with. Every field of its kind is given. */
-export interface Brought extends Party {
+export interface Brought extends Entrant {
   /** Each may have a reason against it, for when nothing else is wrong with it. */
-  links: (Party['links'][number] & { against?: string })[];
+  links: (Entrant['links'][number] & { against?: string })[];
 }
 
 /** The id in the match of each entity that came in a slot, by slot name and then by the id it was exported with. */
@@ -56,10 +56,10 @@ export type NewIds = Map<string, Map<string, string>>;
 /** The slots in the order they are filled. The scenario hash ignores the order they are written in, so the log does too. */
 export const slotNames = (doc: ScenarioDoc): string[] => Object.keys(doc.slots ?? {}).sort();
 
-export const NO_CHARACTER = 'no character was given for the slot';
+export const NO_ENTRANT = 'no entrant was given for the slot';
 
-/** Whether an issue is only that a slot waits for its character. */
-export const waitsForCharacter = ({ path, message }: Issue): boolean => path.startsWith('scenario.slots.') && message === NO_CHARACTER;
+/** Whether an issue is only that a slot waits for its entrant. */
+export const waitsForEntrant = ({ path, message }: Issue): boolean => path.startsWith('scenario.slots.') && message === NO_ENTRANT;
 
 export interface ScenarioOptions {
   /** The engine's space host, built from the map core works out. Absent: the reference grid host. */
@@ -69,12 +69,12 @@ export interface ScenarioOptions {
   /** The content an entity's `from` names, loaded by `loadContent` against the same registry. */
   content?: ContentLibrary;
   /** The export that fills each of the scenario's slots, by slot name. */
-  characters?: Record<string, ExportDoc>;
+  entrants?: Record<string, ExportDoc>;
 }
 
 /** `fill` gives what fills each slot, by name, and leaves out a slot with a reason against it. */
 export function buildScenario(
-  registry: Registry, raw: unknown, options: Omit<ScenarioOptions, 'characters'>, fill: (doc: ScenarioDoc, issues: Issue[]) => Map<string, Brought>,
+  registry: Registry, raw: unknown, options: Omit<ScenarioOptions, 'entrants'>, fill: (doc: ScenarioDoc, issues: Issue[]) => Map<string, Brought>,
 ): { scenario: Scenario; ids: NewIds } {
   const refused = refuse('scenario', 'scenario', raw);
   if (refused.length > 0) throw new CompileError(refused);
@@ -196,8 +196,8 @@ export function buildScenario(
 
   // Shared entries are written before the scenario's own entities, in the order of the content documents.
   const filled = fill(doc, issues);
-  // With a slot empty, what only a character would settle is left until there is one.
-  const waiting = issues.some(waitsForCharacter);
+  // With a slot empty, what only an entrant would settle is left until there is one.
+  const waiting = issues.some(waitsForEntrant);
   const shared = content ? sharedReached(registry, content, doc, [...filled.values()]) : [];
   for (const id of shared) {
     const entry = content!.entries.get(id)!;
@@ -234,14 +234,14 @@ export function buildScenario(
 
   const ids: NewIds = new Map([...filled.keys()].map((name) => [name, new Map()]));
   interface Arrival { path: string; ids: Map<string, string>; entity: ExportedEntity; set: Record<string, unknown> }
-  const characters: Arrival[] = [];
+  const entrants: Arrival[] = [];
   const others: Arrival[] = [];
   for (const name of slotNames(doc)) {
     const slot = doc.slots![name];
     const path = `slots.${name}`;
     const kind = registry.kinds.get(slot.kind);
     if (!kind) issue('unknown', `${path}.kind`, `the ruleset declares no kind "${slot.kind}"`);
-    else if (kind.shared) issue('invalid', `${path}.kind`, `${slot.kind} is shared, so no character is one`);
+    else if (kind.shared) issue('invalid', `${path}.kind`, `${slot.kind} is shared, so no entrant is one`);
     const set: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(kind && !kind.shared ? placed(slot.kind, slot.fields ?? {}, path) : {})) {
       const spec = kind!.fields.get(field);
@@ -255,11 +255,11 @@ export function buildScenario(
     }
     filled.get(name)?.entities.forEach((entity, index) => {
       if (index === 0 && entity.kind !== slot.kind) issue('type', `${path}.entities.0.kind`, `the slot takes a ${slot.kind}, and "${entity.id}" is a ${entity.kind}`);
-      (index === 0 ? characters : others).push({ path: `${path}.entities.${index}`, ids: ids.get(name)!, entity, set: index === 0 ? set : {} });
+      (index === 0 ? entrants : others).push({ path: `${path}.entities.${index}`, ids: ids.get(name)!, entity, set: index === 0 ? set : {} });
     });
   }
-  // The characters first, one for each slot, so that the first entities to arrive are the ones that slots are for.
-  const arrivals = [...characters, ...others];
+  // The entrants first, one for each slot, so that the first entities to arrive are the ones that slots are for.
+  const arrivals = [...entrants, ...others];
   // An id that is taken gives way to the one core would give the entity if play made it here. That passes over every id
   // still to arrive, so no entity loses its own to another's new one.
   const arriving = new Set(arrivals.map(({ entity }) => entity.id));
@@ -318,7 +318,7 @@ export function buildScenario(
   const pending = new Set<string>();
   /**
    * Whether `id` may yet arrive as a `kind`: in an export, which holds no shared entity, or as a shared entry that a
-   * character reaches.
+   * entrant reaches.
    */
   const mayArrive = (id: string, kind: string) =>
     waiting && !state.entities[id] && (!registry.kinds.get(kind)!.shared || content?.entries.get(id)?.kind === kind);
@@ -341,15 +341,15 @@ export function buildScenario(
   });
 
   /**
-   * Whether what a check read may change when the characters arrive: the entities of a kind, the end of a link that
-   * waits, or who links to a shared entity, as a character may.
+   * Whether what a check read may change when the entrants arrive: the entities of a kind, the end of a link that
+   * waits, or who links to a shared entity, as an entrant may.
    */
   const mayChange = (dep: string) => {
     if (dep.startsWith('k:') || pending.has(dep)) return true;
     const [, side, id] = dep.split('\u0000');
     return dep.startsWith('r:') && side === 'to' && registry.kinds.get(state.entities[id]?.kind)?.shared === true;
   };
-  if (issues.every(waitsForCharacter)) {
+  if (issues.every(waitsForEntrant)) {
     const session = new Session(registry, state, world);
     for (const [id, { kind }] of Object.entries(state.entities)) {
       for (const check of registry.kinds.get(kind)!.checks) {

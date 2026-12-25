@@ -1,19 +1,19 @@
-// Characters that outlive their match. An export holds entities and the steps
+// Entrants that outlive their match. An export holds entities and the steps
 // that built them, and says which entity of those steps each one is. Loading a
-// scenario replays the steps through the rules, and refuses a character whose
+// scenario replays the steps through the rules, and refuses an entrant whose
 // fields or links are not what they give. What fills a slot becomes the
 // scenario's own starting writes, so the new match's log needs no export to be
 // replayed.
 
 import { CompileError, RuleError, type CompileErrorCode, type Registry } from '../compile/program.ts';
-import { FORMAT_VERSION, type BuildStep, type ExportDoc, type ExportedEntity, type Party, type ScenarioDoc } from '../format.ts';
+import { FORMAT_VERSION, type BuildStep, type ExportDoc, type ExportedEntity, type Entrant, type ScenarioDoc } from '../format.ts';
 import { versionSatisfies } from '../compile/layers.ts';
 import { canonicalJson } from '../hash.ts';
 import { refuse, type Issue } from '../validate.ts';
 import type { Match } from './match.ts';
 import { refsIn, renameRefs } from './placement.ts';
 import { replay } from './replay.ts';
-import { buildScenario, NO_CHARACTER, slotNames, type Brought, type Scenario, type ScenarioOptions } from './scenario.ts';
+import { buildScenario, NO_ENTRANT, slotNames, type Brought, type Scenario, type ScenarioOptions } from './scenario.ts';
 import { own, type State, type Value } from './state.ts';
 
 type Say = (code: CompileErrorCode, path: string, message: string) => void;
@@ -24,15 +24,15 @@ interface Built {
   /** The state each step ended in, by its index. */
   left: State[];
   /**
-   * Every entity of a step that has gone on, into a later step or a slot. One goes on once: what a step left of a
-   * character is not what an earlier one did, and a sword is not two swords.
+   * Every entity of a step that has gone on, into a later step or a slot. One goes on once: what a step left of an
+   * entrant is not what an earlier one did, and a sword is not two swords.
    */
   gone: Set<string>;
 }
 
 const keyOf = ({ step, id }: Origin) => `${step} ${id}`;
 
-/** Why a match is not one that a character can be proved by, or undefined. */
+/** Why a match is not one that an entrant can be proved by, or undefined. */
 function unprovable({ outcome, log }: Match): string | undefined {
   if (!outcome) return 'the match has not ended, so its log is not complete';
   const chosen = log.find((entry) => entry.t === 'roll' && entry.override);
@@ -46,7 +46,7 @@ const isShared = (registry: Registry, state: State, id: string) => registry.kind
 
 /**
  * The entities `ids`, whole, with the links between them and to shared entities, and every step that built them.
- * The first is the character: it is what fills a slot. A link to anything else is dropped, and a field that names
+ * The first is the entrant: it is what fills a slot. A link to anything else is dropped, and a field that names
  * anything else is a `RuleError`.
  */
 export function exportEntities(match: Match, ids: string[]): ExportDoc {
@@ -75,7 +75,7 @@ export function exportEntities(match: Match, ids: string[]): ExportDoc {
   if (scenario.doc.build) {
     const reason = unprovable(match);
     if (reason) throw refused(`the match cannot be replayed as a build: ${reason}`);
-    steps.push({ scenario: scenario.doc, ...(scenario.history ? { characters: scenario.history.characters } : {}), log: match.log });
+    steps.push({ scenario: scenario.doc, ...(scenario.history ? { entrants: scenario.history.entrants } : {}), log: match.log });
   }
   return structuredClone({
     format: FORMAT_VERSION,
@@ -90,7 +90,7 @@ export function exportEntities(match: Match, ids: string[]): ExportDoc {
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 
 /** What arrives in a slot, with every field of its kinds, or undefined when there is a reason against one of its entities. */
-function arrive(registry: Registry, { left, gone }: Built, { entities, links }: Party, say: Say): Brought | undefined {
+function arrive(registry: Registry, { left, gone }: Built, { entities, links }: Entrant, say: Say): Brought | undefined {
   /** The id in the export of each entity that a step built. */
   const exported = new Map<string, string>();
   const ids = new Set<string>();
@@ -144,12 +144,12 @@ function arrive(registry: Registry, { left, gone }: Built, { entities, links }: 
  */
 function provedFields(
   registry: Registry, left: State[], idHere: (step: number, id: string) => string | undefined,
-  { id, kind: name, fields, built }: ExportedEntity, isCharacter: boolean, say: Say,
+  { id, kind: name, fields, built }: ExportedEntity, isEntrant: boolean, say: Say,
 ): Record<string, Value> | undefined {
   const kind = registry.kinds.get(name);
   if (!kind) return void say('unknown', '.kind', `the ruleset declares no kind "${name}"`);
   if (kind.shared) return void say('invalid', '.kind', `"${id}" is of the shared kind ${name}, which comes from content and not from an export`);
-  if (!built && isCharacter) return void say('invalid', '', `no build step made "${id}", so nothing proves it`);
+  if (!built && isEntrant) return void say('invalid', '', `no build step made "${id}", so nothing proves it`);
   const was = built && left[built.step].entities[built.id];
   if (was && was.kind !== name) return void say('invalid', '.kind', `"${id}" was built as a ${was.kind}, not a ${name}`);
   for (const field of Object.keys(fields)) {
@@ -175,21 +175,21 @@ function provedFields(
   return out;
 }
 
-/** What fills each of a scenario's slots, by name: what `take` makes of the character given for it. */
+/** What fills each of a scenario's slots, by name: what `take` makes of the entrant given for it. */
 function fillSlots<T>(
-  doc: ScenarioDoc, characters: Record<string, T>, issues: Issue[], take: (character: T, name: string, say: Say) => Brought | undefined,
+  doc: ScenarioDoc, entrants: Record<string, T>, issues: Issue[], take: (entrant: T, name: string, say: Say) => Brought | undefined,
 ): Map<string, Brought> {
   const filled = new Map<string, Brought>();
-  for (const name of Object.keys(characters)) {
+  for (const name of Object.keys(entrants)) {
     if (!Object.hasOwn(doc.slots ?? {}, name)) issues.push({ code: 'unknown', path: `scenario.slots.${name}`, message: 'the scenario declares no such slot' });
   }
   for (const name of slotNames(doc)) {
     const say: Say = (code, path, message) => issues.push({ code, path: `scenario.slots.${name}${path}`, message });
-    if (!Object.hasOwn(characters, name)) {
-      say('invalid', '', NO_CHARACTER);
+    if (!Object.hasOwn(entrants, name)) {
+      say('invalid', '', NO_ENTRANT);
       continue;
     }
-    const brought = take(characters[name], name, say);
+    const brought = take(entrants[name], name, say);
     if (brought) filled.set(name, brought);
   }
   return filled;
@@ -205,7 +205,7 @@ function rebuild(registry: Registry, steps: BuildStep[], options: ScenarioOption
     let match: Match;
     try {
       const { scenario } = buildScenario(registry, step.scenario, options, (doc, against) =>
-        fillSlots(doc, step.characters ?? {}, against, (party, _name, say) => arrive(registry, built, party, say)));
+        fillSlots(doc, step.entrants ?? {}, against, (one, _name, say) => arrive(registry, built, one, say)));
       match = replay(registry, scenario, step.log);
     } catch (error) {
       if (error instanceof RuleError) return refused(error.message);
@@ -220,59 +220,59 @@ function rebuild(registry: Registry, steps: BuildStep[], options: ScenarioOption
   return built;
 }
 
-/** The histories of characters that meet, as one. */
+/** The histories of entrants that meet, as one. */
 class Histories {
   steps: BuildStep[] = [];
-  readonly characters: Record<string, Party> = {};
+  readonly entrants: Record<string, Entrant> = {};
   private keys: string[] = [];
   private gone = new Set<string>();
 
   /**
-   * Adds the character for a slot. Characters that travelled together have steps in common, which are kept once. That
-   * can't be when it would send one entity of a step two ways, as for a character that fills two slots: its steps are
+   * Adds the entrant for a slot. Entrants that travelled together have steps in common, which are kept once. That
+   * can't be when it would send one entity of a step two ways, as for an entrant that fills two slots: its steps are
    * then its own, and so is everything they built.
    */
   add(slot: string, { entities, links, build }: ExportDoc): void {
     if (!this.merge(slot, { entities, links }, build.steps, true)) this.merge(slot, { entities, links }, build.steps, false);
   }
 
-  private merge(slot: string, party: Party, theirs: BuildStep[], sharing: boolean): boolean {
+  private merge(slot: string, given: Entrant, theirs: BuildStep[], sharing: boolean): boolean {
     const steps = [...this.steps];
     const keys = [...this.keys];
     const gone = new Set(this.gone);
     /** Where each of their steps is in `steps`. */
     const at: number[] = [];
-    const moved = ({ entities, links }: Party): Party => ({
+    const moved = ({ entities, links }: Entrant): Entrant => ({
       entities: entities.map((entity) => (entity.built ? { ...entity, built: { step: at[entity.built.step], id: entity.built.id } } : entity)), links,
     });
     /** Whether none of these has gone on before. */
-    const goes = ({ entities }: Party) => entities.every(({ built }) => !built || (!gone.has(keyOf(built)) && gone.add(keyOf(built))));
+    const goes = ({ entities }: Entrant) => entities.every(({ built }) => !built || (!gone.has(keyOf(built)) && gone.add(keyOf(built))));
     for (const step of theirs) {
-      const { characters } = step;
-      const next: BuildStep = characters ? { ...step, characters: Object.fromEntries(Object.entries(characters).map(([name, one]) => [name, moved(one)])) } : step;
+      const { entrants } = step;
+      const next: BuildStep = entrants ? { ...step, entrants: Object.fromEntries(Object.entries(entrants).map(([name, one]) => [name, moved(one)])) } : step;
       const key = canonicalJson(next);
       let index = sharing ? keys.findIndex((other, there) => other === key && !at.includes(there)) : -1;
       if (index < 0) {
         index = steps.push(next) - 1;
         keys.push(key);
-        if (!Object.values(next.characters ?? {}).every(goes)) return false;
+        if (!Object.values(next.entrants ?? {}).every(goes)) return false;
       }
       at.push(index);
     }
-    const character = moved(party);
-    if (!goes(character)) return false;
+    const entrant = moved(given);
+    if (!goes(entrant)) return false;
     Object.assign(this, { steps, keys, gone });
-    this.characters[slot] = character;
+    this.entrants[slot] = entrant;
     return true;
   }
 }
 
-/** A scenario ready to play, or a `CompileError` with every reason against it, its characters' included. */
+/** A scenario ready to play, or a `CompileError` with every reason against it, its entrants' included. */
 export function loadScenario(registry: Registry, raw: unknown, options: ScenarioOptions = {}): Scenario {
   const histories = new Histories();
-  // Characters that travel together have one history, so it is replayed once.
+  // Entrants that travel together have one history, so it is replayed once.
   const rebuilt = new Map<string, Built | undefined>();
-  const { scenario, ids } = buildScenario(registry, raw, options, (doc, issues) => fillSlots(doc, options.characters ?? {}, issues, (given, name, say) => {
+  const { scenario, ids } = buildScenario(registry, raw, options, (doc, issues) => fillSlots(doc, options.entrants ?? {}, issues, (given, name, say) => {
     const at = `scenario.slots.${name}`;
     const refused = refuse('entityExport', at, given);
     issues.push(...refused);
@@ -299,9 +299,9 @@ export function loadScenario(registry: Registry, raw: unknown, options: Scenario
     return brought;
   }));
   if (ids.size === 0) return scenario;
-  const { steps, characters } = histories;
-  const built = new Map(Object.entries(characters).flatMap(([slot, { entities }]) =>
+  const { steps, entrants } = histories;
+  const built = new Map(Object.entries(entrants).flatMap(([slot, { entities }]) =>
     entities.flatMap((entity) => (entity.built ? [[ids.get(slot)!.get(entity.id)!, entity.built] as const] : []))));
   // Copied, so that nothing done to an export later changes what this scenario's own exports say.
-  return { ...scenario, history: structuredClone({ steps, characters, built }) };
+  return { ...scenario, history: structuredClone({ steps, entrants, built }) };
 }
