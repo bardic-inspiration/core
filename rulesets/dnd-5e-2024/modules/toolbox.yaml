@@ -132,7 +132,7 @@ kinds:
       body: { type: string, default: "", doc: "The id of the object that is the stone, which stops when it is destroyed." }
       speed: { type: int, default: 60, doc: The feet a rolling stone moves on its turn. }
       initiativeBonus: { type: int, default: 8 }
-      heading: { type: cell, default: [1, 0], doc: The step a stone takes. }
+      heading: { type: cell, default: [1, 0], carry: true, doc: The step a stone takes. }
       start: { type: cell, default: [0, 0], doc: Where the released stone appears. }
       bends: { type: list<cell>, default: [], doc: Where curved passages turn the stone. }
       turns: { type: list<cell>, default: [], doc: The heading it takes at each bend. }
@@ -180,8 +180,8 @@ kinds:
       drew: { type: int, default: 0, carry: true, doc: "Damage it dealt that can't be healed." }
       onWeapon: { type: string, default: "", doc: "The weapon or ammunition an injury poison is on." }
       dormant: { type: bool, default: false, carry: true, doc: "Incubating, or waiting on midnight." }
-      wakeful: { type: bool, default: false, doc: Damage ends the Unconscious it gives. }
-      shakable: { type: bool, default: false }
+      wakeful: { type: bool, default: false, carry: true, doc: Damage ends the Unconscious it gives. }
+      shakable: { type: bool, default: false, carry: true }
       immunity: { type: bool, default: false, doc: A protection against the contagion in `plague`. }
       shields: { type: string, default: "", doc: "The id of the one infected creature it protects against, or empty for all." }
       favored: { type: bool, default: false, doc: Advantage on saves against contagions. }

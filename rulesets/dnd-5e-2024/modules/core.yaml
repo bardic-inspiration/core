@@ -153,7 +153,7 @@ kinds:
       tremorsense: { type: int, default: 0 }
       truesight: { type: int, default: 0 }
       name: string
-      seat: seat
+      seat: { type: seat, carry: true, doc: "A demon that takes control changes it." }
       side: string
       statBlock:
         type: list<statBlock>
@@ -428,7 +428,7 @@ kinds:
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
     fields:
-      condition: { type: condition, default: none }
+      condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }
       source: creature
