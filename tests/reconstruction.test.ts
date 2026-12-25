@@ -5,6 +5,7 @@
 // The timing questions themselves are proved where they are: tests/showdown.test.ts (a reveal, game time,
 // validation, exits and observation each on their own), tests/settlement.test.ts, tests/suspension.test.ts.
 
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compile as compileRuleset, loadScenario, type Decision } from '../src/index.ts';
@@ -64,8 +65,7 @@ describe('a group whose check fails', () => {
 });
 
 describe('every shipped scenario', () => {
-  const rulesets = ['holdem', 'battleship', 'checkers', 'chess', 'junkyard', 'spades', 'dnd-5e-2024'];
-  for (const id of rulesets) {
+  for (const id of readdirSync(RULESETS_DIR).sort()) {
     const { registry, scenarios } = loadProject(join(RULESETS_DIR, id), { behaviorSets: ['default'] });
     for (const [name, scenario] of Object.entries(scenarios)) {
       it(`${id}/${name} is the same live, restored, forked and replayed`, () => {

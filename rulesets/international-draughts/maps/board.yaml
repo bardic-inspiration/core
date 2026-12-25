@@ -1,0 +1,5 @@
+format: 4
+map: { id: board, title: Draughts board }
+ruleset: { id: international-draughts, version: 0.1.0 }
+width: 10
+height: 10
