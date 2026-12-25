@@ -630,22 +630,23 @@ intents:
                     with: { item: box }
                   - emit: space.torn
                     with: { at: actor.pos }
-              - let:
-                  weighs: "([0] + box.contains.map(i, i.weight)).sum() + goods.weight"
-                  fills: "([0] + box.contains.map(i, i.volume)).sum() + goods.volume"
-              - let: { over: "weighs > box.holdsWeight || (box.holdsVolume > 0 && fills > box.holdsVolume)" }
-              - if: "!over"
-                then:
-                  - unlink: { rel: holds, from: actor, to: goods }
-                  - link: { rel: contains, from: box, to: goods }
-                  - set: { actor.doffed: "actor.doffed.filter(i, i != goods.id)" }
                 else:
-                  - if: box.extradimensional
+                  - let:
+                      weighs: "([0] + box.contains.map(i, i.weight)).sum() + goods.weight"
+                      fills: "([0] + box.contains.map(i, i.volume)).sum() + goods.volume"
+                  - let: { over: "weighs > box.holdsWeight || (box.holdsVolume > 0 && fills > box.holdsVolume)" }
+                  - if: "!over"
                     then:
-                      - call: discard
-                        with: { item: goods }
-                      - call: rupture
-                        with: { item: box }
+                      - unlink: { rel: holds, from: actor, to: goods }
+                      - link: { rel: contains, from: box, to: goods }
+                      - set: { actor.doffed: "actor.doffed.filter(i, i != goods.id)" }
+                    else:
+                      - if: box.extradimensional
+                        then:
+                          - call: discard
+                            with: { item: goods }
+                          - call: rupture
+                            with: { item: box }
 
   retrieve:
     doc: Take something out of a container it holds. From an extradimensional one that takes a Utilize action.

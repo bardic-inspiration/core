@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offers, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'], ...more } });
@@ -58,9 +58,9 @@ describe('against spells', () => {
 });
 
 describe('potions mixed', () => {
-  const potion = (id: string) => item(id, { category: 'potion', consumable: true, useCost: 'bonus', tempFlat: 6, imposes: 'invisible', lasts: 600 });
-  const second = (roll: number) => {
-    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [9, 2] }], { entities: [potion('one'), potion('two')], links: [holds('a', 'one'), holds('a', 'two')], rolls: [roll, 5, 5, 5, 5, 1, 1] });
+  const potion = (id: string, temp: number) => item(id, { category: 'potion', consumable: true, useCost: 'bonus', tempFlat: temp, imposes: 'invisible', lasts: 600 });
+  const second = (roll: number, temp = 6) => {
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [9, 2] }], { entities: [potion('one', temp), potion('two', temp)], links: [holds('a', 'one'), holds('a', 'two')], rolls: [roll, 5, 5, 5, 5, 1, 1] });
     act(match, 'a', 'use', { item: 'one', target: 'a' });
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
@@ -71,10 +71,10 @@ describe('potions mixed', () => {
   it('explodes on a 01, is lost from 02 to 15, halved to 35, normal to 90 and doubled to 99', () => {
     expect([lost(second(1), 'a'), has(second(1), 'a', 'invisible')]).toEqual([14, false]);
     expect(has(second(12), 'a', 'invisible')).toBe(false);
-    expect(fields(second(30), 'a').tempHp).toBe(6);
+    expect(Object.values(second(30, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.expiresAt > 0 && e.fields.expiresAt < 600)).toBe(true);
     expect(has(second(50), 'a', 'invisible')).toBe(true);
     // The second potion's ten minutes are twenty.
-    expect(Object.values(second(95).state.entities).some((e: any) => e.kind === 'effect' && e.fields.expiresAt >= 1200)).toBe(true);
+    expect(Object.values(second(95, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.expiresAt >= 1200)).toBe(true);
   });
 });
 
@@ -172,5 +172,85 @@ describe('what an item gives besides', () => {
     act(match, 'a', 'use', { item: 'p', target: 'a' });
     expect([has(match, 'a', 'invisible'), match.log.some((e: any) => e.name === 'spell.cast')]).toEqual([true, false]);
     expect(offers(match)).toContain('endTurn');
+  });
+});
+
+describe('what the rules of items add to other rules', () => {
+  it('draws whoever is near into the Astral Plane when one extradimensional space is put in another', () => {
+    const bag = (id: string) => item(id, { holdsWeight: 500, weight: 15, extradimensional: true });
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2] }, { id: 'c', at: [9, 2] }],
+      { entities: [bag('one'), bag('two')], links: [holds('a', 'one'), holds('a', 'two')] });
+    rule(match, 'a', 'stash', { item: 'one', container: 'two' });
+    expect(['a', 'b', 'c'].map((id) => fields(match, id).departed)).toEqual([true, true, false]);
+  });
+
+  it('makes a Rod, Staff or Wand an Arcane Focus, and a talisman a Holy Symbol', () => {
+    const casts = (focus: Record<string, unknown>, lists: string) => {
+      const reg = withModule({ requires: ['core', 'equipment'], kinds: { creature: { derived: { classed: { sources: { tagged: 'c in self.tags' } } } } } });
+      const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3, tags: [lists] } }, { id: 'b', at: [5, 2] }],
+        { reg, entities: [spell('s', { material: true, somatic: false }), item('f', focus)], links: [holds('a', 'f')] });
+      return offers(match).includes('cast');
+    };
+    expect([casts({ category: 'wand' }, 'wizard'), casts({ category: 'staff' }, 'warlock'), casts({ category: 'rod' }, 'cleric')]).toEqual([true, true, false]);
+    expect(casts({ focusFor: ['cleric', 'paladin'] }, 'cleric')).toBe(true);
+  });
+
+  it('lets one who casts from its own traits attune to an item for spellcasters', () => {
+    const orb = item('orb', { attunement: true, spellcasters: true });
+    const attuned = (knows: string[]) => {
+      const match = table([{ id: 'a', knows }, { id: 'b' }], { entities: [spell('s'), orb], links: [holds('a', 'orb')] });
+      rule(match, 'a', 'attune', { item: 'orb' });
+      rule(match, 'a', 'advanceTime', { seconds: 3600 });
+      return fields(match, 'a').attuned;
+    };
+    expect([attuned(['s']), attuned([])]).toEqual([['orb'], []]);
+  });
+
+  it('rolls its own attack with the bonus it states', () => {
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [5, 2] }],
+      { entities: [spell('z', { form: 'attack', dice: 1, die: 4 }), item('w', { spells: ['z'], itemAttack: 9 })], links: [holds('a', 'w')], rolls: [2, 3] });
+    act(match, 'a', 'cast', { spell: 'z' });
+    expect(lost(match, 'b')).toBe(3);
+  });
+
+  it('keeps a spell’s casting time', () => {
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [5, 2] }],
+      { entities: [spell('s', { time: 'bonus' }), item('w', { spells: ['s'] })], links: [holds('a', 'w')], rolls: [1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 's' });
+    expect([fields(match, 'a').bonus, fields(match, 'a').action]).toEqual([0, 1]);
+  });
+
+  it('breaks the curse on an item with magic that removes curses', () => {
+    const match = table([{ id: 'a', at: [1, 2], knows: ['r'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [2, 2], side: 'a', fields: { attuned: ['idol'] } }, { id: 'c', at: [9, 2] }],
+      { entities: [spell('r', { form: 'special', friendly: true, removesCurse: true }), item('idol', { cursed: true, attunement: true })], links: [holds('b', 'idol')] });
+    act(match, 'a', 'cast', { spell: 'r', target: 'b' });
+    expect(fields(match, 'b').attuned).toEqual([]);
+  });
+});
+
+describe('crafting what casts', () => {
+  const day = (match: Match, product: string) => rule(match, 'a', 'workDay', { product, helper: '', more: 0 });
+  const scribe = (knows: string[], level: number, extra: Record<string, unknown> = {}) =>
+    table([{ id: 'a', knows, fields: { fullCasterLevels: 17, skills: ['arcana'], purse: { cp: 0, sp: 0, ep: 0, gp: 100000, pp: 0 }, ...extra } }, { id: 'b' }],
+      { entities: [spell('s', { level })] });
+
+  it('gives a scroll the scribe’s DC, attack bonus and cantrip level', () => {
+    const match = scribe(['s'], 0);
+    rule(match, 'a', 'scribe', { spell: 's' });
+    day(match, 's');
+    const scroll = Object.values(match.state.entities).find((e: any) => e.kind === 'item') as any;
+    expect([scroll.fields.scrollDc, scroll.fields.scrollAttack, scroll.fields.scrollTier]).toEqual([value(match, 'a', 'spellDc'), value(match, 'a', 'spellAttack'), 4]);
+  });
+
+  it('takes a magic item’s spells prepared on every day', () => {
+    const made = (knows: string[]) => {
+      const wand = item('wand', { rarity: 'common', spells: ['s'], craftTool: 'woodcarvers' });
+      const match = table([{ id: 'a', knows, fields: { toolTraining: ['woodcarvers'], skills: ['arcana'], purse: { cp: 0, sp: 0, ep: 0, gp: 1000, pp: 0 } } }, { id: 'b' }],
+        { entities: [spell('s'), wand, item('woodcarvers', { tool: 'woodcarvers' })], links: [holds('a', 'woodcarvers')] });
+      rule(match, 'a', 'craft', { thing: 'wand', base: '' });
+      day(match, 'wand');
+      return Object.values(match.state.entities).find((e: any) => e.kind === 'work') as any;
+    };
+    expect([made(['s'])?.fields.done, made([])?.fields.done ?? 0]).toEqual([1, 0]);
   });
 });

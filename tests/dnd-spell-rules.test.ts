@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
-import { choose, rollSaves } from './helpers.ts';
+import { choose, read, rollSaves } from './helpers.ts';
 import { fields, offers, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
@@ -135,5 +135,46 @@ describe('finding', () => {
       return match.experience('a').reports.bearing?.[0]?.fields;
     };
     expect(run()).toMatchObject({ x: 1, y: 0, feet: 20 });
+  });
+});
+
+describe('divination', () => {
+  const seek = spell('seek', { form: 'locate', reach: 'self', range: 1000 });
+  const found = (b: Partial<Who>, more: Table = {}) => {
+    const match = duel([seek], {}, { at: [5, 2], ...b }, more);
+    act(match, 'a', 'locate', { spell: 'seek', name: 'b' });
+    return (match.experience('a').reports.bearing ?? []).length;
+  };
+
+  it('is blocked by stone, dirt or wood between', () => {
+    const match = duel([seek], { at: [0, 0] }, { at: [4, 0] }, { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows: [['..W.....', '........']] } });
+    const through = (x: number, y: number) => read(match.registry, match.scenario, match.state, `sensedThrough(cell(0, 0, 0), cell(${x}, ${y}, 0))`);
+    expect([through(1, 0), through(4, 0)]).toEqual([true, false]);
+  });
+
+  it('does not find a creature that is hidden from it', () => {
+    const veil = { id: 'veil', kind: 'effect', fields: { veils: true, source: 'b' } };
+    expect(found({})).toBe(1);
+    expect(found({}, { entities: [veil], links: [{ rel: 'affects', from: 'veil', to: 'b' }] })).toBe(0);
+  });
+
+  it('may go unanswered after the first casting before a Long Rest', () => {
+    const omen = spell('omen', { form: 'special', reach: 'self', fickle: true });
+    const match = duel([omen], {}, {}, { rolls: [25] });
+    act(match, 'a', 'cast', { spell: 'omen' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'omen' });
+    expect([fields(match, 'a').divinations.omen, match.experience('a').reports.nothing?.length]).toEqual([2, 1]);
+    rule(match, 'a', 'longRest');
+    expect(fields(match, 'a').divinations.omen).toBe(0);
+  });
+
+  it('tells which spell is on a creature after a DC 15 Arcana check', () => {
+    const mark = spell('mark', { extraDice: 1 });
+    const match = duel([mark], {}, {}, { rolls: [15] });
+    act(match, 'a', 'cast', { spell: 'mark', target: 'b' });
+    rule(match, 'a', 'identifySpell', { target: 'b' });
+    expect(match.experience('a').reports.identified?.map((r) => r.fields.spell)).toEqual(['mark']);
   });
 });
