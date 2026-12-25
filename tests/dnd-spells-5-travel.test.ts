@@ -161,11 +161,11 @@ describe('Word of Recall', () => {
 });
 
 describe('Tiny Hut', () => {
-  const hut = () => {
+  const hut = (friend: [number, number] = [2, 4]) => {
     const match = table([
       { id: 'a', side: 'red', at: [1, 4], knows: ['tiny-hut'], fields: { castsAs: 5, noMaterial: true } },
       { id: 'b', side: 'blue', at: [8, 4], wields: ['bow'] },
-      { id: 'c', side: 'red', at: [2, 4] },
+      { id: 'c', side: 'red', at: friend },
     ], { initiative: [20, 1, 1], entities: spellEntities(['tiny-hut']), space: wide });
     const round = () => ['a', 'b', 'c'].forEach((seat) => passTurn(match, seat));
     act(match, 'a', 'beginCast', { spell: 'tiny-hut', rite: false });
@@ -174,9 +174,13 @@ describe('Tiny Hut', () => {
       act(match, 'a', 'keepCasting', {});
     }
     round();
-    act(match, 'a', 'castAt', { spell: 'tiny-hut', mark: 'c' });
+    act(match, 'a', 'raiseHut', { spell: 'tiny-hut' });
     return match;
   };
+  it('may be raised around its caster alone', () => {
+    expect(state(hut([9, 1]), "all.ongoing.filter(w, w.spell.id == 'tiny-hut' && w.placed).size()")).toBe(1);
+  });
+
   it('lets those inside pass and bars all others', () => {
     const match = hut();
     passTurn(match, 'a');

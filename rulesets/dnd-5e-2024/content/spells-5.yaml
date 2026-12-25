@@ -120,7 +120,7 @@ entries:
     fields: { classes: [cleric], name: Word of Recall, level: 6, school: conjuration, form: own, range: 5, somatic: false, companions: 5, companionRange: 5 }
   tiny-hut:
     kind: spell
-    fields: { classes: [bard, wizard], name: Tiny Hut, level: 3, school: evocation, form: area, shape: emanation, reach: self, size: 10, material: true, castSeconds: 60, ritual: true, onAppear: false, screens: 3, hut: true, endsOnRecast: true, lasts: 28800 }
+    fields: { classes: [bard, wizard], name: Tiny Hut, level: 3, school: evocation, form: own, shape: emanation, reach: self, size: 10, material: true, castSeconds: 60, ritual: true, onAppear: false, screens: 3, hut: true, endsOnRecast: true, lasts: 28800 }
   unseen-servant:
     kind: spell
     fields: { classes: [bard, warlock, wizard], name: Unseen Servant, level: 1, school: conjuration, form: summon, range: 60, material: true, ritual: true, variants: [unseen-servant-stats], commandCosts: true, servant: true, tether: 60, lasts: 3600 }

@@ -462,6 +462,37 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  raiseHut:
+    doc: >-
+      Cast Tiny Hut once its casting time is done. It appears around its caster, with whoever else is in it, or alone.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: "all.spell.filter(s, s.id == 'tiny-hut' && s.id in reports.magicState[0].fields.ready)"
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: casting
+        in: "all.ongoing.filter(w, w.caster == actor && w.casting && w.pending == 0 && w.spell.id == spell.id)"
+        do:
+          - let: { slot: casting.level, pool: casting.pool, via: casting.castFrom }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - call: spellArea
+                with: { caster: actor, spell: spell, level: slot, from: actor.pos, aim: actor.pos, damageType: spell.damageType }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
   hutLight:
     doc: Command the light inside its Tiny Hut, at no action.
     actor: creature
@@ -487,4 +518,4 @@ intents:
                 set: { light: light }
 
 menus:
-  turn: [wordOfRecall, stepThrough, hutLight]
+  turn: [raiseHut, wordOfRecall, stepThrough, hutLight]
