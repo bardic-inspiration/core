@@ -1,5 +1,687 @@
-# Empty: #327 fills it.
+# The rules that belong to one spell, or to a few alike, from Gate to Meld into Stone (SRD 5.2): what a spell helps,
+# hinders or heals. The rest of the range is in `spells-3-wards`, `spells-3-prisons` and `spells-3-objects`. A rule here
+# reacts to a signal and reads a field of the spell, so a match that casts none of them pays nothing.
 format: 4
 module: { id: spells-3, title: "Spells, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, lasting, zones, summons, toolbox, spell-move, spell-rules, spellcraft]
+
+globals:
+  auras: { type: int, default: 0, doc: How many auras that guard a caster's side are up. }
+
+kinds:
+  spell:
+    fields:
+      asks: { type: string, default: "", public: true, doc: "Which question of its own a spell of spells-3 asks its caster." }
+      alsoApplies: { type: condition, default: none, public: true, doc: A second condition its effect gives. }
+      hastens: { type: bool, default: false, public: true, doc: "An extra action each turn, and lethargy after." }
+      fortifies: { type: bool, default: false, public: true, doc: Temporary Hit Points at the start of each turn. }
+      laughs: { type: bool, default: false, public: true, doc: "Prone and Incapacitated, with a save when hurt, with Advantage." }
+      dances: { type: bool, default: false, public: true, doc: It dances in place and may take an action to stop. }
+      leaps: { type: int, default: 0, public: true, doc: "Feet it may jump once a turn for 10 feet of movement." }
+      baseAc: { type: int, default: 0, public: true, doc: "Base Armor Class before Dexterity, for a creature wearing no armor." }
+      enchants: { type: int, default: 0, public: true, doc: The bonus to attack and damage it lays on a nonmagical weapon. }
+      enchantsBySlot: { type: "map<string,int>", default: {}, public: true, doc: "That bonus from each slot level up." }
+      drains: { type: bool, default: false, public: true, doc: A failed save lowers the Hit Point maximum by the damage taken. }
+      mends: { type: string, default: "", public: true, doc: "Which one thing a restoring spell takes away." }
+      heats: { type: bool, default: false, public: true, doc: It makes a metal object red-hot. }
+      healPool: { type: int, default: 0, public: true, doc: Hit Points its caster divides among creatures it can see. }
+      feastDice: { type: int, default: 0, public: true, doc: "d10s added to the Hit Point maximum and Hit Points of one it affects." }
+      berries: { type: int, default: 0, public: true, doc: Berries that each restore 1 Hit Point. }
+      aura: { type: int, default: 0, public: true, doc: "Feet around its caster that guard the caster's side." }
+      blinds: { type: list<creatureType>, default: [], public: true, doc: Creature types blinded if they hit a guarded one in melee. }
+      halfAttacks: { type: bool, default: false, public: true, doc: A summoned creature attacks half the slot level's times. }
+
+  attack:
+    fields:
+      addsLevel: { type: bool, default: false, doc: A summoned creature's hit adds the spell's level in damage. }
+      venom: { type: int, default: 0, doc: "Sides of an extra die of Poison damage." }
+      webs: { type: bool, default: false, doc: "What it hits has Speed 0 until the attacker's next turn." }
+      spews: { type: bool, default: false, doc: Its creature may use Venomous Spew as a Bonus Action. }
+
+  effect:
+    fields:
+      untilTurnEnd: { type: bool, default: false, carry: true, doc: It ends as its creature's next turn does. }
+      armed: { type: bool, default: false, carry: true, doc: That turn has begun. }
+      honed: { type: int, default: 0, doc: Bonus to attack and damage with the weapon `honedWeapon`. }
+      honedWeapon: { type: string, default: "" }
+      boost: { type: int, default: 0, doc: Hit Points a feast added to its maximum. }
+      scalded: { type: bool, default: false, doc: Hot metal it kept hampers its attacks and checks. }
+
+  ongoing:
+    fields:
+      berries: { type: int, default: 0, carry: true }
+      heated: { type: string, default: "", carry: true, doc: The id of the weapon or armor it made red-hot. }
+
+  creature:
+    fields:
+      spare: { type: int, default: 0, carry: true, doc: Extra actions a spell gives it this turn. }
+      leapt: { type: bool, default: false, carry: true, doc: It has made its jump this turn. }
+      drainMark: { type: int, default: 0, doc: Its Hit Points and Temporary Hit Points before a draining spell. }
+    derived:
+      leapFeet:
+        type: int
+        value: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
+      guarded:
+        type: bool
+        doc: An aura of its own side guards it.
+        value: >-
+          game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && allied(w.caster, self)
+            && atFeet(w.caster, self, w.spell.aura))
+      attackedWithDisadvantage: { sources: { aura: "self.guarded" } }
+      ac:
+        sources:
+          mageArmor: >-
+            self.effects.size() == 0 || self.suit.size() > 0 ? 0
+              : cel.bind(worn, self.boons.filter(b, b.baseAc > 0), worn.size() == 0 ? 0 : worn[0].baseAc + self.mod['dex'])
+      ownAttacksPerAction:
+        sources:
+          halved: >-
+            self.raisedBy.size() > 0 && self.raisedBy[0].spell.halfAttacks ? floorDiv(self.raisedBy[0].level, 2) : 0
+      hpBoost:
+        sources:
+          feast: "self.effects.size() == 0 ? 0 : ([0] + self.effects.map(e, e.boost)).sum()"
+
+reports:
+  # A choice one of these spells leaves to a creature, told while it is asked.
+  choosing:
+    recall: false
+    fields: { about: string, options: "list<string>" }
+  # The extra action a creature still has this turn.
+  quickened:
+    recall: false
+    fields: { left: int }
+  # The jump it may make this turn.
+  leaper:
+    recall: false
+    fields: { feet: int }
+  # What it dances to, while it does.
+  dancing:
+    recall: false
+    fields: { dc: int }
+  # Magic berries within reach, keyed by the casting's id.
+  berryHandful:
+    recall: false
+    fields: { left: int }
+  # A venomous creature that may spew this turn.
+  spewer:
+    recall: false
+    fields: { ready: bool }
+
+procedures:
+  ask:
+    doc: Asks a creature to pick one of the options, and gives '' when there are none.
+    params: { who: creature, about: string, options: "list<string>" }
+    returns: { picked: string }
+    do:
+      - let: { picked: "''" }
+      - if: "options.size() > 0"
+        then:
+          - call: refresh
+            with: { who: who }
+          - observe: { to: who, report: choosing, key: "'choosing'", with: { about: about, options: options } }
+          - prompt:
+              agent: who
+              offer: [choosePart]
+              as: { chose: option }
+              default: { option: "options[0]" }
+          - withdraw: { to: who, report: choosing, key: "'choosing'" }
+          - let: { picked: chose }
+
+  laidBy:
+    doc: Lays an effect of a spell on a creature that ends as its next turn does.
+    params: { caster: creature, spell: spell, target: creature, condition: condition, stops: bool }
+    do:
+      - create:
+          kind: effect
+          as: mark
+          fields: { source: caster, condition: condition, stops: stops, untilTurnEnd: true }
+      - link: { rel: affects, from: mark, to: target }
+      - if: "condition != 'none'"
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: condition }
+
+reactions:
+  - on: turn.start
+    doc: What lasts to the end of its creature's next turn is armed, and what renews each turn does.
+    when: "actor.effects.size() > 0 || actor.spare > 0 || actor.leapt"
+    do:
+      - set: { actor.spare: "0", actor.leapt: false }
+      - each: waiting
+        in: "actor.effects.filter(e, e.untilTurnEnd)"
+        do:
+          - set: { waiting.armed: "true" }
+      - if: "actor.effects.exists(e, e.gives.exists(s, s.hastens))"
+        then:
+          - set: { actor.spare: "1" }
+      - each: brave
+        in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
+        do:
+          - call: grantTemp
+            with: { creature: actor, amount: "max(0, brave.source.castingModifier)" }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: spent
+        in: "actor.effects.filter(e, e.untilTurnEnd && e.armed)"
+        do:
+          - destroy: spent
+
+  - on: spell.aimed
+    doc: A second condition goes on the effect the spell left.
+    when: "hit && spell.alsoApplies != 'none' && !target.defeated"
+    do:
+      - let: { gained: false }
+      - each: left
+        in: "target.effects.filter(e, e.source == caster && e.condition == spell.applies && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { left.also: spell.alsoApplies }
+          - let: { gained: true }
+      - if: gained
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: spell.alsoApplies }
+
+  # Haste.
+  - on: spell.aimed
+    when: "hit && spell.hastens && !target.defeated"
+    do:
+      - set: { target.spare: "1" }
+  - on: spell.ended
+    doc: As Haste ends, a wave of lethargy holds what it quickened until the end of its next turn.
+    when: "spell.hastens"
+    do:
+      # Lethargy may Incapacitate its own caster, whose Concentration must not end this casting a second time.
+      - set: { work.concentration: false }
+      - each: who
+        in: "all.creature.filter(c, !c.defeated && c.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)))"
+        do:
+          - set: { who.spare: "0" }
+          - call: laidBy
+            with: { caster: caster, spell: spell, target: who, condition: "'incapacitated'", stops: "true" }
+
+  # Hideous Laughter.
+  - on: spell.aimed
+    when: "hit && spell.laughs && !target.defeated"
+    do:
+      - call: impose
+        with: { target: target, condition: "'prone'", source: caster, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+  - on: damage.landed
+    doc: Damage gives the laughing one another save, with Advantage.
+    when: "target.effects.size() > 0 && !target.defeated"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.gives.exists(s, s.laughs))"
+        do:
+          - set: { game.saveEdge: 1, game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: target, ability: held.save, dc: held.dc }
+            as: { saved: saved }
+          - set: { game.saveEdge: 0, game.saveMagic: false }
+          - if: saved
+            then:
+              - destroy: held
+          - call: lapse
+
+  # Irresistible Dance: a save only shortens the dance.
+  - on: spell.aimed
+    when: "spell.dances && !target.defeated"
+    do:
+      - if: hit
+        then:
+          - each: mark
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+            do:
+              - set: { mark.stops: "true" }
+        else:
+          - call: laidBy
+            with: { caster: caster, spell: spell, target: target, condition: "'none'", stops: "true" }
+  - on: d20.prepare
+    doc: One that dances has Disadvantage on Dexterity saving throws.
+    when: "test == 'save' && ability == 'dex' && roller.effects.size() > 0"
+    do:
+      - if: "roller.effects.exists(e, e.gives.exists(s, s.dances))"
+        then:
+          - let: { disadvantage: true }
+
+  # Harm.
+  - on: spell.reaching
+    when: "spell.drains"
+    do:
+      - set: { target.drainMark: "target.hp + target.tempHp" }
+  - on: spell.aimed
+    when: "hit && spell.drains && !target.dead"
+    do:
+      - let: { taken: "max(0, target.drainMark - target.hp - target.tempHp)" }
+      - set: { target.hpDrain: "target.hpDrain + min(taken, max(0, target.hpMax - 1))" }
+      - set: { target.hp: "min(target.hp, target.hpMax)" }
+
+  # Greater Restoration takes away one thing.
+  - on: spell.aimed
+    when: "hit && spell.mends != ''"
+    do:
+      - if: "spell.mends == 'ability'"
+        then:
+          - call: ask
+            with:
+              who: caster
+              about: "spell.id"
+              options: "['str', 'dex', 'con', 'int', 'wis', 'cha'].filter(a, target.abilityDrain[a] > 0)"
+            as: { one: picked }
+          - if: "one != ''"
+            then:
+              - set: { "target.abilityDrain[one]": "0" }
+      - if: "spell.mends == 'maximum'"
+        then:
+          - set: { target.hpDrain: "0" }
+      - if: "spell.mends == 'stress'"
+        then:
+          - each: strained
+            in: "target.effects.filter(e, e.stress != 'none')"
+            do:
+              - destroy: strained
+
+  # Heat Metal.
+  - on: spell.aimed
+    when: "spell.heats && !target.defeated"
+    do:
+      - let:
+          work: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+      - if: "work.size() > 0"
+        then:
+          - let: { casting: "work[work.size() - 1]" }
+          - if: "casting.heated == ''"
+            then:
+              - call: ask
+                with:
+                  who: caster
+                  about: "spell.id"
+                  options: >-
+                    target.wields.filter(w, !(w.id in ['club', 'greatclub', 'quarterstaff', 'blowgun', 'shortbow', 'longbow',
+                      'sling', 'whip', 'dart'])).map(w, w.id)
+                      + target.suit.filter(a, a.category in ['medium', 'heavy'] && a.name != 'Hide Armor').map(a, a.id)
+                as: { one: picked }
+              - set: { casting.heated: one }
+          - let: { thing: casting.heated, times: "max(0, casting.level - spell.level)" }
+          - each: holder
+            in: "all.creature.filter(c, !c.defeated && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
+            do:
+              - roll: { as: heat, n: "spell.dice + spell.dicePerLevel * times", d: spell.die }
+              - call: harm
+                with: { by: caster, target: holder, amount: heat, damageType: spell.damageType }
+              - if: "!holder.defeated"
+                then:
+                  - set: { game.saveMagic: true }
+                  - call: savingThrow
+                    with: { creature: holder, ability: "'con'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - set: { game.saveMagic: false }
+                  - if: "!saved && holder.wields.exists(w, w.id == thing)"
+                    then:
+                      - each: hot
+                        in: "holder.wields.filter(w, w.id == thing)"
+                        do:
+                          - call: letGo
+                            with: { from: holder, weapon: hot, at: holder.pos }
+                    else:
+                      - create: { kind: effect, as: burn, fields: { source: caster, scalded: true, ends: "'sourceTurnStart'" } }
+                      - link: { rel: affects, from: burn, to: holder }
+  - on: d20.prepare
+    doc: One that keeps hold of hot metal has Disadvantage on attack rolls and ability checks.
+    when: "(test == 'attack' || test == 'check') && roller.effects.size() > 0"
+    do:
+      - if: "roller.effects.exists(e, e.scalded)"
+        then:
+          - let: { disadvantage: true }
+
+  # Mass Heal.
+  - on: spell.aimed
+    doc: The pool is divided as its caster chooses, a creature at a time.
+    when: "spell.healPool > 0"
+    do:
+      - let: { pool: spell.healPool, done: false, healed: "['']" }
+      - while: "pool > 0 && !done"
+        do:
+          - call: refresh
+            with: { who: caster }
+          - call: ask
+            with:
+              who: caster
+              about: "spell.id"
+              options: >-
+                all.creature.filter(c, !c.dead && c.hp < c.hpMax && !(c.id in healed)
+                  && (c.side == caster.side || c.id == target.id) && caster.sees.exists(s, s.id == c.id)).map(c, c.id) + ['']
+            as: { who: picked }
+          - if: "who == ''"
+            then:
+              - let: { done: true }
+            else:
+              - each: hurt
+                in: "all.creature.filter(c, c.id == who)"
+                do:
+                  - let: { most: "min(pool, hurt.hpMax - hurt.hp)" }
+                  - call: ask
+                    with:
+                      who: caster
+                      about: "spell.id"
+                      options: "[string(most)] + range(floorDiv(most, 10)).map(i, string(10 * (i + 1))).filter(s, s != string(most))"
+                    as: { given: picked }
+                  - let:
+                      amount: "([most] + range(floorDiv(most, 10)).map(i, 10 * (i + 1))).filter(n, string(n) == given)[0]"
+                  - call: heal
+                    with: { target: hurt, amount: amount }
+                  - let: { pool: "pool - amount", healed: "healed + [hurt.id]" }
+                  - each: ail
+                    in: "hurt.effects.filter(e, e.condition in ['blinded', 'deafened', 'poisoned'])"
+                    do:
+                      - destroy: ail
+
+  # Heroes' Feast.
+  - on: spell.aimed
+    when: "hit && spell.feastDice > 0 && !target.dead"
+    do:
+      - each: old
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id) && e.boost > 0)"
+        do:
+          - destroy: old
+      - roll: { as: more, n: spell.feastDice, d: 10 }
+      - create: { kind: effect, as: fed, fields: { source: caster, boost: more } }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: fed }
+      - link: { rel: affects, from: fed, to: target }
+      - set: { target.hp: "min(target.hpMax, target.hp + more)" }
+      - call: wake
+        with: { target: target }
+
+  # Goodberry.
+  - on: spell.lasting
+    when: "spell.berries > 0"
+    do:
+      - set: { work.berries: spell.berries }
+
+  # Holy Aura.
+  - on: spell.lasting
+    when: "spell.aura > 0"
+    do:
+      - set: { game.auras: "game.auras + 1" }
+  - on: spell.ended
+    when: "spell.aura > 0"
+    do:
+      - set: { game.auras: "game.auras - 1" }
+  - on: d20.prepare
+    doc: One an aura guards has Advantage on every saving throw.
+    when: "test == 'save' && game.auras > 0"
+    do:
+      - if: "roller.guarded"
+        then:
+          - let: { advantage: true }
+  - on: blow.landed
+    doc: A Fiend or Undead that hits a guarded creature in melee saves or is Blinded.
+    when: "!ranged && game.auras > 0"
+    do:
+      - if: "target.guarded"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura))"
+            do:
+              - set: { game.saveMagic: true }
+              - call: savingThrow
+                with: { creature: attacker, ability: "'con'", dc: work.caster.spellDc }
+                as: { saved: saved }
+              - set: { game.saveMagic: false }
+              - if: "!saved && !attacker.immuneToCondition['blinded']"
+                then:
+                  - call: laidBy
+                    with: { caster: work.caster, spell: work.spell, target: attacker, condition: "'blinded'", stops: "false" }
+
+  # Magic Weapon.
+  - on: spell.aimed
+    when: "hit && spell.enchants > 0"
+    do:
+      - call: ask
+        with:
+          who: caster
+          about: "spell.id"
+          options: "target.wields.filter(w, !w.magical && w.bonus == 0).map(w, w.id)"
+        as: { one: picked }
+      - if: "one != ''"
+        then:
+          - let:
+              level: level
+              by: "range(10).filter(l, l <= level && string(l) in spell.enchantsBySlot)"
+          - create:
+              kind: effect
+              as: edge
+              fields:
+                source: caster
+                honed: "by.size() > 0 ? spell.enchantsBySlot[string(by.max())] : spell.enchants"
+                honedWeapon: one
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: edge }
+          - link: { rel: affects, from: edge, to: target }
+  - on: weapon.striking
+    do:
+      - each: edge
+        in: "attacker.effects.filter(e, e.honed > 0 && e.honedWeapon == weapon)"
+        do:
+          - let: { toHit: "toHit + edge.honed", damageBonus: "damageBonus + edge.honed" }
+
+  # Mage Armor takes no creature in armor, and ends when its creature dons some.
+  - on: spell.aimed
+    when: "hit && spell.baseAc > 0 && target.suit.size() > 0"
+    do:
+      - each: shed
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - destroy: shed
+      - call: lapse
+  - on: creature.told
+    when: "who.effects.size() > 0 && who.suit.size() > 0"
+    do:
+      - each: shed
+        in: "who.effects.filter(e, e.gives.exists(s, s.baseAc > 0))"
+        do:
+          - destroy: shed
+      - call: lapse
+
+  # Giant Insect.
+  - on: blow.landed
+    when: "attacker.raisedBy.size() > 0 && !target.defeated"
+    do:
+      - let: { level: "attacker.raisedBy[0].level" }
+      - each: how
+        in: "attacker.statBlock.size() == 0 ? [] : attacker.statBlock[0].strikes.filter(a, a.ranged == ranged && (a.addsLevel || a.venom > 0 || a.webs))"
+        do:
+          - if: "how.addsLevel"
+            then:
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: level, damageType: how.damageType }
+              - set: { game.sameHit: "false" }
+          - if: "how.venom > 0 && !target.defeated"
+            then:
+              - roll: { as: bite, n: "critical ? 2 : 1", d: how.venom }
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: bite, damageType: "'poison'" }
+              - set: { game.sameHit: "false" }
+          - if: "how.webs && !target.defeated"
+            then:
+              - create: { kind: effect, as: web, fields: { source: attacker, stops: true, ends: "'sourceTurnStart'" } }
+              - link: { rel: affects, from: web, to: target }
+
+  - on: creature.told
+    doc: What a creature under one of these spells, or near their berries, can do with it.
+    when: "game.ongoings > 0 || who.effects.size() > 0"
+    do:
+      - if: "who.spare > 0"
+        then:
+          - observe: { to: who, report: quickened, key: "'quickened'", with: { left: who.spare } }
+        else:
+          - withdraw: { to: who, report: quickened, key: "'quickened'" }
+      - if: "who.leapFeet > 0 && !who.leapt"
+        then:
+          - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.leapFeet } }
+        else:
+          - withdraw: { to: who, report: leaper, key: "'leaper'" }
+      - if: "who.effects.exists(e, e.gives.exists(s, s.dances))"
+        then:
+          - observe: { to: who, report: dancing, key: "'dancing'", with: { dc: "who.effects.filter(e, e.gives.exists(s, s.dances))[0].dc" } }
+        else:
+          - withdraw: { to: who, report: dancing, key: "'dancing'" }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.berries > 0)"
+        do:
+          - if: "work.berries > 0 && atFeet(who, work.caster, 5) && work.caster.side == who.side"
+            then:
+              - observe: { to: who, report: berryHandful, key: work.id, with: { left: work.berries } }
+            else:
+              - withdraw: { to: who, report: berryHandful, key: work.id }
+      - if: "who.raisedBy.size() > 0 && who.statBlock.size() > 0 && who.statBlock[0].strikes.exists(a, a.spews)"
+        then:
+          - observe: { to: who, report: spewer, key: "'spewer'", with: { ready: true } }
+  - on: spell.ended
+    when: "spell.berries > 0"
+    do:
+      - each: who
+        in: all.creature
+        do:
+          - withdraw: { to: who, report: berryHandful, key: work.id }
+
+intents:
+  choosePart:
+    doc: Answer a question a spell asks.
+    actor: creature
+    returns: { option: string }
+    params:
+      choice: { type: string, in: "reports.choosing[0].fields.options" }
+    effects:
+      - let: { option: choice }
+
+  quickAction:
+    doc: >-
+      The extra action of Haste: one weapon attack, or a Dash, Disengage, Hide or one more object interaction (the
+      Utilize action).
+    actor: creature
+    params:
+      what: { type: string, in: "['attack', 'dash', 'disengage', 'hide', 'utilize']" }
+    gate: >-
+      reports.quickened.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.crowded
+        && (what != 'hide' || (reports.me[0].fields.mayHide && !reports.me[0].fields.hidden))
+    effects:
+      - set: { actor.spare: "actor.spare - 1" }
+      - if: "what == 'attack'"
+        then:
+          - set: { actor.attacksLeft: "actor.attacksLeft + 1" }
+      - if: "what == 'dash'"
+        then:
+          - set: { actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - if: "what == 'disengage'"
+        then:
+          - set: { actor.disengaged: true }
+      - if: "what == 'hide'"
+        then:
+          - call: tryHide
+            with: { who: actor }
+      - if: "what == 'utilize'"
+        then:
+          - set: { actor.grabs: "actor.grabs + 1" }
+      - call: refresh
+        with: { who: actor }
+
+  collectSelf:
+    doc: Take an action to stop dancing, with the save again.
+    actor: creature
+    gate: "reports.dancing.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.dances))"
+        do:
+          - set: { game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: actor, ability: held.save, dc: held.dc }
+            as: { saved: saved }
+          - set: { game.saveMagic: false }
+          - if: saved
+            then:
+              - destroy: held
+      - call: lapse
+      - call: refresh
+        with: { who: actor }
+
+  leap:
+    doc: The jump of the Jump spell, once a turn, for 10 feet of movement, to a place it sees that holds it.
+    actor: creature
+    params:
+      to:
+        type: cell
+        in: >-
+          reports.leaper.size() == 0 ? [] : cel.bind(me, reports.me[0].fields,
+            cellsWithin(me.pos, reports.leaper[0].fields.feet).filter(p, p != me.pos && inBounds(p) && fits(p, me.takes, false)
+              && rests(p, me.takes) && !reports.contact.exists(c, overlaps(p, me.takes, c.fields.pos, c.fields.takes))))
+    gate: >-
+      reports.me[0].fields.able && !reports.me[0].fields.prone && reports.me[0].fields.movement >= 10
+        && lineOfSight(reports.me[0].fields.pos, to)
+    effects:
+      - set: { actor.leapt: true, actor.movement: "actor.movement - 10" }
+      - let: { from: actor.pos }
+      - call: leaveReach
+        with: { mover: actor, to: to }
+      - if: "actor.pos == from && !actor.defeated && !actor.halted"
+        then:
+          - set: { actor.pos: to, actor.hold: "'ground'" }
+          - call: carry
+            with: { mount: actor }
+          - emit: creature.entered
+            with: { creature: actor, from: from }
+          - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  eatBerry:
+    doc: "Eat one magic berry, or have one handed over, as a Bonus Action: 1 Hit Point and a day's food."
+    actor: creature
+    params:
+      which: { type: string, in: "reports.berryHandful.map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.berries > 0 && atFeet(actor, w.caster, 5))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", work.berries: "work.berries - 1", actor.daysUnfed: "0" }
+          - call: heal
+            with: { target: actor, amount: 1 }
+          - if: "work.berries == 0"
+            then:
+              - call: endSpell
+                with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  spew:
+    doc: "Venomous Spew: one creature within 10 feet saves against the summoner's DC or is Poisoned."
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.spewer.size() > 0 ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key) : []" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, there.pos, there.takes) <= 10)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: foe
+        in: "targets(target)"
+        do:
+          - call: savingThrow
+            with: { creature: foe, ability: "'con'", dc: "actor.raisedBy[0].caster.spellDc" }
+            as: { saved: saved }
+          - if: "!saved && !foe.immuneToCondition['poisoned']"
+            then:
+              - create: { kind: effect, as: sick, fields: { condition: "'poisoned'", source: actor, ends: "'sourceTurnStart'" } }
+              - link: { rel: affects, from: sick, to: foe }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [quickAction, collectSelf, leap, eatBerry, spew]

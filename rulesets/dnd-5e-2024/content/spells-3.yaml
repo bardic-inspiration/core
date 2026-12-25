@@ -1,5 +1,106 @@
-# Empty: #327 fills it.
+# The spells from Gate to Meld into Stone (SRD 5.2), as content. Their own rules are in modules/spells-3*.yaml.
 format: 4
 content: { id: spells-3, version: 0.1.0, title: "Spells, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  # Harm, help and healing (modules/spells-3.yaml).
+  giant-insect:
+    kind: spell
+    fields: { classes: [druid], name: Giant Insect, level: 4, school: conjuration, form: summon, range: 60, concentration: true, lasts: 600, variants: [giant-centipede, giant-spider, giant-wasp], hpPerLevel: 10, acPerSlot: 1, casterAttack: true, halfAttacks: true }
+    links:
+      - { rel: calls, to: giant-centipede }
+      - { rel: calls, to: giant-spider }
+      - { rel: calls, to: giant-wasp }
+  # The Giant Insect stat block: AC 11 plus the spell's level, 30 Hit Points at level 4 and 10 more a level above.
+  insect-poison-jab:
+    kind: attack
+    fields: { name: Poison Jab, ability: str, dice: 1, die: 6, flat: 3, damageType: piercing, reach: 10, addsLevel: true, venom: 4 }
+  insect-web-bolt:
+    kind: attack
+    fields: { name: Web Bolt, ability: str, dice: 1, die: 10, flat: 3, damageType: bludgeoning, ranged: true, range: 60, longRange: 60, addsLevel: true, webs: true }
+  insect-venomous-spew:
+    kind: attack
+    fields: { name: Venomous Spew, ability: str, die: 4, damageType: poison, spews: true }
+  giant-centipede:
+    kind: statBlock
+    fields: { name: Giant Centipede, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+      - { rel: strikes, to: insect-venomous-spew }
+  giant-spider:
+    kind: statBlock
+    fields: { name: Giant Spider, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+      - { rel: strikes, to: insect-web-bolt }
+  giant-wasp:
+    kind: statBlock
+    fields: { name: Giant Wasp, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, fly: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+  greater-restoration:
+    kind: spell
+    fields: &restore { classes: [bard, cleric, druid, paladin, ranger], name: Greater Restoration, level: 5, school: abjuration, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, options: [restore-exhaustion, restore-charmed, restore-petrified, restore-curse, restore-ability, restore-maximum, restore-stress] }
+  restore-exhaustion:
+    kind: spell
+    fields: { name: Greater Restoration (Exhaustion), level: 5, form: special, reach: touch, friendly: true, removesExhaustion: 1 }
+  restore-charmed:
+    kind: spell
+    fields: { name: Greater Restoration (Charmed), level: 5, form: special, reach: touch, friendly: true, removes: [charmed] }
+  restore-petrified:
+    kind: spell
+    fields: { name: Greater Restoration (Petrified), level: 5, form: special, reach: touch, friendly: true, removes: [petrified] }
+  restore-curse:
+    kind: spell
+    fields: { name: Greater Restoration (curse), level: 5, form: special, reach: touch, friendly: true, removesCurse: true }
+  restore-ability:
+    kind: spell
+    fields: { name: Greater Restoration (ability score), level: 5, form: special, reach: touch, friendly: true, mends: ability }
+  restore-maximum:
+    kind: spell
+    fields: { name: Greater Restoration (Hit Point maximum), level: 5, form: special, reach: touch, friendly: true, mends: maximum }
+  restore-stress:
+    kind: spell
+    fields: { name: Greater Restoration (mental stress), level: 5, form: special, reach: touch, friendly: true, mends: stress }
+  harm:
+    kind: spell
+    fields: { classes: [cleric], name: Harm, level: 6, school: necromancy, form: save, range: 60, save: con, dice: 14, die: 6, damageType: necrotic, half: true, drains: true }
+  haste:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Haste, level: 3, school: transmutation, form: bestow, range: 30, material: true, concentration: true, lasts: 60, acBonus: 2, advantageOn: [save], abilities: [dex], doublesSpeed: true, hastens: true }
+  heat-metal:
+    kind: spell
+    fields: { classes: [bard, druid], name: Heat Metal, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 60, dice: 2, die: 8, dicePerLevel: 1, damageType: fire, again: bonus, heats: true }
+  heroes-feast:
+    kind: spell
+    fields: { classes: [bard, cleric, druid], name: "Heroes' Feast", level: 6, school: conjuration, form: bestow, range: 10, targets: 12, material: true, component: true, consumesComponent: true, castSeconds: 4200, lasts: 86400, resist: [poison], proof: [frightened, poisoned], feastDice: 2 }
+  heroism:
+    kind: spell
+    fields: { classes: [bard, paladin], name: Heroism, level: 1, school: enchantment, form: bestow, reach: touch, targetsPerLevel: 1, concentration: true, lasts: 60, proof: [frightened], fortifies: true }
+  hideous-laughter:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Hideous Laughter, level: 1, school: enchantment, form: save, range: 30, material: true, save: wis, targetsPerLevel: 1, applies: incapacitated, ends: saveAtTurnEnd, concentration: true, lasts: 60, laughs: true }
+  holy-aura:
+    kind: spell
+    fields: { classes: [cleric], name: Holy Aura, level: 8, school: abjuration, form: special, reach: self, material: true, component: true, concentration: true, lasts: 60, aura: 30, blinds: [fiend, undead] }
+  hypnotic-pattern:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Hypnotic Pattern, level: 3, school: illusion, form: area, range: 120, shape: cube, size: 30, verbal: false, material: true, save: wis, noCover: true, seenOnly: true, applies: charmed, alsoApplies: incapacitated, stops: true, concentration: true, lasts: 60, endsOn: [anyDamage, shaken] }
+  irresistible-dance:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Irresistible Dance, level: 6, school: enchantment, form: save, range: 30, somatic: false, save: wis, applies: charmed, concentration: true, lasts: 60, disadvantageOn: [attack], attackers: advantage, dances: true }
+  jump:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Jump, level: 1, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, targetsPerLevel: 1, lasts: 60, leaps: 30 }
+  mage-armor:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Mage Armor, level: 1, school: abjuration, form: bestow, reach: touch, material: true, lasts: 28800, baseAc: 13 }
+  magic-weapon:
+    kind: spell
+    fields: { classes: [paladin, ranger, sorcerer, wizard], name: Magic Weapon, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, lasts: 3600, endsOnRecast: true, enchants: 1, enchantsBySlot: { "3": 2, "6": 3 } }
+  mass-heal:
+    kind: spell
+    fields: { classes: [cleric], name: Mass Heal, level: 9, school: abjuration, form: special, range: 60, friendly: true, healPool: 700 }
+  goodberry:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Goodberry, level: 1, school: conjuration, form: special, reach: self, material: true, lasts: 86400, berries: 10 }
