@@ -25,6 +25,13 @@ describe('Telekinesis', () => {
     expect([fields(match, 'b').pos.x, has(match, 'b', 'restrained')]).toEqual([9, true]);
   });
 
+  it("moves it no farther than the spell's range", () => {
+    const match = duel(['telekinesis'], [1], { at: [12, 4] }, mage(), { space: wide });
+    act(match, 'a', 'cast', { spell: 'telekinesis', target: 'b' });
+    heaving(match, 6, 0);
+    expect(fields(match, 'b').pos.x).toBe(12);
+  });
+
   it('holds a lifted creature aloft until its caster\'s next turn ends, when it falls', () => {
     const match = lifted([1, 1], 2);
     expect(fields(match, 'b').pos.z).toBe(2);
