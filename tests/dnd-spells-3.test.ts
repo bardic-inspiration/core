@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { fields, offers, rule, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offers, rule, table, targets, value, type Table, type Who } from './dnd-table.ts';
 
 const CONTENT = (readYaml('rulesets/dnd-5e-2024/content/spells-3.yaml') as { entries: Record<string, any> }).entries;
 const SHARED = (readYaml('rulesets/dnd-5e-2024/content/spells.yaml') as { entries: Record<string, any> }).entries;
@@ -577,5 +577,223 @@ describe('Glyph of Warding', () => {
     trip(match);
     const insect = Object.values(match.state.entities).find((e: any) => e.kind === 'creature' && e.fields.name.startsWith('Giant')) as any;
     expect(insect.fields.side).toBe('a');
+  });
+});
+
+const open = { space: { width: 30, height: 9, levels: 8 } };
+
+describe('Maze', () => {
+  const lost_ = (rolls: number[]) => {
+    const match = duel(['maze'], {}, { at: [4, 2] }, { ...open, rolls });
+    act(match, 'a', 'cast', { spell: 'maze', target: 'b' });
+    return match;
+  };
+  it('banishes a creature until it escapes with a Study action and a DC 20 Investigation check', () => {
+    const match = lost_([20]);
+    expect(fields(match, 'b').plane).toBe('away');
+    endTurn(match, 'a');
+    act(match, 'b', 'seekExit');
+    expect([fields(match, 'b').plane, works(match)]).toEqual(['material', []]);
+  });
+});
+
+describe('Imprisonment', () => {
+  const prison = (option: string, rolls: number[] = [1], b: Partial<Who> = {}) => {
+    const match = duel(['imprisonment'], { fields: { slots: { '9': 3 } } }, { at: [4, 2], ...b }, { ...open, rolls });
+    act(match, 'a', 'cast', { spell: 'imprisonment', target: 'b' });
+    act(match, 'a', 'pickOption', { choice: option });
+    return match;
+  };
+  it('leaves one that saves unaffected and immune to it for 24 hours', () => {
+    const match = prison('imprison-slumber', [20]);
+    expect(has(match, 'b', 'unconscious')).toBe(false);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'imprisonment', target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'imprison-slumber' });
+    expect(has(match, 'b', 'unconscious')).toBe(false);
+  });
+  it('keeps the prisoner from being divined or teleporting', () => {
+    const match = prison('imprison-chaining');
+    expect(value(match, 'b', 'hiddenFromDivination')).toBe(true);
+  });
+  it('buries it in a globe nothing passes', () => {
+    const match = prison('imprison-burial');
+    expect([fields(match, 'b').plane, value(match, 'b', 'pace')]).toEqual(['away', 0]);
+  });
+  it('chains it Restrained where it stands', () => {
+    const match = prison('imprison-chaining');
+    expect([has(match, 'b', 'restrained'), fields(match, 'b').plane]).toEqual([true, 'material']);
+    expect(fields(match, 'b').pos).toEqual(cell(4, 2));
+  });
+  it('holds it in a demiplane, or shrinks it into a gem', () => {
+    for (const option of ['imprison-hedged', 'imprison-containment']) expect(fields(prison(option), 'b').plane).toBe('away');
+  });
+  it('puts it into a slumber it can’t be woken from', () => {
+    const match = prison('imprison-slumber');
+    rule(match, 'a', 'hurt', { amount: 1, damageType: 'fire' });
+    expect(has(match, 'b', 'unconscious')).toBe(true);
+  });
+  it('ends only to a level 9 Dispel Magic', () => {
+    const dispel = { id: 'dispel-magic', kind: 'spell', fields: { name: 'Dispel Magic', level: 3, form: 'special', range: 120 } };
+    const match = duel(['imprisonment'], { fields: { slots: { '8': 1, '9': 3 } } }, { at: [4, 2] }, { ...open, rolls: [1], entities: [dispel], links: [{ rel: 'knows', from: 'a', to: 'dispel-magic' }] });
+    act(match, 'a', 'cast', { spell: 'imprisonment', target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'imprison-chaining' });
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'dispel-magic', target: 'b', slot: 8 });
+    expect(works(match).length).toBe(1);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'dispel-magic', target: 'b', slot: 9 });
+    expect([works(match), has(match, 'b', 'restrained')]).toEqual([[], false]);
+  });
+});
+
+describe('Meld into Stone', () => {
+  const stone = { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows: [['...W.....', '.........', '.........']] } };
+  const meld = () => {
+    const match = duel(['meld-into-stone'], { at: [2, 0], fields: { hitDice: 30 } }, { at: [8, 2] }, { ...stone });
+    act(match, 'a', 'cast', { spell: 'meld-into-stone', target: 'a' });
+    return match;
+  };
+  it('merges the caster into stone it touches, where nothing finds it', () => {
+    const match = meld();
+    endTurn(match, 'a');
+    expect([fields(match, 'a').plane, targets(match, 'attack')]).toEqual(['away', []]);
+  });
+  it('lets it out for 5 feet of movement, which ends the spell', () => {
+    const match = meld();
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'leaveStone');
+    expect([fields(match, 'a').plane, works(match), fields(match, 'a').movement]).toEqual(['material', [], 25]);
+  });
+  it('gives it Disadvantage to hear what is outside', () => {
+    const match = meld();
+    rule(match, 'a', 'skillCheck', { skill: 'perception', ability: 'wis' });
+    rollSaves(match);
+    expect(d20s(match)).toBeGreaterThan(0);
+  });
+  it('expels it Prone for 6d6 damage when the stone is partly destroyed, 50 when wholly', () => {
+    const partly = duel(['meld-into-stone'], { at: [2, 0], fields: { hitDice: 30 } }, { at: [8, 2] }, { ...stone, rolls: [2, 2, 2, 2, 2, 2] });
+    act(partly, 'a', 'cast', { spell: 'meld-into-stone', target: 'a' });
+    rule(partly, 'a', 'breakStone', { wholly: false });
+    expect([lost(partly, 'a'), has(partly, 'a', 'prone'), fields(partly, 'a').plane]).toEqual([12, true, 'material']);
+    const wholly = meld();
+    rule(wholly, 'a', 'breakStone', { wholly: true });
+    expect(lost(wholly, 'a')).toBe(50);
+  });
+});
+
+describe('Levitate', () => {
+  const lift = (spell = 'levitate', b: Partial<Who> = {}, rolls: number[] = [1]) => {
+    const match = duel([spell], {}, { at: [4, 2], ...b }, { ...open, rolls });
+    act(match, 'a', 'cast', { spell, target: spell === 'levitate' ? 'b' : 'a' });
+    return match;
+  };
+  const who = 'b';
+  it('raises a creature 20 feet to hang there, unless it saves', () => {
+    expect(fields(lift(), who).pos).toEqual(cell(4, 2, 4));
+    expect(fields(lift('levitate', {}, [20]), who).pos).toEqual(cell(4, 2, 0));
+    expect(fields(lift('levitate-willing'), 'a').pos).toEqual(cell(1, 2, 4));
+  });
+  it('lets it move only by pushing off a surface within reach', () => {
+    const match = lift();
+    endTurn(match, 'a');
+    expect(offers(match)).not.toContain('haulAlong');
+  });
+  it('has the caster change its height by 20 feet on its turn, with a Magic action for another', () => {
+    const match = lift();
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'shiftHeight', { which: work(match), by: -10 });
+    expect([fields(match, who).pos, fields(match, 'a').action]).toEqual([cell(4, 2, 2), 0]);
+  });
+  it('lets it float to the ground, unhurt, when it ends', () => {
+    const match = lift();
+    rule(match, 'a', 'dismiss', { which: work(match) });
+    expect([fields(match, who).pos, lost(match, who)]).toEqual([cell(4, 2, 0), 0]);
+  });
+});
+
+describe('Gate', () => {
+  it('opens a one-sided portal that takes whatever enters its front to another plane', () => {
+    const match = duel(['gate'], {}, { at: [6, 2] }, open);
+    act(match, 'a', 'cast', { spell: 'gate', target: 'a' });
+    picks(match, 'east', '15', '10', 'east');
+    endTurn(match, 'a');
+    step(match, 'b', 5);
+    step(match, 'b', 4);
+    expect([fields(match, 'b').plane, fields(match, 'b').departed]).toEqual(['away', true]);
+  });
+  it('lets what comes from behind pass', () => {
+    const match = duel(['gate'], {}, { at: [6, 2] }, open);
+    act(match, 'a', 'cast', { spell: 'gate', target: 'a' });
+    picks(match, 'east', '15', '10', 'west');
+    endTurn(match, 'a');
+    step(match, 'b', 5);
+    step(match, 'b', 4);
+    expect(fields(match, 'b').plane).toBe('material');
+  });
+});
+
+describe('Magic Jar', () => {
+  const jar = (rolls: number[] = []) => {
+    const match = duel(['magic-jar'], { fields: { ability: { str: 8, dex: 10, con: 10, int: 18, wis: 14, cha: 12 } } }, { at: [4, 2], wields: ['club'] }, { ...open, rolls });
+    act(match, 'a', 'cast', { spell: 'magic-jar', target: 'a' });
+    return match;
+  };
+  const inside = (rolls: number[] = [1]) => {
+    const match = jar(rolls);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'jarPossess', { target: 'b' });
+    return match;
+  };
+  it('leaves the caster’s body catatonic, with no movement, action or Reaction', () => {
+    const match = jar();
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    expect([fields(match, 'a').action, fields(match, 'a').reaction, offers(match).includes('jarPossess')]).toEqual([0, 0, true]);
+    step(match, 'a', 2);
+    expect(fields(match, 'a').pos).toEqual(cell(1, 2));
+  });
+  it('possesses a Humanoid within 100 feet that fails a Charisma save', () => {
+    const match = inside([1]);
+    expect([fields(match, 'b').side, fields(match, 'b').seat]).toEqual(['a', 'a']);
+  });
+  it('can’t try one that saved again for 24 hours', () => {
+    const match = inside([20]);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'jarPossess', { target: 'b' });
+    expect(fields(match, 'b').side).toBe('b');
+  });
+  it('gives the possessor the body’s physical statistics, keeping its own mind', () => {
+    const match = inside();
+    expect([value(match, 'b', 'curAbility').str, value(match, 'b', 'curAbility').int]).toEqual([16, 18]);
+  });
+  it('leaves the body’s soul in the container, with no body to act with', () => {
+    const match = inside();
+    expect(match.state.entities.b.fields.seat).toBe('a');
+  });
+  it('returns the soul to the container as a Magic action, and the body to its own', () => {
+    const match = inside();
+    endTurn(match, 'a');
+    until(match, 'a');
+    act(match, 'a', 'jarReturn');
+    expect([fields(match, 'b').side, value(match, 'b', 'curAbility').int]).toEqual(['b', 10]);
+  });
+  it('asks a Charisma save of a soul whose host dies, to reach the container or die', () => {
+    const match = inside([1, 1]);
+    rule(match, 'b', 'hurt', { amount: 200, damageType: 'fire' });
+    rollSaves(match);
+    expect([fields(match, 'a').dead, fields(match, 'b').side]).toEqual([true, 'b']);
+  });
+  it('sends every soul back to a living body in reach when the container breaks', () => {
+    const match = inside();
+    rule(match, 'a', 'breakJar', {});
+    expect([fields(match, 'b').side, match.state.entities.a.fields.dead]).toEqual(['b', false]);
   });
 });

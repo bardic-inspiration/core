@@ -169,3 +169,41 @@ entries:
   hallow-tongues:
     kind: spell
     fields: { name: Hallow (Tongues), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], }
+
+  # Prisons and portals (modules/spells-3-prisons.yaml).
+  gate:
+    kind: spell
+    fields: { classes: [cleric, sorcerer, warlock, wizard], name: Gate, level: 9, school: conjuration, form: special, drawn: false, reach: self, shape: sphere, size: 5, material: true, component: true, concentration: true, lasts: 60, onAppear: false, portal: true }
+  imprisonment:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Imprisonment, level: 9, school: abjuration, form: special, range: 30, material: true, component: true, castSeconds: 60, lasts: 1000000000, options: [imprison-burial, imprison-chaining, imprison-hedged, imprison-containment, imprison-slumber] }
+  imprison-burial:
+    kind: spell
+    fields: { name: Imprisonment (Burial), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: burial, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-chaining:
+    kind: spell
+    fields: { name: Imprisonment (Chaining), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: chaining, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-hedged:
+    kind: spell
+    fields: { name: Imprisonment (Hedged Prison), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: hedged, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-containment:
+    kind: spell
+    fields: { name: Imprisonment (Minimus Containment), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: containment, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-slumber:
+    kind: spell
+    fields: { name: Imprisonment (Slumber), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: slumber, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  levitate:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 600, save: con, unwillingSave: true, lifts: 4 }
+  levitate-willing:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate (willing), level: 2, school: transmutation, form: special, range: 60, friendly: true, material: true, concentration: true, lasts: 600, lifts: 4 }
+  magic-jar:
+    kind: spell
+    fields: { classes: [wizard], name: Magic Jar, level: 6, school: necromancy, form: special, reach: self, material: true, component: true, castSeconds: 60, lasts: 1000000000, prison: jar }
+  maze:
+    kind: spell
+    fields: { classes: [wizard], name: Maze, level: 8, school: conjuration, form: special, range: 60, concentration: true, lasts: 600, prison: maze }
+  meld-into-stone:
+    kind: spell
+    fields: { classes: [cleric, druid, ranger], name: Meld into Stone, level: 3, school: transmutation, form: special, reach: self, ritual: true, lasts: 28800, prison: stone }
