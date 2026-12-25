@@ -7,6 +7,7 @@ import { compile, compileBehaviors, loadScenario, Match, UtilitySeat, fold } fro
 import { listedModules } from '../src/compile/modules.ts';
 import { loadKit, loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
+import { unplaced } from './dnd-places.ts';
 import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScenario } from './helpers.ts';
 
 const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
@@ -22,7 +23,7 @@ describe('extensions', () => {
     expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024', 'second-wind']);
     expect(registry.addresses.has('creature.secondWinds')).toBe(true);
     // The scores that make the AI use it are a behavior set of their own, laid over the default.
-    expect(behaviorsFor(registry).sets).toEqual(['default', 'second-wind']);
+    expect(unplaced(behaviorsFor(registry).sets)).toEqual(['default', 'second-wind']);
     const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'worg-vs-scout');
     const used = [1, 2, 3, 4, 5, 6].some((seed) => {
       const { log, state } = play(registry, scenario, seed);

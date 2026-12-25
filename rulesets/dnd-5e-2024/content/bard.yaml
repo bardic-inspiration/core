@@ -1,0 +1,5 @@
+# Empty: #234 fills it.
+format: 4
+content: { id: bard, version: 0.1.0, title: Bard }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries: {}

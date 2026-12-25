@@ -1,0 +1,5 @@
+# Empty: #329 fills it.
+format: 4
+module: { id: spells-5, title: "Spells, Shocking Grasp to Zone of Truth" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic]

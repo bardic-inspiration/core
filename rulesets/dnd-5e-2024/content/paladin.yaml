@@ -1,0 +1,5 @@
+# Empty: #239 fills it.
+format: 4
+content: { id: paladin, version: 0.1.0, title: Paladin }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries: {}

@@ -1,0 +1,5 @@
+# Empty: #245 fills it.
+format: 4
+module: { id: monsters, title: Monsters }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat]
