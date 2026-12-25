@@ -638,6 +638,10 @@ procedures:
             with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
+          - if: "!target.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: caster, target: target, ranged: "spell.reach == 'feet' && spell.range > 5", critical: critical, weapon: false }
 
   strikeSave:
     doc: >-

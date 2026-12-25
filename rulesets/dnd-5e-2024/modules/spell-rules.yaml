@@ -115,14 +115,14 @@ reactions:
                 concentration: spell.concentration
           - link: { rel: affects, from: mark, to: target }
 
-  - on: attack.dealt
+  - on: blow.landed
     doc: A marked creature takes the extra damage of the one who marked it.
     when: "target.effects.size() > 0 && !target.defeated"
     do:
       - each: mark
         in: "target.effects.filter(e, e.extraDice > 0 && e.source == attacker)"
         do:
-          - roll: { as: extra, n: mark.extraDice, d: mark.extraDie }
+          - roll: { as: extra, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
           - set: { game.sameHit: "true" }
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
@@ -138,15 +138,15 @@ reactions:
           - unlink: { rel: affects, from: mark, to: target }
           - observe: { to: mark.source, report: looseMark, key: mark.id, with: { loose: true } }
 
-  - on: attack.dealt
+  - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
-    when: "attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    when: "weapon && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
     do:
       - if: "!target.defeated"
         then:
           - call: refresh
             with: { who: attacker }
-          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(natural)", chosen: "['', target.id]", distinct: ranged } }
+          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: ranged } }
           - prompt:
               agent: attacker
               offer: [castRider, holdReaction]
@@ -238,7 +238,7 @@ intents:
             in: "targets(victim).filter(c, !c.defeated)"
             do:
               - call: rollDamage
-                with: { caster: actor, spell: spell, level: slot, times: "roll == '20' ? 2 : 1" }
+                with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
                 as: { total: total, second: more }
               - set: { game.sameHit: "true" }
               - call: wound

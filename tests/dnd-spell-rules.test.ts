@@ -76,6 +76,19 @@ describe('a marked creature', () => {
     expect(lost(match, 'b')).toBe(11);
   });
 
+  it('takes it from any attack roll of its marker that hits, and twice the dice on a Critical Hit', () => {
+    const zap = spell('zap', { form: 'attack', level: 0, dice: 1, die: 4 });
+    const match = duel([mark, zap], {}, { at: [5, 2] }, { rolls: [15, 1, 1, 5] });
+    act(match, 'a', 'cast', { spell: 'mark', target: 'b' });
+    act(match, 'a', 'cast', { spell: 'zap', target: 'b' });
+    // A level 5 cantrip's two dice, 1 and 1, and the mark's 5.
+    expect(lost(match, 'b')).toBe(7);
+    const punched = duel([mark], {}, {}, { rolls: [20, 3, 4] });
+    act(punched, 'a', 'cast', { spell: 'mark', target: 'b' });
+    act(punched, 'a', 'punch', { target: 'b' });
+    expect(lost(punched, 'b')).toBe(4 + 7);
+  });
+
   it('can have its mark moved once it drops', () => {
     const match = table([
       { id: 'a', at: [1, 2], knows: ['mark'], wields: ['club'], fields: { fullCasterLevels: 5 } },

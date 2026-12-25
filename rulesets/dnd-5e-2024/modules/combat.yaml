@@ -954,6 +954,9 @@ signals:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int }
     doc: A weapon attack has hit, and its damage has been dealt.
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
+  blow.landed:
+    params: { attacker: creature, target: creature, ranged: bool, critical: bool, weapon: bool }
+    doc: An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
   attack.landing:
     params: { target: creature, total: int }
@@ -1380,12 +1383,16 @@ procedures:
           ranged: false
           normalRange: 5
           unwieldy: "submerged(attacker.pos, attacker.takes) && attacker.curSwim == 0"
-        as: { hit: hit }
+        as: { hit: hit, critical: critical }
       - if: hit
         then:
           - set: { game.melee: true }
           - call: harm
             with: { by: attacker, target: target, amount: "max(0, 1 + attacker.mod['str'])", damageType: "'bludgeoning'" }
+          - if: "!target.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: target, ranged: false, critical: critical, weapon: true }
 
   resist:
     doc: The target of a grapple or shove saves with Strength or Dexterity, its choice.
@@ -1957,6 +1964,10 @@ procedures:
           - let: { wounded: "victim.hp + victim.tempHp < before" }
           - emit: attack.dealt
             with: { attacker: attacker, target: victim, weapon: weapon, ranged: ranged, natural: natural }
+          - if: "!victim.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: victim, ranged: ranged, critical: critical, weapon: true }
           - if: "unlocked && !victim.defeated"
             then:
               - if: "weapon.mastery == 'sap'"
@@ -2061,6 +2072,10 @@ procedures:
             then:
               - call: impose
                 with: { target: victim, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - if: "!victim.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: victim, ranged: attack.ranged, critical: critical, weapon: true }
 
   thrust:
     doc: >-
