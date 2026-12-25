@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment]
 
 uses:
@@ -19,7 +19,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.speedExtra]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0, self.speedExtra]", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -700,17 +700,19 @@ kinds:
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)" } }
-      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)" } }
-      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)" } }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)" } }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
       speedExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to or taken from Speed by what a module above keeps." }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
       veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
+      quickToAct: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on Initiative. A module that gives it adds a source." }
+      coverIgnored: { type: int, combine: max, sources: { none: "0" }, doc: "The degrees of cover its attack rolls ignore: 1 for Half, 2 for Three-Quarters too. A module adds a source." }
       speedHalved: { type: bool, combine: any, sources: { none: "false" }, doc: "Its speeds are halved. A module that halves them adds a source." }
       speeds:
         type: list<int>
@@ -798,6 +800,13 @@ kinds:
   effect:
     fields:
       speedBonus: { type: int, default: 0 }
+      doublesSpeed: { type: bool, default: false }
+      halvesSpeed: { type: bool, default: false }
+      stops: { type: bool, default: false, doc: "Speed 0." }
+      grantsFly: { type: int, default: 0, doc: A Fly Speed it gives. }
+      grantsSwim: { type: int, default: 0 }
+      grantsClimb: { type: int, default: 0 }
+      grantsHover: { type: bool, default: false }
       hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
 
@@ -958,6 +967,9 @@ signals:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int }
     doc: A weapon attack has hit, and its damage has been dealt.
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
+  blow.landed:
+    params: { attacker: creature, target: creature, ranged: bool, critical: bool, weapon: bool }
+    doc: An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
   attack.rolled:
     params: { attacker: creature, target: creature, hit: bool }
@@ -1387,12 +1399,21 @@ procedures:
           ranged: false
           normalRange: 5
           unwieldy: "submerged(attacker.pos, attacker.takes) && attacker.curSwim == 0"
-        as: { hit: hit }
+        as: { hit: hit, critical: critical }
       - if: hit
         then:
+          - call: openBlow
+            with: { target: target }
+            as: { opened: opened, held: held, before: before }
           - set: { game.melee: true }
           - call: harm
             with: { by: attacker, target: target, amount: "max(0, 1 + attacker.mod['str'])", damageType: "'bludgeoning'" }
+          - if: "!target.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: target, ranged: false, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: target, opened: opened, held: held, before: before }
 
   resist:
     doc: The target of a grapple or shove saves with Strength or Dexterity, its choice.
@@ -1741,7 +1762,7 @@ procedures:
           cover: >-
             coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
-      - let: { shelter: "cover == 1 ? 2 : (cover >= 2 ? 5 : 0)" }
+      - let: { shelter: "cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
@@ -1950,6 +1971,10 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
+          - call: openBlow
+            with: { target: victim }
+            as: { opened: opened, held: held, before: before }
+          - let: { open: opened, outer: held, earlier: before }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical }
           - set:
@@ -1969,6 +1994,12 @@ procedures:
           - let: { wounded: "victim.hp + victim.tempHp < before" }
           - emit: attack.dealt
             with: { attacker: attacker, target: victim, weapon: weapon, ranged: ranged, natural: natural }
+          - if: "!victim.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: victim, ranged: ranged, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: victim, opened: open, held: outer, before: earlier }
           - if: "unlocked && !victim.defeated"
             then:
               - if: "weapon.mastery == 'sap'"
@@ -2062,6 +2093,9 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: attack.advantageDie }
               - let: { extra: more }
+          - call: openBlow
+            with: { target: victim }
+            as: { opened: opened, held: held, before: before }
           - set: { game.melee: "!attack.ranged", game.critical: critical }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: attack.damageType }
@@ -2073,6 +2107,12 @@ procedures:
             then:
               - call: impose
                 with: { target: victim, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - if: "!victim.defeated"
+            then:
+              - emit: blow.landed
+                with: { attacker: attacker, target: victim, ranged: attack.ranged, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: victim, opened: opened, held: held, before: before }
 
   thrust:
     doc: >-
@@ -3247,7 +3287,7 @@ flow:
               && c.side == combatant.side && c.surprised == combatant.surprised
               && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
               .map(c, c.initiative)
-          favored: combatant.invisible
+          favored: combatant.invisible || combatant.quickToAct
           hindered: "combatant.incapacitated || combatant.surprised"
       - if: "twins.size() > 0"
         then:

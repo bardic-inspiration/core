@@ -588,6 +588,28 @@ describe('changing shape', () => {
     expect([value(match, 'c', 'shaped'), value(match, 'c', 'curSpeed'), fields(match, 'c').tempHp]).toEqual([false, 30, 0]);
   });
 
+  const numbers = (match: Match) => ['curSize', "curAbility['str']", "curAbility['int']", 'armorClass', 'curSpeed', 'canSpeak']
+    .map((path) => value(match, 'c', path));
+  const swings = (match: Match) => (until(match, 'c'), match.request().options.filter((o) => o.intent === 'attack').map((o) => (o.params as any).weapon));
+  const armed = () => shift({ lasts: 3600 }, 'c', [], { c: { at: [2, 2], wields: ['club'] }, b: { at: [3, 2] } });
+
+  it('gets back every number, its gear and its own Hit Points when the form ends, however it ends', () => {
+    const before = party([], { c: { at: [2, 2], wields: ['club'] } });
+    const match = armed();
+    expect(numbers(match)).not.toEqual(numbers(before));
+    // Its gear is merged into the form, so it attacks with none of it.
+    expect(swings(match)).not.toContain('club');
+    until(match, 'a');
+    act(match, 'a', 'dismiss');
+    expect([numbers(match), fields(match, 'c').hp, fields(match, 'c').tempHp]).toEqual([numbers(before), 22, 0]);
+    expect(swings(match)).toContain('club');
+    const hour = armed();
+    rule(hour, 'a', 'advanceTime', { seconds: 3600 });
+    const broken = armed();
+    hurt(broken, 'a', 80);
+    for (const ended of [hour, broken]) expect([numbers(ended), fields(ended, 'c').tempHp]).toEqual([numbers(before), 0]);
+  });
+
   it('ends when its Temporary Hit Points run out, and the spell with it', () => {
     const match = shift({}, 'c');
     hurt(match, 'c', 12);

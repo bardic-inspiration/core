@@ -3,7 +3,7 @@
 # spell through that link: two castings of one spell count once, whoever cast them.
 format: 4
 module: { id: lasting, title: Lasting spells }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -40,10 +40,6 @@ kinds:
       grantsBlindsight: { type: int, default: 0, public: true }
       grantsTruesight: { type: int, default: 0, public: true }
       grantsSeeInvisible: { type: bool, default: false, public: true }
-      grantsFly: { type: int, default: 0, public: true }
-      grantsClimb: { type: int, default: 0, public: true }
-      grantsSwim: { type: int, default: 0, public: true }
-      grantsHover: { type: bool, default: false, public: true }
       grantsSpiderClimb: { type: bool, default: false, public: true }
       sheds: { type: int, default: 0, public: true, doc: "Feet of Bright Light the creature it is on sheds." }
       shedsDim: { type: int, default: 0, public: true, doc: "Feet of Dim Light beyond that." }
@@ -74,12 +70,8 @@ kinds:
       curDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
       curBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
       curTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }
-      curFly: { sources: { spells: "([0] + self.boons.map(b, b.grantsFly)).max()" } }
-      curClimb: { sources: { spells: "([0] + self.boons.map(b, b.grantsClimb)).max()" } }
-      curSwim: { sources: { spells: "([0] + self.boons.map(b, b.grantsSwim)).max()" } }
       shineBright: { sources: { spells: "([0] + self.boons.map(b, b.sheds)).max()" } }
       shineReach: { sources: { spells: "([0] + self.boons.map(b, b.sheds > 0 || b.shedsDim > 0 ? b.sheds + b.shedsDim : 0)).max()" } }
-      canHover: { sources: { spells: "self.boons.exists(b, b.grantsHover)" } }
       spider: { sources: { spells: "self.boons.exists(b, b.grantsSpiderClimb)" } }
       acExtra: { sources: { spells: "([0] + self.boons.map(b, b.acBonus)).sum()" } }
       speedExtra: { sources: { spells: "([0] + self.boons.map(b, b.speed)).sum()" } }
@@ -141,7 +133,7 @@ reactions:
         do:
           - destroy: spent
 
-  - on: blow.landed
+  - on: damage.landed
     doc: "Damage ends what it ends: any, the caster's side's, or what the one who dealt it may not have done."
     do:
       - each: broken

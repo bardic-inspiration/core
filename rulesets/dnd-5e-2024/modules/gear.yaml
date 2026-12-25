@@ -2,7 +2,7 @@
 # What a creature wears, wields and carries is `equipment`.
 format: 4
 module: { id: gear, title: Using equipment }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -85,6 +85,7 @@ kinds:
       craftDays: { type: int, default: 0, doc: "The days crafting it takes, when its price or rarity doesn't set them." }
       craftCost: { type: int, default: 0, doc: "Its raw materials in Copper Pieces, when its price or rarity doesn't set them." }
       consumable: { type: bool, default: false, doc: Using it uses it up. }
+      perSize: { type: bool, default: false, doc: "One covers a Medium creature, and each size larger takes one more of the same name." }
       administer: { type: bool, default: false, doc: It may be given to another within 5 feet. }
       anchors: { type: bool, default: false, doc: "Its wearer can rope itself to where it is, as with a Climber's Kit." }
       stabilizes: { type: bool, default: false, doc: "Used on a creature at 0 Hit Points, which becomes Stable with no check." }
@@ -218,6 +219,7 @@ kinds:
       immuneFrom: { type: string, default: "", doc: The id of a weapon whose save it has made and is immune to. }
       seized: { type: bool, default: false, doc: "A sentient item's control, which damage may break." }
       saveDc: { type: int, default: 0 }
+      potion: { type: bool, default: false, doc: A potion's effect. }
       oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
       bond: { type: bool, default: false, doc: Something binds it. }
       escapeSkill: { type: skill, default: athletics }
@@ -318,6 +320,7 @@ signals:
   task.done: { params: { creature: creature, task: toolTask, success: bool } }
   sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
   item.used: { params: { creature: creature, item: string } }
+  potion.soured: { params: { drinker: creature }, doc: "Two potions became an ingested poison, which the GM chooses and rules with `swallow`." }
 
 reactions:
   - on: creature.told
@@ -750,7 +753,7 @@ procedures:
 
   give:
     doc: What an item leaves on a creature, lasting as long as the item says.
-    params: { from: creature, to: creature, item: item }
+    params: { from: creature, to: creature, item: item, lasts: int }
     do:
       - if: "item.imposes == 'none' || !to.immuneToCondition[item.imposes]"
         then:
@@ -765,12 +768,76 @@ procedures:
                 onIncapacity: item.endsIncapacitated
                 saveAdvantage: item.saveAdvantage
                 perfumed: item.perfumes
-                timeLeft: item.lasts
+                timeLeft: lasts
+                potion: "item.category == 'potion'"
           - link: { rel: affects, from: left, to: to }
           - if: "item.imposes != 'none'"
             then:
               - emit: condition.gained
                 with: { target: to, condition: item.imposes }
+
+  mixPotions:
+    doc: The Potion Miscibility table, rolled by one who drinks a potion while another's effect is on it.
+    params: { drinker: creature }
+    returns: { half: int, forever: bool }
+    do:
+      - let: { half: 2, forever: false, roll: 50 }
+      - if: "drinker.effects.exists(e, e.potion)"
+        then:
+          - roll: { as: rolled, d: 100 }
+          - let: { roll: rolled }
+      # 01: both lose their effects, and explode.
+      - if: "roll == 1"
+        then:
+          - let: { half: 0 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion)"
+            do:
+              - destroy: old
+          - roll: { as: blast, n: 4, d: 10 }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && feetBetween(drinker.pos, drinker.takes, c.pos, c.takes) <= 5)"
+            do:
+              - call: harm
+                with: { by: drinker, target: caught, amount: blast, damageType: "'force'" }
+      # 02 to 08 poison, which the GM chooses, and 09 to 15 nothing: both are lost.
+      - if: "roll >= 2 && roll <= 15"
+        then:
+          - let: { half: 0 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion)"
+            do:
+              - destroy: old
+      - if: "roll >= 2 && roll <= 8"
+        then:
+          - emit: potion.soured
+            with: { drinker: drinker }
+      # 16 to 25 one is lost, 91 to 99 one doubled, and which of the two is an even chance.
+      - if: "roll >= 16 && roll <= 25"
+        then:
+          - roll: { as: which, d: 2 }
+          - if: "which == 1"
+            then:
+              - let: { half: 0 }
+            else:
+              - each: old
+                in: "drinker.effects.filter(e, e.potion)"
+                do:
+                  - destroy: old
+      - if: "roll >= 26 && roll <= 35"
+        then:
+          - let: { half: 1 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion && e.timeLeft > 0)"
+            do:
+              - set: { old.timeLeft: "floorDiv(old.timeLeft, 2)" }
+      - if: "roll >= 91 && roll <= 99"
+        then:
+          - let: { half: 4 }
+      # 00: the new one's effect stays.
+      - if: "roll == 100"
+        then:
+          - let: { forever: true }
 
   activate:
     doc: What using an item does to whom it is used on, and what it costs the item.
@@ -782,6 +849,13 @@ procedures:
             with: { seconds: item.applySeconds }
       - emit: item.used
         with: { creature: user, item: item.id }
+      # Mixed with another potion still at work, `half` is how many halves of its numbers and time this one has.
+      - let: { half: 2, forever: false }
+      - if: "item.category == 'potion'"
+        then:
+          - call: mixPotions
+            with: { drinker: target }
+            as: { half: half, forever: forever }
       - if: "item.stabilizes"
         then:
           - call: stabilize
@@ -794,7 +868,7 @@ procedures:
               - roll: { as: rolled, n: item.healDice, d: item.healDie }
               - let: { back: "back + rolled" }
           - call: heal
-            with: { target: target, amount: back }
+            with: { target: target, amount: "floorDiv(back * half, 2)" }
       - if: "item.tempDice > 0 || item.tempFlat > 0"
         then:
           - let: { buffer: item.tempFlat }
@@ -803,7 +877,7 @@ procedures:
               - roll: { as: more, n: item.tempDice, d: item.tempDie }
               - let: { buffer: "buffer + more" }
           - call: grantTemp
-            with: { creature: target, amount: buffer }
+            with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
       - each: ended
         in: "target.effects.filter(e, e.condition != 'none' && e.condition in item.removes)"
         do:
@@ -820,10 +894,10 @@ procedures:
       - if: "item.exhaustionChange < 0"
         then:
           - set: { target.exhaustion: "max(0, target.exhaustion + item.exhaustionChange)" }
-      - if: "item.imposes != 'none' || item.saveAdvantage.size() > 0 || item.perfumes"
+      - if: "half > 0 && (item.imposes != 'none' || item.saveAdvantage.size() > 0 || item.perfumes)"
         then:
           - call: give
-            with: { from: user, to: target, item: item }
+            with: { from: user, to: target, item: item, lasts: "forever ? 0 : floorDiv(item.lasts * half, 2)" }
       - if: "item.durationMax > 0"
         then:
           - set: { item.active: true }
@@ -832,30 +906,37 @@ procedures:
           - set: { item.used: "item.recharge != 'cooldown'", item.readyAt: "item.recharge == 'cooldown' ? game.time + item.cooldown : 0" }
       - if: "item.chargesMax > 0"
         then:
-          - set: { item.charges: "item.charges - item.chargeCost" }
-          - if: "item.charges == 0"
-            then:
-              - if: "item.lastCharge != 'none'"
-                then:
-                  - roll: { as: fate, d: 20 }
-                  - if: "fate == 1"
-                    then:
-                      - if: "item.lastCharge == 'destroyed'"
-                        then:
-                          - call: discard
-                            with: { item: item }
-                        else:
-                          - set: { item.mundane: true }
-                else:
-                  # Charges that never come back take the property with them.
-                  - if: "item.regainDice == 0 && item.regainFlat == 0"
-                    then:
-                      - set: { item.mundane: true }
+          - call: spendCharges
+            with: { item: item, count: item.chargeCost }
         else:
           - if: item.consumable
             then:
               - call: discard
                 with: { item: item }
+
+  spendCharges:
+    doc: An item's charges are spent, and what spending the last one does.
+    params: { item: item, count: int }
+    do:
+      - set: { item.charges: "max(0, item.charges - count)" }
+      - if: "item.charges == 0 && count > 0"
+        then:
+          - if: "item.lastCharge != 'none'"
+            then:
+              - roll: { as: fate, d: 20 }
+              - if: "fate == 1"
+                then:
+                  - if: "item.lastCharge == 'destroyed'"
+                    then:
+                      - call: discard
+                        with: { item: item }
+                    else:
+                      - set: { item.mundane: true }
+            else:
+              # Charges that never come back take the property with them.
+              - if: "item.regainDice == 0 && item.regainFlat == 0"
+                then:
+                  - set: { item.mundane: true }
 
   spring:
     doc: What is spread on the ground works on a creature in it, once a turn.
@@ -1270,13 +1351,22 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying)"
+              - if: "thing.ready && usable(actor, thing) && (!thing.command || (actor.canSpeak && !('silenced' in actor.conditions))) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying) && (!thing.perSize || actor.holds.filter(i, i.name == thing.name).size() > max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']))"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }
                     as: { paid: paid }
                   - if: paid
                     then:
+                      - let: { extra: "thing.perSize ? max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']) : 0" }
+                      - each: more
+                        in: "actor.holds.filter(i, i.id != thing.id && i.name == thing.name)"
+                        do:
+                          - if: "extra > 0"
+                            then:
+                              - let: { extra: "extra - 1" }
+                              - call: discard
+                                with: { item: more }
                       - call: activate
                         with: { user: actor, item: thing, target: whom }
       - call: refresh

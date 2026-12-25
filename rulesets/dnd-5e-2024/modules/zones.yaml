@@ -3,7 +3,7 @@
 # An aura that follows its caster is never written to the map, so that the ground stands.
 format: 4
 module: { id: zones, title: Lasting areas }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 enums:
@@ -162,6 +162,9 @@ procedures:
         then:
           - set: { work.hit: "work.hit + [target.id]" }
           - let: { spell: work.spell, caster: work.caster }
+          # It saves and hurts with the numbers it was cast with, an item's among them.
+          - let: { dc: caster.castDc, attack: caster.castAttack, modifier: caster.castMod, tier: caster.castTier }
+          - set: { caster.castDc: work.castDc, caster.castAttack: work.castAttack, caster.castMod: work.castMod, caster.castTier: work.castTier }
           - emit: spell.area
             with: { work: work, target: target, when: when }
           - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
@@ -174,6 +177,7 @@ procedures:
                 as: { saved: saved }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
+          - set: { caster.castDc: dc, caster.castAttack: attack, caster.castMod: modifier, caster.castTier: tier }
 
   layArea:
     doc: Writes what an area does to the ground, keeping what was there.

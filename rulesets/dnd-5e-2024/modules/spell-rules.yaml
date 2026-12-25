@@ -1,0 +1,391 @@
+# Rules that many spells share: a spell cast on a hit, one that offers a choice of effects, one that ends conditions,
+# objects in an area, and what divination can and can't find. A spell's content sets the fields.
+format: 4
+module: { id: spell-rules, title: Shared spell rules }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+requires: [core, equipment, combat, magic, gear, toolbox]
+
+enums:
+  spellForm: [rider, locate]
+
+kinds:
+  spell:
+    fields:
+      options: { type: list<string>, default: [], public: true, doc: "The ids of the spells whose effect its caster chooses among." }
+      removes: { type: list<condition>, default: [], public: true, doc: Conditions it ends on what it affects. }
+      removesExhaustion: { type: int, default: 0, public: true }
+      removesCurse: { type: bool, default: false, public: true, doc: "It breaks curses, an item's among them." }
+      harmsObjects: { type: bool, default: false, public: true, doc: Its area damages objects that are not worn or carried. }
+      ignites: { type: bool, default: false, public: true, doc: Flammable objects it touches start burning. }
+      atObjects: { type: bool, default: false, public: true, doc: It may be aimed at an object. }
+      escapeSkill: { type: skill, default: athletics, public: true }
+      escapes: { type: bool, default: false, public: true, doc: What it holds can use an action for a check against its DC to get free. }
+      extraDice: { type: int, default: 0, public: true, doc: "While it lasts, the caster's hits on its target deal this many dice more." }
+      extraDie: { type: int, default: 6, public: true }
+      extraType: { type: damageType, default: force, public: true }
+      movesMark: { type: bool, default: false, public: true, doc: "When the marked creature drops, a Bonus Action moves the mark to another." }
+      meleeRider: { type: bool, default: true, public: true, doc: "A `rider` follows a melee hit only, or else a ranged one too." }
+      fickle: { type: bool, default: false, public: true, doc: "Each casting after the first before a Long Rest has a further 25% chance of no answer." }
+      seeks: { type: string, default: "", public: true, doc: "A `locate` spell finds creatures of this kind, or the one named where empty." }
+    checks:
+      - { that: "self.extraDice >= 0 && self.extraDie >= 2", message: a mark's dice must make sense }
+
+  effect:
+    fields:
+      spell: { type: string, default: "", doc: The id of the spell that left it. }
+      extraDie: { type: int, default: 6 }
+      extraType: { type: damageType, default: force }
+      movesMark: { type: bool, default: false }
+      veils: { type: bool, default: false, doc: "What it is on can't be targeted or found by Divination." }
+
+  creature:
+    fields:
+      divinations: { type: "map<string,int>", default: {}, carry: true, doc: Castings of each fickle spell since its last Long Rest. }
+    derived:
+      hiddenFromDivination: { type: bool, value: "self.effects.size() > 0 && self.effects.exists(e, e.veils)" }
+
+reports:
+  # A mark of its own whose creature dropped, which it may move.
+  looseMark:
+    fields: { loose: bool }
+  # The direction and distance to what a creature sought.
+  bearing:
+    fields: { of: string, x: int, y: int, z: int, feet: int }
+  # What a study of an ongoing spell told.
+  identified:
+    fields: { effect: string, spell: string }
+
+reactions:
+  - on: spell.choosing
+    when: "spell.options.size() > 0"
+    do:
+      - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "['']", distinct: false } }
+      - prompt:
+          agent: caster
+          offer: [pickOption]
+          as: { one: option }
+          default: { option: "spell.options[0]" }
+      - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+      - each: form
+        in: "all.spell.filter(s, s.id == one)"
+        do:
+          - let: { chosen: form }
+
+  - on: spell.aimed
+    doc: What it ends on the creature, and what it leaves that a later action can end or that marks it.
+    when: "hit"
+    do:
+      - each: ended
+        in: "target.effects.filter(e, e.condition != 'none' && e.condition in spell.removes)"
+        do:
+          - destroy: ended
+      - each: stopped
+        in: spell.removes
+        do:
+          - emit: condition.ended
+            with: { target: target, condition: stopped }
+      - if: "spell.removesExhaustion > 0"
+        then:
+          - set: { target.exhaustion: "max(0, target.exhaustion - spell.removesExhaustion)" }
+      - if: "spell.removesCurse"
+        then:
+          - call: liftCurse
+            with: { target: target }
+          - set: { target.attuned: "target.attuned.filter(i, !target.holds.exists(j, j.id == i && j.cursed))" }
+      - if: "spell.applies != 'none' && spell.escapes"
+        then:
+          - each: held
+            in: "target.effects.filter(e, e.condition == spell.applies && e.source == caster)"
+            do:
+              - set: { held.escapeDc: caster.spellDc, held.escapeSkill: spell.escapeSkill, held.bond: true }
+      - if: "spell.extraDice > 0 && !target.defeated"
+        then:
+          - create:
+              kind: effect
+              as: mark
+              fields:
+                source: caster
+                spell: spell.id
+                ends: spell.ends
+                extraDice: spell.extraDice
+                extraDie: spell.extraDie
+                extraType: spell.extraType
+                movesMark: spell.movesMark
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: mark }
+          - link: { rel: affects, from: mark, to: target }
+
+  - on: blow.landed
+    doc: A marked creature takes the extra damage of the one who marked it.
+    when: "target.effects.size() > 0 && !target.defeated"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.extraDice > 0 && e.source == attacker)"
+        do:
+          - roll: { as: extra, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
+          - set: { game.sameHit: "false" }
+
+  - on: spell.ended
+    doc: A mark that ends can no longer be moved.
+    do:
+      - each: mark
+        in: "work.upholds.filter(e, e.movesMark)"
+        do:
+          - withdraw: { to: caster, report: looseMark, key: mark.id }
+
+  - on: hp.empty
+    doc: A mark that moves waits for its caster to move it.
+    when: "target.effects.size() > 0"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.extraDice > 0 && e.movesMark)"
+        do:
+          - unlink: { rel: affects, from: mark, to: target }
+          - observe: { to: mark.source, report: looseMark, key: mark.id, with: { loose: true } }
+
+  - on: blow.landed
+    doc: A spell that is cast on a hit is offered to its caster.
+    when: "weapon && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    do:
+      - if: "!target.defeated"
+        then:
+          - call: refresh
+            with: { who: attacker }
+          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: ranged } }
+          - prompt:
+              agent: attacker
+              offer: [castRider, holdReaction]
+          - withdraw: { to: attacker, report: aiming, key: "'aiming'" }
+
+  - on: spell.swept
+    when: "spell.harmsObjects || spell.ignites"
+    do:
+      - each: thing
+        in: "all.thing.filter(t, !t.held && t.lies.exists(p, catches(spell.shape, origin, aim, size, extra, p, 1)))"
+        do:
+          - if: "spell.ignites && thing.flammable"
+            then:
+              - set: { thing.burning: true }
+          - if: "spell.harmsObjects"
+            then:
+              - call: harmThing
+                with: { thing: thing, amount: total, damageType: damageType }
+
+  - on: spell.cast
+    doc: A divination that asks too often may go unanswered.
+    when: "spell.fickle"
+    do:
+      - let: { again: "spell.id in caster.divinations ? caster.divinations[spell.id] : 0" }
+      - set: { "caster.divinations[spell.id]": "again + 1" }
+      - if: "again > 0"
+        then:
+          - roll: { as: luck, d: 100 }
+          - if: "luck <= 25 * again"
+            then:
+              - observe: { to: caster, report: nothing, key: "spell.id", with: { target: spell.id } }
+  - on: rest.finished
+    when: "long && creature.divinations.size() > 0"
+    do:
+      - each: k
+        in: creature.divinations.map(k, k)
+        do:
+          - set: { "creature.divinations[k]": 0 }
+
+functions:
+  sensedThrough:
+    doc: >-
+      Whether a sense that stone, dirt or wood a foot thick stops can reach from one cell to another: no filled cell lies
+      between. A thinner barrier, such as a sheet of lead, is the GM's.
+    params: { from: cell, to: cell }
+    type: bool
+    value: "lineCells(from, to).all(p, p == from || p == to || !filled(p))"
+
+intents:
+  pickOption:
+    doc: Choose which of a spell's effects to make.
+    actor: creature
+    returns: { option: string }
+    params:
+      choice: { type: string, in: "all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0].options" }
+    effects:
+      - let: { option: choice }
+
+  castRider:
+    doc: Cast a spell on the creature just hit, adding its damage to the hit.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.form == 'rider' && s.id in reports.spellbook[0].fields.spells
+            && (!reports.aiming[0].fields.distinct || !s.meleeRider))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      victim: { type: string, contact: contact, in: "[reports.aiming[0].fields.chosen[1]]" }
+      roll: { type: string, in: "[reports.aiming[0].fields.spell]" }
+    gate: "reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: foe
+            in: "targets(victim).filter(c, !c.defeated)"
+            do:
+              - call: rollDamage
+                with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
+                as: { total: total, second: more }
+              - set: { game.sameHit: "true" }
+              - call: wound
+                with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
+              - set: { game.sameHit: "false" }
+              - call: afflict
+                with: { caster: actor, spell: spell, target: foe }
+              - emit: spell.aimed
+                with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
+      - call: refresh
+        with: { who: actor }
+
+  moveMark:
+    doc: Move a mark whose creature dropped to 0 Hit Points onto another, as a Bonus Action.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+    gate: "reports.looseMark.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
+    effects:
+      - each: mark
+        in: "all.effect.filter(e, e.source == actor && e.movesMark && !all.creature.exists(c, c.effects.exists(x, x == e)))"
+        do:
+          - each: foe
+            in: "targets(target)"
+            do:
+              - set: { actor.bonus: "actor.bonus - 1" }
+              - link: { rel: affects, from: mark, to: foe }
+              - withdraw: { to: actor, report: looseMark, key: mark.id }
+      - call: refresh
+        with: { who: actor }
+
+  attackObject:
+    doc: A spell attack against an object the GM names by its id, with a spell that may target one.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.atObjects && s.form == 'attack' && s.id in reports.spellbook[0].fields.spells)" }
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing)"
+        do:
+          - call: d20Test
+            with:
+              roller: actor
+              test: "'attack'"
+              ability: actor.ownCastingAbility
+              skills: "[]"
+              bonus: actor.spellAttack
+              advantage: false
+              disadvantage: false
+              dc: it.armorClass
+            as: { success: success }
+          - if: success
+            then:
+              - call: rollDamage
+                with: { caster: actor, spell: spell, level: spell.level, times: 1 }
+                as: { total: total, second: more }
+              - call: harmThing
+                with: { thing: it, amount: "total + spell.flat", damageType: spell.damageType }
+
+  identifySpell:
+    doc: Ruled by the GM. Study the effects of an ongoing spell on a creature, and learn which it is on a DC 15 Arcana check.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: abilityTest
+        with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: 15, advantage: false, disadvantage: false }
+        as: { known: success }
+      - if: known
+        then:
+          - each: whom
+            in: "targets(target)"
+            do:
+              - each: mark
+                in: "whom.effects.filter(e, e.spell != '')"
+                do:
+                  - observe: { to: actor, report: identified, key: mark.id, with: { effect: mark.id, spell: mark.spell } }
+
+  locate:
+    doc: >-
+      Cast a spell that learns the direction to a creature the caster names, or the nearest of a kind, within its range.
+      One a Divination can't find is not found.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.form == 'locate' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && !reports.me[0].fields.shaped && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      name:
+        type: string
+        in: "spell.seeks == '' ? recall.contact.map(c, c.key) : [spell.seeks]"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - let:
+              found: >-
+                all.creature.filter(c, !c.defeated && c.id != actor.id && !c.hiddenFromDivination
+                  && (spell.seeks == '' ? c.id == name : string(c.creatureType) == name)
+                  && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range && sensedThrough(actor.pos, c.pos))
+          - if: "found.size() > 0"
+            then:
+              - let: { near: "sortBy(found, found.map(c, feetBetween(actor.pos, actor.takes, c.pos, c.takes))).first()" }
+              - observe:
+                  to: actor
+                  report: bearing
+                  key: name
+                  with:
+                    of: name
+                    x: "sign(near.pos.x - actor.pos.x)"
+                    y: "sign(near.pos.y - actor.pos.y)"
+                    z: "sign(near.pos.z - actor.pos.z)"
+                    feet: "feetBetween(actor.pos, actor.takes, near.pos, near.takes)"
+            else:
+              - observe: { to: actor, report: nothing, key: name, with: { target: name } }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [moveMark, locate]

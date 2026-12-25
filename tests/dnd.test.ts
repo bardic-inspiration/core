@@ -174,7 +174,7 @@ describe('combat', () => {
     const downed = log.findLastIndex((event) => event.t === 'set' && event.id === loser && event.field === 'defeated');
     expect(downed).toBeGreaterThan(0);
     expect(log.slice(downed + 1, -1).every((event) => ['observe', 'withdraw', 'memory'].includes(event.t)
-      || (event.t === 'signal' && ['wound.taken', 'blow.landed', 'attack.rolled', 'creature.told', 'creature.died'].includes(event.name))
+      || (event.t === 'signal' && ['wound.taken', 'damage.landed', 'blow.landed', 'attack.rolled', 'creature.told', 'creature.died'].includes(event.name))
       || ((event.t === 'link' || event.t === 'unlink') && event.rel === 'sees'))).toBe(true);
     expect(log[log.length - 1].t).toBe('end');
   });

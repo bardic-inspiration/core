@@ -70,14 +70,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.18.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.19.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.18.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.19.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [
@@ -182,7 +182,7 @@ describe('a ward', () => {
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['s', 'w']);
     expect(reportsOf(match, 'me')[0].fields).toMatchObject({ armorClass: 10, reaction: 1 });
     expect(reportsOf(match, 'magicState')[0].fields).toMatchObject({ wardReady: true, slotLevels: [1] });
-    expect(optionsOf(match)).toEqual(['castWard{"spell":"shield","slot":1,"pool":"slot"}', 'holdReaction{}']);
+    expect(optionsOf(match)).toEqual(['castWard{"spell":"shield","via":"","slot":1,"pool":"slot"}', 'holdReaction{}']);
     // Nobody else has been told of the roll.
     expect(match.log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'incoming')).toHaveLength(1);
   });
@@ -256,12 +256,12 @@ describe('a nested counter', () => {
     // Rime is told of a cantrip, and not of Ember's slots.
     expect(agent(first)).toBe('rime');
     expect(reportsOf(first, 'casting')).toEqual([{ key: 'casting', fields: { caster: 'ember', level: 0 } }]);
-    expect(optionsOf(first)).toEqual(['counterspell{"caster":"ember","spell":"counterspell","slot":3,"pool":"slot"}', 'holdReaction{}']);
+    expect(optionsOf(first)).toEqual(['counterspell{"caster":"ember","spell":"counterspell","via":"","slot":3,"pool":"slot"}', 'holdReaction{}']);
     choose(first, 'rime', 'counterspell', { caster: 'ember', spell: 'counterspell', slot: 3 });
     // And now Ember, who is told of Rime's Counterspell, which is level 3.
     expect(agent(first)).toBe('ember');
     expect(reportsOf(first, 'casting')).toEqual([{ key: 'casting', fields: { caster: 'rime', level: 3 } }]);
-    expect(optionsOf(first)).toEqual(['counterspell{"caster":"rime","spell":"counterspell","slot":3,"pool":"slot"}', 'holdReaction{}']);
+    expect(optionsOf(first)).toEqual(['counterspell{"caster":"rime","spell":"counterspell","via":"","slot":3,"pool":"slot"}', 'holdReaction{}']);
     // The fire bolt has not landed: Rime has taken nothing, and Ember, who cast a cantrip, has spent no slot.
     expect(first.state.entities.rime.fields.hp).toBe(18);
     expect(first.state.entities.ember.fields.slotSpent).toBe(false);
