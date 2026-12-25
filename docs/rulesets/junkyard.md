@@ -1,7 +1,7 @@
 # Junkyard
 
 What the shipped ruleset at [`rulesets/junkyard/`](../../rulesets/junkyard/) models and tells its
-agents (`junkyard@0.5.1`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`junkyard@0.5.2`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 The yard is in the open: `machine`, `part`

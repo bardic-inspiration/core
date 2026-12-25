@@ -264,8 +264,35 @@ What the table does and does not say:
 - Declared dominates (276 of 315), but most of it was never a candidate for a
   pattern: intents, procedures and reports are written per game. The counts
   say how the five were written, not how much of an unseen game would be.
-- The five are the baseline. The next round selects a larger, disjoint set
-  of rulesets, counts it the same way, and compares.
+- The five are the baseline. The next round selects a disjoint set of
+  rulesets, counts it the same way, and compares.
+
+#### Second round: six more rulesets
+
+Counted by the same script on 2026-12-25, for the six rulesets the first round
+does not hold.
+
+| Ruleset @ version | Declared | Composed | By hand | Total |
+|---|---|---|---|---|
+| chess@0.1.1 | 17 | 12 | 0 | 29 |
+| gin-rummy@0.1.1 | 35 | 5 | 0 | 40 |
+| international-draughts@0.1.1 | 10 | 12 | 0 | 22 |
+| pathfinder-2e-slice@0.1.0 | 112 | 16 | 0 | 128 |
+| seven-card-stud@0.1.1 | 17 | 44 | 0 | 61 |
+| spades@0.1.1 | 28 | 5 | 0 | 33 |
+| **All six** | **219** | **94** | **0** | **313** |
+
+- All six use the kit. The patterns made 94 of 313 mechanics (30%), against 31
+  of 365 (8%) in the first round. Many of these patterns were drawn from the
+  rulesets counted here or their neighbours, so this measures what they share,
+  not what the kit gives a game it has not seen.
+- A global is not a mechanic in this count, so what `quietCount`, `blocked` and
+  `repetition` declare as globals is left out.
+- By hand is 0 by the script's list, which names no entry of these six. The
+  Pathfinder slice writes lasting effects, sight and damage in a shape the 5e
+  ruleset also writes, which no pattern makes.
+- Core changes were not audited, so no fraction "without a new primitive" is
+  claimed.
 
 ### 2. An AI author on unseen rules
 

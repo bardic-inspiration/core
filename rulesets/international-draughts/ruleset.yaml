@@ -6,7 +6,7 @@
 # route before the player is asked, and tell the player the moves that take the
 # most (`capture`). The search is breadth first over locals and logs nothing.
 format: 4
-ruleset: { id: international-draughts, version: 0.1.0, title: International draughts }
+ruleset: { id: international-draughts, version: 0.1.1, title: International draughts }
 
 seats: [white, black]
 
@@ -22,6 +22,24 @@ tables:
   dx: [1, -1, 1, -1]
   dy: [1, 1, -1, -1]
 
+uses:
+  - { pattern: seats }
+  - { pattern: advance, with: { kind: piece, up: white } }
+  - pattern: onePerSquare
+    with:
+      kind: piece
+      where: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
+      off: a piece stands on a dark square of the board
+      shared: two pieces cannot share a square
+  - { pattern: quietCount }
+  - { pattern: blocked }
+  # A position is whose move it is, then each piece and the square it is on.
+  - pattern: repetition
+    with:
+      kind: piece
+      head: "next == 'white' ? 'w' : 'b'"
+      text: "(q.owner == 'white' ? (q.king ? 'W' : 'w') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)"
+
 functions:
   along:
     doc: The square `n` squares from `from` on diagonal `d`, on the board or off it.
@@ -31,29 +49,20 @@ functions:
 
 globals:
   first: { type: seat, default: white, public: true, doc: Who moves first. A scenario may give a position with black to move. }
-  blocked: { type: string, default: "", public: true, doc: The seat that had no legal move. }
+  blocked: { type: string, public: true }
   quiet: { type: int, default: 0, public: true, doc: King moves in a row with no capture and no man moved. }
-  seen: { type: "map<string,int>", default: {}, public: true, doc: "How often each position has stood, while only kings have moved." }
+  seen: { type: "map<string,int>", public: true, doc: "How often each position has stood, while only kings have moved." }
   none: { type: "map<string,int>", default: {}, public: true, doc: "Never written. An expression cannot write an empty map, so `seen` is cleared with this one." }
   repeated: { type: bool, default: false, public: true, doc: A position has stood three times. }
   short: { type: int, default: 0, public: true, doc: "How many moves a king alone may still be chased for: 32, 10, or 0 when neither side is down to one king." }
   chased: { type: int, default: 0, public: true, doc: Moves made since the pieces last changed while `short` holds. }
 
 kinds:
-  player:
-    public: true
-    agent:
-      seat: seat
-    fields:
-      seat: { type: seat, public: true }
   piece:
     public: true
     fields:
-      owner: { type: seat, public: true }
-      pos: { type: cell, public: true }
       king: { type: bool, default: false, public: true }
     derived:
-      farRow: { type: int, value: "self.owner == 'white' ? space.height - 1 : 0" }
       reach: { type: int, doc: How far it moves along a diagonal., value: "self.king ? space.width - 1 : 1" }
       steps:
         type: list<cell>
@@ -67,11 +76,6 @@ kinds:
             .filter(i, range(i / 4 + 1).all(j, cel.bind(t, along(self.pos, i % 4, j + 1),
               inBounds(t) && !all.piece.exists(p, p.pos == t))))
             .map(i, along(self.pos, i % 4, i / 4 + 1))
-    checks:
-      - that: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
-        message: a piece stands on a dark square of the board
-      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
-        message: two pieces cannot share a square
 
 reports:
   # One route that takes the most pieces, told to the player to move. `path`
@@ -157,14 +161,10 @@ procedures:
     doc: Counts the position as it stands, with `next` to move. The third time it stands is a draw.
     params: { next: seat }
     do:
-      # The position as a string: whose move it is, then each piece in board order.
-      - let: { key: "next == 'white' ? 'w' : 'b'" }
-      - each: q
-        in: "sortBy(all.piece, all.piece.map(q, q.pos.y * space.width + q.pos.x))"
-        do:
-          - let: { key: "key + (q.owner == 'white' ? (q.king ? 'W' : 'w') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)" }
-      - set: { "game.seen[key]": "(key in game.seen ? game.seen[key] : 0) + 1" }
-      - if: "game.seen[key] >= 3"
+      - call: countPosition
+        with: { next: next }
+        as: { count: count }
+      - if: "count >= 3"
         then:
           - set: { game.repeated: true }
 
@@ -181,13 +181,16 @@ procedures:
           - set: { piece.king: true }
       - if: quiet
         then:
-          - set: { game.quiet: "game.quiet + 1" }
+          - call: countQuiet
+            with: { quiet: true }
           - call: stamp
             with: { next: "seats.filter(s, s != piece.owner).first()" }
         else:
           - if: "game.quiet > 0"
             then:
-              - set: { game.quiet: 0, game.seen: game.none }
+              - call: countQuiet
+                with: { quiet: false }
+              - set: { game.seen: game.none }
       - let:
           short: >-
             seats.exists(s, cel.bind(mine, all.piece.filter(q, q.owner == s), cel.bind(theirs, all.piece.filter(q, q.owner != s),
@@ -231,10 +234,7 @@ intents:
         with: { piece: piece, took: false }
 
 flow:
-  - each: s
-    in: seats
-    do:
-      - create: { kind: player, fields: { seat: s } }
+  - call: seatPlayers
   - while: true
     do:
       - each: player
@@ -246,7 +246,7 @@ flow:
               agent: player
               offer: [capture, step]
               ifNone:
-                - set: { game.blocked: player.seat }
                 # The game ends here: the player who cannot move has lost.
-                - evaluateEnd: blocked
+                - call: block
+                  with: { who: player.seat }
           - withdraw: { to: player, report: capture }

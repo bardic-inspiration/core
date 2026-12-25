@@ -1,7 +1,7 @@
 # Chess
 
 What the shipped ruleset at [`rulesets/chess/`](../../rulesets/chess/) models and tells its
-agents (`chess@0.1.0`). Its behavior set, map and scenario carry the ruleset's
+agents (`chess@0.1.1`). Its behavior set, map and scenario carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 ## What it models

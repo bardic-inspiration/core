@@ -2,7 +2,7 @@
 # and stalemate, repetition, the move count, bare material and agreement draw.
 format: 4
 scenario: { id: standard, title: Standard game }
-ruleset: { id: chess, version: 0.1.0 }
+ruleset: { id: chess, version: 0.1.1 }
 
 seats:
   white: { behavior: material }

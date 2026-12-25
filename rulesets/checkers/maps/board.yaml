@@ -2,6 +2,6 @@
 # dark is the ruleset's rule, not the map's.
 format: 4
 map: { id: board, title: Draughts board }
-ruleset: { id: checkers, version: 0.4.0 }
+ruleset: { id: checkers, version: 0.4.1 }
 width: 8
 height: 8

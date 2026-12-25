@@ -44,8 +44,8 @@ interface Table {
   doc: any;
 }
 
-/** The ruleset, optionally with its text changed, and its four-handed scenario. */
-function table(change?: (text: string) => string): Table {
+/** The ruleset, optionally with its text or the procedures of its `showdown` pattern changed, and its four-handed scenario. */
+function table(change?: (text: string) => string, changeKit?: (procedures: any) => void): Table {
   const docs = readProject(DIR);
   let text = readFileSync(join(DIR, 'ruleset.yaml'), 'utf8');
   if (change) {
@@ -53,7 +53,9 @@ function table(change?: (text: string) => string): Table {
     expect(changed).not.toBe(text);
     text = changed;
   }
-  const registry = compile({ kit: standardKit, base: parse(text), extensions: [] });
+  const patterns = structuredClone(standardKit);
+  changeKit?.((patterns.patterns!.showdown.emits as any).procedures);
+  const registry = compile({ kit: patterns, base: parse(text), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const maps = { [loadMap(registry, docs.maps.table).id!]: docs.maps.table };
   const base = docs.scenarios['four-handed'];
@@ -303,7 +305,11 @@ describe('INV-6: what the cards reach', () => {
 
 describe('INV-6: a report that does reveal it (the controls)', () => {
   it('shows a folded hand to the others when the showdown turns every hand up, and the pair catches it', () => {
-    const leaky = table((text) => text.replace('in: "all.player.filter(p, !p.folded)"\n                do:\n                  - observe: { to: watcher', 'in: all.player\n                do:\n                  - observe: { to: watcher'));
+    const leaky = table(undefined, ({ showHands }) => {
+      const shown = showHands.do[0].then[1].do[0];
+      expect(shown.in).toBe('all.${kind}.filter(p, !p.folded)');
+      shown.in = 'all.${kind}';
+    });
     const left = run(leaky, { ...HANDS, 3: 'Qs Qh' }, BOARD, CONTESTED);
     const right = run(leaky, { ...HANDS, 3: '9c 4s' }, BOARD, CONTESTED);
     expect(evidenceOf(left.match.log, ['p-west'])).not.toEqual(evidenceOf(right.match.log, ['p-west']));
@@ -321,7 +327,9 @@ describe('INV-6: a report that does reveal it (the controls)', () => {
   });
 
   it('keeps what was shown in memory when it is not forgotten, and the next hand\'s request shows it', () => {
-    const keeps = table((text) => text.replace(/          - forget: \{ to: watcher, report: hands \}\n/, ''));
+    const keeps = table(undefined, ({ takeHands }) => {
+      expect(takeHands.do.pop()).toEqual({ forget: { to: 'watcher', report: 'hands' } });
+    });
     const match = new Match(keeps.registry, keeps.scenario(stopAfter(2)), 1, { rolls: dealing({ ...HANDS, 3: 'Qs Qh' }, BOARD) });
     for (const [seat, step] of CONTESTED) act(match, seat, step);
     match.advance();

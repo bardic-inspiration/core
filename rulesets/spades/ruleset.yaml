@@ -8,7 +8,7 @@
 # the `trick` report, and what a player remembers of the cards gone is what
 # they recall of it.
 format: 4
-ruleset: { id: spades, version: 0.1.0, title: Spades (partnership) }
+ruleset: { id: spades, version: 0.1.1, title: Spades (partnership) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 space:
@@ -18,6 +18,7 @@ space:
 
 uses:
   - { pattern: deck }
+  - { pattern: chairs, with: { kind: player } }
 
 globals:
   target: { type: int, default: 500, public: true, doc: "A side at or past this, and ahead, wins." }
@@ -58,7 +59,6 @@ kinds:
       seat: seat
     fields:
       seat: { type: seat, public: true }
-      chair: { type: int, public: true }
       side: { type: side, public: true }
       cards:
         type: list<int>
@@ -76,8 +76,6 @@ kinds:
         value: "self.played < 0 ? -1 : power(self.played, game.led)"
     checks:
       - { that: "all.player.size() == 4", message: four players sit at the table }
-      - { that: "self.chair >= 0 && self.chair < 4", message: chairs are numbered 0 to 3 }
-      - { that: "all.player.filter(p, p.chair == self.chair).size() == 1", message: two players cannot share a chair }
       - { that: "all.player.filter(p, p.side == self.side).size() == 2", message: a side is two players }
       - { that: "all.player.filter(p, p.side == self.side).all(p, (p.chair - self.chair) % 2 == 0)", message: partners sit opposite }
 

@@ -70,7 +70,7 @@ describe('the deck pattern', () => {
 const betting = (args: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): any => ({
   format: 4,
   ruleset: { id: 'cards', version: '1.0.0' },
-  uses: [{ pattern: 'bettingRound', with: { kind: 'player', min: 'reports.bets[0].fields.bet + reports.bets[0].fields.minRaise', ...args } }],
+  uses: [{ pattern: 'chairs', with: { kind: 'player' } }, { pattern: 'bettingRound', with: { kind: 'player', min: 'reports.bets[0].fields.bet + reports.bets[0].fields.minRaise', ...args } }],
   kinds: { player },
   intents: { stop: { actor: 'player', effects: [] } },
   flow: [
@@ -194,6 +194,7 @@ describe('the pots pattern', () => {
   it('pays a side pot apart, and gives the odd chip to the first of a tie', () => {
     const doc = betting({}, {
       uses: [
+        { pattern: 'chairs', with: { kind: 'player' } },
         { pattern: 'bettingRound', with: { kind: 'player', min: 'reports.bets[0].fields.bet + reports.bets[0].fields.minRaise' } },
         { pattern: 'pots', with: { kind: 'player', score: 'p.chair == 0 ? 2 : 1', odd: '-p.chair' } },
       ],
@@ -217,8 +218,8 @@ describe('the pots pattern', () => {
 describe('hold \'em on the card patterns', () => {
   it('uses them and declares nothing they emit', () => {
     const holdem = parse(readFileSync(new URL('../rulesets/holdem/ruleset.yaml', import.meta.url), 'utf8'));
-    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'bettingRound', 'pokerHand', 'pots']);
-    for (const name of ['deck', 'bettingRound', 'pots'] as const) {
+    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'chairs', 'bettingRound', 'pokerHand', 'pots', 'showdown']);
+    for (const name of ['deck', 'chairs', 'bettingRound', 'pots'] as const) {
       const emits = standardKit.patterns![name].emits as any;
       for (const layer of ['globals', 'reports', 'signals', 'procedures', 'intents'] as const) {
         for (const key of Object.keys(emits[layer] ?? {})) {

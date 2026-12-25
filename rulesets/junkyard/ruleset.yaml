@@ -29,7 +29,7 @@
 # working brain on a machine is reported to it, and withdrawn when the machine
 # loses it.
 format: 4
-ruleset: { id: junkyard, version: 0.5.1, title: Junkyard }
+ruleset: { id: junkyard, version: 0.5.2, title: Junkyard }
 
 # A layer may give a job to a primitive that has none, add to what falls into
 # the yard, and add things to do.
@@ -111,6 +111,8 @@ uses:
   # Plates do not add up: only the thickest counts.
   - { pattern: stacking, with: { kind: machine, name: armor, base: 0, source: "self.working.filter(p, p.job == 'armor').map(p, p.rate)", rule: max } }
 
+  - { pattern: onePerSquare, with: { kind: machine, off: a machine stands in the yard, shared: two machines cannot share a square } }
+
 kinds:
   machine:
     doc: A frame standing in the yard, with whatever is bolted to it. Awake, it is a robot; asleep, a shell.
@@ -119,7 +121,6 @@ kinds:
       seat: seat
     fields:
       seat: { type: seat, public: true, doc: "Whose it is. A shell goes to whoever next bolts a part onto it or mends one on it." }
-      pos: { type: cell, public: true }
       gauge: { type: int, default: 1, public: true, doc: "The frame's size, from 1 to 3. It takes parts rated up to this, in two sockets more than twice as many." }
       heat: { type: int, default: 0, public: true, doc: "Work turns charge into heat, and a tick sheds some." }
       born: { type: int, default: 0, public: true, doc: The tick its frame was set down on. }
@@ -165,8 +166,6 @@ kinds:
             || p.mountedOn.exists(m, distance(m.pos, self.pos) <= 1 && (m.seat == self.seat || !m.awake)))
     checks:
       - { that: "self.mounts.size() <= self.sockets", message: mounts holds at most self.sockets }
-      - { that: "inBounds(self.pos)", message: a machine stands in the yard }
-      - { that: "all.machine.filter(m, m.pos == self.pos).size() == 1", message: two machines cannot share a square }
       - { that: "self.gauge >= 1 && self.gauge <= 3", message: a frame is gauged from 1 to 3 }
       - { that: "self.mounts.all(p, p.rate <= self.gauge)", message: a part rated above the frame's gauge does not fit }
       - { that: "self.heat >= 0", message: heat cannot be less than none }
