@@ -36,7 +36,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Shape.**
 
-- Five rulesets are added: seven-card stud, Spades, gin rummy,
+- Four rulesets are added: seven-card stud, Spades,
   international draughts, and a slice of Pathfinder 2e Remaster. Each declares
   agents from the start and ships with behavior sets, scenarios, and recorded
   matches played by `check`.
