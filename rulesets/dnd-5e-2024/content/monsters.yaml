@@ -7,6 +7,7 @@
 # slots, where the stat block gives uses per day. Ember and Rime are written
 # for the mage duel, not taken from a stat block: casters with slots for levels
 # 1 to 3, built on the creature rules.
+# A `patrol-` entry is one the GM lets make Death Saving Throws as a character does.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
 ruleset: { id: dnd-5e-2024, version: 0.14.0 }
@@ -20,6 +21,11 @@ entries:
     fields: { name: Tough, statBlock: [tough-stats] }
     links:
       - { rel: wields, to: mace }
+  patrol-tough:
+    kind: creature
+    fields: { name: Tough, statBlock: [tough-stats], fallsAtZero: true }
+    links:
+      - { rel: wields, to: mace }
   guard-stats:
     kind: statBlock
     fields:
@@ -27,6 +33,11 @@ entries:
   guard:
     kind: creature
     fields: { name: Guard, statBlock: [guard-stats] }
+    links:
+      - { rel: wields, to: spear }
+  patrol-guard:
+    kind: creature
+    fields: { name: Guard, statBlock: [guard-stats], fallsAtZero: true }
     links:
       - { rel: wields, to: spear }
   scout-stats:
@@ -39,6 +50,12 @@ entries:
     links:
       - { rel: wields, to: shortsword }
       - { rel: wields, to: longbow }
+  patrol-scout:
+    kind: creature
+    fields: { name: Scout, statBlock: [scout-stats], fallsAtZero: true, ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
+    links:
+      - { rel: wields, to: shortsword }
+      - { rel: wields, to: longbow }
   priest-acolyte-stats:
     kind: statBlock
     fields:
@@ -46,6 +63,13 @@ entries:
   priest-acolyte:
     kind: creature
     fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], slots: { "1": 2 } }
+    links:
+      - { rel: wields, to: mace }
+      - { rel: knows, to: sacred-flame }
+      - { rel: knows, to: healing-word }
+  patrol-priest-acolyte:
+    kind: creature
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true, slots: { "1": 2 } }
     links:
       - { rel: wields, to: mace }
       - { rel: knows, to: sacred-flame }

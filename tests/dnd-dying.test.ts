@@ -29,13 +29,13 @@ describe('0 Hit Points', () => {
     hurt(match, 22);
     expect([fields(match, 'b').hp, fields(match, 'b').dead, fields(match, 'b').defeated, value(match, 'b', 'unconscious'), value(match, 'b', 'prone')])
       .toEqual([0, false, false, true, true]);
-    const wolf = table([{ id: 'a' }, { id: 'b', fields: { statBlock: ['wolf-stats'] } }], { blocks: [{ id: 'wolf-stats', from: 'wolf-stats' }] });
+    const wolf = table([{ id: 'a' }, { id: 'b', fields: { statBlock: ['wolf-stats'] } }], { blocks: [{ from: 'wolf-stats' }] });
     hurt(wolf, 100);
     expect([fields(wolf, 'b').dead, fields(wolf, 'b').defeated]).toEqual([true, true]);
   });
 
   it('lets the GM have a monster fall as a character does', () => {
-    const match = table([{ id: 'a' }, { id: 'b', fields: { statBlock: ['wolf-stats'], fallsAtZero: true } }], { blocks: [{ id: 'wolf-stats', from: 'wolf-stats' }] });
+    const match = table([{ id: 'a' }, { id: 'b', fields: { statBlock: ['wolf-stats'], fallsAtZero: true } }], { blocks: [{ from: 'wolf-stats' }] });
     rule(match, 'b', 'hurt', { amount: value(match, 'b', 'hp'), damageType: 'slashing' });
     expect([fields(match, 'b').dead, value(match, 'b', 'unconscious')]).toEqual([false, true]);
   });

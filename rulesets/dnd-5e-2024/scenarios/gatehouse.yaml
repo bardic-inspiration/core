@@ -25,14 +25,16 @@ entities:
   - { id: goblin-b, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [13, 5, 3] } }
 
 end:
-  - when: "!all.creature.exists(c, !c.defeated && !c.unconscious && all.creature.exists(d, !d.defeated && !d.unconscious && d.side != c.side))"
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
     outcome:
       result: "'win'"
-      winner: "all.creature.filter(c, !c.defeated && !c.unconscious).map(c, c.side).first()"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
       rounds: game.round
-      standing: "all.creature.filter(c, !c.defeated && !c.unconscious).size()"
+      standing: "all.creature.filter(c, c.fighting).size()"
   - at: round
     when: "game.round > 30"
-    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, !c.defeated && !c.unconscious).size()" }
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, c.fighting).size()" }
 
 limits: { maxDecisions: 6000 }

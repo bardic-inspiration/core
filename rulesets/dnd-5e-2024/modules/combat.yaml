@@ -409,6 +409,8 @@ globals:
   round: { type: int, default: 0 }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
+  savedFirst: { type: bool, default: false, doc: The Death Saving Throw of this turn came before what else happens as it starts. }
+  truce: { type: bool, default: false, doc: Both sides have agreed to stop. }
 
 kinds:
   statBlock:
@@ -455,6 +457,15 @@ kinds:
       attacksPerAction: { type: int, default: 1, doc: "How many attacks the Attack action gives (Multiattack)." }
       attacksLeft: { type: int, default: 0, carry: true }
       initiative: { type: int, default: 0, carry: true }
+      rolled: { type: bool, default: false, carry: true, doc: Its Initiative is set. }
+      surprised: { type: bool, default: false, carry: true, doc: "Caught unaware when the fight started, as the GM says." }
+      fixedInitiative: { type: bool, default: false, carry: true, doc: "The GM uses its Initiative score in place of a roll." }
+      tieRank: { type: int, default: 0, carry: true, doc: "Its place among those with the same Initiative, higher first: the GM's and the players' choice." }
+      dodging: { type: bool, default: false, carry: true, doc: Has taken the Dodge action since its last turn started. }
+      readyOn: { type: string, default: "", carry: true, doc: "The trigger it has readied for, or nothing." }
+      readyDo: { type: string, default: "", carry: true, doc: What it readied to do about it. }
+      surrendered: { type: bool, default: false, carry: true }
+      fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
       fired: { type: "list<string>", default: [], carry: true, doc: Ids of the Loading weapons it has fired with this action. }
       lightWith: { type: string, default: "", carry: true, doc: The Light weapon it attacked with as part of the Attack action this turn. }
@@ -499,6 +510,12 @@ kinds:
         value: >-
           self.riding ? max(1, roomAt(self.pos, self.rides[0].squares, self.rides[0].digs))
             : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
+      # Dodge's benefits are lost while Incapacitated or at Speed 0.
+      dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
+      fighting:
+        type: bool
+        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled."
+        value: "!self.defeated && !self.unconscious && !self.surrendered && !self.fled"
       heldUp:
         type: bool
         combine: any
@@ -614,6 +631,8 @@ reports:
       defeated: bool
       prone: bool
       disengaged: bool
+      dodging: bool
+      readyDo: string
       threatened: bool
       takes: int
       hold: hold
@@ -639,6 +658,7 @@ reports:
       running: bool
       action: int
       disengaged: bool
+      dodging: bool
       modes: "list<string>"
       special: "list<string>"
       left: "list<int>"
@@ -790,8 +810,15 @@ reactions:
         in: all.creature
         do:
           - set: { fresh.cleaved: false }
+      # Whoever's turn it is says which of two things that happen at once comes first.
+      - set: { game.savedFirst: false }
       - if: actor.burning
         then:
+          - if: actor.dying
+            then:
+              - prompt:
+                  agent: actor
+                  offer: [ordering]
           - roll: { as: flames, d: 4 }
           - call: harm
             with: { by: actor, target: actor, amount: flames, damageType: "'fire'" }
@@ -800,8 +827,38 @@ reactions:
         do:
           - destroy: expired
   - on: turn.start
+    doc: Dodge and a readied action last until the creature's next turn.
+    do:
+      - set: { actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
+  - on: d20.prepare
+    doc: Dodge gives Advantage on Dexterity saving throws.
+    when: "test == 'save' && ability == 'dex' && roller.dodgeActive"
+    do:
+      - let: { advantage: true }
+  - on: creature.entered
+    doc: >-
+      A readied action's trigger. The one who readied it may take its Reaction now that the move is done, or let it pass.
+    do:
+      - each: waiting
+        in: >-
+          all.creature.filter(c, c.readyOn != '' && c.able && c.reaction > 0 && !creature.defeated && c.side != creature.side
+            && c.id != creature.id && c.sees.exists(s, s.id == creature.id) == false && c.readyOn == 'appear'
+            && clearLine(c.pos, c.takes, creature.pos, creature.takes) && !clearLine(c.pos, c.takes, from, creature.takes)
+            || c.readyOn == 'approach' && c.able && c.reaction > 0 && !creature.defeated && c.side != creature.side
+              && c.id != creature.id && feetBetween(c.pos, c.takes, creature.pos, creature.takes) <= max(5, c.reach)
+              && feetBetween(c.pos, c.takes, from, creature.takes) > max(5, c.reach)
+              && clearLine(c.pos, c.takes, creature.pos, creature.takes))
+        do:
+          - call: refresh
+            with: { who: waiting }
+          - observe: { to: waiting, report: leaving, key: "'leaving'", with: { who: creature.id } }
+          - prompt:
+              agent: waiting
+              offer: [readied]
+          - withdraw: { to: waiting, report: leaving, key: "'leaving'" }
+  - on: turn.start
     doc: A character that starts its turn dying makes a Death Saving Throw.
-    when: "actor.dying"
+    when: "actor.dying && !game.savedFirst"
     do:
       - call: deathSave
         with: { creature: actor }
@@ -1248,6 +1305,7 @@ procedures:
             running: "of.runUp >= 10 && of.runStamp == string(of.action) + '/' + string(of.bonus) + '/' + string(of.attacksLeft)"
             action: of.action
             disengaged: of.disengaged
+            dodging: of.dodging
             modes: modes
             special: "['climb', 'swim', 'fly', 'burrow'].filter(m, of.speeds[tables.modeRank[m]] > 0 && (m == 'climb' ? of.curClimb > 0 : (m == 'swim' ? of.curSwim > 0 : true)))"
             left: left
@@ -1302,6 +1360,8 @@ procedures:
             defeated: who.defeated
             prone: who.prone
             disengaged: who.disengaged
+            dodging: who.dodging
+            readyDo: who.readyDo
             threatened: who.threatened
             takes: who.takes
             hold: who.hold
@@ -1417,7 +1477,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            (target.dodgeActive && target.sees.exists(s, s.id == attacker.id)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || (target.invisible && !attacker.seesInvisible)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
@@ -2367,6 +2427,161 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  dodge:
+    doc: >-
+      The Dodge action: until its next turn, attacks on it by those it sees have Disadvantage and it has Advantage on
+      Dexterity saving throws.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.dodging"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.dodging: true }
+      - call: refresh
+        with: { who: actor }
+
+  rideDodge:
+    doc: The controlled mount takes the Dodge action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.steering && reports.gait.exists(g, g.key == 'mount' && g.fields.action > 0 && !g.fields.dodging)"
+    effects:
+      - each: beast
+        in: actor.rides
+        do:
+          - set: { beast.action: "beast.action - 1", beast.dodging: true }
+      - call: refresh
+        with: { who: actor }
+
+  ready:
+    doc: >-
+      The Ready action: a trigger, `approach` (an enemy comes within its reach) or `appear` (an enemy comes into sight),
+      and what to do by Reaction when it happens, before its next turn.
+    actor: creature
+    params:
+      trigger: { type: string, in: "['approach', 'appear']" }
+      response: { type: string, in: "['attack', 'move', 'dodge']" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.readyOn: trigger, actor.readyDo: response }
+      - call: refresh
+        with: { who: actor }
+
+  readyAttack:
+    doc: A readied attack with a weapon on the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      weapon:
+        type: weapon
+        in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !(string(w.ammunition) in reports.me[0].fields.emptied))"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+        && !(target in reports.me[0].fields.charmers)
+        && handCost(weapon, reports.me[0].fields.held, reports.me[0].fields.hands, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 0
+        && reports.contact.exists(c, c.key == target
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= (weapon.ranged ? weapon.longRange : weapon.meleeReach))
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+
+  readyStrike:
+    doc: A readied attack of the creature's stat block.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      attack: { type: string, contact: blow, in: "reports.blow.map(b, b.key)" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+        && !(target in reports.me[0].fields.charmers)
+        && reports.contact.exists(c, c.key == target
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= reports.blow.filter(b, b.key == attack)[0].fields.maxRange)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
+
+  readyDodge:
+    doc: A readied Dodge.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.readyDo == 'dodge' && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''", actor.dodging: true }
+
+  readyMove:
+    doc: Readied movement, of up to its Speed.
+    actor: creature
+    gate: "reports.me[0].fields.readyDo == 'move' && reports.me[0].fields.reaction > 0 && !reports.me[0].fields.halted"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''", actor.movement: actor.pace }
+      - call: refresh
+        with: { who: actor }
+      - prompt:
+          agent: actor
+          offer: [readiedMove]
+          repeat: true
+      - set: { actor.movement: 0 }
+
+  endReadied:
+    doc: Stop readied movement.
+    actor: creature
+    effects:
+      - done: true
+
+  saveFirst:
+    doc: Make the Death Saving Throw before the flames burn.
+    actor: creature
+    effects:
+      - set: { game.savedFirst: true }
+      - call: deathSave
+        with: { creature: actor }
+
+  burnFirst:
+    doc: Take the burning before the Death Saving Throw.
+    actor: creature
+    effects: []
+
+  surrender:
+    doc: The creature gives up the fight, as the GM rules.
+    actor: creature
+    effects:
+      - set: { actor.surrendered: true }
+
+  flee:
+    doc: The creature has got away from the fight, as the GM rules.
+    actor: creature
+    effects:
+      - set: { actor.fled: true }
+
+  callTruce:
+    doc: Both sides agree to stop fighting.
+    actor: creature
+    effects:
+      - set: { game.truce: true }
+
+  breakTie:
+    doc: Says where it goes among those with its Initiative, higher first.
+    actor: creature
+    params:
+      rank: { type: int, range: { min: 0, max: 99 } }
+    effects:
+      - set: { actor.tieRank: rank }
+
+  surprise:
+    doc: The GM says whether it is caught unaware, before Initiative.
+    actor: creature
+    params:
+      caught: { type: bool, in: "[true, false]" }
+    effects:
+      - set: { actor.surprised: caught }
+
   nimbleEscape:
     doc: Disengage as a Bonus Action.
     actor: creature
@@ -2600,6 +2815,9 @@ menus:
   reaction: [opportunityAttack, opportunityStrike, opportunityPunch, holdReaction]
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
+  readied: [readyAttack, readyStrike, readyDodge, readyMove, holdReaction]
+  readiedMove: [move, endReadied]
+  ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]
   pushing: [pushTarget, holdPush]
 
@@ -2611,13 +2829,32 @@ flow:
       # Rolling Initiative stops a rest.
       - call: interrupt
         with: { creature: combatant }
-      - call: abilityTest
-        with:
-          { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: combatant.invisible,
-            disadvantage: combatant.incapacitated }
-        as: { rolled: total }
-      # Nobody is surprised: a reaction is ready before a creature's first turn.
-      - set: { combatant.initiative: rolled, combatant.reaction: combatant.reactionMax }
+      # Identical monsters on a side act on one roll, which the first of them makes.
+      - let:
+          twins: >-
+            all.creature.filter(c, c.rolled && !c.character && !combatant.character && c.id != combatant.id
+              && c.side == combatant.side && c.surprised == combatant.surprised
+              && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
+              .map(c, c.initiative)
+          favored: combatant.invisible
+          hindered: "combatant.incapacitated || combatant.surprised"
+      - if: "twins.size() > 0"
+        then:
+          - set: { combatant.initiative: "twins[0]" }
+        else:
+          - if: combatant.fixedInitiative
+            then:
+              # A score in place of a roll: 10 plus the Dexterity modifier, 5 either way for Advantage or Disadvantage.
+              - set:
+                  combatant.initiative: >-
+                    10 + combatant.mod['dex'] + (favored && !hindered ? 5 : 0) - (hindered && !favored ? 5 : 0)
+            else:
+              - call: abilityTest
+                with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: favored, disadvantage: hindered }
+                as: { rolled: total }
+              - set: { combatant.initiative: rolled }
+      # A reaction is ready before a creature's first turn.
+      - set: { combatant.rolled: true, combatant.reaction: combatant.reactionMax }
       - call: introduce
         with: { who: combatant }
   # What a scenario places with nothing under it falls before anything is decided.
@@ -2628,7 +2865,7 @@ flow:
       # The scenario may call time at the top of a round, before anyone acts in it.
       - evaluateEnd: round
       - each: actor
-        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ownAbility['dex'])))"
+        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))"
         do:
           # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
           - if: "!actor.defeated && !actor.led"
