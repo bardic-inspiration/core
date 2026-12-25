@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeMatches, bindSeats, compileBehaviors, Match, type AnalyzedMatch } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
-import { choose } from './helpers.ts';
+import { choose, loadScenario } from './helpers.ts';
 
 const registry = loadRuleset('holdem');
 const scenario = loadScenarioFile(registry, 'holdem', 'four-handed');
@@ -91,14 +91,30 @@ describe('the profiles', () => {
   const SEEDS = 10;
   const names = ['shark', 'station', 'maniac'];
   // Each profile takes each chair in turn, so that no frequency is the chair's doing.
-  const suite: (AnalyzedMatch & { binding: Record<string, string> })[] = [];
+  const suite: AnalyzedMatch[] = [];
   const counts = new Map<string, Map<string, number>>();
+  // What the shark does with a strong hand when it may call or raise.
+  const strong = { fold: 0, call: 0, raise: 0 };
   for (let seed = 1; seed <= SEEDS; seed++) {
     const binding: Record<string, string> = {};
     ['north', 'east', 'south', 'west'].forEach((seat, chair) => { binding[seat] = names[(chair + seed) % names.length]; });
-    const match = new Match(registry, scenario, seed);
-    match.run(bindSeats(scenario, behaviors, binding));
-    suite.push({ scenario, log: match.log, binding });
+    const doc = readYaml('rulesets/holdem/scenarios/four-handed.yaml') as any;
+    doc.seats = Object.fromEntries(Object.entries(binding).map(([seat, behavior]) => [seat, { behavior }]));
+    const table = loadScenario(registry, doc);
+    const match = new Match(registry, table, seed);
+    const seats = bindSeats(table, behaviors);
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      const choice = seats[decision.seat].choose(match.request()!);
+      const { index, values } = typeof choice === 'number' ? { index: choice, values: undefined } : choice;
+      const offered = decision.options.map((o) => o.intent);
+      if (binding[decision.seat] === 'shark' && offered.includes('call') && offered.includes('raise')) {
+        const { reports } = match.experience(decision.agent);
+        const cards = (report: string) => ((reports[report]?.[0] as any)?.fields.cards ?? []) as number[];
+        if (reading(cards('hole'), cards('board')) >= 60) strong[offered[index] as keyof typeof strong] += 1;
+      }
+      match.submit(index, values);
+    }
+    suite.push({ scenario: table, log: match.log });
     for (const event of match.log) {
       if (event.t !== 'intent') continue;
       const name = binding[event.seat];
@@ -123,18 +139,22 @@ describe('the profiles', () => {
     expect(often('maniac', 'raise', 'allIn')).toBeGreaterThan(often('station', 'raise', 'allIn') + 0.1);
   });
 
+  it('has the shark raise a bet with a strong hand more often than it only calls', () => {
+    expect(strong.raise).toBeGreaterThan(strong.call);
+    expect(strong.fold).toBe(0);
+  });
+
   it('has no term that is ignored or decides an intent alone', () => {
-    // `bind` is per analysis, so each rotation of the chairs is analyzed apart.
-    const analyses = names.map((_, turn) => {
-      const same = suite.filter((_match, at) => (at + 1) % names.length === turn);
-      return analyzeMatches(registry, same, behaviors, { bind: same[0].binding });
-    });
-    for (const { ignored, dominance, prediction } of analyses) {
-      expect(ignored).toEqual([]);
-      expect(dominance.length).toBeGreaterThan(0);
-      for (const term of dominance) expect(term.varianceShare, `${term.behavior}.${term.intent}.${term.term}`).toBeLessThanOrEqual(0.9);
-      expect(prediction.length).toBeGreaterThan(0);
+    const { ignored, dominance, prediction } = analyzeMatches(registry, suite, behaviors);
+    expect(ignored).toEqual([]);
+    expect(new Set(dominance.map((d) => `${d.behavior}.${d.intent}`)))
+      .toEqual(new Set(['shark.fold', 'shark.call', 'shark.raise', 'maniac.fold', 'maniac.raise']));
+    for (const term of dominance) {
+      const name = `${term.behavior}.${term.intent}.${term.term}`;
+      expect(term.varianceShare, name).toBeLessThanOrEqual(0.9);
+      expect(term.varianceShare, name).toBeGreaterThan(0);
     }
+    expect(prediction.length).toBeGreaterThan(0);
   });
 
   it('uses memory that decays, and predicts what opponents will bet', () => {

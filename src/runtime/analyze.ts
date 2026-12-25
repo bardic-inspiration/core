@@ -4,7 +4,7 @@
 
 import type { BehaviorSpec, Registry } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
-import { ln } from '../lib/math.ts';
+import { ln, pow } from '../lib/math.ts';
 import { combineTerms } from '../lib/score.ts';
 import type { ChoiceExplanation, Decision, Match, OptionScore } from './match.ts';
 import type { Predictions } from './predict.ts';
@@ -36,7 +36,7 @@ export interface TermDominance extends IgnoredTerm {
   decisions: number;
   /** The fraction of them whose top options change without the term. */
   flipRate: number;
-  /** The variance of its contribution across the options over that of their scores, averaged over decisions. */
+  /** How far the intent's scores move when the term is held at its mean, as a fraction of 1 over the intent's terms. */
   varianceShare: number;
 }
 
@@ -65,12 +65,28 @@ export interface MatchAnalysis {
 
 const IGNORED_SHARE = 0.01;
 
+/**
+ * Sums over an intent's options, from which `spreadOf` works out how far a term moves their scores. An option's score
+ * is `rest + part` under `sum` and `rest * part` under `product`, `part` being the term's; `slope` is how much of a
+ * change in `part` reaches the score. Each decision weighs 1, shared by its options.
+ */
+interface Spread {
+  weight: number;
+  part: number;
+  slope2: number;
+  slope2Part: number;
+  slope2Part2: number;
+  min: number;
+  max: number;
+}
+
 interface TermTally extends IgnoredTerm {
   decisions: number;
   flips: number;
-  shares: number;
-  /** Decisions whose scores vary, so that a share of their variance is defined. */
-  varying: number;
+  /** Over the decisions that offered another intent too, where the level of this one's scores matters. */
+  across: Spread;
+  /** The mean squares of the decisions that offered no other, each about its own mean. */
+  within: number;
 }
 
 interface PredictionTally {
@@ -88,10 +104,29 @@ interface Tally {
   predictions: Map<string, PredictionTally>;
 }
 
-function variance(values: readonly number[]): number {
-  if (values.every((value) => value === values[0])) return 0;
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  return values.reduce((sum, value) => sum + (value - mean) * (value - mean), 0) / values.length;
+const noSpread = (): Spread => ({ weight: 0, part: 0, slope2: 0, slope2Part: 0, slope2Part2: 0, min: Infinity, max: -Infinity });
+
+/** The sum of the squared changes to the scores when `part` is put at its mean. Exactly 0 when it never varies. */
+function spreadOf({ weight, part, slope2, slope2Part, slope2Part2, min, max }: Spread): number {
+  if (!(min < max)) return 0;
+  const mean = part / weight;
+  return Math.max(0, slope2Part2 - 2 * mean * slope2Part + mean * mean * slope2);
+}
+
+/** Adds one option to a term's sums. */
+function addOption(spread: Spread, { combine, terms, goals }: OptionScore, term: string, weight: number): void {
+  const total = terms.reduce((sum, t) => sum + t.weight, 0);
+  const partOf = (t: OptionScore['terms'][number]) => (combine === 'sum' ? t.weight * t.curved : total === 0 ? 0 : pow(t.curved, t.weight / total));
+  const part = partOf(terms.find((t) => t.name === term)!);
+  const others = combine === 'sum' ? 1 : terms.reduce((rest, t) => (t.name === term ? rest : rest * partOf(t)), 1);
+  const slope = goals.reduce((scaled, goal) => (goal.active ? scaled * goal.factor : scaled), others);
+  spread.weight += weight;
+  spread.part += weight * part;
+  spread.slope2 += weight * slope * slope;
+  spread.slope2Part += weight * slope * slope * part;
+  spread.slope2Part2 += weight * slope * slope * part * part;
+  spread.min = Math.min(spread.min, part);
+  spread.max = Math.max(spread.max, part);
 }
 
 /** An option's score with the term left out, its weight with it. */
@@ -104,7 +139,7 @@ const topOf = (scores: readonly number[]) => selectionWeights({ mode: 'best' }, 
 
 function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanation): void {
   const scores = options.map((option) => option.score);
-  const spread = scores.every(Number.isFinite) ? variance(scores) : 0;
+  const finite = scores.every(Number.isFinite);
   const top = topOf(scores);
   const seen = new Set<string>();
   for (const { intent, combine, terms } of options) {
@@ -114,18 +149,17 @@ function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanati
       if (seen.has(key)) continue;
       seen.add(key);
       let found = tally.terms.get(key);
-      if (!found) tally.terms.set(key, (found = { behavior, intent, term, decisions: 0, flips: 0, shares: 0, varying: 0 }));
+      if (!found) tally.terms.set(key, (found = { behavior, intent, term, decisions: 0, flips: 0, across: noSpread(), within: 0 }));
       found.decisions += 1;
       const changed = options.map((option) => (option.intent === intent ? without(option, term) : option.score));
       if (topOf(changed) !== top) found.flips += 1;
-      if (spread > 0) {
-        // An option of another intent has no such term, so it contributes nothing.
-        const contributions = options.map((option) => (option.intent === intent
-          ? option.terms.reduce((sum, t) => (t.name === term ? sum + t.contribution : sum), 0)
-          : 0));
-        found.shares += variance(contributions) / spread;
-        found.varying += 1;
-      }
+      // A score that is no finite number has no distance from the others.
+      if (!finite) continue;
+      const own = options.filter((option) => option.intent === intent);
+      const rivals = own.length < options.length;
+      const spread = rivals ? found.across : noSpread();
+      for (const option of own) addOption(spread, option, term, 1 / own.length);
+      if (!rivals) found.within += spreadOf(spread);
     }
   }
 }
@@ -195,8 +229,13 @@ export function analyzeMatches(
       tallyPredictions(tally, behavior.name, match, decision, asked, log);
     });
   }
-  const dominance = [...tally.terms.values()].map(({ behavior, intent, term, decisions, flips, shares, varying }): TermDominance => ({
-    behavior, intent, term, decisions, flipRate: flips / decisions, varianceShare: varying === 0 ? 0 : shares / varying,
+  const moved = [...tally.terms.values()].map((term) => ({ ...term, spread: spreadOf(term.across) + term.within }));
+  const totals = new Map<string, number>();
+  const intentOf = ({ behavior, intent }: IgnoredTerm) => JSON.stringify([behavior, intent]);
+  for (const term of moved) totals.set(intentOf(term), (totals.get(intentOf(term)) ?? 0) + term.spread);
+  const dominance = moved.map(({ behavior, intent, term, decisions, flips, spread }): TermDominance => ({
+    behavior, intent, term, decisions, flipRate: flips / decisions,
+    varianceShare: spread === 0 ? 0 : spread / totals.get(intentOf({ behavior, intent, term }))!,
   }));
   return {
     decisions: tally.decisions,

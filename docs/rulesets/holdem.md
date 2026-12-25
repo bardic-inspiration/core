@@ -47,13 +47,13 @@ a showdown, and never the deck.
 The [default behaviors](../../rulesets/holdem/behaviors/default.yaml) work out
 `strength`, 0 to 100, in [helpers](../format.md#considerations) over the hole
 cards and the board each was told. `shark` and `maniac` score with
-considerations, and [predict](../format.md#prediction) from the actions they
+considerations on smooth curves, and [predict](../format.md#prediction) from the actions they
 were told of whether an opponent will raise or fold, counting recent hands for
 more. What each does, held by
 [`tests/holdem-scoring.test.ts`](../../tests/holdem-scoring.test.ts):
 
 | Profile | Plays |
 |---|---|
-| `shark` | Folds more often than `station` and calls less often. |
+| `shark` | Folds more often than `station` and calls less often. Facing a bet with a strong hand (`strength` of 60 or more), raises more often than it calls. |
 | `station` | Calls more often than `shark` or `maniac`. |
 | `maniac` | Raises or goes all in more often than `shark` or `station`. |
