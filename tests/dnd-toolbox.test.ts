@@ -923,3 +923,29 @@ describe('heights and ice', () => {
     expect(exhaustion(match)).toBe(1);
   });
 });
+
+describe('on a character that is down', () => {
+  /** `a` at 0 Hit Points, dying. */
+  const down = (rolls: number[], options: Table = {}) => {
+    const match = pair(rolls, options);
+    gm(match, 'a', 'hurt', { amount: value(match, 'a', 'hpMax'), damageType: 'force' });
+    return match;
+  };
+
+  it('takes a trap’s damage and a poison’s as failed death saves', () => {
+    const match = down([18, 3, 3, 3], { entities: [{ from: 'serpent-venom' }] });
+    gm(match, 'a', 'poison', { toxin: 'serpent-venom' });
+    expect([fields(match, 'a').failures, fields(match, 'a').dead]).toEqual([1, false]);
+  });
+
+  it('can be exposed to a contagion, and fails a trap’s Dexterity save outright', () => {
+    const roof = trap('collapsing-roof', { cells: [[3, 2, 0]], area: [[1, 2, 0]] });
+    const match = down([1, 2, 5, 5], { entities: [{ from: 'sewer-plague' }, roof] });
+    gm(match, 'a', 'expose', { plague: 'sewer-plague' });
+    expect(value(match, 'a', 'effects.exists(e, e.plague.size() > 0)')).toBe(true);
+    const saves = signals(match, 'save.rolled').length;
+    act(match, 'a', 'endTurn');
+    step(match, 'b', 3, 2);
+    expect([signals(match, 'save.rolled').slice(saves).map((save) => save.saved), fields(match, 'a').failures]).toEqual([[false], 1]);
+  });
+});
