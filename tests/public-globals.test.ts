@@ -261,12 +261,14 @@ describe("hold 'em's precedents, aged by a public global", () => {
     doc.uses = [...(doc.uses ?? []), { pattern: 'witness', with: { kind: 'player', report: 'acted', intent: 'deed' } }];
     doc.enums.deed = ['fold', 'call', 'raise'];
     doc.globals.hand.public = true;
+    // The intents told of are the betting round's, so the telling goes into the pattern, ahead of what each does.
+    const kit = structuredClone(standardKit) as any;
     for (const intent of doc.enums.deed) {
-      doc.intents[intent].effects.unshift({ each: 'watcher', in: 'all.player.filter(p, p.id != actor.id)', do: [
+      kit.patterns.bettingRound.emits.intents[intent].effects.unshift({ each: 'watcher', in: 'all.player.filter(p, p.id != actor.id)', do: [
         { call: 'actedTo', with: { to: 'watcher', who: 'actor.id', did: `'${intent}'`, at: 'game.hand' } },
       ] });
     }
-    return compileRuleset({ kit: standardKit, base: doc });
+    return compileRuleset({ kit, base: doc });
   };
 
   it('compiles, and reads each action as old as the hands dealt since', () => {

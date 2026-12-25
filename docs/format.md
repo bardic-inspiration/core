@@ -1097,8 +1097,8 @@ intent charges what the table `squareCost` says the square costs to enter.
 ## Patterns
 
 The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates:
-`pool`, `budget`, `check`, `duration`, `slots`, `stacking`, `witness`. A layer uses one
-with arguments:
+`pool`, `budget`, `check`, `duration`, `slots`, `stacking`, `witness`, `deck`,
+`bettingRound`. A layer uses one with arguments:
 
 ```yaml
 uses:
@@ -1125,6 +1125,58 @@ kinds:
 A derived value a pattern emits needs nothing: an agent can read it when it can
 read everything the value is worked out from. A relation cannot be public, so
 what the `slots` pattern makes is out of an agent's reach.
+
+A layer adds effects to an intent a pattern emits the same way, naming its
+`actor` again. They run after the pattern's:
+
+```yaml
+intents:
+  raise:
+    actor: player
+    effects:
+      - set: { game.raises: "game.raises + 1" }
+```
+
+`deck` is a deck of numbered cards: the global that holds the cards not yet
+dealt (`visible: false`), a procedure that makes it full again (`shuffle`) and
+one that draws a card at random (`draw`). Its params are the global's `name`
+(`deck`), the `cards` of a full deck (`range(52)`), and the names of the two
+procedures, `fill` and `draw`. There is no order to hide. Two things a ruleset
+relies on are not params:
+
+- **A card is one number.** `draw` takes every copy of it out of the deck, so a
+  deck holds each card once. The shipped numbering of 52 cards is rank
+  `c / 4 + 2` (2 to the ace at 14) and suit `c % 4` (clubs, diamonds, hearts,
+  spades).
+- **The count left** is `game.<name>.size()`, which the rules may read and an
+  offer may not.
+
+`bettingRound` is a round of betting among the agents of a `kind`: their
+`chair`, `chips`, `staked`, `committed`, `folded` and `acted`, the globals
+`bet`, `minRaise` and `last`, the intents `fold`, `check`, `call`, `raise` and
+`allIn`, and the report `bets` (`bet`, `minRaise`), told to the player about to
+act. A ruleset posts a forced bet with `pay`, opens a later round with
+`newRound` (the smallest raise, and the chair before the one who opens) and
+runs it with `bettingRound`. What a raise may be is four expressions, which an
+offer reads, so they are over `actor`, `reports.bets` and public facts such as
+a [public global](#public-globals):
+
+| Param | What it is | Default |
+|---|---|---|
+| `min` | The lowest stake a full bet or raise may make. | none |
+| `max` | The highest. No player stakes more than they hold. | all of the player's chips |
+| `step` | The step between the two. | `1` |
+| `canRaise` | Whether the round still allows a raise, `allIn` included. | `true` |
+
+```yaml
+uses:
+  - { pattern: deck }
+  - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
+```
+
+That is no-limit. A raise of at least `minRaise` reopens the betting, so `min`
+is never below the bet plus `minRaise`. A fixed limit gives `max` as well, and
+a cap on raises gives `canRaise`.
 
 `witness` keeps, for each agent, a bounded record of the actions it was told
 of, for behaviors to read as [precedents](#precedents). Its params are the
