@@ -1170,7 +1170,11 @@ runs it with `bettingRound`. The global `raises` counts the bets and raises
 made with `raise` in the round. It is private until a ruleset with a cap declares
 it again with `public: true`. What a raise may be is four expressions, which an
 offer reads, so they are over `actor`, `reports.bets` and public facts such as
-a [public global](#public-globals):
+a [public global](#public-globals). `tell` says who is told of a betting action:
+a procedure that each of the five intents calls last, with `by` (who acted),
+`did` (the intent's name) and `at` (the param `at`, the time it is told as).
+The default tells no one; [`witness`](#patterns)'s `<report>ToOthers` tells the
+whole table.
 
 | Param | What it is | Default |
 |---|---|---|
@@ -1283,6 +1287,16 @@ own [contact](#recognition), the same `key` that a behavior set's `actors`
 gives. Keys come round after `slots` actions, so an older action is replaced.
 The count is private, and each witness has its own: the keys of a count shared
 by all would show a witness that something acted out of its sight (`INV-6`).
+
+Where every one of the kind sees what any other does, as at a card table,
+`<report>ToOthers` (`by`, `did`, `at`) tells them all, and `who` is the actor's
+id. Hold 'em gives it to `bettingRound` as its `tell`:
+
+```yaml
+uses:
+  - { pattern: witness, with: { kind: player, report: acted, intent: action, slots: 64 } }
+  - { pattern: bettingRound, with: { kind: player, min: "...", tell: actedToOthers, at: game.hand } }
+```
 
 ## Layers
 

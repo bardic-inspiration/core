@@ -397,6 +397,31 @@ export const standardKit: KitDoc = {
                 }
               }
             ]
+          },
+          "${report}ToOthers": {
+            "doc": "Tells every other of the kind what one did, as at a table where all see it. Each knows the actor by id.",
+            "params": {
+              "by": "${kind}",
+              "did": "${intent}",
+              "at": "int"
+            },
+            "do": [
+              {
+                "each": "watcher",
+                "in": "all.${kind}.filter(p, p.id != by.id)",
+                "do": [
+                  {
+                    "call": "${report}To",
+                    "with": {
+                      "to": "watcher",
+                      "who": "by.id",
+                      "did": "did",
+                      "at": "at"
+                    }
+                  }
+                ]
+              }
+            ]
           }
         }
       }
@@ -573,6 +598,14 @@ export const standardKit: KitDoc = {
         "canRaise": {
           "doc": "Expression for whether the round still allows a raise, such as under a cap.",
           "default": "true"
+        },
+        "tell": {
+          "doc": "A procedure with params `by` (the kind), `did` (the intent's name) and `at`, that each of the five intents calls last, to say who is told of it, such as `witness`'s `actedToOthers`. The default tells no one.",
+          "default": "untold"
+        },
+        "at": {
+          "doc": "Expression for the time an action is told as, such as the hand's number.",
+          "default": "0"
         }
       },
       "emits": {
@@ -653,6 +686,15 @@ export const standardKit: KitDoc = {
           }
         },
         "procedures": {
+          "untold": {
+            "doc": "Tells no one of a betting action.",
+            "params": {
+              "by": "${kind}",
+              "did": "string",
+              "at": "int"
+            },
+            "do": []
+          },
           "pay": {
             "doc": "Moves chips from a player's stack into the pot, as part of the stake.",
             "params": {
@@ -758,6 +800,14 @@ export const standardKit: KitDoc = {
                   "actor.folded": true,
                   "actor.acted": true
                 }
+              },
+              {
+                "call": "${tell}",
+                "with": {
+                  "by": "actor",
+                  "did": "'fold'",
+                  "at": "${at}"
+                }
               }
             ]
           },
@@ -768,6 +818,14 @@ export const standardKit: KitDoc = {
               {
                 "set": {
                   "actor.acted": true
+                }
+              },
+              {
+                "call": "${tell}",
+                "with": {
+                  "by": "actor",
+                  "did": "'check'",
+                  "at": "${at}"
                 }
               }
             ]
@@ -787,6 +845,14 @@ export const standardKit: KitDoc = {
               {
                 "set": {
                   "actor.acted": true
+                }
+              },
+              {
+                "call": "${tell}",
+                "with": {
+                  "by": "actor",
+                  "did": "'call'",
+                  "at": "${at}"
                 }
               }
             ]
@@ -844,6 +910,14 @@ export const standardKit: KitDoc = {
                   "game.raises": "game.raises + 1",
                   "actor.acted": true
                 }
+              },
+              {
+                "call": "${tell}",
+                "with": {
+                  "by": "actor",
+                  "did": "'raise'",
+                  "at": "${at}"
+                }
               }
             ]
           },
@@ -874,6 +948,14 @@ export const standardKit: KitDoc = {
                 "set": {
                   "game.bet": "to",
                   "actor.acted": true
+                }
+              },
+              {
+                "call": "${tell}",
+                "with": {
+                  "by": "actor",
+                  "did": "'allIn'",
+                  "at": "${at}"
                 }
               }
             ]

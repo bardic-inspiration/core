@@ -6,13 +6,13 @@
 #
 # Who knows what is written out. The players, their chips and their bets are
 # public, since everyone at a table sees them. A player's hole cards are
-# reported to that player alone, and so is the reading of that hand's strength,
-# which the rules work out. The board is reported to every player as it is
+# reported to that player alone. The board is reported to every player as it is
 # dealt, the bet to the player about to act, and a contested showdown shows the
 # live hands to every player until the pot is paid. A folded hand is never shown.
-# Every hand's reports are withdrawn, and forgotten, when the hand is over.
+# Each betting action is told to every other player. A hand's cards and bets are
+# withdrawn, and forgotten, when it is over; what each player did is kept.
 format: 4
-ruleset: { id: holdem, version: 0.5.4, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.6.0, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -24,8 +24,11 @@ space:
 uses:
   - { pattern: deck }
   - { pattern: chairs, with: { kind: player } }
+  # Each betting action is told to every other player, who recalls the last 64, for a behavior to learn from.
+  # `acted` is the one report that outlives a hand.
+  - { pattern: witness, with: { kind: player, report: acted, intent: action, slots: "64" } }
   # No limit: the least raise is the size of the last one, and the most is all in.
-  - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
+  - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise", tell: actedToOthers, at: game.hand } }
   # The best five of the two hole cards and the board.
   - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
   # An odd chip goes to the first of the tied hands left of the button.
@@ -35,11 +38,12 @@ uses:
 
 enums:
   street: [preflop, flop, turn, river, showdown, done]
+  action: [fold, check, call, raise, allIn]
 
 globals:
   smallBlind: int
   bigBlind: int
-  hand: { type: int, default: 0, doc: Hands dealt so far. }
+  hand: { type: int, default: 0, public: true, doc: "Hands dealt so far: the clock an action is dated by." }
   button: { type: int, default: -1, doc: The chair of the dealer button. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
@@ -54,33 +58,11 @@ kinds:
       hole:
         type: list<int>
         doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
-    derived:
-      strength:
-        type: int
-        doc: A rough 0 to 100 reading of the hand so far, for behaviors to weigh. It reads the hole cards, so the rules report it to its owner alone, in the `strength` report.
-        value: >-
-          cel.bind(hi, self.hole.map(c, c / 4 + 2).max(), cel.bind(lo, self.hole.map(c, c / 4 + 2).min(),
-            game.board.size() == 0
-              ? (hi == lo ? min(100, 50 + hi * 3)
-                : hi * 3 + lo * 2 - 8 + (self.hole[0] % 4 == self.hole[1] % 4 ? 6 : 0) + (hi - lo == 1 ? 3 : 0))
-              : cel.bind(mine, self.hole.exists(c, self.counts[c / 4 + 2] >= 2),
-                  self.category >= 4 ? 88 + self.category
-                  : self.category == 3 ? (mine ? 85 : 40)
-                  : self.category == 2 ? (mine ? 72 : 30)
-                  : self.category == 1 ? (!mine ? 22 : self.groups[0] >= game.board.map(c, c / 4 + 2).max() ? 62 : 45)
-                  : 10 + (hi >= 13 ? 6 : 0)
-                    + (game.board.size() < 5 && self.hole.exists(c, self.cards.filter(d, d % 4 == c % 4).size() == 4) ? 14 : 0))))
-    checks:
-      - { that: "self.hole.size() <= 2", message: a player holds at most two cards }
 
 reports:
   hole:
     # A player's own two cards, told to that player alone, when they are dealt.
     fields: { cards: "list<int>" }
-  strength:
-    # The player's own reading of their hand, from 0 to 100, told to that player alone and renewed when the board grows.
-    recall: false
-    fields: { value: int }
   board:
     # The cards face up on the table, told to every player each time one is dealt.
     fields: { cards: "list<int>" }
@@ -123,12 +105,11 @@ procedures:
               - call: draw
                 as: { card: card }
               - set: { player.hole: "player.hole + [card]" }
-      # Each player is told their own cards and what they are worth, and no one else's.
+      # Each player is told their own cards, and no one else's.
       - each: player
         in: order
         do:
           - observe: { to: player, report: hole, key: "'hole'", with: { cards: player.hole } }
-          - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
 
   nextStreet:
     doc: Opens a new street and deals its board cards. Play starts on the button's left.
@@ -147,9 +128,6 @@ procedures:
         in: all.player
         do:
           - observe: { to: player, report: board, key: "'board'", with: { cards: game.board } }
-          - if: "!player.folded"
-            then:
-              - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
 
   showdown:
     doc: >-
@@ -167,7 +145,6 @@ procedures:
             with: { watcher: watcher }
           - withdraw: { to: watcher, report: hole }
           - forget: { to: watcher, report: hole }
-          - withdraw: { to: watcher, report: strength }
           - withdraw: { to: watcher, report: board }
           - forget: { to: watcher, report: board }
           - withdraw: { to: watcher, report: bets }
