@@ -2,7 +2,8 @@
 // Each test names the rule units it covers in the ledger by its title.
 
 import { describe, expect, it } from 'vitest';
-import { table, value, type Who } from './dnd-table.ts';
+import { choose, read as readState } from './helpers.ts';
+import { rule, table, value, type Who } from './dnd-table.ts';
 
 const power = (id: string, fields: Record<string, unknown>) =>
   ({ id, kind: 'spell', fields: { name: id, level: 0, form: 'special', ...fields } });
@@ -50,5 +51,67 @@ describe('what an item grants', () => {
     base.advance();
     wand.advance();
     expect(value(wand, 'a', 'spellAttack')).toBe((value(base, 'a', 'spellAttack') as number) + 1);
+  });
+});
+
+describe('what an item calls', () => {
+  const call = (more: Record<string, unknown> = {}) =>
+    power('call', { level: 1, form: 'summon', variants: ['hound'], range: 30, lasts: 60, ...more });
+  const hound = { id: 'hound', kind: 'statBlock', fields: { name: 'hound', size: 'medium', cr: '1/8', hitDice: 2, speed: 30, ac: 12, ability: { str: 12, dex: 14, con: 12, int: 3, wis: 12, cha: 6 } } };
+  const figurine = item('figurine', { spells: ['call'], spellLevel: { call: 1 } });
+
+  function summoned(more: Record<string, unknown> = {}) {
+    const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }], {
+      blocks: [hound],
+      entities: [call(more), figurine],
+      links: [{ rel: 'holds', from: 'a', to: 'figurine' }, { rel: 'calls', from: 'call', to: 'hound' }],
+    });
+    match.advance();
+    choose(match, 'a', 'castSummon', { spell: 'call', via: 'figurine' });
+    match.advance();
+    return match;
+  }
+
+  it('brings a creature on its side, gone when the time is up', () => {
+    const match = summoned();
+    const side = () => readState(match.registry, match.scenario, match.state, "all.creature.filter(c, c.id != 'a' && c.id != 'b').map(c, c.side)");
+    expect(side()).toEqual(['red']);
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(readState(match.registry, match.scenario, match.state, 'all.creature.filter(c, c.dead).size()')).toBe(1);
+  });
+
+  it('may bring one that is under no one', () => {
+    const match = summoned({ hostile: true });
+    expect(readState(match.registry, match.scenario, match.state, "all.creature.filter(c, c.id != 'a' && c.id != 'b').map(c, c.side)")).toEqual(['uncontrolled']);
+  });
+});
+
+describe('what an item does that no one casts', () => {
+  it('rolls on its table to choose the effect', () => {
+    const wild = power('wild', { options: ['first', 'second'], randomly: true, range: 30, form: 'special' });
+    const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }], {
+      entities: [wild, power('first', { applies: 'prone' }), power('second', { applies: 'blinded' }), item('wild-item', { spells: ['wild'] })],
+      links: [{ rel: 'holds', from: 'a', to: 'wild-item' }],
+      rolls: [2],
+    });
+    match.advance();
+    choose(match, 'a', 'cast', { spell: 'wild', via: 'wild-item', target: 'b' });
+    match.advance();
+    expect(value(match, 'b', 'conditions')).toEqual(['blinded']);
+  });
+
+  it('asks no Concentration where it says so', () => {
+    const veil = power('veil', { level: 1, form: 'bestow', range: 30, concentration: true, lasts: 60, applies: 'invisible' });
+    const run = (unheld: string[]) => {
+      const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }], {
+        entities: [veil, item('ring-item', { spells: ['veil'], unheld })],
+        links: [{ rel: 'holds', from: 'a', to: 'ring-item' }],
+      });
+      match.advance();
+      choose(match, 'a', 'cast', { spell: 'veil', via: 'ring-item', target: 'a' });
+      match.advance();
+      return value(match, 'a', 'concentrating');
+    };
+    expect([run([]), run(['veil'])]).toEqual([true, false]);
   });
 });

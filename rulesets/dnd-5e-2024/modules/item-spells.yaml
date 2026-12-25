@@ -35,6 +35,7 @@ kinds:
       itemDc: { type: int, default: 0, doc: "The save DC it casts with, or 0 for its user's." }
       itemAttack: { type: int, default: 0, doc: "The spell attack bonus it casts with, or 0 for its user's." }
       itemModifier: { type: int, default: -99, doc: "The spellcasting modifier it casts with, or -99 for its user's." }
+      unheld: { type: list<string>, default: [], doc: Those of its spells that take no Concentration from their user. }
       needsComponents: { type: bool, default: false, doc: Its spells need their components. }
     derived:
       casts: { type: list<string>, value: "self.scrollSpell == '' ? self.spells : [self.scrollSpell]" }
@@ -108,6 +109,7 @@ reactions:
       - each: thing
         in: "caster.holds.filter(i, i.id == via)"
         do:
+          - set: { game.unheld: "spell.id in thing.unheld" }
           - if: "thing.scrollSpell != ''"
             then:
               - set:
@@ -172,7 +174,7 @@ reactions:
                         with: { item: thing }
   - on: spell.done
     do:
-      - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0" }
+      - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0", game.unheld: "false" }
 
 intents:
   copyScroll:

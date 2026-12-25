@@ -82,6 +82,7 @@ functions:
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
+  unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
   saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
 
 kinds:
@@ -649,7 +650,7 @@ procedures:
               - call: endSpell
                 with: { work: old }
       # A new Concentration spell ends the old one.
-      - if: "works && !game.inert && concentrates(spell, level)"
+      - if: "works && !game.inert && concentrates(spell, level) && !game.unheld"
         then:
           - call: breakConcentration
             with: { who: caster }
@@ -664,7 +665,7 @@ procedures:
                 level: level
                 pool: pool
                 left: "spanOf(spell, level)"
-                concentration: "concentrates(spell, level)"
+                concentration: "concentrates(spell, level) && !game.unheld"
                 castDc: "via != '' ? caster.castDc : 0"
                 castAttack: "via != '' ? caster.castAttack : 0"
                 castMod: "via != '' ? caster.castMod : -99"
