@@ -108,7 +108,7 @@ reactions:
           - let: { barred: true }
   - on: attack.prepare
     doc: Arrows and the like fired at what is behind the wind are blown upward. A Giant's boulder is not.
-    when: "ranged && !magical && attacker.creatureType != 'giant'"
+    when: "ranged && !magical && attacker.ownCreatureType != 'giant'"
     do:
       - if: >-
           all.ongoing.exists(w, w.placed && w.spell.gale

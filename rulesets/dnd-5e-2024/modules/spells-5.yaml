@@ -609,7 +609,7 @@ intents:
           - each: dead
             in: "all.creature.filter(c, c.id == body && c.dead && atFeet(actor, c, spell.range))"
             do:
-              - if: "dead.creatureType != 'undead' && dead.questionedWait == 0"
+              - if: "dead.ownCreatureType != 'undead' && dead.questionedWait == 0"
                 then:
                   - set: { dead.questionedWait: 864000 }
                   - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }

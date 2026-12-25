@@ -193,3 +193,9 @@ entries:
   wind-walk:
     kind: spell
     fields: { classes: [druid], name: Wind Walk, level: 6, school: transmutation, form: bestow, range: 30, material: true, targets: 11, castSeconds: 60, grantsFly: 300, grantsHover: true, proof: [prone], resist: [bludgeoning, piercing, slashing], mutes: true, noBonus: true, gaseous: true, cloud: true, lasts: 28800 }
+  simulacrum:
+    kind: spell
+    fields: { classes: [wizard], name: Simulacrum, level: 7, school: illusion, form: own, reach: touch, material: true, component: true, consumesComponent: true, longCast: true }
+  wish:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Wish, level: 9, school: conjuration, form: own, reach: self, somatic: false }

@@ -188,6 +188,7 @@ kinds:
       conditionImmunities: { type: list<condition>, default: [] }
       threshold: { type: int, default: 0, doc: "Its damage threshold: damage under it does nothing." }
       creatureType: { type: creatureType, default: humanoid }
+      madeOfSnow: { type: bool, default: false, carry: true, doc: "It is a double of snow and magic, a Construct whatever it copies." }
       tags: { type: list<string>, default: [] }
       allies: { type: list<string>, default: [], doc: Ids of creatures off its side that it counts as allies. }
       perDay: { type: "map<string,int>", default: {} }
@@ -239,7 +240,7 @@ kinds:
       ownVulnerable: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].vulnerable : self.vulnerable" }
       ownImmune: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].immune : self.immune" }
       ownConditionImmunities: { type: list<condition>, value: "self.statBlock.size() > 0 ? self.statBlock[0].conditionImmunities : self.conditionImmunities" }
-      ownCreatureType: { type: creatureType, value: "self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType" }
+      ownCreatureType: { type: creatureType, value: "self.madeOfSnow ? 'construct' : (self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType)" }
       ownTags: { type: list<string>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tags : self.tags" }
       ownPerDay: { type: "map<string,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].perDay : self.perDay" }
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
@@ -1927,7 +1928,7 @@ intents:
           # A Beast understands no words: only Animal Handling moves one, unless the actor can speak with them.
           - if: >-
               (actor.canSpeak || skill == 'animalHandling' || skill == 'intimidation') && !actor.effects.exists(e, e.urged == key)
-                && (monster.creatureType != 'beast' || skill == 'animalHandling' || actor.beastSpeech)
+                && (monster.ownCreatureType != 'beast' || skill == 'animalHandling' || actor.beastSpeech)
             then:
               - call: abilityTest
                 with:
