@@ -171,7 +171,8 @@ describe('Grappled', () => {
 describe('Incapacitated', () => {
   it('takes no actions, and can still move', () => {
     const match = table([{ id: 'a', wields: ['club'], has: 'incapacitated' }, { id: 'b', at: [2, 2] }]);
-    expect(offers(match).filter((intent) => intent !== 'move')).toEqual(['endTurn']);
+    // Going Prone and jumping are movement, which takes no action.
+    expect([...new Set(offers(match))].filter((intent) => !['move', 'jump', 'dropProne'].includes(intent))).toEqual(['endTurn']);
     expect(offers(match)).toContain('move');
   });
 

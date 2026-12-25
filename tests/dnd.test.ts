@@ -124,7 +124,7 @@ describe('combat', () => {
     // The scout has not moved yet: the worg's seat decides first.
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('wild');
-    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityStrike', 'holdReaction']);
+    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityStrike', 'opportunityPunch', 'holdReaction']);
     expect(match.state.entities.scout.fields.pos).toEqual({ x: 11, y: 6, z: 0 });
     choose(match, 'wild', 'opportunityStrike');
     const back = match.advance();

@@ -9,7 +9,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024, version: 0.12.0, title: D&D 5e (SRD 5.2) }
+ruleset: { id: dnd-5e-2024, version: 0.13.0, title: D&D 5e (SRD 5.2) }
 modules: [core, equipment, combat, magic]
 
 # What homebrew may change. `x.+` allows additions directly under x and
@@ -33,4 +33,4 @@ open:
 # The turn's intents, in the order they are offered. A seat that scores two alike draws between them in that order, so
 # it is given here rather than in parts by the modules that declare them.
 menus:
-  turn: [attack, useAttack, offHandAttack, cast, castAt, castGround, castStep, move, dash, disengage, nimbleEscape, standUp, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, endTurn]
+  turn: [attack, useAttack, offHandAttack, punch, grapple, shove, helpAttack, cast, castAt, castGround, castStep, move, jump, ride, rideDash, rideDisengage, mount, dismount, dash, specialDash, disengage, nimbleEscape, standUp, dropProne, escape, release, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, endTurn]

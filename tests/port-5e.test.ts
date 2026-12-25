@@ -70,14 +70,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.12.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.13.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.12.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.13.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [
@@ -221,7 +221,7 @@ describe('an opportunity attack', () => {
     expect(reportsOf(match, 'leaving')).toEqual([{ key: 'leaving', fields: { who: 'm' } }]);
     // The mover is next to the foe, one step into its reach: not at x = 5, where the foe last saw it.
     expect(reportsOf(match, 'contact').find((contact) => contact.key === 'm')!.fields).toMatchObject({ pos: { x: 3, y: 2, z: 0 }, side: 'blue' });
-    expect(optionsOf(match)).toEqual(['opportunityAttack{"target":"m","weapon":"sword"}', 'holdReaction{}']);
+    expect(optionsOf(match)).toEqual(['opportunityAttack{"target":"m","weapon":"sword"}', 'opportunityPunch{"target":"m"}', 'holdReaction{}']);
   });
 
   it('continues the same way from a restore at its decision, attacking or letting it go', () => {
@@ -336,7 +336,9 @@ describe('INV-6: a creature it cannot see', () => {
   it('gives the observer different requests once a rule reports it: the creature in sight is a contact and a target', () => {
     const hidden = run({});
     const shown = run({ at: [3, 4] });
-    const found = firstDifference(hidden.seen, shown.seen)!;
+    // What it is offered differs too, since a creature it has been told of stands in the way of some jumps.
+    const reports = (seen: CapturedDecision[]) => seen.map((decision) => ({ ...decision, request: { reports: decision.request.reports } }));
+    const found = firstDifference(reports(hidden.seen), reports(shown.seen))!;
     expect(found.index).toBe(0);
     expect(found.path[0]).toBe('request');
     expect(found.path[2]).toBe('contact');

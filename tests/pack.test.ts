@@ -131,7 +131,7 @@ describe('nimble escape', () => {
     take(match, 'move', { to: { x: 9, y: 6, z: 0 } });
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('vanguard');
-    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityAttack', 'holdReaction']);
+    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityAttack', 'opportunityPunch', 'holdReaction']);
   });
 
   it('is not open to a creature without the trait', () => {

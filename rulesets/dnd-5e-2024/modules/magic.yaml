@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -208,8 +208,8 @@ reactions:
         in: >-
           all.creature.filter(c, c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && !c.slotSpent
             && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
-            && lineOfSight(c.pos, caster.pos)
-            && c.knows.exists(s, s.form == 'counter' && distance(c.pos, caster.pos) <= s.range
+            && clearLine(c.pos, c.takes, caster.pos, caster.takes)
+            && c.knows.exists(s, s.form == 'counter' && atFeet(c, caster, s.range)
               && c.slotLevels.exists(l, l >= s.level)))
         do:
           - if: "!countered"
@@ -315,9 +315,12 @@ procedures:
                         with: { caster: caster, spell: spell, target: target }
       - if: "spell.form == 'save'"
         then:
+          - call: shelter
+            with: { from: caster.pos, side: caster.takes, target: target }
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { saved: saved }
+          - set: { game.saveCover: 0 }
           - if: "spell.dice > 0"
             then:
               - roll: { as: damage, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
@@ -380,9 +383,10 @@ intents:
             && (spell.form == 'heal' || !(c.key in reports.me[0].fields.charmers))
             && (spell.form == 'attack' || !c.fields.invisible || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
-      cel.bind(here, reports.me[0].fields.pos,
-        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
-          distance(here, there) <= spell.range && lineOfSight(here, there)))
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+          !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range
+            && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -414,8 +418,8 @@ intents:
         in: "spell.level == 0 ? [0] : reports.magicState[0].fields.slotLevels.filter(l, l >= spell.level && !reports.magicState[0].fields.slotSpent)"
       at:
         type: cell
-        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, reports.contact.exists(c, distance(p, c.fields.pos) <= spell.radius))"
-    gate: "lineOfSight(reports.me[0].fields.pos, at)"
+        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= spell.radius))"
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -427,11 +431,16 @@ intents:
           # One damage roll for everyone caught.
           - roll: { as: damage, n: "spell.dice + spell.dicePerLevel * max(0, slot - spell.level)", d: spell.die }
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && distance(at, c.pos) <= spell.radius)"
+            in: >-
+              all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(x, distance(at, x) <= spell.radius && lineOfSight(at, x)))
             do:
+              # Cover against an area is measured from its point of origin.
+              - call: shelter
+                with: { from: at, side: 1, target: caught }
               - call: savingThrow
                 with: { creature: caught, ability: spell.save, dc: actor.spellDc }
                 as: { saved: saved }
+              - set: { game.saveCover: 0 }
               - call: harm
                 with:
                   by: actor
@@ -461,9 +470,9 @@ intents:
         type: cell
         in: >-
           reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
-            && distance(reports.me[0].fields.pos, c.fields.pos) <= spell.range
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range
             && cellAt(c.fields.pos).terrain == 'open').map(c, c.fields.pos)
-    gate: "lineOfSight(reports.me[0].fields.pos, at)"
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -493,8 +502,14 @@ intents:
       slot:
         type: int
         in: "cel.bind(levels, reports.magicState[0].fields.slotLevels.filter(l, l >= spell.level && !reports.magicState[0].fields.slotSpent), levels.size() > 0 ? [levels.min()] : levels)"
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, !reports.contact.exists(c, c.fields.pos == p))" }
-    gate: "lineOfSight(reports.me[0].fields.pos, to)"
+      # Its whole space fits where it arrives, and no creature is there.
+      to:
+        type: cell
+        in: >-
+          reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+            cellsWithin(g.pos, spell.range).filter(p, fits(p, g.squares, g.digs)
+              && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
+    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
     effects:
       - call: spend
         with: { caster: actor, spell: spell }
@@ -503,7 +518,12 @@ intents:
         as: { works: works }
       - if: works
         then:
-          - set: { actor.pos: to }
+          - each: beast
+            in: actor.rides
+            do:
+              - unlink: { rel: rides, from: actor, to: beast }
+          - set: { actor.pos: to, actor.mounted: false, actor.steering: false, actor.hold: "actor.hold == 'flying' ? 'flying' : 'ground'" }
+          - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -541,7 +561,7 @@ intents:
       slot: { type: int, in: "cel.bind(levels, reports.magicState[0].fields.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
     gate:
       - "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !reports.magicState[0].fields.slotSpent"
-      - "distance(reports.me[0].fields.pos, reports.contact.filter(c, c.key == caster)[0].fields.pos) <= spell.range"
+      - "feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, reports.contact.filter(c, c.key == caster)[0].fields.pos, reports.contact.filter(c, c.key == caster)[0].fields.takes) <= spell.range"
     effects:
       - let: { countered: false }
       - set: { actor.reaction: "actor.reaction - 1" }

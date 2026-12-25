@@ -1,14 +1,14 @@
 # A worg hunts a scout across open ground.
 format: 4
 scenario: { id: worg-vs-scout, title: Worg against Scout }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 
 seats:
   wild: { behavior: hunter }
   ranger: { behavior: skirmisher }
   referee: { referee: true }
 
-space: { width: 24, height: 12, levels: 1 }
+space: { width: 24, height: 12, levels: 4 }
 
 entities:
   - { id: worg, from: worg, fields: { seat: wild, side: monsters, pos: [2, 6, 0] } }

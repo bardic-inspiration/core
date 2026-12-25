@@ -186,11 +186,13 @@ describe('the 5e square grid', () => {
     delete doc.space;
     doc.map = 'strip';
     for (const entity of doc.entities) {
+      // A wolf, which is Medium and so takes one square of the strip.
+      if (entity.id === 'worg') entity.from = 'wolf';
       if (entity.id === 'worg') Object.assign(entity.fields, { pos: [...worgAt, 0], initiative: 30 });
       if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0, 0], initiative: 1 });
     }
     const map = {
-      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.12.0' },
+      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.13.0' },
       legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [[row, '............']],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
@@ -476,7 +478,7 @@ describe('a 5e spell that changes the ground', () => {
       if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1, 0] });
     }
     const lane = {
-      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.12.0' },
+      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.13.0' },
       legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['.......#', '........', '......#.']],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });
