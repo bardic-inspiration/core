@@ -345,7 +345,7 @@ kinds:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded && !self.muted
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.formMute && !self.shielded && !self.muted
             && (self.itemWard || (self.prepared.size() > 0 && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
               && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)))
     checks:
@@ -795,7 +795,7 @@ reactions:
       - each: foe
         in: >-
           all.creature.filter(c, shown && c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && (c.prepared.size() > 0 || c.itemCounter)
-            && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
+            && !c.blinded && !c.formMute && (!caster.invisible || c.seesInvisible)
             && clearLine(c.pos, c.takes, caster.pos, caster.takes)
             && (c.itemCounter || c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0)))
@@ -1543,7 +1543,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && me.action > 0
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.formMute && me.action > 0
               && (s.castSeconds > 0 || s.ritual) && !(s.id in reports.magicState[0].fields.ready)))
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       rite:
@@ -1628,7 +1628,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary', 'bestow'] && (s.reach != 'feet' || !me.blinded)))))
       via:
         type: string
@@ -1697,7 +1697,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && s.form == 'area'))
       via: &areaVia
         type: string
@@ -1799,7 +1799,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'ground'))
       via:
         type: string
         in: >-
@@ -1855,7 +1855,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'step'))
       via:
         type: string
         in: >-
@@ -1917,7 +1917,7 @@ intents:
       `incoming` report. It takes the lowest slot that will do.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.shaped && s.form == 'ward')" }
+      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.formMute && s.form == 'ward')" }
       via:
         type: string
         in: >-
