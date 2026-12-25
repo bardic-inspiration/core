@@ -1,0 +1,36 @@
+# D&D 5e (SRD 5.2). The rules are the modules under modules/: initiative, turns, movement on a grid,
+# weapon attacks with advantage and critical hits, opportunity attacks, hit
+# points, saving throws, conditions, damage types, and spellcasting with
+# slots, reactions, and concentration. Every number a stat block derives is
+# derived here too, from the same inputs ttrpg-library stores
+# (rulesets/dnd-5e-2024/derive.ts, there).
+#
+# This work includes material from the System Reference Document 5.2
+# ("SRD 5.2") by Wizards of the Coast LLC, available at
+# https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
+format: 4
+ruleset: { id: dnd-5e-2024, version: 0.8.0, title: D&D 5e (SRD 5.2) }
+modules: [core, equipment, combat, magic]
+
+# What homebrew may change. `x.+` allows additions directly under x and
+# nothing else, so homebrew can add kinds, fields, intents, signals, tables,
+# menu entries, and reactions. The rules themselves (derived values, existing
+# intents, the flow) are closed.
+open:
+  - kinds.+
+  - kinds.*.fields.+
+  - relations.+
+  - signals.+
+  - procedures.+
+  - reports.+
+  - intents.+
+  - menus.+
+  - menus.*.+
+  - reactions.+
+  - tables.+
+  - enums.damageType.+
+
+# The turn's intents, in the order they are offered. A seat that scores two alike draws between them in that order, so
+# it is given here rather than in parts by the modules that declare them.
+menus:
+  turn: [attack, cast, castAt, castGround, castStep, move, dash, disengage, nimbleEscape, standUp, endTurn]

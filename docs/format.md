@@ -16,7 +16,7 @@ worked examples:
 | Ruleset | Shows |
 |---|---|
 | [checkers](../rulesets/checkers/ruleset.yaml) | A closed game: fixed seats, a forced move, a chained move. |
-| [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
+| [D&D 5e](../rulesets/dnd-5e-2024/ruleset.yaml) | A ruleset in modules: dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
 | [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
 | [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and which ship went down when one does. |
@@ -476,7 +476,7 @@ picks who is next each time round
 ### Things in flight
 
 When a reaction must change something that is still being resolved, the
-signal returns it: the 5e slice's `wound.incoming` carries the damage in
+signal returns it: the 5e ruleset's `wound.incoming` carries the damage in
 flight, a reaction such as Resistance halves it, and the procedure that
 emitted it takes the result with `as`; `spell.cast` carries whether a spell
 was countered. No entity is made to carry a number. See
@@ -516,7 +516,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
 behaviors:
   skirmisher:
     scores:
@@ -697,7 +697,7 @@ ones. It replaces a helper or a consideration of the same name, and
 `precedents` and `actors` whole. That is how a
 variant overlays the default without editing it, and how an extension's intents
 get scored: a set lists the `extensions` it needs
-([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
+([example](../rulesets/dnd-5e-2024/behaviors/second-wind.yaml)).
 `extends` is read after the sets merge, so a child inherits what a later set
 changed in its parent.
 
@@ -1050,7 +1050,7 @@ on it.
 ```yaml
 format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -1090,7 +1090,7 @@ with the picture (a [vertical](#vertical-space) map's `levels` may be more) or
 with what the ruleset allows, a cell off the map or given twice, an undeclared layer, a value of the wrong type, a cell that
 fails a check, a place off the map, and a missing place the ruleset needs.
 
-What a cell's values mean is the ruleset's. The 5e slice gives each square a
+What a cell's values mean is the ruleset's. The 5e ruleset gives each cell a
 `terrain`; its `space` says rock blocks movement and sight, and its `move`
 intent charges what the table `squareCost` says the square costs to enter.
 
@@ -1171,7 +1171,7 @@ open:
 under x: a new key, or a new item when x is a list. `*` is any one key.
 Everything else is closed. An extension names the base and version it
 extends, and holds the same sections as a ruleset
-([example](../rulesets/dnd-5e-2024-slice/extensions/second-wind.yaml)).
+([example](../rulesets/dnd-5e-2024/extensions/second-wind.yaml)).
 Adding a source to a [composed derived value](#composed-derived-values) is an
 addition under its `sources`, which `kinds.creature.derived.ac.sources` opens.
 
@@ -1301,7 +1301,7 @@ name.
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }

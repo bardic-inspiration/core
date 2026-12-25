@@ -1,5 +1,5 @@
 // The pack ambush: ten creatures on seven seats. Tests the rules it adds to
-// the 5e slice (Pack Tactics, Prone, Nimble Escape, extra damage with
+// the 5e ruleset (Pack Tactics, Prone, Nimble Escape, extra damage with
 // Advantage, healing) and what its behaviors choose.
 
 import { describe, expect, it } from 'vitest';
@@ -7,15 +7,15 @@ import { Match, type Decision } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps, readYaml } from '../src/load.ts';
 import { behaviorsFor, loadScenario, play, read as readState } from './helpers.ts';
 
-const registry = loadRuleset('dnd-5e-2024-slice');
-const shipped = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'pack-ambush');
+const registry = loadRuleset('dnd-5e-2024');
+const shipped = loadScenarioFile(registry, 'dnd-5e-2024', 'pack-ambush');
 
 /** The scenario with some creatures moved; everyone else stays where the file puts them. */
 const arranged = (positions: Record<string, [number, number]>, change: (doc: any) => void = () => {}) => {
-  const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/pack-ambush.yaml') as any;
-  for (const entity of doc.entities) if (entity.id in positions) entity.fields.pos = positions[entity.id];
+  const doc = readYaml('rulesets/dnd-5e-2024/scenarios/pack-ambush.yaml') as any;
+  for (const entity of doc.entities) if (entity.id in positions) entity.fields.pos = [...positions[entity.id], 0];
   change(doc);
-  return loadScenario(registry, doc, { maps: readMaps('dnd-5e-2024-slice') });
+  return loadScenario(registry, doc, { maps: readMaps('dnd-5e-2024') });
 };
 
 /** Passes every decision until `actor` has its turn, and returns that decision. */
@@ -108,16 +108,16 @@ describe('nimble escape', () => {
     const match = new Match(registry, scenario, 1);
     turnOf(match, 'goblin-a');
     take(match, 'nimbleEscape');
-    take(match, 'move', { to: { x: 9, y: 6 } });
+    take(match, 'move', { to: { x: 9, y: 6, z: 0 } });
     // Nobody is asked for a reaction: the goblin moves on.
     expect(match.advance()!.seat).toBe('goblins');
-    expect(match.state.entities['goblin-a'].fields).toMatchObject({ pos: { x: 9, y: 6 }, bonus: 0, disengaged: true, action: 1 });
+    expect(match.state.entities['goblin-a'].fields).toMatchObject({ pos: { x: 9, y: 6, z: 0 }, bonus: 0, disengaged: true, action: 1 });
   });
 
   it('is what saves it: without it, the tough gets a swing', () => {
     const match = new Match(registry, scenario, 1);
     turnOf(match, 'goblin-a');
-    take(match, 'move', { to: { x: 9, y: 6 } });
+    take(match, 'move', { to: { x: 9, y: 6, z: 0 } });
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('vanguard');
     expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityAttack', 'holdReaction']);
@@ -179,14 +179,14 @@ describe('behaviors', () => {
     const match = new Match(registry, shipped, 1);
     turnOf(match, 'guard');
     // The acolyte, at 5,8, has the fewest hit points. The guard starts 10 feet from it.
-    const score = (to: { x: number; y: number }) => {
+    const score = (to: { x: number; y: number; z: number }) => {
       const { decision, scores } = best(match, 'defender');
       return scores[decision.options.findIndex((option) => option.intent === 'move' && JSON.stringify(option.params.to) === JSON.stringify(to))];
     };
-    expect(score({ x: 8, y: 8 })).toBeGreaterThan(0); // 15 feet away: fine
-    take(match, 'move', { to: { x: 8, y: 8 } });
-    expect(score({ x: 9, y: 8 })).toBe(0); // 20 feet away: the goal holds it back
-    expect(score({ x: 8, y: 7 })).not.toBeGreaterThan(0);
+    expect(score({ x: 8, y: 8, z: 0 })).toBeGreaterThan(0); // 15 feet away: fine
+    take(match, 'move', { to: { x: 8, y: 8, z: 0 } });
+    expect(score({ x: 9, y: 8, z: 0 })).toBe(0); // 20 feet away: the goal holds it back
+    expect(score({ x: 8, y: 7, z: 0 })).not.toBeGreaterThan(0);
   });
 
   it('has the pack go for whoever is down', () => {
