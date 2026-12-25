@@ -11,7 +11,7 @@ scripts of this repository, not part of the published package, and are built on
 ## An experiment
 
 ```yaml
-ruleset: rulesets/dnd-5e-2024-slice
+ruleset: rulesets/dnd-5e-2024
 scenario: worg-vs-scout
 seeds: 100
 variants:

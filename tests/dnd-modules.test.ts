@@ -1,0 +1,62 @@
+// How `dnd-5e-2024` is split: what each module requires, that the lower ones stand without the ones above, and that
+// whatever play writes is carried, so that a character can be imported again.
+
+import { describe, expect, it } from 'vitest';
+import { listedModules } from '../src/compile/modules.ts';
+import { compile } from '../src/index.ts';
+import { loadKit, loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
+import { readProject } from '../src/node.ts';
+import { play } from './helpers.ts';
+
+const NAME = 'dnd-5e-2024';
+const docs = readProject(`rulesets/${NAME}`);
+const modules = docs.modules as Record<string, { requires?: string[] }>;
+
+/** The ruleset with only the first modules listed, and without the turn menu, which names what the last one declares. */
+const upTo = (listed: string[]) => {
+  const base = structuredClone(readYaml(`rulesets/${NAME}/ruleset.yaml`)) as Record<string, unknown>;
+  base.modules = listed;
+  delete base.menus;
+  return compile({ kit: loadKit(), base, modules: listedModules(base, docs.modules) });
+};
+
+describe('the modules of dnd-5e-2024', () => {
+  it('each require what the spec says', () => {
+    expect(Object.fromEntries(Object.entries(modules).map(([id, doc]) => [id, doc.requires ?? []]))).toEqual({
+      core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'],
+    });
+  });
+
+  it.each([[['core']], [['core', 'equipment']]])('compile without those above: %j', (listed) => {
+    expect(upTo(listed).kinds.has('creature')).toBe(true);
+  });
+
+  it('leave the creature kind to core', () => {
+    expect(upTo(['core']).kinds.has('creature')).toBe(true);
+    expect(upTo(['core']).addresses.has('creature.pos')).toBe(false);
+  });
+
+  it('carry every field and relation that play writes', () => {
+    const registry = loadRuleset(NAME, ['second-wind']);
+    const written = new Set<string>();
+    const linked = new Set<string>();
+    for (const scenario of Object.keys(docs.scenarios)) {
+      const loaded = loadScenarioFile(registry, NAME, scenario);
+      for (let seed = 1; seed <= 5; seed++) {
+        const { log, state } = play(registry, loaded, seed);
+        const setup = new Set(loaded.doc.entities!.map((entity) => entity.id));
+        const start = log.findIndex((event) => event.t === 'roll');
+        for (const event of log.slice(start)) {
+          if (event.t === 'set' && setup.has(event.id)) written.add(`${state.entities[event.id].kind}.${event.field}`);
+          if (event.t === 'link' || event.t === 'unlink') linked.add(event.rel);
+        }
+      }
+    }
+    expect(written.size).toBeGreaterThan(5);
+    expect([...written].filter((path) => {
+      const [kind, field] = path.split('.');
+      return !registry.kinds.get(kind)!.fields.get(field)!.carry;
+    })).toEqual([]);
+    expect([...linked].filter((rel) => !registry.relations.get(rel)!.carry)).toEqual([]);
+  });
+});

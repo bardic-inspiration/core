@@ -52,9 +52,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 - **Kit pattern promotion:** Any mechanic shared by two or more shipped
   rulesets (such as a betting round, a standard deck, or trick-taking) is
   extracted into [`kit/patterns.yaml`](kit/patterns.yaml) rather than copied.
-- **Prior art as test data, never code (`INV-1`):** Chess validates legal-move
-  enumeration against published perft counts via match forks, loads FEN
-  positions as scenarios, and replays PGN archives as recorded decisions.
 - Out of reach in this spec: Hearts and every game that needs simultaneous
   or asynchronous turns.
 
@@ -241,7 +238,7 @@ file.
 
 - **How does an agent learn what a referee changed?** A referee's `author`
   writes facts and tells no agent, so an offer built from reports is made again
-  from what the agent was told before. In the 5e slice, a creature moved at its
+  from what the agent was told before. In the 5e ruleset, a creature moved at its
   own prompt is still offered steps from where it was. A referee could author a
   report, a ruleset could name a procedure to run after a referee's change, or a
   prompt could run one before it asks again.

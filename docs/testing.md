@@ -212,13 +212,14 @@ about an afternoon.
 #### Worked example: the five shipped rulesets
 
 Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
-2026-12-22, for the ruleset versions in the table. Run it with
+2026-12-22 (the 5e row on 2026-12-25), for the ruleset versions in the
+table. Run it with
 `node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
 
 How it counts:
 
 - **Written** is the number of entries of the kinds in step 2 in the
-  ruleset's own `ruleset.yaml` (parsed with `yaml`). Extensions, behavior
+  ruleset's own `ruleset.yaml` and modules (parsed with `yaml`). Extensions, behavior
   sets, maps and scenarios are not counted.
 - **Composed** is the compiled count (`loadProject`, standard kit, no
   extensions) minus the written count, for each kind of entry. A ruleset with
@@ -236,21 +237,22 @@ How it counts:
 |---|---|---|---|---|
 | battleship@0.2.1 | 14 | 0 | 0 | 14 |
 | checkers@0.4.0 | 15 | 0 | 0 | 15 |
-| dnd-5e-2024-slice@0.6.2 | 141 | 29 | 0 | 170 |
+| dnd-5e-2024@0.8.0 | 159 | 23 | 0 | 182 |
 | holdem@0.5.1 | 41 | 0 | 0 | 41 |
 | junkyard@0.5.1 | 65 | 8 | 2 | 75 |
-| **All five** | **276** | **37** | **2** | **315** |
+| **All five** | **294** | **31** | **2** | **327** |
 
 What the table does and does not say:
 
-- Two rulesets use the kit: the 5e slice (10 `uses:` entries, 29 composed
+- Two rulesets use the kit: the 5e ruleset (10 `uses:` entries, 23 composed
   mechanics) and the junkyard (2 entries, 8 composed: its `charge` pool and its
   `armor` stacking). The junkyard declares the pool's field again to make it
-  public, so that field counts as declared.
+  public, so that field counts as declared. The 5e ruleset likewise declares
+  its pool's field, four budgets and a relation again to say `carry`.
 - The junkyard writes its slots by hand (`mounts` and the check on it, 2). The
   `slots` pattern makes a relation, and an agent cannot read one
-  ([`format.md`](format.md) "Patterns"). Of the 39 mechanics
-  that have a pattern's shape (37 composed, 2 by hand), the patterns made 37.
+  ([`format.md`](format.md) "Patterns"). Of the 33 mechanics
+  that have a pattern's shape (31 composed, 2 by hand), the patterns made 31.
   That is the whole case for or against the kit in this set, from two
   rulesets.
 - One core change is named: public kinds, which Checkers needed (every piece
@@ -341,7 +343,7 @@ would settle. A round is recorded as above, and none of them gates a release.
 
 | Experiment | What a round would settle |
 |---|---|
-| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the 5e slice; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
+| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the 5e ruleset; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
 | **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |

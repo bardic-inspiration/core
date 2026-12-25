@@ -4,22 +4,26 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { compile, compileBehaviors, loadScenario, Match, UtilitySeat, fold } from '../src/index.ts';
-import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
+import { listedModules } from '../src/compile/modules.ts';
+import { loadKit, loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
+import { readProject } from '../src/node.ts';
 import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScenario } from './helpers.ts';
 
-const base = () => readYaml('rulesets/dnd-5e-2024-slice/ruleset.yaml');
-const extension = (body: Record<string, unknown>, wants = '0.7.0') => ({
-  format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024-slice', version: wants }, ...body,
+const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
+const modules = () => listedModules(base(), readProject('rulesets/dnd-5e-2024').modules);
+const build = (extensions: unknown[]) => compile({ kit: loadKit(), base: base(), modules: modules(), extensions });
+const extension = (body: Record<string, unknown>, wants = '0.8.0') => ({
+  format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024', version: wants }, ...body,
 });
 
 describe('extensions', () => {
   it('adds what the base marks open, and the addition plays', () => {
-    const registry = loadRuleset('dnd-5e-2024-slice', ['second-wind']);
-    expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024-slice', 'second-wind']);
+    const registry = loadRuleset('dnd-5e-2024', ['second-wind']);
+    expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024', 'second-wind']);
     expect(registry.addresses.has('creature.secondWinds')).toBe(true);
     // The scores that make the AI use it are a behavior set of their own, laid over the default.
     expect(behaviorsFor(registry).sets).toEqual(['default', 'second-wind']);
-    const scenario = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'worg-vs-scout');
+    const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'worg-vs-scout');
     const used = [1, 2, 3, 4, 5, 6].some((seed) => {
       const { log, state } = play(registry, scenario, seed);
       expect(fold(log)).toEqual(state);
@@ -29,7 +33,7 @@ describe('extensions', () => {
   });
 
   it('leaves the base untouched when no extension is loaded', () => {
-    expect(loadRuleset('dnd-5e-2024-slice').addresses.has('creature.secondWinds')).toBe(false);
+    expect(loadRuleset('dnd-5e-2024').addresses.has('creature.secondWinds')).toBe(false);
   });
 
   const closed: [string, Record<string, unknown>, RegExp][] = [
@@ -42,27 +46,27 @@ describe('extensions', () => {
     ['changes the space', { space: { unit: 10 } }, /replaces this.*space\.unit/],
   ];
   it.each(closed)('refuses an extension that %s', (_name, body, reason) => {
-    expect(refusal(() => compileWith(base(), [extension(body)]))).toMatch(reason);
+    expect(refusal(() => build([extension(body)]))).toMatch(reason);
   });
 
   it('allows additions to an open enum and new tables', () => {
-    const registry = compileWith(base(), [extension({ enums: { damageType: ['poison'] }, tables: { poisonDc: { weak: 10, strong: 15 } } })]);
+    const registry = build([extension({ enums: { damageType: ['poison'] }, tables: { poisonDc: { weak: 10, strong: 15 } } })]);
     expect(registry.enums.get('damageType')).toContain('poison');
     expect(registry.addresses.has('tables.poisonDc')).toBe(true);
   });
 
   it('still type-checks what an extension adds', () => {
     const body = { intents: { howl: { actor: 'creature', effects: [{ set: { 'actor.courage': 1 } }] } } };
-    expect(refusal(() => compileWith(base(), [extension(body)]))).toMatch(/no such address "actor\.courage"/);
+    expect(refusal(() => build([extension(body)]))).toMatch(/no such address "actor\.courage"/);
   });
 
   it('refuses an extension written for another ruleset or an incompatible version', () => {
-    expect(refusal(() => compileWith(base(), [extension({}, '0.8.0')]))).toMatch(/extends dnd-5e-2024-slice@0\.8\.0/);
+    expect(refusal(() => build([extension({}, '0.9.0')]))).toMatch(/extends dnd-5e-2024@0\.9\.0/);
     expect(refusal(() => compileWith(tiny(), [extension({})]))).toMatch(/but the base is tiny@1\.0\.0/);
   });
 
   it('refuses an extension that tries to open the base itself', () => {
-    expect(refusal(() => compileWith(base(), [extension({ open: ['flow'] })]))).toMatch(/unknown key "open"/);
+    expect(refusal(() => build([extension({ open: ['flow'] })]))).toMatch(/unknown key "open"/);
   });
 });
 
