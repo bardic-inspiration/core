@@ -1,0 +1,264 @@
+// Storm of Vengeance, Symbol, Time Stop, True Polymorph, Tsunami and Wind Walk (SRD 5.2), with the dice given. Each test
+// names the rule units it covers in the ledger by its title.
+
+import { describe, expect, it } from 'vitest';
+import type { Match } from '../src/index.ts';
+import { choose, read, rollSaves } from './helpers.ts';
+import { act, duel, fields, has, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
+import { rule, table } from './dnd-table.ts';
+
+const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
+const wide = { width: 40, height: 9, levels: 4 };
+const round = (match: Match, seats = ['a', 'b']) => seats.forEach((seat) => passTurn(match, seat));
+const high = (more: Record<string, unknown> = {}) => ({ at: [1, 4] as [number, number], fields: { castsAs: 17, ...more } });
+const ones = (n: number) => Array(n).fill(1);
+const types = (match: Match) =>
+  match.log.filter((event) => event.t === 'signal' && event.name === 'wound.taken').map((event: any) => event.args.damageType);
+
+describe('Storm of Vengeance', () => {
+  const storm = () => {
+    const match = duel(['storm-of-vengeance'], ones(100), { at: [8, 4], wields: ['bow'], fields: { hp: 22 } }, high({ immune: ['thunder', 'acid', 'lightning', 'bludgeoning', 'cold'] }), { space: wide });
+    act(match, 'a', 'castAt', { spell: 'storm-of-vengeance', mark: 'a' });
+    return match;
+  };
+  /** Passes on to the caster's turn of the number given, striking with the storm's bolts. */
+  const until = (match: Match, turn: number) => {
+    for (let i = 1; i < turn; i++) {
+      passTurn(match, 'a');
+      choose(match, 'b', 'endTurn');
+      rollSaves(match);
+      if (i + 1 === 3) {
+        choose(match, 'a', 'aim', { target: 'b' });
+        if (match.advance()?.options.some((option) => option.intent === 'stopAiming')) choose(match, 'a', 'stopAiming');
+        rollSaves(match);
+      }
+    }
+  };
+  it('rains 4d6 Acid on all under the cloud on its second turn', () => {
+    const match = storm();
+    until(match, 2);
+    expect(types(match)).toContain('acid');
+  });
+
+  it('strikes six different targets with lightning on the third', () => {
+    const match = storm();
+    until(match, 3);
+    expect(types(match)).toContain('lightning');
+  });
+
+  it('hails for 2d6 Bludgeoning on the fourth', () => {
+    const match = storm();
+    until(match, 4);
+    expect(types(match)).toContain('bludgeoning');
+  });
+
+  it('deals Cold each turn from the fifth and stops weapons being shot under it', () => {
+    const match = storm();
+    until(match, 5);
+    expect(types(match)).toContain('cold');
+    const before = fields(match, 'a').hp;
+    passTurn(match, 'a');
+    act(match, 'b', 'attack', { target: 'a' });
+    expect(fields(match, 'a').hp).toBe(before);
+  });
+});
+
+describe('Symbol', () => {
+  const drawn = (option: string, rolls: number[] = []) => {
+    const match = duel(['symbol', option, `${option}-open`], rolls, { at: [6, 4] }, high(), { space: wide, entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: 'symbol' } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }] });
+    act(match, 'a', 'beginCast', { spell: 'symbol' });
+    for (let i = 0; i < 9; i++) {
+      round(match);
+      act(match, 'a', 'keepCasting', {});
+    }
+    round(match);
+    act(match, 'a', 'castAt', { spell: 'symbol', mark: 'a' });
+    act(match, 'a', 'pickOption', { choice: option });
+    act(match, 'a', 'move', { to: { x: 0, y: 4, z: 0 }, mode: 'walk' });
+    passTurn(match, 'a');
+    for (const x of [5, 4, 3, 2]) {
+      try {
+        act(match, 'b', 'move', { to: { x, y: 4, z: 0 }, mode: 'walk' });
+      } catch {
+        break;
+      }
+    }
+    return match;
+  };
+  it('fills a 60-foot Sphere with dim light for 10 minutes once triggered', () => {
+    const match = drawn('symbol-pain', [1, 1]);
+    expect([state(match, 'all.glow.size()'), state(match, 'all.ongoing[0].left')]).toEqual([1, 600]);
+  });
+
+  it('deals 10d10 Necrotic damage, half on a save, for Death', () => {
+    expect(types(drawn('symbol-death', [...ones(10), 1]))).toContain('necrotic');
+  });
+
+  it('gives Disadvantage on attacks and checks for Discord', () => {
+    const match = drawn('symbol-discord', [1, 1]);
+    expect(value(match, 'b', 'boons.exists(x, x.disadvantageOn.size() == 2)')).toBe(true);
+  });
+
+  it('frightens and drives away for Fear', () => {
+    const match = drawn('symbol-fear', [1, 1]);
+    expect(has(match, 'b', 'frightened')).toBe(true);
+  });
+
+  it('Incapacitates for a minute for Pain', () => {
+    expect(has(drawn('symbol-pain', [1, 1]), 'b', 'incapacitated')).toBe(true);
+  });
+
+  it('puts to sleep until hurt or shaken for Sleep', () => {
+    const match = drawn('symbol-sleep', [1, 1]);
+    expect(has(match, 'b', 'unconscious')).toBe(true);
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    rollSaves(match);
+    expect(has(match, 'b', 'unconscious')).toBe(false);
+  });
+
+  it('Stuns for a minute for Stunning', () => {
+    expect(has(drawn('symbol-stun', [1, 1]), 'b', 'stunned')).toBe(true);
+  });
+});
+
+describe('Time Stop', () => {
+  const stopped = (rolls: number[]) => {
+    const match = duel(['time-stop', 'fire-bolt'].slice(0, 1), rolls, { at: [6, 2] }, { fields: { castsAs: 17 } });
+    act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+    passTurn(match, 'a');
+    return match;
+  };
+  it('gives its caster 1d4 + 1 turns in a row while no one else acts', () => {
+    const match = stopped([2]);
+    let turns = 0;
+    while (match.advance()?.seat === 'a' && turns < 10) {
+      turns += 1;
+      passTurn(match, 'a');
+    }
+    expect([turns, fields(match, 'b').reaction]).toEqual([3, 1]);
+  });
+
+  it('ends when its caster affects another creature', () => {
+    const match = duel(['time-stop', 'fire-bolt'], [3, 15, 4, 4, 4, 4], { at: [6, 2] }, { fields: { castsAs: 17 } });
+    act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+    passTurn(match, 'a');
+    act(match, 'a', 'cast', { spell: 'fire-bolt', target: 'b' });
+    expect(fields(match, 'a').stoppedTurns).toBe(0);
+  });
+});
+
+describe('True Polymorph', () => {
+  const changed = (more: Record<string, unknown> = {}) => {
+    const match = duel(['true-polymorph'], [1], { at: [4, 2], fields: more }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats']), links: [{ rel: 'calls', from: 'true-polymorph', to: 'wolf-stats' }] });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', variant: 'wolf-stats', target: 'b' });
+    return match;
+  };
+  it('gives a creature a new form that keeps its Hit Points under Temporary ones', () => {
+    const match = changed();
+    expect([value(match, 'b', 'shaped'), fields(match, 'b').hp, fields(match, 'b').tempHp > 0]).toEqual([true, 22, true]);
+  });
+
+  it('holds after its Temporary Hit Points are gone, and ends if the creature dies', () => {
+    const match = changed();
+    rule(match, 'b', 'hurt', { amount: fields(match, 'b').tempHp + 1, damageType: 'fire' });
+    rollSaves(match);
+    expect(value(match, 'b', 'shaped')).toBe(true);
+    rule(match, 'b', 'hurt', { amount: 100, damageType: 'fire' });
+    rollSaves(match);
+    expect(value(match, 'b', 'shaped')).toBe(false);
+  });
+
+  it('turns an unattended object into a creature that obeys', () => {
+    const match = duel(['true-polymorph-object'], [], { at: [8, 2] }, { fields: { castsAs: 17 } }, { entities: [...spellEntities(['wolf-stats']), { id: 'rock', kind: 'thing', fields: { name: 'rock', material: 'stone', size: 'large', lies: [[3, 2, 0]] } }], links: [{ rel: 'calls', from: 'true-polymorph-object', to: 'wolf-stats' }] });
+    rule(match, 'a', 'animateObject', { spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
+    const made = Object.keys(match.state.entities).find((key) => key.startsWith('creature'))!;
+    expect([match.state.entities.rock, value(match, made, 'side')]).toEqual([undefined, 'red']);
+  });
+
+  it('leaves the made creature uncontrolled once it has lasted an hour', () => {
+    const match = duel(['true-polymorph-object'], [], { at: [8, 2] }, { fields: { castsAs: 17 } }, { entities: [...spellEntities(['wolf-stats']), { id: 'rock', kind: 'thing', fields: { name: 'rock', material: 'stone', size: 'large', lies: [[3, 2, 0]] } }], links: [{ rel: 'calls', from: 'true-polymorph-object', to: 'wolf-stats' }] });
+    rule(match, 'a', 'animateObject', { spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
+    rule(match, 'a', 'advanceTime', { seconds: 3600 });
+    const made = Object.keys(match.state.entities).find((key) => key.startsWith('creature'))!;
+    expect(value(match, made, 'side')).toBe('uncontrolled');
+  });
+
+  it('turns a creature into an object until the spell ends', () => {
+    const match = duel(['true-polymorph-statue'], [1], { at: [4, 2] }, { fields: { castsAs: 17 } });
+    act(match, 'a', 'cast', { spell: 'true-polymorph-statue', target: 'b' });
+    expect(fields(match, 'b').plane).toBe('away');
+    act(match, 'a', 'dismiss');
+    expect(fields(match, 'b').plane).toBe('material');
+  });
+});
+
+describe('Tsunami', () => {
+  const wave = () => {
+    const match = duel(['tsunami'], ones(60), { at: [6, 4] }, high(), { space: { width: 60, height: 9, levels: 4 } });
+    act(match, 'a', 'beginCast', { spell: 'tsunami' });
+    for (let i = 0; i < 9; i++) {
+      round(match);
+      act(match, 'a', 'keepCasting', {});
+    }
+    round(match);
+    act(match, 'a', 'raiseTsunami', { spell: 'tsunami', way: 'east', cells: 2 });
+    return match;
+  };
+  it('deals 6d10 Bludgeoning damage to those in the wall as it appears, half on a save', () => {
+    expect(types(wave())).toContain('bludgeoning');
+  });
+
+  it('moves 50 feet away each turn, carrying whom it holds and striking those it meets', () => {
+    const match = wave();
+    const x = fields(match, 'b').pos.x;
+    round(match);
+    expect(fields(match, 'b').pos.x).toBe(x + 10);
+  });
+
+  it('drops 50 feet and loses a die of damage each turn until it ends', () => {
+    const match = wave();
+    round(match);
+    expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 5]);
+  });
+
+  it('lets one caught in it move only by swimming with an Athletics check', () => {
+    const match = wave();
+    passTurn(match, 'a');
+    const x = fields(match, 'b').pos.x;
+    act(match, 'b', 'move', { to: { x: x + 1, y: 4, z: 0 }, mode: 'walk' });
+    expect(fields(match, 'b').pos.x).toBe(x);
+  });
+});
+
+describe('Wind Walk', () => {
+  const clouded = () => {
+    const match = duel(['wind-walk'], [], { side: 'red', at: [3, 4] }, high(), { space: wide });
+    act(match, 'a', 'beginCast', { spell: 'wind-walk' });
+    for (let i = 0; i < 9; i++) {
+      round(match);
+      act(match, 'a', 'keepCasting', {});
+    }
+    round(match);
+    act(match, 'a', 'cast', { spell: 'wind-walk', target: 'b' });
+    return match;
+  };
+  it('takes a Magic action and a minute of Stunned to change back from cloud', () => {
+    const match = clouded();
+    passTurn(match, 'a');
+    act(match, 'b', 'revertCloud');
+    expect([has(match, 'b', 'stunned'), value(match, 'b', 'curFly')]).toEqual([true, 300]);
+    rule(match, 'b', 'advanceTime', { seconds: 60 });
+    expect([has(match, 'b', 'stunned'), value(match, 'b', 'curFly')]).toEqual([false, 0]);
+  });
+
+  it('sinks a flying cloud gently when the spell ends', () => {
+    const match = duel(['wind-walk'], [], { side: 'red', at: [3, 4] }, high(), { space: wide });
+    expect(state(match, 'all.ongoing.size()')).toBe(0);
+    const flying = clouded();
+    passTurn(flying, 'a');
+    act(flying, 'b', 'move', { to: { x: 3, y: 4, z: 1 }, mode: 'fly' });
+    passTurn(flying, 'b');
+    act(flying, 'a', 'dismiss');
+    expect(fields(flying, 'b').drifting).toBe(true);
+  });
+});

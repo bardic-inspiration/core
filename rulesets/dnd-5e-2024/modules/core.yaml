@@ -489,6 +489,7 @@ kinds:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
     fields:
       keeps: shapeKind
+      holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
 
@@ -921,7 +922,7 @@ procedures:
           - call: knockOut
             with: { target: target }
       # A form that ends at no Temporary Hit Points.
-      - if: "absorbed > 0 && target.tempHp == 0 && target.polymorphed"
+      - if: "absorbed > 0 && target.tempHp == 0 && target.polymorphed && !target.wears[0].holds"
         then:
           - call: endShape
             with: { creature: target }

@@ -329,6 +329,8 @@ procedures:
             then:
               - link: { rel: changes, from: "mine[mine.size() - 1]", to: "target.wears[0]" }
               - let: { taken: true }
+              - emit: spell.aimed
+                with: { caster: caster, spell: spell, level: "mine[mine.size() - 1].level", target: target, hit: true }
       - if: "!taken && mine.size() > 0"
         then:
           - call: endSpell

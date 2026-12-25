@@ -129,3 +129,67 @@ entries:
   unseen-servant-stats:
     kind: statBlock
     fields: { name: Unseen Servant, size: medium, cr: "0", hitDice: 1, ac: 10, speed: 15, ability: { str: 2, dex: 10, con: 10, int: 1, wis: 10, cha: 1 } }
+  storm-of-vengeance:
+    kind: spell
+    fields: { classes: [druid], name: Storm of Vengeance, level: 9, school: conjuration, form: area, shape: sphere, size: 300, range: 5280, save: con, dice: 2, die: 6, damageType: thunder, applies: deafened, storm: true, concentration: true, lasts: 60 }
+  symbol:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, wizard], name: Symbol, level: 7, school: abjuration, form: area, shape: sphere, size: 5, reach: feet, range: 5, material: true, component: true, consumesComponent: true, castSeconds: 60, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], options: [symbol-death, symbol-discord, symbol-fear, symbol-pain, symbol-sleep, symbol-stun], lasts: 315360000 }
+  symbol-death:
+    kind: spell
+    fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con, dice: 10, die: 10, damageType: necrotic, half: true }
+  symbol-death-open:
+    kind: spell
+    fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: con, dice: 10, die: 10, damageType: necrotic, half: true }
+  symbol-discord:
+    kind: spell
+    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+  symbol-discord-open:
+    kind: spell
+    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, disadvantageOn: [attack, check], holdsFor: 60 }
+  symbol-fear:
+    kind: spell
+    fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+  symbol-fear-open:
+    kind: spell
+    fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: frightened, fleesFeet: 30, holdsFor: 60 }
+  symbol-pain:
+    kind: spell
+    fields: { name: Symbol of Pain, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con }
+  symbol-pain-open:
+    kind: spell
+    fields: { name: Symbol of Pain, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: con, applies: incapacitated, holdsFor: 60 }
+  symbol-sleep:
+    kind: spell
+    fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+  symbol-sleep-open:
+    kind: spell
+    fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: unconscious, holdsFor: 600, endsOn: [anyDamage, shaken] }
+  symbol-stun:
+    kind: spell
+    fields: { name: Symbol of Stunning, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+  symbol-stun-open:
+    kind: spell
+    fields: { name: Symbol of Stunning, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: stunned, holdsFor: 60 }
+  time-stop:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Time Stop, level: 9, school: transmutation, form: special, reach: self, somatic: false, stopsTime: true }
+  true-polymorph:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: shape, range: 30, material: true, variants: [wolf-stats], save: wis, crLimit: true, holdsShape: true, staysIfHeld: true, concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+  true-polymorph-object:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: own, range: 30, material: true, variants: [wolf-stats], frees: true, staysIfHeld: true, concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+  true-polymorph-statue:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: save, range: 30, material: true, save: wis, toPlane: away, staysIfHeld: true, concentration: true, lasts: 3600 }
+  tsunami:
+    kind: spell
+    fields: { classes: [druid], name: Tsunami, level: 8, school: conjuration, form: own, range: 5280, castSeconds: 60, concentration: true, lasts: 36 }
+  wind-walk:
+    kind: spell
+    fields: { classes: [druid], name: Wind Walk, level: 6, school: transmutation, form: bestow, range: 30, material: true, targets: 11, castSeconds: 60, grantsFly: 300, grantsHover: true, proof: [prone], resist: [bludgeoning, piercing, slashing], mutes: true, noBonus: true, gaseous: true, cloud: true, lasts: 28800 }
