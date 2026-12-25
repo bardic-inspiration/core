@@ -36,6 +36,7 @@ What each one models and who is told what: the worked examples of
 - [International draughts](rulesets/international-draughts.md)
 - [Junkyard](rulesets/junkyard.md)
 - [Seven-card stud](rulesets/seven-card-stud.md)
+- [Spades](rulesets/spades.md)
 
 ## Process
 

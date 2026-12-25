@@ -1,0 +1,86 @@
+# Two ways to play Spades. A score reads what a seat is told: its own cards,
+# the tricks it recalls, and the public bids, tricks, scores and cards on the
+# table.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: spades, version: 0.1.0 }
+
+helpers:
+  outAbove:
+    doc: >-
+      How many higher cards of a card's suit might still be in another hand:
+      neither held, on the table, nor in a trick recalled.
+    params: { card: int }
+    type: int
+    value: >-
+      range(12 - card / 4).map(i, card + 4 * (i + 1)).filter(h,
+        !(h in reports.hand[0].fields.cards)
+        && !all.player.exists(p, p.played == h)
+        && !recall.trick.exists(t, h in t.fields.cards)).size()
+  honors:
+    doc: The tricks a hand looks like taking, from its aces, kings and long spades.
+    params: {}
+    type: int
+    value: >-
+      cel.bind(hand, reports.hand[0].fields.cards,
+        hand.filter(c, c / 4 + 2 >= 13).size() + max(0, hand.filter(c, c % 4 == 3).size() - 3))
+  partnerWins:
+    doc: The partner's card on the table is taking the trick.
+    params: { me: player }
+    type: bool
+    value: >-
+      cel.bind(best, all.player.map(p, p.power).max(),
+        all.player.exists(p, p.id != me.id && p.side.id == me.side.id && p.power >= 0 && p.power == best))
+  owed:
+    doc: The tricks a side still needs for the bids of those who did not bid nil.
+    params: { me: player }
+    type: int
+    value: >-
+      all.player.filter(p, p.side.id == me.side.id && p.bid > 0).map(p, p.bid - p.tricks).sum()
+  beats:
+    doc: The card would be taking the trick if played now.
+    params: { card: int }
+    type: bool
+    value: "power(card, game.led) > all.player.map(p, p.power).max()"
+
+behaviors:
+  counter:
+    doc: >-
+      Counts what has gone. Bids its aces, kings and long spades, nil with a
+      hand that has none, wins only the tricks its side owes, leads a card no
+      higher one can beat, and ducks once the bids are made.
+    scores:
+      blindNil: 0
+      look: 10
+      # A nil bidder gives away high cards, and the partner low ones.
+      pass: "actor.bid == 0 ? card / 4 + (card % 4 == 3 ? 20 : 0) : 20 - card / 4"
+      bid: >-
+        honors() == 0 && reports.hand[0].fields.cards.all(c, c % 4 != 3 || c / 4 < 8)
+          ? (tricks == 0 ? 100 : 0)
+          : 50 - abs(tricks - max(1, honors()))
+      play: >-
+        actor.bid == 0
+          ? (beats(card) ? 100 - power(card, game.led) % 100 : 200 + power(card, game.led) % 100)
+          : owed(actor) <= 0 || partnerWins(actor)
+            ? (beats(card) ? 1 : 100 + card / 4)
+            : game.led < 0
+              ? (outAbove(card) == 0 ? 400 - (card % 4 == 3 ? 100 : 0) + card / 4 : 100 - card / 4)
+              : (beats(card) ? 300 - power(card, game.led) % 100 : 100 - power(card, game.led) % 100)
+
+  bold:
+    doc: >-
+      Bids one more than it can count, has one of the pair take a blind nil
+      when three hundred behind, and takes every trick it can with its highest
+      card, its partner's included. Recalls nothing.
+    scores:
+      # One of the pair at most: the partner of a blind nil looks.
+      blindNil: >-
+        all.side.exists(s, s.score - actor.side.score >= 300) && !all.player.exists(p, p.side.id == actor.side.id && p.blind)
+          ? 20 : 0
+      look: 10
+      pass: "actor.bid == 0 ? card / 4 : 20 - card / 4"
+      bid: "20 - abs(tricks - (honors() + 1))"
+      play: >-
+        actor.bid == 0
+          ? (beats(card) ? 100 - power(card, game.led) % 100 : 200 + power(card, game.led) % 100)
+          : (beats(card) ? 200 + power(card, game.led) % 100 : 100 - card / 4)
