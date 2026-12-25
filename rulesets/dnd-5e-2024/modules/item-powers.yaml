@@ -270,26 +270,30 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+          reports.storing.size() == 0 ? [] : all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       item: { type: string, contact: gear, in: "reports.storing.map(r, r.fields.item)" }
     gate: "!reports.me[0].fields.crowded"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - set: { game.inert: true }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - set: { game.inert: false }
       - if: works
@@ -303,6 +307,8 @@ intents:
                       kind: stored
                       as: held
                       fields: { ring: thing.id, spell: spell.id, level: slot, dc: actor.spellDc, attack: actor.spellAttack, modifier: actor.castingModifier }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

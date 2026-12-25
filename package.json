@@ -43,7 +43,7 @@
     "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
     "test": "tsc --noEmit && vitest run",
     "typecheck": "tsc --noEmit",
-    "check": "tsc --noEmit && node --experimental-strip-types --no-warnings scripts/check.ts && vitest run",
+    "check": "node --experimental-strip-types --no-warnings scripts/gate.ts",
     "play": "node --experimental-strip-types --no-warnings scripts/play.ts",
     "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
     "sim:diff": "node --experimental-strip-types --no-warnings scripts/sim-diff.ts",

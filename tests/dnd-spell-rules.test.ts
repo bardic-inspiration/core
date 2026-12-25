@@ -134,7 +134,7 @@ describe('objects', () => {
     const bolt = spell('zap', { form: 'attack', level: 0, atObjects: true, dice: 1, die: 4, damageType: 'fire' });
     const match = duel([bolt], {}, {}, { entities: [crate], rolls: [19, 3, 2] });
     const before = (match.state.entities.crate.fields as any).hp;
-    rule(match, 'a', 'attackObject', { spell: 'zap', thing: 'crate' });
+    rule(match, 'a', 'attackObject', { spell: 'zap', via: '', thing: 'crate' });
     expect(before - (match.state.entities.crate.fields as any).hp).toBe(5);
   });
 });
