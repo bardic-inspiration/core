@@ -354,7 +354,7 @@ describe('travel', () => {
   });
 
   it('chooses no pace in a vehicle, which has its own speed', () => {
-    const match = two({ aboard: 5 });
+    const match = two({ aboard: 10 });
     expect(setOut(match, 'fast')).toBe('none');
     expect([value(match, 'a', 'travelMilesPerHour'), value(match, 'a', 'travelMilesPerDay')]).toEqual([5, 40]);
   });

@@ -4,7 +4,7 @@
 # playing seats use five behaviors between them.
 format: 4
 scenario: { id: pack-ambush, title: Pack ambush }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 
 seats:
   vanguard: { behavior: defender }

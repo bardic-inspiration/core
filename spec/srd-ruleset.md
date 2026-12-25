@@ -118,11 +118,7 @@ isolated from each other and from lower-layer procedure bodies.
 
 ### The `equipment` module
 
-Requires `[core]`. What is built of it is on [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment).
-Left to build:
-
-- item parts, adventuring gear, tools, magic items, crafting, and the travel rules for vehicles and mounts: the units
-  of module `equipment` that the ledger lists `unbuilt`.
+It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment).
 
 ### The `combat` module
 

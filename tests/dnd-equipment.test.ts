@@ -362,21 +362,21 @@ describe('carrying', () => {
     const capacity = (size: string) => value(duel({ fields: { size, ability: small } }), 'a', 'carryCapacity');
     expect(['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'].map(capacity)).toEqual([75, 150, 150, 300, 600, 1200]);
     const match = duel({ fields: { ability: small } });
-    rule(match, 'a', 'burden', { load: 0, coins: 0, hauling: 301 });
+    rule(match, 'a', 'burden', { load: 0, hauling: 301 });
     expect(fields(match, 'a').hauling).toBe(0);
-    rule(match, 'a', 'burden', { load: 0, coins: 0, hauling: 300 });
+    rule(match, 'a', 'burden', { load: 0, hauling: 300 });
     expect(fields(match, 'a').hauling).toBe(300);
   });
 
   it('caps Speed at 5 feet while dragging or lifting more than it can carry', () => {
     const match = duel({ fields: { ability: small } });
-    rule(match, 'a', 'burden', { load: 0, coins: 0, hauling: 151 });
+    rule(match, 'a', 'burden', { load: 0, hauling: 151 });
     act(match, 'a', 'dash', {});
     expect(value(match, 'a', 'pace')).toBe(5);
   });
 
   it('counts fifty coins a pound, and the weight of what it wields and wears', () => {
-    const match = duel({ wields: ['greataxe'], fields: { coins: 149, load: 3, armorTraining: ['light'] } }, {}, { links: wears('a', 'leather') });
+    const match = duel({ wields: ['greataxe'], fields: { purse: { cp: 100, sp: 49, ep: 0, gp: 0, pp: 0 }, load: 3, armorTraining: ['light'] } }, {}, { links: wears('a', 'leather') });
     expect(value(match, 'a', 'carried')).toBe(2 + 3 + 7 + 10);
   });
 });

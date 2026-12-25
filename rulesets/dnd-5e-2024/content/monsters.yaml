@@ -9,7 +9,7 @@
 # 1 to 3, built on the creature rules.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 entries:
   tough-stats:
     kind: statBlock

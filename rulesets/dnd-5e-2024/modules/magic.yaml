@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -24,6 +24,7 @@ kinds:
       slots: { type: "map<string,int>", default: {}, carry: true, doc: "Spell slots left, by slot level ('1', '2', ...)." }
       slotSpent: { type: bool, default: false, carry: true, doc: Has cast a spell with a slot this turn. Only one is allowed per turn. }
     derived:
+      spellcaster: { sources: { spells: "self.knows.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
       spellAttack: { type: int, value: "self.pb + self.mod[self.ownCastingAbility]" }
       spellDc: { type: int, value: "8 + self.pb + self.mod[self.ownCastingAbility]" }
@@ -315,9 +316,11 @@ procedures:
                         with: { caster: caster, spell: spell, target: target }
       - if: "spell.form == 'save'"
         then:
+          - set: { game.saveAgainst: spell.applies }
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
           - if: "spell.dice > 0"
             then:
               - roll: { as: damage, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
@@ -429,9 +432,11 @@ intents:
           - each: caught
             in: "all.creature.filter(c, !c.defeated && distance(at, c.pos) <= spell.radius)"
             do:
+              - set: { game.saveAgainst: spell.applies }
               - call: savingThrow
                 with: { creature: caught, ability: spell.save, dc: actor.spellDc }
                 as: { saved: saved }
+              - set: { game.saveAgainst: "'none'" }
               - call: harm
                 with:
                   by: actor
