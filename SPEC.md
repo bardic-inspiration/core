@@ -231,11 +231,6 @@ Undecided, and **not contract**: don't build against these. Resolve one by
 editing the spec, then delete it here. An area's open questions are in its
 file.
 
-- **Under which licence does the Pathfinder 2e slice ship?** Pathfinder's rules
-  are under the ORC licence and this repo is MIT. Whether what is derived from
-  them must stay under ORC has not been checked against the licence's text.
-  Settle it with the owner before a ruleset or a doc of the slice is merged.
-
 - **How does an agent learn what a referee changed?** A referee's `author`
   writes facts and tells no agent, so an offer built from reports is made again
   from what the agent was told before. In the 5e ruleset, a creature moved at its

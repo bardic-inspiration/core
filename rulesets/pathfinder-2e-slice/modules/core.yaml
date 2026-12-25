@@ -1,0 +1,110 @@
+# What every other module builds on: the creature, its Hit Points, actions and
+# reaction, the d20 and the four degrees of success, and the measure of range.
+format: 4
+module: { id: core, title: Core rules }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+requires: []
+
+uses:
+  - { pattern: pool, with: { kind: creature, name: hp, max: self.hpFull } }
+  - { pattern: budget, with: { kind: creature, name: actions, amount: 3, signal: turn.start, who: actor } }
+  - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
+  - { pattern: check, with: { name: d20Test, sides: 20 } }
+
+enums:
+  terrain: [open, difficult, rock]
+  stat: [perception, fortitude, reflex, will, athletics, intimidation, melee, ranged, spell]
+  damageType: [bludgeoning, piercing, slashing, electricity, vitality]
+
+tables:
+  # Extra feet a square costs to enter.
+  squareExtra: { open: 0, difficult: 5, rock: 0 }
+
+space:
+  grid: square
+  adjacency: 8
+  corners: closed
+  unit: 5
+  increment: 5
+  layers:
+    terrain: { type: terrain, default: open, public: true }
+  blocksMove: "cell.terrain == 'rock'"
+  blocksSight: "cell.terrain == 'rock'"
+
+functions:
+  feetBetween:
+    doc: Feet between two squares, with every second diagonal counted as 10 feet.
+    params: { a: cell, b: cell }
+    type: int
+    value: >-
+      cel.bind(dx, abs(a.x - b.x), cel.bind(dy, abs(a.y - b.y),
+        5 * (max(dx, dy) + min(dx, dy) / 2)))
+
+globals:
+  round: { type: int, default: 0 }
+
+kinds:
+  creature:
+    agent: { seat: seat }
+    fields:
+      name: string
+      seat: seat
+      side: string
+      hpFull: int
+      ac: int
+      speed: int
+      pos: cell
+      base: { type: "map<stat,int>", doc: The modifiers its stat block or sheet gives. }
+      hero: { type: bool, default: false, doc: "Falls dying at 0 Hit Points, where anything else dies." }
+      initiative: { type: int, default: 0 }
+      defeated: { type: bool, default: false }
+    derived:
+      statusPenalty:
+        type: int
+        combine: max
+        doc: Status penalties do not stack. Only the worst counts.
+        sources:
+          none: "0"
+      modifier:
+        type: "map<stat,int>"
+        each: s
+        value: "self.base[s] - self.statusPenalty"
+      dc:
+        type: "map<stat,int>"
+        each: s
+        value: "10 + self.modifier[s]"
+      able: { type: bool, value: "!self.defeated && self.hp > 0" }
+    checks:
+      - { that: "self.speed >= 0 && self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
+
+signals:
+  turn.start: { params: { actor: creature } }
+  turn.end: { params: { actor: creature } }
+  check.made: { params: { who: creature, stat: stat, dc: int, degree: int } }
+
+procedures:
+  degreeOf:
+    doc: >-
+      The four degrees of success: 3 critical success, 2 success, 1 failure,
+      0 critical failure. Beating the DC by 10 is a critical success and
+      missing it by 10 a critical failure; a natural 20 makes the degree one
+      better and a natural 1 one worse.
+    params: { natural: int, total: int, dc: int }
+    returns: { degree: int }
+    do:
+      - let: { base: "total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1" }
+      - let: { degree: "natural == 20 ? min(3, base + 1) : natural == 1 ? max(0, base - 1) : base" }
+
+  check:
+    doc: A check with one of a creature's statistics against a DC.
+    params: { who: creature, stat: stat, penalty: int, dc: int }
+    returns: { degree: int }
+    do:
+      - call: d20Test
+        with: { bonus: "who.modifier[stat] - penalty", mode: 0 }
+        as: { natural: natural, total: total }
+      - call: degreeOf
+        with: { natural: natural, total: total, dc: dc }
+        as: { degree: degree }
+      - emit: check.made
+        with: { who: who, stat: stat, dc: dc, degree: degree }
