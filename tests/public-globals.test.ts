@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bindSeats, compile as compileRuleset, compileBehaviors, loadScenario, Match, replay, type Behaviors, type Registry, type Scenario,
 } from '../src/index.ts';
-import { readYaml } from '../src/load.ts';
+import { loadRuleset, readYaml } from '../src/load.ts';
 import { standardKit } from '../src/kit.ts';
 import { requestPrecedents, scoreRequest } from '../src/runtime/request.ts';
 import { captureDecision, firstDifference } from './experience.ts';
@@ -256,23 +256,8 @@ describe('what a driver is given', () => {
 });
 
 describe("hold 'em's precedents, aged by a public global", () => {
-  const holdem = (): Registry => {
-    const doc = readYaml('rulesets/holdem/ruleset.yaml') as any;
-    doc.uses = [...(doc.uses ?? []), { pattern: 'witness', with: { kind: 'player', report: 'acted', intent: 'deed' } }];
-    doc.enums.deed = ['fold', 'call', 'raise'];
-    doc.globals.hand.public = true;
-    // The intents told of are the betting round's, so the telling goes into the pattern, ahead of what each does.
-    const kit = structuredClone(standardKit) as any;
-    for (const intent of doc.enums.deed) {
-      kit.patterns.bettingRound.emits.intents[intent].effects.unshift({ each: 'watcher', in: 'all.player.filter(p, p.id != actor.id)', do: [
-        { call: 'actedTo', with: { to: 'watcher', who: 'actor.id', did: `'${intent}'`, at: 'game.hand' } },
-      ] });
-    }
-    return compileRuleset({ kit, base: doc });
-  };
-
-  it('compiles, and reads each action as old as the hands dealt since', () => {
-    const registry = holdem();
+  it('reads each action as old as the hands dealt since', () => {
+    const registry = loadRuleset('holdem');
     const set = compileBehaviors(registry, {
       format: 4, behaviorSet: { id: 'reader' }, ruleset: { id: 'holdem', version: registry.version },
       precedents: { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did', age: 'game.hand - r.fields.at' },

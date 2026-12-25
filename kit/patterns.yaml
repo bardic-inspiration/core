@@ -176,6 +176,15 @@ patterns:
                 report: ${report}
                 key: "string(to.${report}Count % ${slots})"
                 with: { who: who, did: did, at: at }
+        ${report}ToOthers:
+          doc: Tells every other of the kind what one did, as at a table where all see it. Each knows the actor by id.
+          params: { by: "${kind}", did: "${intent}", at: int }
+          do:
+            - each: watcher
+              in: "all.${kind}.filter(p, p.id != by.id)"
+              do:
+                - call: ${report}To
+                  with: { to: watcher, who: by.id, did: did, at: at }
 
   deck:
     doc: >-
@@ -301,6 +310,10 @@ patterns:
       max: { doc: "Expression for the highest stake a bet or raise may make. No player stakes more than they hold.", default: "actor.staked + actor.chips" }
       step: { doc: Expression for the step between the two., default: "1" }
       canRaise: { doc: "Expression for whether the round still allows a raise, such as under a cap.", default: "true" }
+      tell:
+        doc: "A procedure with params `by` (the kind), `did` (the intent's name) and `at`, that each of the five intents calls last, to say who is told of it, such as `witness`'s `actedToOthers`. The default tells no one."
+        default: untold
+      at: { doc: "Expression for the time an action is told as, such as the hand's number.", default: "0" }
     emits:
       globals:
         bet: { type: int, default: 0, doc: What each player must have staked this round to stay in. }
@@ -325,6 +338,10 @@ patterns:
           recall: false
           fields: { bet: int, minRaise: int }
       procedures:
+        untold:
+          doc: Tells no one of a betting action.
+          params: { by: "${kind}", did: string, at: int }
+          do: []
         pay:
           doc: Moves chips from a player's stack into the pot, as part of the stake.
           params: { player: "${kind}", amount: int }
@@ -367,11 +384,15 @@ patterns:
           gate: "actor.staked < reports.bets[0].fields.bet"
           effects:
             - set: { actor.folded: true, actor.acted: true }
+            - call: "${tell}"
+              with: { by: actor, did: "'fold'", at: "${at}" }
         check:
           actor: "${kind}"
           gate: "actor.staked == reports.bets[0].fields.bet"
           effects:
             - set: { actor.acted: true }
+            - call: "${tell}"
+              with: { by: actor, did: "'check'", at: "${at}" }
         call:
           doc: Match the bet, or go all in for less.
           actor: "${kind}"
@@ -380,6 +401,8 @@ patterns:
             - call: pay
               with: { player: actor, amount: "min(actor.chips, game.bet - actor.staked)" }
             - set: { actor.acted: true }
+            - call: "${tell}"
+              with: { by: actor, did: "'call'", at: "${at}" }
         raise:
           doc: Bet or raise so that the stake for the round is `to`.
           actor: "${kind}"
@@ -405,6 +428,8 @@ patterns:
             - call: pay
               with: { player: actor, amount: "to - actor.staked" }
             - set: { game.bet: to, game.raises: "game.raises + 1", actor.acted: true }
+            - call: "${tell}"
+              with: { by: actor, did: "'raise'", at: "${at}" }
         allIn:
           doc: Go all in for less than a full raise; does not reopen the betting.
           actor: "${kind}"
@@ -419,6 +444,8 @@ patterns:
             - call: pay
               with: { player: actor, amount: "actor.chips" }
             - set: { game.bet: to, actor.acted: true }
+            - call: "${tell}"
+              with: { by: actor, did: "'allIn'", at: "${at}" }
 
   pots:
     doc: >-

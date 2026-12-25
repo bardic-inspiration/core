@@ -1,40 +1,182 @@
 # How the hold 'em AI seats play. A score reads what a seat at the table is
-# told: its own hand's strength, which the rules work out and report to that
-# player alone, the bet it faces, and the chips every player has in the open.
+# told: its own two cards and the board, from which `strength` is worked out
+# here, the bet it faces, the chips every player has in the open, and what the
+# others have done. The last of these predicts what each will do next, with
+# recent hands counting for more.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: holdem, version: 0.5.4 }
+ruleset: { id: holdem, version: 0.6.0 }
+
+precedents:
+  each: r
+  in: recall.acted
+  actor: r.fields.who
+  intent: r.fields.did
+  age: "game.hand - r.fields.at"
+actors:
+  - { each: p, in: all.player, key: p.id, kind: "'player'" }
+
+helpers:
+  hole:
+    type: list<int>
+    value: "reports.hole[0].fields.cards"
+  board:
+    type: list<int>
+    value: "reports.board.map(r, r.fields.cards).size() > 0 ? reports.board[0].fields.cards : []"
+  cards:
+    type: list<int>
+    value: "hole() + board()"
+  held:
+    params: { rank: int }
+    type: int
+    value: "cards().filter(c, c / 4 + 2 == rank).size()"
+  runs:
+    params: { of: list<int> }
+    type: bool
+    value: "range(10).map(i, i + 5).exists(h, range(5).all(k, of.exists(c, c / 4 + 2 == (h - k == 1 ? 14 : h - k))))"
+  paired:
+    type: list<int>
+    value: "range(15).filter(r, r >= 2 && held(r) >= 2)"
+  category:
+    type: int
+    value: >-
+      cel.bind(most, range(15).map(r, r >= 2 ? held(r) : 0).max(), cel.bind(pairs, paired().size(),
+        range(4).exists(s, runs(cards().filter(c, c % 4 == s))) ? 8
+        : most == 4 ? 7
+        : most == 3 && pairs >= 2 ? 6
+        : range(4).exists(s, cards().filter(c, c % 4 == s).size() >= 5) ? 5
+        : runs(cards()) ? 4
+        : most == 3 ? 3
+        : pairs >= 2 ? 2
+        : pairs))
+  # Before the flop: what the two cards are worth alone.
+  opening:
+    type: int
+    value: >-
+      cel.bind(hi, hole().map(c, c / 4 + 2).max(), cel.bind(lo, hole().map(c, c / 4 + 2).min(),
+        hi == lo ? min(100, 50 + hi * 3)
+        : hi * 3 + lo * 2 - 8 + (hole()[0] % 4 == hole()[1] % 4 ? 6 : 0) + (hi - lo == 1 ? 3 : 0)))
+  # After it: the best hand, counting for less when the board alone makes it.
+  made:
+    type: int
+    value: >-
+      cel.bind(cat, category(), cel.bind(mine, hole().exists(c, held(c / 4 + 2) >= 2),
+        cat >= 4 ? 88 + cat
+        : cat == 3 ? (mine ? 85 : 40)
+        : cat == 2 ? (mine ? 72 : 30)
+        : cat == 1 ? (!mine ? 22 : paired().max() >= board().map(c, c / 4 + 2).max() ? 62 : 45)
+        : 10 + (hole().map(c, c / 4 + 2).max() >= 13 ? 6 : 0)
+          + (board().size() < 5 && hole().exists(c, cards().filter(d, d % 4 == c % 4).size() == 4) ? 14 : 0)))
+  strength:
+    doc: A rough 0 to 100 reading of the hand so far.
+    type: int
+    value: "board().size() == 0 ? opening() : made()"
+  pot:
+    type: int
+    value: "all.player.map(p, p.committed).sum()"
+  cost:
+    params: { me: player }
+    type: int
+    value: "min(me.chips, reports.bets[0].fields.bet - me.staked)"
+  # How likely the likeliest opponent still in is to push the price up.
+  threat:
+    params: { me: player }
+    type: number
+    value: >-
+      ([0.0] + all.player.filter(p, p.id != me.id && !p.folded && p.chips > 0)
+        .map(p, predict(p.id, 'raise') + predict(p.id, 'allIn'))).max()
+  # How likely the opponents still in are to give up, on average.
+  timid:
+    params: { me: player }
+    type: number
+    value: >-
+      cel.bind(chances, all.player.filter(p, p.id != me.id && !p.folded && p.chips > 0).map(p, predict(p.id, 'fold')),
+        chances.size() == 0 ? 0.0 : chances.sum() / double(chances.size()))
+
+# Each is a yes or no, at a threshold. Scores then differ by whole weights, so no two options are a hair apart.
+considerations:
+  strong:
+    input: "strength()"
+    curve: { kind: step, threshold: 60 }
+  weak:
+    input: "strength()"
+    curve: { kind: step, threshold: 45, low: 1, high: 0 }
+  cheap:
+    doc: Whether calling costs under a fifth of the pot it makes.
+    params: { actor: player }
+    input: "double(cost(actor)) / double(pot() + cost(actor))"
+    curve: { kind: step, threshold: 0.2, low: 1, high: 0 }
+  menaced:
+    params: { actor: player }
+    input: "threat(actor)"
+    curve: { kind: step, threshold: 0.1 }
+  safe:
+    params: { actor: player }
+    input: "threat(actor)"
+    curve: { kind: step, threshold: 0.1, low: 1, high: 0 }
+  steal:
+    params: { actor: player }
+    input: "timid(actor)"
+    curve: { kind: step, threshold: 0.15 }
 
 behaviors:
   shark:
-    doc: Tight and aggressive. Calls when the price is right for the hand, and bets strong hands in proportion to the pot.
-    scores:
-      fold: 10
-      check: 20
-      call: >-
-        cel.bind(cost, min(actor.chips, reports.bets[0].fields.bet - actor.staked),
-          cel.bind(pot, all.player.map(p, p.committed).sum(),
-            reports.strength[0].fields.value * (pot + cost) >= 110 * cost ? 30 : 0))
-      raise: "reports.strength[0].fields.value < 60 ? 0 : 50"
+    doc: >-
+      Tight: folds far more than a station and calls less. Bets in proportion to the pot when no one has, with a
+      strong hand or against opponents who tend to fold, calls a bet with a strong hand, and gives way to
+      opponents who have been raising.
+    memory:
+      decay: { kind: exponential, halfLife: 8 }
+    priors:
+      default: { fold: 2, check: 2, call: 2, raise: 1, allIn: 0.2 }
+    intents:
+      fold:
+        terms:
+          - { use: weak, weight: 40 }
+          - { use: menaced, weight: 30 }
+      check: 10
+      call:
+        terms:
+          - { use: strong, weight: 60 }
+          - { use: cheap, weight: 50 }
+          - { use: safe, weight: 50 }
+      raise:
+        terms:
+          - { use: strong, weight: 20 }
+          - { use: steal, weight: 30 }
+      allIn: "strength() >= 80 ? 60 : 0"
     chooseParam:
       raise:
-        to: "reports.bets[0].fields.bet + floorDiv(all.player.map(p, p.committed).sum() * reports.strength[0].fields.value, 100)"
+        to: "reports.bets[0].fields.bet + floorDiv(pot() * strength(), 100)"
 
   station:
-    doc: A calling station. Never folds, and raises only with a monster.
+    doc: "A calling station: calls more than the others and all but never folds, raising only with a monster."
     scores:
       fold: 0
       check: 20
       call: 30
-      raise: "reports.strength[0].fields.value >= 90 ? 40 : 0"
+      raise: "strength() >= 90 ? 40 : 0"
 
   maniac:
-    doc: Loose and aggressive. Raises the minimum with almost anything, and shoves a big hand.
-    scores:
-      fold: "reports.strength[0].fields.value < 30 && (reports.bets[0].fields.bet - actor.staked) * 2 > all.player.map(p, p.committed).sum() ? 25 : 0"
+    doc: >-
+      Loose and aggressive: raises far more than the others, with a strong hand or with none, and shoves a big one.
+    memory:
+      decay: { kind: exponential, halfLife: 2 }
+    priors:
+      default: { fold: 2, check: 2, call: 2, raise: 1, allIn: 0.2 }
+    intents:
+      fold:
+        terms:
+          - { use: weak, weight: 15 }
+          - { use: menaced, weight: 5 }
       check: 5
-      call: 20
-      raise: "reports.strength[0].fields.value >= 80 ? 60 : reports.strength[0].fields.value >= 35 ? 30 : 0"
+      call: 35
+      raise:
+        terms:
+          - { use: strong, weight: 60 }
+          - { use: steal, weight: 5 }
+      allIn: "strength() >= 60 ? 60 : 0"
+    select: { mode: weighted, top: 3, temperature: 6 }
     chooseParam:
       raise:
-        to: "reports.strength[0].fields.value >= 80 ? actor.staked + actor.chips : reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
+        to: "strength() >= 80 ? actor.staked + actor.chips : reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
