@@ -1,5 +1,5 @@
 # Empty: #244 fills it.
 format: 4
 module: { id: wizard, title: Wizard }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, combat, characters]

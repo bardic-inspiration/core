@@ -2,7 +2,7 @@
 # creature do each.
 format: 4
 module: { id: trade, title: "Coins, crafting and vehicles" }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -188,6 +188,10 @@ procedures:
               - each: spell
                 in: "all.spell.filter(s, s.id == work.product)"
                 do:
+                  # It holds the numbers the scribe casts the spell with.
+                  - call: takeNumbers
+                    with: { caster: maker, from: "castSource(maker, spell, '')", numbers: "[0, 0, -99, 0]" }
+                    as: { was: was, had: had }
                   - create:
                       kind: item
                       as: scroll
@@ -200,6 +204,8 @@ procedures:
                         scrollDc: maker.spellDc
                         scrollAttack: maker.spellAttack
                         scrollTier: maker.cantripTier
+                  - call: takeNumbers
+                    with: { caster: maker, from: was, numbers: had }
                   - link: { rel: holds, from: maker, to: scroll }
                   - if: spell.consumesComponent
                     then:
@@ -400,7 +406,7 @@ intents:
                 else:
                   - let: { cost: "cost + goods.price" }
           - if: >-
-              (!magic || actor.materialsIn == 0) && goods.imbues.all(s, actor.knows.exists(k, k.id == s.id))
+              (!magic || actor.materialsIn == 0) && goods.imbues.all(s, actor.prepared.exists(k, k.id == s.id))
             then:
               - call: beginWork
                 with: { maker: actor, makes: "'item'", product: goods.id, tool: needed, arcana: magic, days: days, cost: cost }
@@ -445,7 +451,7 @@ intents:
       spell: { type: string, in: "['']" }
     effects:
       - each: known
-        in: "actor.knows.filter(s, s.id == spell)"
+        in: "actor.prepared.filter(s, s.id == spell)"
         do:
           - let: { skilled: "actor.proficiencyHalves['arcana'] >= 2", supplies: "'calligraphers' in actor.ownTools && actor.holds.exists(i, i.tool == 'calligraphers')" }
           - if: >-
@@ -477,8 +483,8 @@ intents:
         do:
           # A scribe has the spell prepared on every day, and its components at hand.
           - if: >-
-              (job.makes != 'item' || all.item.filter(i, i.id == job.product).all(i, i.spells.all(x, actor.knows.exists(s, s.id == x))))
-                && (job.makes != 'scroll' || actor.knows.exists(s, s.id == job.product && (!s.component || actor.holds.exists(i, i.componentFor == s.id))))
+              (job.makes != 'item' || all.item.filter(i, i.id == job.product).all(i, i.spells.all(x, actor.prepared.exists(s, s.id == x))))
+                && (job.makes != 'scroll' || actor.prepared.exists(s, s.id == job.product && (!s.component || actor.holds.exists(i, i.componentFor == s.id))))
             then:
               - let: { workers: "1 + more" }
               - each: aide

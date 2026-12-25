@@ -84,7 +84,7 @@ describe('behaviors as their own layer', () => {
     const dnd = loadRuleset('dnd-5e-2024');
     const fight = loadScenarioFile(dnd, 'dnd-5e-2024', 'worg-vs-scout');
     const rooted = {
-      format: 4, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.23.0' },
+      format: 4, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
       behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
     };
     const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024/behaviors/default.yaml'), rooted]);

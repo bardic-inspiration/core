@@ -1,5 +1,5 @@
 # Empty: #240 fills it.
 format: 4
 content: { id: ranger, version: 0.1.0, title: Ranger }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries: {}

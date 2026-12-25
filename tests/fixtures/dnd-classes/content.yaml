@@ -1,7 +1,7 @@
 # The weapons and armor the tests of characters use, and the catalogue that brings them into a match.
 format: 4
-content: { id: test-classes, version: 0.23.0, title: Test classes }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+content: { id: test-classes, version: 0.22.0, title: Test classes }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 extensions: []
 entries:
   mace: { kind: weapon, fields: { name: Mace, dice: 1, die: 6, damageType: bludgeoning, price: 500, weight: 4 } }

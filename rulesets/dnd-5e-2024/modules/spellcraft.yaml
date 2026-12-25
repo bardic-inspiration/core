@@ -2,7 +2,7 @@
 # later, a Magic action to use it again or change its choice, what ends it, and what makes it permanent.
 format: 4
 module: { id: spellcraft, title: Spells that go on }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 kinds:
@@ -145,6 +145,10 @@ intents:
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
           - let: { spell: work.spell, level: work.level }
+          # With the numbers it was cast with.
+          - call: takeNumbers
+            with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
           - each: victim
             in: "targets(target)"
             do:
@@ -168,6 +172,8 @@ intents:
                     else:
                       - call: resolveSpell
                         with: { caster: actor, spell: spell, level: level, target: victim }
+          - call: takeNumbers
+            with: { caster: actor, from: was, numbers: had }
       - call: refresh
         with: { who: actor }
 
@@ -192,10 +198,15 @@ intents:
                 do:
                   - destroy: old
               - set: { work.spell: form }
+              - call: takeNumbers
+                with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                as: { was: was, had: had }
               - each: who
                 in: "all.creature.filter(c, c.id in held)"
                 do:
                   - call: afflict
                     with: { caster: actor, spell: form, target: who }
+              - call: takeNumbers
+                with: { caster: actor, from: was, numbers: had }
       - call: refresh
         with: { who: actor }

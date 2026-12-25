@@ -1,5 +1,5 @@
 # Empty: #235 fills it.
 format: 4
 module: { id: cleric, title: Cleric }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, combat, characters]

@@ -28,6 +28,17 @@ Makefile target, a `just` recipe — and prints each stage's name as it runs,
 so a failure points at one stage. Adding a check means adding it to `check`,
 not to the workflow.
 
+Here it is [`scripts/gate.ts`](../scripts/gate.ts). The typecheck runs first,
+and nothing else runs on code that fails it. Then
+[`scripts/check.ts`](../scripts/check.ts) and the tests run side by side,
+because the first keeps one core busy and the tests would otherwise wait for
+it. The output of the tests is held until the checks have printed theirs. Both
+run to the end, so one run shows every failure, and the last line names the
+stages that failed.
+
+A run can't be shorter than its longest test file.
+[`testing.md`](testing.md#what-a-run-costs) says what keeps it short.
+
 ## What CI must do
 
 1. **Run on every PR and every push to `main`**, plus on manual dispatch.

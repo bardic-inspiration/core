@@ -1,7 +1,7 @@
 # The Adept's spells, and the catalogue that brings them into a match.
 format: 4
-content: { id: test-adept, version: 0.23.0, title: Test Adept spells }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+content: { id: test-adept, version: 0.22.0, title: Test Adept spells }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 extensions: []
 entries:
   adept-spark: { kind: spell, fields: { classes: [adept], name: Spark, level: 0, form: attack, range: 60, die: 8, dice: 1, damageType: fire } }

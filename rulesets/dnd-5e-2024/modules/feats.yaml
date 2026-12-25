@@ -2,10 +2,12 @@
 # `takeFeat` or asks for one with `chooseFeat`. What a feat does in play hangs on composed values and signals.
 format: 4
 module: { id: feats, title: Feats }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, item-spells]
 
 enums:
+  # Each Magic Initiate is a source of spells, under the feat's name.
+  spellSource: [magicInitiateCleric, magicInitiateDruid, magicInitiateWizard]
   feat:
     [alert, magicInitiateCleric, magicInitiateDruid, magicInitiateWizard, savageAttacker, skilled,
      abilityScoreImprovement, grappler, archery, defense, greatWeaponFighting, twoWeaponFighting, boonCombatProwess,
@@ -415,20 +417,22 @@ procedures:
               as: { choseAbility: by }
               default: { by: "'int'" }
           - let: { ability: choseAbility }
+      - call: grantCasting
+        with: { creature: creature, source: string(feat), ability: ability, cls: "''" }
       # The first two are cantrips, and the third the spell it always has prepared and may cast once a day without a slot.
       - each: i
         in: range(3)
         do:
-          - let: { how: "i < 2 ? 'known' : 'always'", id: "i < spells.size() ? spells[i] : ''" }
+          - let: { id: "i < spells.size() ? spells[i] : ''" }
           - if: "i >= spells.size()"
             then:
               - let:
                   open: >-
                     all.spell.filter(s, s.level == (i < 2 ? 0 : 1) && school in s.classes
-                      && !((string(feat) + '/' + s.id) in creature.spellSources)).map(s, s.id)
+                      && !(s.id in idsOf(creature.alwaysBy, string(feat)))).map(s, s.id)
               - if: "open.size() > 0"
                 then:
-                  - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+                  - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: string(feat), from: open, leaving: false } }
                   - prompt:
                       agent: creature
                       offer: [pickSpell]
@@ -438,61 +442,38 @@ procedures:
                   - let: { id: chosePick }
           - if: "id != ''"
             then:
-              - call: grantSpell
-                with: { creature: creature, id: id, how: how, source: string(feat), ability: ability, free: "i < 2 ? 0 : 1" }
+              - call: learnSpell
+                with: { creature: creature, source: string(feat), id: id, how: "'always'" }
+              - if: "i == 2"
+                then:
+                  - call: grantFreeCast
+                    with: { creature: creature, source: string(feat), id: id, uses: 1 }
 
   changeInitiateSpell:
     doc: One of the spells a Magic Initiate feat gave may be replaced with one of its level from the same list.
     params: { creature: creature, source: feat }
     do:
-      - let: { prefix: "string(source) + '/'" }
-      - let:
-          given: "all.spell.filter(s, (prefix + s.id) in creature.spellSources).map(s, s.id)"
-      - if: "given.size() > 0"
-        then:
-          - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: given } }
-          - prompt:
-              agent: creature
-              offer: [changingSpell]
-              as: { chosePick: picked }
-              default: { picked: "''" }
-          - withdraw: { to: creature, report: spellPick, key: "'spell'" }
-          - let: { old: chosePick }
-          - each: gone
-            in: "all.spell.filter(s, s.id == old)"
+      - let: { k: string(source), school: "tables.initiateList[string(source)]" }
+      - let: { before: "idsOf(creature.alwaysBy, k)" }
+      - call: swapSpell
+        with:
+          creature: creature
+          source: k
+          out: before
+          into: "all.spell.filter(s, s.level < 2 && school in s.classes).map(s, s.id)"
+          how: "'always'"
+          sameLevel: true
+      # Its cast a day goes with the level 1 spell.
+      - each: gone
+        in: "all.spell.filter(s, s.level > 0 && s.id in before && !(s.id in idsOf(creature.alwaysBy, k)))"
+        do:
+          - call: grantFreeCast
+            with: { creature: creature, source: k, id: gone.id, uses: 0 }
+          - each: fresh
+            in: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.alwaysBy, k))"
             do:
-              - let:
-                  open: >-
-                    all.spell.filter(s, s.level == gone.level && s.id != gone.id && tables.initiateList[string(source)] in s.classes
-                      && !((prefix + s.id) in creature.spellSources)).map(s, s.id)
-              - if: "open.size() > 0"
-                then:
-                  - set: { creature.spellSources: "creature.spellSources.filter(e, e != prefix + gone.id)" }
-                  - if: "!creature.spellSources.exists(e, e.endsWith('/' + gone.id))"
-                    then:
-                      - if: "gone.level == 0"
-                        then:
-                          - unlink: { rel: knows, from: creature, to: gone }
-                        else:
-                          - unlink: { rel: always, from: creature, to: gone }
-                          - if: "gone.id in creature.perDay"
-                            then:
-                              - set: { "creature.perDay[old]": 0 }
-                  - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
-                  - prompt:
-                      agent: creature
-                      offer: [pickSpell]
-                      as: { chosePick: picked }
-                      default: { picked: "''" }
-                  - withdraw: { to: creature, report: spellPick, key: "'spell'" }
-                  - call: grantSpell
-                    with:
-                      creature: creature
-                      id: chosePick
-                      how: "gone.level == 0 ? 'known' : 'always'"
-                      source: string(source)
-                      ability: "creature.sourceAbility[string(source)]"
-                      free: "gone.level == 0 ? 0 : 1"
+              - call: grantFreeCast
+                with: { creature: creature, source: k, id: fresh.id, uses: 1 }
 
 intents:
   pickFeat:
@@ -534,21 +515,6 @@ intents:
       ability: { type: ability, in: "['int', 'wis', 'cha']" }
     effects:
       - let: { by: ability }
-
-  keepSpells:
-    actor: creature
-    returns: { picked: string }
-    effects:
-      - let: { picked: "''" }
-
-  dropSpell:
-    doc: Name the spell of a feat to replace.
-    actor: creature
-    returns: { picked: string }
-    params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellPick[0].fields.from)" }
-    effects:
-      - let: { picked: spell.id }
 
   alertKeep:
     doc: Keep its own Initiative.
@@ -680,4 +646,3 @@ menus:
   punchGrabbing: [grabToo, noGrab]
   fating: [fateKeep, fateBoon, fateBane]
   skilling: [skilledSkill, skilledTool]
-  changingSpell: [keepSpells, dropSpell]

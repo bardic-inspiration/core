@@ -1,5 +1,5 @@
 # Empty: #327 fills it.
 format: 4
 module: { id: spells-3, title: "Spells, Gate to Meld into Stone" }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]

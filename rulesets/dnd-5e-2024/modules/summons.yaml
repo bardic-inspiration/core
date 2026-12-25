@@ -2,7 +2,7 @@
 # named in `variants` for its caster to choose among.
 format: 4
 module: { id: summons, title: Summoning and changing shape }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 tables:
@@ -24,7 +24,7 @@ kinds:
           summoned: >-
             self.raisedBy.size() > 0
               ? self.raisedBy[0].spell.hpPerLevel * max(0, self.raisedBy[0].level - self.raisedBy[0].spell.level) : 0
-      toHit: { sources: { summoned: "self.raisedBy.size() > 0 && self.raisedBy[0].spell.casterAttack ? self.raisedBy[0].caster.spellAttack : -1000" } }
+      toHit: { sources: { summoned: "self.raisedBy.size() > 0 && self.raisedBy[0].spell.casterAttack ? self.raisedBy[0].spellAttack : -1000" } }
   spell:
     fields:
       variants: { type: "list<string>", default: [], public: true, doc: Ids of the stat blocks it calls that its caster may choose. }
@@ -136,20 +136,20 @@ intents:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
-              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+            (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
               + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
               : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
+            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot)) : ['item'])
       variant: { type: string, in: "spell.variants" }
       to:
         type: cell
@@ -162,7 +162,7 @@ intents:
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: payCasting
         with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
@@ -172,10 +172,8 @@ intents:
         then:
           - call: summon
             with: { caster: actor, spell: spell, variant: variant, to: to }
-      - if: "via != ''"
-        then:
-          - emit: spell.done
-            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -193,20 +191,20 @@ intents:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
-              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+            (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
               + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
               : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
+            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot)) : ['item'])
       variant: { type: string, in: "spell.variants" }
       target:
         type: string
@@ -222,7 +220,7 @@ intents:
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: payCasting
         with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
@@ -235,10 +233,8 @@ intents:
             do:
               - call: reshape
                 with: { caster: actor, spell: spell, variant: variant, target: victim }
-      - if: "via != ''"
-        then:
-          - emit: spell.done
-            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

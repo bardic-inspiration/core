@@ -2,11 +2,13 @@
 # be made of. It adds to composed values, reacts to `class.gained`, and declares the intents its choices are made with.
 format: 4
 module: { id: adept, title: Adept }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]
 
 enums:
   className: [adept]
+  # Each class that gives spells is a source of them, under its own name.
+  spellSource: [adept]
   classFeature: [adeptSurge]
   adeptStyle: [none, guard, strike]
   adeptPath: [none, warden, seer]
@@ -34,7 +36,12 @@ kinds:
       classPrimary: { sources: { adept: "c == 'adept' && self.ability['str'] >= 13" } }
       # A full caster adds all its levels. A half caster adds them to `halfCasterLevel`, Pact Magic to `pactLevel`.
       casterLevel: { sources: { adept: self.adeptLevel } }
-      spellcaster: { sources: { adept: "self.adeptLevel > 0" } }
+      # What it prepares, as if it had no other class: so many spells, of levels up to one, and so many cantrips.
+      prepareLevel: { sources: { adept: "s == 'adept' && self.adeptLevel > 0 ? tables.adeptSpellLevel[string(self.adeptLevel)] : 0" } }
+      prepareMax: { sources: { adept: "s == 'adept' ? tables.adeptPrepared[string(self.adeptLevel)] : 0" } }
+      cantripMax: { sources: { adept: "s == 'adept' ? tables.adeptCantrips[string(self.adeptLevel)] : 0" } }
+      # A Long Rest changes any number of them, to any on its class's list.
+      longSwaps: { sources: { adept: "s == 'adept' ? 99 : 0" } }
       featureUses: { sources: { adept: "f == 'adeptSurge' && self.adeptLevel > 0 ? tables.adeptSurges[string(self.adeptLevel)] : 0" } }
       shortRestUses: { sources: { adept: "f == 'adeptSurge' && self.adeptLevel > 0 ? 1 : 0" } }
       # Extra Attack. Sources don't add up, so two classes that give it give two attacks.
@@ -50,10 +57,14 @@ reactions:
     when: "cls == 'adept'"
     do:
       - set: { creature.adeptLevel: level }
+      # Its spells are cast with Wisdom, whatever its other classes use.
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'adept'", ability: "'wis'", cls: "'adept'" }
       # The class it started in gives its proficiencies whole, and a later one only some.
       - if: "level == 1 && first"
         then:
-          - set: { creature.castingAbility: "'wis'" }
           - call: grantSaves
             with: { creature: creature, saves: "['str', 'con']" }
           - call: grantArmorTraining
@@ -90,25 +101,14 @@ reactions:
       - if: "level == 3 && creature.adeptPath == 'seer'"
         then:
           - call: learnSpell
-            with: { creature: creature, id: "'adept-sight'", how: "'always'" }
-      # Cantrips and prepared spells, from the spells that list the class. Those it may prepare after a rest are all of
-      # them up to its level.
-      - let: { listed: "all.spell.filter(s, 'adept' in s.classes)", highest: "tables.adeptSpellLevel[string(level)]" }
-      - call: chooseSpells
+            with: { creature: creature, source: "'adept'", id: "'adept-sight'", how: "'always'" }
+      # Cantrips and prepared spells, from the spells that list the class, until it has as many as its level allows. What is
+      # always prepared comes before this, since it isn't counted.
+      - call: fillSpells
         with:
           creature: creature
-          from: "listed.filter(s, s.level == 0).map(s, s.id)"
-          count: "tables.adeptCantrips[string(level)] - tables.adeptCantrips[string(level - 1)]"
-          how: "'known'"
-      - call: learnSpells
-        with: { creature: creature, ids: "listed.filter(s, s.level > 0 && s.level <= highest).map(s, s.id)", how: "'spellbook'" }
-      - set: { creature.preparedMax: "creature.preparedMax + tables.adeptPrepared[string(level)] - tables.adeptPrepared[string(level - 1)]" }
-      - call: chooseSpells
-        with:
-          creature: creature
-          from: "listed.filter(s, s.level > 0 && s.level <= highest).map(s, s.id)"
-          count: "tables.adeptPrepared[string(level)] - tables.adeptPrepared[string(level - 1)]"
-          how: "'known'"
+          source: "'adept'"
+          from: "all.spell.filter(s, 'adept' in s.classes && s.level <= creature.prepareLevel['adept']).map(s, s.id)"
       # Feats, and the Epic Boon at 19.
       - if: "level in [4, 8, 12, 16, 19]"
         then:

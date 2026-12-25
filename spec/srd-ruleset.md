@@ -246,8 +246,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 - **Presets.** Each class offers [preset intents](../docs/rulesets/dnd-5e-2024.md#presets) for configuring it and for
   preparing spells, that make standard sets of choices at once, beside the choices [made one at a time](../docs/decisions.md#ask).
-- **Spells for each class.** Each prepared spell belongs to one class: it is cast with that class's ability, and counts
-  against that class's number of prepared spells, also when a Long Rest changes them.
 - **All twelve classes** build characters that pass `kind.checks`, verified by simulated character-building matches with
   random seats.
 

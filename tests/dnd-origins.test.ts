@@ -154,15 +154,13 @@ describe('a species', () => {
   it('gives an Elf a skill, a lineage, its cantrip and a spell at 3 and 5, cast with the ability chosen', () => {
     const match = made([...background('criminal'), ...species('elf', lineage('drow'), ['pickSkill', { skill: 'survival' }], casting('cha'))], 5);
     expect([hero(match).skills.includes('survival'), value(match, 'curDarkvision')]).toEqual([true, 120]);
-    expect(links(match, 'knows')).toContain('dancing-lights');
-    expect(links(match, 'always')).toEqual(expect.arrayContaining(['faerie-fire', 'darkness']));
-    expect(hero(match).spellSources.filter((s: string) => s.startsWith('elf/'))).toEqual(['elf/dancing-lights', 'elf/faerie-fire', 'elf/darkness']);
-    expect(hero(match).sourceAbility.elf).toBe('cha');
+    expect(hero(match).alwaysBy.elf).toEqual(['dancing-lights', 'faerie-fire', 'darkness']);
+    expect(hero(match).castingAs.elf).toBe('cha');
     expect(value(match, 'freeCasts')).toEqual(expect.arrayContaining(['faerie-fire', 'darkness']));
     const low = made([...background('criminal'), ...species('elf', lineage('highElf'))], 1);
-    expect([links(low, 'knows').includes('prestidigitation'), links(low, 'always')]).toEqual([true, []]);
+    expect([links(low, 'knows'), links(low, 'always').includes('faerie-fire')]).toEqual([expect.arrayContaining(['prestidigitation']), false]);
     const wood = made([...background('criminal'), ...species('elf', lineage('woodElf'))], 3);
-    expect([value(wood, 'curSpeed'), links(wood, 'knows').includes('druidcraft'), links(wood, 'always')]).toEqual([35, true, ['longstrider']]);
+    expect([value(wood, 'curSpeed'), hero(wood).alwaysBy.elf]).toEqual([35, ['druidcraft', 'longstrider']]);
   });
 
   it('lets a High Elf swap its cantrip for another of the Wizard’s after a Long Rest', () => {
@@ -179,26 +177,33 @@ describe('a species', () => {
     choose(match, 'player', 'holdPrepared');
     choose(match, 'player', 'swapCantrip', { spell: 'guidance' });
     match.advance();
-    expect([links(match, 'knows').includes('guidance'), links(match, 'knows').includes('prestidigitation'), hero(match).elfCantrip])
-      .toEqual([true, false, 'guidance']);
+    expect([links(match, 'knows').includes('guidance'), links(match, 'knows').includes('prestidigitation'), hero(match).preparedBy.highElfCantrip])
+      .toEqual([true, false, ['guidance']]);
   });
 
   it('gives a Gnome its cantrips, and a Forest Gnome Speak with Animals Proficiency Bonus times a day', () => {
     const rock = made(species('gnome', lineage('rockGnome')));
-    expect(links(rock, 'knows')).toEqual(expect.arrayContaining(['mending', 'prestidigitation']));
+    expect(hero(rock).alwaysBy.gnome).toEqual(['mending', 'prestidigitation']);
     const forest = made([...background('criminal'), ...species('gnome', lineage('forestGnome'), casting('wis'))], 9);
-    expect([links(forest, 'knows').includes('minor-illusion'), links(forest, 'always'), hero(forest).perDay['speak-with-animals']])
-      .toEqual([true, expect.arrayContaining(['speak-with-animals']), 4]);
+    expect([hero(forest).alwaysBy.gnome, hero(forest).perDay['gnome/speak-with-animals']])
+      .toEqual([['minor-illusion', 'speak-with-animals'], 4]);
   });
 
   it('gives a Tiefling its legacy’s Resistance and cantrips, and Thaumaturgy with the same ability', () => {
     const match = made([...background('criminal'), ...species('tiefling', lineage('chthonic'), casting('int'))], 3);
-    expect([value(match, 'resisting["necrotic"]'), links(match, 'always')]).toEqual([true, ['false-life']]);
-    expect(links(match, 'knows')).toEqual(expect.arrayContaining(['chill-touch', 'thaumaturgy']));
-    expect(hero(match).sourceAbility.tiefling).toBe('int');
+    expect([value(match, 'resisting["necrotic"]'), hero(match).alwaysBy.tiefling]).toEqual([true, ['chill-touch', 'thaumaturgy', 'false-life']]);
+    expect(hero(match).castingAs.tiefling).toBe('int');
     const [abyssal, infernal] = [made(species('tiefling', lineage('abyssal'))), made(species('tiefling', lineage('infernal')))];
-    expect([value(abyssal, 'resisting["poison"]'), links(abyssal, 'knows').includes('poison-spray')]).toEqual([true, true]);
-    expect([value(infernal, 'resisting["fire"]'), links(infernal, 'knows').includes('fire-bolt')]).toEqual([true, true]);
+    expect([value(abyssal, 'resisting["poison"]'), links(abyssal, 'always').includes('poison-spray')]).toEqual([true, true]);
+    expect([value(infernal, 'resisting["fire"]'), links(infernal, 'always').includes('fire-bolt')]).toEqual([true, true]);
+  });
+
+  it('casts a species’ spells and a feat’s each with the ability chosen for it, and a class’s with its own', () => {
+    const match = made([...species('tiefling', lineage('infernal'), casting('int')), ...background('acolyte', casting('cha'))]);
+    const dc = (source: string) => read(match.registry, match.scenario, match.state, `dcOf(all.creature.filter(c, c.id == 'hero')[0], '${source}')`);
+    const own = (ability: string) => 8 + 2 + Math.floor((hero(match).ability[ability] - 10) / 2);
+    expect(new Set([own('wis'), own('cha'), own('int')]).size).toBe(3);
+    expect([dc('adept'), dc('magicInitiateCleric'), dc('tiefling')]).toEqual([own('wis'), own('cha'), own('int')]);
   });
 
   it('gives a Human Heroic Inspiration, a skill and an Origin feat', () => {
@@ -249,17 +254,15 @@ describe('a feat', () => {
 
   it('Magic Initiate gives two cantrips and a level 1 spell of one list, cast once a day without a slot', () => {
     const match = made(background('acolyte', casting('wis'), ['pickSpell', { spell: 'sacred-flame' }], ['pickSpell', { spell: 'light' }], ['pickSpell', { spell: 'bless' }]));
-    expect([links(match, 'knows').filter((s) => ['sacred-flame', 'light'].includes(s)).length, links(match, 'always'), value(match, 'freeCasts')])
-      .toEqual([2, ['bless'], ['bless']]);
-    expect([hero(match).spellSources, hero(match).sourceAbility]).toEqual([
-      ['magicInitiateCleric/sacred-flame', 'magicInitiateCleric/light', 'magicInitiateCleric/bless'], { magicInitiateCleric: 'wis' }]);
+    expect([hero(match).alwaysBy.magicInitiateCleric, hero(match).castingAs.magicInitiateCleric])
+      .toEqual([['sacred-flame', 'light', 'bless'], 'wis']);
+    expect(value(match, 'freeCasts')).toEqual(expect.arrayContaining(['bless', 'magicInitiateCleric/bless']));
   });
 
   it('Magic Initiate lets one of its spells be replaced at a new level', () => {
     const match = made(background('acolyte', casting('wis'), ['pickSpell', { spell: 'sacred-flame' }], ['pickSpell', { spell: 'light' }],
-      ['pickSpell', { spell: 'bless' }], ['dropSpell', { spell: 'light' }], ['pickSpell', { spell: 'guidance' }]), 2);
-    expect([links(match, 'knows').includes('light'), links(match, 'knows').includes('guidance')]).toEqual([false, true]);
-    expect(hero(match).spellSources).toContain('magicInitiateCleric/guidance');
+      ['pickSpell', { spell: 'bless' }], ['forgetSpell', { spell: 'light' }], ['pickSpell', { spell: 'guidance' }]), 2);
+    expect([links(match, 'always').includes('light'), hero(match).alwaysBy.magicInitiateCleric]).toEqual([false, ['sacred-flame', 'bless', 'guidance']]);
   });
 
   it('may be taken again as Magic Initiate of another list', () => {

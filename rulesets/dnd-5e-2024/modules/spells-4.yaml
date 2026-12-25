@@ -1,5 +1,5 @@
 # Empty: #328 fills it.
 format: 4
 module: { id: spells-4, title: "Spells, Mending to Shillelagh" }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]

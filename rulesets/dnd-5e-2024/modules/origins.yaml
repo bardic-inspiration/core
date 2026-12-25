@@ -2,10 +2,12 @@
 # `characters`' `origin.due`. A species' lineage spells, its uses and what it does in play are here too.
 format: 4
 module: { id: origins, title: Species and backgrounds }
-ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, item-spells, feats]
 
 enums:
+  # The species that give spells, and a High Elf's cantrip, which a Long Rest may change.
+  spellSource: [elf, gnome, tiefling, highElfCantrip]
   species: [none, dragonborn, dwarf, elf, gnome, goliath, halfling, human, orc, tiefling]
   # A Dragonborn's dragon, an Elf's or Gnome's lineage, a Goliath's ancestry or a Tiefling's legacy.
   lineage:
@@ -30,7 +32,6 @@ tables:
   # The cantrips a lineage knows from level 1, and the spells it always has prepared from levels 3 and 5.
   lineageCantrips:
     drow: [dancing-lights]
-    highElf: [prestidigitation]
     woodElf: [druidcraft]
     forestGnome: [minor-illusion]
     rockGnome: [mending, prestidigitation]
@@ -112,8 +113,8 @@ kinds:
       species: { type: species, default: none }
       lineage: { type: lineage, default: none }
       background: { type: background, default: none }
-      elfCantrip: { type: string, default: "", carry: true, doc: "The cantrip a High Elf has in place of Prestidigitation, or nothing." }
     derived:
+      cantripMax: { sources: { highElf: "s == 'highElfCantrip' && self.lineage == 'highElf' ? 1 : 0" } }
       hpFromDice: { sources: { dwarven: "self.species == 'dwarf' ? self.characterLevel : 0" } }
       resisting:
         sources:
@@ -193,17 +194,15 @@ reactions:
     do:
       - if: "(creature.hitDice == 3 || creature.hitDice == 5) && string(creature.lineage) in tables.lineageSpells"
         then:
-          - call: grantSpell
-            with:
-              creature: creature
-              id: "tables.lineageSpells[string(creature.lineage)][creature.hitDice == 3 ? 0 : 1]"
-              how: "'always'"
-              source: string(creature.species)
-              ability: "creature.sourceAbility[string(creature.species)]"
-              free: 1
+          - let: { gained: "tables.lineageSpells[string(creature.lineage)][creature.hitDice == 3 ? 0 : 1]" }
+          - call: learnSpell
+            with: { creature: creature, source: string(creature.species), id: gained, how: "'always'" }
+          - call: grantFreeCast
+            with: { creature: creature, source: string(creature.species), id: gained, uses: 1 }
       - if: "creature.lineage == 'forestGnome'"
         then:
-          - set: { "creature.perDay['speak-with-animals']": "floorDiv(creature.hitDice - 1, 4) + 2" }
+          - call: grantFreeCast
+            with: { creature: creature, source: "'gnome'", id: "'speak-with-animals'", uses: "floorDiv(creature.hitDice - 1, 4) + 2" }
 
   - on: d20.prepare
     doc: Gnomish Cunning, Dwarven Resilience, Fey Ancestry, Brave, Powerful Build and Large Form.
@@ -444,44 +443,67 @@ procedures:
                   as: { choseAbility: by }
                   default: { by: "'int'" }
               - let: { ability: choseAbility }
-          - set: { "creature.sourceAbility[string(species)]": ability }
+          - call: grantCasting
+            with: { creature: creature, source: string(species), ability: ability, cls: "''" }
+          # A High Elf's may be changed, so it has a source of its own below.
           - each: cantrip
-            in: "tables.lineageCantrips[string(kin)]"
+            in: "kin == 'highElf' ? [] : tables.lineageCantrips[string(kin)]"
             do:
-              - call: grantSpell
-                with: { creature: creature, id: cantrip, how: "'known'", source: string(species), ability: ability, free: 0 }
+              - call: learnSpell
+                with: { creature: creature, source: string(species), id: cantrip, how: "'always'" }
           - if: "kin == 'forestGnome'"
             then:
-              - call: grantSpell
-                with: { creature: creature, id: "'speak-with-animals'", how: "'always'", source: string(species), ability: ability, free: 2 }
+              - call: learnSpell
+                with: { creature: creature, source: string(species), id: "'speak-with-animals'", how: "'always'" }
+              - call: grantFreeCast
+                with: { creature: creature, source: string(species), id: "'speak-with-animals'", uses: 2 }
+          # A High Elf's Prestidigitation may be changed for any Wizard cantrip, so the build teaches it all of them.
+          - if: "kin == 'highElf'"
+            then:
+              - call: grantCasting
+                with: { creature: creature, source: "'highElfCantrip'", ability: ability, cls: "''" }
+              - call: learnSpells
+                with:
+                  creature: creature
+                  source: "'highElfCantrip'"
+                  ids: "['prestidigitation'] + all.spell.filter(s, s.level == 0 && 'wizard' in s.classes && s.id != 'prestidigitation').map(s, s.id)"
+                  how: "'spellbook'"
+              - each: first
+                in: "all.spell.filter(s, s.id == 'prestidigitation')"
+                do:
+                  - call: prepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: first }
 
   changeElfCantrip:
     doc: A High Elf may replace its cantrip with another of the Wizard's after a Long Rest.
     params: { creature: creature }
     do:
-      - let: { held: "creature.elfCantrip == '' ? 'prestidigitation' : creature.elfCantrip" }
       - let:
-          open: "all.spell.filter(s, s.level == 0 && 'wizard' in s.classes && !creature.knows.exists(k, k.id == s.id)).map(s, s.id)"
+          open: >-
+            all.spell.filter(s, s.id in idsOf(creature.learnedBy, 'highElfCantrip') && !creature.knows.exists(k, k.id == s.id)
+              && !creature.always.exists(k, k.id == s.id)).map(s, s.id)
       - if: "open.size() > 0"
         then:
-          - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+          - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: "'highElfCantrip'", from: open, leaving: false } }
           - prompt:
               agent: creature
               offer: [swappingCantrip]
               as: { chosePick: picked }
               default: { picked: "''" }
           - withdraw: { to: creature, report: spellPick, key: "'spell'" }
-          - if: "chosePick != ''"
+          - let: { picked: chosePick }
+          - if: "picked != ''"
             then:
-              - if: "!creature.spellSources.exists(e, !e.startsWith('elf/') && e.endsWith('/' + held))"
-                then:
-                  - each: old
-                    in: "all.spell.filter(s, s.id == held)"
-                    do:
-                      - unlink: { rel: knows, from: creature, to: old }
-              - set: { creature.elfCantrip: chosePick }
-              - call: learnSpell
-                with: { creature: creature, id: chosePick, how: "'known'" }
+              - each: old
+                in: "all.spell.filter(s, s.id in idsOf(creature.preparedBy, 'highElfCantrip'))"
+                do:
+                  - call: unprepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: old }
+              - each: fresh
+                in: "all.spell.filter(s, s.id == picked)"
+                do:
+                  - call: prepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: fresh }
 
   takeBackground:
     doc: >-

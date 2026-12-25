@@ -192,7 +192,7 @@ describe('the 5e square grid', () => {
       if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0, 0], initiative: 1 });
     }
     const map = {
-      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.23.0' },
+      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
       legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [[row, '............']],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
@@ -478,7 +478,7 @@ describe('a 5e spell that changes the ground', () => {
       if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1, 0] });
     }
     const lane = {
-      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.23.0' },
+      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
       legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['.......#', '........', '......#.']],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });
@@ -510,9 +510,13 @@ describe('a 5e spell that changes the ground', () => {
       const match = new Match(registry, duel, seed);
       return { match, log: match.run({ ember: new RandomSeat(), rime: new RandomSeat() }).log };
     };
-    const seed = Array.from({ length: 40 }, (_, at) => at + 1).find((candidate) => playAtRandom(candidate).log.some((entry) => entry.t === 'ground'))!;
-    expect(seed).toBeDefined();
-    const { log, match } = playAtRandom(seed);
+    let found: ReturnType<typeof playAtRandom> | undefined;
+    for (let seed = 1; seed <= 40 && !found; seed++) {
+      const played = playAtRandom(seed);
+      if (played.log.some((entry) => entry.t === 'ground')) found = played;
+    }
+    expect(found).toBeDefined();
+    const { log, match } = found!;
     expect(replay(registry, duel, log).log).toEqual(log);
     expect(fold(log)).toEqual(match.state);
     expect(Object.keys(match.state.ground).length).toBeGreaterThan(0);
