@@ -27,7 +27,6 @@ kinds:
 
   item:
     fields:
-      spells: { type: list<string>, default: [], doc: The ids of the spells it lets its bearer cast. }
       spellCost: { type: "map<string,int>", default: {}, doc: "Charges each takes, 1 where not said. 0 casts it freely." }
       spellLevel: { type: "map<string,int>", default: {}, doc: "The level each is cast at, the spell's own where not said." }
       spellUpcast: { type: "map<string,int>", default: {}, doc: "Levels above that extra charges buy, one a charge." }

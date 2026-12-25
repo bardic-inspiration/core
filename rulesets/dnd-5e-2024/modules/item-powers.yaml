@@ -1,0 +1,385 @@
+# Powers of magic items beyond casting (SRD 5.2 "Magic Items"): against spells, mixing potions, stored and turned
+# spells, a broken staff and a talisman.
+format: 4
+module: { id: item-powers, title: Magic item powers }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic, gear, trade, item-spells]
+
+kinds:
+  item:
+    fields:
+      magicResistance: { type: bool, default: false, doc: Its bearer has Advantage on saving throws against spells and other magical effects. }
+      savesFailed: { type: bool, default: false, doc: "Its bearer's Reaction spends a charge to succeed on a save it failed." }
+      initiativeAdvantage: { type: bool, default: false }
+      waterBreathing: { type: bool, default: false }
+      ignoresCover: { type: int, default: 0, doc: "The degrees of cover its bearer's attacks ignore: 1 for Half, 2 for Three-Quarters too." }
+      absorbs: { type: int, default: 0, doc: "Spell levels it can absorb in all, or 0." }
+      absorbed: { type: int, default: 0, carry: true }
+      turnsSpells: { type: bool, default: false, doc: "A save against a spell of level 7 or lower leaves its bearer unaffected, and may turn it back." }
+      retributive: { type: int, default: 0, doc: "Broken, each charge left deals this Force damage in a 30-foot Emanation, or 0." }
+      stores: { type: int, default: 0, doc: "Levels of spells that can be stored in it, or 0." }
+      opposes: { type: string, default: "", doc: "The morals, `good` or `evil`, of those it harms to touch." }
+      talisman: { type: bool, default: false, doc: A charge opens a fissure under a creature. }
+
+  creature:
+    fields:
+      morals: { type: string, default: neutral, doc: "`good`, `neutral` or `evil`, which a talisman reads." }
+      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
+    derived:
+      breathesWater: { type: bool, value: "self.activeItems.exists(i, i.waterBreathing)" }
+      magicResistant: { type: bool, value: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" }
+      unharmedOnSave: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.turnsSpells)" } }
+      quickToAct: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.initiativeAdvantage)" } }
+      coverIgnored: { sources: { item: "self.holds.size() > 0 ? ([0] + self.activeItems.map(i, i.ignoresCover)).max() : 0" } }
+
+  stored:
+    doc: A spell held in an item, with the numbers of whoever put it there.
+    content: template
+    fields:
+      ring: string
+      spell: string
+      level: int
+      dc: int
+      attack: int
+      modifier: int
+
+reactions:
+  - on: creature.told
+    doc: Which of its items store spells, can be broken or open fissures.
+    when: "who.holds.size() > 0 && who.holds.exists(i, i.stores > 0 || i.retributive > 0 || i.talisman)"
+    do:
+      - each: thing
+        in: "who.holds.filter(i, usable(who, i) && !i.mundane)"
+        do:
+          - if: "thing.stores > 0"
+            then:
+              - observe: { to: who, report: storing, key: thing.id, with: { item: thing.id } }
+          - if: "thing.retributive > 0"
+            then:
+              - observe: { to: who, report: breakable, key: thing.id, with: { item: thing.id } }
+          - if: "thing.talisman && thing.charges > 0"
+            then:
+              - observe: { to: who, report: talismans, key: thing.id, with: { item: thing.id } }
+  - on: d20.prepare
+    when: "test == 'save' && game.saveMagic && roller.magicResistant"
+    do:
+      - let: { advantage: true }
+  - on: d20.rolled
+    doc: A failed save may be turned into a success.
+    when: "test == 'save' && total < dc && roller.reaction > 0 && roller.holds.size() > 0 && roller.activeItems.exists(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
+    do:
+      - call: refresh
+        with: { who: roller }
+      - prompt:
+          agent: roller
+          offer: [succeedSave, holdReaction]
+          as: { taken: yes }
+          default: { yes: false }
+      - if: taken
+        then:
+          - let: { bonus: "bonus + dc - total" }
+          - each: thing
+            in: "roller.activeItems.filter(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
+            do:
+              - if: taken
+                then:
+                  - let: { taken: false }
+                  - set: { roller.reaction: "roller.reaction - 1" }
+                  - if: "thing.chargesMax > 0"
+                    then:
+                      - call: spendCharges
+                        with: { item: thing, count: 1 }
+
+  - on: spell.reaching
+    doc: A spell aimed at one creature alone can be absorbed by its Reaction.
+    when: "only && !stopped && target.reaction > 0 && target.holds.size() > 0 && target.activeItems.exists(i, i.absorbs > 0 && i.absorbed + level <= i.absorbs)"
+    do:
+      - call: refresh
+        with: { who: target }
+      - prompt:
+          agent: target
+          offer: [absorbSpell, holdReaction]
+          as: { taken: yes }
+          default: { yes: false }
+      - if: taken
+        then:
+          - let: { stopped: true }
+          - set: { target.reaction: "target.reaction - 1" }
+          - each: thing
+            in: "target.activeItems.filter(i, i.absorbs > 0 && i.absorbed + level <= i.absorbs)"
+            do:
+              - if: taken
+                then:
+                  - let: { taken: false }
+                  - set: { thing.absorbed: "thing.absorbed + level" }
+                  - if: "thing.chargesMax > 0"
+                    then:
+                      - set: { thing.charges: "min(thing.chargesMax, thing.charges + level)" }
+
+  - on: spell.reaching
+    doc: >-
+      A save made against a turned spell leaves the bearer unaffected, and a spell on it alone can then be sent back.
+    when: "only && !stopped && level <= 7 && spell.form == 'save' && target.holds.size() > 0 && target.activeItems.exists(i, i.turnsSpells)"
+    do:
+      - set: { game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: spell.save, dc: caster.spellDc }
+        as: { resisted: saved }
+      - set: { game.saveMagic: false, game.saveFailed: "!resisted" }
+      - if: resisted
+        then:
+          - let: { stopped: true }
+          - if: "target.reaction > 0"
+            then:
+              - call: refresh
+                with: { who: target }
+              - prompt:
+                  agent: target
+                  offer: [turnSpell, holdReaction]
+                  as: { taken: yes }
+                  default: { yes: false }
+              - if: taken
+                then:
+                  - set: { target.reaction: "target.reaction - 1" }
+                  - let: { stopped: false, back: true }
+
+  - on: creature.told
+    doc: A talisman harms one of the opposed morals who holds it.
+    when: "who.holds.size() > 0 && who.holds.exists(i, i.opposes != '' && i.opposes == who.morals && !all.effect.exists(e, e.item == i.id && e.source == who))"
+    do:
+      - each: thing
+        in: "who.holds.filter(i, i.opposes != '' && i.opposes == who.morals && !all.effect.exists(e, e.item == i.id && e.source == who))"
+        do:
+          - create: { kind: effect, as: brand, fields: { source: who, item: thing.id } }
+          - link: { rel: affects, from: brand, to: who }
+          - call: scorch
+            with: { who: who }
+  - on: turn.end
+    doc: And again at the end of each turn it still holds it.
+    when: "actor.holds.size() > 0 && actor.holds.exists(i, i.opposes != '' && i.opposes == actor.morals)"
+    do:
+      - call: scorch
+        with: { who: actor }
+
+  - on: item.used
+    doc: What is stored in an item that is gone goes with it.
+    when: "all.stored.size() > 0"
+    do:
+      - each: held
+        in: "all.stored.filter(s, !all.item.exists(i, i.id == s.ring))"
+        do:
+          - destroy: held
+
+  - on: space.torn
+    doc: Every creature within 10 feet of the gate is drawn through it.
+    do:
+      - each: drawn
+        in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= 10)"
+        do:
+          - call: depart
+            with: { who: drawn }
+  - on: spell.sourced
+    doc: A stored spell is cast with the numbers of whoever stored it.
+    do:
+      - each: held
+        in: "all.stored.filter(s, s.ring == via && s.spell == spell.id)"
+        do:
+          - set: { caster.castDc: held.dc, caster.castAttack: held.attack, caster.castMod: held.modifier }
+          - let: { time: spell.time, heard: false, shown: false }
+  - on: spell.drawn
+    do:
+      - let: { taken: false }
+      - each: held
+        in: "all.stored.filter(s, s.ring == via && s.spell == spell.id && s.level == level)"
+        do:
+          - if: "!taken"
+            then:
+              - let: { taken: true }
+              - destroy: held
+
+  - on: creature.told
+    doc: What an item stores is told as what it can cast.
+    when: "all.stored.size() > 0 && who.holds.size() > 0 && who.holds.exists(i, i.stores > 0)"
+    do:
+      - each: thing
+        in: "who.holds.filter(i, i.stores > 0 && usable(who, i))"
+        do:
+          - each: one
+            in: "all.spell.filter(s, all.stored.exists(h, h.ring == thing.id && h.spell == s.id))"
+            do:
+              - observe:
+                  to: who
+                  report: itemSpell
+                  key: "thing.id + '/' + one.id"
+                  with:
+                    item: thing.id
+                    spell: one.id
+                    levels: "range(10).filter(l, all.stored.exists(h, h.ring == thing.id && h.spell == one.id && h.level == l))"
+                    time: one.time
+                    alone: false
+
+procedures:
+  scorch:
+    doc: What an opposed talisman deals.
+    params: { who: creature }
+    do:
+      - roll: { as: burn, n: 8, d: 6 }
+      - call: harm
+        with: { by: who, target: who, amount: burn, damageType: "'radiant'" }
+
+  depart:
+    doc: A creature leaves for another plane, and the match.
+    params: { who: creature }
+    do:
+      - set: { who.departed: true, who.defeated: true }
+
+intents:
+  succeedSave:
+    doc: Use a Reaction and a charge to succeed on the save it failed.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  absorbSpell:
+    doc: Use a Reaction to absorb the spell aimed at it.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  turnSpell:
+    doc: Use a Reaction to turn the spell back on its caster.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+
+  submerge:
+    doc: The GM has it go under water. It holds its breath unless it breathes water.
+    actor: creature
+    effects:
+      - if: "!actor.breathesWater && actor.breathLeft < 0"
+        then:
+          - set: { actor.breathLeft: actor.breathSeconds }
+
+  storeSpell:
+    doc: >-
+      Cast a spell of level 1 to 5 into an item that stores spells, touching it. The spell does nothing else, and is
+      lost when the item cannot hold it.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
+            && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      item: { type: string, contact: gear, in: "reports.storing.map(r, r.fields.item)" }
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: thing
+            in: "targets(item)"
+            do:
+              - if: "slot + ([0] + all.stored.filter(s, s.ring == thing.id).map(s, s.level)).sum() <= thing.stores"
+                then:
+                  - create:
+                      kind: stored
+                      as: held
+                      fields: { ring: thing.id, spell: spell.id, level: slot, dc: actor.spellDc, attack: actor.spellAttack, modifier: actor.castingModifier }
+      - call: refresh
+        with: { who: actor }
+
+  breakStaff:
+    doc: >-
+      The Retributive Strike: break it, and each charge left bursts as Force damage around the breaker, who has an even
+      chance to leave for another plane first.
+    actor: creature
+    params:
+      item: { type: string, contact: gear, in: "reports.breakable.map(r, r.fields.item)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: thing
+        in: "targets(item).filter(i, i.retributive > 0)"
+        do:
+          - let: { power: "thing.charges * thing.retributive", escaped: false }
+          - call: discard
+            with: { item: thing }
+          - roll: { as: luck, d: 2 }
+          - if: "luck == 2"
+            then:
+              - let: { escaped: true }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+            do:
+              - set: { game.saveMagic: true }
+              - call: savingThrow
+                with: { creature: caught, ability: "'dex'", dc: 17 }
+                as: { held: saved }
+              - set: { game.saveMagic: false }
+              - call: harm
+                with: { by: actor, target: caught, amount: "held ? floorDiv(power, 2) : power", damageType: "'force'" }
+          - if: escaped
+            then:
+              - call: depart
+                with: { who: actor }
+            else:
+              # The breaker takes four times what the burst's share of one charge deals.
+              - call: harm
+                with: { by: actor, target: actor, amount: "power * 4", damageType: "'force'" }
+
+  openFissure:
+    doc: Spend a charge of a talisman to open a fissure under a creature of the opposed morals that it can see on the ground.
+    actor: creature
+    params:
+      item: { type: string, contact: gear, in: "reports.talismans.map(r, r.fields.item)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - each: thing
+        in: "targets(item).filter(i, i.talisman && i.charges > 0)"
+        do:
+          - each: victim
+            in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120)"
+            do:
+              - set: { actor.action: "actor.action - 1" }
+              - call: spendCharges
+                with: { item: thing, count: 1 }
+              - set: { game.saveMagic: true }
+              - call: savingThrow
+                with: { creature: victim, ability: "'dex'", dc: 20 }
+                as: { held: saved }
+              - set: { game.saveMagic: false }
+              - if: "!held"
+                then:
+                  - call: die
+                    with: { creature: victim }
+                else:
+                  - roll: { as: hurt, n: 4, d: 6 }
+                  - call: harm
+                    with: { by: actor, target: victim, amount: hurt, damageType: "'psychic'" }
+      - call: refresh
+        with: { who: actor }
+
+reports:
+  storing: { fields: { item: string } }
+  breakable: { fields: { item: string } }
+  talismans: { fields: { item: string } }
+
+menus:
+  turn: [storeSpell, breakStaff, openFissure]

@@ -67,6 +67,10 @@ functions:
         : (!spent && counts[at] > 0 ? ['slot'] : []) + (!spent && pactLeft > 0 && at == pactAt ? ['pact'] : [])
           + (at == base && id in free ? ['free'] : [])
 
+globals:
+  saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
+  saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
+
 kinds:
   statBlock:
     fields:
@@ -96,6 +100,7 @@ kinds:
       castingModifier: { type: int, value: "self.castMod > -99 ? self.castMod : self.mod[self.ownCastingAbility]" }
       spellAttack: { type: int, value: "self.castAttack > 0 ? self.castAttack : self.pb + self.castingModifier" }
       spellDc: { type: int, value: "self.castDc > 0 ? self.castDc : 8 + self.pb + self.castingModifier" }
+      unharmedOnSave: { type: bool, combine: any, doc: A spell it saves against does nothing to it., sources: { none: "false" } }
       itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
       itemCounter: { type: bool, combine: any, doc: An item it holds can cast a spell that counters., sources: { none: "false" } }
       shielded: { type: bool, value: "'shielded' in self.conditions" }
@@ -244,6 +249,7 @@ kinds:
 
   item:
     fields:
+      spells: { type: list<string>, default: [], doc: The ids of the spells it lets its bearer cast. }
       componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
       pouch: { type: bool, default: false, doc: A Component Pouch. }
       focusFor: { type: list<className>, default: [], doc: The classes it is a Spellcasting Focus for. }
@@ -307,6 +313,12 @@ reports:
     fields: { target: string }
 
 signals:
+  spell.reaching:
+    params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
+    returns: { stopped: bool, back: bool }
+    doc: >-
+      A spell is about to affect a target, `only` when it targets that creature alone and makes no area. A reaction may
+      stop it, or turn it back on its caster.
   spell.choosing:
     params: { caster: creature, spell: spell }
     returns: { chosen: spell }
@@ -639,9 +651,9 @@ procedures:
         then:
           - let: { saved: true }
         else:
-          - if: "!(target.creatureType in spell.autoFails)"
+          - if: "!(target.creatureType in spell.autoFails) && !game.saveFailed"
             then:
-              - set: { game.saveAgainst: spell.applies }
+              - set: { game.saveAgainst: spell.applies, game.saveMagic: true }
               - set:
                   game.saveEdge: >-
                     (spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0)
@@ -655,14 +667,14 @@ procedures:
                 as: { made: saved }
               - let: { saved: made }
               - set: { game.saveCover: 0, game.saveEdge: 0 }
-              - set: { game.saveAgainst: "'none'" }
+              - set: { game.saveAgainst: "'none'", game.saveMagic: false }
       - call: wound
         with:
           caster: caster
           spell: spell
           target: target
-          amount: "saved ? (spell.half ? floorDiv(total + spell.flat, 2) : 0) : total + spell.flat"
-          more: "saved ? (spell.half ? floorDiv(more, 2) : 0) : more"
+          amount: "saved ? (spell.half && !target.unharmedOnSave ? floorDiv(total + spell.flat, 2) : 0) : total + spell.flat"
+          more: "saved ? (spell.half && !target.unharmedOnSave ? floorDiv(more, 2) : 0) : more"
           damageType: damageType
       - if: "!saved"
         then:
@@ -718,6 +730,17 @@ procedures:
         with: { caster: caster, spell: spell, chosen: spell }
         as: { one: chosen }
       - let: { picked: one }
+
+  reach:
+    doc: Gives a target's own magic its chance against a spell. `struck` is who it affects, the caster where it is turned back.
+    params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
+    returns: { struck: creature, stopped: bool }
+    do:
+      - set: { game.saveFailed: false }
+      - emit: spell.reaching
+        with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
+        as: { no: stopped, turned: back }
+      - let: { struck: "turned ? caster : target", stopped: no }
 
   answerWard:
     doc: A target of darts, which cannot miss, may still ward them off.
@@ -800,14 +823,19 @@ procedures:
                     else:
                       - let: { done: true }
               - let: { shot: "shot + 1" }
-              - each: victim
+              - each: named
                 in: "all.creature.filter(c, c.id == last && !c.defeated)"
                 do:
-                  - call: strikeAttack
-                    with: { caster: caster, spell: spell, level: level, target: victim, damageType: damageType }
-                    as: { hit: hit }
-                  - emit: spell.aimed
-                    with: { caster: caster, spell: spell, level: level, target: victim, hit: hit }
+                  - call: reach
+                    with: { caster: caster, spell: spell, level: level, target: named, only: "shots == 1" }
+                    as: { aimedAt: struck, stopped: stopped }
+                  - if: "!stopped"
+                    then:
+                      - call: strikeAttack
+                        with: { caster: caster, spell: spell, level: level, target: aimedAt, damageType: damageType }
+                        as: { hit: hit }
+                      - emit: spell.aimed
+                        with: { caster: caster, spell: spell, level: level, target: aimedAt, hit: hit }
         else:
           - let: { shot: 1 }
           - while: "shot < shots"
@@ -821,69 +849,74 @@ procedures:
                   - let: { aimed: "aimed + [more]" }
                 else:
                   - let: { shot: shots }
-          - each: victim
+          - each: named
             in: "all.creature.filter(c, c.id in aimed && !c.defeated)"
             do:
-              - if: "spell.types.size() > 0 && !(victim.creatureType in spell.types)"
+              - call: reach
+                with: { caster: caster, spell: spell, level: level, target: named, only: "aimed.size() == 1" }
+                as: { victim: struck, stopped: stopped }
+              - if: "!stopped && spell.types.size() > 0 && !(victim.creatureType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"
                     then:
                       - observe: { to: caster, report: nothing, key: victim.id, with: { target: victim.id } }
                 else:
-                  - let: { landed: true }
-                  - if: "spell.form == 'save'"
+                  - if: "!stopped"
                     then:
-                      - call: rollDamage
-                        with: { caster: caster, spell: spell, level: level, times: 1 }
-                        as: { total: total, second: more }
-                      - call: strikeSave
-                        with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: total, more: second, damageType: damageType }
-                        as: { saved: saved }
-                      - let: { landed: "!saved" }
-                  - if: "spell.form == 'darts'"
-                    then:
-                      # Darts cannot miss, but a warding spell stops them all. Those on one creature strike together.
-                      - call: answerWard
-                        with: { target: victim }
-                      - if: "!victim.shielded"
+                      - let: { landed: true }
+                      - if: "spell.form == 'save'"
                         then:
-                          - let: { darts: "aimed.filter(i, i == victim.id).size() + (aimed.size() < shots && victim.id == aimed[0] ? shots - aimed.size() : 0)" }
                           - call: rollDamage
-                            with: { caster: caster, spell: spell, level: level, times: darts }
+                            with: { caster: caster, spell: spell, level: level, times: 1 }
                             as: { total: total, second: more }
-                          - call: wound
-                            with: { caster: caster, spell: spell, target: victim, amount: "total + darts * spell.flat", more: second, damageType: damageType }
-                        else:
-                          - let: { landed: false }
-                  - if: "spell.form == 'heal' || spell.form == 'temporary'"
-                    then:
-                      - call: rollDamage
-                        with: { caster: caster, spell: spell, level: level, times: 1 }
-                        as: { total: total, second: more }
-                      - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
-                      - if: "spell.form == 'heal'"
+                          - call: strikeSave
+                            with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: total, more: second, damageType: damageType }
+                            as: { saved: saved }
+                          - let: { landed: "!saved" }
+                      - if: "spell.form == 'darts'"
                         then:
-                          - call: heal
-                            with: { target: victim, amount: amount }
-                        else:
-                          - call: grantTemp
-                            with: { creature: victim, amount: amount }
-                  - if: "spell.form == 'special'"
-                    then:
-                      # One that is not willing may save against it.
-                      - if: "spell.unwillingSave && victim.side != caster.side"
+                          # Darts cannot miss, but a warding spell stops them all. Those on one creature strike together.
+                          - call: answerWard
+                            with: { target: victim }
+                          - if: "!victim.shielded"
+                            then:
+                              - let: { darts: "aimed.filter(i, i == victim.id).size() + (aimed.size() < shots && victim.id == aimed[0] ? shots - aimed.size() : 0)" }
+                              - call: rollDamage
+                                with: { caster: caster, spell: spell, level: level, times: darts }
+                                as: { total: total, second: more }
+                              - call: wound
+                                with: { caster: caster, spell: spell, target: victim, amount: "total + darts * spell.flat", more: second, damageType: damageType }
+                            else:
+                              - let: { landed: false }
+                      - if: "spell.form == 'heal' || spell.form == 'temporary'"
                         then:
-                          - call: savingThrow
-                            with: { creature: victim, ability: spell.save, dc: caster.spellDc }
-                            as: { resisted: saved }
-                          - let: { landed: "!resisted" }
-                      - if: landed
+                          - call: rollDamage
+                            with: { caster: caster, spell: spell, level: level, times: 1 }
+                            as: { total: total, second: more }
+                          - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
+                          - if: "spell.form == 'heal'"
+                            then:
+                              - call: heal
+                                with: { target: victim, amount: amount }
+                            else:
+                              - call: grantTemp
+                                with: { creature: victim, amount: amount }
+                      - if: "spell.form == 'special'"
                         then:
-                          - call: afflict
-                            with: { caster: caster, spell: spell, target: victim }
-                  - emit: spell.aimed
-                    with: { caster: caster, spell: spell, level: level, target: victim, hit: landed }
+                          # One that is not willing may save against it.
+                          - if: "spell.unwillingSave && victim.side != caster.side"
+                            then:
+                              - call: savingThrow
+                                with: { creature: victim, ability: spell.save, dc: caster.spellDc }
+                                as: { resisted: saved }
+                              - let: { landed: "!resisted" }
+                          - if: landed
+                            then:
+                              - call: afflict
+                                with: { caster: caster, spell: spell, target: victim }
+                      - emit: spell.aimed
+                        with: { caster: caster, spell: spell, level: level, target: victim, hit: landed }
 
   arrive:
     doc: >-
@@ -1295,9 +1328,11 @@ intents:
           - each: victim
             in: "targets(caster)"
             do:
+              - set: { game.saveMagic: true }
               - call: savingThrow
                 with: { creature: victim, ability: spell.save, dc: actor.spellDc }
                 as: { saved: saved }
+              - set: { game.saveMagic: false }
               - if: "!saved"
                 then:
                   - let: { countered: true }

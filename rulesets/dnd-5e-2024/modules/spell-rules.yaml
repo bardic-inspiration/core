@@ -46,6 +46,9 @@ kinds:
       hiddenFromDivination: { type: bool, value: "self.effects.size() > 0 && self.effects.exists(e, e.veils)" }
 
 reports:
+  # A mark of its own whose creature dropped, which it may move.
+  looseMark:
+    fields: { loose: bool }
   # The direction and distance to what a creature sought.
   bearing:
     fields: { of: string, x: int, y: int, z: int, feet: int }
@@ -133,6 +136,7 @@ reactions:
         in: "target.effects.filter(e, e.extraDice > 0 && e.movesMark)"
         do:
           - unlink: { rel: affects, from: mark, to: target }
+          - observe: { to: mark.source, report: looseMark, key: mark.id, with: { loose: true } }
 
   - on: attack.dealt
     doc: A spell that is cast on a hit is offered to its caster.
@@ -255,7 +259,7 @@ intents:
         type: string
         contact: contact
         in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
-    gate: "reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
+    gate: "reports.looseMark.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
     effects:
       - each: mark
         in: "all.effect.filter(e, e.source == actor && e.movesMark && !all.creature.exists(c, c.effects.exists(x, x == e)))"
@@ -265,6 +269,7 @@ intents:
             do:
               - set: { actor.bonus: "actor.bonus - 1" }
               - link: { rel: affects, from: mark, to: foe }
+              - withdraw: { to: actor, report: looseMark, key: mark.id }
       - call: refresh
         with: { who: actor }
 
@@ -298,7 +303,7 @@ intents:
                 with: { thing: it, amount: "total + spell.flat", damageType: spell.damageType }
 
   identifySpell:
-    doc: Study the effects of an ongoing spell on a creature, and learn which it is on a DC 15 Arcana check.
+    doc: Ruled by the GM. Study the effects of an ongoing spell on a creature, and learn which it is on a DC 15 Arcana check.
     actor: creature
     params:
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
@@ -375,4 +380,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [moveMark, identifySpell, locate]
+  turn: [moveMark, locate]

@@ -104,6 +104,7 @@ relations:
   imbues: { from: item, to: spell, inverse: imbuedIn }
 
 signals:
+  space.torn: { params: { at: cell }, doc: A gate to the Astral Plane has opened at a cell. }
   work.done: { params: { creature: creature, product: string } }
 
 procedures:
@@ -476,7 +477,8 @@ intents:
         do:
           # A scribe has the spell prepared on every day, and its components at hand.
           - if: >-
-              job.makes != 'scroll' || actor.knows.exists(s, s.id == job.product && (!s.component || actor.holds.exists(i, i.componentFor == s.id)))
+              (job.makes != 'item' || all.item.filter(i, i.id == job.product).all(i, i.spells.all(x, actor.knows.exists(s, s.id == x))))
+                && (job.makes != 'scroll' || actor.knows.exists(s, s.id == job.product && (!s.component || actor.holds.exists(i, i.componentFor == s.id))))
             then:
               - let: { workers: "1 + more" }
               - each: aide
@@ -619,6 +621,15 @@ intents:
           - each: goods
             in: "actor.holds.filter(i, i.id == item && i.id != box.id)"
             do:
+              # One extradimensional space put in another destroys both, and opens a gate to the Astral Plane.
+              - if: "box.extradimensional && goods.extradimensional"
+                then:
+                  - call: discard
+                    with: { item: goods }
+                  - call: rupture
+                    with: { item: box }
+                  - emit: space.torn
+                    with: { at: actor.pos }
               - let:
                   weighs: "([0] + box.contains.map(i, i.weight)).sum() + goods.weight"
                   fills: "([0] + box.contains.map(i, i.volume)).sum() + goods.volume"

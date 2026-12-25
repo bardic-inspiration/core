@@ -708,6 +708,8 @@ kinds:
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
       veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
+      quickToAct: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on Initiative. A module that gives it adds a source." }
+      coverIgnored: { type: int, combine: max, sources: { none: "0" }, doc: "The degrees of cover its attack rolls ignore: 1 for Half, 2 for Three-Quarters too. A module adds a source." }
       speedHalved: { type: bool, combine: any, sources: { none: "false" }, doc: "Its speeds are halved. A module that halves them adds a source." }
       speeds:
         type: list<int>
@@ -1732,7 +1734,7 @@ procedures:
           cover: >-
             coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
-      - let: { shelter: "cover == 1 ? 2 : (cover >= 2 ? 5 : 0)" }
+      - let: { shelter: "cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
@@ -3233,7 +3235,7 @@ flow:
               && c.side == combatant.side && c.surprised == combatant.surprised
               && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
               .map(c, c.initiative)
-          favored: combatant.invisible
+          favored: combatant.invisible || combatant.quickToAct
           hindered: "combatant.incapacitated || combatant.surprised"
       - if: "twins.size() > 0"
         then:
