@@ -73,6 +73,12 @@ describe('armor', () => {
     expect(lost(match)).toBe(0);
   });
 
+  it('stops the untrained casting', () => {
+    const casts = (armorTraining: string[]) =>
+      offers(duel({ knows: ['bolt'], fields: { armorTraining, castingAbility: 'int' } }, { at: [3, 2] }, { links: wears('a', 'leather') })).includes('cast');
+    expect([casts([]), casts(['light'])]).toEqual([false, true]);
+  });
+
   it('cuts Speed by 10 feet for a wearer weaker than it asks', () => {
     const trained = { armorTraining: ['heavy'] };
     const speed = (str: number) => {
@@ -524,10 +530,40 @@ describe('picking up', () => {
   });
 });
 
+const BITE = [
+  { id: 'fang', kind: 'attack', fields: { name: 'Fang', die: 6, damageType: 'piercing' } },
+  { id: 'hound', kind: 'statBlock', fields: { name: 'Hound', size: 'medium', cr: '1', hitDice: 4, ac: 12, speed: 40, ability: { str: 14, dex: 10, con: 10, int: 3, wis: 10, cha: 6 } } },
+];
+const FANGS = [{ rel: 'strikes', from: 'hound', to: 'fang' }];
+
+describe('the attacks of a stat block', () => {
+  const hound = (b: Partial<Who> = {}, options: Table = {}) =>
+    table([{ id: 'a', fields: { statBlock: ['hound'] } }, { id: 'b', fields: { hitDice: 20 }, ...b }],
+      { ...options, blocks: BITE, links: FANGS });
+  const bites = (match: Match) => match.request().options.filter((o) => o.intent === 'useAttack').map((o) => o.params.attack);
+
+  it('are offered to the creature that uses it, and told to no other', () => {
+    const match = hound({}, { rolls: [10, 4] });
+    expect(bites(match)).toEqual(['fang']);
+    act(match, 'a', 'useAttack', { attack: 'fang', target: 'b' });
+    // 4 on the die and +2 Strength.
+    expect(lost(match)).toBe(6);
+    act(match, 'a', 'endTurn', {});
+    expect(match.request().reports.blow ?? []).toEqual([]);
+  });
+
+  it('give its reach, and an Opportunity Attack', () => {
+    const match = hound({ at: [2, 2] });
+    act(match, 'a', 'endTurn', {});
+    act(match, 'b', 'move', { to: { x: 3, y: 2, z: 0 } });
+    expect(match.request().options.map((o) => o.intent)).toContain('opportunityStrike');
+  });
+});
+
 describe('what the Unconscious drop', () => {
-  it('keeps its natural weapons', () => {
-    const match = table([{ id: 'a', wields: ['club', 'wolf-bite'] }, { id: 'b' }], { entities: from('wolf-bite') });
+  it('keeps its natural attacks', () => {
+    const match = table([{ id: 'a', wields: ['club'], fields: { statBlock: ['hound'] } }, { id: 'b' }], { blocks: BITE, links: FANGS });
     inflict(match, 'a', 'unconscious');
-    expect(value(match, 'a', 'wields.map(w, w.id)')).toEqual(['wolf-bite']);
+    expect([value(match, 'a', 'wields.map(w, w.id)'), value(match, 'a', 'attacks.map(x, x.id)')]).toEqual([[], ['fang']]);
   });
 });

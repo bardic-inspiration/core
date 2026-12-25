@@ -13,8 +13,7 @@ uses:
     with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
 
 enums:
-  # A `natural` weapon is part of the creature, such as a bite: always proficient, never dropped.
-  weaponCategory: [simple, martial, natural, improvised]
+  weaponCategory: [simple, martial, improvised]
   weaponProperty: [ammunition, finesse, heavy, light, loading, reach, thrown, twoHanded, versatile]
   mastery: [none, cleave, graze, nick, push, sap, slow, topple, vex]
   ammunition: [none, arrow, bolt, bullet, needle]
@@ -31,6 +30,7 @@ relations:
   wields: { from: creature, to: weapon, inverse: wielders, carry: true }
   dons: { from: creature, to: armor, inverse: donnedBy, carry: true }
   holds: { from: creature, to: item, inverse: holders, carry: true }
+  strikes: { from: statBlock, to: attack, inverse: strikers }
 
 kinds:
   statBlock:
@@ -86,7 +86,6 @@ kinds:
         combine: any
         sources:
           training: "c in self.weaponTraining"
-          natural: "c == 'natural'"
           monster: "self.statBlock.size() > 0"
       ac:
         type: int
@@ -114,11 +113,13 @@ kinds:
           self.load + floorDiv(self.coins, 50) + ([0] + self.dons.map(a, a.weight)).sum()
             + ([0] + self.wields.map(w, w.weight * (1 + self.extra.filter(i, i == w.id).size()))).sum()
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
+      attacks: { type: list<attack>, value: "self.shaped ? self.wears[0].form.strikes : self.statBlock.size() > 0 ? self.statBlock[0].strikes : []" }
       reach:
         type: int
-        doc: The longest reach among the melee weapons it wields.
+        doc: The longest reach among its melee attacks and the melee weapons it wields, which a form has none of.
         value: >-
-          self.wields.exists(w, !w.ranged) ? self.wields.filter(w, !w.ranged).map(w, w.meleeReach).max() : 0
+          ([0] + (self.shaped ? [] : self.wields.filter(w, !w.ranged).map(w, w.meleeReach))
+            + self.attacks.filter(a, !a.ranged).map(a, a.reach)).max()
 
   weapon:
     doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
@@ -141,12 +142,6 @@ kinds:
       longRange: { type: int, default: 0, public: true }
       weight: { type: int, default: 0, public: true }
       oneHandedMounted: { type: bool, default: false, public: true, doc: "Two-Handed only while its wielder is not mounted, as a Lance is." }
-      exposes:
-        type: bool
-        default: false
-        public: true
-        doc: On a hit, the next attack roll against the target before the attacker's next turn has Advantage.
-      knocksProne: { type: bool, default: false, public: true, doc: "A Large or smaller target it hits has the Prone condition." }
       advantageDie: { type: int, default: 0, public: true, doc: An extra damage die of this many sides when the attack roll had Advantage. }
     derived:
       meleeReach: { type: int, value: "self.reach + ('reach' in self.properties ? 5 : 0)" }
@@ -157,6 +152,28 @@ kinds:
       - { that: "!(self.ranged || self.thrown) || (self.range > 0 && self.longRange >= self.range)", message: a ranged or thrown weapon needs a normal and a long range }
       - { that: "('versatile' in self.properties) == (self.versatileDie > 0)", message: a Versatile weapon and no other has a two-handed die }
       - { that: "('ammunition' in self.properties) == (self.ammunition != 'none')", message: an Ammunition weapon and no other names what it fires }
+
+  # Private, as a stat block is: a creature is told of its own attacks, and of no one else's.
+  attack:
+    doc: An attack a stat block gives, such as a Bite. It is part of the creature, so it is always proficient and never dropped.
+    content: shared
+    fields:
+      name: string
+      ability: { type: ability, default: str }
+      dice: { type: int, default: 1, doc: "0 for an attack whose damage is `flat`, with no roll and no ability modifier." }
+      die: { type: int, default: 4 }
+      flat: { type: int, default: 0 }
+      damageType: damageType
+      ranged: { type: bool, default: false }
+      reach: { type: int, default: 5 }
+      range: { type: int, default: 0 }
+      longRange: { type: int, default: 0 }
+      advantageDie: { type: int, default: 0, doc: An extra damage die of this many sides when the attack roll had Advantage. }
+      exposes: { type: bool, default: false, doc: "On a hit, the next attack roll against the target before the attacker's next turn has Advantage." }
+      knocksProne: { type: bool, default: false, doc: "A Large or smaller target it hits has the Prone condition." }
+    checks:
+      - { that: "(self.dice >= 1 && self.die >= 2) || (self.dice == 0 && self.flat >= 1)", message: an attack rolls at least one die or deals fixed damage }
+      - { that: "!self.ranged || (self.range > 0 && self.longRange >= self.range)", message: a ranged attack needs a normal and a long range }
 
   armor:
     doc: A suit of armor or a Shield in the catalogue.

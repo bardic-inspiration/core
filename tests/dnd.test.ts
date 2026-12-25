@@ -53,6 +53,9 @@ describe('derived values', () => {
   });
 });
 
+/** A weapon that neither side of `worg-vs-scout` holds. */
+const CLUB = { id: 'club', kind: 'weapon', fields: { name: 'Club', damageType: 'bludgeoning' } };
+
 describe('scenario checks', () => {
   const broken = (change: (doc: any) => void) => {
     const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
@@ -81,7 +84,7 @@ describe('scenario checks', () => {
       });
 
   it('refuses more wielded weapons than the slots allow', () => {
-    expect(broken((d) => { d.links = [{ rel: 'wields', from: 'scout', to: 'worg-bite' }]; })).toMatch(/wields holds at most 2/);
+    expect(broken((d) => { d.entities.push(CLUB); d.links = [{ rel: 'wields', from: 'scout', to: 'club' }]; })).toMatch(/wields holds at most 2/);
   });
 });
 
@@ -121,9 +124,9 @@ describe('combat', () => {
     // The scout has not moved yet: the worg's seat decides first.
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('wild');
-    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityAttack', 'holdReaction']);
+    expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityStrike', 'holdReaction']);
     expect(match.state.entities.scout.fields.pos).toEqual({ x: 11, y: 6, z: 0 });
-    choose(match, 'wild', 'opportunityAttack');
+    choose(match, 'wild', 'opportunityStrike');
     const back = match.advance();
     expect(match.state.entities.worg.fields.reaction).toBe(0);
     if (back) {
@@ -188,7 +191,7 @@ describe('referee seat', () => {
     const match = start();
     match.author('referee', [
       { create: { id: 'pup', kind: 'creature', fields: { name: 'Worg Pup', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', statedAc: 12, hitDice: 2, speed: 40, ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 }, pos: [3, 3, 0] } } },
-      { link: { rel: 'wields', from: 'pup', to: 'worg-bite' } },
+      { link: { rel: 'wields', from: 'pup', to: 'shortsword' } },
     ]);
     expect(match.state.entities.pup.fields.hp).toBe(11); // 2d8 + 2, derived like any other creature
     expect(match.log.filter((event) => event.by === 'referee')).toHaveLength(2);
@@ -200,11 +203,14 @@ describe('referee seat', () => {
       match.submit(decision.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
     }
     expect(actors.has('pup')).toBe(true);
-    expect(match.request().reports.known).toMatchObject([{ fields: { self: 'pup', side: 'monsters', speed: 40, weapons: ['worg-bite'] } }]);
+    expect(match.request().reports.known).toMatchObject([{ fields: { self: 'pup', side: 'monsters', speed: 40, weapons: ['shortsword'] } }]);
   });
 
   it('tells a creature what it knows of itself once, and again when a referee changes it', () => {
-    const match = start();
+    const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
+    doc.entities.push(CLUB);
+    const match = new Match(registry, loadScenario(registry, doc), 1);
+    match.advance();
     const told = (id: string) => match.log.filter((event) => event.t === 'observe' && event.agent === id && event.report === 'known').length;
     const pass = () => match.submit(match.advance()!.options.findIndex((option) => option.intent === 'endTurn' || option.intent === 'holdReaction'));
     for (let i = 0; i < 6; i++) pass();
@@ -212,12 +218,12 @@ describe('referee seat', () => {
     expect([told('worg'), told('scout')]).toEqual([1, 1]);
     match.author('referee', [
       { unlink: { rel: 'wields', from: 'scout', to: 'longbow' } },
-      { link: { rel: 'wields', from: 'scout', to: 'worg-bite' } },
+      { link: { rel: 'wields', from: 'scout', to: 'club' } },
     ]);
     for (let i = 0; i < 6; i++) pass();
     while (match.advance()!.agent !== 'scout') pass();
     expect([told('worg'), told('scout')]).toEqual([1, 2]);
-    expect((match.request().reports.known[0].fields.weapons as string[])).toContain('worg-bite');
+    expect((match.request().reports.known[0].fields.weapons as string[])).toContain('club');
     expect((match.request().reports.known[0].fields.weapons as string[])).not.toContain('longbow');
   });
 

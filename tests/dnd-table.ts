@@ -58,18 +58,21 @@ export interface Table {
   reg?: Registry;
   entities?: Record<string, unknown>[];
   links?: Record<string, unknown>[];
+  /** Entities a creature's fields name, such as a stat block, which are made before the creatures. */
+  blocks?: Record<string, unknown>[];
 }
 
 /** A match where the first of `who` takes its turn first, unless it has no turn to take. `rolls` follow Initiative. */
-export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [] }: Table = {}): Match {
+export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [] }: Table = {}): Match {
   const scenario = loadScenario(reg, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 16, height: 5, levels: 1 },
     entities: [
+      ...blocks,
       ...who.map((one, i) => ({
         id: one.id, kind: 'creature',
-        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...BASE, pos: [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
+        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...(one.fields?.statBlock ? {} : BASE), pos: [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
       })),
       ...who.filter((one) => one.has).map((one) => ({ id: `${one.id}-has`, kind: 'effect', fields: { condition: one.has, source: one.by ?? one.id } })),
       ...ITEMS,

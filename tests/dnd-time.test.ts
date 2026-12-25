@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read as readState, refusal, rollSaves } from './helpers.ts';
-import { d20s, fields, inflict, offers, rule, signals, table, time, value, withModule } from './dnd-table.ts';
+import { d20s, fields, inflict, offers, rule, signals, table, time, value, withModule , type Who } from './dnd-table.ts';
 
 type Given = Record<string, unknown>;
 const two = (a: Given = {}, b: Given = {}, rolls: number[] = []) =>
@@ -391,7 +391,10 @@ describe('a changed form', () => {
       vulnerable: ['fire'], immune: ['poison'], conditionImmunities: ['charmed'],
     },
   };
-  const druid = () => table([{ id: 'a', fields: { skills: ['perception'], saves: ['int'], resists: ['fire'] } }, { id: 'b', at: [6, 2] }], { entities: [bear] });
+  const claw = { id: 'claw', kind: 'attack', fields: { name: 'Claw', die: 6, damageType: 'slashing' } };
+  const druid = (who: Partial<Who> = {}, extra: Record<string, unknown>[] = [], links: Record<string, unknown>[] = []) =>
+    table([{ id: 'a', ...who, fields: { skills: ['perception'], saves: ['int'], resists: ['fire'], ...who.fields } }, { id: 'b', at: [2, 2] }],
+      { entities: [bear, claw, ...extra], links: [{ rel: 'strikes', from: 'bear', to: 'claw' }, ...links] });
   const assume = (match: Match, keeps: string, temporary = 3, lasts = 0) => rule(match, 'a', 'assumeShape', { form: 'bear', keeps, temporary, lasts });
   const read = (match: Match) => ({
     size: value(match, 'a', 'curSize'), mod: value(match, 'a', 'mod'), speed: value(match, 'a', 'curSpeed'), ac: value(match, 'a', 'armorClass'),
@@ -455,6 +458,17 @@ describe('a changed form', () => {
     assume(match, 'wildShape', 4);
     inflict(match, 'a', 'stunned');
     expect([value(match, 'a', 'shaped'), fields(match, 'a').tempHp]).toEqual([false, 4]);
+  });
+
+  it('attacks with its stat block, and nothing it wears or wields does anything', () => {
+    const gear = [{ id: 'mail', kind: 'armor', fields: { name: 'Mail', category: 'heavy', ac: 16, strength: 30, stealthDisadvantage: true } }];
+    const match = druid({ wields: ['club'], fields: { statedAc: 0 } }, gear, [{ rel: 'dons', from: 'a', to: 'mail' }]);
+    const gearValues = () => ['untrainedArmor', 'armorSlow', "checkDisadvantage['stealth']"].map((path) => value(match, 'a', path));
+    expect(gearValues()).toEqual([true, 10, true]);
+    assume(match, 'wildShape');
+    expect([...gearValues(), value(match, 'a', 'armorClass'), value(match, 'a', 'reach')]).toEqual([false, 0, false, 17, 5]);
+    rule(match, 'a', 'revertShape');
+    expect(gearValues()).toEqual([true, 10, true]);
   });
 
   it('brings a form’s stat block into a match by a catalogue', () => {

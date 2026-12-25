@@ -25,11 +25,11 @@ functions:
   wieldable:
     doc: >-
       Whether the hands allow an attack with the weapon. A Shield takes one, so a Two-Handed weapon can't be used beside
-      it, nor a one-handed Ammunition weapon loaded. A form uses only its natural weapons.
+      it, nor a one-handed Ammunition weapon loaded. A form uses no weapons.
     params: { w: weapon, shield: bool, mounted: bool, shaped: bool }
     type: bool
     value: >-
-      (!shaped || w.category == 'natural')
+      !shaped
         && !(shield && (('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties))
 
 enums:
@@ -145,7 +145,7 @@ reports:
   # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
   known:
-    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>" }
+    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>", attacks: "list<string>" }
   # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
   # and before a reaction is asked of it.
   me:
@@ -197,6 +197,11 @@ reports:
     recall: false
     subject: loose
     fields: { weapon: string, pos: cell, mine: bool }
+  # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id.
+  blow:
+    recall: false
+    subject: attack
+    fields: { reach: int, maxRange: int }
   # Who a Cleave may reach, and with which weapon, told before the attacker is asked.
   cleavable:
     recall: false
@@ -225,7 +230,7 @@ reactions:
     when: "condition == 'unconscious'"
     do:
       - each: held
-        in: "target.wields.filter(w, w.category != 'natural')"
+        in: target.wields
         do:
           - each: spare
             in: "target.extra.filter(i, i == held.id)"
@@ -298,12 +303,20 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id)" }
+      - let: { weapons: "who.wields.map(w, w.id)", attacks: "who.attacks.map(a, a.id)" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.reach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
-            && k.fields.mastered == who.mastered)
+            && k.fields.mastered == who.mastered && k.fields.attacks == attacks)
         then:
+          - each: other
+            in: all.attack
+            do:
+              - withdraw: { to: who, report: blow, key: other.id }
+          - each: own
+            in: who.attacks
+            do:
+              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: own.reach, maxRange: "own.ranged ? own.longRange : own.reach" } }
           - observe:
               to: who
               report: known
@@ -317,6 +330,7 @@ procedures:
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
                 mastered: who.mastered
+                attacks: attacks
 
   refresh:
     doc: >-
@@ -546,14 +560,6 @@ procedures:
           - call: harm
             with: { by: attacker, target: target, amount: "damage + extra + added", damageType: weapon.damageType }
           - let: { wounded: "target.hp + target.tempHp < before" }
-          - if: "weapon.exposes && !target.defeated"
-            then:
-              - create: { kind: exposure, as: mark, fields: { source: attacker } }
-              - link: { rel: exposureOn, from: mark, to: target }
-          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
-            then:
-              - call: impose
-                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
           - if: "unlocked && !target.defeated"
             then:
               - if: "weapon.mastery == 'sap'"
@@ -606,6 +612,44 @@ procedures:
               - set: { game.melee: "!ranged" }
               - call: harm
                 with: { by: attacker, target: target, amount: modifier, damageType: weapon.damageType }
+
+  maul:
+    doc: One attack of a stat block, from the roll to the damage.
+    params: { attacker: creature, attack: attack, target: creature }
+    do:
+      - let: { modifier: "attacker.mod[attack.ability]" }
+      - call: attackRoll
+        with:
+          attacker: attacker
+          target: target
+          ability: attack.ability
+          bonus: "attacker.pb + modifier"
+          ranged: attack.ranged
+          normalRange: "attack.ranged ? attack.range : attack.reach"
+          unwieldy: false
+        as: { hit: hit, critical: critical, edge: advantage }
+      - if: hit
+        then:
+          - let: { damage: attack.flat, added: 0, extra: 0 }
+          - if: "attack.dice > 0"
+            then:
+              - roll: { as: rolled, n: "attack.dice * (critical ? 2 : 1)", d: attack.die }
+              - let: { damage: "rolled + attack.flat", added: modifier }
+          - if: "edge && attack.advantageDie > 0"
+            then:
+              - roll: { as: more, n: "critical ? 2 : 1", d: attack.advantageDie }
+              - let: { extra: more }
+          - set: { game.melee: "!attack.ranged" }
+          - call: harm
+            with: { by: attacker, target: target, amount: "damage + extra + added", damageType: attack.damageType }
+          - if: "attack.exposes && !target.defeated"
+            then:
+              - create: { kind: exposure, as: mark, fields: { source: attacker } }
+              - link: { rel: exposureOn, from: mark, to: target }
+          - if: "attack.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
   shove:
     doc: Pushes a creature up to 10 feet straight away from another, as far as there is room.
@@ -694,6 +738,36 @@ intents:
         do:
           - call: strike
             with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+      - call: refresh
+        with: { who: actor }
+
+  useAttack:
+    doc: One attack of the creature's stat block, as part of the Attack action.
+    actor: creature
+    params:
+      attack: { type: string, contact: blow, in: "reports.me[0].fields.able ? reports.blow.map(b, b.key) : []" }
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          (me.attacksLeft > 0 || me.action > 0) && lineOfSight(me.pos, there)
+            && distance(me.pos, there) <= reports.blow.filter(b, b.key == attack)[0].fields.maxRange))
+    effects:
+      - if: "actor.attacksLeft == 0"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
       - call: refresh
         with: { who: actor }
 
@@ -932,13 +1006,34 @@ intents:
           - call: strike
             with: { attacker: actor, weapon: weapon, target: victim, bare: false }
 
+  opportunityStrike:
+    doc: An Opportunity Attack with a melee attack of the creature's stat block.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      attack: { type: string, contact: blow, in: "reports.blow.map(b, b.key)" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)
+        && reports.contact.exists(c, c.key == target
+          && distance(reports.me[0].fields.pos, c.fields.pos) <= reports.blow.filter(b, b.key == attack)[0].fields.reach)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
+
   holdReaction:
     doc: Let it pass.
     actor: creature
     effects: []
 
 menus:
-  reaction: [opportunityAttack, holdReaction]
+  reaction: [opportunityAttack, opportunityStrike, holdReaction]
   cleaving: [cleaveAttack, holdCleave]
   pushing: [pushTarget, holdPush]
 

@@ -57,13 +57,6 @@ entries:
   improvised:
     kind: weapon
     fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60 }
-  # A monster's natural attacks, as its stat block gives them.
-  worg-bite:
-    kind: weapon
-    fields: { name: Bite, category: natural, die: 8, damageType: piercing, exposes: true }
-  wolf-bite:
-    kind: weapon
-    fields: { name: Bite, category: natural, die: 6, damageType: piercing, knocksProne: true }
   # The goblin's scimitar and shortbow hit harder with Advantage.
   goblin-scimitar:
     kind: weapon

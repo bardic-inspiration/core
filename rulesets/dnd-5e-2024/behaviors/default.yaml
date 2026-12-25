@@ -18,7 +18,9 @@ behaviors:
     doc: Closes with the nearest enemy it can see and bites.
     scores:
       attack: 100
+      useAttack: 100
       opportunityAttack: 100
+      opportunityStrike: 100
       standUp: 150
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
@@ -49,7 +51,9 @@ behaviors:
             : me.threatened ? 40
             : distance(me.pos, t.pos) > weapon.range ? 60
             : 100))
+      useAttack: 100
       opportunityAttack: 90
+      opportunityStrike: 90
       standUp: 150
       # Backs away from anything close. With no shot from here, steps to where there is one.
       move: >-
@@ -88,7 +92,11 @@ behaviors:
       attack: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
           100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + 30 - floorDiv(30 * t.hp, t.hpMax))
+      useAttack: >-
+        cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
+          100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + 30 - floorDiv(30 * t.hp, t.hpMax))
       opportunityAttack: 100
+      opportunityStrike: 100
       standUp: 150
       # Towards the prey: the enemy that is close and has few hit points left.
       # With no way closer and nobody in reach, it circles to look for an opening.
@@ -120,7 +128,7 @@ behaviors:
             me.hp * 4 <= kn.hpMax
               && reports.contact.filter(c, c.fields.side == kn.side).size()
                 < reports.contact.filter(c, c.fields.side != kn.side).size()))
-        scale: { attack: 0, move: -1 }
+        scale: { attack: 0, useAttack: 0, move: -1 }
 
   sniper:
     doc: >-
@@ -134,7 +142,9 @@ behaviors:
             + (t.prone && distance(me.pos, t.pos) <= 5 ? 20 : 0)
             + (t.marked ? 20 : 0)
             + 20 - floorDiv(20 * t.hp, t.hpMax)))
+      useAttack: 100
       opportunityAttack: 90
+      opportunityStrike: 90
       standUp: 150
       nimbleEscape: "reports.me[0].fields.threatened ? 160 : -1"
       move: >-
@@ -167,7 +177,9 @@ behaviors:
       attack: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
           (weapon.ranged ? 60 : 100) + 20 - floorDiv(20 * t.hp, t.hpMax))
+      useAttack: 100
       opportunityAttack: 100
+      opportunityStrike: 100
       standUp: 150
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
@@ -203,7 +215,9 @@ behaviors:
             ? (t.hp * 2 <= t.hpMax ? 200 - floorDiv(50 * t.hp, t.hpMax) : -1)
             : 80 - floorDiv(20 * t.hp, t.hpMax))
       attack: 40
+      useAttack: 40
       opportunityAttack: 60
+      opportunityStrike: 60
       standUp: 150
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
@@ -259,7 +273,9 @@ behaviors:
       castWard: &wardValue "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
       counterspell: &counterValue "reports.casting[0].fields.level >= 2 ? 300 + reports.casting[0].fields.level * 50 : -1"
       attack: &bladeValue "reports.contact.filter(c, c.key == target)[0].fields.paralyzed ? 450 : 30"
+      useAttack: *bladeValue
       opportunityAttack: 60
+      opportunityStrike: 60
       standUp: 600
       # Gets more than 60 feet away before casting, and stays within 120.
       move: >-
@@ -298,7 +314,9 @@ behaviors:
       castWard: *wardValue
       counterspell: *counterValue
       attack: *bladeValue
+      useAttack: *bladeValue
       opportunityAttack: 60
+      opportunityStrike: 60
       standUp: 600
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,

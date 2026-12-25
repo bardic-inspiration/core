@@ -1264,7 +1264,7 @@ units:
   - { id: cast.prepare.required, chapter: Spells, mode: combat, module: magic, status: unbuilt, page: 104, rule: "A spell can be cast only if prepared or provided by a magic item" }
   - { id: cast.prepare.change, chapter: Spells, mode: combat, module: magic, status: unbuilt, page: 104, rule: "A caster's feature sets when the prepared list can change and how many spells" }
   - { id: cast.prepare.always, chapter: Spells, mode: noncombat, module: magic, status: unbuilt, page: 104, rule: "An always-prepared spell doesn't count against the number prepared" }
-  - { id: cast.armor.training, chapter: Spells, mode: combat, module: magic, status: unbuilt, page: 104, rule: "A creature wearing armor it lacks training with can't cast spells" }
+  - { id: cast.armor.training, chapter: Spells, mode: combat, module: magic, status: modelled, page: 104, rule: "A creature wearing armor it lacks training with can't cast spells", tests: ["tests/dnd-equipment.test.ts::stops the untrained casting"] }
   - { id: cast.slot.expend, chapter: Spells, mode: combat, module: magic, status: modelled, page: 104, rule: "Casting a level 1+ spell expends a slot of the spell's level or higher", tests: ["tests/spells.test.ts::spends the slot, and allows only one slot a turn"] }
   - { id: cast.slot.long-rest, chapter: Spells, mode: combat, module: magic, status: unbuilt, page: 104, rule: "A Long Rest restores all expended spell slots" }
   - { id: cast.slotless.cantrip, chapter: Spells, mode: combat, module: magic, status: modelled, page: 104, rule: "A cantrip is cast without a spell slot", tests: ["tests/dnd-rules.test.ts::attacks with the casting modifier and Proficiency Bonus, and deals the listed damage"] }
