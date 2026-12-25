@@ -112,7 +112,7 @@ kinds:
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
       castingModifier: { type: int, value: "self.castMod > -99 ? self.castMod : self.mod[self.ownCastingAbility]" }
-      spellAttack: { type: int, value: "self.castAttack > 0 ? self.castAttack : self.pb + self.castingModifier" }
+      spellAttack: { type: int, value: "self.castAttack > 0 ? self.castAttack : self.pb + self.castingModifier + (self.holds.size() == 0 ? 0 : ([0] + self.activeItems.map(i, i.spellBonus)).sum())" }
       spellDc: { type: int, value: "self.castDc > 0 ? self.castDc : 8 + self.pb + self.castingModifier" }
       unharmedOnSave: { type: bool, combine: any, doc: A spell it saves against does nothing to it., sources: { none: "false" } }
       itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
@@ -276,6 +276,7 @@ kinds:
 
   item:
     fields:
+      spellBonus: { type: int, default: 0, doc: "Added to its bearer's spell attack rolls, with its own numbers." }
       spells: { type: list<string>, default: [], doc: The ids of the spells it lets its bearer cast. }
       componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
       pouch: { type: bool, default: false, doc: A Component Pouch. }

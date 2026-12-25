@@ -215,12 +215,12 @@ functions:
     doc: >-
       What a step costs in feet: 5, 5 more where the mode costs extra, and 5 more where it ends squeezed or enters
       Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it.
-    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool }
+    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool }
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
         5 + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
-          + (thronged || room < squares || spaceAt(to, room).exists(c, onMap(c)
+          + ((thronged && !sure) || room < squares || !sure && spaceAt(to, room).exists(c, onMap(c)
               && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   # Jumps.
@@ -624,7 +624,7 @@ space:
       step: "cellsWithin(from, 5).filter(p, p != from)"
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
-          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs))))
+          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs))), mover.surefooted)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -750,6 +750,7 @@ kinds:
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
+      surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
@@ -913,6 +914,7 @@ reports:
       digs: bool
       climber: bool
       swimmer: bool
+      sure: bool
       spider: bool
       anchor: list<cell>
       halted: bool
@@ -1454,7 +1456,7 @@ procedures:
           - let:
               price: >-
                 stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
-                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))))
+                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))), mover.surefooted)
               slipped: false
           - if: "mode == 'climb' && !mover.gripped && !mover.spider && climbGrip(from, to, mover.squares, mover.digs, mover.spider) == 'poor'"
             then:
@@ -1585,6 +1587,7 @@ procedures:
             digs: of.digs
             climber: "of.curClimb > 0"
             swimmer: "of.curSwim > 0"
+            sure: of.surefooted
             spider: of.spider
             anchor: of.anchor
             halted: of.halted
@@ -2184,7 +2187,7 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -2227,7 +2230,7 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.

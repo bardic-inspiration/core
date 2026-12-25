@@ -41,6 +41,8 @@ kinds:
       grantsTruesight: { type: int, default: 0, public: true }
       grantsSeeInvisible: { type: bool, default: false, public: true }
       grantsSpiderClimb: { type: bool, default: false, public: true }
+      addsDarkvision: { type: int, default: 0, public: true, doc: Feet added to Darkvision. }
+      ignoresDifficult: { type: bool, default: false, public: true, doc: Difficult Terrain costs nothing extra. }
       sheds: { type: int, default: 0, public: true, doc: "Feet of Bright Light the creature it is on sheds." }
       shedsDim: { type: int, default: 0, public: true, doc: "Feet of Dim Light beyond that." }
       endsOn: { type: list<spellEnd>, default: [], public: true }
@@ -50,15 +52,21 @@ kinds:
     checks:
       - { that: "self.bonusDie == 0 || self.bonusOn.size() > 0", message: a die needs the tests it changes }
 
+  item:
+    fields:
+      grants: { type: "list<string>", default: [], doc: "Ids of spells whose lasting fields it gives its bearer while it is in use." }
+
   creature:
     derived:
       boons:
         type: list<spell>
         doc: The spells whose lasting effects are on it, each once.
         value: >-
-          self.effects.size() == 0 ? []
-            : cel.bind(all_of, self.effects.filter(e, e.suppressedFor == 0 && e.gives.size() > 0).map(e, e.gives[0]),
-              range(all_of.size()).filter(i, !range(i).exists(j, all_of[j].id == all_of[i].id)).map(i, all_of[i]))
+          self.effects.size() == 0 && (self.holds.size() == 0 || !self.holds.exists(i, i.grants.size() > 0)) ? []
+            : cel.bind(all_of, self.effects.filter(e, e.suppressedFor == 0 && e.gives.size() > 0).map(e, e.gives[0])
+                + (self.holds.size() == 0 || !self.holds.exists(i, i.grants.size() > 0) ? []
+                  : all.spell.filter(s, self.activeItems.exists(i, s.id in i.grants))),
+              range(all_of.size()).filter(i, !range(all_of.size()).exists(j, j > i && all_of[j].id == all_of[i].id)).map(i, all_of[i]))
       resisting: { sources: { spells: "self.boons.exists(b, t in b.resist)" } }
       immuneTo: { sources: { spells: "self.boons.exists(b, t in b.immune)" } }
       immuneToCondition: { sources: { spells: "self.boons.exists(b, c in b.proof)" } }
@@ -68,6 +76,7 @@ kinds:
       attackedWithDisadvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'disadvantage')" } }
       seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
       curDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
+      surefooted: { sources: { spells: "self.boons.exists(b, b.ignoresDifficult)" } }
       curBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
       curTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }
       shineBright: { sources: { spells: "([0] + self.boons.map(b, b.sheds)).max()" } }
