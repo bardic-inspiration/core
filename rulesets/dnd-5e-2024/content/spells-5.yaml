@@ -176,14 +176,12 @@ entries:
     fields: { classes: [sorcerer, wizard], name: Time Stop, level: 9, school: transmutation, form: special, reach: self, somatic: false, stopsTime: true }
   true-polymorph:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: shape, range: 30, material: true, variants: [wolf-stats], save: wis, crLimit: true, holdsShape: true, staysIfHeld: true, concentration: true, lasts: 3600 }
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: shape, range: 30, material: true, variants: [wolf-stats], anyForm: true, save: wis, crLimit: true, holdsShape: true, staysIfHeld: true, concentration: true, lasts: 3600 }
     links:
       - { rel: calls, to: wolf-stats }
   true-polymorph-object:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: own, range: 30, material: true, variants: [wolf-stats], frees: true, staysIfHeld: true, concentration: true, lasts: 3600 }
-    links:
-      - { rel: calls, to: wolf-stats }
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: own, range: 30, material: true, anyForm: true, frees: true, staysIfHeld: true, concentration: true, lasts: 3600 }
   true-polymorph-statue:
     kind: spell
     fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: save, range: 30, material: true, save: wis, toPlane: away, staysIfHeld: true, concentration: true, lasts: 3600 }

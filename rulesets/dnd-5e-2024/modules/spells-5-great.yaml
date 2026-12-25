@@ -508,6 +508,49 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  polymorphInto:
+    doc: >-
+      Ruled by the GM. Cast True Polymorph on a creature the GM names by its id, which takes the form of the stat block
+      the GM names, of any kind the match has. One of another side saves against it.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-polymorph' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      target: { type: string, in: "['']" }
+      variant: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - each: victim
+        in: >-
+          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range
+            && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            as: { works: works }
+          - if: works
+            then:
+              - call: reshape
+                with: { caster: actor, spell: spell, variant: variant, target: victim }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
   animateObject:
     doc: >-
       Ruled by the GM. True Polymorph turns an unattended object the GM names by its id into a creature no larger than
@@ -527,7 +570,7 @@ intents:
           cel.bind(m, reports.magicState[0].fields,
             poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       thing: { type: string, in: "['']" }
-      variant: { type: string, in: "spell.variants" }
+      variant: { type: string, in: "['']" }
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -535,7 +578,7 @@ intents:
       - each: it
         in: >-
           all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0
-            && spell.calls.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
+            && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
               && tables.crEighths[b.cr] <= tables.crEighths['9']))
         do:
           - set: { actor.action: "actor.action - 1" }
@@ -606,4 +649,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [raiseTsunami, revertCloud]
+  turn: [raiseTsunami, revertCloud, polymorphInto]
