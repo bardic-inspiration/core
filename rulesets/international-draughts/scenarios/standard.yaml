@@ -1,0 +1,71 @@
+# The standard opening: twenty men a side, white to move. The end conditions
+# live here: a player who cannot move loses, and the rest are draws.
+format: 4
+scenario: { id: standard, title: Standard game }
+ruleset: { id: international-draughts, version: 0.1.0 }
+
+seats:
+  white: { behavior: runner }
+  black: { behavior: keeper }
+
+entities:
+  - { id: white1, kind: piece, fields: { owner: white, pos: [0, 0] } }
+  - { id: white2, kind: piece, fields: { owner: white, pos: [2, 0] } }
+  - { id: white3, kind: piece, fields: { owner: white, pos: [4, 0] } }
+  - { id: white4, kind: piece, fields: { owner: white, pos: [6, 0] } }
+  - { id: white5, kind: piece, fields: { owner: white, pos: [8, 0] } }
+  - { id: white6, kind: piece, fields: { owner: white, pos: [1, 1] } }
+  - { id: white7, kind: piece, fields: { owner: white, pos: [3, 1] } }
+  - { id: white8, kind: piece, fields: { owner: white, pos: [5, 1] } }
+  - { id: white9, kind: piece, fields: { owner: white, pos: [7, 1] } }
+  - { id: white10, kind: piece, fields: { owner: white, pos: [9, 1] } }
+  - { id: white11, kind: piece, fields: { owner: white, pos: [0, 2] } }
+  - { id: white12, kind: piece, fields: { owner: white, pos: [2, 2] } }
+  - { id: white13, kind: piece, fields: { owner: white, pos: [4, 2] } }
+  - { id: white14, kind: piece, fields: { owner: white, pos: [6, 2] } }
+  - { id: white15, kind: piece, fields: { owner: white, pos: [8, 2] } }
+  - { id: white16, kind: piece, fields: { owner: white, pos: [1, 3] } }
+  - { id: white17, kind: piece, fields: { owner: white, pos: [3, 3] } }
+  - { id: white18, kind: piece, fields: { owner: white, pos: [5, 3] } }
+  - { id: white19, kind: piece, fields: { owner: white, pos: [7, 3] } }
+  - { id: white20, kind: piece, fields: { owner: white, pos: [9, 3] } }
+  - { id: black1, kind: piece, fields: { owner: black, pos: [0, 6] } }
+  - { id: black2, kind: piece, fields: { owner: black, pos: [2, 6] } }
+  - { id: black3, kind: piece, fields: { owner: black, pos: [4, 6] } }
+  - { id: black4, kind: piece, fields: { owner: black, pos: [6, 6] } }
+  - { id: black5, kind: piece, fields: { owner: black, pos: [8, 6] } }
+  - { id: black6, kind: piece, fields: { owner: black, pos: [1, 7] } }
+  - { id: black7, kind: piece, fields: { owner: black, pos: [3, 7] } }
+  - { id: black8, kind: piece, fields: { owner: black, pos: [5, 7] } }
+  - { id: black9, kind: piece, fields: { owner: black, pos: [7, 7] } }
+  - { id: black10, kind: piece, fields: { owner: black, pos: [9, 7] } }
+  - { id: black11, kind: piece, fields: { owner: black, pos: [0, 8] } }
+  - { id: black12, kind: piece, fields: { owner: black, pos: [2, 8] } }
+  - { id: black13, kind: piece, fields: { owner: black, pos: [4, 8] } }
+  - { id: black14, kind: piece, fields: { owner: black, pos: [6, 8] } }
+  - { id: black15, kind: piece, fields: { owner: black, pos: [8, 8] } }
+  - { id: black16, kind: piece, fields: { owner: black, pos: [1, 9] } }
+  - { id: black17, kind: piece, fields: { owner: black, pos: [3, 9] } }
+  - { id: black18, kind: piece, fields: { owner: black, pos: [5, 9] } }
+  - { id: black19, kind: piece, fields: { owner: black, pos: [7, 9] } }
+  - { id: black20, kind: piece, fields: { owner: black, pos: [9, 9] } }
+
+end:
+  - at: blocked
+    when: "game.blocked != ''"
+    outcome:
+      result: "'win'"
+      winner: "seats.filter(s, s != game.blocked).first()"
+  - when: game.repeated
+    outcome:
+      result: "'draw'"
+      why: "'repetition'"
+  # Twenty-five moves each.
+  - when: "game.quiet >= 50"
+    outcome:
+      result: "'draw'"
+      why: "'quiet'"
+  - when: "game.short > 0 && game.chased >= game.short"
+    outcome:
+      result: "'draw'"
+      why: "'chase'"
