@@ -7,7 +7,7 @@ proves it. An area of [`SPEC.md`](../SPEC.md).
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 What is built of it is described in [its page](../docs/rulesets/dnd-5e-2024.md):
-four modules, with stat blocks, weapons and spells in content documents.
+its modules, with stat blocks, weapons and spells in content documents.
 
 ## Goal
 
@@ -129,8 +129,16 @@ contagions, curses and environmental effects): see [the ruleset's page](../docs/
 
 Requires `[core, equipment, combat]`. Owns:
 
-It is built, but for the spell forms that last (terrain, summon, shapeshift), rituals, concentration and timed
-durations (`expiresAt` in seconds): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting).
+It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting). Left are what lasting spells still
+lack:
+
+- **Walls and barriers:** shape, pushing creatures aside, an object's Armor Class and Hit Points, what they block, and
+  what an opaque cover blocks of a light cast on an object.
+- **Illusions, sensors and triggers:** studying and touching an illusion, seeing and hearing from elsewhere, and a
+  stored spell its condition releases.
+- **Readied spells:** cast at once, held with Concentration and released on the trigger.
+- **Between castings:** which of two equally potent castings applies, and an effect Dispel Magic can't end.
+- **Telepathy**, Truesight against illusions and shapes, and curses.
 
 ### The `characters` module
 
@@ -173,21 +181,15 @@ in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-20
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) and the
-points an area that is over at once is offered are built.
+**What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) are built, and
+a lasting one is offered as one that is over at once is.
 
 **Shape.**
 
-- **What stays, or arrives** (a cloud, a wall, a summoned creature, a
-  teleport) is offered each cell in range that the ground holds up, as a flat
-  map would offer each square, with a [ranged](../docs/format.md#intents)
-  `up`: the feet above that cell, in steps of 5, to the first filled cell or
-  the end of the range. `up` is 0 for a spell whose text puts it on the
-  ground. A cell is offered when the caster has a line to it, or to a cell
-  above it that `up` can reach. A wall is aimed at its middle, and a prompt
-  then asks which of four ways it runs.
-- A creature that would arrive where its whole space doesn't fit appears in the
-  nearest free space that the caster has a line to.
+- **A summoned creature, a teleport and a wall** are offered each cell in range that the ground holds up, with a
+  [ranged](../docs/format.md#intents) `up`: the feet above that cell, in steps of 5. A wall is aimed at its middle, and a
+  prompt then asks which of four ways it runs. A summoned creature is offered only the cells beside a creature its
+  caster knows of.
 
 **Not changing.** What a ranged param is, and that a gate can't read one.
 
@@ -209,7 +211,6 @@ everything it replaced would have to be copied back.
   A [monster part](#monsters) attaches to the stat block, so a creature in that
   form has it, and `equipment` and `combat` add to the stat block what they add
   to a creature's statistics.
-- **A summon** creates a `creature` that names a stat block.
 - **`attack` is a private kind**, as `statBlock` is. No request lists one of either. A form
   and an attack are offered by key, as [contacts](../docs/format.md#attempts) of
   reports whose `subject` is the stat block or the attack.
@@ -217,8 +218,9 @@ everything it replaced would have to be copied back.
   stat block, and holds what the form keeps, what becomes of gear, when it ends,
   and whether its temporary hit points vanish. A creature has at most one, and
   taking another ends the first. `core`'s
-  [`shape`](../docs/rulesets/dnd-5e-2024.md#changed-forms) is built; `magic` adds the spell form
-  that makes one, and `druid` the Wild Shape intents.
+  [`shape`](../docs/rulesets/dnd-5e-2024.md#changed-forms) and the
+  [spell that makes one](../docs/rulesets/dnd-5e-2024.md#summoning-and-changing-shape) are built; `druid` adds the Wild
+  Shape intents.
 - **Each statistic has two values.** A creature's *own* comes from its fields, or
   from the stat block it was placed with. Its *current* one is the form's while
   it is in a form, as the table says, and its own otherwise. Each derived value
