@@ -65,7 +65,7 @@ describe('a group whose check fails', () => {
 });
 
 describe('every shipped scenario', () => {
-  const rulesets = ['holdem', 'battleship', 'checkers', 'chess', 'seven-card-stud', 'junkyard', 'dnd-5e-2024'];
+  for (const id of readdirSync(RULESETS_DIR).sort()) {
     const { registry, scenarios } = loadProject(join(RULESETS_DIR, id), { behaviorSets: ['default'] });
     for (const [name, scenario] of Object.entries(scenarios)) {
       it(`${id}/${name} is the same live, restored, forked and replayed`, () => {
