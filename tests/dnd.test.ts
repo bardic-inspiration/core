@@ -234,13 +234,13 @@ describe('referee seat', () => {
       expect(() => match.author('referee', changes)).toThrow(RuleError);
       expect(() => match.author('referee', changes)).toThrow(reason);
     };
-    refused([{ create: { kind: 'trap', fields: {} } }], /declares no kind "trap"/);
+    refused([{ create: { kind: 'snare', fields: {} } }], /declares no kind "snare"/);
     refused([{ set: { id: 'worg', field: 'mana', value: 3 } }], /no such address "worg\.mana"/);
     refused([{ set: { id: 'worg', field: 'hp', value: 'lots' } }], /"lots" is not a valid int/);
     refused([{ set: { id: 'worg', field: 'hp', value: 999 } }], /hp must be between 0 and its maximum/);
     refused([{ set: { id: 'worg', field: 'ability', key: 'luck', value: 3 } }], /no such address/);
     refused([{ link: { rel: 'wields', from: 'worg', to: 'scout' } }], /wields joins a creature to a weapon/);
-    refused([{ set: { id: 'scout', field: 'hp', value: 5 } }, { create: { kind: 'trap' } }], /declares no kind/);
+    refused([{ set: { id: 'scout', field: 'hp', value: 5 } }, { create: { kind: 'snare' } }], /declares no kind/);
     expect(match.state).toBe(before);
     expect(() => match.author('wild', [{ destroy: 'scout' }])).toThrow(/is not a referee/);
   });

@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 requires: [core, equipment]
 
 uses:
@@ -221,7 +221,7 @@ functions:
       cel.bind(room, roomAt(to, squares, digs),
         5 + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
           + (thronged || room < squares || spaceAt(to, room).exists(c, onMap(c)
-              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0)
+              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   # Jumps.
   jumpSteps:
@@ -261,7 +261,7 @@ functions:
   rough:
     params: { c: cell }
     type: bool
-    value: "onMap(c) && cel.bind(v, cellAt(c), v.low > 0 || v.terrain != 'open')"
+    value: "onMap(c) && cel.bind(v, cellAt(c), v.low > 0 || v.ice || v.hindering || v.terrain != 'open')"
   jumpEnds:
     doc: >-
       Where a jump might end: up to `long` squares along one of the eight directions, or up to `high` squares up, straight
@@ -409,7 +409,7 @@ functions:
     params: { watcher: creature, target: creature }
     type: bool
     value: >-
-      spaceAt(target.pos, target.takes).all(c, onMap(c) && (cellAt(c).obscure == 'light'
+      target.veiled || spaceAt(target.pos, target.takes).all(c, onMap(c) && (cellAt(c).obscure == 'light'
         || lightOn(c) == (watcher.curDarkvision >= feetBetween(watcher.pos, watcher.takes, c, 1) ? 0 : 1)))
   yoked:
     doc: A rider and its mount, which share a space.
@@ -486,6 +486,8 @@ space:
     grip: { type: grip, default: good, mutable: true, public: true }
     light: { type: light, default: bright, mutable: true, public: true }
     obscure: { type: obscure, default: none, mutable: true, public: true }
+    ice: { type: bool, default: false, mutable: true, public: true }
+    hindering: { type: bool, default: false, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
@@ -598,6 +600,7 @@ kinds:
       spider: { type: bool, value: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
+      veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
       speedHalved: { type: bool, combine: any, sources: { none: "false" }, doc: "Its speeds are halved. A module that halves them adds a source." }
       speeds:
         type: list<int>

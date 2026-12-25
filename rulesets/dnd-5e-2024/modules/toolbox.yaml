@@ -1,0 +1,1708 @@
+# The Gameplay Toolbox's hazards: traps, poisons, magical contagions, curses, weather and terrain, and mental stress.
+# Nothing on a turn offers any of it: the GM rules an intent on a creature (`adjudicate`), and the rest works by itself.
+# Every reaction is guarded, so a match with none of these pays nothing for them.
+format: 4
+module: { id: toolbox, title: Hazards }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+requires: [core, equipment, combat, magic, gear]
+
+enums:
+  poisonForm: [contact, ingested, inhaled, injury]
+  repeatAt: [none, start, daily]
+  curseKind: [none, demonic]
+  stressKind: [none, short, long, indefinite]
+  trapForm: [area, net, pit, darts, needle, stone]
+  trapTrigger: [plate, wire, lid, lock]
+  trapPart: [trigger, holes, glyph, meaning, aura]
+  disarmWay: [cut, wedge, deface, plug, pick]
+  zoneForm: [frigidWater, rain, snow, wind, sandstorm, fog, thinIce]
+
+tables:
+  # Pounds a creature weighs on thin ice, when its field doesn't say.
+  bodyWeight: { tiny: 10, small: 45, medium: 170, large: 800, huge: 4000, gargantuan: 16000 }
+
+globals:
+  # The seconds after midnight at which the match began, for what waits on the stroke of midnight.
+  startOfDay: { type: int, default: 0 }
+
+functions:
+  inZone:
+    doc: Whether a creature is in a zone of weather or water. One with no cells is everywhere, or all deep water for frigid water.
+    params: { who: creature, z: zone }
+    type: bool
+    value: >-
+      !z.dispersed && (z.cells.size() > 0 ? onPatch(who.pos, who.takes, z.cells)
+        : z.form != 'frigidWater' || submerged(who.pos, who.takes) || waterUnder(who.pos, who.takes))
+  onIce:
+    params: { at: cell, side: int }
+    type: bool
+    value: "side == 1 ? onMap(at) && cellAt(at).ice : spaceAt(at, side).exists(c, onMap(c) && cellAt(c).ice)"
+  stoneHits:
+    doc: Whether a creature's space meets the two-cell stone at `at`.
+    params: { who: creature, at: cell }
+    type: bool
+    value: "overlaps(who.pos, who.takes, at, 2)"
+
+kinds:
+  poison:
+    content: shared
+    fields:
+      name: { type: string }
+      form: { type: poisonForm }
+      price: { type: int, default: 0, doc: Its price a dose in Copper Pieces. }
+      dc: int
+      dice: { type: int, default: 0 }
+      die: { type: int, default: 6 }
+      half: { type: bool, default: false, doc: A success takes half the damage. }
+      poisons: { type: bool, default: false, doc: A failure gives the Poisoned condition. }
+      linked: { type: condition, default: none, doc: A condition it has while Poisoned in this way. }
+      worse: { type: condition, default: none, doc: A condition failing by 5 or more adds. }
+      lasts: { type: int, default: 0, doc: "Seconds the Poisoned condition lasts, or 0 until something ends it." }
+      lastsDice: { type: int, default: 0 }
+      lastsDie: { type: int, default: 6 }
+      lastsUnit: { type: int, default: 3600, doc: Seconds each point of those dice is. }
+      endsAtTurnEnd: { type: bool, default: false, doc: A save at each turn end ends it. }
+      repeatAt: { type: repeatAt, default: none }
+      repeatDice: { type: int, default: 0 }
+      repeatDie: { type: int, default: 6 }
+      successes: { type: int, default: 0, doc: Saves that end a repeating poison. }
+      wakes: { type: bool, default: false, doc: Damage wakes whom it put to sleep. }
+      shaken: { type: bool, default: false, doc: Another's action can shake it awake. }
+      noHealing: { type: bool, default: false, doc: Its damage can't be healed while it lasts. }
+      midnight: { type: bool, default: false, doc: It does nothing until midnight. }
+      slows: { type: bool, default: false, doc: Speed is halved while Poisoned in this way. }
+      honest: { type: bool, default: false, doc: The Poisoned can't knowingly lie. }
+
+  contagion:
+    content: shared
+    fields:
+      name: { type: string }
+      hosts: { type: list<creatureType>, doc: The creature types it infects. }
+      immuneTags: { type: list<string>, default: [], doc: "Creatures of these tags, such as gnomes, can't catch it." }
+      dc: { type: int, doc: The save against catching it. }
+      incubationDie: { type: int, default: 0, doc: "Days of incubation are a die of this size, or none." }
+      fatigue: { type: bool, default: false, doc: It gives a level of Exhaustion that stays while it does. }
+      laughter: { type: bool, default: false, doc: Damage sets off uncontrollable laughter. }
+      cureDc: { type: int, default: 0 }
+      cureSaves: { type: int, default: 0, doc: Successful saves after Long Rests that end it. }
+      immunity: { type: int, default: 0, doc: Seconds of immunity after it is cured. }
+      daily: { type: bool, default: false, doc: A save at each dawn raises or lowers its Exhaustion. }
+      weakness: { type: bool, default: false, doc: "Hit Point Dice restore half while Exhausted." }
+      restless: { type: bool, default: false, doc: "A Long Rest restores no Hit Points or Exhaustion while Exhausted." }
+      blinds: { type: bool, default: false }
+      spreadFeet: { type: int, default: 0, doc: "Who starts a turn this close must save or catch it." }
+      spreadDc: { type: int, default: 0 }
+      touchDc: { type: int, default: 0, doc: Skin contact with the infected forces this save. }
+      magicEnds: { type: bool, default: false }
+      ointmentCures: { type: int, default: 0, doc: "Seconds of suppression by ointment that end it, or 0." }
+
+  trap:
+    doc: A trap set on the map. A scenario places it from content and gives it its cells.
+    fields:
+      name: string
+      form: trapForm
+      trigger: trapTrigger
+      cells: { type: list<cell>, default: [], doc: "The squares whose entering sets it off: on a plate, wire or lid; for a lock, where it is." }
+      lid: { type: list<cell>, default: [], doc: The floor under those squares that a pit opens. }
+      area: { type: list<cell>, default: [], doc: "What it strikes: under the ceiling, the cone, the darts' path." }
+      bottom: { type: list<cell>, default: [], doc: "The floor of a pit, where its spikes are." }
+      lidded: { type: list<cell>, default: [], doc: "The walls of a pit, which are smooth once it opens." }
+      saveAbility: { type: ability, default: dex }
+      dc: { type: int, default: 0 }
+      dice: { type: int, default: 0 }
+      die: { type: int, default: 6 }
+      damageType: { type: damageType, default: bludgeoning }
+      spikeDice: { type: int, default: 0 }
+      spikeDie: { type: int, default: 8 }
+      rubble: { type: bool, default: false, doc: What it strikes becomes Difficult Terrain. }
+      poisonLasts: { type: int, default: 0 }
+      escapeDc: { type: int, default: 0, doc: The check that frees a creature from its Net. }
+      netHp: { type: int, default: 5 }
+      netAc: { type: int, default: 10 }
+      resets: { type: bool, default: false, doc: It is ready again at the start of the next turn. }
+      most: { type: int, default: 0, doc: "Times a resetting trap works, or 0 without limit." }
+      magical: { type: bool, default: false }
+      findDc: { type: int, default: 0, doc: "The check that finds the trigger, or the wire or the needle." }
+      findSkill: { type: skill, default: perception }
+      holesDc: { type: int, default: 0 }
+      glyphDc: { type: int, default: 0 }
+      meaningDc: { type: int, default: 0 }
+      pickDc: { type: int, default: 0, doc: The Sleight of Hand check that disarms it. }
+      key: { type: string, default: "", doc: The id of the item that opens its lock safely. }
+      body: { type: string, default: "", doc: "The id of the object that is the stone, which stops when it is destroyed." }
+      speed: { type: int, default: 60, doc: The feet a rolling stone moves on its turn. }
+      initiativeBonus: { type: int, default: 8 }
+      heading: { type: cell, default: [1, 0], carry: true, doc: The step a stone takes. }
+      start: { type: cell, default: [0, 0], doc: Where the released stone appears. }
+      bends: { type: list<cell>, default: [], doc: Where curved passages turn the stone. }
+      turns: { type: list<cell>, default: [], doc: The heading it takes at each bend. }
+      uses: { type: int, default: 0, carry: true }
+      armed: { type: bool, default: true, carry: true }
+      wedged: { type: bool, default: false, carry: true }
+      held: { type: bool, default: false, carry: true, doc: Arcane Lock or the like holds its lid shut. }
+      defused: { type: bool, default: false, carry: true }
+      found: { type: list<string>, default: [], carry: true, doc: "What has been found of it, as `creature:part`." }
+      rolling: { type: bool, default: false, carry: true }
+      at: { type: cell, default: [0, 0], carry: true }
+      initiative: { type: int, default: 0, carry: true }
+      moved: { type: int, default: 0, carry: true, doc: The last round the stone moved in. }
+      pace: { type: int, default: -1, carry: true, doc: "Its feet a turn once slowed, or -1 as made." }
+
+  zone:
+    doc: Weather or water over some cells.
+    fields:
+      name: string
+      form: zoneForm
+      cells: { type: list<cell>, default: [], doc: "Where it is, or everywhere when empty." }
+      load: { type: int, default: 0, carry: true, doc: "Pounds thin ice bears, rolled when first stood on." }
+      broken: { type: bool, default: false, carry: true }
+      dispersed: { type: bool, default: false, carry: true }
+
+  item:
+    fields:
+      toxin: { type: "list<poison>", default: [], doc: The poison of which it is a dose. }
+      smeared: { type: "list<poison>", default: [], carry: true, doc: Contact poison on it. }
+      spike: { type: bool, default: false, doc: "An Iron Spike or the like, to wedge a plate or lid." }
+      sharp: { type: bool, default: false, doc: A sharp tool. }
+      enclosed: { type: bool, default: false, doc: "Its flame is enclosed, as a lantern's." }
+      ointment: { type: bool, default: false, doc: A dose of ointment against Sight Rot. }
+
+  effect:
+    fields:
+      toxin: { type: "list<poison>", default: [] }
+      plague: { type: "list<contagion>", default: [] }
+      curse: { type: curseKind, default: none }
+      stress: { type: stressKind, default: none }
+      hampers: { type: list<ability>, default: [], doc: Ability checks it gives Disadvantage on. }
+      left: { type: int, default: -1, carry: true, doc: "Seconds it has left, or -1." }
+      nextIn: { type: int, default: -1, carry: true, doc: Seconds to the next daily save. }
+      got: { type: int, default: 0, carry: true, doc: Successful saves against it. }
+      drew: { type: int, default: 0, carry: true, doc: "Damage it dealt that can't be healed." }
+      onWeapon: { type: string, default: "", doc: "The weapon or ammunition an injury poison is on." }
+      dormant: { type: bool, default: false, carry: true, doc: "Incubating, or waiting on midnight." }
+      wakeful: { type: bool, default: false, carry: true, doc: Damage ends the Unconscious it gives. }
+      shakable: { type: bool, default: false, carry: true }
+      immunity: { type: bool, default: false, doc: A protection against the contagion in `plague`. }
+      shields: { type: string, default: "", doc: "The id of the one infected creature it protects against, or empty for all." }
+      favored: { type: bool, default: false, doc: Advantage on saves against contagions. }
+      salved: { type: int, default: 0, carry: true, doc: Seconds ointment has suppressed it. }
+      gm: { type: string, default: "", carry: true, doc: The seat that plays a demon. }
+      ownSeat: { type: string, default: "", carry: true }
+      controlled: { type: bool, default: false, carry: true }
+      fresh: { type: bool, default: false, carry: true, doc: It took control during this turn. }
+    derived:
+      poisoning: { type: bool, value: "self.toxin.size() > 0 && !self.dormant && self.condition == 'poisoned'" }
+
+  creature:
+    fields:
+      venom: { type: "list<poison>", default: [], doc: The poison that can be harvested from it. }
+      harvested: { type: bool, default: false, carry: true }
+      bears: { type: "list<contagion>", default: [], doc: Contagions it carries without ailing. }
+      weight: { type: int, default: 0, doc: "Its own weight in pounds, or 0 for one of its size." }
+      altitude: { type: int, default: 0, carry: true, doc: Feet above sea level. }
+      aloft: { type: int, default: 0, carry: true, doc: "Seconds spent at 10,000 feet or higher." }
+      highborn: { type: bool, default: false, doc: "Native to heights above 20,000 feet." }
+      heatHours: { type: int, default: 0, carry: true }
+      deepHours: { type: int, default: 0, carry: true }
+      immersed: { type: int, default: 0, carry: true, doc: Seconds in frigid water. }
+      coldAdapted: { type: bool, default: false, doc: Naturally adapted to ice-cold water. }
+      windblown: { type: bool, default: false, carry: true, doc: It is making a ranged attack in strong wind. }
+      sweltering: { type: bool, default: false, carry: true, doc: Armor hampers the heat save it is making. }
+    derived:
+      acclimated:
+        type: bool
+        value: "self.highborn || (self.aloft >= 2592000 && self.altitude <= 20000)"
+      watchesNatural: { sources: { curse: "self.effects.size() > 0 && self.effects.exists(e, e.curse == 'demonic' && !e.controlled)" } }
+      travelHourCost: { sources: { altitude: "self.altitude >= 10000 && !self.acclimated ? 1 : 0" } }
+      veiled: { sources: { weather: "self.lightlyObscured" } }
+      speedHalved: { sources: { poison: "self.effects.size() > 0 && self.effects.exists(e, e.poisoning && e.toxin[0].slows)" } }
+      honestOnly: { type: bool, value: "self.effects.exists(e, e.poisoning && e.toxin[0].honest)" }
+      unhealable:
+        sources:
+          poison: "self.effects.filter(e, e.poisoning && e.toxin[0].noHealing).map(e, e.drew).sum()"
+      lingering:
+        sources:
+          fever: "self.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].fatigue && !e.plague[0].daily).size()"
+      poorRecovery:
+        sources:
+          plague: "self.exhaustion > 0 && self.effects.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].weakness)"
+      noRestRecovery:
+        sources:
+          plague: "self.exhaustion > 0 && self.effects.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].restless)"
+      lightlyObscured:
+        type: bool
+        doc: Heavy rain or snow is around it.
+        value: "all.zone.exists(z, (z.form == 'rain' || z.form == 'snow') && inZone(self, z))"
+
+procedures:
+  subject:
+    doc: A creature is subjected to a poison, which its save resists.
+    params: { target: creature, toxin: poison, by: creature }
+    do:
+      - if: "!target.dead"
+        then:
+          - if: toxin.midnight
+            then:
+              - create:
+                  kind: effect
+                  as: waiting
+                  fields:
+                    source: by
+                    toxin: "[toxin]"
+                    dormant: true
+                    left: "86400 - (game.startOfDay + game.time) % 86400"
+              - link: { rel: affects, from: waiting, to: target }
+            else:
+              - call: sicken
+                with: { target: target, toxin: toxin, by: by }
+
+  sicken:
+    doc: The save a poison forces, and what comes of it.
+    params: { target: creature, toxin: poison, by: creature }
+    do:
+      - set: { game.saveAgainst: "'poisoned'" }
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: toxin.dc }
+        as: { saved: saved, margin: margin }
+      - set: { game.saveAgainst: "'none'" }
+      - let: { before: "target.hp", damage: 0 }
+      - if: "toxin.dice > 0 && (!saved || toxin.half)"
+        then:
+          - roll: { as: rolled, n: toxin.dice, d: toxin.die }
+          - let: { damage: "saved ? floorDiv(rolled, 2) : rolled" }
+          - call: harm
+            with: { by: target, target: target, amount: damage, damageType: "'poison'" }
+      - if: "!saved && !target.dead && (toxin.poisons || toxin.repeatAt != 'none')"
+        then:
+          - let: { sick: "toxin.poisons" }
+          - if: "!sick || !target.immuneToCondition['poisoned']"
+            then:
+              - let: { span: toxin.lasts }
+              - if: "toxin.lastsDice > 0"
+                then:
+                  - roll: { as: hours, n: toxin.lastsDice, d: toxin.lastsDie }
+                  - let: { span: "hours * toxin.lastsUnit" }
+              - let: { second: toxin.linked }
+              - if: "toxin.worse != 'none' && margin >= 5"
+                then:
+                  - let: { second: toxin.worse }
+              - if: "second != 'none' && target.immuneToCondition[second]"
+                then:
+                  - let: { second: "'none'" }
+              - create:
+                  kind: effect
+                  as: sickness
+                  fields:
+                    condition: "toxin.poisons ? 'poisoned' : 'none'"
+                    also: second
+                    source: by
+                    toxin: "[toxin]"
+                    ends: "toxin.endsAtTurnEnd ? 'saveAtTurnEnd' : 'never'"
+                    save: "'con'"
+                    dc: toxin.dc
+                    left: "span > 0 ? span : -1"
+                    nextIn: "toxin.repeatAt == 'daily' ? 86400 : -1"
+                    drew: "toxin.noHealing ? before - target.hp : 0"
+                    wakeful: "toxin.wakes && second == 'unconscious'"
+                    shakable: "toxin.shaken && second == 'unconscious'"
+              - link: { rel: affects, from: sickness, to: target }
+              - if: "toxin.poisons"
+                then:
+                  - emit: condition.gained
+                    with: { target: target, condition: "'poisoned'" }
+              - if: "second != 'none'"
+                then:
+                  - emit: condition.gained
+                    with: { target: target, condition: second }
+
+  repeatDose:
+    doc: A repeating poison's next save.
+    params: { target: creature, sickness: effect }
+    do:
+      - each: toxin
+        in: sickness.toxin
+        do:
+          - set: { game.saveAgainst: "'poisoned'" }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: toxin.dc }
+            as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
+          - if: saved
+            then:
+              - set: { sickness.got: "sickness.got + 1" }
+              - if: "sickness.got >= toxin.successes"
+                then:
+                  - destroy: sickness
+            else:
+              - if: "toxin.repeatDice > 0"
+                then:
+                  - roll: { as: rolled, n: toxin.repeatDice, d: toxin.repeatDie }
+                  - let: { before: "target.hp" }
+                  - call: harm
+                    with: { by: target, target: target, amount: rolled, damageType: "'poison'" }
+                  - if: toxin.noHealing
+                    then:
+                      - set: { sickness.drew: "sickness.drew + before - target.hp" }
+
+  expose:
+    doc: A creature meets a contagion, and saves against catching it.
+    params: { target: creature, plague: contagion, dc: int, from: string }
+    do:
+      - if: >-
+          !target.dead && target.ownCreatureType in plague.hosts && !plague.immuneTags.exists(t, t in target.ownTags)
+            && !target.effects.exists(e, e.plague.size() > 0 && e.plague[0].id == plague.id
+              && (!e.immunity || e.shields == '' || e.shields == from))
+        then:
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - if: "from != ''"
+                then:
+                  - create: { kind: effect, as: proof, fields: { source: target, plague: "[plague]", immunity: true, shields: from, left: 86400 } }
+                  - link: { rel: affects, from: proof, to: target }
+            else:
+              - let: { days: 0 }
+              - if: "plague.incubationDie > 0"
+                then:
+                  - roll: { as: rolled, d: plague.incubationDie }
+                  - let: { days: rolled }
+              - create:
+                  kind: effect
+                  as: sickness
+                  fields: { source: target, plague: "[plague]", dormant: "days > 0", left: "days > 0 ? days * 86400 : -1" }
+              - link: { rel: affects, from: sickness, to: target }
+              - if: "days == 0"
+                then:
+                  - call: ail
+                    with: { target: target, sickness: sickness }
+
+  ail:
+    doc: A contagion's effects start.
+    params: { target: creature, sickness: effect }
+    do:
+      - set: { sickness.dormant: false, sickness.left: -1 }
+      - each: plague
+        in: sickness.plague
+        do:
+          - if: plague.blinds
+            then:
+              - if: "!target.immuneToCondition['blinded']"
+                then:
+                  - set: { sickness.condition: "'blinded'" }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'blinded'" }
+          - if: plague.fatigue
+            then:
+              - call: exhaust
+                with: { creature: target, levels: 1 }
+
+  recover:
+    doc: A contagion ends on a creature, with what immunity that gives.
+    params: { target: creature, sickness: effect }
+    do:
+      - each: plague
+        in: sickness.plague
+        do:
+          - if: "plague.immunity > 0"
+            then:
+              - create: { kind: effect, as: proof, fields: { source: target, plague: "[plague]", immunity: true, left: plague.immunity } }
+              - link: { rel: affects, from: proof, to: target }
+          - if: "plague.fatigue && !plague.daily && !sickness.dormant"
+            then:
+              - set: { target.exhaustion: "max(0, target.exhaustion - 1)" }
+      - destroy: sickness
+
+  liftCurse:
+    doc: What removes a curse ends it, and gives back control.
+    params: { target: creature }
+    do:
+      - each: hex
+        in: "target.effects.filter(e, e.curse != 'none')"
+        do:
+          - call: release
+            with: { target: target, hex: hex }
+          - destroy: hex
+
+  release:
+    doc: A demon gives up control.
+    params: { target: creature, hex: effect }
+    do:
+      - if: hex.controlled
+        then:
+          - set: { target.seat: hex.ownSeat }
+          - set: { hex.controlled: false, hex.fresh: false }
+
+  flames:
+    doc: Heavy rain and strong wind put out open flames, and strong wind disperses fog.
+    do:
+      - let: { rains: "all.zone.filter(z, z.form == 'rain')", winds: "all.zone.filter(z, z.form == 'wind' || z.form == 'sandstorm')" }
+      - if: "rains.size() > 0 || winds.size() > 0"
+        then:
+          - each: who
+            in: "all.creature.filter(c, rains.exists(z, inZone(c, z)) || winds.exists(z, inZone(c, z)))"
+            do:
+              - each: flame
+                in: "who.holds.filter(i, i.lit && !i.enclosed)"
+                do:
+                  - set: { flame.lit: false }
+              - call: douse
+                with: { creature: who }
+          - each: pool
+            in: "all.patch.filter(p, p.burning)"
+            do:
+              - if: "(rains + winds).exists(z, z.cells.size() == 0 || z.cells.exists(c, c in pool.cells))"
+                then:
+                  - set: { pool.burning: false }
+          - if: "winds.size() > 0"
+            then:
+              - each: cloud
+                in: "all.zone.filter(z, z.form == 'fog' && !z.dispersed)"
+                do:
+                  - if: "winds.exists(w, w.cells.size() == 0 || cloud.cells.size() == 0 || w.cells.exists(c, c in cloud.cells))"
+                    then:
+                      - set: { cloud.dispersed: true }
+                      - each: square
+                        in: cloud.cells
+                        do:
+                          - at: square
+                            set: { obscure: "'none'" }
+
+  slip:
+    doc: Slippery ice throws down who moves onto it, once a turn, or starts a turn on it.
+    params: { who: creature }
+    do:
+      - if: "!who.defeated && who.hold == 'ground' && !who.riding && !who.prone && !('ice' in who.hazarded) && onIce(who.pos, who.takes)"
+        then:
+          - set: { who.hazarded: "who.hazarded + ['ice']" }
+          - call: savingThrow
+            with: { creature: who, ability: "'dex'", dc: 10 }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - call: impose
+                with: { target: who, condition: "'prone'", source: who, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  creak:
+    doc: Thin ice breaks when the weight on it passes what it bears, and whoever is on it goes through.
+    do:
+      - each: sheet
+        in: "all.zone.filter(z, z.form == 'thinIce' && !z.broken)"
+        do:
+          - let: { on: "all.creature.filter(c, c.hold == 'ground' && onPatch(c.pos, c.takes, sheet.cells))" }
+          - if: "on.size() > 0"
+            then:
+              - if: "sheet.load == 0"
+                then:
+                  - roll: { as: rolled, n: 3, d: 10 }
+                  - set: { sheet.load: "rolled * 10" }
+              - if: "on.map(c, (c.weight > 0 ? c.weight : tables.bodyWeight[c.curSize]) + c.carried).sum() > sheet.load"
+                then:
+                  - set: { sheet.broken: true }
+                  - each: square
+                    in: sheet.cells
+                    do:
+                      - at: square
+                        set: { terrain: "'water'", ice: false }
+                  - each: sunk
+                    in: on
+                    do:
+                      - call: fall
+                        with: { who: sunk }
+
+  snap:
+    doc: A trap goes off.
+    params: { trap: trap, by: creature }
+    do:
+      - if: "trap.armed && !trap.wedged && !trap.defused && !trap.held && (trap.most == 0 || trap.uses < trap.most)"
+        then:
+          - set: { trap.armed: false, trap.uses: "trap.uses + 1" }
+          - if: "trap.form == 'area' || trap.form == 'darts'"
+            then:
+              - call: strikeArea
+                with: { trap: trap }
+          - if: "trap.form == 'net'"
+            then:
+              - call: dropNet
+                with: { trap: trap, by: by }
+          - if: "trap.form == 'needle'"
+            then:
+              - set: { game.saveAgainst: "'poisoned'" }
+              - call: savingThrow
+                with: { creature: by, ability: trap.saveAbility, dc: trap.dc }
+                as: { saved: saved }
+              - set: { game.saveAgainst: "'none'" }
+              - roll: { as: rolled, n: trap.dice, d: trap.die }
+              - call: harm
+                with: { by: by, target: by, amount: "saved ? floorDiv(rolled, 2) : rolled", damageType: trap.damageType }
+              - if: "!saved"
+                then:
+                  - call: impose
+                    with: { target: by, condition: "'poisoned'", source: by, ends: "'never'", lasts: trap.poisonLasts, knockedOut: false, asleep: false }
+          - if: "trap.form == 'pit'"
+            then:
+              - each: square
+                in: trap.lid
+                do:
+                  - at: square
+                    set: { terrain: "'open'" }
+              - each: side
+                in: trap.lidded
+                do:
+                  - at: side
+                    set: { grip: "'none'" }
+              - call: settle
+          - if: "trap.form == 'stone'"
+            then:
+              - roll: { as: first, d: 20 }
+              - set: { trap.rolling: true, trap.at: trap.start, trap.initiative: "first + trap.initiativeBonus", trap.moved: 0 }
+              - call: place
+                with: { trap: trap, there: true }
+              - call: crush
+                with: { trap: trap }
+
+  strikeArea:
+    doc: Everyone in a trap's area saves against its damage, rolled once; a dart trap rolls its darts for each.
+    params: { trap: trap }
+    do:
+      - let: { total: 0 }
+      - if: "trap.form == 'area'"
+        then:
+          - roll: { as: rolled, n: trap.dice, d: trap.die }
+          - let: { total: rolled }
+      - each: who
+        in: "all.creature.filter(c, !c.dead && onPatch(c.pos, c.takes, trap.area))"
+        do:
+          - call: shelter
+            with: { from: "trap.cells.size() > 0 ? trap.cells[0] : who.pos", side: 1, target: who }
+          - call: savingThrow
+            with: { creature: who, ability: trap.saveAbility, dc: trap.dc }
+            as: { saved: saved }
+          - set: { game.saveCover: 0 }
+          - if: "trap.form == 'area'"
+            then:
+              - call: harm
+                with: { by: who, target: who, amount: "saved ? floorDiv(total, 2) : total", damageType: trap.damageType }
+            else:
+              - if: "!saved"
+                then:
+                  - roll: { as: darts, d: 3 }
+                  - each: dart
+                    in: "range(darts)"
+                    do:
+                      - roll: { as: hurt, n: trap.dice, d: trap.die }
+                      - call: harm
+                        with: { by: who, target: who, amount: hurt, damageType: trap.damageType }
+      - if: trap.rubble
+        then:
+          - each: square
+            in: trap.area
+            do:
+              - if: "onMap(square) && cellAt(square).terrain == 'open'"
+                then:
+                  - at: square
+                    set: { terrain: "'difficult'" }
+
+  dropNet:
+    params: { trap: trap, by: creature }
+    do:
+      - if: "tables.sizeRank[by.curSize] < tables.sizeRank['huge']"
+        then:
+          - set: { game.saveAgainst: "'restrained'" }
+          - call: savingThrow
+            with: { creature: by, ability: "'dex'", dc: trap.dc }
+            as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
+          - if: "!saved && !by.immuneToCondition['restrained']"
+            then:
+              - create:
+                  kind: item
+                  as: net
+                  fields: { name: "'Net'", ac: trap.netAc, hp: trap.netHp, hpMax: trap.netHp, immuneDamage: "['bludgeoning']", weight: 3 }
+              - create:
+                  kind: effect
+                  as: mesh
+                  fields: { condition: "'restrained'", source: by, bond: true, item: net.id, othersFree: true, escapeSkill: "'athletics'", escapeDc: trap.escapeDc }
+              - link: { rel: affects, from: mesh, to: by }
+              - emit: condition.gained
+                with: { target: by, condition: "'restrained'" }
+
+  place:
+    doc: Marks, or clears, the Difficult Terrain of the space a rolling stone fills.
+    params: { trap: trap, there: bool }
+    do:
+      - each: square
+        in: "spaceAt(trap.at, 2).filter(c, onMap(c))"
+        do:
+          - at: square
+            set: { hindering: there }
+
+  crush:
+    doc: Whoever the stone's space meets saves, once a turn.
+    params: { trap: trap }
+    do:
+      - each: who
+        in: "all.creature.filter(c, !c.dead && !(trap.id in c.hazarded) && stoneHits(c, trap.at))"
+        do:
+          - set: { who.hazarded: "who.hazarded + [trap.id]" }
+          - call: savingThrow
+            with: { creature: who, ability: trap.saveAbility, dc: trap.dc }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - roll: { as: rolled, n: trap.dice, d: trap.die }
+              - call: harm
+                with: { by: who, target: who, amount: rolled, damageType: trap.damageType }
+              - call: impose
+                with: { target: who, condition: "'prone'", source: who, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  trundle:
+    doc: The stone's turn.
+    params: { trap: trap }
+    do:
+      - set: { trap.moved: game.round }
+      - if: "trap.body != '' && !all.thing.exists(t, t.id == trap.body)"
+        then:
+          - set: { trap.rolling: false }
+          - call: place
+            with: { trap: trap, there: false }
+      - each: any
+        in: all.creature
+        do:
+          - set: { any.hazarded: "any.hazarded.filter(h, h != trap.id)" }
+      - let: { steps: "floorDiv(trap.pace < 0 ? trap.speed : trap.pace, 5)" }
+      - each: step
+        in: "range(steps)"
+        do:
+          - if: trap.rolling
+            then:
+              - let: { heading: trap.heading }
+              - each: bend
+                in: "range(trap.bends.size()).filter(i, trap.bends[i] == trap.at)"
+                do:
+                  - set: { trap.heading: "trap.turns[bend]" }
+              - let: { next: "trap.at.offset(trap.heading.x, trap.heading.y, 0)" }
+              - if: "!fits(next, 2, false)"
+                then:
+                  - set: { trap.rolling: false }
+                  - call: place
+                    with: { trap: trap, there: false }
+                else:
+                  - call: place
+                    with: { trap: trap, there: false }
+                  - set: { trap.at: next }
+                  - call: place
+                    with: { trap: trap, there: true }
+                  - call: crush
+                    with: { trap: trap }
+
+  inspect:
+    doc: A check to find one part of a trap, which tells nothing unless it succeeds.
+    params: { who: creature, trap: trap, part: trapPart, dc: int, skill: skill, ability: ability }
+    do:
+      - call: abilityTest
+        with: { creature: who, ability: ability, skills: "[skill]", dc: dc, advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: who, total: total, dc: dc, success: success }
+      - if: success
+        then:
+          - set: { trap.found: "trap.found + [who.id + ':' + string(part)]" }
+
+  spendAction:
+    doc: In a battle, what is done takes the action; outside one, nothing.
+    params: { who: creature }
+    returns: { paid: bool }
+    do:
+      - let: { paid: "!who.acting || who.action > 0" }
+      - if: "who.acting && who.action > 0"
+        then:
+          - set: { who.action: "who.action - 1" }
+
+reactions:
+  - on: creature.entered
+    doc: Traps, the rolling stone, spikes and slippery ice work on who arrives.
+    do:
+      - if: "all.trap.size() > 0"
+        then:
+          - each: trap
+            in: >-
+              all.trap.filter(t, t.trigger != 'lock' && !creature.riding && (creature.hold == 'ground')
+                && !(t.id in creature.hazarded)
+                && onPatch(creature.pos, creature.takes, t.cells) && !onPatch(from, creature.takes, t.cells)
+                && !(t.trigger == 'wire' && (creature.id + ':trigger') in t.found))
+            do:
+              - set: { creature.hazarded: "creature.hazarded + [trap.id]" }
+              - call: snap
+                with: { trap: trap, by: creature }
+          - each: trap
+            in: "all.trap.filter(t, t.spikeDice > 0 && !t.armed && from.z > creature.pos.z && from.x == creature.pos.x && from.y == creature.pos.y && onPatch(creature.pos, creature.takes, t.bottom))"
+            do:
+              - roll: { as: spikes, n: trap.spikeDice, d: trap.spikeDie }
+              - call: harm
+                with: { by: creature, target: creature, amount: spikes, damageType: "'piercing'" }
+          - each: trap
+            in: "all.trap.filter(t, t.rolling && stoneHits(creature, t.at))"
+            do:
+              - call: crush
+                with: { trap: trap }
+      - call: slip
+        with: { who: creature }
+      - if: "all.zone.size() > 0"
+        then:
+          - call: creak
+          - call: flames
+
+  - on: turn.start
+    doc: Traps reset, the stone rolls on its initiative, and what a turn's start brings.
+    do:
+      - if: "all.trap.size() > 0"
+        then:
+          - each: trap
+            in: "all.trap.filter(t, t.resets && !t.armed && (t.most == 0 || t.uses < t.most))"
+            do:
+              - set: { trap.armed: true }
+          - each: trap
+            in: "all.trap.filter(t, t.rolling && t.moved < game.round && t.initiative > actor.initiative)"
+            do:
+              - call: trundle
+                with: { trap: trap }
+          # A statue's plate works on who starts a turn on it.
+          - each: trap
+            in: "all.trap.filter(t, t.form == 'area' && t.resets && actor.hold == 'ground' && onPatch(actor.pos, actor.takes, t.cells))"
+            do:
+              - call: snap
+                with: { trap: trap, by: actor }
+      - call: slip
+        with: { who: actor }
+      - if: "all.zone.size() > 0"
+        then:
+          - call: flames
+      - if: "actor.effects.size() > 0"
+        then:
+          - each: sickness
+            in: "actor.effects.filter(e, e.toxin.size() > 0 && !e.dormant && e.toxin[0].repeatAt == 'start')"
+            do:
+              - call: repeatDose
+                with: { target: actor, sickness: sickness }
+      - if: "all.effect.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].spreadFeet > 0)"
+        then:
+          - each: sickness
+            in: "all.effect.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].spreadFeet > 0)"
+            do:
+              - each: ill
+                in: "all.creature.filter(c, c.id != actor.id && !c.dead && c.effects.exists(e, e.id == sickness.id) && atFeet(actor, c, sickness.plague[0].spreadFeet))"
+                do:
+                  - call: expose
+                    with: { target: actor, plague: "sickness.plague[0]", dc: "sickness.plague[0].spreadDc", from: ill.id }
+
+  - on: turn.end
+    doc: A flyer in strong wind must land or fall, and a demon's hold is saved against.
+    do:
+      - if: "all.zone.size() > 0 && actor.hold == 'flying' && all.zone.exists(z, (z.form == 'wind' || z.form == 'sandstorm') && inZone(actor, z))"
+        then:
+          - set: { actor.hold: "'ground'" }
+          - call: fall
+            with: { who: actor }
+      - each: hex
+        in: "actor.effects.filter(e, e.curse == 'demonic' && e.controlled)"
+        do:
+          - if: hex.fresh
+            then:
+              - set: { hex.fresh: false }
+            else:
+              - call: savingThrow
+                with: { creature: actor, ability: "'cha'", dc: 15 }
+                as: { saved: saved }
+              - if: saved
+                then:
+                  - call: release
+                    with: { target: actor, hex: hex }
+
+  - on: d20.settled
+    doc: A 1 on a D20 Test gives the demon control.
+    when: "natural == 1 && roller.effects.exists(e, e.curse == 'demonic' && !e.controlled)"
+    do:
+      - each: hex
+        in: "roller.effects.filter(e, e.curse == 'demonic' && !e.controlled)"
+        do:
+          - set: { hex.controlled: true, hex.fresh: roller.acting, hex.ownSeat: roller.seat }
+          - if: "hex.gm != ''"
+            then:
+              - set: { roller.seat: hex.gm }
+
+  - on: rest.finished
+    doc: After a Long Rest, saves against a curse and a contagion.
+    when: "long && creature.effects.size() > 0"
+    do:
+      - each: hex
+        in: "creature.effects.filter(e, e.curse == 'demonic')"
+        do:
+          - call: savingThrow
+            with: { creature: creature, ability: "'cha'", dc: 15 }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - call: release
+                with: { target: creature, hex: hex }
+              - destroy: hex
+      - each: sickness
+        in: "creature.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].cureSaves > 0)"
+        do:
+          - call: savingThrow
+            with: { creature: creature, ability: "'con'", dc: "sickness.plague[0].cureDc" }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - set: { sickness.got: "sickness.got + 1" }
+              - if: "sickness.got >= sickness.plague[0].cureSaves"
+                then:
+                  - call: recover
+                    with: { target: creature, sickness: sickness }
+
+  - on: dawn.broke
+    doc: Sewer Plague's daily save.
+    do:
+      - each: who
+        in: "all.creature.filter(c, !c.dead && c.effects.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].daily))"
+        do:
+          - each: sickness
+            in: "who.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].daily)"
+            do:
+              - call: savingThrow
+                with: { creature: who, ability: "'con'", dc: "sickness.plague[0].cureDc" }
+                as: { saved: saved }
+              - if: saved
+                then:
+                  - set: { who.exhaustion: "max(0, who.exhaustion - 1)" }
+                  - if: "who.exhaustion == 0"
+                    then:
+                      - call: recover
+                        with: { target: who, sickness: sickness }
+                else:
+                  - call: exhaust
+                    with: { creature: who, levels: 1 }
+
+  - on: wound.taken
+    doc: Damage wakes a poisoned sleeper, and sets off Cackle Fever's laughter.
+    when: "amount > 0 && target.effects.size() > 0"
+    do:
+      - each: sleep
+        in: "target.effects.filter(e, e.wakeful && e.also == 'unconscious')"
+        do:
+          - set: { sleep.also: "'none'", sleep.wakeful: false, sleep.shakable: false }
+      - if: >-
+          damageType != 'psychic' && target.exhaustion > 0 && target.hp > 0
+            && target.effects.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].laughter)
+        then:
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: 13 }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - roll: { as: rolled, d: 10 }
+              - call: harm
+                with: { by: target, target: target, amount: rolled, damageType: "'psychic'" }
+              - if: "!target.immuneToCondition['incapacitated'] && !target.dead"
+                then:
+                  - create:
+                      kind: effect
+                      as: fit
+                      fields: { condition: "'incapacitated'", source: target, ends: "'saveAtTurnEnd'", save: "'con'", dc: 13, expiresAt: "game.time + 60" }
+                  - link: { rel: affects, from: fit, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'incapacitated'" }
+
+  - on: attack.dealt
+    doc: An injury poison on the weapon, and a wound from a carrier of a contagion.
+    do:
+      - if: "attacker.effects.size() > 0 || attacker.bears.size() > 0"
+        then:
+          - if: "weapon.damageType in ['piercing', 'slashing'] && !target.defeated && !target.immuneTo[weapon.damageType]"
+            then:
+              - let: { done: false }
+              - each: coat
+                in: "attacker.effects.filter(e, e.onWeapon != '' && (e.onWeapon == weapon.id || (ranged && e.onWeapon == string(weapon.ammunition))))"
+                do:
+                  - if: "!done"
+                    then:
+                      - let: { done: true, toxin: "coat.toxin[0]" }
+                      - destroy: coat
+                      - call: subject
+                        with: { target: target, toxin: toxin, by: attacker }
+      - if: "!target.defeated && (attacker.bears.size() > 0 || attacker.effects.size() > 0)"
+        then:
+          - each: borne
+            in: >-
+              (attacker.bears + attacker.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant).map(e, e.plague[0])).filter(p, p.daily)
+            do:
+              - call: expose
+                with: { target: target, plague: borne, dc: borne.dc, from: "''" }
+
+  - on: attack.aimed
+    doc: A ranged weapon attack in strong wind.
+    when: "ranged && all.zone.size() > 0"
+    do:
+      - if: "all.zone.exists(z, (z.form == 'wind' || z.form == 'sandstorm') && inZone(attacker, z))"
+        then:
+          - set: { attacker.windblown: true }
+
+  - on: d20.prepare
+    doc: Weather, long stress and a truth serum on the one rolling.
+    do:
+      - if: "test == 'attack' && roller.windblown"
+        then:
+          - let: { disadvantage: true }
+          - set: { roller.windblown: false }
+      - if: "test == 'save' && roller.sweltering"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'save' && ability == 'con' && roller.effects.exists(e, e.favored)"
+        then:
+          - let: { advantage: true }
+      - if: "test == 'check' && roller.effects.exists(e, ability in e.hampers && e.suppressedFor == 0)"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'check' && 'deception' in skills && roller.honestOnly"
+        then:
+          - let: { fails: true }
+      - if: "test == 'check' && 'perception' in skills && all.zone.size() > 0"
+        then:
+          - if: "all.zone.exists(z, z.form == 'sandstorm' && inZone(roller, z)) || roller.lightlyObscured || all.creature.exists(c, c.id == game.other && c.lightlyObscured)"
+            then:
+              - let: { disadvantage: true }
+
+  - on: time.passed
+    doc: Countdowns, daily saves, frigid water and altitude.
+    do:
+      - if: "all.effect.exists(e, e.left > 0 || e.nextIn > 0 || e.suppressedFor > 0)"
+        then:
+          - each: fading
+            in: "all.effect.filter(e, e.suppressedFor > 0)"
+            do:
+              - if: "fading.plague.size() > 0"
+                then:
+                  - set: { fading.salved: "fading.salved + min(seconds, fading.suppressedFor)" }
+              - set: { fading.suppressedFor: "max(0, fading.suppressedFor - seconds)" }
+              - if: "fading.plague.size() > 0"
+                then:
+                  - if: "fading.plague[0].ointmentCures > 0 && fading.salved >= fading.plague[0].ointmentCures"
+                    then:
+                      - destroy: fading
+          - each: ticking
+            in: "all.effect.filter(e, e.nextIn > 0)"
+            do:
+              - set: { ticking.nextIn: "max(0, ticking.nextIn - seconds)" }
+          - each: who
+            in: "all.creature.filter(c, c.effects.exists(e, e.nextIn == 0))"
+            do:
+              - each: due
+                in: "who.effects.filter(e, e.nextIn == 0)"
+                do:
+                  - set: { due.nextIn: 86400 }
+                  - call: repeatDose
+                    with: { target: who, sickness: due }
+          - each: waning
+            in: "all.effect.filter(e, e.left > 0)"
+            do:
+              - set: { waning.left: "max(0, waning.left - seconds)" }
+          - each: who
+            in: "all.creature.filter(c, c.effects.exists(e, e.left == 0))"
+            do:
+              - each: over
+                in: "who.effects.filter(e, e.left == 0)"
+                do:
+                  - if: "over.dormant && over.toxin.size() > 0"
+                    then:
+                      - let: { toxin: "over.toxin[0]", by: over.source }
+                      - destroy: over
+                      - call: sicken
+                        with: { target: who, toxin: "toxin", by: by }
+                    else:
+                      - if: over.dormant
+                        then:
+                          - call: ail
+                            with: { target: who, sickness: over }
+                        else:
+                          - destroy: over
+      - if: "all.zone.exists(z, z.form == 'frigidWater' || z.form == 'thinIce')"
+        then:
+          - each: who
+            in: "all.creature.filter(c, !c.dead)"
+            do:
+              - let: { wet: "all.zone.exists(z, (z.form == 'frigidWater' && inZone(who, z)) || (z.form == 'thinIce' && z.broken && onPatch(who.pos, who.takes, z.cells)))" }
+              - if: "!wet"
+                then:
+                  - if: "who.immersed > 0"
+                    then:
+                      - set: { who.immersed: 0 }
+                else:
+                  - let: { grace: "who.curAbility['con'] * 60", was: who.immersed }
+                  - set: { who.immersed: "who.immersed + seconds" }
+                  - if: "!who.coldAdapted && !who.resisting['cold'] && !who.immuneTo['cold']"
+                    then:
+                      - each: minute
+                        in: "range(max(0, floorDiv(who.immersed - grace, 60)) - max(0, floorDiv(was - grace, 60)))"
+                        do:
+                          - call: savingThrow
+                            with: { creature: who, ability: "'con'", dc: 10 }
+                            as: { saved: saved }
+                          - if: "!saved"
+                            then:
+                              - call: exhaust
+                                with: { creature: who, levels: 1 }
+      - each: high
+        in: "all.creature.filter(c, c.altitude >= 10000)"
+        do:
+          - set: { high.aloft: "high.aloft + seconds" }
+      - if: "all.trap.exists(t, t.rolling)"
+        then:
+          - each: trap
+            in: "all.trap.filter(t, t.rolling && t.moved < game.round)"
+            do:
+              - call: trundle
+                with: { trap: trap }
+
+  - on: condition.ended
+    doc: What ends the Poisoned condition neutralizes a poison that has yet to act.
+    when: "condition == 'poisoned'"
+    do:
+      - each: waiting
+        in: "target.effects.filter(e, e.dormant && e.toxin.size() > 0)"
+        do:
+          - destroy: waiting
+
+  - on: item.used
+    doc: Contact poison on what is handled.
+    do:
+      - each: thing
+        in: "all.item.filter(i, i.id == item && i.smeared.size() > 0)"
+        do:
+          - let: { toxin: "thing.smeared[0]" }
+          - set: { thing.smeared: "[]" }
+          - call: subject
+            with: { target: creature, toxin: toxin, by: creature }
+
+intents:
+  # Poison.
+  poison:
+    doc: The GM subjects the creature to a poison, as a trap, a bite or a meal would.
+    actor: creature
+    params:
+      toxin: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.poison.filter(p, p.id == toxin)"
+        do:
+          - call: subject
+            with: { target: actor, toxin: it, by: actor }
+
+  swallow:
+    doc: The creature swallows a whole dose of ingested poison, in food or drink.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+    effects:
+      - each: vial
+        in: "all.item.filter(i, i.id == dose && i.toxin.size() > 0 && i.toxin[0].form == 'ingested')"
+        do:
+          - let: { toxin: "vial.toxin[0]" }
+          - call: discard
+            with: { item: vial }
+          - call: subject
+            with: { target: actor, toxin: toxin, by: actor }
+
+  releasePoison:
+    doc: >-
+      Blows or lets out inhaled poison, which takes the action and fills a 5-foot Cube beside the creature before it
+      disperses. Holding breath does not help.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 5)" }
+    effects:
+      - each: vial
+        in: "actor.holds.filter(i, i.id == dose && i.toxin.size() > 0 && i.toxin[0].form == 'inhaled')"
+        do:
+          - call: spendAction
+            with: { who: actor }
+            as: { paid: paid }
+          - if: "paid && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
+            then:
+              - let: { toxin: "vial.toxin[0]" }
+              - call: discard
+                with: { item: vial }
+              - each: who
+                in: "all.creature.filter(c, !c.dead && overlaps(at, 1, c.pos, c.takes))"
+                do:
+                  - call: subject
+                    with: { target: who, toxin: toxin, by: actor }
+
+  envenom:
+    doc: As a Bonus Action, coats a weapon it wields, or one piece of its ammunition, with injury poison.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+      on: { type: string, in: "['']" }
+    effects:
+      - each: vial
+        in: "actor.holds.filter(i, i.id == dose && i.toxin.size() > 0 && i.toxin[0].form == 'injury')"
+        do:
+          - if: "(!actor.acting || actor.bonus > 0) && actor.wields.exists(w, w.id == on || string(w.ammunition) == on)"
+            then:
+              - if: actor.acting
+                then:
+                  - set: { actor.bonus: "actor.bonus - 1" }
+              - create: { kind: effect, as: coat, fields: { source: actor, toxin: "vial.toxin", onWeapon: on } }
+              - link: { rel: affects, from: coat, to: actor }
+              - call: discard
+                with: { item: vial }
+
+  smear:
+    doc: Smears contact poison on an item, where it stays until touched or washed off.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+      on: { type: string, in: "['']" }
+    effects:
+      - each: vial
+        in: "actor.holds.filter(i, i.id == dose && i.toxin.size() > 0 && i.toxin[0].form == 'contact')"
+        do:
+          - each: thing
+            in: "all.item.filter(i, i.id == on && i.id != vial.id)"
+            do:
+              - set: { thing.smeared: vial.toxin }
+              - call: discard
+                with: { item: vial }
+
+  touch:
+    doc: The creature touches a smeared item with bare skin.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - emit: item.used
+        with: { creature: actor, item: item }
+
+  washOff:
+    doc: Washes poison off an item or a weapon the creature has coated.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: thing
+        in: "all.item.filter(i, i.id == item)"
+        do:
+          - set: { thing.smeared: "[]" }
+      - each: coat
+        in: "actor.effects.filter(e, e.onWeapon == item)"
+        do:
+          - destroy: coat
+
+  shakeAwake:
+    doc: Takes the action to shake awake a creature within 5 feet that poison put to sleep.
+    actor: creature
+    params:
+      target: { type: string, in: "['']" }
+    effects:
+      - each: other
+        in: "all.creature.filter(c, c.id == target && atFeet(actor, c, 5))"
+        do:
+          - call: spendAction
+            with: { who: actor }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - each: sleep
+                in: "other.effects.filter(e, e.shakable && e.also == 'unconscious')"
+                do:
+                  - set: { sleep.also: "'none'", sleep.wakeful: false, sleep.shakable: false }
+
+  harvest:
+    doc: >-
+      Takes a dose from a venomous creature that is dead or Incapacitated, over 1d6 minutes, with a Poisoner's Kit and a
+      DC 20 Intelligence (Nature) check. Failing by 5 or more subjects the creature to the poison.
+    actor: creature
+    params:
+      from: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.tool == 'poisoners')"
+        then:
+          - each: beast
+            in: "all.creature.filter(c, c.id == from && !c.harvested && c.venom.size() > 0 && (c.dead || c.incapacitated) && atFeet(actor, c, 5))"
+            do:
+              - roll: { as: minutes, d: 6 }
+              - call: passTime
+                with: { seconds: "minutes * 60" }
+              - call: abilityTest
+                with: { creature: actor, ability: "'int'", skills: "['nature']", dc: 20, advantage: false, disadvantage: false }
+                as: { total: total, success: success }
+              - if: success
+                then:
+                  - set: { beast.harvested: true }
+                  - create: { kind: item, as: vial, fields: { name: "beast.venom[0].name", consumable: true, toxin: "beast.venom", price: "beast.venom[0].price" } }
+                  - link: { rel: holds, from: actor, to: vial }
+                else:
+                  - if: "total <= 15"
+                    then:
+                      - call: subject
+                        with: { target: actor, toxin: "beast.venom[0]", by: beast }
+
+  # Contagions.
+  expose:
+    doc: The creature meets a contagion, as by tainted water or filth, and saves against it.
+    actor: creature
+    params:
+      plague: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.contagion.filter(p, p.id == plague)"
+        do:
+          - call: expose
+            with: { target: actor, plague: it, dc: it.dc, from: "''" }
+
+  skinContact:
+    doc: The creature's skin touches another's, which may carry a contagion that spreads so.
+    actor: creature
+    params:
+      target: { type: string, in: "['']" }
+    effects:
+      - each: other
+        in: "all.creature.filter(c, c.id == target)"
+        do:
+          - each: pair
+            in: "[[actor, other], [other, actor]]"
+            do:
+              - each: sickness
+                in: "pair[0].effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].touchDc > 0 && pair[1].ownCreatureType == 'humanoid')"
+                do:
+                  - call: expose
+                    with: { target: "pair[1]", plague: "sickness.plague[0]", dc: "sickness.plague[0].touchDc", from: "pair[0].id" }
+
+  recuperate:
+    doc: >-
+      Three days of rest that nothing interrupts, then a DC 15 Constitution save for Advantage against contagions for 24
+      hours.
+    actor: creature
+    effects:
+      - call: passTime
+        with: { seconds: 259200 }
+      - call: savingThrow
+        with: { creature: actor, ability: "'con'", dc: 15 }
+        as: { saved: saved }
+      - if: saved
+        then:
+          - create: { kind: effect, as: vigor, fields: { source: actor, favored: true, left: 86400 } }
+          - link: { rel: affects, from: vigor, to: actor }
+
+  cureContagion:
+    doc: Magic such as Heal or Lesser Restoration ends a contagion that magic ends.
+    actor: creature
+    effects:
+      - each: sickness
+        in: "actor.effects.filter(e, e.plague.size() > 0 && !e.immunity && e.plague[0].magicEnds)"
+        do:
+          - call: recover
+            with: { target: actor, sickness: sickness }
+
+  brewOintment:
+    doc: With a Herbalism Kit and proficiency in it, an hour makes one dose of ointment.
+    actor: creature
+    effects:
+      - if: "actor.holds.exists(i, i.tool == 'herbalism') && 'herbalism' in actor.toolTraining"
+        then:
+          - call: passTime
+            with: { seconds: 3600 }
+          - create: { kind: item, as: salve, fields: { name: "'Ointment'", consumable: true, ointment: true } }
+          - link: { rel: holds, from: actor, to: salve }
+
+  applyOintment:
+    doc: Puts ointment on the eyes of a creature within 5 feet, which suppresses the contagion for 24 hours.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+      target: { type: string, in: "['']" }
+    effects:
+      - each: salve
+        in: "actor.holds.filter(i, i.id == dose && i.ointment)"
+        do:
+          - each: other
+            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, 5))"
+            do:
+              - each: sickness
+                in: "other.effects.filter(e, e.plague.size() > 0 && !e.immunity && e.plague[0].ointmentCures > 0)"
+                do:
+                  - set: { sickness.suppressedFor: 86400 }
+              - call: discard
+                with: { item: salve }
+
+  # Curses.
+  beset:
+    doc: >-
+      A demon reaches for the creature: a DC 15 Charisma save, or it is possessed. `gm` is the seat that plays the demon
+      when it takes control.
+    actor: creature
+    params:
+      gm: { type: string, in: "['']" }
+    effects:
+      - if: "!actor.effects.exists(e, e.curse == 'demonic')"
+        then:
+          - call: savingThrow
+            with: { creature: actor, ability: "'cha'", dc: 15 }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - create: { kind: effect, as: hex, fields: { source: actor, curse: "'demonic'", gm: gm } }
+              - link: { rel: affects, from: hex, to: actor }
+
+  removeCurse:
+    doc: Dispel Evil and Good, or any magic that removes a curse, on the creature.
+    actor: creature
+    effects:
+      - call: liftCurse
+        with: { target: actor }
+
+  # Fear and stress.
+  frighten:
+    doc: >-
+      Something frightful, against a Wisdom save the GM sets. A Frightened creature repeats the save at the end of each of
+      its turns.
+    actor: creature
+    params:
+      dc: { type: int, range: { min: 0, max: 40 } }
+      by: { type: string, in: "['']" }
+    effects:
+      - let: { from: actor }
+      - each: other
+        in: "all.creature.filter(c, c.id == by)"
+        do:
+          - let: { from: other }
+      - set: { game.saveAgainst: "'frightened'" }
+      - call: savingThrow
+        with: { creature: actor, ability: "'wis'", dc: dc }
+        as: { saved: saved }
+      - set: { game.saveAgainst: "'none'" }
+      - if: "!saved && !actor.immuneToCondition['frightened']"
+        then:
+          - create: { kind: effect, as: dread, fields: { condition: "'frightened'", source: from, ends: "'saveAtTurnEnd'", save: "'wis'", dc: dc } }
+          - link: { rel: affects, from: dread, to: actor }
+          - emit: condition.gained
+            with: { target: actor, condition: "'frightened'" }
+
+  strain:
+    doc: >-
+      A prolonged effect of mental stress the GM chooses: a condition for 1d10 minutes (`short`), Disadvantage on the
+      chosen ability checks for 1d10 times 10 hours (`long`), or until Greater Restoration (`indefinite`).
+    actor: creature
+    params:
+      kind: { type: stressKind, in: "['short', 'long', 'indefinite']" }
+      condition: { type: condition, in: "['none', 'frightened', 'incapacitated', 'stunned']" }
+      abilities: { type: "list<ability>", in: "[['str'], ['dex'], ['con'], ['int'], ['wis'], ['cha']]" }
+    effects:
+      - let: { span: -1 }
+      - if: "kind != 'indefinite'"
+        then:
+          - roll: { as: rolled, d: 10 }
+          - let: { span: "rolled * (kind == 'short' ? 60 : 36000)" }
+      - let: { given: "kind == 'short' && !actor.immuneToCondition[condition] ? condition : 'none'" }
+      - create:
+          kind: effect
+          as: strained
+          fields: { source: actor, stress: kind, condition: given, hampers: "kind == 'short' ? [] : abilities", left: span }
+      - link: { rel: affects, from: strained, to: actor }
+      - if: "given != 'none'"
+        then:
+          - emit: condition.gained
+            with: { target: actor, condition: given }
+
+  calm:
+    doc: Calm Emotions suppresses the effects of stress for as long as it lasts.
+    actor: creature
+    params:
+      seconds: { type: int, range: { min: 1, max: 1000000 } }
+    effects:
+      - each: strained
+        in: "actor.effects.filter(e, e.stress != 'none')"
+        do:
+          - set: { strained.suppressedFor: seconds }
+
+  restore:
+    doc: >-
+      Lesser Restoration removes short-term and long-term effects of stress; Greater Restoration removes indefinite ones
+      too.
+    actor: creature
+    params:
+      greater: { type: bool, in: "[false, true]" }
+    effects:
+      - each: strained
+        in: "actor.effects.filter(e, e.stress != 'none' && (greater || e.stress != 'indefinite'))"
+        do:
+          - destroy: strained
+
+  # Traps.
+  examine:
+    doc: >-
+      The Search or Study action on a trap within reach, for one part of it: its `trigger` (the wire, plate, lid or
+      needle), its `holes`, its `glyph`, or the glyph's `meaning`.
+    actor: creature
+    params:
+      trap: { type: string, in: "['']" }
+      part: { type: trapPart, in: "['trigger', 'holes', 'glyph', 'meaning']" }
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.id == trap)"
+        do:
+          - let: { dc: "part == 'trigger' ? it.findDc : part == 'holes' ? it.holesDc : part == 'glyph' ? it.glyphDc : it.meaningDc" }
+          - if: "dc > 0 && (part != 'meaning' || (actor.id + ':glyph') in it.found)"
+            then:
+              - call: spendAction
+                with: { who: actor }
+                as: { paid: paid }
+              - if: paid
+                then:
+                  - let:
+                      skill: "part == 'trigger' ? it.findSkill : part == 'meaning' ? 'arcana' : 'perception'"
+                  - call: inspect
+                    with:
+                      { who: actor, trap: it, part: part, dc: dc, skill: skill,
+                        ability: "tables.skillAbility[skill]" }
+
+  detectMagic:
+    doc: Detect Magic shows the aura of a magical trap within 30 feet.
+    actor: creature
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.magical && t.cells.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= 30))"
+        do:
+          - set: { it.found: "it.found + [actor.id + ':aura']" }
+
+  disarm:
+    doc: >-
+      Disarms or steadies a trap the creature has found: cuts a trip wire, wedges a plate or lid with a spike, defaces a
+      glyph with a sharp tool, plugs holes, or picks at a needle.
+    actor: creature
+    params:
+      trap: { type: string, in: "['']" }
+      way: { type: disarmWay, in: "['cut', 'wedge', 'deface', 'plug', 'pick']" }
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.id == trap && !t.defused)"
+        do:
+          - let: { has: "[actor.id + ':trigger', actor.id + ':holes', actor.id + ':glyph'].filter(p, p in it.found)" }
+          - if: "way == 'cut' && it.trigger == 'wire' && (actor.id + ':trigger') in it.found"
+            then:
+              - set: { it.defused: true }
+          - if: "way == 'wedge' && (it.trigger == 'plate' || it.trigger == 'lid') && (actor.id + ':trigger') in it.found"
+            then:
+              - each: spike
+                in: "actor.holds.filter(i, i.spike).filter(i, i.id == actor.holds.filter(j, j.spike).map(j, j.id).first())"
+                do:
+                  - set: { it.wedged: true }
+                  - call: discard
+                    with: { item: spike }
+          - if: "way == 'deface' && (actor.id + ':glyph') in it.found && (actor.holds.exists(i, i.sharp) || actor.wields.exists(w, w.damageType != 'bludgeoning'))"
+            then:
+              - call: spendAction
+                with: { who: actor }
+                as: { paid: paid }
+              - if: paid
+                then:
+                  - set: { it.defused: true }
+          - if: "way == 'plug' && (actor.id + ':holes') in it.found"
+            then:
+              - set: { it.defused: true }
+          - if: "way == 'pick' && it.pickDc > 0 && (actor.id + ':trigger') in it.found"
+            then:
+              - call: spendAction
+                with: { who: actor }
+                as: { paid: paid }
+              - if: paid
+                then:
+                  - call: abilityTest
+                    with: { creature: actor, ability: "'dex'", skills: "['sleightOfHand']", dc: it.pickDc, advantage: false, disadvantage: false }
+                    as: { success: success }
+                  - if: success
+                    then:
+                      - set: { it.defused: true }
+                    else:
+                      - call: snap
+                        with: { trap: it, by: actor }
+
+  openLock:
+    doc: >-
+      Opens a trapped lock: with its key, or by Knock or the like (`magically`), safely; with anything else the needle
+      springs.
+    actor: creature
+    params:
+      trap: { type: string, in: "['']" }
+      magically: { type: bool, in: "[false, true]" }
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.id == trap && t.trigger == 'lock')"
+        do:
+          - if: "!magically && !actor.holds.exists(i, i.id == it.key)"
+            then:
+              - call: snap
+                with: { trap: it, by: actor }
+
+  holdShut:
+    doc: Arcane Lock or similar magic holds a pit's lid shut.
+    actor: creature
+    params:
+      trap: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.id == trap && t.trigger == 'lid')"
+        do:
+          - set: { it.held: true }
+
+  damageNet:
+    doc: Damage to the Net that holds the creature, which frees it at 0 Hit Points.
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 0, max: 1000 } }
+      damageType: { type: damageType, in: "['slashing', 'piercing', 'bludgeoning', 'fire']" }
+    effects:
+      - each: mesh
+        in: "actor.effects.filter(e, e.bond && e.item != '')"
+        do:
+          - each: net
+            in: "all.item.filter(i, i.id == mesh.item)"
+            do:
+              - if: "!(damageType in net.immuneDamage) && !(damageType in ['poison', 'psychic'])"
+                then:
+                  - set: { net.hp: "max(0, net.hp - amount)" }
+                  - if: "net.hp == 0"
+                    then:
+                      - destroy: mesh
+                      - call: discard
+                        with: { item: net }
+
+  setNetTrap:
+    doc: >-
+      With Thieves' Tools and a Net, ten minutes and a DC 13 Dexterity (Sleight of Hand) check set a falling net trap on a
+      trip wire within 5 feet. The other parts are the GM's to allow.
+    actor: creature
+    params:
+      net: { type: string, in: "['']" }
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 5)" }
+    effects:
+      - if: "actor.holds.exists(i, i.tool == 'thieves') && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
+        then:
+          - each: mesh
+            in: "actor.holds.filter(i, i.id == net && i.restrains)"
+            do:
+              - call: passTime
+                with: { seconds: 600 }
+              - call: abilityTest
+                with: { creature: actor, ability: "'dex'", skills: "['sleightOfHand']", dc: 13, advantage: false, disadvantage: false }
+                as: { success: success }
+              - if: success
+                then:
+                  - create:
+                      kind: trap
+                      as: rigged
+                      fields:
+                        { name: "'Falling Net'", form: "'net'", trigger: "'wire'", cells: "[at]", dc: 10, escapeDc: 10, netHp: 5,
+                          netAc: 10, findDc: 11 }
+                  - set: { rigged.found: "[actor.id + ':trigger']" }
+                  - call: discard
+                    with: { item: mesh }
+
+  strikeStone:
+    doc: >-
+      Damage to the rolling stone, a Large object with AC 17, 100 Hit Points, a Damage Threshold of 10 and Immunity to
+      Poison and Psychic damage. The attack roll against it is `attackAt`.
+    actor: creature
+    params:
+      stone: { type: string, in: "['']" }
+      amount: { type: int, range: { min: 0, max: 1000 } }
+      damageType:
+        type: damageType
+        in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']"
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == stone)"
+        do:
+          - call: harmThing
+            with: { thing: it, amount: amount, damageType: damageType }
+
+  slowStone:
+    doc: An action and a DC 20 Strength (Athletics) check take 15 feet off the stone's movement, stopping it at 0.
+    actor: creature
+    params:
+      trap: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.trap.filter(t, t.id == trap && t.rolling)"
+        do:
+          - call: spendAction
+            with: { who: actor }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - call: abilityTest
+                with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: 20, advantage: false, disadvantage: false }
+                as: { success: success }
+              - if: success
+                then:
+                  - set: { it.pace: "max(0, (it.pace < 0 ? it.speed : it.pace) - 15)" }
+                  - if: "it.pace == 0"
+                    then:
+                      - set: { it.rolling: false }
+                      - call: place
+                        with: { trap: it, there: false }
+
+  # Weather, water and heights.
+  heatHour:
+    doc: >-
+      An hour at 100 degrees Fahrenheit or higher without water: a Constitution save, DC 5 and 1 more each hour, or a level
+      of Exhaustion.
+    actor: creature
+    effects:
+      - set: { actor.heatHours: "actor.heatHours + 1" }
+      - if: "!actor.resisting['fire'] && !actor.immuneTo['fire']"
+        then:
+          - if: "actor.dons.exists(a, (a.category == 'medium' || a.category == 'heavy') && !(a.id in actor.doffed))"
+            then:
+              - set: { actor.sweltering: true }
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: "4 + actor.heatHours" }
+            as: { saved: saved }
+          - set: { actor.sweltering: false }
+          - if: "!saved"
+            then:
+              - call: exhaust
+                with: { creature: actor, levels: 1 }
+
+  cool:
+    doc: The creature is out of the extreme heat, or has water, so its count of hours starts again.
+    actor: creature
+    effects:
+      - set: { actor.heatHours: 0 }
+
+  swimHour:
+    doc: An hour swimming below 100 feet, which without a Swim Speed takes a DC 10 Constitution save or a level of Exhaustion.
+    actor: creature
+    effects:
+      - if: "actor.curSwim == 0"
+        then:
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: 10 }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - call: exhaust
+                with: { creature: actor, levels: 1 }
+
+  climbTo:
+    doc: The creature is now this many feet above sea level.
+    actor: creature
+    params:
+      feet: { type: int, range: { min: 0, max: 100000 } }
+    effects:
+      - if: "feet < 10000"
+        then:
+          - set: { actor.aloft: 0 }
+      - set: { actor.altitude: feet }

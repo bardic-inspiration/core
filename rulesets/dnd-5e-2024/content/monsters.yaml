@@ -10,7 +10,7 @@
 # A `patrol-` entry is one the GM lets make Death Saving Throws as a character does.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 entries:
   tough-stats:
     kind: statBlock
