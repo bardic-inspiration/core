@@ -72,7 +72,7 @@ describe('Simulacrum', () => {
       blocks: spellEntities(['guard-stats']), entities: [{ id: 'ruby', kind: 'item', fields: { name: 'ruby', componentFor: 'simulacrum' } }],
       links: [{ rel: 'holds', from: 'a', to: 'ruby' }],
     });
-    const make = () => rule(match, 'a', 'makeSimulacrum', { spell: 'simulacrum', slot: 7, pool: 'slot', original: 'b', x: 1, y: 3 });
+    const make = () => rule(match, 'a', 'makeSimulacrum', { via: '', spell: 'simulacrum', slot: 7, pool: 'slot', original: 'b', x: 1, y: 3 });
     make();
     rollSaves(match);
     const id = Object.keys(match.state.entities).find((key) => key.startsWith('creature'))!;

@@ -170,14 +170,14 @@ describe('True Polymorph', () => {
 
   it('turns an unattended object into a creature that obeys', () => {
     const match = duel(['true-polymorph-object'], [], { at: [8, 2] }, { fields: { castsAs: 17 } }, { entities: [...spellEntities(['wolf-stats']), { id: 'rock', kind: 'thing', fields: { name: 'rock', material: 'stone', size: 'large', lies: [[3, 2, 0]] } }], links: [{ rel: 'calls', from: 'true-polymorph-object', to: 'wolf-stats' }] });
-    rule(match, 'a', 'animateObject', { spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
+    rule(match, 'a', 'animateObject', { via: '', spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
     const made = Object.keys(match.state.entities).find((key) => key.startsWith('creature'))!;
     expect([match.state.entities.rock, value(match, made, 'side')]).toEqual([undefined, 'red']);
   });
 
   it('leaves the made creature uncontrolled once it has lasted an hour', () => {
     const match = duel(['true-polymorph-object'], [], { at: [8, 2] }, { fields: { castsAs: 17 } }, { entities: [...spellEntities(['wolf-stats']), { id: 'rock', kind: 'thing', fields: { name: 'rock', material: 'stone', size: 'large', lies: [[3, 2, 0]] } }], links: [{ rel: 'calls', from: 'true-polymorph-object', to: 'wolf-stats' }] });
-    rule(match, 'a', 'animateObject', { spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
+    rule(match, 'a', 'animateObject', { via: '', spell: 'true-polymorph-object', slot: 9, pool: 'slot', thing: 'rock', variant: 'wolf-stats' });
     rule(match, 'a', 'advanceTime', { seconds: 3600 });
     const made = Object.keys(match.state.entities).find((key) => key.startsWith('creature'))!;
     expect(value(match, made, 'side')).toBe('uncontrolled');

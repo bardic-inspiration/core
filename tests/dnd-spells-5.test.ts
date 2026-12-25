@@ -170,13 +170,13 @@ describe('Speak with Dead', () => {
     duel(['speak-with-dead'], [], { at: [2, 2], fields: { ...BLUE, hp: 0, dead: true, defeated: true, ...more } });
   it('answers five questions, and not again for 10 days', () => {
     const match = corpse();
-    rule(match, 'a', 'questionCorpse', { spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
+    rule(match, 'a', 'questionCorpse', { via: '', spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
     expect(fields(match, 'b').questionedWait).toBe(864000);
   });
 
   it('fails on one that was Undead', () => {
     const match = corpse({ creatureType: 'undead' });
-    rule(match, 'a', 'questionCorpse', { spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
+    rule(match, 'a', 'questionCorpse', { via: '', spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
     expect(fields(match, 'b').questionedWait ?? 0).toBe(0);
   });
 });
@@ -294,14 +294,14 @@ describe('True Resurrection', () => {
       { entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: 'true-resurrection' } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }] });
   it('lifts curses and poison, and brings back one that was Undead with all its Hit Points', () => {
     const match = dead({ creatureType: 'undead', missingVital: true });
-    rule(match, 'a', 'raiseDead', { spell: 'true-resurrection', slot: 9, pool: 'slot', body: 'b' });
+    rule(match, 'a', 'raiseDead', { via: '', spell: 'true-resurrection', slot: 9, pool: 'slot', body: 'b' });
     act(match, 'b', 'comeBack');
     expect([fields(match, 'b').dead, lost(match, 'b'), fields(match, 'b').missingVital]).toEqual([false, 0, false]);
   });
 
   it('gives a new body within 10 feet to one whose own is gone', () => {
     const match = dead({ plane: 'away' });
-    rule(match, 'a', 'newBody', { spell: 'true-resurrection', slot: 9, pool: 'slot', name: 'b', to: { x: 2, y: 1, z: 0 } });
+    rule(match, 'a', 'newBody', { via: '', spell: 'true-resurrection', slot: 9, pool: 'slot', name: 'b', to: { x: 2, y: 1, z: 0 } });
     expect([fields(match, 'b').dead, fields(match, 'b').plane]).toEqual([false, 'material']);
   });
 });

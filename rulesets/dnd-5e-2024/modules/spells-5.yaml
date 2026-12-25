@@ -587,22 +587,26 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.id == 'speak-with-dead' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       body: { type: string, in: "['']" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.action: "actor.action - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -615,6 +619,8 @@ intents:
                   - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }
                 else:
                   - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id } }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -648,25 +654,29 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.id == 'stone-shape' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       dx: { type: int, in: "[-1, 0, 1]" }
       dy: { type: int, in: "[-1, 0, 1]" }
       dz: { type: int, in: "[-1, 0, 1]" }
       seal: { type: bool, in: "[true, false]" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.action: "actor.action - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - let: { at: "actor.pos.offset(dx, dy, dz)" }
       - if: >-
@@ -676,6 +686,8 @@ intents:
           - at: at
             set: { terrain: "seal ? 'rock' : 'open'" }
           - call: settle
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -686,21 +698,25 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-resurrection' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       name: { type: string, in: "['']" }
       to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 10).filter(p, onMap(p) && !solid(p))" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -714,6 +730,8 @@ intents:
                 with: { who: dead, to: to }
               - emit: spell.aimed
                 with: { caster: actor, spell: spell, level: slot, target: dead, hit: true }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

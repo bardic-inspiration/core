@@ -68,7 +68,7 @@ describe('Telekinesis', () => {
 describe('Teleport', () => {
   const gone = (known: string, rolls: number[]) => {
     const match = duel(['teleport'], rolls, { side: 'red', at: [2, 4] }, mage(), { space: wide });
-    rule(match, 'a', 'teleport', { spell: 'teleport', slot: 7, pool: 'slot', known });
+    rule(match, 'a', 'teleport', { via: '', spell: 'teleport', slot: 7, pool: 'slot', known });
     act(match, 'a', 'takeAlong', { target: 'b' });
     return match;
   };
