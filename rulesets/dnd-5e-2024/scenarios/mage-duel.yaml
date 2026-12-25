@@ -4,7 +4,7 @@
 # be countered, a hit warded off, and concentration broken.
 format: 4
 scenario: { id: mage-duel, title: Mage duel }
-ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+ruleset: { id: dnd-5e-2024, version: 0.15.0 }
 
 seats:
   ember: { behavior: artillery }
@@ -18,10 +18,12 @@ entities:
   - { id: rime, from: rime, fields: { seat: rime, side: blue, pos: [28, 6, 0] } }
 
 end:
-  - when: "!all.creature.exists(c, !c.defeated && all.creature.exists(d, !d.defeated && d.side != c.side))"
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
     outcome:
       result: "'win'"
-      winner: "all.creature.filter(c, !c.defeated).map(c, c.side).first()"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
       rounds: game.round
       slotsLeft: "all.creature.filter(c, !c.defeated).map(c, c.slotLevels.map(l, c.slots[string(l)]).sum()).sum()"
   # The duel can stall once the slots are gone and neither can reach the other.

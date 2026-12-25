@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+ruleset: { id: dnd-5e-2024, version: 0.15.0 }
 requires: [core, equipment]
 
 uses:
@@ -131,6 +131,18 @@ functions:
     value: >-
       range(n * n * n).exists(i, cel.bind(c, at.offset(i % n - 2, floorDiv(i, n) % n - 2, floorDiv(i, n * n) - 2),
         onMap(c) && cellAt(c).terrain in ['bars', 'earth', 'rock', 'ladder']))
+  nearWater:
+    doc: Whether there is water within `feet` of a cell.
+    params: { at: cell, feet: int }
+    type: bool
+    value: "cellsWithin(at, feet).exists(n, terrainIs(n, 'water'))"
+  stepsFrom:
+    doc: The cells a creature of this shape could step to from one, in a mode, whoever stands there.
+    params: { at: cell, mode: string, squares: int, digs: bool, spider: bool, climber: bool }
+    type: list<cell>
+    value: >-
+      cellsWithin(at, 5).filter(p, p != at && mayStep(at, p, mode, squares, digs, spider)
+        && (mode != 'climb' || climber || spider || climbGrip(at, p, squares, digs, spider) != 'none'))
   holdsBy:
     doc: Whether there is a filled cell with that grip to hold to from the space. Spider Climb holds to one above too.
     params: { at: cell, side: int, spider: bool, g: grip }
@@ -260,6 +272,13 @@ functions:
       range(8 * long).map(i, cel.bind(d, i % 8 < 4 ? i % 8 : i % 8 + 1, cel.bind(n, floorDiv(i, 8) + 1,
           from.offset((d % 3 - 1) * n, (floorDiv(d, 3) - 1) * n, 0))))
         + range(9 * high).map(i, from.offset(i % 3 - 1, floorDiv(i, 3) % 3 - 1, floorDiv(i, 9) + 1))
+  jumpsFrom:
+    doc: Where a jump from a cell may land, whoever stands there.
+    params: { at: cell, long: int, high: int, squares: int, digs: bool, str: int, strMod: int, running: bool }
+    type: list<cell>
+    value: >-
+      jumpEnds(at, long, high).filter(p, inBounds(p) && (p.z != at.z || leaps(at, p, squares))
+        && mayJump(at, p, squares, digs, str, strMod, running))
   leaps:
     doc: >-
       Whether a Long Jump gets over something a walk would not: a gap, an obstacle, Difficult Terrain. Over open ground it is no different from walking there, so none is offered.
@@ -305,6 +324,93 @@ functions:
     value: >-
       spaceAt(a, sideA).exists(p, coverAt(p, b, sideB, screens, sides) == 0) ? 0
         : spaceAt(a, sideA).map(p, coverAt(p, b, sideB, screens, sides)).min()
+  inBeam:
+    doc: Whether a cell lies in a Cone from `o` toward `v`.
+    params: { o: cell, vx: int, vy: int, vz: int, c: cell }
+    type: bool
+    value: >-
+      cel.bind(x, c.x - o.x, cel.bind(y, c.y - o.y, cel.bind(z, c.z - o.z,
+        cel.bind(s, x * vx + y * vy + z * vz,
+          s > 0 && 4 * (x * x + y * y + z * z) * (vx * vx + vy * vy + vz * vz) <= 5 * s * s))))
+  shineOn:
+    doc: "The light one creature's lamps shed on a cell: 2 for Bright Light, 1 for Dim, 0 for none."
+    params: { holder: creature, c: cell }
+    type: int
+    value: >-
+      cel.bind(d, feetBetween(holder.pos, holder.takes, c, 1),
+        !lineOfSight(holder.pos, c) ? 0
+          : d <= holder.shineBright || (d <= holder.coneBright && inBeam(holder.pos, holder.beamX, holder.beamY, holder.beamZ, c)) ? 2
+          : d <= holder.shineReach || (d <= holder.coneReach && inBeam(holder.pos, holder.beamX, holder.beamY, holder.beamZ, c)) ? 1 : 0)
+  lightOn:
+    doc: "The light on a cell, from the map and from what creatures hold: 2 Bright, 1 Dim, 0 Darkness."
+    params: { c: cell }
+    type: int
+    value: >-
+      cellAt(c).light == 'bright' ? 2
+        : ([cellAt(c).light == 'dim' ? 1 : 0]
+          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))).max()
+  fogged:
+    doc: Whether Heavy Obscurement lies on the line between two cells, either end included.
+    params: { a: cell, b: cell }
+    type: bool
+    value: >-
+      cellAt(a).obscure == 'heavy' || cellAt(b).obscure == 'heavy'
+        || lineCells(a, b).exists(x, onMap(x) && cellAt(x).obscure == 'heavy')
+  lookAt:
+    doc: >-
+      Whether eyes can make out a creature, whatever it does to hide: a line to it that no fog lies across, and light
+      enough on it, or Darkvision or Truesight that reaches it.
+    params: { watcher: creature, target: creature, feet: int }
+    type: bool
+    value: >-
+      !watcher.blinded && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+        && spaceAt(target.pos, target.takes).exists(c, onMap(c) && !fogged(watcher.pos, c)
+          && (cellAt(c).light == 'bright' || watcher.curDarkvision >= feet || watcher.curTruesight >= feet || lightOn(c) > 0))
+  sees:
+    doc: >-
+      Whether a creature sees another: with Blindsight, anything not behind Total Cover; else by eye, where the
+      Invisible take Truesight or a feature that sees them.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
+        (watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
+          || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+            && lookAt(watcher, target, feet))))
+  grounded:
+    params: { who: creature }
+    type: bool
+    value: "who.hold != 'flying' && who.hold != 'jumping'"
+  located:
+    doc: >-
+      Whether a creature knows where another is without seeing it: by Tremorsense on a shared surface, by ear for one that
+      isn't hidden (touch alone for the Deafened), or because it is of its own side.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
+        (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
+          || (clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+            && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+  openTo:
+    doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      !watcher.unconscious && lookAt(watcher, target, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes))
+        && coverFrom(watcher.pos, watcher.takes, target.pos, target.takes, [], []) < 2
+  concealed:
+    doc: "Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more."
+    params: { who: creature, from: creature }
+    type: bool
+    value: "!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)"
+  dimTo:
+    doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      spaceAt(target.pos, target.takes).all(c, onMap(c) && (cellAt(c).obscure == 'light'
+        || lightOn(c) == (watcher.curDarkvision >= feetBetween(watcher.pos, watcher.takes, c, 1) ? 0 : 1)))
   yoked:
     doc: A rider and its mount, which share a space.
     params: { one: creature, other: creature }
@@ -354,6 +460,8 @@ enums:
   hold: [ground, climbing, flying, jumping]
   moveMode: [walk, crawl, climb, swim, fly, burrow]
   saddle: [none, riding, military, exotic]
+  light: [dark, dim, bright]
+  obscure: [none, light, heavy]
   control: [controlled, independent]
 
 tables:
@@ -376,6 +484,8 @@ space:
     low: { type: int, default: 0, mutable: true, public: true }
     cover: { type: int, default: 0, mutable: true, public: true }
     grip: { type: grip, default: good, mutable: true, public: true }
+    light: { type: light, default: bright, mutable: true, public: true }
+    obscure: { type: obscure, default: none, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
@@ -409,6 +519,8 @@ globals:
   round: { type: int, default: 0 }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
+  savedFirst: { type: bool, default: false, doc: The Death Saving Throw of this turn came before what else happens as it starts. }
+  truce: { type: bool, default: false, doc: Both sides have agreed to stop. }
 
 kinds:
   statBlock:
@@ -455,6 +567,18 @@ kinds:
       attacksPerAction: { type: int, default: 1, doc: "How many attacks the Attack action gives (Multiattack)." }
       attacksLeft: { type: int, default: 0, carry: true }
       initiative: { type: int, default: 0, carry: true }
+      rolled: { type: bool, default: false, carry: true, doc: Its Initiative is set. }
+      surprised: { type: bool, default: false, carry: true, doc: "Caught unaware when the fight started, as the GM says." }
+      fixedInitiative: { type: bool, default: false, carry: true, doc: "The GM uses its Initiative score in place of a roll." }
+      tieRank: { type: int, default: 0, carry: true, doc: "Its place among those with the same Initiative, higher first: the GM's and the players' choice." }
+      dodging: { type: bool, default: false, carry: true, doc: Has taken the Dodge action since its last turn started. }
+      readyOn: { type: string, default: "", carry: true, doc: "The trigger it has readied for, or nothing." }
+      readyDo: { type: string, default: "", carry: true, doc: What it readied to do about it. }
+      beamX: { type: int, default: 1, carry: true, doc: "The way a lantern that sheds a Cone points, in cells." }
+      beamY: { type: int, default: 0, carry: true }
+      beamZ: { type: int, default: 0, carry: true }
+      surrendered: { type: bool, default: false, carry: true }
+      fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
       fired: { type: "list<string>", default: [], carry: true, doc: Ids of the Loading weapons it has fired with this action. }
       lightWith: { type: string, default: "", carry: true, doc: The Light weapon it attacked with as part of the Attack action this turn. }
@@ -499,6 +623,17 @@ kinds:
         value: >-
           self.riding ? max(1, roomAt(self.pos, self.rides[0].squares, self.rides[0].digs))
             : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
+      # Dodge's benefits are lost while Incapacitated or at Speed 0.
+      hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
+      shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
+      shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
+      coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
+      coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
+      dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
+      fighting:
+        type: bool
+        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled."
+        value: "!self.defeated && !self.unconscious && !self.surrendered && !self.fled"
       heldUp:
         type: bool
         combine: any
@@ -550,6 +685,7 @@ kinds:
   effect:
     fields:
       speedBonus: { type: int, default: 0 }
+      hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
 
   loose:
@@ -614,6 +750,11 @@ reports:
       defeated: bool
       prone: bool
       disengaged: bool
+      dodging: bool
+      hidden: bool
+      mayHide: bool
+      lost: bool
+      readyDo: string
       threatened: bool
       takes: int
       hold: hold
@@ -639,6 +780,7 @@ reports:
       running: bool
       action: int
       disengaged: bool
+      dodging: bool
       modes: "list<string>"
       special: "list<string>"
       left: "list<int>"
@@ -649,7 +791,7 @@ reports:
   # nothing there. `marked` says that the next attack roll against it has Advantage.
   contact:
     subject: creature
-    fields: { side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
+    fields: { seen: bool, side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -790,8 +932,15 @@ reactions:
         in: all.creature
         do:
           - set: { fresh.cleaved: false }
+      # Whoever's turn it is says which of two things that happen at once comes first.
+      - set: { game.savedFirst: false }
       - if: actor.burning
         then:
+          - if: actor.dying
+            then:
+              - prompt:
+                  agent: actor
+                  offer: [ordering]
           - roll: { as: flames, d: 4 }
           - call: harm
             with: { by: actor, target: actor, amount: flames, damageType: "'fire'" }
@@ -799,6 +948,42 @@ reactions:
         in: "all.effect.filter(e, e.ends == 'sourceTurnStart' && e.source == actor)"
         do:
           - destroy: expired
+  - on: turn.start
+    doc: Dodge and a readied action last until the creature's next turn.
+    do:
+      - set: { actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
+  - on: d20.prepare
+    doc: Dodge gives Advantage on Dexterity saving throws.
+    when: "test == 'save' && ability == 'dex' && roller.dodgeActive"
+    do:
+      - let: { advantage: true }
+  - on: creature.entered
+    doc: >-
+      A readied action's trigger. The one who readied it may take its Reaction now that the move is done, or let it pass.
+    do:
+      - each: waiting
+        in: >-
+          all.creature.filter(c, c.readyOn != '' && c.able && c.reaction > 0 && !creature.defeated && c.side != creature.side
+            && c.id != creature.id && c.sees.exists(s, s.id == creature.id) == false && c.readyOn == 'appear'
+            && clearLine(c.pos, c.takes, creature.pos, creature.takes) && !clearLine(c.pos, c.takes, from, creature.takes)
+            || c.readyOn == 'approach' && c.able && c.reaction > 0 && !creature.defeated && c.side != creature.side
+              && c.id != creature.id && feetBetween(c.pos, c.takes, creature.pos, creature.takes) <= max(5, c.reach)
+              && feetBetween(c.pos, c.takes, from, creature.takes) > max(5, c.reach)
+              && clearLine(c.pos, c.takes, creature.pos, creature.takes))
+        do:
+          - call: refresh
+            with: { who: waiting }
+          - observe: { to: waiting, report: leaving, key: "'leaving'", with: { who: creature.id } }
+          - prompt:
+              agent: waiting
+              offer: [readied]
+          - withdraw: { to: waiting, report: leaving, key: "'leaving'" }
+  - on: turn.start
+    doc: A character that starts its turn dying makes a Death Saving Throw.
+    when: "actor.dying && !game.savedFirst"
+    do:
+      - call: deathSave
+        with: { creature: actor }
   - on: turn.end
     doc: >-
       A creature that ends its turn sharing a space is Prone, unless it is Tiny or the larger. A High Jump that ended in
@@ -834,7 +1019,7 @@ reactions:
       attacks against anyone but the grappler, which `attackRoll` gives.
     when: >-
       test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
-        && clearLine(roller.pos, roller.takes, e.source.pos, e.source.takes))
+        && sees(roller, e.source))
     do:
       - let: { disadvantage: true }
   - on: turn.end
@@ -906,6 +1091,16 @@ procedures:
                 && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? 5 : 1000)))
             do:
               - destroy: grip
+      # An enemy with a plain view of one who hides finds it if its Passive Perception meets the DC.
+      - each: hider
+        in: "all.creature.filter(c, c.hidden)"
+        do:
+          - if: >-
+              hider.effects.exists(h, h.hiding && all.creature.exists(e, e.side != hider.side && e.able
+                && openTo(e, hider) && e.passive['perception'] - (dimTo(e, hider) ? 5 : 0) >= h.dc))
+            then:
+              - call: reveal
+                with: { who: hider }
       - each: loose
         in: all.creature
         do:
@@ -1012,7 +1207,7 @@ procedures:
       - each: foe
         in: >-
           all.creature.filter(c, !quiet && c.id != mover.id && !yoked(mover, c) && c.side != mover.side && c.able
-            && c.reaction > 0 && c.reach > 0 && !c.blinded && (!mover.invisible || c.seesInvisible)
+            && c.reaction > 0 && c.reach > 0 && sees(c, mover)
             && !c.effects.exists(e, e.condition == 'charmed' && 'charmed' in c.conditions && e.source == mover)
             && feetBetween(c.pos, c.takes, mover.pos, mover.takes) <= c.reach
             && feetBetween(c.pos, c.takes, to, side) > c.reach && clearLine(c.pos, c.takes, mover.pos, mover.takes))
@@ -1201,7 +1396,7 @@ procedures:
           modes: >-
             of.prone ? ['crawl'] : ['walk']
               + (nearHold(of.pos, of.takes + 4) ? ['climb'] : [])
-              + (cellsWithin(of.pos, of.takes * 5).exists(n, terrainIs(n, 'water')) ? ['swim'] : [])
+              + (nearWater(of.pos, of.takes * 5) ? ['swim'] : [])
               + (of.curFly > 0 ? ['fly'] : []) + (of.curBurrow > 0 ? ['burrow'] : [])
           left: "range(6).map(i, of.halted || of.speeds[i] == 0 ? 0 : of.movement + of.speeds[i] - of.pace)"
       # Through other creatures, only as far as what is left reaches a space that holds none.
@@ -1242,6 +1437,7 @@ procedures:
             running: "of.runUp >= 10 && of.runStamp == string(of.action) + '/' + string(of.bonus) + '/' + string(of.attacksLeft)"
             action: of.action
             disengaged: of.disengaged
+            dodging: of.dodging
             modes: modes
             special: "['climb', 'swim', 'fly', 'burrow'].filter(m, of.speeds[tables.modeRank[m]] > 0 && (m == 'climb' ? of.curClimb > 0 : (m == 'swim' ? of.curSwim > 0 : true)))"
             left: left
@@ -1296,6 +1492,13 @@ procedures:
             defeated: who.defeated
             prone: who.prone
             disengaged: who.disengaged
+            dodging: who.dodging
+            hidden: who.hidden
+            mayHide: "(who.action > 0 || (who.bonus > 0 && who.curNimbleEscape)) && !who.hidden && all.creature.all(e, e.side == who.side || !e.able || concealed(who, e) || !sees(who, e))"
+            lost: >-
+              !who.sees.exists(s, s.side != who.side)
+                || recallOf(who).contact.exists(r, r.fields.side != who.side && !who.sees.exists(s, s.id == r.key))
+            readyDo: who.readyDo
             threatened: who.threatened
             takes: who.takes
             hold: who.hold
@@ -1310,20 +1513,32 @@ procedures:
       - each: c
         in: all.creature
         do:
-          # The Unconscious are unaware of their surroundings.
-          - if: "!c.defeated && (c.id == who.id || (!who.unconscious && clearLine(who.pos, who.takes, c.pos, c.takes)))"
+          # What a creature sees it is told all that shows of. One it only knows the place of, by ear, touch or
+          # Tremorsense, it is told the place and size of, and nothing that takes eyes. The Unconscious are unaware.
+          - let: { seen: "!c.defeated && sees(who, c)" }
+          - if: "!c.defeated && (seen || located(who, c))"
             then:
               - let:
+                  health: "seen ? c.hp : 1"
+                  most: "seen ? c.hpMax : 1"
+                  ready: "seen ? c.able : true"
+                  down: "seen && c.prone"
+                  stiff: "seen && c.paralyzed"
+                  marked: "seen && c.exposures.size() > 0"
+                  unseen: "seen && c.invisible"
+                  asleep: "seen && c.unconscious"
+                  steady: "seen && c.stable"
                   rideable: >-
-                    c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
+                    seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
                       && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
-              # Told only when it is new to the creature's sight, or says something new.
+                  trained: "seen && c.trained"
+              # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.pos == c.pos && r.fields.hp == c.hp && r.fields.hpMax == c.hpMax && r.fields.side == c.side
-                    && r.fields.able == c.able && r.fields.prone == c.prone && r.fields.paralyzed == c.paralyzed && r.fields.marked == (c.exposures.size() > 0) && r.fields.invisible == c.invisible && r.fields.unconscious == c.unconscious
+                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.hp == health && r.fields.hpMax == most && r.fields.side == c.side
+                    && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
                     && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-                    && r.fields.rideable == rideable && r.fields.trained == c.trained)
+                    && r.fields.rideable == rideable && r.fields.trained == trained)
                 then:
                   - observe:
                       to: who
@@ -1331,33 +1546,35 @@ procedures:
                       key: c.id
                       subject: c
                       with:
+                        seen: seen
                         side: c.side
                         pos: c.pos
-                        hp: c.hp
-                        hpMax: c.hpMax
-                        able: c.able
-                        prone: c.prone
-                        paralyzed: c.paralyzed
-                        marked: "c.exposures.size() > 0"
-                        invisible: c.invisible
-                        unconscious: c.unconscious
+                        hp: health
+                        hpMax: most
+                        able: ready
+                        prone: down
+                        paralyzed: stiff
+                        marked: marked
+                        invisible: unseen
+                        unconscious: asleep
+                        stable: steady
                         takes: c.takes
                         hold: c.hold
                         rank: tables.sizeRank[c.curSize]
                         rideable: rideable
-                        trained: c.trained
+                        trained: trained
                   - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }
               - unlink: { rel: sees, from: who, to: c }
               # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
-              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && clearLine(who.pos, who.takes, c.pos, c.takes)) || distance(who.pos, r.fields.pos) <= 5))"
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && !who.blinded && clearLine(who.pos, who.takes, c.pos, c.takes)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
       - each: lost
         in: all.loose
         do:
-          - if: "!who.defeated && !who.unconscious && clearLine(who.pos, who.takes, lost.pos, 1)"
+          - if: "!who.defeated && !who.unconscious && !who.blinded && clearLine(who.pos, who.takes, lost.pos, 1)"
             then:
               - if: "!who.notices.exists(n, n.id == lost.id)"
                 then:
@@ -1402,7 +1619,7 @@ procedures:
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
-              || (attacker.invisible && !target.seesInvisible)
+              || !sees(target, attacker)
               || (attacker.curPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
                 && c.able && atFeet(c, target, 5)))
               || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
@@ -1410,8 +1627,8 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
-              || (target.invisible && !attacker.seesInvisible)
+            (target.dodgeActive && sees(target, attacker)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+              || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
         in: target.exposures
@@ -1436,6 +1653,9 @@ procedures:
           disadvantage: disadvantage
           dc: target.armorClass + shelter
         as: { natural: natural, total: total }
+      # Attacking gives a hidden attacker away, after the roll has had its Advantage.
+      - call: reveal
+        with: { who: attacker }
       # A 20 on the die always hits; a 1 always misses.
       - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
       - if: "hit && natural != 20"
@@ -1448,6 +1668,31 @@ procedures:
           # A 20 is a Critical Hit, and so is any hit on a Paralyzed or Unconscious creature from within 5 feet.
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
+
+  reveal:
+    doc: Ends a creature's hiding.
+    params: { who: creature }
+    do:
+      - each: cloak
+        in: "who.effects.filter(e, e.hiding)"
+        do:
+          - destroy: cloak
+
+  tryHide:
+    doc: >-
+      A DC 15 Dexterity (Stealth) check by a creature that no enemy has a plain view of. On a success it is hidden, and
+      Invisible while it is, and the check's total is the DC to find it.
+    params: { who: creature }
+    do:
+      - if: "all.creature.all(e, e.side == who.side || !e.able || concealed(who, e))"
+        then:
+          - call: abilityTest
+            with: { creature: who, ability: "'dex'", skills: "['stealth']", dc: 15, advantage: false, disadvantage: false }
+            as: { success: success, rolled: total }
+          - if: success
+            then:
+              - create: { kind: effect, as: cloak, fields: { condition: "'invisible'", source: who, hiding: true, dc: rolled } }
+              - link: { rel: affects, from: cloak, to: who }
 
   letGo:
     doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
@@ -1579,7 +1824,7 @@ procedures:
               - let: { extra: more }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical }
-          - set: { game.melee: "!ranged" }
+          - set: { game.melee: "!ranged", game.critical: critical }
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }
@@ -1587,7 +1832,7 @@ procedures:
           - if: "weapon.extraDice > 0 && !victim.defeated && !(victim.unconscious && !down) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
             then:
               - roll: { as: magic, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
-              - set: { game.melee: "!ranged" }
+              - set: { game.melee: "!ranged", game.critical: critical, game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: victim, amount: magic, damageType: weapon.extraType }
           - let: { wounded: "victim.hp + victim.tempHp < before" }
@@ -1686,7 +1931,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: attack.advantageDie }
               - let: { extra: more }
-          - set: { game.melee: "!attack.ranged" }
+          - set: { game.melee: "!attack.ranged", game.critical: critical }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: attack.damageType }
           - if: "attack.exposes && !victim.defeated"
@@ -1749,13 +1994,12 @@ intents:
         # No step costs less than 5 feet, so a mode with less left has none to look at.
         in: >-
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
+              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == ''"
       - >-
-        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !g.halted
-          && mayStep(g.pos, to, string(mode), g.squares, g.digs, g.spider)
-          && (mode != 'climb' || g.climber || g.spider || climbGrip(g.pos, to, g.squares, g.digs, g.spider) != 'none'))
+        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !g.halted)
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
@@ -1793,13 +2037,12 @@ intents:
         # No step costs less than 5 feet, so a mode with less left has none to look at.
         in: >-
           reports.gait.filter(g, g.key == 'mount').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
-            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
+              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.steering && reports.me[0].fields.able"
       - >-
-        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !g.halted
-          && mayStep(g.pos, to, string(mode), g.squares, g.digs, g.spider)
-          && (mode != 'climb' || g.climber || g.spider || climbGrip(g.pos, to, g.squares, g.digs, g.spider) != 'none'))
+        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !g.halted)
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
@@ -1841,10 +2084,9 @@ intents:
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
             cel.bind(kn, reports.known[0].fields, cel.bind(me, reports.me[0].fields,
               me.prone || me.riding != '' || me.crowded || g.halted || g.left[0] < 5 ? [] :
-              jumpEnds(g.pos, min(floorDiv(kn.str, g.running ? 5 : 10) + me.takes, floorDiv(g.left[0], 5)),
-                  min(floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5), floorDiv(g.left[0], 5)))
-                .filter(p, inBounds(p) && (p.z != g.pos.z || leaps(g.pos, p, g.squares))
-                  && mayJump(g.pos, p, g.squares, g.digs, kn.str, kn.strMod, g.running)))))
+              jumpsFrom(g.pos, min(floorDiv(kn.str, g.running ? 5 : 10) + me.takes, floorDiv(g.left[0], 5)),
+                min(floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5), floorDiv(g.left[0], 5)),
+                g.squares, g.digs, kn.str, kn.strMod, g.running))))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == '' && !reports.me[0].fields.prone && !reports.me[0].fields.crowded"
       - >-
@@ -2360,6 +2602,266 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  hide:
+    doc: The Hide action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: tryHide
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  nimbleHide:
+    doc: Hide as a Bonus Action, as Nimble Escape allows.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0
+        && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: tryHide
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  seek:
+    doc: >-
+      The Search action for those who hide: one Wisdom (Perception) check, which finds each enemy not behind Total Cover
+      whose DC it meets. It has Disadvantage where all of them are lightly obscured.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.lost"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - let:
+          hiders: >-
+            all.creature.filter(c, c.side != actor.side && c.hidden && !c.defeated
+              && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+      - call: abilityTest
+        with:
+          creature: actor
+          ability: "'wis'"
+          skills: "['perception']"
+          dc: 0
+          advantage: false
+          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c))"
+        as: { rolled: total }
+      - each: hider
+        in: hiders
+        do:
+          - if: "hider.effects.exists(h, h.hiding && rolled >= h.dc)"
+            then:
+              - call: reveal
+                with: { who: hider }
+      - call: refresh
+        with: { who: actor }
+
+  attackSpot:
+    doc: >-
+      An attack at where an enemy it can no longer tell the place of was last known to be. Whoever is there is attacked,
+      with Disadvantage as any unseen target is; with no one there it misses.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons)" }
+      at:
+        type: cell
+        in: >-
+          recall.contact.filter(c, c.fields.side != reports.known[0].fields.side && !reports.contact.exists(r, r.key == c.key))
+            .map(c, c.fields.pos)
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(far, feetBetween(me.pos, me.takes, at, 1),
+          !me.crowded && (me.attacksLeft > 0 || me.action > 0) && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
+            && !(('loading' in weapon.properties) && weapon.id in me.fired && me.attacksLeft > 0)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
+            && !((weapon.ranged || far > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
+    effects:
+      - if: "actor.attacksLeft == 0"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
+      - let: { there: "all.creature.filter(c, !c.defeated && c.id != actor.id && at in spaceAt(c.pos, c.takes)).map(c, c.id)" }
+      - if: "there.size() > 0"
+        then:
+          - each: victim
+            in: "all.creature.filter(c, c.id == there[0])"
+            do:
+              - call: strike
+                with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+        else:
+          - if: "weapon.ranged && weapon.ammunition != 'none'"
+            then:
+              - set: { "actor.ammo[weapon.ammunition]": "actor.ammo[weapon.ammunition] - 1", "actor.ammoSpent[weapon.ammunition]": "actor.ammoSpent[weapon.ammunition] + 1" }
+          - call: reveal
+            with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  makeNoise:
+    doc: The creature makes a sound louder than a whisper, which gives away where it hides.
+    actor: creature
+    effects:
+      - call: reveal
+        with: { who: actor }
+
+  dodge:
+    doc: >-
+      The Dodge action: until its next turn, attacks on it by those it sees have Disadvantage and it has Advantage on
+      Dexterity saving throws.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && !reports.me[0].fields.dodging"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.dodging: true }
+      - call: refresh
+        with: { who: actor }
+
+  rideDodge:
+    doc: The controlled mount takes the Dodge action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.steering && reports.gait.exists(g, g.key == 'mount' && g.fields.action > 0 && !g.fields.dodging)"
+    effects:
+      - each: beast
+        in: actor.rides
+        do:
+          - set: { beast.action: "beast.action - 1", beast.dodging: true }
+      - call: refresh
+        with: { who: actor }
+
+  ready:
+    doc: >-
+      The Ready action: a trigger, `approach` (an enemy comes within its reach) or `appear` (an enemy comes into sight),
+      and what to do by Reaction when it happens, before its next turn.
+    actor: creature
+    params:
+      trigger: { type: string, in: "['approach', 'appear']" }
+      response: { type: string, in: "['attack', 'move', 'dodge']" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.readyOn: trigger, actor.readyDo: response }
+      - call: refresh
+        with: { who: actor }
+
+  readyAttack:
+    doc: A readied attack with a weapon on the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      weapon:
+        type: weapon
+        in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !(string(w.ammunition) in reports.me[0].fields.emptied))"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+        && !(target in reports.me[0].fields.charmers)
+        && handCost(weapon, reports.me[0].fields.held, reports.me[0].fields.hands, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 0
+        && reports.contact.exists(c, c.key == target
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= (weapon.ranged ? weapon.longRange : weapon.meleeReach))
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+
+  readyStrike:
+    doc: A readied attack of the creature's stat block.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      attack: { type: string, contact: blow, in: "reports.blow.map(b, b.key)" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+        && !(target in reports.me[0].fields.charmers)
+        && reports.contact.exists(c, c.key == target
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= reports.blow.filter(b, b.key == attack)[0].fields.maxRange)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
+
+  readyDodge:
+    doc: A readied Dodge.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.readyDo == 'dodge' && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''", actor.dodging: true }
+
+  readyMove:
+    doc: Readied movement, of up to its Speed.
+    actor: creature
+    gate: "reports.me[0].fields.readyDo == 'move' && reports.me[0].fields.reaction > 0 && !reports.me[0].fields.halted"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''", actor.movement: actor.pace }
+      - call: refresh
+        with: { who: actor }
+      - prompt:
+          agent: actor
+          offer: [readiedMove]
+          repeat: true
+      - set: { actor.movement: 0 }
+
+  endReadied:
+    doc: Stop readied movement.
+    actor: creature
+    effects:
+      - done: true
+
+  saveFirst:
+    doc: Make the Death Saving Throw before the flames burn.
+    actor: creature
+    effects:
+      - set: { game.savedFirst: true }
+      - call: deathSave
+        with: { creature: actor }
+
+  burnFirst:
+    doc: Take the burning before the Death Saving Throw.
+    actor: creature
+    effects: []
+
+  surrender:
+    doc: The creature gives up the fight, as the GM rules.
+    actor: creature
+    effects:
+      - set: { actor.surrendered: true }
+
+  flee:
+    doc: The creature has got away from the fight, as the GM rules.
+    actor: creature
+    effects:
+      - set: { actor.fled: true }
+
+  callTruce:
+    doc: Both sides agree to stop fighting.
+    actor: creature
+    effects:
+      - set: { game.truce: true }
+
+  breakTie:
+    doc: Says where it goes among those with its Initiative, higher first.
+    actor: creature
+    params:
+      rank: { type: int, range: { min: 0, max: 99 } }
+    effects:
+      - set: { actor.tieRank: rank }
+
+  surprise:
+    doc: The GM says whether it is caught unaware, before Initiative.
+    actor: creature
+    params:
+      caught: { type: bool, in: "[true, false]" }
+    effects:
+      - set: { actor.surprised: caught }
+
   nimbleEscape:
     doc: Disengage as a Bonus Action.
     actor: creature
@@ -2490,14 +2992,16 @@ intents:
         with: { who: actor }
 
   firstAid:
-    doc: Spend the action on a DC 10 Wisdom (Medicine) check to wake a knocked-out creature within 5 feet.
+    doc: >-
+      The Help action on one within 5 feet: a DC 10 Wisdom (Medicine) check stabilizes a creature at 0 Hit Points, or
+      wakes a knocked-out one.
     actor: creature
     params:
       target:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.fields.unconscious
+          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.fields.unconscious && !c.fields.stable
             && c.key != reports.known[0].fields.self && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.action > 0"
     effects:
@@ -2510,8 +3014,13 @@ intents:
           - each: patient
             in: "targets(target)"
             do:
-              - call: wake
-                with: { target: patient }
+              - if: "patient.hp == 0"
+                then:
+                  - call: stabilize
+                    with: { target: patient }
+                else:
+                  - call: wake
+                    with: { target: patient }
       - call: refresh
         with: { who: actor }
 
@@ -2586,6 +3095,9 @@ menus:
   reaction: [opportunityAttack, opportunityStrike, opportunityPunch, holdReaction]
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
+  readied: [readyAttack, readyStrike, readyDodge, readyMove, holdReaction]
+  readiedMove: [move, endReadied]
+  ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]
   pushing: [pushTarget, holdPush]
 
@@ -2597,13 +3109,32 @@ flow:
       # Rolling Initiative stops a rest.
       - call: interrupt
         with: { creature: combatant }
-      - call: abilityTest
-        with:
-          { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: combatant.invisible,
-            disadvantage: combatant.incapacitated }
-        as: { rolled: total }
-      # Nobody is surprised: a reaction is ready before a creature's first turn.
-      - set: { combatant.initiative: rolled, combatant.reaction: combatant.reactionMax }
+      # Identical monsters on a side act on one roll, which the first of them makes.
+      - let:
+          twins: >-
+            all.creature.filter(c, c.rolled && !c.character && !combatant.character && c.id != combatant.id
+              && c.side == combatant.side && c.surprised == combatant.surprised
+              && c.statBlock.size() > 0 && combatant.statBlock.size() > 0 && c.statBlock[0].id == combatant.statBlock[0].id)
+              .map(c, c.initiative)
+          favored: combatant.invisible
+          hindered: "combatant.incapacitated || combatant.surprised"
+      - if: "twins.size() > 0"
+        then:
+          - set: { combatant.initiative: "twins[0]" }
+        else:
+          - if: combatant.fixedInitiative
+            then:
+              # A score in place of a roll: 10 plus the Dexterity modifier, 5 either way for Advantage or Disadvantage.
+              - set:
+                  combatant.initiative: >-
+                    10 + combatant.mod['dex'] + (favored && !hindered ? 5 : 0) - (hindered && !favored ? 5 : 0)
+            else:
+              - call: abilityTest
+                with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: favored, disadvantage: hindered }
+                as: { rolled: total }
+              - set: { combatant.initiative: rolled }
+      # A reaction is ready before a creature's first turn.
+      - set: { combatant.rolled: true, combatant.reaction: combatant.reactionMax }
       - call: introduce
         with: { who: combatant }
   # What a scenario places with nothing under it falls before anything is decided.
@@ -2614,7 +3145,7 @@ flow:
       # The scenario may call time at the top of a round, before anyone acts in it.
       - evaluateEnd: round
       - each: actor
-        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ownAbility['dex'])))"
+        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))"
         do:
           # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
           - if: "!actor.defeated && !actor.led"

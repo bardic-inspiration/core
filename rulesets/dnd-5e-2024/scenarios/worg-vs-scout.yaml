@@ -1,7 +1,7 @@
 # A worg hunts a scout across open ground.
 format: 4
 scenario: { id: worg-vs-scout, title: Worg against Scout }
-ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+ruleset: { id: dnd-5e-2024, version: 0.15.0 }
 
 seats:
   wild: { behavior: hunter }
@@ -15,8 +15,10 @@ entities:
   - { id: scout, from: scout, fields: { seat: ranger, side: adventurers, pos: [20, 6, 0] } }
 
 end:
-  - when: "!all.creature.exists(c, !c.defeated && all.creature.exists(d, !d.defeated && d.side != c.side))"
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
     outcome:
       result: "'win'"
-      winner: "all.creature.filter(c, !c.defeated).map(c, c.side).first()"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
       rounds: game.round

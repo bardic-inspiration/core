@@ -82,9 +82,9 @@ describe('pack tactics', () => {
 describe('prone', () => {
   it('follows a wolf\'s bite, leaves only crawling, and costs half of Speed to end', () => {
     const scenario = arranged({ 'wolf-a': [8, 8] });
-    // 10 initiative rolls, then wolf-a's bite: d20 = 19 (hits, not a crit), 2d4 = [1, 1] (non-lethal).
+    // 7 initiative rolls, one for the three wolves and one for the two goblins, then wolf-a's bite: d20 = 19 (hits, not a crit), 2d4 = [1, 1] (non-lethal).
     const bitten = () => {
-      const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 19, 1, 1] });
+      const match = new Match(registry, scenario, 1, { rolls: [...Array(7).fill(10), 19, 1, 1] });
       turnOf(match, 'wolf-a');
       take(match, 'useAttack', { target: 'guard' });
       match.advance();
@@ -145,8 +145,8 @@ describe('nimble escape', () => {
 describe('advantage', () => {
   it('adds a goblin\'s extra damage die, and comes from attacking a prone creature up close', () => {
     const scenario = arranged({ 'goblin-a': [8, 6] });
-    // 10 initiative rolls, then goblin-a's advantage attack: two d20s [15, 18] (hits), d6 [3], extra d4 [2].
-    const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 15, 18, 3, 2] });
+    // 7 initiative rolls, one for the three wolves and one for the two goblins, then goblin-a's advantage attack: two d20s [15, 18] (hits), d6 [3], extra d4 [2].
+    const match = new Match(registry, scenario, 1, { rolls: [...Array(7).fill(10), 15, 18, 3, 2] });
     turnOf(match, 'goblin-a');
     // The referee knocks the tough down.
     match.author('referee', [

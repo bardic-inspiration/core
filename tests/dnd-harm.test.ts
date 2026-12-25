@@ -32,7 +32,8 @@ describe('Hit Points', () => {
 
   it('gives the dead no Hit Points until they are revived, with one Exhaustion level fewer', () => {
     const match = two({}, { exhaustion: 3 });
-    hurt(match, 30);
+    // What is left over after it drops equals its Hit Point maximum, which kills a character outright.
+    hurt(match, 44);
     expect([fields(match, 'b').dead, fields(match, 'b').hp]).toEqual([true, 0]);
     rule(match, 'b', 'mend', { amount: 5 });
     expect(fields(match, 'b').hp).toBe(0);
@@ -165,7 +166,7 @@ describe('knocking out', () => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['bow'] }, { id: 'b', at: [6, 2], fields: { hp: 1 } }], { rolls: [15, 3] });
     choose(match, 'a', 'attack', { weapon: 'bow', target: 'b' });
     match.advance();
-    expect(fields(match, 'b').dead).toBe(true);
+    expect([fields(match, 'b').hp, value(match, 'b', 'dying')]).toEqual([0, true]);
   });
 
   it('starts a Short Rest, at whose end the creature wakes', () => {
