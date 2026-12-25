@@ -811,8 +811,8 @@ kinds:
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
         type: bool
-        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled."
-        value: "!self.defeated && !self.unconscious && !self.surrendered && !self.fled"
+        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled. One that waits at 0 Hit Points may."
+        value: "!self.defeated && (!self.unconscious || (self.hp == 0 && self.waitsAtZero && !self.character)) && !self.surrendered && !self.fled"
       heldUp:
         type: bool
         combine: any
@@ -1271,6 +1271,17 @@ reactions:
               - destroy: lasting
 
 procedures:
+  startTurn:
+    doc: A creature's turn starts. One that waits at 0 Hit Points dies if nothing the start of it set off gave it any.
+    params: { creature: creature }
+    do:
+      - emit: turn.start
+        with: { actor: creature }
+      - if: "creature.hp == 0 && creature.waitsAtZero && !creature.character && !creature.dead"
+        then:
+          - call: die
+            with: { creature: creature }
+
   introduce:
     doc: >-
       Tells a creature what it knows of itself that its own turns do not
@@ -3543,13 +3554,13 @@ flow:
                 # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
                 - if: "!actor.defeated && !actor.led"
                   then:
-                    - emit: turn.start
-                      with: { actor: actor }
+                    - call: startTurn
+                      with: { creature: actor }
                     - each: beast
                       in: "actor.steering ? actor.rides : []"
                       do:
-                        - emit: turn.start
-                          with: { actor: beast }
+                        - call: startTurn
+                          with: { creature: beast }
                     # An incapacitated creature has a turn, and can still move if nothing holds it.
                     - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
                       then:

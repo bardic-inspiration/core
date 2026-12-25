@@ -1,16 +1,18 @@
 // What a character keeps from its class and what changes it: the kinds of weapon it has mastered, what it is attuned to,
 // what it wears in another form, its languages, and what keeps it from dropping. Each is used as a class would, by the
-// test Veteran (a Barbarian's features) and Cutpurse (a Rogue's) of tests/fixtures/dnd-classes, or by a module here.
+// test Veteran (a Barbarian's features), Cutpurse (a Rogue's) and Censer (a Cleric's) of tests/fixtures/dnd-classes, or by
+// a module here.
 
 import { describe, expect, it } from 'vitest';
 import { CompileError, exportEntities, loadContent, loadScenario, Match, type ExportDoc } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, hero, type Pick } from './dnd-build.ts';
+import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 import { d20s, fields, offers, rule, signals, table, value as valueOf, withModule, type Table, type Who } from './dnd-table.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 
 const NAME = 'dnd-5e-2024';
-const reg = classRegistry(['veteran', 'cutpurse']);
+const reg = classRegistry(['veteran', 'cutpurse', 'censer']);
 const library = loadContent(reg, ['characters', 'weapons', 'armor', 'armory'].map((name) => readYaml(`rulesets/${NAME}/content/${name}.yaml`)));
 const scene = (id: string, extra: Record<string, unknown>) => ({
   format: 4, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
@@ -118,6 +120,25 @@ describe('Weapon Mastery', () => {
     for (const bad of [{ veteran: ['maul', 'club', 'pike'] }, { veteran: ['maul', 'maul'] }, { veteran: ['longbow'] }, { cutpurse: ['dagger'] }, { nobody: ['dagger'] }] as Record<string, string[]>[]) {
       expect(forged(bad), JSON.stringify(bad)).toMatch(/unlocks the mastery of no more kinds of weapon/);
     }
+  });
+});
+
+describe('the ruleset’s own weapons and armor', () => {
+  it('are bought with starting coins, at the prices of the SRD’s tables', () => {
+    const built = made('veteran', 1, [['buyArmor', { armor: 'leather' }], ['buyWeapon', { weapon: 'club' }]]);
+    // 15 GP of the class's and 8 of the Acolyte's, less 10 GP and 1 SP.
+    const { purse } = hero(built);
+    expect([purse.gp, purse.sp, purse.cp]).toEqual([12, 9, 0]);
+    const { links } = exported(built);
+    expect([links.some((l) => l.rel === 'dons' && l.to === 'leather'), links.some((l) => l.rel === 'wields' && l.to === 'club')]).toEqual([true, true]);
+  });
+
+  it('offer what it can pay for, and nothing magical or a monster’s own', () => {
+    const match = until('veteran', 'buyWeapon');
+    const [weapons, armor] = [asked(match, 'buyWeapon', 'weapon'), asked(match, 'buyArmor', 'armor')];
+    expect(['dart', 'battleaxe', 'longsword', 'greatsword', 'longsword-plus-1', 'improvised', 'goblin-scimitar'].map((id) => weapons.includes(id)))
+      .toEqual([true, true, true, false, false, false, false]);
+    expect(['leather', 'shield-armor', 'chain-shirt', 'plate-armor'].map((id) => armor.includes(id))).toEqual([true, true, false, false]);
   });
 });
 
@@ -315,6 +336,47 @@ describe('what keeps a creature from dropping', () => {
     })).toEqual([0, true]);
   });
 
+  it('isn’t needed by one that waits at 0, which dies only if it starts its turn there and doesn’t regenerate, as a Troll does', () => {
+    const trolls = withModule({
+      requires: ['core', 'equipment', 'combat'],
+      kinds: {
+        statBlock: { fields: { regeneration: { type: 'int', default: 0 } } },
+        creature: { fields: { seared: { type: 'bool', default: false } }, derived: { waitsAtZero: { sources: { regeneration: 'self.statBlock.exists(b, b.regeneration > 0)' } } } },
+      },
+      reactions: [
+        { on: 'wound.taken', when: "amount > 0 && damageType in ['acid', 'fire']", do: [{ set: { 'target.seared': true } }] },
+        {
+          on: 'turn.start', when: 'actor.statBlock.exists(b, b.regeneration > 0)',
+          do: [{ if: '!actor.seared', then: [{ call: 'heal', with: { target: 'actor', amount: 'actor.statBlock[0].regeneration' } }] }, { set: { 'actor.seared': false } }],
+        },
+      ],
+    });
+    const troll = { id: 'troll', kind: 'statBlock', fields: { name: 'Troll', size: 'large', cr: '5', hitDice: 9, ac: 15, speed: 30, ability: { str: 18, dex: 13, con: 20, int: 7, wis: 9, cha: 7 }, regeneration: 15 } };
+    const down = (...blows: [number, string][]) => {
+      const match = table([{ id: 'b', at: [1, 2] }, { id: 'a', at: [4, 2], fields: { statBlock: ['troll'] } }], { reg: trolls, blocks: [troll] });
+      for (const [amount, type] of blows) hurt(match, amount, type);
+      return match;
+    };
+    const state = (match: Match) => [fields(match, 'a').hp, fields(match, 'a').dead, valueOf(match, 'a', 'unconscious'), valueOf(match, 'a', 'fighting')];
+    const next = (match: Match) => {
+      choose(match, 'b', 'endTurn');
+      match.advance();
+      return state(match);
+    };
+    // Enough to kill a character outright, twice, and it lies there. Its turn gives it 15, and it is up, if Prone.
+    const twice = down([500, 'slashing'], [500, 'slashing']);
+    expect([state(twice), next(twice), valueOf(twice, 'a', 'prone')]).toEqual([[0, false, true, true], [15, false, false, true], true]);
+    // Seared before it fell or while it lay there, it dies as its turn starts, and not before.
+    for (const blows of [[[5, 'fire'], [500, 'slashing']], [[500, 'slashing'], [1, 'acid']]] as [number, string][][]) {
+      const match = down(...blows);
+      expect([state(match), next(match).slice(0, 2), valueOf(match, 'a', 'fighting')]).toEqual([[0, false, true, true], [0, true], false]);
+    }
+    // One that never waited is dead at once.
+    const wolf = table([{ id: 'b' }, { id: 'a', fields: { statBlock: ['wolf-stats'] } }], { reg: trolls, blocks: [{ from: 'wolf-stats' }] });
+    hurt(wolf, 100);
+    expect(fields(wolf, 'a').dead).toBe(true);
+  });
+
   it('is used by one source alone, and leaves another’s for later', () => {
     const two = withModule({
       requires: ['core'],
@@ -392,6 +454,41 @@ describe('a Turned creature', () => {
   });
 });
 
+describe('Turn Undead, as a Cleric would have it', () => {
+  const cleric = { id: 'a', at: [1, 2] as [number, number], fields: { censerLevel: 2, classOrder: ['censer'], hpBase: 16 } };
+  const ghoul = (id: string, at: [number, number]) => ({ id, at, side: 'dead', fields: { creatureType: 'undead' } });
+  /** The Cleric turns two of the undead, and the living one beside them is untouched. The first fails its save. */
+  const turned = (rolls = [2, 20]) => {
+    const match = table([cleric, ghoul('b', [3, 2]), ghoul('c', [3, 3]), { id: 'd', at: [3, 1], side: 'dead' }], { reg, rolls });
+    choose(match, 'a', 'turnUndead');
+    rollSaves(match);
+    match.advance();
+    return match;
+  };
+  const afraid = (match: Match) => ['b', 'c', 'd'].map((id) => valueOf(match, id, "felt.exists(c, c == 'frightened')") && valueOf(match, id, 'incapacitated'));
+
+  it('has those that fail the save run from it', () => {
+    const match = turned();
+    expect(afraid(match)).toEqual([true, false, false]);
+    choose(match, 'a', 'endTurn');
+    match.advance();
+    expect([fields(match, 'b').pos.x, fields(match, 'c').pos.x]).toEqual([9, 3]);
+  });
+
+  it('ends on one that takes any damage, and on all when its owner is Incapacitated or drops', () => {
+    const hit = turned([2, 2]);
+    expect(afraid(hit)).toEqual([true, true, false]);
+    rule(hit, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    expect(afraid(hit)).toEqual([false, true, false]);
+    const stunned = turned([2, 2]);
+    rule(stunned, 'a', 'inflict', { condition: 'stunned', by: '', lasts: 6 });
+    expect(afraid(stunned)).toEqual([false, false, false]);
+    const slain = turned([2, 2]);
+    rule(slain, 'a', 'hurt', { amount: 500, damageType: 'fire' });
+    expect([fields(slain, 'a').dead, afraid(slain)]).toEqual([true, [false, false, false]]);
+  });
+});
+
 describe('the Boon of Fate', () => {
   const told = (a: Partial<Who>, rolls: number[], act: (match: Match) => void, b: Partial<Who> = {}) => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['club'], ...a }, { id: 'b', at: [3, 2], ...b, fields: { feats: ['boonFate'], ...b.fields } }], { rolls });
@@ -400,7 +497,10 @@ describe('the Boon of Fate', () => {
     const decision = match.request();
     return decision.options.some((o) => o.intent === 'fateKeep') ? decision.reports.fateRoll.map((r) => r.fields) : null;
   };
-  const check = (id: string) => (match: Match) => match.adjudicate('referee', id, 'abilityCheck', { ability: 'str' });
+  const check = (id: string, dc = 0) => (match: Match) => {
+    match.adjudicate('referee', id, 'callFor', { dc, other: '', near: false });
+    choose(match, id, 'abilityCheck', { ability: 'str' });
+  };
 
   it('tells its owner whether a creature it knows of succeeded, and not the total or what it was against', () => {
     expect(told({}, [15], check('a'))).toEqual([{ who: 'a', success: true, total: [] }]);
@@ -415,5 +515,34 @@ describe('the Boon of Fate', () => {
     check('a')(match);
     match.advance();
     expect([d20s(match) > 0, offers(match).includes('fateKeep'), signals(match, 'd20.rolled').length > 0]).toEqual([true, false, true]);
+  });
+
+  /** What `b` is given at each of its decisions, once `a` has acted, passing up the boon. */
+  const given = (rolls: number[], act: (match: Match) => void, hidden = false) => {
+    const cloak = { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', hiding: true, dc: 25, source: 'a' } };
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { feats: ['boonFate'] } }],
+      { rolls, initiative: hidden ? [20, 1, 1] : [20, 1], ...(hidden ? { entities: [cloak], links: [{ rel: 'affects', from: 'cloak', to: 'a' }] } : {}) });
+    act(match);
+    const seen: CapturedDecision[] = [];
+    for (let decision = match.advance(); decision && seen.length < 3; decision = match.advance()) {
+      if (decision.agent !== 'b') {
+        choose(match, 'a', 'endTurn');
+        continue;
+      }
+      seen.push(captureDecision(match));
+      choose(match, 'b', decision.options.some((o) => o.intent === 'fateKeep') ? 'fateKeep' : 'endTurn');
+    }
+    return { seen, totals: signals(match, 'd20.rolled').map((r) => r.total) };
+  };
+
+  it('gives its owner the same whatever the total and the DC were, and whether or not a creature it doesn’t know of rolled', () => {
+    const [low, high] = [given([14], check('a', 10)), given([19], check('a', 15))];
+    expect(low.totals).not.toEqual(high.totals);
+    expect([low.seen.length, firstDifference(low.seen, high.seen)]).toEqual([3, null]);
+    // The other outcome is what it is told.
+    expect(firstDifference(low.seen, given([1], check('a', 10)).seen)).not.toBeNull();
+    const [rolled, still] = [given([14], check('a'), true), given([], () => {}, true)];
+    expect(rolled.totals.length).toBeGreaterThan(still.totals.length);
+    expect([rolled.seen.length > 0, firstDifference(rolled.seen, still.seen)]).toEqual([true, null]);
   });
 });

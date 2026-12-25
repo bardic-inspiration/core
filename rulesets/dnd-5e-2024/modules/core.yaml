@@ -251,6 +251,13 @@ kinds:
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
       dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
+      waitsAtZero:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          A monster that doesn't die on dropping to 0 Hit Points. It lies there Unconscious, no damage kills it, and it dies
+          if it has none once its turn has started. A module that has such a trait adds a source, and heals on `turn.start`.
       overcomes: { type: bool, combine: any, sources: { none: "false" }, doc: "The Bludgeoning, Piercing and Slashing damage it deals ignores Resistance." }
       naturalAbility:
         type: "map<ability,int>"
@@ -622,9 +629,9 @@ reactions:
   - on: hp.empty
     doc: >-
       A monster dies the instant it drops to 0 Hit Points. A character falls Unconscious instead, and stays so until it
-      regains Hit Points.
+      regains Hit Points, and so does a monster that waits there.
     do:
-      - if: "!target.character"
+      - if: "!target.character && !target.waitsAtZero"
         then:
           - call: die
             with: { creature: target }

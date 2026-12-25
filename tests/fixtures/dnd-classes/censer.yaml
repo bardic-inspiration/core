@@ -1,0 +1,78 @@
+# A test class for what drives a creature off, as a Cleric's Turn Undead does: Undead that fail a save are Frightened and
+# Incapacitated, and run, until they take damage or its owner is Incapacitated or dies.
+format: 4
+module: { id: censer, title: Censer }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, gear, spell-move, characters]
+
+enums:
+  className: [censer]
+  classFeature: [turnUndead]
+
+kinds:
+  creature:
+    fields:
+      censerLevel: { type: int, default: 0 }
+    derived:
+      classLevels: { sources: { censer: "c == 'censer' ? self.censerLevel : 0" } }
+      classHitDie: { sources: { censer: "c == 'censer' ? 8 : 0" } }
+      classPrimary: { sources: { censer: "c == 'censer' && self.ability['wis'] >= 13" } }
+      featureUses: { sources: { censer: "f == 'turnUndead' && self.censerLevel >= 2 ? 2 : 0" } }
+  effect:
+    fields:
+      turns: { type: bool, default: false, doc: "It is Turn Undead's, which any damage ends." }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'censer'"
+    do:
+      - set: { creature.censerLevel: level }
+  - on: wound.taken
+    doc: Any damage ends it.
+    when: "amount > 0 && target.effects.exists(e, e.turns)"
+    do:
+      - each: over
+        in: "target.effects.filter(e, e.turns)"
+        do:
+          - destroy: over
+
+intents:
+  turnUndead:
+    doc: "A Magic action: each enemy Undead within 30 feet saves, or runs for a minute."
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.featureLeft.exists(f, f.key == 'turnUndead' && f.fields.left > 0)"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'turnUndead'" }
+      - each: undead
+        in: >-
+          all.creature.filter(c, c.ownCreatureType == 'undead' && !allied(actor, c) && !c.defeated
+            && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30)
+        do:
+          - call: savingThrow
+            with: { creature: undead, ability: "'wis'", dc: "8 + actor.mod['wis'] + actor.pb" }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - create:
+                  kind: effect
+                  as: turning
+                  fields:
+                    condition: "'frightened'"
+                    also: "'incapacitated'"
+                    source: actor
+                    timeLeft: 60
+                    compels: "'away'"
+                    onIncapacity: true
+                    turns: true
+              - link: { rel: affects, from: turning, to: undead }
+              - emit: condition.gained
+                with: { target: undead, condition: "'frightened'" }
+              - emit: condition.gained
+                with: { target: undead, condition: "'incapacitated'" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [turnUndead]
