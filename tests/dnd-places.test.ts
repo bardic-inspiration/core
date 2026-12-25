@@ -7,13 +7,11 @@ import { listedModules } from '../src/compile/modules.ts';
 import { compile } from '../src/index.ts';
 import { loadKit, loadScenarioFile, readYaml } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
+import { PLACES } from './dnd-places.ts';
 import { play } from './helpers.ts';
 
 const NAME = 'dnd-5e-2024';
 const DIR = `rulesets/${NAME}`;
-const CLASSES = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard'];
-const PLACES = ['spells-1', 'spells-2', 'spells-3', 'spells-4', 'spells-5', ...CLASSES, 'monsters'];
-
 const docs = readProject(DIR);
 type Base = { ruleset: { version: string }; modules: string[]; menus: { turn: string[] } };
 const base = () => structuredClone(readYaml(`${DIR}/ruleset.yaml`)) as Base;
