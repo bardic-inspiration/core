@@ -29,7 +29,7 @@ entries:
     fields: { classes: [bard, druid, ranger, warlock], name: Speak with Animals, level: 1, school: divination, form: special, reach: self, ritual: true, speaksBeasts: true, lasts: 600 }
   speak-with-dead:
     kind: spell
-    fields: { classes: [bard, cleric, wizard], name: Speak with Dead, level: 3, school: necromancy, form: special, range: 10, material: true }
+    fields: { classes: [bard, cleric, wizard], name: Speak with Dead, level: 3, school: necromancy, form: own, range: 10, material: true }
   speak-with-plants:
     kind: spell
     fields: { classes: [bard, druid, ranger], name: Speak with Plants, level: 3, school: transmutation, form: special, reach: self, lasts: 600 }
@@ -45,7 +45,7 @@ entries:
     fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
   stone-shape:
     kind: spell
-    fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: special, reach: touch, material: true }
+    fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: own, reach: touch, material: true }
   stinking-cloud:
     kind: spell
     fields: { classes: [bard, sorcerer, wizard], name: Stinking Cloud, level: 3, school: conjuration, form: area, shape: sphere, size: 20, range: 90, material: true, shroud: heavy, disperses: true, onAppear: false, triggers: [startTurn], save: con, applies: poisoned, noActions: true, noBonus: true, fleeting: true, concentration: true, lasts: 60 }
@@ -100,3 +100,32 @@ entries:
   wind-wall:
     kind: spell
     fields: { classes: [druid, ranger], name: Wind Wall, level: 3, school: evocation, form: wall, range: 120, material: true, length: 50, tall: 15, gale: true, save: str, dice: 4, die: 8, damageType: bludgeoning, half: true, concentration: true, lasts: 60 }
+  telekinesis:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Telekinesis, level: 5, school: transmutation, form: save, range: 60, save: str, again: action, kinetic: true, concentration: true, lasts: 600 }
+  teleport:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Teleport, level: 7, school: conjuration, form: own, range: 10, somatic: false, companions: 8, companionRange: 10 }
+  teleportation-circle:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Teleportation Circle, level: 5, school: conjuration, form: area, shape: sphere, size: 5, range: 10, somatic: false, material: true, component: true, consumesComponent: true, castSeconds: 60, onAppear: false, triggers: [enter], portal: true, lasts: 12 }
+  transport-via-plants:
+    kind: spell
+    fields: { classes: [druid], name: Transport via Plants, level: 6, school: conjuration, form: area, shape: sphere, size: 5, range: 10, onAppear: false, plantLink: true, lasts: 60 }
+  tree-stride:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Tree Stride, level: 5, school: conjuration, form: special, reach: self, concentration: true, lasts: 60 }
+  word-of-recall:
+    kind: spell
+    fields: { classes: [cleric], name: Word of Recall, level: 6, school: conjuration, form: own, range: 5, somatic: false, companions: 5, companionRange: 5 }
+  tiny-hut:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Tiny Hut, level: 3, school: evocation, form: area, shape: emanation, reach: self, size: 10, material: true, castSeconds: 60, ritual: true, onAppear: false, screens: 3, hut: true, endsOnRecast: true, lasts: 28800 }
+  unseen-servant:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Unseen Servant, level: 1, school: conjuration, form: summon, range: 60, material: true, ritual: true, variants: [unseen-servant-stats], commandCosts: true, servant: true, tether: 60, lasts: 3600 }
+    links:
+      - { rel: calls, to: unseen-servant-stats }
+  unseen-servant-stats:
+    kind: statBlock
+    fields: { name: Unseen Servant, size: medium, cr: "0", hitDice: 1, ac: 10, speed: 15, ability: { str: 2, dex: 10, con: 10, int: 1, wis: 10, cha: 1 } }
