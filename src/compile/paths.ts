@@ -12,20 +12,29 @@ export const PATH_FUNCTIONS = ['pathCost', 'reachable', 'pathCells'] as const;
 /** What a path's expressions bind, which no param may be named. */
 export const PATH_LOCALS = ['from', 'to', 'route'];
 
-/** Registers the three functions on `env`, one overload for each list of param types a path has. */
+/**
+ * Registers the three functions on `env`, one overload for each list of param
+ * types a path has. `pathCost` and `pathCells` have a second, for the farthest
+ * cost a call may give after the params.
+ */
 export function registerPathFunctions(env: Environment, registry: Registry, space: () => SpaceContext): void {
   const queries = pathQueries(registry, space);
   const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
+  // One path's params and a farthest cost can be the types of another's params: each signature is registered once.
   const seen = new Set<string>();
+  const once = (signature: string, handler: (...args: any[]) => unknown) => {
+    if (seen.has(signature)) return;
+    seen.add(signature);
+    fn(signature, handler);
+  };
   for (const path of registry.paths.values()) {
     const types = path.params.map((param) => celType(param.type));
-    const key = types.join(', ');
-    if (seen.has(key)) continue;
-    seen.add(key);
     const more = types.map((type) => `, ${type}`).join('');
-    fn(`pathCost(string, Cell, Cell${more}): int`, (name: string, from: Cell, to: Cell, ...args: unknown[]) => queries.cost(name, from, to, args));
-    fn(`pathCells(string, Cell, Cell${more}): list<Cell>`, (name: string, from: Cell, to: Cell, ...args: unknown[]) => queries.cells(name, from, to, args));
-    fn(`reachable(string, Cell, int${more}): list<Cell>`, (name: string, from: Cell, budget: bigint, ...args: unknown[]) => queries.reachable(name, from, budget, args));
+    for (const farthest of ['', ', int']) {
+      once(`pathCost(string, Cell, Cell${more}${farthest}): int`, (name: string, from: Cell, to: Cell, ...args: unknown[]) => queries.cost(name, from, to, args));
+      once(`pathCells(string, Cell, Cell${more}${farthest}): list<Cell>`, (name: string, from: Cell, to: Cell, ...args: unknown[]) => queries.cells(name, from, to, args));
+    }
+    once(`reachable(string, Cell, int${more}): list<Cell>`, (name: string, from: Cell, budget: bigint, ...args: unknown[]) => queries.reachable(name, from, budget, args));
   }
 }
 
@@ -45,8 +54,19 @@ export function pathCallProblem<N extends { op: string; args: unknown }>(registr
   if (!path) return `unknown path "${first.args}": space.paths declares no such path`;
   const wanted = path.params.map((param) => celType(param.type));
   const got = given.slice(3).map((arg) => typeOf(arg));
-  if (got.length !== wanted.length || got.some((type, i) => type !== wanted[i] && !(type === 'list<T>' && wanted[i].startsWith('list<')))) {
-    return `the path "${first.args}" takes (${path.params.map((param) => param.name).join(', ')}) after its cells, of types (${wanted.join(', ')})`;
+  const fits = (type: string | undefined, i: number) => type === wanted[i] || (type === 'list<T>' && wanted[i].startsWith('list<'));
+  const farthest = called !== 'reachable' && got.length === wanted.length + 1 && got[wanted.length] === 'int';
+  if (got.length !== wanted.length + (farthest ? 1 : 0) || !wanted.every((_, i) => fits(got[i], i))) {
+    const then = called === 'reachable' ? '' : ', and then may take a farthest cost, an int';
+    return `the path "${first.args}" takes (${path.params.map((param) => param.name).join(', ')}) after its cells, of types (${wanted.join(', ')})${then}`;
   }
-  return undefined;
+  const below = farthest ? negativeLiteral(given[given.length - 1]) : undefined;
+  return below === undefined ? undefined : `a farthest cost is 0 or more, not ${below}`;
+}
+
+/** The number a node writes out as less than 0, or undefined. */
+function negativeLiteral(node: { op: string; args: unknown }): bigint | undefined {
+  const inner = node.op === '-_' ? node.args as { op: string; args: unknown } : undefined;
+  if (inner?.op !== 'value' || typeof inner.args !== 'bigint' || inner.args <= 0n) return undefined;
+  return -inner.args;
 }

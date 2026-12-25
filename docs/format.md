@@ -981,9 +981,25 @@ Three functions search a path, which each call names with a string literal:
 
 | Function | Gives |
 |---|---|
-| `pathCost(path, from, to, ...params): int` | The least cost from `from` to `to`, 0 when they are one cell, and -1 when no route reaches `to`. |
-| `pathCells(path, from, to, ...params): list<cell>` | A cheapest route, without `from` and with `to`. Empty when there is none, or `from` is `to`. |
+| `pathCost(path, from, to, ...params[, farthest]): int` | The least cost from `from` to `to`, 0 when they are one cell, and -1 when no route reaches `to`. |
+| `pathCells(path, from, to, ...params[, farthest]): list<cell>` | A cheapest route, without `from` and with `to`. Empty when there is none, or `from` is `to`. |
 | `reachable(path, from, budget, ...params): list<cell>` | Every cell whose least cost is `budget` or less, `from` among them at 0, by cost and then the [space's order](#vertical-space). Empty when `budget` is below 0. |
+
+A call may give a farthest cost, such as what is left of a creature's movement,
+so that the search looks no farther. `pathCost` and `pathCells` take it as one
+more `int` after the path's params, and `reachable`'s `budget` is its farthest
+cost. A route that costs exactly that much counts. A cell whose least cost is
+more has no route: `pathCost` gives -1, `pathCells` an empty list, and
+`reachable` leaves the cell out.
+
+```cel
+pathCost('walk', actor.pos, target, actor, actor.movement)     // -1 when out of reach this turn
+```
+
+For `pathCost` and `pathCells` a farthest cost is 0 or more. A negative number
+written in the call is refused at compile time, and one worked out in a match
+is a `RuleError` (`invalid-value`). `reachable` with a `budget` below 0 gives an
+empty list.
 
 Where routes cost the same, `pathCells` takes the one that, read back from `to`,
 comes through the first cell in the space's order, and then the first value of
@@ -996,15 +1012,19 @@ it reaches a ninth value of `route` at one cell, or would expand more than 4096
 nodes (`limit`), and when it asks for itself (`cycle`). A `from` off the map is
 an error, as for `cellAt`.
 
-The limit counts the nodes cheaper than the answer, so it bounds how far a query
-sees, not how large a map is. A route that isn't there is known to be missing
-only once every node that can be reached is expanded, so on a map with more than
-4096 of them such a query is refused instead of answered -1. In open air on a
-vertical map this is near: the cells within 8 of one, in every direction,
-number 4,913.
+A search expands no node at or past the farthest cost, since every step from one
+costs more than that. The limit counts the nodes cheaper than the answer, so it
+bounds how far a query sees, not how large a map is. A route that isn't there is
+known to be missing only once every node within the farthest cost is expanded,
+or every node that can be reached where the call gives none, so where those
+number more than 4096 the query is refused instead of answered -1. In open air
+on a vertical map this is near: the cells within 8 of one, in every direction,
+number 4,913. A farthest cost keeps a query short only when it is itself short of
+the limit.
 
 A search is made at most once per state, path, start, and params, and serves
-all three functions: it goes on only as far as each call needs. [Evidence
+all three functions, whatever farthest cost each gives: it goes on only as far
+as each call needs. [Evidence
 scope](#evidence-scope) has none of the three.
 
 ## Maps
