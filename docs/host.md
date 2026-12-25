@@ -43,7 +43,8 @@ Three things hold for all four host functions:
 
 - **Pure.** The same map and arguments give the same answer every time. A
   host keeps no state between calls and reads nothing but the map's geometry
-  (and `isBlocked` in `lineOfSight`).
+  (and `isBlocked` in `lineOfSight`). Core relies on it: it may keep an answer
+  for as long as the ground stands, and not ask again.
 - **Ordered.** `adjacent` and `cellsInRange` return cells in row order:
   ascending `y`, then ascending `x`. The order is part of the contract,
   because it decides the order of a seat's options, and that reaches the log.
