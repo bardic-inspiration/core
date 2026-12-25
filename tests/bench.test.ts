@@ -28,10 +28,11 @@ describe('benchmark runner', () => {
       peakHeapMB: 50,
     });
     const rows = benchmarkShipped({ seeds: [1] });
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((row) => row.scenario)).toEqual(expect.arrayContaining(['dnd-5e-2024/pack-ambush', 'dnd-5e-2024/worg-vs-scout']));
     for (const row of rows) {
       expect(row.compileMs).toBeGreaterThanOrEqual(0);
       expect(row.decisions).toBeGreaterThan(0);
+      expect(row.matchMs).toBeGreaterThan(0);
       expect(row.decisionMeanMs).toBeGreaterThanOrEqual(0);
       expect(row.decisionP95Ms).toBeGreaterThanOrEqual(row.decisionMeanMs * 0);
       expect(row.peakHeapMB).toBeGreaterThan(0);

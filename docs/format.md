@@ -168,6 +168,12 @@ intents:
   it stands, is hidden in a view when anything it reads is, shows its host calls
   in [`match.explain()`](api.md#explaining-a-decision), and writes no log
   entry. An error in the body names `functions.<name>.value`.
+- **A question about the map is worked out once.** When a body, with all it
+  calls, reads only its params, the tables, `space` and the map, and takes no
+  entity, what it gives is kept until the ground is written to. So write a
+  question about the ground as a function of cells and numbers, such as
+  `fits(at, side)`, and call it with what the entity holds: asked again for
+  the same cell, by another creature or on another turn, it costs next to nothing.
 - **A call compiles where its body would**, through any number of functions and
   derived values:
 

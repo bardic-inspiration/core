@@ -3,9 +3,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  compile as compileRuleset, compileBehaviors, compileExpression, loadMap, loadScenario, Match, replay, RuleError, type Registry, type Scenario,
+  compile as compileRuleset, compileBehaviors, compileExpression, createGridHost, loadMap, loadScenario, Match, replay, RuleError, type Registry, type Scenario, type SpaceHost,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { Answers } from '../src/compile/memo.ts';
 import { scoreRequest } from '../src/runtime/request.ts';
 import { formOffers, refusal, refusalInEveryForm } from './helpers.ts';
 
@@ -504,5 +505,116 @@ describe('the documents a function comes from', () => {
     expect(refusal(() => modules([], { intents: {}, flow: [], functions: { mine: { type: 'int', value: 'flags()' } } })))
       .toMatch(/functions\.mine\.value: module "play" reaches function "flags"/);
     expect(refusal(() => modules(['range'], { functions: { flags: { type: 'int', value: '1' } } }))).toMatch(/function "flags" is declared by module "range"; module "play" may not declare it again/);
+  });
+});
+
+describe('what a function gave before', () => {
+  /** A scenario whose host counts the distances it is asked. */
+  const counting = (registry: Registry, change?: (doc: any) => void) => {
+    let asked = 0;
+    const host = (map: Parameters<typeof createGridHost>[0]): SpaceHost => {
+      const grid = createGridHost(map);
+      return { ...grid, distance: (a, b) => { asked += 1; return grid.distance(a, b); } };
+    };
+    return { scenario: loadScenario(registry, scenarioDoc(change), { host }), asked: () => asked };
+  };
+
+  it('is given again for the same arguments, in every later state and match on the same ground', () => {
+    const registry = compile((d) => {
+      d.flow = [{ while: 'true', do: [
+        { set: { 'game.wind': 'game.wind + steps(cell(0, 0), cell(3, 1)) + steps(cell(0, 0), cell(3, 1))' } },
+        { prompt: { agent: 'all.archer[0]', offer: ['wait'] } },
+      ] }];
+    });
+    const { scenario, asked } = counting(registry, (d) => { d.limits = { maxDecisions: 3 }; });
+    for (const seed of [1, 2]) {
+      const match = new Match(registry, scenario, seed);
+      while (match.advance()) match.submit(0);
+      expect(match.state.game.wind).toBe(25);
+    }
+    expect(asked()).toBe(1);
+  });
+
+  it('is worked out again on ground that was written to, for all that had read it', () => {
+    const change = (body: string, call: string) => (d: any) => {
+      d.functions.climb = { params: { c: 'cell' }, type: 'int', value: body };
+      d.functions.twoUp = { params: { c: 'cell' }, type: 'int', value: '2 * climb(c)' };
+      d.kinds.archer.derived = { high: { type: 'int', value: call } };
+      d.globals.total = { type: 'int', default: 0 };
+      d.flow = [{ each: 'h', in: '[1, 2, 2, 0]', do: [
+        { at: 'all.archer[1].pos', set: { height: 'h' } },
+        { set: { 'game.total': 'game.total * 10 + all.archer[1].high' } },
+        { prompt: { agent: 'all.archer[0]', offer: ['wait'] } },
+      ] }];
+    };
+    const logs = [change('cellAt(c).height', 'twoUp(self.pos) + climb(self.pos)'), change('0', '3 * cellAt(self.pos).height')].map((put) => {
+      const registry = compile(put);
+      const scenario = load(registry, (d) => { d.end = [{ when: 'all.archer[1].high == 0 && game.total > 300', outcome: { total: 'game.total' } }]; });
+      // The second starts on the map as it was, whatever the first wrote.
+      return [1, 1].map((seed) => {
+        const match = new Match(registry, scenario, seed);
+        while (match.advance()) match.submit(0);
+        return match.log;
+      });
+    });
+    expect(logs[0][1]).toEqual(logs[0][0]);
+    expect(logs[0]).toEqual(logs[1]);
+    expect(logs[0][0].at(-1)).toMatchObject({ t: 'end', outcome: { total: 3660 } });
+  });
+
+  it('is worked out again once something it read of the state changes, also for what was given it a second time', () => {
+    const registry = compile((d) => {
+      // The second of these is given what the first worked out, and depends on what that read.
+      d.kinds.archer.derived = { one: { type: 'bool', value: 'tired(self)' }, two: { type: 'bool', value: 'tired(self)' } };
+      d.flow = [{ while: 'true', do: [
+        { set: { 'game.wind': 'all.archer[0].one && all.archer[0].two ? 7 : (all.archer[0].one || all.archer[0].two ? 5 : 3)' } },
+        { prompt: { agent: 'all.archer[0]', offer: ['wait'] } },
+        { each: 'a', in: 'all.archer', do: [{ set: { 'a.shots': 'a.shots + 1' } }] },
+      ] }];
+    });
+    const match = play(registry);
+    const winds = [0, 1, 2, 3].map(() => { match.advance(); const { wind } = match.state.game; match.submit(0); return wind; });
+    expect(winds).toEqual([3, 3, 7, 7]);
+  });
+
+  it('is never what other arguments were given', () => {
+    const registry = compile((d) => {
+      d.functions.words = { params: { a: 'string', b: 'string' }, type: 'string', value: "a + '|' + b" };
+      d.functions.digits = { params: { a: 'list<int>', b: 'list<int>' }, type: 'int', value: 'a.size() * 100 + b.size()' };
+      d.functions.far = { params: { c: 'cell', n: 'int' }, type: 'int', value: 'c.x * 1000 + c.y + n' };
+      d.functions.half = { params: { n: 'number', up: 'bool' }, type: 'string', value: "string(n) + (up ? 'up' : 'down')" };
+      d.functions.pair = { params: { who: 'archer', other: 'archer' }, type: 'string', value: "who.id + other.id" };
+    });
+    const { state } = play(registry);
+    const scenario = load(registry);
+    const at = (source: string) => compileExpression(registry, source).evaluate(state, scenario);
+    const cells = [-200, -9, -8, 0, 16, 17, 300];
+    const ints = [-1000, -129, -128, 127, 128, 1000];
+    // Twice, so that each is asked for after all the others were kept.
+    for (let round = 0; round < 2; round++) {
+      // More strings than have numbers, so that the pairs after them are told apart by their text.
+      for (let n = 0; n < 40; n++) expect(at(`words('w${n}', 'x${n}')`)).toBe(`w${n}|x${n}`);
+      for (const [a, b] of [['a', 'b;c'], ['a;b', 'c'], ['', '1:a'], ['1:a', ''], ['1:a;', ';'], ['é', '']]) expect(at(`words('${a}', '${b}')`)).toBe(`${a}|${b}`);
+      for (const [a, b] of [[[1, 2], [3]], [[1], [2, 3]], [[12], [3]], [[], [1, 2, 3]]]) expect(at(`digits(${JSON.stringify(a)}, ${JSON.stringify(b)})`)).toBe(a.length * 100 + b.length);
+      for (const x of cells) for (const y of cells) for (const n of ints) expect(at(`far(cell(${x}, ${y}), ${n})`)).toBe(x * 1000 + y + n);
+      for (const [n, up] of [[0.5, true], [0.5, false], [1.5, true]]) expect(at(`half(${n}, ${up})`)).toBe(`${n}${up ? 'up' : 'down'}`);
+      expect(at('pair(all.archer[0], all.archer[1]) + pair(all.archer[1], all.archer[0])')).toBe('annbobbobann');
+    }
+  });
+
+  it('is not kept from a call that failed', () => {
+    const registry = compile((d) => { d.functions.over = { params: { n: 'int' }, type: 'int', value: '10 / n' }; });
+    const { state } = play(registry);
+    const scenario = load(registry);
+    for (let i = 0; i < 2; i++) expect(() => compileExpression(registry, 'over(0)').evaluate(state, scenario)).toThrow(/functions\.over\.value: .*zero/);
+    expect(compileExpression(registry, 'over(5)').evaluate(state, scenario)).toBe(2);
+  });
+
+  it('is kept for a bounded number of arguments', () => {
+    const answers = new Answers([{ k: 'int' }, { k: 'string' }], { width: 1, height: 1, unit: 1 });
+    const key = (n: number) => answers.keyOf([BigInt(n), 'x']);
+    for (let n = 0; n <= 1 << 14; n++) answers.keep(key(n), n);
+    expect(answers.get(key(0))).toBeUndefined();
+    expect(answers.get(key(1 << 14))).toBe(1 << 14);
   });
 });

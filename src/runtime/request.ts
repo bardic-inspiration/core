@@ -98,8 +98,22 @@ export function publicGlobals(registry: Registry, state: State): Readonly<Record
   return shown.length === 0 ? undefined : deep(Object.fromEntries(shown.map(({ name }) => [name, state.game[name]])));
 }
 
+/** The public map of each map, by the ruleset it is read with. A map never changes, and what an agent is given of it is frozen. */
+const publicMaps = new WeakMap<Registry, WeakMap<SpaceMap, PublicMap>>();
+
 /** The map as every agent knows it: public layers alone, where the ground differs from its defaults, in the space's order. */
 export function publicMapOf(registry: Registry, map: SpaceMap): PublicMap {
+  let known = publicMaps.get(registry);
+  if (!known) publicMaps.set(registry, known = new WeakMap());
+  let shown = known.get(map);
+  if (!shown) {
+    known.set(map, shown = showMap(registry, map));
+    worlds.set(shown, new WeakMap());
+  }
+  return shown;
+}
+
+function showMap(registry: Registry, map: SpaceMap): PublicMap {
   if (map.grid === 'none') return deep({ grid: 'none' as const, unit: map.unit, width: map.width, height: map.height });
   const layers = (registry.space.layers ?? {}) as Record<string, { public?: boolean }>;
   const shown = [...registry.cellLayers.keys()].filter((name) => layers[name]?.public === true);
@@ -219,7 +233,32 @@ export function chooseValues(
 /** Builds the geometry a map is measured with, as `loadScenario` takes it. */
 export type HostFactory = (map: SpaceMap) => SpaceHost;
 
-/** What a request shows, as a session of its own: the public entities and globals, the evidence, the public ground. Nothing is kept between requests. */
+/**
+ * The world of each public map core made, by the host that measures it. It holds what every agent knows, and nothing of
+ * any request. A map core did not make could still change, so none is kept for it.
+ */
+const worlds = new WeakMap<PublicMap, WeakMap<HostFactory, World>>();
+
+function worldOf(registry: Registry, shown: PublicMap | undefined, host: HostFactory): World {
+  if (!shown) return { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats: [] };
+  if (shown.grid === 'none') return { host: noSpace, space: { width: shown.width, height: shown.height, unit: shown.unit }, seats: [] };
+  const known = worlds.get(shown)?.get(host);
+  if (known) return known;
+  const map: SpaceMap = {
+    grid: 'square', adjacency: shown.adjacency, corners: shown.corners, unit: shown.unit, width: shown.width, height: shown.height,
+    ...(shown.levels === undefined ? {} : { levels: shown.levels }), defaults: { ...shown.defaults },
+    cells: shown.cells.map((cell) => ({ ...cell, values: { ...cell.values } })),
+    blocksMove: [...(shown.blocksMove ?? [])], blocksSight: [...(shown.blocksSight ?? [])], places: {},
+  };
+  const world: World = {
+    host: host(map), ground: createGround(registry, map), seats: [],
+    space: { width: map.width, height: map.height, unit: map.unit, ...(map.levels === undefined ? {} : { levels: map.levels }) },
+  };
+  worlds.get(shown)?.set(host, world);
+  return world;
+}
+
+/** What a request shows, as a session of its own: the public entities and globals, the evidence, the public ground. Nothing of it is kept for another request. */
 function sessionOf(registry: Registry, request: SeatRequest, host: HostFactory): { session: Session; agent: string } {
   const agent = request.actor ?? '\u0000agent';
   const state = emptyState();
@@ -240,22 +279,7 @@ function sessionOf(registry: Registry, request: SeatRequest, host: HostFactory):
     for (const { key, fields } of list) entry(entry(held, report), key).base = { ...fields };
   }
   state.experience[agent] = held;
-  let world: World = { host: noSpace, space: { width: 0, height: 0, unit: 1 }, seats: [] };
-  const shown = request.map;
-  if (shown?.grid === 'none') world = { host: noSpace, space: { width: shown.width, height: shown.height, unit: shown.unit }, seats: [] };
-  else if (shown) {
-    const map: SpaceMap = {
-      grid: 'square', adjacency: shown.adjacency, corners: shown.corners, unit: shown.unit, width: shown.width, height: shown.height,
-      ...(shown.levels === undefined ? {} : { levels: shown.levels }), defaults: { ...shown.defaults },
-      cells: shown.cells.map((cell) => ({ ...cell, values: { ...cell.values } })),
-      blocksMove: [...(shown.blocksMove ?? [])], blocksSight: [...(shown.blocksSight ?? [])], places: {},
-    };
-    world = {
-      host: host(map), ground: createGround(registry, map), seats: [],
-      space: { width: map.width, height: map.height, unit: map.unit, ...(map.levels === undefined ? {} : { levels: map.levels }) },
-    };
-  }
-  return { session: new Session(registry, state, world), agent };
+  return { session: new Session(registry, state, worldOf(registry, request.map, host)), agent };
 }
 
 function varsFor(registry: Registry, request: SeatRequest, session: Session, agent: string, evidence: Record<string, unknown>, option: Option): Record<string, unknown> {
