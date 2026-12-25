@@ -2,7 +2,7 @@
 # each offer reads it directly and nothing is reported. Legality is one derived
 # value of a piece, `stands`. The scenario declares how the game ends.
 format: 4
-ruleset: { id: chess, version: 0.1.0, title: Chess }
+ruleset: { id: chess, version: 0.1.1, title: Chess }
 
 seats: [white, black]
 
@@ -19,36 +19,45 @@ enums:
 tables:
   worth: { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 }
 
+uses:
+  - { pattern: seats }
+  - { pattern: advance, with: { kind: piece, up: white } }
+  - { pattern: onePerSquare, with: { kind: piece, off: a piece stands on the board, shared: two pieces cannot share a square } }
+  - { pattern: quietCount }
+  - { pattern: blocked }
+  # Two positions are the same when the same side is to move and every piece,
+  # castling right and en passant capture is the same. A piece is its square,
+  # seat and type, then `+` for a pawn that can be taken en passant, or `*` for
+  # a king or a rook that may still castle with the other.
+  - pattern: repetition
+    with:
+      kind: piece
+      head: "string(next)"
+      text: >-
+        ' ' + string(q.pos.x) + string(q.pos.y) + string(q.owner) + string(q.type) + (
+          q.passed && all.piece.exists(e, e.owner != q.owner && e.type == 'pawn' && cell(q.pos.x, q.pos.y - q.forward) in e.moves) ? '+'
+          : !q.moved && all.piece.exists(o, o.owner == q.owner && !o.moved && o.pos.y == q.pos.y
+              && (q.type == 'king' ? o.type == 'rook' && o.pos.x in [0, space.width - 1]
+                : q.type == 'rook' && o.type == 'king' && q.pos.x in [0, space.width - 1])) ? '*' : '')
+
 globals:
   turn: { type: seat, default: white, public: true, doc: The seat to move. }
-  quiet: { type: int, default: 0, public: true, doc: Half-moves since a capture or a pawn move. }
+  quiet: { type: int, public: true, doc: Half-moves since a capture or a pawn move. }
   fullmove: { type: int, default: 1, public: true, doc: "The number of the move, which goes up after black has moved." }
   repeats: { type: int, default: 0, public: true, doc: How often the position on the board has stood. }
   offered: { type: bool, default: false, public: true, doc: Whether the seat to move has offered a draw this turn. }
-  seen: { type: "map<string,int>", default: {}, doc: How often each position has stood. }
-  blocked: { type: string, default: "", doc: The seat that had no legal move. }
   resigned: { type: string, default: "", doc: The seat that resigned. }
   agreed: { type: bool, default: false, doc: Both players agreed to a draw. }
   claimed: { type: string, default: "", doc: The draw that was claimed. }
 
 kinds:
-  player:
-    public: true
-    agent:
-      seat: seat
-    fields:
-      seat: { type: seat, public: true }
   piece:
     public: true
     fields:
-      owner: { type: seat, public: true }
       type: { type: pieceType, public: true }
-      pos: { type: cell, public: true }
       moved: { type: bool, default: false, public: true, doc: Whether it has ever moved. Castling reads it. }
       passed: { type: bool, default: false, public: true, doc: A pawn that advanced two squares on the last move. }
     derived:
-      forward: { type: int, value: "self.owner == 'white' ? 1 : -1" }
-      farRow: { type: int, value: "self.owner == 'white' ? space.height - 1 : 0" }
       homeRow: { type: int, value: "self.owner == 'white' ? 1 : space.height - 2" }
       slides: { type: bool, value: "self.type in ['bishop', 'rook', 'queen']" }
       aim:
@@ -106,11 +115,6 @@ kinds:
         type: list<cell>
         doc: The squares it may legally move to.
         value: "self.stands.filter(t, t != self.pos)"
-    checks:
-      - that: "inBounds(self.pos)"
-        message: a piece stands on the board
-      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
-        message: two pieces cannot share a square
 
 intents:
   move:
@@ -145,7 +149,9 @@ intents:
           piece.pos: to
           piece.moved: true
           piece.type: becomes
-          game.quiet: "quiet ? game.quiet + 1 : 0"
+      - call: countQuiet
+        with: { quiet: quiet }
+      - set:
           game.fullmove: "game.turn == 'black' ? game.fullmove + 1 : game.fullmove"
           game.turn: "seats.filter(s, s != game.turn).first()"
           game.offered: false
@@ -184,42 +190,23 @@ intents:
 
 procedures:
   record:
-    doc: >-
-      Counts the position on the board. Two positions are the same when the same
-      side is to move and every piece, castling right and en passant capture is
-      the same. `*` marks a king and a rook that may still castle together, and
-      `+` a pawn that can be taken en passant.
+    doc: Counts the position on the board, for the draw of the third repetition.
     do:
-      - let: { key: "string(game.turn)" }
-      - each: q
-        in: "sortBy(all.piece, all.piece.map(p, p.pos.y * space.width + p.pos.x))"
-        do:
-          - let:
-              right: >-
-                !q.moved && all.piece.exists(o, o.owner == q.owner && !o.moved && o.pos.y == q.pos.y
-                  && (q.type == 'king' ? o.type == 'rook' && o.pos.x in [0, space.width - 1]
-                    : q.type == 'rook' && o.type == 'king' && q.pos.x in [0, space.width - 1]))
-          - let:
-              takeable: >-
-                q.passed && all.piece.exists(e, e.owner != q.owner && e.type == 'pawn'
-                  && cell(q.pos.x, q.pos.y - q.forward) in e.moves)
-          - let: { key: "key + ' ' + string(q.pos.x) + string(q.pos.y) + string(q.owner) + string(q.type) + (takeable ? '+' : right ? '*' : '')" }
-      - set: { "game.seen[key]": "key in game.seen ? game.seen[key] + 1 : 1" }
-      - set: { game.repeats: "game.seen[key]" }
+      - call: countPosition
+        with: { next: game.turn }
+        as: { count: count }
+      - set: { game.repeats: count }
 
 flow:
-  - each: s
-    in: seats
-    do:
-      - create: { kind: player, fields: { seat: s } }
+  - call: seatPlayers
   - call: record
   - while: true
     do:
       # Checkmate and stalemate: the side to move has no legal move.
       - if: "!all.piece.exists(p, p.owner == game.turn && p.moves.size() > 0)"
         then:
-          - set: { game.blocked: game.turn }
-          - evaluateEnd: blocked
+          - call: block
+            with: { who: game.turn }
       - prompt:
           agent: "all.player.filter(p, p.seat == game.turn)[0]"
           offer: [move, offerDraw, claimDraw, resign]

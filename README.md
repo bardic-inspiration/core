@@ -68,6 +68,12 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 | [D&D 5e combat](rulesets/dnd-5e-2024/ruleset.yaml) | A ruleset in modules: dice, derived stats, reactions, spells, and conditions on a grid. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
 | [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss, and which ship it has sunk. |
+| [chess](rulesets/chess/ruleset.yaml) | The full laws of play, with castling, en passant and every draw. |
+| [international draughts](rulesets/international-draughts/ruleset.yaml) | Flying kings and a mandatory longest capture. |
+| [gin rummy](rulesets/gin-rummy/ruleset.yaml) | Melds, knocking and laying off. |
+| [Spades](rulesets/spades/ruleset.yaml) | Partnership trick-taking with bidding. |
+| [seven-card stud](rulesets/seven-card-stud/ruleset.yaml) | Cards face up and face down, at a fixed limit. |
+| [Pathfinder 2e slice](rulesets/pathfinder-2e-slice/ruleset.yaml) | An encounter in another role-playing game. |
 
 ## Usage
 

@@ -2,12 +2,12 @@
 
 What the shipped ruleset at
 [`rulesets/seven-card-stud/`](../../rulesets/seven-card-stud/) models and tells
-its agents (`seven-card-stud@0.1.0`). Its behavior set and scenario carry the
+its agents (`seven-card-stud@0.1.1`). Its behavior set and scenario carry the
 ruleset's version. The format is [`format.md`](../format.md).
 
-The deck, the betting round, the hand ranking and the side pots are the kit's
-`deck`, `bettingRound`, `pokerHand` and `pots`
-[patterns](../format.md#patterns), as [hold 'em](holdem.md) uses them.
+The deck, the chairs, the betting round, the hand ranking, the side pots and the
+showdown are the kit's `deck`, `chairs`, `bettingRound`, `pokerHand`, `pots` and
+`showdown` [patterns](../format.md#patterns), as [hold 'em](holdem.md) uses them.
 
 ## What it models
 

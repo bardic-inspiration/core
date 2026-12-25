@@ -1,7 +1,7 @@
 # Checkers
 
 What the shipped ruleset at [`rulesets/checkers/`](../../rulesets/checkers/) models and tells its
-agents (`checkers@0.4.0`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`checkers@0.4.1`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 `player` and `piece` are public kinds, with

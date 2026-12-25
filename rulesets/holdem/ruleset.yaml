@@ -12,7 +12,7 @@
 # live hands to every player until the pot is paid. A folded hand is never shown.
 # Every hand's reports are withdrawn, and forgotten, when the hand is over.
 format: 4
-ruleset: { id: holdem, version: 0.5.3, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.5.4, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -23,12 +23,15 @@ space:
 
 uses:
   - { pattern: deck }
+  - { pattern: chairs, with: { kind: player } }
   # No limit: the least raise is the size of the last one, and the most is all in.
   - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
   # The best five of the two hole cards and the board.
   - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
   # An odd chip goes to the first of the tied hands left of the button.
   - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
+  # The two hole cards are shown only at a contested showdown.
+  - { pattern: showdown, with: { kind: player, cards: hole } }
 
 enums:
   street: [preflop, flop, turn, river, showdown, done]
@@ -50,10 +53,7 @@ kinds:
       seat: { type: seat, public: true }
       hole:
         type: list<int>
-        default: []
         doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
-        # What an engine's view of a seat shows. No offer or score can read it.
-        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
     derived:
       strength:
         type: int
@@ -84,9 +84,6 @@ reports:
   board:
     # The cards face up on the table, told to every player each time one is dealt.
     fields: { cards: "list<int>" }
-  hands:
-    # One live hand shown at a contested showdown, told to every player. Keyed by the player, it is withdrawn and forgotten once the pot is paid.
-    fields: { player: string, cards: "list<int>" }
 
 procedures:
   dealHand:
@@ -160,23 +157,14 @@ procedures:
       back everything the hand told.
     do:
       # A contested showdown turns the live hands face up for every player, and a folded hand stays face down.
-      - if: "all.player.filter(p, !p.folded).size() > 1"
-        then:
-          - set: { game.street: "'showdown'" }
-          - each: watcher
-            in: all.player
-            do:
-              - each: shown
-                in: "all.player.filter(p, !p.folded)"
-                do:
-                  - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.hole } }
+      - call: showHands
       - call: awardPots
       # The pot is paid: every report of the hand is taken back before anything else happens.
       - each: watcher
         in: all.player
         do:
-          - withdraw: { to: watcher, report: hands }
-          - forget: { to: watcher, report: hands }
+          - call: takeHands
+            with: { watcher: watcher }
           - withdraw: { to: watcher, report: hole }
           - forget: { to: watcher, report: hole }
           - withdraw: { to: watcher, report: strength }

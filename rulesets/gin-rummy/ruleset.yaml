@@ -9,7 +9,7 @@
 # public. A hand is reported to its owner alone, with the deadwood it holds.
 # The pile beneath its top card and the stock are told to no one.
 format: 4
-ruleset: { id: gin-rummy, version: 0.1.0, title: Gin rummy }
+ruleset: { id: gin-rummy, version: 0.1.1, title: Gin rummy }
 
 # Nothing in the rules reads a position. A map has a place for the stock and the
 # pile, for whoever draws the table.
@@ -20,6 +20,7 @@ space:
 
 uses:
   - { pattern: deck, with: { name: stock, fill: fill, draw: drawCard } }
+  - { pattern: chairs, with: { kind: player } }
 
 enums:
   phase: [deal, upcard, forced, play, knock, done]
@@ -121,7 +122,6 @@ kinds:
     agent: { seat: seat }
     fields:
       seat: { type: seat, public: true }
-      chair: { type: int, public: true }
       score: { type: int, default: 0, public: true }
       boxes: { type: int, default: 0, public: true }
       hand:

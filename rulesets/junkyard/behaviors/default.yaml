@@ -5,7 +5,7 @@
 # on a second and it wants what both want.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: junkyard, version: 0.5.1 }
+ruleset: { id: junkyard, version: 0.5.2 }
 
 behaviors:
   wired:

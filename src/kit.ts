@@ -554,7 +554,7 @@ export const standardKit: KitDoc = {
       }
     },
     "bettingRound": {
-      "doc": "A round of betting. Play passes clockwise by `chair` from the chair after `game.last`, until everyone still in has matched `game.bet` and has acted since the last full raise. A player who is all in is skipped. Emits the players' chips and stakes, the `bets` report told to the player about to act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the procedures `pay`, `newRound` and `bettingRound`. What a raise may be is `min`, `max`, `step` and `canRaise`: expressions an offer reads, so over `actor`, `reports.bets` and public facts. A raise by `game.minRaise` or more reopens the betting, so `min` is never below the bet plus that.",
+      "doc": "A round of betting. Play passes clockwise by `chair` from the chair after `game.last`, until everyone still in has matched `game.bet` and has acted since the last full raise. A player who is all in is skipped. Emits the players' chips and stakes, the `bets` report told to the player about to act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the procedures `pay`, `newRound` and `bettingRound`. What a raise may be is `min`, `max`, `step` and `canRaise`: expressions an offer reads, so over `actor`, `reports.bets` and public facts. A raise by `game.minRaise` or more reopens the betting, so `min` is never below the bet plus that. It reads the `chair` that `chairs` gives the kind.",
       "params": {
         "kind": {
           "doc": "The agent kind that bets."
@@ -601,11 +601,6 @@ export const standardKit: KitDoc = {
         "kinds": {
           "${kind}": {
             "fields": {
-              "chair": {
-                "type": "int",
-                "public": true,
-                "doc": "Position at the table, clockwise from 0."
-              },
               "chips": {
                 "type": "int",
                 "public": true
@@ -644,14 +639,6 @@ export const standardKit: KitDoc = {
               {
                 "that": "self.chips >= 0 && self.staked >= 0 && self.committed >= 0",
                 "message": "chips cannot go below zero"
-              },
-              {
-                "that": "self.chair >= 0 && self.chair < all.${kind}.size()",
-                "message": "chairs are numbered from 0"
-              },
-              {
-                "that": "all.${kind}.filter(p, p.chair == self.chair).size() == 1",
-                "message": "two players cannot share a chair"
               }
             ]
           }
@@ -985,6 +972,365 @@ export const standardKit: KitDoc = {
                     ]
                   }
                 ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seats": {
+      "doc": "One player for each seat, made by the rules. Emits a public agent kind with its `seat`, and the procedure `seatPlayers`, which creates one of the kind for each of the ruleset's `seats`, in their order. A game whose scenario places its own players declares their kind itself.",
+      "params": {
+        "kind": {
+          "doc": "The kind of the players.",
+          "default": "player"
+        }
+      },
+      "emits": {
+        "kinds": {
+          "${kind}": {
+            "public": true,
+            "agent": {
+              "seat": "seat"
+            },
+            "fields": {
+              "seat": {
+                "type": "seat",
+                "public": true
+              }
+            }
+          }
+        },
+        "procedures": {
+          "seatPlayers": {
+            "do": [
+              {
+                "each": "s",
+                "in": "seats",
+                "do": [
+                  {
+                    "create": {
+                      "kind": "${kind}",
+                      "fields": {
+                        "seat": "s"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "chairs": {
+      "doc": "Players in chairs around a table. Emits the public field `chair`, numbered from 0 clockwise, and the checks that the number is in range and that no two share one.",
+      "params": {
+        "kind": {
+          "doc": "The kind that sits."
+        }
+      },
+      "emits": {
+        "kinds": {
+          "${kind}": {
+            "fields": {
+              "chair": {
+                "type": "int",
+                "public": true,
+                "doc": "Position at the table, clockwise from 0."
+              }
+            },
+            "checks": [
+              {
+                "that": "self.chair >= 0 && self.chair < all.${kind}.size()",
+                "message": "chairs are numbered from 0"
+              },
+              {
+                "that": "all.${kind}.filter(p, p.chair == self.chair).size() == 1",
+                "message": "two players cannot share a chair"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "onePerSquare": {
+      "doc": "Entities that stand on a grid, one to a square. Emits the public field `pos`, a check of where one may stand and a check that no two of the kind share a square.",
+      "params": {
+        "kind": {
+          "doc": "The kind that stands on the board."
+        },
+        "where": {
+          "doc": "Expression over `self` for where one may stand.",
+          "default": "inBounds(self.pos)"
+        },
+        "off": {
+          "doc": "The message when one stands elsewhere."
+        },
+        "shared": {
+          "doc": "The message when two share a square."
+        }
+      },
+      "emits": {
+        "kinds": {
+          "${kind}": {
+            "fields": {
+              "pos": {
+                "type": "cell",
+                "public": true
+              }
+            },
+            "checks": [
+              {
+                "that": "${where}",
+                "message": "${off}"
+              },
+              {
+                "that": "all.${kind}.filter(p, p.pos == self.pos).size() == 1",
+                "message": "${shared}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "advance": {
+      "doc": "Pieces of two seats that face each other across a board. Emits the public field `owner` and the derived values `forward`, the row step that goes toward the other side, and `farRow`, the row a piece reaches at the far end.",
+      "params": {
+        "kind": {
+          "doc": "The kind of the pieces."
+        },
+        "up": {
+          "doc": "The seat that moves toward higher rows."
+        }
+      },
+      "emits": {
+        "kinds": {
+          "${kind}": {
+            "fields": {
+              "owner": {
+                "type": "seat",
+                "public": true
+              }
+            },
+            "derived": {
+              "forward": {
+                "type": "int",
+                "value": "self.owner == '${up}' ? 1 : -1"
+              },
+              "farRow": {
+                "type": "int",
+                "value": "self.owner == '${up}' ? space.height - 1 : 0"
+              }
+            }
+          }
+        }
+      }
+    },
+    "quietCount": {
+      "doc": "The count of quiet moves toward a draw. Emits the global `quiet` and the procedure `countQuiet`, which adds one for a quiet move and starts again at 0 for any other. The ruleset says which moves are quiet, and the scenario how many make a draw. A ruleset may make the global public.",
+      "params": {},
+      "emits": {
+        "globals": {
+          "quiet": {
+            "type": "int",
+            "default": 0
+          }
+        },
+        "procedures": {
+          "countQuiet": {
+            "params": {
+              "quiet": "bool"
+            },
+            "do": [
+              {
+                "set": {
+                  "game.quiet": "quiet ? game.quiet + 1 : 0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "blocked": {
+      "doc": "A player with no legal move ends the game. Emits the global `blocked`, the seat that had none, and the procedure `block`, which records the seat and asks the scenario's end conditions at `blocked`, before anyone else moves.",
+      "params": {},
+      "emits": {
+        "globals": {
+          "blocked": {
+            "type": "string",
+            "default": "",
+            "doc": "The seat that had no legal move."
+          }
+        },
+        "procedures": {
+          "block": {
+            "params": {
+              "who": "seat"
+            },
+            "do": [
+              {
+                "set": {
+                  "game.blocked": "who"
+                }
+              },
+              {
+                "evaluateEnd": "blocked"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "repetition": {
+      "doc": "How often each position has stood. A position is a string: a head, such as whose move it is, then a text for each piece in board order, row by row. Emits the global `seen` and the procedure `countPosition`, which counts the position as it stands with `next` to move and returns how often it now has. Two positions are the same when their strings are, so the texts say all that tells positions apart. A ruleset may make the global public.",
+      "params": {
+        "kind": {
+          "doc": "The kind of the pieces, each with a `pos`."
+        },
+        "head": {
+          "doc": "Expression over `next`, the seat to move, for the start of the string."
+        },
+        "text": {
+          "doc": "Expression over `q`, one piece, for what it adds to the string."
+        }
+      },
+      "emits": {
+        "globals": {
+          "seen": {
+            "type": "map<string,int>",
+            "default": {}
+          }
+        },
+        "procedures": {
+          "countPosition": {
+            "params": {
+              "next": "seat"
+            },
+            "returns": {
+              "count": "int"
+            },
+            "do": [
+              {
+                "let": {
+                  "key": "${head}"
+                }
+              },
+              {
+                "each": "q",
+                "in": "sortBy(all.${kind}, all.${kind}.map(p, p.pos.y * space.width + p.pos.x))",
+                "do": [
+                  {
+                    "let": {
+                      "key": "key + (${text})"
+                    }
+                  }
+                ]
+              },
+              {
+                "set": {
+                  "game.seen[key]": "(key in game.seen ? game.seen[key] : 0) + 1"
+                }
+              },
+              {
+                "let": {
+                  "count": "game.seen[key]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "showdown": {
+      "doc": "Private cards that are shown only at a contested showdown. Emits the list of cards, which an engine's view of a seat shows to its owner, and to everyone for a hand still in at a showdown, the `hands` report, and the procedures `showHands` and `takeHands`. When more than one hand is in, `showHands` sets the street to `showdown` and tells every player each live one. `takeHands` withdraws and forgets what one player was told. It reads the `folded` that `bettingRound` gives the kind, and the ruleset declares the street global, an enum with a `showdown` value.",
+      "params": {
+        "kind": {
+          "doc": "The agent kind that holds the cards."
+        },
+        "cards": {
+          "doc": "The name of the field of private cards."
+        },
+        "street": {
+          "doc": "The name of the street global.",
+          "default": "street"
+        }
+      },
+      "emits": {
+        "kinds": {
+          "${kind}": {
+            "fields": {
+              "${cards}": {
+                "type": "list<int>",
+                "default": [],
+                "visible": "viewer == self || (game.${street} == 'showdown' && !self.folded)"
+              }
+            }
+          }
+        },
+        "reports": {
+          "hands": {
+            "fields": {
+              "player": "string",
+              "cards": "list<int>"
+            }
+          }
+        },
+        "procedures": {
+          "showHands": {
+            "do": [
+              {
+                "if": "all.${kind}.filter(p, !p.folded).size() > 1",
+                "then": [
+                  {
+                    "set": {
+                      "game.${street}": "'showdown'"
+                    }
+                  },
+                  {
+                    "each": "watcher",
+                    "in": "all.${kind}",
+                    "do": [
+                      {
+                        "each": "shown",
+                        "in": "all.${kind}.filter(p, !p.folded)",
+                        "do": [
+                          {
+                            "observe": {
+                              "to": "watcher",
+                              "report": "hands",
+                              "key": "shown.id",
+                              "with": {
+                                "player": "shown.id",
+                                "cards": "shown.${cards}"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "takeHands": {
+            "params": {
+              "watcher": "${kind}"
+            },
+            "do": [
+              {
+                "withdraw": {
+                  "to": "watcher",
+                  "report": "hands"
+                }
+              },
+              {
+                "forget": {
+                  "to": "watcher",
+                  "report": "hands"
+                }
               }
             ]
           }

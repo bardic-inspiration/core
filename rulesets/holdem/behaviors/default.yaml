@@ -3,7 +3,7 @@
 # player alone, the bet it faces, and the chips every player has in the open.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: holdem, version: 0.5.3 }
+ruleset: { id: holdem, version: 0.5.4 }
 
 behaviors:
   shark:

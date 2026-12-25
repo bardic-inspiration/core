@@ -135,7 +135,7 @@ describe('canonical hashing (hashMap, hashScenario)', () => {
 
   it('INV-3: reordering scenario keys preserves seat order, identity and play', () => {
     const project = readProject('rulesets/checkers');
-    const registry = compile({ base: project.ruleset });
+    const registry = compile({ kit: standardKit, base: project.ruleset });
     const doc = project.scenarios.standard as { seats: Record<string, unknown> };
     const reversed = { ...doc, seats: Object.fromEntries(Object.entries(doc.seats).reverse()) };
     const original = loadScenario(registry, doc, { maps: project.maps });

@@ -1,7 +1,7 @@
 # How the chess AI seats play. Neither looks ahead: each reads the board as it is.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: chess, version: 0.1.0 }
+ruleset: { id: chess, version: 0.1.1 }
 
 helpers:
   lead:

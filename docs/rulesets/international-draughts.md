@@ -2,7 +2,7 @@
 
 What the shipped ruleset at
 [`rulesets/international-draughts/`](../../rulesets/international-draughts/)
-models and tells its agents (`international-draughts@0.1.0`). Its behavior set,
+models and tells its agents (`international-draughts@0.1.1`). Its behavior set,
 map and scenario carry the ruleset's version. The format is
 [`format.md`](../format.md).
 

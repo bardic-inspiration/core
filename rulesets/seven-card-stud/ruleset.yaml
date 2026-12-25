@@ -13,10 +13,11 @@
 # recall (`dead`), never in what they are told now. What the table knows about
 # the betting (the street's limit, the raises made) is in public globals.
 format: 4
-ruleset: { id: seven-card-stud, version: 0.1.0, title: Seven-card stud (fixed-limit) }
+ruleset: { id: seven-card-stud, version: 0.1.1, title: Seven-card stud (fixed-limit) }
 
 uses:
   - { pattern: deck }
+  - { pattern: chairs, with: { kind: player } }
   # The hand a player holds, and the hand a player shows.
   - { pattern: pokerHand, with: { kind: player, cards: "self.down + self.up + game.board" } }
   - { pattern: pokerHand, with: { kind: player, cards: "self.up", of: Up } }
@@ -31,6 +32,8 @@ uses:
       canRaise: "game.raises < game.cap"
   # An odd chip goes to the tied hand that holds the highest card, by rank and then by suit.
   - { pattern: pots, with: { kind: player, score: "p.hand", odd: "-(p.down + p.up).max()" } }
+  # The down cards are shown only at a contested showdown.
+  - { pattern: showdown, with: { kind: player, cards: down } }
 
 enums:
   street: [third, fourth, fifth, sixth, seventh, showdown, done]
@@ -59,9 +62,7 @@ kinds:
       up: { type: list<int>, default: [], public: true, doc: The cards a player shows. Emptied when the hand folds. }
       down:
         type: list<int>
-        default: []
         doc: "The cards a player holds face down. Private: only the `down` report tells them, to their owner, and a contested showdown shows the live ones."
-        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
     derived:
       strength:
         type: int
@@ -86,9 +87,6 @@ reports:
     # The player's own reading of their hand, told to that player alone and renewed on every street.
     recall: false
     fields: { value: int, hand: int }
-  hands:
-    # The down cards of one live hand at a contested showdown, told to every player. Keyed by the player.
-    fields: { player: string, cards: "list<int>" }
   dead:
     # The up cards a folded hand showed. Keyed by the player, told to each other player and withdrawn at once: it is recalled, and not current.
     fields: { cards: "list<int>" }
@@ -213,23 +211,14 @@ procedures:
   showdown:
     doc: Shows the live hands when more than one is left, pays the pot, and takes back everything the hand told.
     do:
-      - if: "all.player.filter(p, !p.folded).size() > 1"
-        then:
-          - set: { game.street: "'showdown'" }
-          - each: watcher
-            in: all.player
-            do:
-              - each: shown
-                in: "all.player.filter(p, !p.folded)"
-                do:
-                  - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.down } }
+      - call: showHands
       - call: awardPots
       - set: { game.board: "[]" }
       - each: watcher
         in: all.player
         do:
-          - withdraw: { to: watcher, report: hands }
-          - forget: { to: watcher, report: hands }
+          - call: takeHands
+            with: { watcher: watcher }
           - withdraw: { to: watcher, report: down }
           - forget: { to: watcher, report: down }
           - withdraw: { to: watcher, report: strength }

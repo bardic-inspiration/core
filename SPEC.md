@@ -14,7 +14,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** What every v2.1.0 section is held to. v2.1.0 is [Fixture rulesets and kit patterns](#fixture-rulesets-and-kit-patterns), and the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
+**What.** What every v2.1.0 section is held to. v2.1.0 is the whole of [`spec/srd-ruleset.md`](spec/srd-ruleset.md) and [`spec/decisions.md`](spec/decisions.md). The plan holds what finishes it.
 
 **Shape.**
 
@@ -27,40 +27,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 **Not changing.** Every document v2.0.0 accepts is accepted and plays the same, and every engine, host, and log reader written for it works unchanged.
 
 **Makes false.** Nothing by itself. Each section lists its own.
-
-## Fixture rulesets and kit patterns
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** More rulesets of other genres, which show what the format cannot yet express, and the patterns they turn out to share.
-
-**Shape.**
-
-- Three rulesets are added: Spades, international draughts, and a slice of
-  Pathfinder 2e Remaster. Each declares
-  agents from the start and ships with behavior sets, scenarios, and recorded
-  matches played by `check`.
-- **Legality that depends on looking ahead is worked out from public facts, or
-  by the rules before they ask.** Neither way logs anything of its own search,
-  and draughts needs no [function](docs/format.md#functions):
-  - *Draughts* gives a quiet move, a flying king's included, as a derived value
-    of the public `piece` kind. A procedure run before the prompt searches the
-    captures over `let` locals, and tells the player to move one report for each
-    capture that takes the most pieces (`recall: false`, withdrawn after the
-    move). A quiet move is offered only to a player who holds no such report. A
-    capture is one decision, however many pieces it takes.
-- **Kit pattern promotion:** Any mechanic shared by two or more shipped
-  rulesets (such as a betting round, a standard deck, or trick-taking) is
-  extracted into [`kit/patterns.yaml`](kit/patterns.yaml) rather than copied.
-- Out of reach in this spec: Hearts and every game that needs simultaneous
-  or asynchronous turns.
-
-**Not changing.** The runtime: a fixture's gap is met in the format, never with code for one game (`INV-1`).
-
-**Makes false.**
-
-- [`docs/format.md`](docs/format.md#the-format): the table of shipped rulesets, and [The rulesets](docs/README.md#shipped-rulesets). `README.md` has the same table.
-- [`docs/format.md`](docs/format.md#patterns): the patterns the kit holds.
 
 ## Point spaces
 

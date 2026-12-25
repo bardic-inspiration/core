@@ -1,13 +1,13 @@
 # Hold 'em
 
 What the shipped ruleset at [`rulesets/holdem/`](../../rulesets/holdem/) models and tells its
-agents (`holdem@0.5.3`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`holdem@0.5.4`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
-The deck, the betting round, the hand ranking and the side pots are the kit's
-`deck`, `bettingRound`, `pokerHand` and `pots`
-[patterns](../format.md#patterns), with no limit on a raise. Who knows what is
-written out. `player` is a
+The deck, the chairs, the betting round, the hand ranking, the side pots and the
+showdown are the kit's `deck`, `chairs`, `bettingRound`, `pokerHand`, `pots` and
+`showdown` [patterns](../format.md#patterns), with no limit on a raise. Who knows
+what is written out. `player` is a
 public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
 `acted` are public, so everyone at the table reads each other's stacks and
 bets and whether a hand is folded; `hole` is private. The rules tell each

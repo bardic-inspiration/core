@@ -20,6 +20,12 @@ worked examples:
 | [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
 | [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and which ship went down when one does. |
+| [chess](../rulesets/chess/ruleset.yaml) | Legality as a derived value that looks one move ahead, a draw offered and answered, repetition. |
+| [international draughts](../rulesets/international-draughts/ruleset.yaml) | A mandatory longest capture, searched by the rules and told to the player before the prompt. |
+| [gin rummy](../rulesets/gin-rummy/ruleset.yaml) | Melds worked out by functions, and cards laid off on another player's. |
+| [Spades](../rulesets/spades/ruleset.yaml) | Trick-taking in partnerships: bidding, following suit and an exchange of cards. |
+| [seven-card stud](../rulesets/seven-card-stud/ruleset.yaml) | Cards dealt face up and face down, and a fixed betting limit. |
+| [Pathfinder 2e slice](../rulesets/pathfinder-2e-slice/ruleset.yaml) | A second role-playing game: actions as a cost, degrees of success, conditions with values. |
 
 Each has [a page](README.md#shipped-rulesets) that says who is told what.
 
@@ -1098,7 +1104,10 @@ intent charges what the table `squareCost` says the square costs to enter.
 
 The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates:
 `pool`, `budget`, `check`, `duration`, `slots`, `stacking`, `witness`, `deck`,
-`bettingRound`, `pokerHand`, `pots`. A layer uses one with arguments:
+`bettingRound`, `pokerHand`, `pots`, `seats`, `chairs`, `onePerSquare`,
+`advance`, `quietCount`, `blocked`, `repetition`, `showdown`. A mechanic that
+two or more shipped rulesets share is a pattern here, not a copy in each. A
+layer uses one with arguments:
 
 ```yaml
 uses:
@@ -1151,8 +1160,8 @@ relies on are not params:
 - **The count left** is `game.<name>.size()`, which the rules may read and an
   offer may not.
 
-`bettingRound` is a round of betting among the agents of a `kind`: their
-`chair`, `chips`, `staked`, `committed`, `folded` and `acted`, the globals
+`bettingRound` is a round of betting among the agents of a `kind`, seated by
+`chairs`: their `chips`, `staked`, `committed`, `folded` and `acted`, the globals
 `bet`, `minRaise` and `last`, the intents `fold`, `check`, `call`, `raise` and
 `allIn`, and the report `bets` (`bet`, `minRaise`), told to the player about to
 act. A ruleset posts a forced bet with `pay`, opens a later round with
@@ -1201,6 +1210,49 @@ uses:
   - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
   - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
 ```
+
+`showdown` keeps private cards until a contested showdown. It emits the list of
+cards (`cards` names it), which an engine's view shows to its owner and, for a
+hand still in at the showdown, to everyone; the report `hands` (`player`,
+`cards`); `showHands`, which tells every player each live hand when more than
+one is in; and `takeHands`, which withdraws and forgets what one `watcher` was
+told. It reads the `folded` of `bettingRound`, and the ruleset declares an enum
+global for the street with a `showdown` value (`street` names it).
+
+`seats` makes one player for each seat: a public agent `kind` (`player`) with
+its `seat`, and `seatPlayers`, which the flow calls. A game whose scenario
+places its players declares their kind itself. `chairs` seats a `kind` round a
+table: the public field `chair`, numbered from 0, and the checks on it.
+
+Four patterns serve games of pieces on a board. `onePerSquare` gives a `kind`
+its public `pos`, a check of `where` it may stand (on the board) and a check
+that no two of the kind share a square, with the messages `off` and `shared`.
+`advance` gives the pieces their `owner`, `forward` (the row step toward the
+other side) and `farRow`, for two seats of which `up` moves toward higher rows.
+`quietCount` emits the global `quiet` and `countQuiet`, which adds one for a
+quiet move and starts again for any other. `blocked` emits the global `blocked`
+and `block` (`who`), which records a seat with no legal move and asks the end
+conditions at `blocked`.
+
+```yaml
+uses:
+  - { pattern: seats }
+  - { pattern: advance, with: { kind: piece, up: white } }
+  - { pattern: onePerSquare, with: { kind: piece, off: a piece stands on the board, shared: two pieces cannot share a square } }
+  - { pattern: quietCount }
+  - { pattern: blocked }
+flow:
+  - call: seatPlayers
+```
+
+`repetition` counts how often each position has stood, in the global `seen`.
+`countPosition` (`next`, the seat to move) builds a string from `head`, an
+expression over `next`, then `text`, an expression over a piece `q`, for each
+piece of the `kind` in board order, and returns how often it has now stood.
+What counts as the same position is what the two expressions write.
+
+A pattern's global takes a layer's additions as a field does: `quiet: { type:
+int, public: true }` makes it public.
 
 `witness` keeps, for each agent, a bounded record of the actions it was told
 of, for behaviors to read as [precedents](#precedents). Its params are the

@@ -1,7 +1,7 @@
 # Gin rummy
 
 What the shipped ruleset at [`rulesets/gin-rummy/`](../../rulesets/gin-rummy/) models and tells
-its agents (`gin-rummy@0.1.0`). Its behavior set, map and scenario carry the
+its agents (`gin-rummy@0.1.1`). Its behavior set, map and scenario carry the
 ruleset's version. The format is [`format.md`](../format.md).
 
 ## What it models

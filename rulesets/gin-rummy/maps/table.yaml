@@ -1,7 +1,7 @@
 # A table for two, 12 by 8. It has no grid and no cells: only places.
 format: 4
 map: { id: table, title: Table for two }
-ruleset: { id: gin-rummy, version: 0.1.0 }
+ruleset: { id: gin-rummy, version: 0.1.1 }
 width: 12
 height: 8
 places:
