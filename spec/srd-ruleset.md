@@ -118,9 +118,12 @@ isolated from each other and from lower-layer procedure bodies.
 
 ### The `equipment` module
 
-Requires `[core]`. Owns:
+Requires `[core]`. What is built of it is on [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment).
+Left to build:
 
-Armor and shields (proficiency; `ac` as a composed derived value with `combine: max`, which armor, natural armor, Unarmored Defense, and spells add sources to), a creature's reach, the `attack` kind and the link from a stat block to its attacks, weapons, weapon properties and mastery, attunement, carrying capacity, item parts.
+- the `attack` kind and the link from a stat block to its attacks, which a form needs for its own;
+- item parts, adventuring gear, tools, magic items, crafting, and the travel rules for vehicles and mounts: the units
+  of module `equipment` that the ledger lists `unbuilt`.
 
 ### The `combat` module
 

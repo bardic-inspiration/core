@@ -24,7 +24,7 @@ export function withModule(module: Record<string, unknown>): Registry {
 }
 
 /** Strength +3, Dexterity +2, Constitution +1, Wisdom +1, Charisma -1, Proficiency +2; 4d8 + 4 = 22 Hit Points. */
-export const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
+export const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
 
 export interface Who {
   id: string;
@@ -38,11 +38,11 @@ export interface Who {
   by?: string;
 }
 
-const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'weapon', fields: { name: id, ability: 'str', dice: 1, die: 6, damageType: 'bludgeoning', ...fields } });
+const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'weapon', fields: { name: id, dice: 1, die: 6, damageType: 'bludgeoning', ...fields } });
 /** The weapons and spells a creature here may wield or know. */
 const ITEMS = [
   weapon('club', {}),
-  weapon('bow', { ability: 'dex', ranged: true, range: 150, longRange: 600 }),
+  weapon('bow', { ranged: true, range: 150, longRange: 600 }),
   { id: 'blast', kind: 'spell', fields: { name: 'blast', level: 3, form: 'burst', range: 150, radius: 20, save: 'dex', dice: 8, die: 6, damageType: 'fire' } },
   { id: 'hold', kind: 'spell', fields: { name: 'hold', level: 2, form: 'save', range: 60, save: 'wis', applies: 'paralyzed', concentration: true } },
   { id: 'bolt', kind: 'spell', fields: { name: 'bolt', level: 0, form: 'attack', range: 120, die: 10, dice: 1 } },

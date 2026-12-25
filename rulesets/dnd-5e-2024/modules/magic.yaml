@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.11.0 }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -37,7 +37,7 @@ kinds:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && self.reaction > 0 && !self.slotSpent && !self.shielded
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.slotSpent && !self.shielded
             && self.knows.exists(s, s.form == 'ward' && self.slotLevels.exists(l, l >= s.level))
     checks:
       - { that: "self.slots.all(l, self.slots[l] >= 0)", message: a creature cannot have fewer than no spell slots }
@@ -206,7 +206,7 @@ reactions:
     do:
       - each: foe
         in: >-
-          all.creature.filter(c, c.side != caster.side && c.able && c.reaction > 0 && !c.slotSpent
+          all.creature.filter(c, c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && !c.slotSpent
             && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
             && lineOfSight(c.pos, caster.pos)
             && c.knows.exists(s, s.form == 'counter' && distance(c.pos, caster.pos) <= s.range
@@ -304,7 +304,7 @@ procedures:
               - if: "!target.defeated"
                 then:
                   - call: attackRoll
-                    with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.range > 5", normalRange: spell.range }
+                    with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.range > 5", normalRange: spell.range, unwieldy: false }
                     as: { hit: hit, critical: critical }
                   - if: hit
                     then:
@@ -367,7 +367,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && (s.form == 'attack' || (!me.blinded && s.form in ['save', 'darts', 'heal']))
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && (s.form == 'attack' || (!me.blinded && s.form in ['save', 'darts', 'heal']))
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -407,7 +407,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'burst'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'burst'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -452,7 +452,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'ground'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -488,7 +488,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'step'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int

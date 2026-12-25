@@ -28,7 +28,7 @@ describe('5e content', () => {
   it('tells a stat block or a spell written into a scenario', () => {
     const doc = read('mage-duel');
     doc.entities.push({ id: 'zap', kind: 'spell', fields: {} }, { id: 'brute', kind: 'statBlock', fields: {} });
-    doc.entities[0].fields.ac = 20;
+    doc.entities[0].fields.statedAc = 20;
     expect(inline(doc)).toEqual(['ember', 'zap', 'brute']);
   });
 
@@ -41,7 +41,7 @@ describe('5e content', () => {
   });
 
   it('refuses a creature with a stat block that gives a number of its own', () => {
-    for (const fields of [{ ac: 20 }, { speed: 10 }, { hitDice: 3 }, { castingAbility: 'wis' }]) {
+    for (const fields of [{ statedAc: 20 }, { speed: 10 }, { hitDice: 3 }, { castingAbility: 'wis' }]) {
       const doc = read('worg-vs-scout');
       Object.assign(doc.entities[0].fields, fields);
       expect(refusal(() => loadScenario(registry, doc))).toMatch(/creature with a stat block/);

@@ -154,7 +154,7 @@ describe('advantage', () => {
       { link: { rel: 'affects', from: 'down', to: 'tough' } },
     ]);
     const from = match.log.length;
-    take(match, 'attack', { weapon: 'scimitar', target: 'tough' });
+    take(match, 'attack', { weapon: 'goblin-scimitar', target: 'tough' });
     match.advance();
     expect(d20s(match, from)).toBe(2);
     expect(match.log.slice(from).some((event) => event.t === 'signal' && event.name === 'attack.hit')).toBe(true);

@@ -62,7 +62,7 @@ describe('scenario checks', () => {
 
   /** A creature with no stat block, which holds its numbers itself. */
   const own = () => ({
-    name: 'Cub', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', ac: 12, hitDice: 2, speed: 40,
+    name: 'Cub', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', statedAc: 12, hitDice: 2, speed: 40,
     ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 } as Record<string, number>, pos: [3, 3, 0],
   });
   const written = (change: (fields: any) => void) => broken((d) => {
@@ -78,8 +78,7 @@ describe('scenario checks', () => {
     expect(written((f) => { delete f.ability.wis; })).toMatch(/map is missing wis/);
     expect(written((f) => { f.ability.luck = 10; })).toMatch(/"luck" is not a valid ability/);
     expect(written((f) => { delete f.ability; })).toMatch(/all six ability scores/);
-    expect(written((f) => { delete f.ac; })).toMatch(/has an Armor Class/);
-  });
+      });
 
   it('refuses more wielded weapons than the slots allow', () => {
     expect(broken((d) => { d.links = [{ rel: 'wields', from: 'scout', to: 'worg-bite' }]; })).toMatch(/wields holds at most 2/);
@@ -188,7 +187,7 @@ describe('referee seat', () => {
   it('authors new instances of declared kinds during play', () => {
     const match = start();
     match.author('referee', [
-      { create: { id: 'pup', kind: 'creature', fields: { name: 'Worg Pup', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', ac: 12, hitDice: 2, speed: 40, ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 }, pos: [3, 3, 0] } } },
+      { create: { id: 'pup', kind: 'creature', fields: { name: 'Worg Pup', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', statedAc: 12, hitDice: 2, speed: 40, ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 }, pos: [3, 3, 0] } } },
       { link: { rel: 'wields', from: 'pup', to: 'worg-bite' } },
     ]);
     expect(match.state.entities.pup.fields.hp).toBe(11); // 2d8 + 2, derived like any other creature
