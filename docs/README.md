@@ -30,6 +30,7 @@ What each one models and who is told what: the worked examples of
 
 - [Battleship](rulesets/battleship.md)
 - [Checkers](rulesets/checkers.md)
+- [Chess](rulesets/chess.md)
 - [The 5e slice](rulesets/dnd-5e-2024-slice.md)
 - [Hold 'em](rulesets/holdem.md)
 - [International draughts](rulesets/international-draughts.md)

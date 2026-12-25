@@ -1,0 +1,5 @@
+format: 4
+map: { id: board, title: Chessboard }
+ruleset: { id: chess, version: 0.1.0 }
+width: 8
+height: 8

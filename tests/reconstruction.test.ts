@@ -64,7 +64,7 @@ describe('a group whose check fails', () => {
 });
 
 describe('every shipped scenario', () => {
-  const rulesets = ['holdem', 'battleship', 'checkers', 'international-draughts', 'junkyard', 'dnd-5e-2024-slice'];
+  const rulesets = ['holdem', 'battleship', 'checkers', 'chess', 'international-draughts', 'junkyard', 'dnd-5e-2024-slice'];
   for (const id of rulesets) {
     const { registry, scenarios } = loadProject(join(RULESETS_DIR, id), { behaviorSets: ['default'] });
     for (const [name, scenario] of Object.entries(scenarios)) {
