@@ -186,8 +186,9 @@ procedures:
           - set: { work.hit: "work.hit + [target.id]" }
           - let: { spell: work.spell, caster: work.caster }
           # It saves and hurts with the numbers it was cast with, an item's among them.
-          - let: { dc: caster.castDc, attack: caster.castAttack, modifier: caster.castMod, tier: caster.castTier }
-          - set: { caster.castDc: work.castDc, caster.castAttack: work.castAttack, caster.castMod: work.castMod, caster.castTier: work.castTier }
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
           - emit: spell.area
             with: { work: work, target: target, when: when }
           - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
@@ -200,7 +201,8 @@ procedures:
                 as: { saved: saved }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
-          - set: { caster.castDc: dc, caster.castAttack: attack, caster.castMod: modifier, caster.castTier: tier }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
           - if: spell.springs
             then:
               - call: endSpell

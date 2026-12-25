@@ -257,7 +257,8 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   outside the repository in plain `node` (confirming every entry point works
   and the browser bundle contains neither `new Function` nor `eval`); builds
   the minified browser worker bundle from `src/index.ts` and checks it fits
-  within the size budget; and runs the tests. It modifies no file.
+  within the size budget; and, beside all that, runs the tests
+  ([`ci.md`](ci.md#the-gate-is-one-command)). It modifies no file.
 - **Recorded matches.** Every shipped scenario has a record for each of
   seeds 1 to 40 in its ruleset's file under `data/matches/`.
 - **Dependencies.** Two for the main entry at runtime: a CEL evaluator and
@@ -281,7 +282,11 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   more of the state keeps them for that state, and one that reads an agent's
   evidence keeps none. An answer never outlives what it was worked out from, so
   no log depends on what was kept. Held by "what a function gave before" in
-  [`tests/functions.test.ts`](../tests/functions.test.ts).
+  [`tests/functions.test.ts`](../tests/functions.test.ts). In the same way a
+  fact is read from a state once, and what a driver is shown of an entity or
+  a report type is made once and shown again until it changes, so a decision
+  doesn't cost more for content that nothing touches. Held by
+  [`tests/session.test.ts`](../tests/session.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —

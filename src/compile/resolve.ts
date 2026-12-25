@@ -8,7 +8,9 @@ import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
 import { SYNC, cellKey, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
-import { GROUND_DEP, containsRef, experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
+import {
+  GROUND_DEP, containsRef, experienceDep, fieldDep, globalDep, invalid, kindDep, normalize, relationDep, type Reads, type Session,
+} from '../runtime/session.ts';
 import { PREDICTIONS } from '../runtime/predict.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
@@ -468,35 +470,58 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     return registry.cellData(ctx.cellAt(at));
   }) as never, SYNC);
 
-  /** A class whose getters read through the session it was made for. */
-  const reader = (members: Record<string, (self: { $s: Session; id: string }) => unknown>) => {
+  type Self = { $s: Session; id: string };
+  /** One member of a reader: how it is read, and what was read of the state to give it. */
+  interface Member { read(self: Self): unknown; deps?(self: Self): Reads | undefined }
+  /**
+   * A class whose getters read through the session it was made for. That session's state never changes, so each member
+   * is read once, and an answer given again only records what it depends on. A traced read is always made anew.
+   */
+  const reader = (members: Record<string, Member>) => {
     const Reader = class {
       declare $s: Session;
       id: string;
+      #known: Map<string, { value: unknown; deps: Reads | undefined }> | undefined;
       constructor(session: Session, id: string) {
         Object.defineProperty(this, '$s', { value: session, enumerable: false });
         this.id = id;
       }
+      static get(self: Reader, member: string, { read, deps }: Member): unknown {
+        if (registry.trace) return read(self);
+        const known = self.#known?.get(member);
+        if (!known) {
+          const value = read(self);
+          (self.#known ??= new Map()).set(member, { value, deps: undefined });
+          return value;
+        }
+        if (deps) {
+          known.deps ??= deps(self);
+          if (known.deps === undefined) return read(self);
+          self.$s.note(known.deps);
+        }
+        return known.value;
+      }
     };
-    for (const [member, read] of Object.entries(members)) {
-      Object.defineProperty(Reader.prototype, member, { get(this: { $s: Session; id: string }) { return read(this); }, enumerable: true });
+    type Reader = InstanceType<typeof Reader>;
+    for (const [name, member] of Object.entries(members)) {
+      Object.defineProperty(Reader.prototype, name, { get(this: Reader) { return Reader.get(this, name, member); }, enumerable: true });
     }
     return Reader;
   };
 
   for (const spec of kinds.values()) {
-    const members: Record<string, (self: { $s: Session; id: string }) => unknown> = {};
+    const members: Record<string, Member> = {};
     const fields: Record<string, string> = { id: 'string' };
     for (const field of spec.fields.values()) {
-      members[field.name] = (self) => self.$s.readField(self.id, spec, field.name);
+      members[field.name] = { read: (self) => self.$s.readField(self.id, spec, field.name), deps: (self) => fieldDep(self.id, field.name) };
       fields[field.name] = celType(field.type);
     }
     for (const derived of spec.derived.values()) {
-      members[derived.name] = (self) => self.$s.readDerived(self.id, spec, derived.name);
+      members[derived.name] = { read: (self) => self.$s.readDerived(self.id, spec, derived.name), deps: (self) => self.$s.derivedDeps(self.id, derived.name) };
       fields[derived.name] = celType(derived.type);
     }
     for (const [name, traversal] of spec.traversals) {
-      members[name] = (self) => self.$s.readRelation(self.id, spec, name);
+      members[name] = { read: (self) => self.$s.readRelation(self.id, spec, name), deps: (self) => relationDep(traversal.rel, traversal.side, self.id) };
       fields[name] = `list<kind.${traversal.other}>`;
     }
     spec.handle = reader(members);
@@ -512,13 +537,13 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     }) as never, SYNC);
   }
 
-  const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, (self) => self.$s.readGlobal(name)])));
-  const All = reader(Object.fromEntries([...kinds.keys()].map((name) => [name, (self) => self.$s.entitiesOf(name)])));
+  const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, { read: (self) => self.$s.readGlobal(name), deps: () => globalDep(name) }])));
+  const All = reader(Object.fromEntries([...kinds.keys()].map((name) => [name, { read: (self) => self.$s.entitiesOf(name), deps: () => kindDep(name) }])));
   const Space = reader({
-    width: (self) => BigInt(self.$s.world.space.width),
-    height: (self) => BigInt(self.$s.world.space.height),
-    unit: (self) => BigInt(self.$s.world.space.unit),
-    ...(vertical ? { levels: (self: { $s: Session }) => BigInt(self.$s.world.space.levels!) } : {}),
+    width: { read: (self) => BigInt(self.$s.world.space.width) },
+    height: { read: (self) => BigInt(self.$s.world.space.height) },
+    unit: { read: (self) => BigInt(self.$s.world.space.unit) },
+    ...(vertical ? { levels: { read: (self: Self) => BigInt(self.$s.world.space.levels!) } } : {}),
   });
   class Tables {}
   const celTables = new Tables() as Record<string, unknown>;
