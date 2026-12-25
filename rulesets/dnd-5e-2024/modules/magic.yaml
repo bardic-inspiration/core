@@ -1356,6 +1356,14 @@ procedures:
                   - let: { aimed: "aimed + [more]" }
                 else:
                   - let: { shot: shots }
+          # One roll of the damage does for every creature that saves.
+          - let: { rolled: 0, rolledMore: 0 }
+          - if: "spell.form == 'save'"
+            then:
+              - call: rollDamage
+                with: { caster: caster, spell: spell, level: level, times: 1 }
+                as: { first: total, second: more }
+              - let: { rolled: first, rolledMore: second }
           - each: named
             in: "all.creature.filter(c, c.id in aimed && !c.defeated)"
             do:
@@ -1374,11 +1382,8 @@ procedures:
                       - let: { landed: true }
                       - if: "spell.form == 'save'"
                         then:
-                          - call: rollDamage
-                            with: { caster: caster, spell: spell, level: level, times: 1 }
-                            as: { total: total, second: more }
                           - call: strikeSave
-                            with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: total, more: second, damageType: damageType }
+                            with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: rolled, more: rolledMore, damageType: damageType }
                             as: { saved: saved }
                           - let: { landed: "!saved" }
                       - if: "spell.form == 'darts'"
