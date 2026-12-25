@@ -10,19 +10,20 @@ const NAME = 'dnd-5e-2024';
 const FIXTURES = 'tests/fixtures/dnd-classes';
 export const CLASSES = ['adept', 'sentry', 'binder'];
 
-/** A module by name: a test fixture, or else a module of the ruleset that it does not list yet. */
+/** A module by name: a test fixture, or else a module of the ruleset. */
 const moduleDoc = (name: string) => {
   const fixture = `${FIXTURES}/${name}.yaml`;
   return readYaml(existsSync(fixture) ? fixture : `rulesets/${NAME}/modules/${name}.yaml`) as Record<string, any>;
 };
 
-/** The shipped ruleset with the modules named listed after its own. */
+/** The shipped ruleset with the modules named, those it does not list added after its own. */
 export function classRegistry(names: string[] = CLASSES, extra: Record<string, unknown>[] = []): Registry {
   const base = structuredClone(readYaml(`rulesets/${NAME}/ruleset.yaml`)) as { ruleset: { version: string }; modules: string[] };
   const { version } = base.ruleset;
   const added = [...names.map(moduleDoc), ...extra as Record<string, any>[]]
     .map((doc) => ({ ...doc, ruleset: { id: NAME, version } }));
-  base.modules.push(...added.map((doc) => (doc as any).module.id));
+  // A module of the ruleset that is listed already keeps its place.
+  base.modules.push(...added.map((doc) => (doc as any).module.id).filter((id) => !base.modules.includes(id)));
   const modules = Object.fromEntries(added.map((doc) => [(doc as any).module.id, doc]));
   return compile({ kit: loadKit(), base, modules: listedModules(base, { ...readProject(`rulesets/${NAME}`).modules, ...modules }) });
 }

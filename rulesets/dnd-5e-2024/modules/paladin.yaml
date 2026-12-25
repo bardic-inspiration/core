@@ -1,0 +1,5 @@
+# Empty: #239 fills it.
+format: 4
+module: { id: paladin, title: Paladin }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+requires: [core, combat, characters]

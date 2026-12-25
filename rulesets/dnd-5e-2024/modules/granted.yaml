@@ -3,7 +3,7 @@
 # its own; this module reads the speeds `spell-move` declares, and what a flying item adds.
 format: 4
 module: { id: granted, title: What items grant }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic, lasting, gear, toolbox, spell-move]
 
 kinds:

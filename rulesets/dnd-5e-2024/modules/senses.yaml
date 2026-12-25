@@ -3,7 +3,7 @@
 # another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
 format: 4
 module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move]
 
 globals:

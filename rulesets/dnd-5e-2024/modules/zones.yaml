@@ -3,7 +3,7 @@
 # An aura that follows its caster is never written to the map, so that the ground stands.
 format: 4
 module: { id: zones, title: Lasting areas }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 enums:

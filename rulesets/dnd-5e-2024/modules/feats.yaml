@@ -2,7 +2,7 @@
 # `takeFeat` or asks for one with `chooseFeat`. What a feat does in play hangs on composed values and signals.
 format: 4
 module: { id: feats, title: Feats }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic, characters, item-spells]
 
 enums:

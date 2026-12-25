@@ -2,7 +2,7 @@
 # `characters`' `origin.due`. A species' lineage spells, its uses and what it does in play are here too.
 format: 4
 module: { id: origins, title: Species and backgrounds }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic, characters, item-spells, feats]
 
 enums:

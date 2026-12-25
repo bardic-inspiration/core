@@ -1,0 +1,5 @@
+# Empty: #236 fills it.
+format: 4
+module: { id: druid, title: Druid }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+requires: [core, combat, characters]

@@ -3,7 +3,7 @@
 # reacts to `class.gained`. None of them is named here.
 format: 4
 module: { id: characters, title: Characters }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
 requires: [core, equipment, combat, magic]
 
 enums:

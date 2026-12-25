@@ -1,0 +1,5 @@
+# Empty: #242 fills it.
+format: 4
+module: { id: sorcerer, title: Sorcerer }
+ruleset: { id: dnd-5e-2024, version: 0.23.0 }
+requires: [core, combat, characters]
