@@ -289,7 +289,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
 
     // Run plain `node` (no --experimental-strip-types, no bundler) against all
     // exported entry points.
-    const rulesetPath = join(REPO_ROOT, 'rulesets', 'dnd-5e-2024-slice');
+    const rulesetPath = join(REPO_ROOT, 'rulesets', 'dnd-5e-2024');
     const setupFile = join(installDir, 'worker-setup.mjs');
     writeFileSync(
       setupFile,
@@ -342,7 +342,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
         '}',
         '',
         `const docs = readProject(${JSON.stringify(rulesetPath)});`,
-        'const registry = compile({ kit: standardKit, base: docs.ruleset });',
+        'const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules) });',
         'const behaviors = compileBehaviors(registry, [docs.behaviors.default]);',
         "const maps = Object.fromEntries(Object.values(docs.maps).map((doc) => [doc.map.id, doc]));",
         "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps });",
@@ -376,7 +376,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     }).trim();
     const runResult = JSON.parse(runOut) as { logHash: string; workerMatches: number };
 
-    const expectedHash = expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1);
+    const expectedHash = expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1);
     if (runResult.logHash !== expectedHash) {
       throw new Error(`installed package logHash (${runResult.logHash}) differs from recorded (${expectedHash})`);
     }
@@ -444,7 +444,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
 
     return {
       tarballFiles,
-      scenarioPlayed: 'dnd-5e-2024-slice/worg-vs-scout',
+      scenarioPlayed: 'dnd-5e-2024/worg-vs-scout',
       logHash: runResult.logHash,
       workerMatches: runResult.workerMatches,
       typecheckPassed: true,

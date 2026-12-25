@@ -10,27 +10,27 @@
 # from the published spells and not yet checked against ttrpg-library.
 format: 4
 scenario: { id: mage-duel, title: Mage duel }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
 
 seats:
   ember: { behavior: artillery }
   rime: { behavior: controller }
   referee: { referee: true }
 
-space: { width: 36, height: 12 }
+space: { width: 36, height: 12, levels: 1 }
 
 entities:
   - id: ember
     kind: creature
     fields:
       { name: Ember, seat: ember, side: red, size: medium, cr: "5", ac: 15, hitDice: 9, speed: 30,
-        ability: { str: 9, dex: 14, con: 12, int: 17, wis: 12, cha: 11 }, pos: [7, 6],
+        ability: { str: 9, dex: 14, con: 12, int: 17, wis: 12, cha: 11 }, pos: [7, 6, 0],
         saves: [int, wis], slots: { "1": 4, "2": 3, "3": 2 } }
   - id: rime
     kind: creature
     fields:
       { name: Rime, seat: rime, side: blue, size: medium, cr: "5", ac: 15, hitDice: 9, speed: 30,
-        ability: { str: 9, dex: 14, con: 14, int: 17, wis: 12, cha: 11 }, pos: [28, 6],
+        ability: { str: 9, dex: 14, con: 14, int: 17, wis: 12, cha: 11 }, pos: [28, 6, 0],
         saves: [int, wis], resists: [fire], slots: { "1": 4, "2": 3, "3": 2 } }
   - id: dagger
     kind: weapon

@@ -68,13 +68,13 @@ describe('readYaml, readProject, and loadProject', () => {
     expect(Object.keys(checkers.scenarios)).toEqual(['standard']);
     expect(checkers.behaviors.byName.has('simple')).toBe(true);
 
-    // dnd-5e-2024-slice has behaviors/second-wind.yaml requiring extension `second-wind`.
-    const baseDnd = loadProject(rulesetDir('dnd-5e-2024-slice'));
-    expect(baseDnd.registry.id).toBe('dnd-5e-2024-slice');
+    // dnd-5e-2024 has behaviors/second-wind.yaml requiring extension `second-wind`.
+    const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
+    expect(baseDnd.registry.id).toBe('dnd-5e-2024');
     expect(baseDnd.behaviors.sets).toEqual(['default']);
     expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['mage-duel', 'pack-ambush', 'worg-vs-scout']);
 
-    const withExt = loadProject(rulesetDir('dnd-5e-2024-slice'), { extensions: ['second-wind'] });
+    const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['second-wind'] });
     expect(withExt.registry.intents.has('secondWind')).toBe(true);
     expect(withExt.behaviors.sets).toEqual(['default', 'second-wind']);
   });
@@ -158,7 +158,7 @@ describe('simulateInWorkers', () => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
     const indexEntry = pathToFileURL(join(repoRoot, 'src', 'index.ts')).href;
-    const dndPath = rulesetDir('dnd-5e-2024-slice');
+    const dndPath = rulesetDir('dnd-5e-2024');
 
     const setupFile = join(dir, 'setup.mjs');
     writeFileSync(setupFile, `
