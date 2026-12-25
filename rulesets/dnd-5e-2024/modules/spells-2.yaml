@@ -753,8 +753,7 @@ reactions:
     doc: It can't overlap another, and its caster names the creature types it harms.
     when: "spell.id == 'forbiddance'"
     do:
-      - let: { mine: "zoneCells(work)" }
-      - if: "all.ongoing.exists(w, w.id != work.id && w.placed && w.spell.id == 'forbiddance' && zoneCells(w).exists(p, p in mine))"
+      - if: "all.ongoing.exists(w, w.id != work.id && w.placed && w.spell.id == 'forbiddance' && w.laid.exists(p, p in work.laid))"
         then:
           - call: endSpell
             with: { work: work }
@@ -1877,7 +1876,7 @@ intents:
           - set: { actor.bonus: "actor.bonus - 1" }
           - let: { stop: work.aim, going: true }
           - each: p
-            in: "lineCells(work.aim, to).filter(x, x != work.aim)"
+            in: "lineCells(work.aim, to).filter(x, x != work.aim && x != to) + (to == work.aim ? [] : [to])"
             do:
               - if: "going && filled(p) && filled(p.offset(0, 0, 1))"
                 then:
@@ -2045,15 +2044,16 @@ intents:
   slipFree:
     doc: With Freedom of Movement, 5 feet of movement ends a grapple or a restraint that no magic made.
     actor: creature
-    gate: "reports.me[0].fields.movement >= 5 && reports.granted.exists(r, 'freedom-of-movement' in r.fields.what)"
+    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what)"
     effects:
       - if: "granting(actor, ['freedom-of-movement'])"
         then:
           - each: bond
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
-              - set: { actor.movement: "max(0, actor.movement - 5)" }
               - destroy: bond
+              # A grapple left it no movement to spend, so the feet come out of what its Speed gives back.
+              - set: { actor.movement: "max(0, (actor.movement > 0 ? actor.movement : actor.pace) - 5)" }
       - call: refresh
         with: { who: actor }
   holdGlobe:

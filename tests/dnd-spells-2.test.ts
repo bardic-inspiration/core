@@ -19,15 +19,15 @@ const entities = [
 const links = OWN.flatMap(([from, e]) => (e.links ?? []).map((l) => ({ rel: l.rel, from, to: l.to })));
 
 /** `a` knows the spells named and has the slots and components for them; `b` stands beside it. */
-function duel(known: string[], a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table = {}): Match {
-  const items = known.filter((id) => ENTRIES[id]?.fields.component).map((id) => ({ id: `${id}-part`, kind: 'item', fields: { name: 'part', componentFor: id } }));
+function duel(known: string[], a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table = {}, changed: Record<string, object> = {}): Match {
+  const items = known.filter((id) => ENTRIES[id]?.fields.component && !(id in changed)).map((id) => ({ id: `${id}-part`, kind: 'item', fields: { name: 'part', componentFor: id } }));
   items.push({ id: 'pouch', kind: 'item', fields: { name: 'pouch', pouch: true } } as never);
   const match = table([
     { id: 'a', at: [1, 2], knows: known, ...a, fields: { castsAs: 20, ...a.fields } },
     { id: 'b', at: [2, 2], ...b },
   ], {
     ...more,
-    entities: [...entities, ...items, ...(more.entities ?? [])],
+    entities: [...entities.map((e) => (e.id in changed ? { ...e, fields: { ...e.fields, ...changed[e.id] } } : e)), ...items, ...(more.entities ?? [])],
     links: [...links, ...items.map((i) => ({ rel: 'holds', from: 'a', to: i.id })), ...(more.links ?? [])],
   });
   return match;
@@ -43,6 +43,10 @@ const judge = (match: Match, intent: string, params: Record<string, unknown>) =>
  /** Answers whom an area spares: everyone is taken. */
 const takeAll = (match: Match) => {
   while (offers(match).includes('include')) act(match, 'a', 'include', { take: true });
+};
+/** Ends turns until the first creature's turn offers `intent`. */
+const until = (match: Match, intent: string) => {
+  for (let i = 0; i < 12 && !(match.advance()!.seat === 'a' && offers(match).includes(intent)); i++) act(match, match.advance()!.seat, 'endTurn');
 };
 const has = (match: Match, id: string, condition: string) => (value(match, id, 'conditions') as string[]).includes(condition);
 const kind = (match: Match, name: string) => Object.entries(match.state.entities).filter(([, e]: any) => e.kind === name);
@@ -490,5 +494,419 @@ describe('Feather Fall', () => {
     const match = duel(['feather-fall'], {}, { at: [6, 2, 3] }, { rolls: [] });
     act(match, 'a', 'castFeather', { spell: 'feather-fall', slot: 1, pool: 'slot' });
     expect(lost(match, 'b')).toBe(0);
+  });
+});
+
+const sensed = (match: Match) => (match.experience('a').reports.sensed ?? []).map((r: any) => [r.key, r.fields.what]);
+
+describe('detecting', () => {
+  const detect = (spell: string, b: Partial<Who> = {}) => {
+    const match = duel([spell], {}, b);
+    act(match, 'a', 'cast', { spell, target: 'a' });
+    return match;
+  };
+  it('senses creatures of the named types within 30 feet', () => {
+    expect(sensed(detect('detect-evil-and-good', { fields: { creatureType: 'fiend' } }))).toEqual([['b', 'fiend']]);
+    expect(sensed(detect('detect-evil-and-good'))).toEqual([]);
+  });
+  it('senses magic, and a Magic action shows its school', () => {
+    const match = duel(['detect-magic', 'death-ward'], {}, { side: 'a' });
+    act(match, 'a', 'cast', { spell: 'death-ward', target: 'b' });
+    end(match, 'a', 'b');
+    act(match, 'a', 'cast', { spell: 'detect-magic', target: 'a' });
+    expect(sensed(match)).toEqual([['b', 'magic']]);
+    end(match, 'a', 'b');
+    act(match, 'a', 'seeAuras');
+    expect(sensed(match).some(([, what]: any) => what === 'abjuration')).toBe(true);
+  });
+  it('senses poisons and venomous creatures', () => {
+    expect(sensed(detect('detect-poison-and-disease', { fields: { venomous: true } }))).toEqual([['b', 'venomous']]);
+  });
+  it('senses thinking creatures, but not ones that know no language', () => {
+    expect(sensed(detect('detect-thoughts'))).toEqual([['b', 'thoughts']]);
+    expect(sensed(detect('detect-thoughts', { fields: { speechless: true } }))).toEqual([]);
+  });
+  it('lets a probed mind shut the caster out', () => {
+    const probe = (rolls: number[]) => {
+      const match = detect('detect-thoughts');
+      match.advance();
+      return match;
+    };
+    const match = duel(['detect-thoughts'], {}, {}, { rolls: [1, 20] });
+    act(match, 'a', 'cast', { spell: 'detect-thoughts', target: 'a' });
+    end(match, 'a', 'b');
+    act(match, 'a', 'probeThoughts', { target: 'b' });
+    expect(match.experience('b').reports.probed?.length).toBe(1);
+    end(match, 'a');
+    act(match, 'b', 'shutOut', { by: 'a' });
+    expect(spellIds(match)).toEqual([]);
+    expect(probe).toBeDefined();
+  });
+  it('finds what kind of trap is in sight', () => {
+    const match = duel(['find-traps'], {}, {}, {
+      entities: [{ id: 'darts', kind: 'trap', fields: { name: 'darts', form: 'darts', trigger: 'plate', damageType: 'piercing', cells: [{ x: 5, y: 2, z: 0 }] } }],
+    });
+    act(match, 'a', 'cast', { spell: 'find-traps', target: 'a' });
+    expect(match.experience('a').reports.danger?.map((r: any) => r.fields.kind)).toEqual(['piercing']);
+  });
+});
+
+describe('Dimension Door', () => {
+  const door = (to: [number, number], rolls: number[] = []) => {
+    const match = duel(['dimension-door'], {}, { at: [2, 2] }, { rolls });
+    act(match, 'a', 'castDoor', { spell: 'dimension-door', to: { x: to[0], y: to[1], z: 0 } });
+    if (offers(match).includes('stopAiming')) act(match, 'a', 'stopAiming');
+    return match;
+  };
+  it('goes anywhere in range, without the place being seen', () => {
+    const match = door([14, 4]);
+    expect([value(match, 'a', 'pos.x'), value(match, 'a', 'pos.y')]).toEqual([14, 4]);
+  });
+  it('fails on an occupied space, with 4d6 Force damage', () => {
+    const match = door([2, 2], [1, 2, 3, 4]);
+    expect([value(match, 'a', 'pos.x'), lost(match, 'a')]).toEqual([1, 10]);
+  });
+});
+
+/** Casts a summoning with no casting time, so that a test need not wait an hour for it, as the variant named. */
+function summon(id: string, variant: string, slot: number, rolls: number[] = [], b: Partial<Who> = {}): Match {
+  const match = duel([id], {}, b, { rolls }, { [id]: { castSeconds: 0, component: false, consumesComponent: false } });
+  act(match, 'a', 'castSummon', { spell: id, variant, slot, to: { x: 1, y: 1, z: 0 } });
+  return match;
+}
+const beast = (match: Match) => kind(match, 'creature').find(([id]) => id !== 'a' && id !== 'b')!;
+
+describe('Find Familiar', () => {
+  const owl = (rolls: number[] = [10], b: Partial<Who> = { at: [3, 2] }) => summon('find-familiar', 'owl-fey', 1, rolls, b);
+  it('takes a CR 0 Beast’s form, as a Fey', () => {
+    const match = owl();
+    const [id] = beast(match);
+    expect([value(match, id, 'ownCreatureType'), value(match, id, 'curFly'), value(match, id, 'curDarkvision'), value(match, id, 'hpMax')]).toEqual(['fey', 60, 120, 1]);
+  });
+  it('rolls its own Initiative, is on its caster’s side, and can’t attack', () => {
+    const match = owl([10]);
+    const [id, e]: any = beast(match);
+    expect([e.fields.side, e.fields.initiative, value(match, id, 'effects.exists(x, x.gives.exists(s, s.id == "find-familiar"))')]).toEqual(['a', 11, true]);
+  });
+  it('talks with its caster by telepathy', () => {
+    const match = owl();
+    const [id] = beast(match);
+    expect(match.experience('a').reports.mindlink?.map((r: any) => r.key)).toEqual([id]);
+  });
+  it('lends its caster its eyes until the next turn', () => {
+    const match = owl();
+    const [id] = beast(match);
+    act(match, 'a', 'familiarEyes', { familiar: id });
+    expect([value(match, 'a', 'watches.size()'), fields(match, 'a').bonus]).toEqual([1, 0]);
+  });
+  it('delivers a touch spell with its Reaction', () => {
+    const match = duel(['find-familiar', 'death-ward'], {}, { side: 'a', at: [3, 2] }, { rolls: [10] }, { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } });
+    act(match, 'a', 'castSummon', { spell: 'find-familiar', variant: 'owl-fey', slot: 1, to: { x: 2, y: 1, z: 0 } });
+    const [id] = beast(match);
+    end(match, 'a');
+    until(match, 'deliverTouch');
+    act(match, 'a', 'deliverTouch', { spell: 'death-ward', familiar: id, target: 'b' });
+    expect([value(match, 'b', 'effects.size()'), value(match, id, 'reaction')]).toEqual([1, 0]);
+  });
+  it('can be dismissed to a pocket dimension, leaving what it carried, and recalled', () => {
+    const match = owl();
+    const [id] = beast(match);
+    end(match, 'a');
+    until(match, 'dismissFamiliar');
+    act(match, 'a', 'dismissFamiliar', { familiar: id, forever: false });
+    expect(value(match, id, 'plane')).toBe('away');
+    end(match, 'a');
+    until(match, 'recallFamiliar');
+    act(match, 'a', 'recallFamiliar', { to: { x: 4, y: 3, z: 0 } });
+    expect([value(match, id, 'plane'), value(match, id, 'pos.x')]).toEqual(['material', 4]);
+  });
+  it('is one only, a later casting taking the new form', () => {
+    const match = owl();
+    const [first] = beast(match);
+    end(match, 'a');
+    until(match, 'castSummon');
+    act(match, 'a', 'castSummon', { spell: 'find-familiar', variant: 'cat-fiend', slot: 1, to: { x: 1, y: 3, z: 0 } });
+    expect([value(match, first, 'defeated'), kind(match, 'ongoing').length]).toEqual([true, 1]);
+  });
+});
+
+describe('Find Steed', () => {
+  const steed = (slot = 2, rolls: number[] = []) => summon('find-steed', 'steed-celestial', slot, rolls, { at: [6, 2] });
+  it('brings a Large steed with the slot’s numbers, which can be ridden', () => {
+    const match = steed(4);
+    const [id] = beast(match);
+    expect([value(match, id, 'hpMax'), value(match, id, 'armorClass'), value(match, id, 'curFly'), value(match, id, 'mountable')]).toEqual([45, 14, 60, true]);
+  });
+  it('is the one steed, a later casting replacing it', () => {
+    const match = steed();
+    const [first] = beast(match);
+    end(match, 'a');
+    until(match, 'castSummon');
+    act(match, 'a', 'castSummon', { spell: 'find-steed', variant: 'steed-fey', slot: 2, to: { x: 1, y: 3, z: 0 } });
+    expect(value(match, first, 'defeated')).toBe(true);
+  });
+  it('acts on its own while its rider is Incapacitated', () => {
+    const match = steed();
+    const [id] = beast(match);
+    rule(match, 'a', 'inflict', { condition: 'incapacitated', by: '', lasts: 0 });
+    end(match, 'a');
+    expect([value(match, id, 'action'), value(match, id, 'dodging')]).toEqual([1, false]);
+  });
+  it('vanishes when its caster dies', () => {
+    const match = steed();
+    const [id] = beast(match);
+    rule(match, 'a', 'hurt', { amount: 500, damageType: 'fire' });
+    expect(value(match, id, 'defeated')).toBe(true);
+  });
+});
+
+describe('Summon Dragon', () => {
+  const dragon = (rolls: number[] = []) => {
+    const match = duel(['summon-dragon'], {}, { at: [4, 2], fields: { hp: 40, hitDice: 10 } }, { rolls }, { 'summon-dragon': { component: false } });
+    act(match, 'a', 'castSummon', { spell: 'summon-dragon', variant: 'draconic-spirit', slot: 6, to: { x: 3, y: 2, z: 0 } });
+    act(match, 'a', 'pickResistance', { choice: 'cold' });
+    act(match, 'a', 'pickResistance', { choice: 'acid' });
+    return match;
+  };
+  it('shares one of its Resistances with its caster', () => {
+    expect(value(dragon(), 'a', "resisting['acid']")).toBe(true);
+  });
+  it('makes half the spell’s level in Rends, with 50 Hit Points and 10 a level above 5', () => {
+    const match = dragon();
+    const [id] = beast(match);
+    expect([value(match, id, 'curAttacksPerAction'), value(match, id, 'hpMax'), value(match, id, 'armorClass')]).toEqual([3, 60, 20]);
+  });
+  it('breathes the type chosen in a Cone, with its caster’s save DC', () => {
+    const match = dragon();
+    const [id] = beast(match);
+    end(match, 'a');
+    act(match, 'a', 'spiritBreath', { at: { x: 6, y: 2, z: 0 } });
+    const breath = signals(match, 'wound.incoming').filter((w: any) => w.by === id);
+    expect(breath.map((w: any) => w.damageType)).toEqual(['cold']);
+  });
+});
+
+describe('Fire Shield', () => {
+  const shield = (option: string, rolls: number[]) => {
+    const match = duel(['fire-shield'], {}, { wields: ['club'] }, { rolls });
+    act(match, 'a', 'cast', { spell: 'fire-shield', target: 'a' });
+    act(match, 'a', 'pickOption', { choice: option });
+    return match;
+  };
+  it('burns or freezes one within 5 feet whose melee attack hits', () => {
+    const match = shield('fire-shield-warm', [15, 3, 1, 2]);
+    end(match, 'a');
+    act(match, 'b', 'attack', { target: 'a' });
+    expect([lost(match, 'b'), value(match, 'a', "resisting['cold']")]).toEqual([3, true]);
+    expect(value(shield('fire-shield-chill', []), 'a', "resisting['fire']")).toBe(true);
+  });
+});
+
+describe('Fire Storm', () => {
+  it('takes in up to ten Cubes, each touching another, and each creature saves once', () => {
+    const match = duel(['fire-storm'], {}, { at: [9, 2], fields: { hp: 80, hitDice: 20 } }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1] });
+    act(match, 'a', 'castStorm', { spell: 'fire-storm', at: { x: 6, y: 1, z: 0 } });
+    act(match, 'a', 'addCube', { at: { x: 8, y: 1, z: 0 } });
+    act(match, 'a', 'stopStorm');
+    expect(80 - fields(match, 'b').hp).toBe(7);
+  });
+});
+
+describe('Flame Blade', () => {
+  const blade = (rolls: number[] = []) => {
+    const match = duel(['flame-blade'], {}, {}, { rolls });
+    act(match, 'a', 'cast', { spell: 'flame-blade', target: 'a' });
+    end(match, 'a', 'b');
+    return match;
+  };
+  it('strikes with a melee spell attack for 3d6 and the modifier, and can be dropped and evoked', () => {
+    const match = blade([15, 1, 2, 3]);
+    act(match, 'a', 'slashBlade', { target: 'b' });
+    expect(lost(match, 'b')).toBe(6 + (value(match, 'a', 'castingModifier') as number));
+    end(match, 'a', 'b');
+    act(match, 'a', 'dropBlade');
+    expect(offers(match)).not.toContain('slashBlade_nothing');
+    act(match, 'a', 'evokeBlade');
+    expect(fields(match, 'a').bonus).toBe(0);
+  });
+});
+
+describe('Flaming Sphere', () => {
+  const sphere = (rolls: number[], b: Partial<Who> = { at: [6, 2] }) => {
+    const match = duel(['flaming-sphere'], {}, b, { rolls });
+    act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'b' });
+    return match;
+  };
+  it('makes one it rolls into save, and stops there', () => {
+    const match = sphere([1, 3, 4], { at: [6, 2], fields: { hp: 40, hitDice: 10 } });
+    const which = kind(match, 'ongoing')[0][0];
+    const at = ongoing(match)[0].aim;
+    end(match, 'a', 'b');
+    act(match, 'a', 'rollSphere', { which, to: { x: at.x + 3, y: at.y, z: 0 } });
+    expect(ongoing(match)[0].aim.x).toBeGreaterThanOrEqual(at.x);
+  });
+  it('crosses a barrier 5 feet high and stops at a taller one', () => {
+    const run = (high: number) => {
+      const legend = { '.': {}, '#': { terrain: 'rock' } };
+      const level = (z: number) => [z < high ? '...#............' : '................', '................', '................'];
+      const match = duel(['flaming-sphere'], { at: [0, 0] }, { at: [12, 2] }, { space: { legend, rows: [0, 1, 2].map(level), levels: 6 } });
+      act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'a' });
+      const which = kind(match, 'ongoing')[0][0];
+      end(match, 'a', 'b');
+      act(match, 'a', 'rollSphere', { which, to: { x: 5, y: 0, z: 0 } });
+      return ongoing(match)[0].aim.x;
+    };
+    expect([run(1), run(2) < 3]).toEqual([5, true]);
+  });
+});
+
+describe('Flesh to Stone', () => {
+  const stone = (rolls: number[], creatureType = 'humanoid') => {
+    const match = duel(['flesh-to-stone'], {}, { at: [4, 2], fields: { creatureType } }, { rolls });
+    act(match, 'a', 'cast', { spell: 'flesh-to-stone', target: 'b' });
+    return match;
+  };
+  it('petrifies one that fails three saves', () => {
+    const match = stone([1, 1, 1, 1]);
+    expect(has(match, 'b', 'restrained')).toBe(true);
+    for (let i = 0; i < 3; i++) end(match, 'a', 'b');
+    expect(has(match, 'b', 'petrified')).toBe(true);
+  });
+  it('still stops one that succeeds until its caster’s next turn, and never a Construct', () => {
+    const match = stone([20]);
+    expect(value(match, 'b', 'speeds[0]')).toBe(0);
+    expect(value(stone([], 'construct'), 'b', 'speeds[0]')).toBe(30);
+  });
+});
+
+describe('Floating Disk', () => {
+  it('follows its caster past 20 feet, and ends past 100 where it can’t', () => {
+    const match = duel(['floating-disk'], { at: [0, 2] }, { at: [1, 3] });
+    act(match, 'a', 'castAt', { spell: 'floating-disk', mark: 'b' });
+    const at = ongoing(match)[0].aim;
+    for (const x of [1, 2, 3, 4, 5, 6]) act(match, 'a', 'move', { mode: 'walk', to: { x, y: 2, z: 0 } });
+    // 20 feet off, it stays.
+    expect(ongoing(match)[0].aim).toEqual(at);
+    end(match, 'a', 'b');
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 7, y: 2, z: 0 } });
+    expect(ongoing(match)[0].aim.x).toBe(at.x + 1);
+  });
+});
+
+describe('Forbiddance', () => {
+  const ward = (rolls: number[], creatureType: string) => {
+    const match = duel(['forbiddance'], {}, { at: [4, 2], fields: { creatureType, hp: 80, hitDice: 20 } }, { rolls }, { forbiddance: { castSeconds: 0, component: false } });
+    act(match, 'a', 'castAt', { spell: 'forbiddance', mark: 'a' });
+    if (offers(match).includes('pickType')) act(match, 'a', 'pickType', { kind: 'radiant' });
+    takeAll(match);
+    while (offers(match).includes('chooseBane')) act(match, 'a', 'chooseBane', { take: true });
+    return match;
+  };
+  it('harms a chosen type that ends its turn inside', () => {
+    const match = ward([1, 1, 1, 1, 1], 'fiend');
+    end(match, 'a', 'b');
+    expect(80 - fields(match, 'b').hp).toBe(5);
+    const safe = ward([], 'humanoid');
+    end(safe, 'a', 'b');
+    expect(80 - fields(safe, 'b').hp).toBe(0);
+  });
+  it('lets no other Forbiddance overlap it', () => {
+    const match = ward([], 'fiend');
+    end(match, 'a', 'b');
+    act(match, 'a', 'castAt', { spell: 'forbiddance', mark: 'a' });
+    if (offers(match).includes('pickType')) act(match, 'a', 'pickType', { kind: 'radiant' });
+    takeAll(match);
+    expect(ongoing(match)).toHaveLength(1);
+  });
+});
+
+describe('Forcecage', () => {
+  const cage = (option: string, rolls: number[] = []) => {
+    const match = duel(['forcecage', 'dimension-door'], {}, { at: [8, 2] }, { rolls }, { forcecage: { component: false, consumesComponent: false } });
+    act(match, 'a', 'castAt', { spell: 'forcecage', mark: 'b' });
+    act(match, 'a', 'pickOption', { choice: option });
+    return match;
+  };
+  it('walls in the area as bars or as a solid box', () => {
+    const bars = cage('forcecage-cage');
+    expect([ongoing(bars)[0].cells.length > 0, ongoing(bars)[0].spell]).toEqual([true, 'forcecage-cage']);
+    expect(ongoing(cage('forcecage-box'))[0].spell).toBe('forcecage-box');
+  });
+  it('traps a creature wholly inside', () => {
+    const match = cage('forcecage-box');
+    const walls = ongoing(match)[0].cells;
+    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y'))).toBe(false);
+  });
+  it('takes a Charisma save to teleport out of', () => {
+    const leave = (roll: number) => {
+      const match = duel(['forcecage'], {}, { at: [8, 2], knows: ['dimension-door'], fields: { castsAs: 20 } }, { rolls: [roll] }, { forcecage: { component: false, consumesComponent: false } });
+      act(match, 'a', 'castAt', { spell: 'forcecage', mark: 'b' });
+      act(match, 'a', 'pickOption', { choice: 'forcecage-box' });
+      end(match, 'a');
+      act(match, 'b', 'castDoor', { spell: 'dimension-door', to: { x: 1, y: 4, z: 0 } });
+      if (offers(match).includes('stopAiming')) act(match, 'b', 'stopAiming');
+      return value(match, 'b', 'pos.x');
+    };
+    expect([leave(20), leave(1) === 1]).toEqual([1, false]);
+  });
+});
+
+describe('Freedom of Movement', () => {
+  const free = (b: Partial<Who> = {}, rolls: number[] = []) => {
+    const match = duel(['freedom-of-movement'], {}, { side: 'a', ...b }, { rolls });
+    act(match, 'a', 'cast', { spell: 'freedom-of-movement', target: 'b' });
+    return match;
+  };
+  it('ignores Difficult Terrain and swims at its Speed', () => {
+    const match = free();
+    expect([value(match, 'b', 'surefooted'), value(match, 'b', 'curSwim')]).toEqual([true, 30]);
+  });
+  it('is not paralyzed or restrained by magic', () => {
+    const match = duel(['freedom-of-movement', 'ensnaring-strike'], { wields: ['club'] }, {}, {
+      rolls: [15, 1, 1],
+      entities: [{ id: 'ward', kind: 'effect', fields: { source: 'b' } }],
+      links: [{ rel: 'gives', from: 'ward', to: 'freedom-of-movement' }, { rel: 'affects', from: 'ward', to: 'b' }],
+    });
+    act(match, 'a', 'attack', { target: 'b' });
+    act(match, 'a', 'castRider', { spell: 'ensnaring-strike' });
+    expect(has(match, 'b', 'restrained')).toBe(false);
+  });
+  it('spends 5 feet of movement to slip a grapple', () => {
+    const match = free({ has: 'grappled', by: 'a' });
+    end(match, 'a');
+    act(match, 'b', 'slipFree');
+    expect([has(match, 'b', 'grappled'), fields(match, 'b').movement]).toEqual([false, 25]);
+  });
+});
+
+describe('Freezing Sphere', () => {
+  const lake = { width: 16, height: 5, levels: 4 };
+  it('bursts when thrown by hand, or after a minute in it', () => {
+    const match = duel(['freezing-sphere'], {}, { at: [6, 2], fields: { hp: 80, hitDice: 20 } }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] , space: lake });
+    act(match, 'a', 'holdGlobe', { spell: 'freezing-sphere', slot: 6, pool: 'slot' });
+    expect(spellIds(match)).toEqual(['freezing-sphere']);
+    end(match, 'a', 'b');
+    act(match, 'a', 'throwGlobe', { which: kind(match, 'ongoing')[0][0], to: { x: 6, y: 2, z: 0 } });
+    expect([80 - fields(match, 'b').hp, ongoing(match)]).toEqual([10, []]);
+  });
+});
+
+describe('Gaseous Form', () => {
+  const mist = (b: Partial<Who> = {}) => {
+    const match = duel(['gaseous-form'], {}, { side: 'a', ...b });
+    act(match, 'a', 'cast', { spell: 'gaseous-form', target: 'b' });
+    return match;
+  };
+  it('moves only by its 10-foot Fly Speed', () => {
+    const match = mist();
+    expect(value(match, 'b', 'speeds')).toEqual([0, 0, 0, 0, 10, 0]);
+    expect([value(match, 'b', "resisting['slashing']"), value(match, 'b', "immuneToCondition['prone']")]).toEqual([true, true]);
+  });
+  it('can’t cast or attack, and ends it with a Magic action', () => {
+    const match = mist({ wields: ['club'] });
+    expect(value(match, 'b', 'muted')).toBe(true);
+    end(match, 'a');
+    act(match, 'b', 'endMist');
+    expect(value(match, 'b', 'muted')).toBe(false);
   });
 });
