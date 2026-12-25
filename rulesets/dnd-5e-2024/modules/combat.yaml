@@ -381,7 +381,7 @@ functions:
     value: >-
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
-        || (watcher.plane == 'material' && target.plane == 'ethereal' && watcher.curTruesight >= feet)
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
   inGloom:
     doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
@@ -404,7 +404,7 @@ functions:
       watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         (watcher.plane == target.plane || onPlane(watcher, target, feet))
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
-            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden) || watcher.id in target.exposedTo)
               && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
@@ -424,7 +424,7 @@ functions:
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
-            && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5)))))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -437,9 +437,10 @@ functions:
     params: { who: creature, from: creature }
     type: bool
     value: >-
-      !openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible) || (who.lurks && all.creature.exists(c,
-        c.id != who.id && c.id != from.id && !c.defeated && tables.sizeRank[c.curSize] > tables.sizeRank[who.curSize]
-          && coverFrom(from.pos, from.takes, who.pos, who.takes, [c.pos], [c.takes]) > 0))
+      !(from.id in who.exposedTo) && (!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)
+        || (who.lurks && all.creature.exists(c, c.id != who.id && c.id != from.id && !c.defeated
+          && tables.sizeRank[c.curSize] > tables.sizeRank[who.curSize]
+          && coverFrom(from.pos, from.takes, who.pos, who.takes, [c.pos], [c.takes]) > 0)))
   dimTo:
     doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
     params: { watcher: creature, target: creature }
@@ -704,6 +705,7 @@ kinds:
       pos: { type: cell, carry: true }
       climbSpeed: { type: int, default: 0, doc: "Climb Speed, or 0 for none." }
       swimSpeed: { type: int, default: 0 }
+      exposedTo: { type: "list<string>", default: [], carry: true, doc: "Ids of creatures its Invisibility and hiding do not work against." }
       flySpeed: { type: int, default: 0 }
       burrowSpeed: { type: int, default: 0 }
       hovers: { type: bool, default: false, doc: It can hover. }
@@ -790,6 +792,7 @@ kinds:
             : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
+      seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
@@ -924,6 +927,7 @@ reports:
       halted: bool
       blinded: bool
       shaped: bool
+      formMute: bool
       burning: bool
       shield: bool
       spareShield: bool
@@ -1075,6 +1079,12 @@ signals:
     params: { target: creature, total: int }
     returns: { hit: bool }
     doc: An attack roll that is not a natural 20 is about to hit. A reaction may turn it into a miss.
+  attack.struck:
+    params: { attacker: creature, target: creature }
+    returns: { hit: bool }
+    doc: >-
+      An attack roll has hit a creature with an effect on it, a natural 20 too, after any warding. A reaction may have
+      something else take the hit.
   creature.told:
     params: { who: creature }
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
@@ -1263,9 +1273,11 @@ reactions:
       - each: lasting
         in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
         do:
+          - set: { game.saveEdge: lasting.saveEdge }
           - call: savingThrow
             with: { creature: actor, ability: lasting.save, dc: lasting.dc }
             as: { saved: saved }
+          - set: { game.saveEdge: 0 }
           - if: saved
             then:
               - destroy: lasting
@@ -1750,6 +1762,7 @@ procedures:
             halted: who.halted
             blinded: who.blinded
             shaped: who.shaped
+            formMute: who.formMute
             burning: who.burning
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
@@ -1971,6 +1984,12 @@ procedures:
         then:
           - emit: attack.landing
             with: { target: target, total: total - shelter, hit: true }
+            as: { stands: hit }
+          - let: { hit: stands }
+      - if: "hit && target.effects.size() > 0"
+        then:
+          - emit: attack.struck
+            with: { attacker: attacker, target: target, hit: true }
             as: { stands: hit }
           - let: { hit: stands }
       - let:
