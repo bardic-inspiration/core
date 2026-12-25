@@ -1,6 +1,7 @@
-// Measures ruleset compile time, scripted decision latency (enumerate + score),
-// and peak match heap in Node for every shipped scenario, printing each against
-// its performance target (reported, never gated).
+// Measures ruleset compile time, how long a scripted match and each of its
+// decisions take (enumerate + score), and peak match heap in Node for every
+// shipped scenario, printing each against its performance target where it has
+// one (reported, never gated).
 //   npm run bench -- [--seeds 5]
 
 import { readdirSync } from 'node:fs';
@@ -23,6 +24,8 @@ export interface BenchRow {
   scenario: string;
   compileMs: number;
   decisions: number;
+  /** The mean time of a match, from its first decision to its end. */
+  matchMs: number;
   decisionMeanMs: number;
   decisionP95Ms: number;
   peakHeapMB: number;
@@ -54,6 +57,7 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
     for (const [scenarioName, scenarioDoc] of Object.entries(docs.scenarios).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       const scenario = loadScenario(registry, scenarioDoc, { maps, content });
       const decisionMs: number[] = [];
+      let playedMs = 0;
       let peakHeapBytes = 0;
 
       for (const seed of seeds) {
@@ -65,6 +69,7 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
           const t0 = performance.now();
           const decision = match.step(seats);
           const dt = performance.now() - t0;
+          playedMs += dt;
           const heap = process.memoryUsage().heapUsed;
           if (heap > maxHeap) maxHeap = heap;
           if (!decision) break;
@@ -81,6 +86,7 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
         scenario: `${ruleset}/${scenarioName}`,
         compileMs: Number(compileMs.toFixed(2)),
         decisions: sorted.length,
+        matchMs: Number((playedMs / seeds.length).toFixed(1)),
         decisionMeanMs: Number(mean.toFixed(2)),
         decisionP95Ms: Number(p95.toFixed(2)),
         peakHeapMB: Number((peakHeapBytes / (1024 * 1024)).toFixed(1)),
@@ -106,6 +112,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       scenario: r.scenario,
       'compile ms': `${r.compileMs} (<= ${BENCH_TARGETS.compileSmallMs})`,
       decisions: r.decisions,
+      'match ms': r.matchMs,
       'decision mean ms': `${r.decisionMeanMs} (<= ${BENCH_TARGETS.decisionMeanMs})`,
       'decision p95 ms': `${r.decisionP95Ms} (<= ${BENCH_TARGETS.decisionP95Ms})`,
       'peak heap MB': `${r.peakHeapMB} (<= ${BENCH_TARGETS.peakHeapMB})`,

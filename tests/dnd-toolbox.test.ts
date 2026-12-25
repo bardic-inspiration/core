@@ -836,9 +836,10 @@ describe('water and weather', () => {
   });
 
   it('disperses fog in strong wind', () => {
-    const match = weather(['wind', 'fog']);
+    const haze = { legend: { '.': {}, f: { obscure: 'heavy' } }, rows: [['.....', '..f..', '.....']], levels: 4 };
+    const match = pair([], { space: haze, entities: [zone('wind', {}, 'wind'), zone('fog', { cells: [[2, 1, 0]] }, 'fog')] }, { at: [0, 0] }, { at: [4, 0] });
     act(match, 'a', 'endTurn');
-    expect(match.state.entities.fog.fields.dispersed).toBe(true);
+    expect([match.state.entities.fog.fields.dispersed, (match.state as any).ground['2,1,0'].obscure]).toEqual([true, 'none']);
   });
 
   it('gives Disadvantage on ranged weapon attacks in strong wind', () => {

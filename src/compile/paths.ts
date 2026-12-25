@@ -3,7 +3,7 @@
 // expression is checked; each path's own expressions are compiled after.
 
 import type { Environment } from '@marcbachmann/cel-js';
-import type { Cell, SpaceContext } from '../lib/functions.ts';
+import { SYNC, type Cell, type SpaceContext } from '../lib/functions.ts';
 import { pathQueries } from '../runtime/path.ts';
 import { celType } from '../types.ts';
 import type { Registry } from './program.ts';
@@ -19,7 +19,7 @@ export const PATH_LOCALS = ['from', 'to', 'route'];
  */
 export function registerPathFunctions(env: Environment, registry: Registry, space: () => SpaceContext): void {
   const queries = pathQueries(registry, space);
-  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
+  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never, SYNC);
   // One path's params and a farthest cost can be the types of another's params: each signature is registered once.
   const seen = new Set<string>();
   const once = (signature: string, handler: (...args: any[]) => unknown) => {

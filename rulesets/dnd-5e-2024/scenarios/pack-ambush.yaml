@@ -4,7 +4,7 @@
 # playing seats use five behaviors between them.
 format: 4
 scenario: { id: pack-ambush, title: Pack ambush }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 
 seats:
   vanguard: { behavior: defender }
@@ -20,10 +20,10 @@ map: rocky-pass
 
 entities:
   # The patrol.
-  - { id: tough, from: tough, fields: { seat: vanguard, side: adventurers, pos: [7, 6, 0] } }
-  - { id: guard, from: guard, fields: { seat: sentry, side: adventurers, pos: [7, 8, 0] } }
-  - { id: scout, from: scout, fields: { seat: ranger, side: adventurers, pos: [4, 5, 0] } }
-  - { id: acolyte, from: priest-acolyte, fields: { seat: healer, side: adventurers, pos: [5, 8, 0] } }
+  - { id: tough, from: patrol-tough, fields: { seat: vanguard, side: adventurers, pos: [7, 6, 0] } }
+  - { id: guard, from: patrol-guard, fields: { seat: sentry, side: adventurers, pos: [7, 8, 0] } }
+  - { id: scout, from: patrol-scout, fields: { seat: ranger, side: adventurers, pos: [4, 5, 0] } }
+  - { id: acolyte, from: patrol-priest-acolyte, fields: { seat: healer, side: adventurers, pos: [5, 8, 0] } }
 
   # The pack.
   - { id: worg, from: worg, fields: { seat: pack, side: monsters, pos: [21, 7, 0] } }
@@ -36,15 +36,17 @@ entities:
   - { id: goblin-b, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [18, 12, 0] } }
 
 end:
-  - when: "!all.creature.exists(c, !c.defeated && all.creature.exists(d, !d.defeated && d.side != c.side))"
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
     outcome:
       result: "'win'"
-      winner: "all.creature.filter(c, !c.defeated).map(c, c.side).first()"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
       rounds: game.round
-      standing: "all.creature.filter(c, !c.defeated).size()"
+      standing: "all.creature.filter(c, c.fighting).size()"
   # Nothing in the rules forces a fight to finish, so the scenario calls time.
   - at: round
     when: "game.round > 40"
-    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, !c.defeated).size()" }
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, c.fighting).size()" }
 
 limits: { maxDecisions: 6000 }

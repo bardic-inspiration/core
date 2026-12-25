@@ -20,7 +20,7 @@ import {
 import type { PredictionAsked, Predictions } from './predict.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
-import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
+import { GROUND_DEP, Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
 import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { checkMetadata } from './metadata.ts';
@@ -90,7 +90,7 @@ function affectedDeps(prevState: State, event: Write | Marker): string[] {
     case 'unlink':
       return [`r:${event.rel}\u0000from\u0000${event.from}`, `r:${event.rel}\u0000to\u0000${event.to}`];
     case 'ground':
-      return [`m:${cellKey(event.at)}`];
+      return [`m:${cellKey(event.at)}`, GROUND_DEP];
     // What an agent holds or recalls of one report type, which `reports`, `recall` and `recallOf` read.
     case 'observe':
     case 'withdraw':
@@ -1184,8 +1184,28 @@ export class Match {
     return Object.fromEntries(Object.entries(vars).map(([name, { t, v }]) => [name, session.hydrate(v, t)]));
   }
 
+  /** A variable as `scope` gives it: the nearest frame's that binds the name. */
+  private lookup(name: string): Var | undefined {
+    if (name.startsWith(TARGETS)) return this.scope()[name];
+    for (let i = this.stack.length - 1; i >= 0; i--) {
+      const frame = this.stack[i];
+      if (frame.f !== 'block') continue;
+      if (Object.hasOwn(frame.vars, name)) return frame.vars[name];
+      if (frame.boundary) break;
+    }
+    return undefined;
+  }
+
+  /** Evaluates a rule's expression in the scope at the top of the stack, given the variables it reads. */
   private evaluate(compiled: Compiled): unknown {
-    return this.sessionNow().eval(compiled, this.hydrated(this.scope()));
+    const session = this.sessionNow();
+    if (!compiled.reads) return session.eval(compiled, this.hydrated(this.scope()));
+    const vars: Record<string, unknown> = {};
+    for (const name of compiled.reads) {
+      const found = this.lookup(name);
+      if (found) vars[name] = session.hydrate(found.v, found.t);
+    }
+    return session.eval(compiled, vars);
   }
 
   /** Assigns to the nearest frame that already binds `name`, else declares it in `home`. */
@@ -1377,13 +1397,14 @@ export class Match {
         let domain: { value: unknown[]; calls: HostCall[] };
         try {
           // A contact's domain is the keys the agent holds, in list order, which `in` can only narrow.
-          domain = traced(() => {
+          const values = () => {
             if (!param.contact) return session.eval(param.in!, context) as unknown[];
             const keys = contactKeys(this.state, agent, param.contact.report);
             if (!param.in) return keys;
             const named = new Set(session.eval(param.in, context) as unknown[]);
             return keys.filter((key) => named.has(key));
-          });
+          };
+          domain = report ? traced(values) : { value: values(), calls: [] };
         } catch (error) {
           if (error instanceof RuleError && error.code === 'hidden') {
             report?.domains.push({ param: param.name, given: bound(), size: 0, hidden: true, calls: [] });
@@ -1442,7 +1463,7 @@ export class Match {
     const key = dehydrate(this.evaluate(target.index!));
     const spec = target.owner === 'game'
       ? this.registry.globals.get(target.field)!
-      : this.registry.kinds.get(this.state.entities[this.scope()[target.owner].v as string]?.kind ?? '')?.fields.get(target.field);
+      : this.registry.kinds.get(this.state.entities[this.lookup(target.owner)!.v as string]?.kind ?? '')?.fields.get(target.field);
     if (spec?.type.k === 'map') this.checked(spec.type.key, key, where);
     return key as string;
   }
@@ -1587,7 +1608,7 @@ export class Match {
             if (same(this.state.game[target.field])) continue;
             this.write({ t: 'global', field: target.field, ...(key === undefined ? {} : { key }), value: next });
           } else {
-            const id = this.scope()[target.owner].v as string;
+            const id = this.lookup(target.owner)!.v as string;
             const entity = this.state.entities[id];
             if (!entity) throw new RuleError('missing', `${value.path}: "${id}" no longer exists`);
             if (same(entity.fields[target.field])) continue;

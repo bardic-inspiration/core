@@ -3,7 +3,7 @@
 # Every reaction is guarded, so a match with none of these pays nothing for them.
 format: 4
 module: { id: toolbox, title: Hazards }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -214,6 +214,7 @@ kinds:
         value: "self.highborn || (self.aloft >= 2592000 && self.altitude <= 20000)"
       watchesNatural: { sources: { curse: "self.effects.size() > 0 && self.effects.exists(e, e.curse == 'demonic' && !e.controlled)" } }
       travelHourCost: { sources: { altitude: "self.altitude >= 10000 && !self.acclimated ? 1 : 0" } }
+      veiled: { sources: { weather: "self.lightlyObscured" } }
       speedHalved: { sources: { poison: "self.effects.size() > 0 && self.effects.exists(e, e.poisoning && e.toxin[0].slows)" } }
       honestOnly: { type: bool, value: "self.effects.exists(e, e.poisoning && e.toxin[0].honest)" }
       unhealable:
@@ -462,6 +463,11 @@ procedures:
                   - if: "winds.exists(w, w.cells.size() == 0 || cloud.cells.size() == 0 || w.cells.exists(c, c in cloud.cells))"
                     then:
                       - set: { cloud.dispersed: true }
+                      - each: square
+                        in: cloud.cells
+                        do:
+                          - at: square
+                            set: { obscure: "'none'" }
 
   slip:
     doc: Slippery ice throws down who moves onto it, once a turn, or starts a turn on it.

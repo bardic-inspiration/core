@@ -122,13 +122,8 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment)
 
 ### The `combat` module
 
-Requires `[core, equipment]`. Owns:
-
-Initiative and surprise, action/bonus/reaction/movement economy, the vertical space of 5-foot cells and a creature's room in it ([Position](../docs/rulesets/dnd-5e-2024.md#position)), moving, climbing, jumping, flying, and falling ([Movement and falling](../docs/rulesets/dnd-5e-2024.md#movement-and-falling)), cover ([Cover](../docs/rulesets/dnd-5e-2024.md#cover)) and areas ([Areas](#areas)), grappling, mounts, light/obscurement/hiding/invisibility (as what each creature is [reported](../docs/format.md#reports) and can [recognize](../docs/format.md#recognition)), opportunity attacks, death saves, combat flow, validation and end schedules for each turn and round, encounter seams.
-
-To `creature` it adds speeds, whether it can hover, position, `hold`, initiative,
-and the turn's budgets, and to `statBlock` the speeds and hovering. What is built
-of it is on [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
+Requires `[core, equipment]`. It is built, but for [areas](#areas) and the Gameplay Toolbox's units (traps, poisons,
+contagions, curses and environmental effects): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
 
 ### The `magic` module
 
@@ -412,8 +407,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#noncombat-rules) says.
 - **Building a character is played**: simulated matches with random seats
   build legal characters that pass all checks.
-- **Seams:** Entering combat (initiative, surprise) and leaving it are
-  explicit rules.
 - **Diagonals:** SRD 5.2 counts every square on a 5-foot grid as 5 feet (no
   alternating 5/10 rule in the base ruleset; an extension may declare an
   alternating path rule via `space.paths`).

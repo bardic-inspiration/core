@@ -2,7 +2,7 @@
 # properties and masteries, the reach weapons give, what it can carry, and what it is attuned to.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 requires: [core]
 
 uses:
@@ -380,12 +380,12 @@ kinds:
 reactions:
   - on: d20.prepare
     doc: An item's bonus to saving throws, or to checks with the skills it names.
-    when: "test == 'save' || test == 'check'"
+    when: "test != 'attack'"
     do:
       - let:
           bonus: >-
             bonus + ([0] + roller.activeItems.map(i,
-              test == 'save' ? i.saveBonus : (i.checkBonusSkills.size() == 0 || i.checkBonusSkills.exists(s, s in skills)) ? i.checkBonus : 0)).sum()
+              test != 'check' ? i.saveBonus : (i.checkBonusSkills.size() == 0 || i.checkBonusSkills.exists(s, s in skills)) ? i.checkBonus : 0)).sum()
   - on: wound.incoming
     doc: An item that takes some of a hit away.
     do:
@@ -432,11 +432,11 @@ reactions:
   - on: rest.interrupted
     do:
       - set: { creature.focus: "''" }
-  - on: hp.empty
+  - on: creature.died
     doc: Death ends Attunement.
-    when: "target.dead"
+    when: "creature.attuned.size() > 0 || creature.focus != ''"
     do:
-      - set: { target.attuned: "[]", target.focus: "''" }
+      - set: { creature.attuned: "[]", creature.focus: "''" }
 
 intents:
   # What the GM has a creature do outside a battle. Nothing schedules them.
