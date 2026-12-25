@@ -16,6 +16,7 @@ enums:
   scoreMethod: [standardArray, random, pointCost]
   # Where a spell goes: prepared and counted (cantrips among them), learned to prepare from, or always prepared.
   spellHow: [known, spellbook, always]
+  featCategory: [any, origin, general, fightingStyle, epicBoon]
 
 tables:
   # The Character Advancement table: the XP a level takes.
@@ -111,6 +112,7 @@ relations:
   offersWeapons: { from: catalogue, to: weapon, inverse: weaponOfferedBy }
   offersArmor: { from: catalogue, to: armor, inverse: armorOfferedBy }
   offersSpells: { from: catalogue, to: spell, inverse: spellOfferedBy }
+  offersItems: { from: catalogue, to: item, inverse: itemOfferedBy }
 
 reports:
   classOption:
@@ -156,8 +158,10 @@ signals:
     params: { creature: creature }
     doc: A character in a build has taken its levels. What it does between adventures that a build is to prove comes here.
   feat.due:
-    params: { creature: creature, boon: bool }
-    doc: A class gives a feat, or at level 19 an Epic Boon or another feat.
+    params: { creature: creature, category: featCategory }
+    doc: >-
+      A class gives a feat of a category: `any` for any feat the creature qualifies for, as at levels 4, 8, 12, 16 and
+      19, and `fightingStyle` for a Fighting Style.
 
 reactions:
   - on: build.requested
@@ -200,17 +204,26 @@ procedures:
             as: { more: took }
           - if: more
             then:
-              - emit: origin.due
-                with: { creature: creature, part: "'species'" }
-              - call: grantLanguage
-                with: { creature: creature, language: "'common'" }
-              - call: chooseLanguages
-                with: { creature: creature, count: 2 }
-              - call: chooseScores
-                with: { creature: creature }
-              # The background adjusts the scores once they are assigned.
-              - emit: origin.due
-                with: { creature: creature, part: "'background'" }
+              # A preset makes the rest of creation's choices at once, and says so.
+              - prompt:
+                  agent: creature
+                  offer: [originStart]
+                  as: { chosePreset: preset }
+                  default: { preset: false }
+              - let: { done: chosePreset }
+              - if: "!done"
+                then:
+                  - emit: origin.due
+                    with: { creature: creature, part: "'species'" }
+                  - call: grantLanguage
+                    with: { creature: creature, language: "'common'" }
+                  - call: chooseLanguages
+                    with: { creature: creature, count: 2 }
+                  - call: chooseScores
+                    with: { creature: creature }
+                  # The background adjusts the scores once they are assigned.
+                  - emit: origin.due
+                    with: { creature: creature, part: "'background'" }
       - while: >-
           more && creature.characterLevel > 0 && creature.characterLevel < 20
             && creature.xp >= tables.xpByLevel[string(creature.characterLevel + 1)]
@@ -238,7 +251,7 @@ procedures:
           - observe: { to: creature, report: classOption, key: string(cls), with: { cls: cls } }
       - if: took
         then:
-          - prompt: { agent: creature, offer: [takeClass] }
+          - prompt: { agent: creature, offer: [levelStart] }
       - each: cls
         in: open
         do:
@@ -347,6 +360,19 @@ procedures:
               - observe: { to: creature, report: languagePick, key: "'language'", with: { from: open } }
               - prompt: { agent: creature, offer: [pickLanguage] }
               - withdraw: { to: creature, report: languagePick, key: "'language'" }
+
+  grantItems:
+    doc: Gear by the ids of its items, which a catalogue brings in. Each is one nothing else holds.
+    params: { creature: creature, items: list<string> }
+    do:
+      - each: id
+        in: items
+        do:
+          # An item is a copy the catalogue made of an entry, whose id ends with the entry's.
+          - let: { spare: "all.item.filter(i, (i.id == id || i.id.endsWith('/' + id)) && i.holders.size() == 0)" }
+          - if: "spare.size() > 0"
+            then:
+              - link: { rel: holds, from: creature, to: "spare[0]" }
 
   grantCasting:
     doc: >-
@@ -670,6 +696,13 @@ procedures:
                     - (string(feature) in creature.usesSpent ? creature.usesSpent[string(feature)] : 0))
 
 intents:
+  buildOrigin:
+    doc: Make the choices of creation one at a time.
+    actor: creature
+    returns: { preset: bool }
+    effects:
+      - let: { preset: false }
+
   takeClass:
     doc: Take the next level in a class.
     actor: creature
@@ -810,3 +843,8 @@ intents:
       amount: { type: int, range: { min: 0, max: 355000 } }
     effects:
       - set: { actor.xp: "actor.xp + amount" }
+
+# What is offered before a level and before creation's choices. Another module adds a preset to one of these.
+menus:
+  levelStart: [takeClass]
+  originStart: [buildOrigin]

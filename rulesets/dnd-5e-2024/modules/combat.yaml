@@ -436,7 +436,10 @@ functions:
     doc: "Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more."
     params: { who: creature, from: creature }
     type: bool
-    value: "!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)"
+    value: >-
+      !openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible) || (who.lurks && all.creature.exists(c,
+        c.id != who.id && c.id != from.id && !c.defeated && tables.sizeRank[c.curSize] > tables.sizeRank[who.curSize]
+          && coverFrom(from.pos, from.takes, who.pos, who.takes, [c.pos], [c.takes]) > 0))
   dimTo:
     doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
     params: { watcher: creature, target: creature }
@@ -463,6 +466,7 @@ functions:
     value: >-
       yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
         || abs(tables.sizeRank[who.curSize] - tables.sizeRank[other.curSize]) >= 2
+        || (who.nimble && tables.sizeRank[other.curSize] > tables.sizeRank[who.curSize])
   atFeet:
     doc: Whether one creature is within `feet` of another.
     params: { one: creature, other: creature, feet: int }
@@ -674,6 +678,7 @@ globals:
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
   savedFirst: { type: bool, default: false, doc: The Death Saving Throw of this turn came before what else happens as it starts. }
   truce: { type: bool, default: false, doc: Both sides have agreed to stop. }
+  initiating: { type: bool, default: false, doc: The D20 Test being rolled is Initiative. }
 
 kinds:
   statBlock:
@@ -793,6 +798,19 @@ kinds:
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
       surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
+      # What features add to attacks and movement. A module that has one adds a source.
+      rangedBonus: { type: int, combine: sum, sources: { none: "0" }, doc: Added to its attack rolls with Ranged weapons. }
+      dieFloor: { type: int, combine: max, sources: { none: "0" }, doc: "The least each damage die counts as, for a melee weapon held in two hands." }
+      bareOffHand: { type: bool, combine: all, sources: { none: "true" }, doc: "The Light weapon's extra attack leaves the ability modifier out of its damage." }
+      rerolls: { type: bool, combine: any, sources: { none: "false" }, doc: "Its weapon damage emits `damage.rolled`." }
+      peerless: { type: bool, combine: any, sources: { none: "false" }, doc: "An attack roll it misses emits `attack.missing`." }
+      overwhelm: { type: int, combine: sum, sources: { none: "0" }, doc: Extra damage of the attack's type on a natural 20. }
+      pins: { type: bool, combine: any, sources: { none: "false" }, doc: It has Advantage on attack rolls against a creature it has Grappled. }
+      grabsOnHit: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Unarmed Strike of the Attack action emits `punch.landed`." }
+      haulsFreely: { type: bool, combine: any, sources: { none: "false" }, doc: Dragging a creature no larger than itself costs no more movement. }
+      nimble: { type: bool, combine: any, sources: { none: "false" }, doc: It can move through the space of a creature a size larger. }
+      lurks: { type: bool, combine: any, sources: { none: "false" }, doc: It can hide behind a creature a size larger. }
+      actsTold: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Attack and Magic actions emit `action.taken`." }
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
         type: bool
@@ -1042,6 +1060,17 @@ signals:
     params: { attacker: creature, target: creature, ranged: bool, critical: bool, weapon: bool }
     doc: An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
+  attack.missing:
+    params: { attacker: creature, target: creature }
+    returns: { hit: bool }
+    doc: An attack roll of a `peerless` creature is about to miss. A reaction may make it hit.
+  damage.rolled:
+    params: { attacker: creature, dice: int, die: int, floor: int, rolled: int }
+    returns: { total: int }
+    doc: A creature that `rerolls` has rolled a weapon's damage dice. A reaction may replace the total.
+  punch.landed: { params: { attacker: creature, target: creature } }
+  initiative.set: { doc: "Every combatant has its Initiative, before the first turn." }
+  action.taken: { params: { actor: creature }, doc: A creature that `actsTold` has taken the Attack or Magic action. }
   attack.rolled:
     params: { attacker: creature, target: creature, hit: bool }
     doc: Any attack roll against a creature, a weapon's or not, is over.
@@ -1455,11 +1484,16 @@ procedures:
       - if: "who.attacksLeft == 0"
         then:
           - set: { who.action: "who.action - 1", who.attacksLeft: who.curAttacksPerAction, who.fired: "[]" }
+          - if: who.actsTold
+            then:
+              - emit: action.taken
+                with: { actor: who }
       - set: { who.attacksLeft: "who.attacksLeft - 1" }
 
   unarmedStrike:
     doc: An Unarmed Strike's attack roll, Strength and Proficiency Bonus, for 1 + Strength modifier Bludgeoning.
     params: { attacker: creature, target: creature }
+    returns: { landed: bool }
     do:
       - let: { ability: "'str'", swing: 0, boost: 0, n: 0, die: 0, kind: "'bludgeoning'" }
       - if: "attacker.effects.size() > 0"
@@ -1478,7 +1512,8 @@ procedures:
           ranged: false
           normalRange: 5
           unwieldy: "attacker.underwater && attacker.curSwim == 0"
-        as: { hit: hit, critical: critical }
+        as: { hit: hit, critical: critical, natural: natural }
+      - let: { landed: hit }
       - if: hit
         then:
           - call: openBlow
@@ -1490,7 +1525,7 @@ procedures:
               - let: { rolled: dealt }
           - set: { game.melee: true }
           - call: harm
-            with: { by: attacker, target: target, amount: "max(0, rolled + attacker.mod[ability] + boost)", damageType: kind }
+            with: { by: attacker, target: target, amount: "max(0, rolled + attacker.mod[ability] + boost) + (natural == 20 ? attacker.overwhelm : 0)", damageType: kind }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
@@ -1566,7 +1601,9 @@ procedures:
                       - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= 5"
                         then:
                           - set: { other.pos: from }
-                  - if: "tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[mover.curSize] - 1"
+                  - if: >-
+                      tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[mover.curSize] - 1
+                        && !(mover.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[mover.curSize])
                     then:
                       - let: { dragged: true }
                   - call: carry
@@ -1863,6 +1900,7 @@ procedures:
                 && c.able && atFeet(c, target, 5)))
               || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
               || target.effects.exists(e, e.aided && e.source != attacker && allied(attacker, e.source))
+              || (attacker.pins && target.effects.exists(e, e.condition == 'grappled' && e.source == attacker))
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
@@ -1915,7 +1953,13 @@ procedures:
         with: { who: attacker }
       # A 20 on the die always hits; a 1 always misses.
       - let: { hit: "!lost && natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
-      - if: "hit && natural != 20"
+      - if: "!hit && !lost && attacker.peerless"
+        then:
+          - emit: attack.missing
+            with: { attacker: attacker, target: target, hit: false }
+            as: { turned: hit }
+          - let: { hit: turned }
+      - if: "hit && natural != 20 && total >= target.armorClass + shelter"
         then:
           - emit: attack.landing
             with: { target: target, total: total - shelter, hit: true }
@@ -2017,6 +2061,44 @@ procedures:
         else:
           - set: { who.action: "who.action - 1" }
 
+  weaponDice:
+    doc: A weapon's damage dice, each at least `floor`.
+    params: { attacker: creature, dice: int, die: int, floor: int }
+    returns: { total: int }
+    do:
+      - let: { total: 0 }
+      - if: "floor > 0"
+        then:
+          - each: i
+            in: range(dice)
+            do:
+              - roll: { as: face, d: die }
+              - let: { total: "total + max(face, floor)" }
+        else:
+          - roll: { as: sum, n: dice, d: die }
+          - let: { total: sum }
+      - if: attacker.rerolls
+        then:
+          - emit: damage.rolled
+            with: { attacker: attacker, dice: dice, die: die, floor: floor, rolled: total, total: total }
+            as: { kept: total }
+          - let: { total: kept }
+
+  seize:
+    doc: The Grapple option of an Unarmed Strike. The target saves with Strength or Dexterity, or is Grappled.
+    params: { by: creature, target: creature }
+    do:
+      - let: { dc: "8 + by.mod['str'] + by.pb" }
+      - call: resist
+        with: { target: target, dc: dc }
+        as: { saved: saved }
+      - if: "!saved && !target.immuneToCondition['grappled']"
+        then:
+          - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: by, dc: dc } }
+          - link: { rel: affects, from: held, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: "'grappled'" }
+
   strike:
     doc: >-
       One weapon attack, from the roll to the damage and what its mastery property does, if a feature unlocks it.
@@ -2067,7 +2149,7 @@ procedures:
               attacker: attacker
               target: victim
               ability: ability
-              bonus: "proficiency + modifier + weapon.bonus + swing"
+              bonus: "proficiency + modifier + weapon.bonus + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
               normalRange: "ranged ? weapon.range : weapon.meleeReach"
               unwieldy: >-
@@ -2081,7 +2163,15 @@ procedures:
           - let: { damage: weapon.flat, added: 0 }
           - if: "count > 0"
             then:
-              - roll: { as: rolled, n: "count * (critical ? 2 : 1)", d: die }
+              - call: weaponDice
+                with:
+                  attacker: attacker
+                  dice: "count * (critical ? 2 : 1)"
+                  die: die
+                  floor: >-
+                    attacker.dieFloor > 0 && !ranged && ('twoHanded' in weapon.properties
+                      || ('versatile' in weapon.properties && die == weapon.versatileDie)) ? attacker.dieFloor : 0
+                as: { rolled: total }
               - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
           - let: { extra: 0 }
           - if: "edge && weapon.advantageDie > 0"
@@ -2100,7 +2190,7 @@ procedures:
               game.anotherType: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
-            with: { by: attacker, target: victim, amount: "damage + extra + added + boost", damageType: kind }
+            with: { by: attacker, target: victim, amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", damageType: kind }
           # Knocking it out spares it the whole hit, the extra dice among it.
           - if: "weapon.extraDice > 0 && !victim.defeated && !(victim.unconscious && !down) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
             then:
@@ -2574,6 +2664,11 @@ intents:
         do:
           - call: unarmedStrike
             with: { attacker: actor, target: victim }
+            as: { hit: landed }
+          - if: "hit && actor.grabsOnHit && !victim.defeated"
+            then:
+              - emit: punch.landed
+                with: { attacker: actor, target: victim }
       - call: refresh
         with: { who: actor }
 
@@ -2595,16 +2690,8 @@ intents:
       - each: victim
         in: "targets(target)"
         do:
-          - let: { dc: "8 + actor.mod['str'] + actor.pb" }
-          - call: resist
-            with: { target: victim, dc: dc }
-            as: { saved: saved }
-          - if: "!saved && !victim.immuneToCondition['grappled']"
-            then:
-              - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: actor, dc: dc } }
-              - link: { rel: affects, from: held, to: victim }
-              - emit: condition.gained
-                with: { target: victim, condition: "'grappled'" }
+          - call: seize
+            with: { by: actor, target: victim }
       - call: refresh
         with: { who: actor }
 
@@ -2671,11 +2758,13 @@ intents:
           - each: held
             in: "actor.effects.filter(e, e.condition == 'grappled' && e.source == foe)"
             do:
+              - set: { game.saveAgainst: "'grappled'" }
               - call: abilityTest
                 with:
                   { creature: actor, ability: "skill == 'athletics' ? 'str' : 'dex'", skills: "[skill]", dc: held.dc,
                     advantage: false, disadvantage: false }
                 as: { free: success }
+              - set: { game.saveAgainst: "'none'" }
               - if: free
                 then:
                   - destroy: held
@@ -2738,6 +2827,10 @@ intents:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+          - if: actor.actsTold
+            then:
+              - emit: action.taken
+                with: { actor: actor }
       # Each attack allows one draw or stow, which readying the weapon may use.
       - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
       - call: ready
@@ -2774,6 +2867,10 @@ intents:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+          - if: actor.actsTold
+            then:
+              - emit: action.taken
+                with: { actor: actor }
       - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
       - each: own
         in: "targets(attack)"
@@ -2823,7 +2920,7 @@ intents:
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim, bare: true }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: actor.bareOffHand }
       - call: refresh
         with: { who: actor }
 
@@ -2839,7 +2936,7 @@ intents:
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim, bare: true }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: actor.bareOffHand }
 
   holdCleave:
     actor: creature
@@ -2968,6 +3065,10 @@ intents:
       - if: "actor.attacksLeft == 0"
         then:
           - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+          - if: actor.actsTold
+            then:
+              - emit: action.taken
+                with: { actor: actor }
       - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
       - call: ready
         with: { who: actor, weapon: weapon }
@@ -3421,14 +3522,17 @@ flow:
                         combatant.initiative: >-
                           10 + combatant.mod['dex'] + (favored && !hindered ? 5 : 0) - (hindered && !favored ? 5 : 0)
                   else:
+                    - set: { game.initiating: true }
                     - call: abilityTest
                       with: { creature: combatant, ability: "'dex'", skills: "[]", dc: 0, advantage: favored, disadvantage: hindered }
                       as: { rolled: total }
+                    - set: { game.initiating: false }
                     - set: { combatant.initiative: rolled }
             # A reaction is ready before a creature's first turn.
             - set: { combatant.rolled: true, combatant.reaction: combatant.reactionMax }
             - call: introduce
               with: { who: combatant }
+        - emit: initiative.set
         # What a scenario places with nothing under it falls before anything is decided.
         - call: settle
         - while: true
