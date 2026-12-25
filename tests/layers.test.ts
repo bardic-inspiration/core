@@ -12,7 +12,7 @@ import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScen
 const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
 const modules = () => listedModules(base(), readProject('rulesets/dnd-5e-2024').modules);
 const build = (extensions: unknown[]) => compile({ kit: loadKit(), base: base(), modules: modules(), extensions });
-const extension = (body: Record<string, unknown>, wants = '0.9.0') => ({
+const extension = (body: Record<string, unknown>, wants = '0.10.0') => ({
   format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024', version: wants }, ...body,
 });
 
@@ -61,7 +61,7 @@ describe('extensions', () => {
   });
 
   it('refuses an extension written for another ruleset or an incompatible version', () => {
-    expect(refusal(() => build([extension({}, '0.10.0')]))).toMatch(/extends dnd-5e-2024@0\.10\.0/);
+    expect(refusal(() => build([extension({}, '0.9.0')]))).toMatch(/extends dnd-5e-2024@0\.9\.0/);
     expect(refusal(() => compileWith(tiny(), [extension({})]))).toMatch(/but the base is tiny@1\.0\.0/);
   });
 

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile } from '../src/load.ts';
-import { choose, loadScenario, read as readState, until } from './helpers.ts';
+import { choose, loadScenario, read as readState, rollSaves, until } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024');
 
@@ -63,7 +63,7 @@ const square = (x: number, y: number) => ({ x, y, z: 0 });
 function swing(dice: number[], a: Partial<Who> = {}, b: Partial<Who> = {}): Match {
   const match = table([{ id: 'a', at: [1, 2], wields: ['sword'], ...a }, { id: 'b', at: [2, 2], ...b }], [20, 1, ...dice]);
   choose(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
-  match.advance();
+  rollSaves(match);
   return match;
 }
 const lost = (match: Match, id = 'b') => (value(match, id, 'hpMax') as number) - fields(match, id).hp;
@@ -108,23 +108,23 @@ describe('attack rolls', () => {
   it('has Disadvantage on a Prone target more than 5 feet away', () => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['bow'] }, { id: 'b', at: [3, 2], has: 'prone' }], [20, 1, 15, 2]);
     choose(match, 'a', 'attack', { weapon: 'bow', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(0);
   });
 
   it('has Disadvantage beyond a normal range, and reaches no further than the long range', () => {
     const match = table([{ id: 'a', at: [0, 2], wields: ['bow'] }, { id: 'b', at: [6, 2] }, { id: 'c', at: [9, 2] }], [20, 1, 1, 15, 2]);
-    match.advance();
+    rollSaves(match);
     expect(match.request().options.filter((option) => option.intent === 'attack').map((option) => option.params.target)).toEqual(['b']);
     choose(match, 'a', 'attack', { weapon: 'bow', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(0);
   });
 
   it('has Disadvantage when ranged with an able enemy within 5 feet', () => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['bow'] }, { id: 'b', at: [2, 2] }], [20, 1, 15, 2]);
     choose(match, 'a', 'attack', { weapon: 'bow', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(0);
   });
 
@@ -135,7 +135,7 @@ describe('attack rolls', () => {
       { id: 'c', at: [3, 2], side: 'pack' },
     ], [20, 1, 2, 2, 15, 4]);
     choose(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(7);
   });
 });
@@ -144,7 +144,7 @@ describe('what a hit leaves', () => {
   it('knocks a Large or smaller target Prone, with no save', () => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['bite'] }, { id: 'b', at: [2, 2], fields: { size: 'large', hitDice: 8 } }], [20, 1, 10, 1]);
     choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(value(match, 'b', 'prone')).toBe(true);
   });
 
@@ -152,7 +152,7 @@ describe('what a hit leaves', () => {
     const match = table([{ id: 'a', at: [1, 2], wields: ['bite'], fields: { attacksPerAction: 2 } }, { id: 'b', at: [2, 2], fields: { size: 'huge', hitDice: 8 } }], [20, 1, 10, 1, 2, 15, 1]);
     choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
     choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(8);
   });
 });
@@ -165,7 +165,7 @@ describe('the Paralyzed condition', () => {
   it('fails Strength and Dexterity saves without a roll', () => {
     const match = table([{ id: 'a', at: [1, 2], knows: ['burning'], fields: { slots: { 1: 1 } } }, { id: 'b', at: [2, 2], has: 'paralyzed' }], [20, 1, 6, 6, 6]);
     choose(match, 'a', 'cast', { spell: 'burning', slot: 1, target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(18);
   });
 });
@@ -176,7 +176,7 @@ describe('spells', () => {
   it('attacks with the casting modifier and Proficiency Bonus, and deals the listed damage', () => {
     const match = table([caster(['fire-bolt']), { id: 'b', at: [4, 2], fields: { ac: 15 } }], [20, 1, 10, 9]);
     choose(match, 'a', 'cast', { spell: 'fire-bolt', slot: 0, target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(9);
   });
 
@@ -188,21 +188,21 @@ describe('spells', () => {
   it('takes half on a successful save, rounded down', () => {
     const match = table([caster(['burning']), { id: 'b', at: [2, 2] }], [20, 1, 13, 4, 4, 3]);
     choose(match, 'a', 'cast', { spell: 'burning', slot: 1, target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(5);
   });
 
   it('adds dice for each slot level above its own', () => {
     const match = table([caster(['burning']), { id: 'b', at: [2, 2] }], [20, 1, 1, 1, 1, 1, 1]);
     choose(match, 'a', 'cast', { spell: 'burning', slot: 2, target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(lost(match)).toBe(4);
   });
 
   it('restores Hit Points with the casting modifier added, up to the maximum', () => {
     const match = table([{ ...caster(['cure']), side: 'one' }, { id: 'b', at: [2, 2], side: 'one', fields: { hp: 2 } }, { id: 'c', at: [8, 2] }], [20, 2, 1, 4, 3]);
     choose(match, 'a', 'cast', { spell: 'cure', slot: 1, target: 'b' });
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'b').hp).toBe(12);
   });
 
@@ -216,7 +216,7 @@ describe('spells', () => {
   it('turns the ground in its area into Difficult Terrain', () => {
     const match = table([caster(['grease']), { id: 'b', at: [6, 2] }], [20, 1]);
     choose(match, 'a', 'castGround', { spell: 'grease', slot: 1, at: square(6, 2) });
-    match.advance();
+    rollSaves(match);
     expect(readState(registry, match.scenario, match.state, 'cellAt(cell(6, 2, 0)).terrain')).toBe('difficult');
   });
 
@@ -228,7 +228,7 @@ describe('spells', () => {
     until(match, 'a', 'cast');
     expect(value(match, 'b', 'paralyzed')).toBe(true);
     choose(match, 'a', 'cast', { spell: 'bless', slot: 1, target: 'c' });
-    match.advance();
+    rollSaves(match);
     expect(value(match, 'b', 'paralyzed')).toBe(false);
     expect(value(match, 'c', 'paralyzed')).toBe(true);
   });
@@ -251,7 +251,7 @@ describe('a turn', () => {
   it('spends 5 feet of Speed to enter an adjacent square, diagonals included', () => {
     const match = mover();
     choose(match, 'a', 'move', { to: square(2, 2) });
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a')).toMatchObject({ pos: square(2, 2), movement: 25 });
   });
 
@@ -263,20 +263,20 @@ describe('a turn', () => {
 
   it('spends 10 feet to enter Difficult Terrain', () => {
     const match = mover();
-    match.advance();
+    rollSaves(match);
     match.author('referee', [{ ground: { at: [2, 1, 0], layer: 'terrain', value: 'difficult' } }]);
     choose(match, 'a', 'move', { to: square(2, 1) });
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a').movement).toBe(20);
   });
 
   it('cuts no corner of a filled square', () => {
     const match = mover();
-    match.advance();
+    rollSaves(match);
     match.author('referee', [{ ground: { at: [2, 1, 0], layer: 'terrain', value: 'rock' } }]);
     choose(match, 'a', 'endTurn');
     choose(match, 'b', 'endTurn');
-    match.advance();
+    rollSaves(match);
     const steps = match.request().options.filter((option) => option.intent === 'move').map((option) => JSON.stringify(option.params.to));
     expect(steps).toContain(JSON.stringify(square(1, 2)));
     expect(steps).not.toContain(JSON.stringify(square(2, 2)));
@@ -285,7 +285,7 @@ describe('a turn', () => {
   it('adds the Speed to the movement left when it Dashes', () => {
     const match = mover();
     choose(match, 'a', 'dash');
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a')).toMatchObject({ movement: 60, action: 0 });
   });
 
@@ -299,14 +299,14 @@ describe('a turn', () => {
   it('may Disengage as a Bonus Action with Nimble Escape', () => {
     const match = mover({ fields: { nimbleEscape: true } });
     choose(match, 'a', 'nimbleEscape');
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a')).toMatchObject({ disengaged: true, bonus: 0, action: 1 });
   });
 
   it('stands from Prone for half its Speed', () => {
     const match = mover({ has: 'prone' });
     choose(match, 'a', 'standUp');
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a').movement).toBe(15);
     expect(value(match, 'a', 'prone')).toBe(false);
   });
@@ -316,7 +316,7 @@ describe('a turn', () => {
     choose(match, 'a', 'move', { to: square(2, 2) });
     choose(match, 'a', 'attack');
     choose(match, 'a', 'move', { to: square(2, 1) });
-    match.advance();
+    rollSaves(match);
     expect(fields(match, 'a').movement).toBe(20);
   });
 

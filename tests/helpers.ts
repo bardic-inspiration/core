@@ -158,8 +158,19 @@ export function formOffers(doc: any, form: (source: any) => any): void {
 export const loadScenario = (registry: Registry, doc: unknown, options: Parameters<typeof loadScenarioWith>[2] = {}): Scenario =>
   loadScenarioWith(registry, doc, { maps: readMaps(registry.id), content: readContent(registry, registry.id), ...options });
 
+/** Advances, rolling each 5e saving throw that is asked about, and gives what is asked next. */
+export function rollSaves(match: Match) {
+  for (let decision = match.advance(); ; decision = match.advance()) {
+    const roll = decision?.options.findIndex((option) => option.intent === 'rollSave') ?? -1;
+    if (roll < 0) return decision;
+    match.submit(roll);
+  }
+}
+
 /** Advances to the next decision and takes the first option matching `want`; fails if none does. */
 export function choose(match: Match, seat: string, intent: string, want: Record<string, unknown> = {}): void {
+  // A 5e creature asked to make a saving throw rolls it, unless the test is about that choice.
+  if (intent !== 'rollSave' && intent !== 'failSave') rollSaves(match);
   const decision = match.advance();
   if (!decision) throw new Error(`the match ended before ${seat} could ${intent}`);
   if (decision.seat !== seat) throw new Error(`expected ${seat} to decide, but it is ${decision.seat}'s decision`);
@@ -185,7 +196,7 @@ export function read(registry: Registry, scenario: Scenario, state: State, sourc
 export function until(match: Match, seat: string, intent?: string): void {
   for (let decision = match.advance(); decision; decision = match.advance()) {
     if (decision.seat === seat && (!intent || decision.options.some((option) => option.intent === intent))) return;
-    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold'].includes(option.intent));
+    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold', 'rollSave'].includes(option.intent));
     if (pass < 0) throw new Error(`${decision.seat} has no way to pass: ${JSON.stringify(decision.options)}`);
     match.submit(pass);
   }

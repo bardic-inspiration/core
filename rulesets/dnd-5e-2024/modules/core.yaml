@@ -1,9 +1,9 @@
-# What every other module builds on: the creature and its hit points, saving
-# throws, damage and resistance, conditions and the lasting effects that carry
-# them. A creature is a private kind: what it is told is what it knows.
+# What every other module builds on: the creature and its hit points, D20 Tests
+# and the noncombat rules that use them, damage and resistance, conditions and
+# the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+ruleset: { id: dnd-5e-2024, version: 0.10.0 }
 requires: []
 
 uses:
@@ -13,7 +13,6 @@ uses:
       name: hp
       # Average hit points: Hit Dice at their average, rounded down, plus Constitution.
       max: "max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.mod['con'])"
-  - { pattern: check, with: { name: d20Test, sides: 20 } }
 
 enums:
   ability: [str, dex, con, int, wis, cha]
@@ -22,6 +21,12 @@ enums:
   condition: [none, prone, paralyzed]
   # When a lasting effect ends by itself.
   expiry: [never, sourceTurnStart, saveAtTurnEnd]
+  d20Kind: [check, save, attack]
+  skill: [acrobatics, animalHandling, arcana, athletics, deception, history, insight, intimidation, investigation,
+          medicine, nature, perception, performance, persuasion, religion, sleightOfHand, stealth, survival]
+  travelPace: [none, slow, normal, fast]
+  journey: [arctic, coastal, desert, forest, grassland, hill, mountain, swamp, underdark, urban, waterborne]
+  attitude: [friendly, indifferent, hostile]
 
 tables:
   # Hit Die by creature size.
@@ -32,6 +37,36 @@ tables:
     { "0": 2, "1/8": 2, "1/4": 2, "1/2": 2, "1": 2, "2": 2, "3": 2, "4": 2, "5": 3, "6": 3, "7": 3, "8": 3,
       "9": 4, "10": 4, "11": 4, "12": 4, "13": 5, "14": 5, "15": 5, "16": 5, "17": 6, "18": 6, "19": 6, "20": 6,
       "21": 7, "22": 7, "23": 7, "24": 7, "25": 8, "26": 8, "27": 8, "28": 8, "29": 9, "30": 9 }
+  # The ability each skill usually goes with.
+  skillAbility:
+    { acrobatics: dex, animalHandling: wis, arcana: int, athletics: str, deception: cha, history: int, insight: wis,
+      intimidation: cha, investigation: int, medicine: wis, nature: int, perception: wis, performance: cha,
+      persuasion: cha, religion: int, sleightOfHand: dex, stealth: dex, survival: wis }
+  # Travel Pace: how far a group goes in a minute (feet), an hour and a day (miles).
+  paceFeetPerMinute: { none: 0, slow: 200, normal: 300, fast: 400 }
+  paceMilesPerHour: { none: 0, slow: 2, normal: 3, fast: 4 }
+  paceMilesPerDay: { none: 0, slow: 18, normal: 24, fast: 30 }
+  paceRank: { none: 0, slow: 1, normal: 2, fast: 3 }
+  paceByRank: { "0": none, "1": slow, "2": normal, "3": fast }
+  # Travel Terrain. Arctic's Fast pace needs equipment, which no rule here asks for yet.
+  terrainMaxPace:
+    { arctic: fast, coastal: normal, desert: normal, forest: normal, grassland: fast, hill: normal, mountain: slow,
+      swamp: slow, underdark: normal, urban: normal, waterborne: fast }
+  foragingDc:
+    { arctic: 20, coastal: 10, desert: 20, forest: 10, grassland: 15, hill: 15, mountain: 20, swamp: 10, underdark: 20,
+      urban: 20, waterborne: 15 }
+  navigationDc:
+    { arctic: 10, coastal: 5, desert: 10, forest: 15, grassland: 5, hill: 10, mountain: 15, swamp: 15, underdark: 10,
+      urban: 15, waterborne: 10 }
+  searchDc:
+    { arctic: 10, coastal: 15, desert: 10, forest: 15, grassland: 15, hill: 15, mountain: 20, swamp: 20, underdark: 20,
+      urban: 15, waterborne: 15 }
+
+globals:
+  # What the GM has set for the rule being called (`callFor`).
+  dc: { type: int, default: 0 }
+  other: { type: string, default: "" }
+  near: { type: bool, default: true }
 
 kinds:
   statBlock:
@@ -44,6 +79,8 @@ kinds:
       hitDice: int
       ability: "map<ability,int>"
       saves: { type: list<ability>, default: [] }
+      skills: { type: list<skill>, default: [] }
+      expertise: { type: list<skill>, default: [] }
       resists: { type: list<damageType>, default: [] }
     checks:
       - { that: "self.cr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
@@ -69,6 +106,11 @@ kinds:
       hp: { type: int, carry: true }
       defeated: { type: bool, default: false, carry: true }
       saves: { type: list<ability>, default: [], doc: Saving throws it is proficient in. }
+      skills: { type: list<skill>, default: [], doc: Skills it is proficient in. }
+      expertise: { type: list<skill>, default: [], doc: "Skills it has Expertise in, each also in `skills`." }
+      inspiration: { type: bool, default: false, carry: true, doc: Heroic Inspiration. }
+      travelling: { type: travelPace, default: none, carry: true, doc: "The pace it travels at, `none` when it doesn't." }
+      attitude: { type: attitude, default: indifferent, carry: true, doc: How it views whoever tries to influence it. }
       resists: { type: list<damageType>, default: [], doc: Damage types it has Resistance to. }
     derived:
       # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
@@ -77,13 +119,68 @@ kinds:
       ownHitDice: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].hitDice : self.hitDice" }
       ownAbility: { type: "map<ability,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].ability : self.ability" }
       ownSaves: { type: list<ability>, value: "self.statBlock.size() > 0 ? self.statBlock[0].saves : self.saves" }
+      ownSkills: { type: list<skill>, value: "self.statBlock.size() > 0 ? self.statBlock[0].skills : self.skills" }
+      ownExpertise: { type: list<skill>, value: "self.statBlock.size() > 0 ? self.statBlock[0].expertise : self.expertise" }
       ownResists: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].resists : self.resists" }
       mod:
         type: "map<ability,int>"
         each: a
         doc: Ability modifiers. 5e rounds down, so a 9 gives -1.
         value: "floorDiv(self.ownAbility[a] - 10, 2)"
-      pb: { type: int, value: "tables.proficiencyByCr[self.ownCr]" }
+      characterLevel:
+        type: int
+        combine: sum
+        doc: A character's level, 0 for a monster. Each class module adds its level as a source.
+        sources: { none: "0" }
+      pb:
+        type: int
+        doc: Proficiency Bonus, by character level, or by Challenge Rating.
+        value: "self.characterLevel > 0 ? floorDiv(self.characterLevel - 1, 4) + 2 : tables.proficiencyByCr[self.ownCr]"
+      abilityCap:
+        type: "map<ability,int>"
+        each: a
+        combine: max
+        doc: The highest score an adventurer may have. A feature that raises it adds a source.
+        sources: { adventurer: "20" }
+      proficiencyHalves:
+        type: "map<skill,int>"
+        each: s
+        combine: max
+        doc: >-
+          How many halves of its Proficiency Bonus a check with the skill adds: 0, 1, 2 (proficient) or 4 (Expertise).
+          The largest source counts alone, so the bonus is added once, and multiplied or divided once.
+        sources:
+          proficient: "s in self.ownSkills ? 2 : 0"
+          expertise: "s in self.ownExpertise ? 4 : 0"
+      skillBonus:
+        type: "map<skill,int>"
+        each: s
+        value: "self.mod[tables.skillAbility[s]] + floorDiv(self.pb * self.proficiencyHalves[s], 2)"
+      checkAdvantage:
+        type: "map<skill,bool>"
+        each: s
+        combine: any
+        doc: Advantage on every check with the skill, for as long as a source says so.
+        sources:
+          slowPace: "self.travelling == 'slow' && s in ['perception', 'survival']"
+      checkDisadvantage:
+        type: "map<skill,bool>"
+        each: s
+        combine: any
+        doc: Disadvantage on every check with the skill, for as long as a source says so.
+        sources:
+          fastPace: "self.travelling == 'fast' && s in ['perception', 'survival', 'stealth']"
+          normalPace: "self.travelling == 'normal' && s == 'stealth'"
+      passive:
+        type: "map<skill,int>"
+        each: s
+        doc: Passive scores. The SRD names Passive Perception, `passive['perception']`.
+        value: >-
+          10 + self.skillBonus[s] + (self.checkAdvantage[s] == self.checkDisadvantage[s] ? 0
+            : (self.checkAdvantage[s] ? 5 : -5))
+      travelFeetPerMinute: { type: int, value: "tables.paceFeetPerMinute[self.travelling]" }
+      travelMilesPerHour: { type: int, value: "tables.paceMilesPerHour[self.travelling]" }
+      travelMilesPerDay: { type: int, value: "tables.paceMilesPerDay[self.travelling]" }
       save:
         type: "map<ability,int>"
         each: a
@@ -98,11 +195,15 @@ kinds:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
       - that: >-
           self.statBlock.size() == 0 || (self.size == 'medium' && self.cr == '' && self.hitDice == 0 && self.ability.all(a, self.ability[a] == 0)
-            && self.saves.size() == 0 && self.resists.size() == 0)
+            && self.saves.size() == 0 && self.resists.size() == 0 && self.skills.size() == 0 && self.expertise.size() == 0)
         message: a creature with a stat block gives none of the numbers the stat block gives
-      - { that: "self.ownCr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
+      - { that: "self.characterLevel > 0 || self.ownCr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
       - { that: "self.ownHitDice >= 1", message: a creature has at least one Hit Die }
       - { that: "self.ownAbility.all(a, self.ownAbility[a] >= 1)", message: a creature has all six ability scores }
+      - { that: "self.ownAbility.all(a, self.ownAbility[a] <= 30)", message: an ability score is 30 at most }
+      - that: "self.characterLevel == 0 || self.ownAbility.all(a, self.ownAbility[a] <= self.abilityCap[a])"
+        message: an adventurer's ability score stops at 20 unless a feature says otherwise
+      - { that: "self.ownExpertise.all(s, s in self.ownSkills)", message: Expertise is in a skill it is proficient in }
 
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
@@ -112,6 +213,7 @@ kinds:
       ends: { type: expiry, default: never }
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
       dc: { type: int, default: 0 }
+      helps: { type: list<skill>, default: [], doc: "Gives Advantage on the next check with one of these skills, which uses it up." }
 
 relations:
   affects: { from: effect, to: creature, inverse: effects, carry: true }
@@ -123,7 +225,37 @@ reports:
     recall: false
     fields: { damageType: string }
 
+  # How a check the GM called for came out. Told to the creature that made it alone.
+  outcome:
+    recall: false
+    fields: { total: int, success: bool }
+  # The dice a creature with Heroic Inspiration just rolled, told before it is asked whether to reroll one.
+  dice:
+    recall: false
+    fields: { first: int, second: int, total: int }
+  # What a creature may offer to help with, told when the GM calls on it.
+  sheet:
+    recall: false
+    fields: { skills: "list<string>" }
+  # Who may take the Heroic Inspiration a creature can't keep.
+  heirs:
+    recall: false
+    fields: { who: "list<string>" }
+
 signals:
+  d20.prepare:
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int }
+    returns: { bonus: int, advantage: bool, disadvantage: bool, fails: bool }
+    doc: >-
+      A D20 Test is about to be rolled. A reaction may add to the bonus, give Advantage or Disadvantage, or fail it
+      without a roll.
+  d20.rolled:
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int, total: int }
+    returns: { first: int, second: int, bonus: int }
+    doc: >-
+      The dice are down and the result is not yet read. `second` is 0 when one die was rolled. A reaction may replace
+      one die, never both, or change the bonus. `total` is what the dice made as first rolled.
+  check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
   wound.incoming:
     params: { target: creature, damageType: damageType }
@@ -147,8 +279,131 @@ reactions:
     when: "damageType in target.ownResists"
     do:
       - let: { amount: "floorDiv(amount, 2)" }
+  - on: d20.prepare
+    doc: What lasts, such as a Travel Pace, gives a check Advantage or Disadvantage.
+    when: "test == 'check'"
+    do:
+      - if: "skills.exists(s, roller.checkAdvantage[s])"
+        then:
+          - let: { advantage: true }
+      - if: "skills.exists(s, roller.checkDisadvantage[s])"
+        then:
+          - let: { disadvantage: true }
+  - on: d20.prepare
+    doc: Help gives the next check with the skill Advantage, and is used up.
+    when: "test == 'check'"
+    do:
+      - each: aid
+        in: "roller.effects.filter(e, e.helps.exists(h, h in skills))"
+        do:
+          - let: { advantage: true }
+          - destroy: aid
+  - on: d20.rolled
+    doc: Heroic Inspiration rerolls one of the dice, and the new roll stands.
+    when: "roller.inspiration && !roller.defeated"
+    do:
+      - observe: { to: roller, report: dice, key: "'dice'", with: { first: first, second: second, total: total } }
+      - prompt:
+          agent: roller
+          offer: [inspiration]
+          as: { which: which, face: face }
+          default: { which: 0, face: 0 }
+      - withdraw: { to: roller, report: dice, key: "'dice'" }
+      - if: "which == 1"
+        then:
+          - let: { first: face }
+      - if: "which == 2"
+        then:
+          - let: { second: face }
 
 procedures:
+  d20Test:
+    doc: >-
+      The one D20 Test: an ability check, a saving throw or an attack roll. One
+      d20, or two where it has Advantage or Disadvantage and not both, plus the
+      bonus, against `dc` (an Armor Class for an attack). It succeeds when the
+      total meets or beats it. An attack reads its natural 20 and 1 itself.
+    params:
+      { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, advantage: bool,
+        disadvantage: bool, dc: int }
+    returns: { natural: int, total: int, success: bool }
+    do:
+      - let: { natural: 0, total: 0, success: false }
+      - emit: d20.prepare
+        with:
+          { roller: roller, test: test, ability: ability, skills: skills, dc: dc, bonus: bonus, advantage: advantage,
+            disadvantage: disadvantage, fails: false }
+        as: { added: bonus, more: advantage, less: disadvantage, fails: fails }
+      - if: "!fails"
+        then:
+          - let: { mode: "(more ? 1 : 0) - (less ? 1 : 0)" }
+          - roll: { as: first, d: 20 }
+          - let: { second: 0 }
+          - if: "mode != 0"
+            then:
+              - roll: { as: other, d: 20 }
+              - let: { second: other }
+          - emit: d20.rolled
+            with:
+              { roller: roller, test: test, ability: ability, skills: skills, dc: dc,
+                total: "(mode > 0 ? max(first, second) : mode < 0 ? min(first, second) : first) + added",
+                first: first, second: second, bonus: added }
+            as: { one: first, two: second, added: bonus }
+          - let: { natural: "mode > 0 ? max(one, two) : mode < 0 ? min(one, two) : one" }
+          - let: { total: "natural + added" }
+          - let: { success: "total >= dc" }
+
+  abilityTest:
+    doc: >-
+      An ability check. `skills` are those that are relevant, none for a bare check: the best proficiency among them is
+      added, once.
+    params: { creature: creature, ability: ability, skills: list<skill>, dc: int, advantage: bool, disadvantage: bool }
+    returns: { total: int, success: bool }
+    do:
+      - call: d20Test
+        with:
+          roller: creature
+          test: "'check'"
+          ability: ability
+          skills: skills
+          bonus: >-
+            creature.mod[ability] + floorDiv(creature.pb
+              * (skills.size() > 0 ? skills.map(s, creature.proficiencyHalves[s]).max() : 0), 2)
+          advantage: advantage
+          disadvantage: disadvantage
+          dc: dc
+        as: { total: total, success: success }
+
+  answer:
+    doc: Says how a check the GM called for came out.
+    params: { creature: creature, total: int, dc: int, success: bool }
+    do:
+      - emit: check.rolled
+        with: { creature: creature, total: total, dc: dc, success: success }
+      - observe: { to: creature, report: outcome, key: "'outcome'", with: { total: total, success: success } }
+
+  inspire:
+    doc: >-
+      Gives a creature Heroic Inspiration. One that has it already can't hold a second, and may give it to a player
+      character on its side who has none.
+    params: { creature: creature }
+    do:
+      - if: "!creature.inspiration"
+        then:
+          - set: { creature.inspiration: true }
+        else:
+          - let:
+              heirs: >-
+                all.creature.filter(c, c.id != creature.id && c.side == creature.side && c.statBlock.size() == 0
+                  && !c.inspiration && !c.defeated).map(c, c.id)
+          - if: "heirs.size() > 0"
+            then:
+              - observe: { to: creature, report: heirs, key: "'heirs'", with: { who: heirs } }
+              - prompt:
+                  agent: creature
+                  offer: [passing]
+              - withdraw: { to: creature, report: heirs, key: "'heirs'" }
+
   harm:
     doc: >-
       Deals damage. The damage is a number in flight while it is worked out:
@@ -170,16 +425,324 @@ procedures:
         with: { target: target, amount: dealt }
 
   savingThrow:
-    doc: A saving throw against a DC. A Paralyzed creature fails Strength and Dexterity saves without a roll.
+    doc: >-
+      A saving throw against a DC, which the effect that calls for it sets. The creature may fail it without rolling. A
+      Paralyzed one fails Strength and Dexterity saves.
     params: { creature: creature, ability: ability, dc: int }
     returns: { saved: bool }
     do:
-      - let: { saved: false }
+      - let: { saved: false, gaveUp: false }
       - if: "!(creature.paralyzed && (ability == 'str' || ability == 'dex'))"
         then:
-          - call: d20Test
-            with: { bonus: "creature.save[ability]", mode: 0 }
-            as: { total: total }
-          - let: { saved: "total >= dc" }
+          - prompt:
+              agent: creature
+              offer: [save]
+              as: { chose: fails }
+              default: { fails: false }
+          - let: { gaveUp: chose }
+          - if: "!gaveUp"
+            then:
+              - call: d20Test
+                with:
+                  roller: creature
+                  test: "'save'"
+                  ability: ability
+                  skills: "[]"
+                  bonus: "creature.save[ability]"
+                  advantage: false
+                  disadvantage: false
+                  dc: dc
+                as: { success: success }
+              - let: { saved: success }
       - emit: save.rolled
         with: { creature: creature, ability: ability, dc: dc, saved: saved }
+
+intents:
+  rollSave:
+    doc: Roll the saving throw.
+    actor: creature
+    effects: []
+
+  failSave:
+    doc: Fail the saving throw without rolling.
+    actor: creature
+    returns: { fails: bool }
+    effects:
+      - let: { fails: true }
+
+  keepDice:
+    doc: Keep Heroic Inspiration, and the dice as they are.
+    actor: creature
+    effects: []
+
+  rerollDie:
+    doc: Expend Heroic Inspiration to reroll one of the dice just rolled.
+    actor: creature
+    returns: { which: int, face: int }
+    params:
+      die: { type: int, in: "reports.dice.size() > 0 && reports.dice[0].fields.second > 0 ? [1, 2] : [1]" }
+    effects:
+      - set: { actor.inspiration: false }
+      - roll: { as: rolled, d: 20 }
+      - let: { which: die, face: rolled }
+
+  passInspiration:
+    doc: Give the Heroic Inspiration it can't keep to another player character.
+    actor: creature
+    params:
+      to: { type: string, in: "reports.heirs.size() > 0 ? reports.heirs[0].fields.who : []" }
+    effects:
+      - each: heir
+        in: "all.creature.filter(c, c.id == to)"
+        do:
+          - set: { heir.inspiration: true }
+
+  keepInspiration:
+    doc: Give it to nobody.
+    actor: creature
+    effects: []
+
+  askSave:
+    doc: The GM, or a rule, has a creature make a saving throw.
+    actor: creature
+    params:
+      ability: { type: ability, in: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+      dc: { type: int, range: { min: 0, max: 40 } }
+    effects:
+      - call: savingThrow
+        with: { creature: actor, ability: ability, dc: dc }
+
+  attackAt:
+    doc: The GM asks for an attack roll outside a battle, as at an archery competition.
+    actor: creature
+    params:
+      ac: { type: int, range: { min: 0, max: 40 } }
+    effects:
+      - call: d20Test
+        with:
+          { roller: actor, test: "'attack'", ability: "'dex'", skills: "[]", bonus: "actor.mod['dex']", advantage: false,
+            disadvantage: false, dc: ac }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: ac, success: success }
+
+  grantInspiration:
+    doc: The GM, or a rule, gives a creature Heroic Inspiration.
+    actor: creature
+    effects:
+      - call: inspire
+        with: { creature: actor }
+
+  # The noncombat rules. Nothing schedules them: a referee rules one with `adjudicate`, or calls on a creature with
+  # `callFor` and leaves it to choose.
+  callFor:
+    doc: >-
+      The GM sets a DC, whom the rule is about, and whether what is sought is near, and the creature chooses among the
+      noncombat rules.
+    actor: creature
+    params:
+      dc: { type: int, range: { min: 0, max: 40 } }
+      other: { type: string, in: "['']" }
+      near: { type: bool, in: "[true, false]" }
+    effects:
+      - set: { game.dc: dc, game.other: other, game.near: near }
+      - observe: { to: actor, report: sheet, key: "'sheet'", with: { skills: "actor.ownSkills.map(s, string(s))" } }
+      - prompt:
+          agent: actor
+          offer: [noncombat]
+
+  abilityCheck:
+    doc: A check with no skill, against the GM's DC.
+    actor: creature
+    params:
+      ability: { type: ability, in: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+    effects:
+      - call: abilityTest
+        with: { creature: actor, ability: ability, skills: "[]", dc: game.dc, advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: game.dc, success: success }
+
+  skillCheck:
+    doc: A check with a skill, against the GM's DC. The GM may pair the skill with another ability.
+    actor: creature
+    params:
+      skill:
+        type: skill
+        in: "['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival']"
+      ability: { type: ability, in: "[tables.skillAbility[skill]]" }
+    effects:
+      - call: abilityTest
+        with: { creature: actor, ability: ability, skills: "[skill]", dc: game.dc, advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: game.dc, success: success }
+
+  passiveCheck:
+    doc: The GM uses a passive score in place of a roll.
+    actor: creature
+    params:
+      skill: { type: skill, in: "['perception']" }
+    effects:
+      - call: answer
+        with: { creature: actor, total: "actor.passive[skill]", dc: game.dc, success: "actor.passive[skill] >= game.dc" }
+
+  search:
+    doc: >-
+      The Search action: a Wisdom check for what isn't obvious. Nothing is found by searching nowhere near it, whatever
+      the total.
+    actor: creature
+    params:
+      skill: { type: skill, in: "['insight', 'medicine', 'perception', 'survival']" }
+    effects:
+      - call: abilityTest
+        with: { creature: actor, ability: "'wis'", skills: "[skill]", dc: game.dc, advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: game.dc, success: "success && game.near" }
+
+  study:
+    doc: "The Study action: an Intelligence check to call knowledge to mind."
+    actor: creature
+    params:
+      skill: { type: skill, in: "['arcana', 'history', 'investigation', 'nature', 'religion']" }
+    effects:
+      - call: abilityTest
+        with: { creature: actor, ability: "'int'", skills: "[skill]", dc: game.dc, advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: game.dc, success: success }
+
+  influence:
+    doc: >-
+      The Influence action on a hesitant monster, the one the GM named: the DC is 15 or its Intelligence score, whichever
+      is higher, and its attitude gives Advantage or Disadvantage. Whether it is hesitant at all is the GM's to say.
+    actor: creature
+    params:
+      skill: { type: skill, in: "['animalHandling', 'deception', 'intimidation', 'performance', 'persuasion']" }
+    effects:
+      - each: monster
+        in: "all.creature.filter(c, c.id == game.other)"
+        do:
+          - let: { hard: "max(15, monster.ownAbility['int'])" }
+          - call: abilityTest
+            with:
+              creature: actor
+              ability: "tables.skillAbility[skill]"
+              skills: "[skill]"
+              dc: hard
+              advantage: "monster.attitude == 'friendly'"
+              disadvantage: "monster.attitude == 'hostile'"
+            as: { total: total, success: success }
+          - call: answer
+            with: { creature: actor, total: total, dc: hard, success: success }
+
+  contest:
+    doc: >-
+      One creature against another, the one the GM named. The first check's total is the DC of the other's, so the other
+      wins a tie.
+    actor: creature
+    params:
+      skill: { type: skill, in: "['athletics', 'deception', 'sleightOfHand', 'stealth']" }
+      against: { type: skill, in: "['athletics', 'insight', 'perception']" }
+    effects:
+      - each: rival
+        in: "all.creature.filter(c, c.id == game.other)"
+        do:
+          - call: abilityTest
+            with:
+              { creature: actor, ability: "tables.skillAbility[skill]", skills: "[skill]", dc: 0, advantage: false,
+                disadvantage: false }
+            as: { mine: total }
+          - call: abilityTest
+            with:
+              { creature: rival, ability: "tables.skillAbility[against]", skills: "[against]", dc: mine,
+                advantage: false, disadvantage: false }
+            as: { theirs: total, caught: success }
+          - call: answer
+            with: { creature: actor, total: mine, dc: theirs, success: "!caught" }
+
+  help:
+    doc: >-
+      The Help action on an ability check: the ally the GM named has Advantage on its next check with a skill the helper
+      is proficient in. It lapses at the start of the helper's next turn. Whether the helper is near enough is the GM's to
+      say.
+    actor: creature
+    params:
+      skill:
+        type: skill
+        in: "reports.sheet.size() > 0 ? ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival'].filter(s, s in reports.sheet[0].fields.skills) : []"
+    effects:
+      - each: ally
+        in: "all.creature.filter(c, c.id == game.other && c.id != actor.id && c.side == actor.side && skill in actor.ownSkills)"
+        do:
+          - create: { kind: effect, as: aid, fields: { source: actor, ends: "'sourceTurnStart'", helps: "[skill]" } }
+          - link: { rel: affects, from: aid, to: ally }
+
+  setOut:
+    doc: >-
+      Travel at a pace, no faster than the terrain allows. A good road raises that by one step.
+    actor: creature
+    params:
+      pace: { type: travelPace, in: "['none', 'slow', 'normal', 'fast']" }
+      terrain:
+        type: journey
+        in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
+      road: { type: bool, in: "[false, true]" }
+    effects:
+      - let: { most: "min(3, tables.paceRank[tables.terrainMaxPace[terrain]] + (road ? 1 : 0))" }
+      - set: { actor.travelling: "tables.paceByRank[string(min(most, tables.paceRank[pace]))]" }
+
+  forage:
+    doc: A Wisdom (Survival) check to forage, against the terrain's DC.
+    actor: creature
+    params:
+      terrain:
+        type: journey
+        in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
+    effects:
+      - call: abilityTest
+        with:
+          { creature: actor, ability: "'wis'", skills: "['survival']", dc: "tables.foragingDc[terrain]",
+            advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: "tables.foragingDc[terrain]", success: success }
+
+  navigate:
+    doc: A Wisdom (Survival) check to keep from getting lost, against the terrain's DC.
+    actor: creature
+    params:
+      terrain:
+        type: journey
+        in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
+    effects:
+      - call: abilityTest
+        with:
+          { creature: actor, ability: "'wis'", skills: "['survival']", dc: "tables.navigationDc[terrain]",
+            advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: "tables.navigationDc[terrain]", success: success }
+
+  lookOut:
+    doc: A Wisdom (Perception) check while travelling, against the terrain's Search DC.
+    actor: creature
+    params:
+      terrain:
+        type: journey
+        in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
+    effects:
+      - call: abilityTest
+        with:
+          { creature: actor, ability: "'wis'", skills: "['perception']", dc: "tables.searchDc[terrain]",
+            advantage: false, disadvantage: false }
+        as: { total: total, success: success }
+      - call: answer
+        with: { creature: actor, total: total, dc: "tables.searchDc[terrain]", success: success }
+
+menus:
+  save: [rollSave, failSave]
+  inspiration: [keepDice, rerollDie]
+  passing: [keepInspiration, passInspiration]
+  noncombat: [abilityCheck, skillCheck, passiveCheck, search, study, influence, contest, help, setOut, forage, navigate, lookOut]

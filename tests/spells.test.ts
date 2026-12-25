@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match, type GameEvent } from '../src/index.ts';
 import { loadRuleset, readYaml } from '../src/load.ts';
-import { choose, loadScenario, read as readState, until } from './helpers.ts';
+import { choose, loadScenario, read as readState, rollSaves, until } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024');
 const doc = (): any => readYaml('rulesets/dnd-5e-2024/scenarios/mage-duel.yaml');
@@ -85,7 +85,7 @@ describe('counterspell', () => {
     until(match, 'ember', 'castAt');
     choose(match, 'ember', 'castAt', { at: { x: 18, y: 6, z: 0 } });
     choose(match, 'rime', 'counterspell');
-    match.advance();
+    rollSaves(match);
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'ember' && event.args.ability === 'con');
     expect(save?.args.saved).toBe(saved);
     return match;
@@ -114,7 +114,7 @@ describe('counterspell', () => {
     until(match, 'ember', 'castAt');
     choose(match, 'ember', 'castAt', { at: { x: 28, y: 6, z: 0 } });
     // Rime is not asked: the next decision is Ember's again.
-    expect(match.advance()!.seat).toBe('ember');
+    expect(rollSaves(match)!.seat).toBe('ember');
     expect(lost(match, 'rime')).toBeGreaterThan(0);
   });
 
@@ -147,7 +147,7 @@ describe('shield', () => {
     choose(match, 'ember', 'castWard');
     // Shield is a spell like any other: Rime could counter it, and lets it be.
     choose(match, 'rime', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(lost(match, 'ember')).toBe(0);
     expect(read(match, near, 'ember', 'armorClass')).toBe(20);
     expect(fields(match, 'ember')).toMatchObject({ reaction: 0, slots: { 1: 3, 2: 3, 3: 2 } });
@@ -159,7 +159,7 @@ describe('shield', () => {
   it('can be declined, and then the hit lands', () => {
     const match = hit();
     choose(match, 'ember', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(lost(match, 'ember')).toBeGreaterThan(0);
     expect(fields(match, 'ember').slots).toEqual({ 1: 4, 2: 3, 3: 2 });
   });
@@ -170,21 +170,21 @@ describe('shield', () => {
       until(match, 'rime', 'cast');
       choose(match, 'rime', 'cast', { spell: 'magic-missile', slot: 1 });
       choose(match, 'ember', 'holdReaction'); // no counterspell
-      match.advance();
+      rollSaves(match);
       // Nothing rolled to hit it: the warding spell is told a total of nothing.
       expect(match.experience('ember').reports.incoming[0].fields.total).toBe(0);
       return match;
     };
     const warded = cast();
     choose(warded, 'ember', 'castWard');
-    warded.advance();
+    rollSaves(warded);
     expect(lost(warded, 'ember')).toBe(0);
     expect(fields(warded, 'rime').slots).toEqual({ 1: 3, 2: 3, 3: 2 });
 
     const open = cast();
     const from = open.log.length;
     choose(open, 'ember', 'holdReaction');
-    open.advance();
+    rollSaves(open);
     // Three darts of 1d4 + 1 each, and no attack roll.
     expect(lost(open, 'ember')).toBeGreaterThanOrEqual(6);
     expect(lost(open, 'ember')).toBeLessThanOrEqual(15);
@@ -200,7 +200,7 @@ describe('lasting effects', () => {
     until(match, 'rime', 'cast');
     choose(match, 'rime', 'cast', { spell: 'hold-person', slot: 2 });
     choose(match, 'ember', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(read(match, near, 'ember', 'paralyzed')).toBe(true);
     return match;
   };
@@ -216,7 +216,7 @@ describe('lasting effects', () => {
     const turn = match.log.slice(from);
     // Ember's turn came and went without a decision, but with a save.
     expect(turn.some((event) => event.t === 'signal' && event.name === 'turn.start' && event.args.actor === 'ember')).toBe(true);
-    expect(turn.some((event) => event.t === 'intent' && event.seat === 'ember')).toBe(false);
+    expect(turn.some((event) => event.t === 'intent' && event.seat === 'ember' && event.intent !== 'rollSave')).toBe(false);
     expect(turn.some((event) => event.t === 'signal' && event.name === 'save.rolled' && event.args.creature === 'ember' && event.args.ability === 'wis')).toBe(true);
     // It began the turn paralyzed, so it had no movement, whether or not the save then freed it.
     expect(fields(match, 'ember').movement).toBe(0);
@@ -227,7 +227,7 @@ describe('lasting effects', () => {
     const match = held([1, 1, 1, 1]);
     // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
     match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', slot: 1, target: 'rime' });
-    match.advance();
+    rollSaves(match);
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'rime' && event.args.ability === 'con');
     expect(save?.args.saved).toBe(false);
     // Half the damage or 10, whichever is more, is the DC.
@@ -243,7 +243,7 @@ describe('lasting effects', () => {
     choose(match, 'rime', 'cast', { spell: 'ray-of-frost' });
     choose(match, 'ember', 'holdReaction');
     if (asked(match, 'ember', 'castWard')) choose(match, 'ember', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(read(match, near, 'ember', 'speedNow')).toBe(20);
     until(match, 'ember', 'endTurn');
     expect(fields(match, 'ember').movement).toBe(20);
@@ -259,7 +259,7 @@ describe('damage', () => {
     until(match, 'ember', 'cast');
     choose(match, 'ember', 'cast', { spell: 'fire-bolt' });
     if (asked(match, 'rime', 'castWard')) choose(match, 'rime', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(lost(match, 'rime')).toBeGreaterThan(0);
     // The damage is a number in flight, and the target's resistance halves it before it comes off hit points.
     const damage = match.log.filter((event): event is Extract<GameEvent, { t: 'roll' }> => event.t === 'roll' && event.d === 10);
@@ -276,7 +276,7 @@ describe('damage', () => {
     until(match, 'ember', 'castAt');
     choose(match, 'ember', 'castAt', { at: { x: 10, y: 6, z: 0 } });
     choose(match, 'rime', 'holdReaction');
-    match.advance();
+    rollSaves(match);
     expect(lost(match, 'ember')).toBeGreaterThan(0);
     expect(lost(match, 'rime')).toBeGreaterThan(0);
     // One damage roll for both: Rime resists fire, so never takes more than Ember could have.

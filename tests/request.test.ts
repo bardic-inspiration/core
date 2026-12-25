@@ -509,7 +509,7 @@ describe('an engine with its own geometry', () => {
   const misjudged = (seats: Record<string, Seat>): number => {
     const match = new Match(registry, scenario, 'x');
     let count = 0;
-    for (let at = 0; at < 60; at++) {
+    for (let at = 0; at < 200; at++) {
       const decision = match.advance();
       if (!decision) break;
       const scores = match.scores(set.byName.get(scenario.doc.seats[decision.seat].behavior!)!, decision.seat, decision.options);
