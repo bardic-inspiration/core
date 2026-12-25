@@ -589,7 +589,7 @@ describe('unarmed strikes', () => {
   it('is escaped with an action and an Athletics or Acrobatics check against the same DC', () => {
     const match = grabbed([], [15]);
     choose(match, 'a', 'endTurn');
-    choose(match, 'b', 'escape', { grappler: 'a', skill: 'athletics' });
+    choose(match, 'b', 'breakGrapple', { grappler: 'a', skill: 'athletics' });
     // A 15 on Athletics meets the DC of 13.
     expect([value(match, 'b', 'halted'), after(match, 'b').action]).toEqual([false, 0]);
   });

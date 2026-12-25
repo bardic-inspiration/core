@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 requires: []
 
 uses:
@@ -93,6 +93,8 @@ globals:
   near: { type: bool, default: true }
   # Which sense the check the GM calls for needs, so that a creature without it fails.
   sense: { type: sense, default: none }
+  # The condition the saving throw being made is to avoid or end, so that what helps against it can tell.
+  saveAgainst: { type: condition, default: none }
   # Seconds since the match began.
   time: { type: int, default: 0 }
   # Whether the damage being dealt is a melee attack's, which may knock out.
@@ -187,7 +189,8 @@ kinds:
       longRestWait: { type: int, default: 0, carry: true, doc: Seconds before it can start another Long Rest. }
       travelHours: { type: int, default: 0, carry: true, doc: Hours travelled since its last Long Rest. }
       winded: { type: bool, default: false, carry: true, doc: "A mount that has galloped, until it rests." }
-      aboard: { type: int, default: 0, carry: true, doc: "The miles an hour of the vehicle it travels in, or 0." }
+      aboard: { type: int, default: 0, carry: true, doc: "The speed of the vehicle it travels in, in half miles an hour, or 0." }
+      aboardHours: { type: int, default: 8, carry: true, doc: Hours a day the vehicle it travels in moves. }
       snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
       ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
@@ -317,8 +320,8 @@ kinds:
           10 + self.skillBonus[s] + (self.checkAdvantage[s] == self.checkDisadvantage[s] ? 0
             : (self.checkAdvantage[s] ? 5 : -5))
       travelFeetPerMinute: { type: int, value: "tables.paceFeetPerMinute[self.travelling]" }
-      travelMilesPerHour: { type: int, value: "self.aboard > 0 ? self.aboard : tables.paceMilesPerHour[self.travelling]" }
-      travelMilesPerDay: { type: int, value: "self.aboard > 0 ? self.aboard * 8 : tables.paceMilesPerDay[self.travelling]" }
+      travelMilesPerHour: { type: int, value: "self.aboard > 0 ? floorDiv(self.aboard, 2) : tables.paceMilesPerHour[self.travelling]" }
+      travelMilesPerDay: { type: int, value: "self.aboard > 0 ? floorDiv(self.aboard * self.aboardHours, 2) : tables.paceMilesPerDay[self.travelling]" }
       save:
         type: "map<ability,int>"
         each: a
@@ -468,6 +471,7 @@ signals:
     doc: A creature is about to change form. A module that says where it stands refuses one that doesn't fit.
   condition.gained: { params: { target: creature, condition: condition } }
   rest.finished: { params: { creature: creature, long: bool } }
+  time.passed: { params: { seconds: int } }
   rest.interrupted: { params: { creature: creature } }
   gallop.ridden: { params: { mount: creature, miles: int } }
   encounter.distance: { params: { terrain: journey, feet: int } }
@@ -956,6 +960,8 @@ procedures:
     params: { seconds: int }
     do:
       - set: { game.time: "game.time + seconds" }
+      - emit: time.passed
+        with: { seconds: seconds }
       - each: over
         in: "all.effect.filter(e, e.expiresAt > 0 && e.expiresAt <= game.time)"
         do:

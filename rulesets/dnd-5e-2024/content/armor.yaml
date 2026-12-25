@@ -1,6 +1,6 @@
 format: 4
 content: { id: armor, version: 0.1.0, title: Armor }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 entries:
   leather:
     kind: armor

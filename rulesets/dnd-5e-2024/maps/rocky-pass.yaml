@@ -2,7 +2,7 @@
 # The first row is y = 0, and the first symbol of a row is x = 0.
 format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 levels: 4
 legend:
   '.': {}

@@ -1,0 +1,662 @@
+# Coins and prices, what is made with tools and time, and vehicles. Nothing schedules any of it: a referee has a
+# creature do each.
+format: 4
+module: { id: trade, title: "Coins, crafting and vehicles" }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
+requires: [core, equipment, combat, magic, gear]
+
+enums:
+  lifestyle: [wretched, squalid, poor, modest, comfortable, wealthy, aristocratic]
+  makes: [item, weapon, armor, scroll]
+  wind: [fair, headwind, calm]
+  current: [none, downstream, upstream]
+
+tables:
+  # Each in Copper Pieces.
+  lifestyleCp: { wretched: 0, squalid: 10, poor: 20, modest: 100, comfortable: 200, wealthy: 400, aristocratic: 1000 }
+  # A hired casting by spell level.
+  castingCp: { "0": 3000, "1": 5000, "2": 20000, "3": 30000, "4": 200000, "5": 200000, "6": 2000000, "7": 2000000, "8": 2000000, "9": 10000000 }
+  # Scribing a Spell Scroll by spell level.
+  scribeDays: { "0": 1, "1": 1, "2": 3, "3": 5, "4": 10, "5": 25, "6": 40, "7": 50, "8": 60, "9": 120 }
+  scribeCp: { "0": 1500, "1": 2500, "2": 10000, "3": 15000, "4": 100000, "5": 150000, "6": 1000000, "7": 1250000, "8": 1500000, "9": 5000000 }
+  # Crafting a magic item by rarity. A consumable takes half of each.
+  magicDays: { mundane: 0, common: 5, uncommon: 10, rare: 50, veryRare: 125, legendary: 250, artifact: 0 }
+  magicCp: { mundane: 0, common: 5000, uncommon: 20000, rare: 200000, veryRare: 2000000, legendary: 10000000, artifact: 0 }
+
+kinds:
+  weapon:
+    fields:
+      rarity: { type: rarity, default: mundane, public: true }
+  armor:
+    fields:
+      rarity: { type: rarity, default: mundane, public: true }
+  spell:
+    fields:
+      component: { type: bool, default: false, public: true, doc: It has a Material component that must be at hand. }
+      consumesComponent: { type: bool, default: false, public: true }
+
+  item:
+    fields:
+      componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
+      scrollSpell: { type: string, default: "", doc: "The id of the spell a scroll holds." }
+      scrollDc: { type: int, default: 0 }
+      scrollAttack: { type: int, default: 0 }
+    derived:
+      scribeCost: { type: int, value: "self.scrollSpell == '' ? 0 : ([0] + all.spell.filter(s, s.id == self.scrollSpell).map(s, tables.scribeCp[string(s.level)])).max()" }
+      value:
+        type: int
+        doc: >-
+          What it is worth in Copper Pieces. A magic item's rarity sets it, halved for a consumable, plus the price of the
+          base item it is built on. A Spell Scroll is worth twice its scribing. -1 for an Artifact, which is priceless.
+        value: >-
+          self.rarity == 'artifact' ? -1
+            : self.scrollSpell != '' ? 2 * self.scribeCost
+            : self.rarity == 'mundane' ? self.price
+            : floorDiv(tables.rarityValue[self.rarity], self.consumable ? 2 : 1) + self.price
+
+  creature:
+    fields:
+      materialsAt: { type: int, default: 0, carry: true, doc: The time from which it may look again for materials for a magic item. }
+
+  work:
+    doc: Something being made, by days of 8 hours that need not follow one another.
+    fields:
+      makes: { type: makes, default: item }
+      product: { type: string, default: "", doc: "The id of what is being made, or of the spell being scribed." }
+      maker: { type: string, default: "" }
+      tool: { type: toolKind, default: none }
+      arcana: { type: bool, default: false, doc: "It is a magic item, so every worker needs Arcana." }
+      days: { type: int, default: 1 }
+      done: { type: int, default: 0 }
+
+  vehicle:
+    doc: A drawn vehicle, or a ship of the air or the water.
+    content: template
+    fields:
+      name: string
+      speedHalves: { type: int, default: 0, doc: Its speed in half miles an hour. 0 for one that is drawn. }
+      crewMin: { type: int, default: 0 }
+      crew: { type: int, default: 0, carry: true, doc: Skilled hirelings aboard. }
+      passengers: { type: int, default: 0 }
+      privateCabins: { type: bool, default: false }
+      cargoTons: { type: int, default: 0 }
+      cargo: { type: int, default: 0, carry: true, doc: Pounds loaded on it. }
+      ac: { type: int, default: 15 }
+      hpMax: { type: int, default: 50 }
+      hp: { type: int, default: 50, carry: true }
+      threshold: { type: int, default: 0 }
+      weight: { type: int, default: 0 }
+      price: { type: int, default: 0 }
+      water: { type: bool, default: false }
+      sails: { type: bool, default: false }
+      oars: { type: bool, default: false }
+      small: { type: bool, default: false, doc: "A Keelboat or Rowboat, which needs no hired crew and can't be rowed against a current." }
+    derived:
+      berths:
+        type: int
+        doc: The Small and Medium passengers it takes, a fifth as many in private cabins.
+        value: "self.privateCabins ? floorDiv(self.passengers, 5) : self.passengers"
+      pullLimit: { type: int, doc: "What its animals can move: five times what they carry, together.", value: "5 * ([0] + self.pullers.map(c, c.carryCapacity)).sum()" }
+      moves: { type: bool, value: "self.hp > 0 && (self.speedHalves > 0 ? self.small || self.crew >= self.crewMin : self.pullers.size() > 0 && self.weight + self.cargo <= self.pullLimit)" }
+    checks:
+      - { that: "self.hp >= 0 && self.hp <= self.hpMax", message: "a vehicle's Hit Points are between 0 and its maximum" }
+      - { that: "self.cargo >= 0 && (self.cargoTons == 0 || self.cargo <= self.cargoTons * 2000)", message: a ship takes no more cargo than it is rated for }
+      - { that: "self.riders.size() <= self.berths + max(self.crew, 1)", message: a vehicle takes no more passengers than it has room for }
+
+relations:
+  pulls: { from: creature, to: vehicle, inverse: pullers, carry: true }
+  boards: { from: creature, to: vehicle, inverse: riders, carry: true }
+  imbues: { from: item, to: spell, inverse: imbuedIn }
+
+signals:
+  work.done: { params: { creature: creature, product: string } }
+
+procedures:
+  pay:
+    doc: Takes a price from its coins, giving change in Gold, Silver and Copper Pieces. It pays nothing it can't pay all of.
+    params: { who: creature, cp: int }
+    returns: { paid: bool }
+    do:
+      - let: { paid: "who.wealth >= cp", rest: "who.wealth - cp" }
+      - if: "paid && cp > 0"
+        then:
+          - set:
+              who.purse.cp: "rest % 10"
+              who.purse.sp: "floorDiv(rest % 100, 10)"
+              who.purse.ep: "0"
+              who.purse.gp: "floorDiv(rest, 100)"
+              who.purse.pp: "0"
+
+  takeCoins:
+    params: { who: creature, cp: int }
+    do:
+      - set:
+          who.purse.cp: "who.purse['cp'] + cp % 10"
+          who.purse.sp: "who.purse['sp'] + floorDiv(cp % 100, 10)"
+          who.purse.gp: "who.purse['gp'] + floorDiv(cp, 100)"
+
+  beginWork:
+    doc: Starts a work, if the maker has the tool, the training and the materials.
+    params: { maker: creature, makes: makes, product: string, tool: toolKind, arcana: bool, days: int, cost: int }
+    do:
+      - if: >-
+          tool in maker.ownTools && maker.holds.exists(i, i.tool == tool) && (!arcana || maker.proficiencyHalves['arcana'] >= 2)
+            && !all.work.exists(w, w.maker == maker.id && w.product == product)
+        then:
+          - call: pay
+            with: { who: maker, cp: cost }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - create:
+                  kind: work
+                  as: started
+                  fields: { makes: makes, product: product, maker: maker.id, tool: tool, arcana: arcana, days: "max(1, days)" }
+
+  finishWork:
+    doc: What was made is its maker's.
+    params: { work: work }
+    do:
+      - each: maker
+        in: "all.creature.filter(c, c.id == work.maker)"
+        do:
+          - emit: work.done
+            with: { creature: maker, product: work.product }
+          - if: "work.makes == 'item'"
+            then:
+              - each: made
+                in: "all.item.filter(i, i.id == work.product && spare(i))"
+                do:
+                  - call: takeUp
+                    with: { who: maker, item: made }
+          - if: "work.makes == 'weapon'"
+            then:
+              - each: blade
+                in: "all.weapon.filter(w, w.id == work.product)"
+                do:
+                  - if: "maker.wields.exists(w, w.id == blade.id)"
+                    then:
+                      - set: { maker.extra: "maker.extra + [blade.id]", maker.stowed: "maker.stowed + [blade.id]" }
+                    else:
+                      - link: { rel: wields, from: maker, to: blade }
+                      - set: { maker.stowed: "maker.stowed + [blade.id]" }
+          - if: "work.makes == 'armor'"
+            then:
+              - each: suit
+                in: "all.armor.filter(a, a.id == work.product)"
+                do:
+                  - set: { maker.doffed: "maker.doffed + [suit.id]" }
+                  - link: { rel: dons, from: maker, to: suit }
+          - if: "work.makes == 'scroll'"
+            then:
+              - each: spell
+                in: "all.spell.filter(s, s.id == work.product)"
+                do:
+                  - create:
+                      kind: item
+                      as: scroll
+                      fields:
+                        name: "'Spell Scroll of ' + spell.name"
+                        category: "'scroll'"
+                        rarity: "'common'"
+                        consumable: true
+                        scrollSpell: spell.id
+                        scrollDc: maker.spellDc
+                        scrollAttack: maker.spellAttack
+                  - link: { rel: holds, from: maker, to: scroll }
+                  - if: spell.consumesComponent
+                    then:
+                      - let: { taken: false }
+                      - each: part
+                        in: "maker.holds.filter(i, i.componentFor == spell.id)"
+                        do:
+                          - if: "!taken"
+                            then:
+                              - let: { taken: true }
+                              - call: discard
+                                with: { item: part }
+      - destroy: work
+
+intents:
+  purse:
+    doc: Coins come to it, or go.
+    actor: creature
+    params:
+      coin: { type: coin, in: "['cp', 'sp', 'ep', 'gp', 'pp']" }
+      amount: { type: int, range: { min: -1000000, max: 1000000 } }
+    effects:
+      - if: "actor.purse[coin] + amount >= 0"
+        then:
+          - set: { "actor.purse[coin]": "actor.purse[coin] + amount" }
+
+  exchange:
+    doc: Change coins of one denomination for another at the fixed rates, when they come out even.
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 1, max: 1000000 } }
+      from: { type: coin, in: "['cp', 'sp', 'ep', 'gp', 'pp']" }
+      to: { type: coin, in: "['cp', 'sp', 'ep', 'gp', 'pp']" }
+    effects:
+      - let: { worth: "amount * tables.coinCp[from]" }
+      - if: "actor.purse[from] >= amount && worth % tables.coinCp[to] == 0"
+        then:
+          - set: { "actor.purse[from]": "actor.purse[from] - amount" }
+          - set: { "actor.purse[to]": "actor.purse[to] + floorDiv(worth, tables.coinCp[to])" }
+
+  sell:
+    doc: "Sell what it holds or carries: half the price, or the whole of it for trade goods and valuables."
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: goods
+        in: "actor.holds.filter(i, i.id == thing)"
+        do:
+          - if: "goods.value >= 0 && goods.contains.size() == 0"
+            then:
+              - call: takeCoins
+                with: { who: actor, cp: "goods.tradeGood ? goods.value : floorDiv(goods.value, 2)" }
+              - call: discard
+                with: { item: goods }
+      - each: blade
+        in: "actor.wields.filter(w, w.id == thing && !actor.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
+        do:
+          - call: takeCoins
+            with: { who: actor, cp: "floorDiv(blade.price, 2)" }
+          # One copy goes: a stowed one first.
+          - if: "blade.id in actor.stowed"
+            then:
+              - call: takeOut
+                with: { who: actor, weapon: blade }
+          - if: "blade.id in actor.extra"
+            then:
+              - let: { kept: "actor.extra.filter(i, false)", taken: false }
+              - each: copy
+                in: actor.extra
+                do:
+                  - if: "!taken && copy == blade.id"
+                    then:
+                      - let: { taken: true }
+                    else:
+                      - let: { kept: "kept + [copy]" }
+              - set: { actor.extra: kept }
+            else:
+              - unlink: { rel: wields, from: actor, to: blade }
+      - each: suit
+        in: "actor.dons.filter(a, a.id == thing)"
+        do:
+          - call: takeCoins
+            with: { who: actor, cp: "floorDiv(suit.fullPrice, 2)" }
+          - set: { actor.doffed: "actor.doffed.filter(i, i != suit.id)" }
+          - unlink: { rel: dons, from: actor, to: suit }
+
+  buy:
+    doc: Pay the price of a thing and have it.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: goods
+        in: "all.item.filter(i, i.id == thing && spare(i) && i.value >= 0)"
+        do:
+          - call: pay
+            with: { who: actor, cp: goods.value }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - call: takeUp
+                with: { who: actor, item: goods }
+      - each: blade
+        in: "all.weapon.filter(w, w.id == thing && !actor.wields.exists(o, o.id == w.id))"
+        do:
+          - call: pay
+            with: { who: actor, cp: blade.price }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - link: { rel: wields, from: actor, to: blade }
+              - set: { actor.stowed: "actor.stowed + [blade.id]" }
+      - each: suit
+        in: "all.armor.filter(a, a.id == thing && !actor.dons.exists(o, o.id == a.id))"
+        do:
+          - call: pay
+            with: { who: actor, cp: suit.fullPrice }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { actor.doffed: "actor.doffed + [suit.id]" }
+              - link: { rel: dons, from: actor, to: suit }
+      - each: beast
+        in: "all.statBlock.filter(b, b.id == thing && b.price > 0)"
+        do:
+          - call: pay
+            with: { who: actor, cp: beast.price }
+      - each: craft
+        in: "all.vehicle.filter(v, v.id == thing)"
+        do:
+          - call: pay
+            with: { who: actor, cp: craft.price }
+
+  payLifestyle:
+    doc: A week or a month of a lifestyle, paid for at its start.
+    actor: creature
+    params:
+      lifestyle: { type: lifestyle, in: "['wretched', 'squalid', 'poor', 'modest', 'comfortable', 'wealthy', 'aristocratic']" }
+      days: { type: int, range: { min: 1, max: 31 } }
+    effects:
+      - call: pay
+        with: { who: actor, cp: "tables.lifestyleCp[lifestyle] * days" }
+
+  hireSpell:
+    doc: Pay for a spell to be cast, its expensive components on top.
+    actor: creature
+    params:
+      level: { type: int, range: { min: 0, max: 9 } }
+      components: { type: int, range: { min: 0, max: 100000000 } }
+    effects:
+      - call: pay
+        with: { who: actor, cp: "tables.castingCp[string(level)] + components" }
+
+  seekMaterials:
+    doc: >-
+      Look for the raw materials of a magic item: 75 in 100 in a city, 25 elsewhere. A failure waits 7 days.
+    actor: creature
+    params:
+      city: { type: bool, in: "[false, true]" }
+    effects:
+      - if: "game.time >= actor.materialsAt"
+        then:
+          - roll: { as: chance, d: 100 }
+          - if: "chance <= (city ? 75 : 25)"
+            then:
+              - set: { actor.materialsAt: "0" }
+            else:
+              - set: { actor.materialsAt: "game.time + 604800" }
+
+  craft:
+    doc: >-
+      Start making a thing: nonmagical with its tool for half its price over its price in GP divided by 10 days, magical
+      by its rarity, for which the maker and helpers need Arcana and the base item is paid for in full.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      base: { type: string, in: "['']" }
+    effects:
+      - each: goods
+        in: "all.item.filter(i, i.id == thing && spare(i))"
+        do:
+          - let: { magic: "goods.rarity != 'mundane' && goods.craftCost == 0 && goods.craftDays == 0" }
+          - let:
+              days: "goods.craftDays > 0 ? goods.craftDays : magic ? max(1, floorDiv(tables.magicDays[goods.rarity], goods.consumable ? 2 : 1)) : ceilDiv(goods.price, 1000)"
+              cost: "goods.craftCost > 0 ? goods.craftCost : magic ? floorDiv(tables.magicCp[goods.rarity], goods.consumable ? 2 : 1) : floorDiv(goods.price, 2)"
+              needed: >-
+                goods.craftTool != 'none' ? goods.craftTool : goods.category == 'ring' ? 'jewelers'
+                  : goods.category in ['rod', 'staff', 'wand'] ? 'woodcarvers' : goods.category == 'scroll' ? 'calligraphers'
+                  : goods.category == 'potion' ? (actor.holds.exists(i, i.tool == 'alchemists') ? 'alchemists' : 'herbalism') : 'tinkers'
+          - let: { supplied: false, started: "all.work.exists(w, w.maker == actor.id && w.product == goods.id)" }
+          # A magic item built on a base: the base is made already, or paid for whole.
+          - if: "magic && goods.price > 0"
+            then:
+              - if: "actor.holds.exists(i, i.id == base && i.price == goods.price)"
+                then:
+                  - let: { supplied: true }
+                else:
+                  - let: { cost: "cost + goods.price" }
+          - if: >-
+              (!magic || actor.materialsAt <= game.time) && goods.imbues.all(s, actor.knows.exists(k, k.id == s.id))
+            then:
+              - call: beginWork
+                with: { maker: actor, makes: "'item'", product: goods.id, tool: needed, arcana: magic, days: days, cost: cost }
+              - if: "supplied && !started && all.work.exists(w, w.maker == actor.id && w.product == goods.id)"
+                then:
+                  - each: used
+                    in: "actor.holds.filter(i, i.id == base)"
+                    do:
+                      - call: discard
+                        with: { item: used }
+      - each: blade
+        in: "all.weapon.filter(w, w.id == thing)"
+        do:
+          - call: beginWork
+            with:
+              maker: actor
+              makes: "'weapon'"
+              product: blade.id
+              tool: blade.craftTool
+              arcana: "blade.rarity != 'mundane'"
+              days: "blade.rarity != 'mundane' ? tables.magicDays[blade.rarity] : ceilDiv(blade.price, 1000)"
+              cost: "blade.rarity != 'mundane' ? tables.magicCp[blade.rarity] + blade.price : floorDiv(blade.price, 2)"
+      - each: suit
+        in: "all.armor.filter(a, a.id == thing)"
+        do:
+          - call: beginWork
+            with:
+              maker: actor
+              makes: "'armor'"
+              product: suit.id
+              tool: suit.craftTool
+              arcana: "suit.rarity != 'mundane'"
+              days: "suit.rarity != 'mundane' ? tables.magicDays[suit.rarity] : ceilDiv(suit.fullPrice, 1000)"
+              cost: "suit.rarity != 'mundane' ? tables.magicCp[suit.rarity] + suit.fullPrice : floorDiv(suit.fullPrice, 2)"
+
+  scribe:
+    doc: >-
+      Start a Spell Scroll of a spell it has prepared, with Arcana or Calligrapher's Supplies, and its Material components
+      at hand.
+    actor: creature
+    params:
+      spell: { type: string, in: "['']" }
+    effects:
+      - each: known
+        in: "actor.knows.filter(s, s.id == spell)"
+        do:
+          - let: { skilled: "actor.proficiencyHalves['arcana'] >= 2", supplies: "'calligraphers' in actor.ownTools && actor.holds.exists(i, i.tool == 'calligraphers')" }
+          - if: >-
+              (skilled || supplies) && (!known.component || actor.holds.exists(i, i.componentFor == known.id))
+                && !all.work.exists(w, w.maker == actor.id && w.product == known.id)
+            then:
+              - call: pay
+                with: { who: actor, cp: "tables.scribeCp[string(known.level)]" }
+                as: { paid: paid }
+              - if: paid
+                then:
+                  - create:
+                      kind: work
+                      as: started
+                      fields: { makes: "'scroll'", product: known.id, maker: actor.id, days: "tables.scribeDays[string(known.level)]" }
+
+  workDay:
+    doc: >-
+      A day of 8 hours on a work, with a helper who has what the maker needs. The days it takes are divided among the
+      workers. `more` is those the GM lets help besides.
+    actor: creature
+    params:
+      product: { type: string, in: "['']" }
+      helper: { type: string, in: "['']" }
+      more: { type: int, range: { min: 0, max: 20 } }
+    effects:
+      - each: job
+        in: "all.work.filter(w, w.maker == actor.id && w.product == product)"
+        do:
+          # A scribe has the spell prepared on every day, and its components at hand.
+          - if: >-
+              job.makes != 'scroll' || actor.knows.exists(s, s.id == job.product && (!s.component || actor.holds.exists(i, i.componentFor == s.id)))
+            then:
+              - let: { workers: "1 + more" }
+              - each: aide
+                in: >-
+                  all.creature.filter(c, c.id == helper && c.id != actor.id && (job.tool == 'none' || job.tool in c.ownTools)
+                    && (!job.arcana || c.proficiencyHalves['arcana'] >= 2))
+                do:
+                  - let: { workers: "workers + 1" }
+              - set: { job.done: "job.done + workers" }
+              - call: passTime
+                with: { seconds: 28800 }
+              - if: "job.done >= job.days"
+                then:
+                  - call: finishWork
+                    with: { work: job }
+
+  harness:
+    doc: Put an animal to a vehicle.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+    effects:
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle)"
+        do:
+          - link: { rel: pulls, from: actor, to: rig }
+
+  board:
+    doc: Get on or in a vehicle, or off when none is named.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+    effects:
+      - each: old
+        in: "all.vehicle.filter(v, v.riders.exists(c, c.id == actor.id))"
+        do:
+          - unlink: { rel: boards, from: actor, to: old }
+          - set: { actor.aboard: "0", actor.aboardHours: "8" }
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle && v.riders.size() < v.berths + max(v.crew, 1))"
+        do:
+          - link: { rel: boards, from: actor, to: rig }
+
+  crewUp:
+    doc: Hire or lose skilled hands for a ship.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+      hands: { type: int, range: { min: 0, max: 1000 } }
+      load: { type: int, range: { min: 0, max: 1000000 } }
+    effects:
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle && (v.cargoTons == 0 || load <= v.cargoTons * 2000) && v.riders.size() <= v.berths + max(hands, 1))"
+        do:
+          - set: { rig.crew: hands, rig.cargo: load }
+
+  sail:
+    doc: >-
+      The vehicle gets under way. A headwind halves a ship's speed, a calm stops one with no oars, a current adds to it
+      downstream and stops a Keelboat or Rowboat upstream unless animals tow it. A ship may go up to 24 hours a day.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+      wind: { type: wind, in: "['fair', 'headwind', 'calm']" }
+      current: { type: current, in: "['none', 'downstream', 'upstream']" }
+      currentHalves: { type: int, range: { min: 0, max: 40 } }
+      hours: { type: int, range: { min: 1, max: 24 } }
+    effects:
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle)"
+        do:
+          - let: { speed: "rig.moves ? rig.speedHalves : 0" }
+          - if: "rig.water && rig.sails && wind == 'headwind'"
+            then:
+              - let: { speed: "floorDiv(speed, 2)" }
+          - if: "rig.water && rig.sails && !rig.oars && wind == 'calm'"
+            then:
+              - let: { speed: "0" }
+          - if: "rig.water && current == 'downstream' && speed > 0"
+            then:
+              - let: { speed: "speed + currentHalves" }
+          - if: "rig.small && current == 'upstream' && currentHalves > 0"
+            then:
+              - let: { speed: "rig.pullers.size() > 0 ? rig.speedHalves : 0" }
+          - each: aboard
+            in: rig.riders
+            do:
+              - set: { aboard.aboard: speed, aboard.aboardHours: hours, aboard.travelling: "'none'" }
+
+  hitVehicle:
+    doc: Damage to a vehicle, which its threshold shrugs off, and Poison and Psychic never harm.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+      amount: { type: int, range: { min: 0, max: 10000 } }
+      damageType:
+        type: damageType
+        in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']"
+    effects:
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle)"
+        do:
+          - if: "!(damageType in ['poison', 'psychic']) && amount >= rig.threshold"
+            then:
+              - set: { rig.hp: "max(0, rig.hp - amount)" }
+
+  repairShip:
+    doc: >-
+      Repairs a berthed ship, 1 Hit Point a day for 20 GP, or twice as much in half the time and price where hands and
+      supplies are abundant.
+    actor: creature
+    params:
+      vehicle: { type: string, in: "['']" }
+      days: { type: int, range: { min: 1, max: 1000 } }
+      abundant: { type: bool, in: "[false, true]" }
+    effects:
+      - each: rig
+        in: "all.vehicle.filter(v, v.id == vehicle)"
+        do:
+          - let: { points: "min(rig.hpMax - rig.hp, days * (abundant ? 2 : 1))" }
+          - call: pay
+            with: { who: actor, cp: "points * (abundant ? 1000 : 2000)" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { rig.hp: "rig.hp + points" }
+              - call: passTime
+                with: { seconds: "86400 * (abundant ? ceilDiv(points, 2) : points)" }
+
+  stash:
+    doc: Put something it holds into a container it holds.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      container: { type: string, in: "['']" }
+    effects:
+      - each: box
+        in: "actor.holds.filter(i, i.id == container && i.holdsWeight > 0)"
+        do:
+          - each: goods
+            in: "actor.holds.filter(i, i.id == item && i.id != box.id)"
+            do:
+              - let:
+                  weighs: "([0] + box.contains.map(i, i.weight)).sum() + goods.weight"
+                  fills: "([0] + box.contains.map(i, i.volume)).sum() + goods.volume"
+              - let: { over: "weighs > box.holdsWeight || (box.holdsVolume > 0 && fills > box.holdsVolume)" }
+              - if: "!over"
+                then:
+                  - unlink: { rel: holds, from: actor, to: goods }
+                  - link: { rel: contains, from: box, to: goods }
+                  - set: { actor.doffed: "actor.doffed.filter(i, i != goods.id)" }
+                else:
+                  - if: box.extradimensional
+                    then:
+                      - call: discard
+                        with: { item: goods }
+                      - call: rupture
+                        with: { item: box }
+
+  retrieve:
+    doc: Take something out of a container it holds. From an extradimensional one that takes a Utilize action.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: box
+        in: "actor.holds.filter(i, i.contains.exists(j, j.id == item))"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "box.extradimensional && actor.acting ? 'utilize' : 'free'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - each: goods
+                in: "box.contains.filter(j, j.id == item)"
+                do:
+                  - unlink: { rel: contains, from: box, to: goods }
+                  - call: takeUp
+                    with: { who: actor, item: goods }

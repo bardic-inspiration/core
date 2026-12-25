@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 
 behaviors:
   hunter:
@@ -49,7 +49,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -114,7 +114,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -184,7 +184,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -260,7 +260,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -315,7 +315,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -385,7 +385,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -469,7 +469,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0
@@ -538,7 +538,7 @@ behaviors:
       grapple: -1
       shove: -1
       helpAttack: -1
-      escape: 130
+      breakGrapple: 130
       release: -1
       braceStr: 1
       braceDex: 0

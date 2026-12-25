@@ -2,7 +2,7 @@
 # them a worg, which is Large. The yard has a pit, a low wall, rubble, stairs and a ladder: maps/gatehouse.yaml.
 format: 4
 scenario: { id: gatehouse, title: The gatehouse }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 
 seats:
   vanguard: { behavior: defender }
