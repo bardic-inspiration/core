@@ -571,8 +571,8 @@ signals:
     params: { caster: creature, spell: spell, level: int, origin: cell, aim: cell, size: int, extra: int, total: int, more: int, damageType: damageType }
     doc: An area has been over the ground, after the creatures in it.
   spell.cast:
-    params: { caster: creature, spell: spell, level: int, heard: bool, shown: bool }
-    returns: { countered: bool }
+    params: { caster: creature, spell: spell, level: int, pool: slotPool, heard: bool, shown: bool }
+    returns: { countered: bool, spoiled: bool }
     doc: >-
       A spell has been cast and has not yet taken effect. A reaction may counter it. `heard` when it has a Verbal
       component, and `shown` when it has any component to be seen casting.
@@ -835,25 +835,26 @@ procedures:
         then:
           - set: { caster.slotSpent: true }
       - emit: spell.cast
-        with: { caster: caster, spell: spell, level: level, heard: heard, shown: shown, countered: false }
-        as: { stopped: countered }
-      - let: { works: "!stopped" }
+        with: { caster: caster, spell: spell, level: level, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
+        as: { stopped: countered, botched: spoiled }
+      # A countered spell keeps its slot, and one the caster spoils does not.
+      - let: { works: "!stopped && !botched", spent: "!stopped" }
       - if: "via != '' && !(via in caster.castingAs)"
         then:
           - emit: spell.drawn
             with: { caster: caster, via: via, spell: spell, level: level, countered: stopped, failed: false }
             as: { lost: failed }
-          - let: { works: "works && !lost" }
-      - if: "!works && slotted"
+          - let: { works: "works && !lost", spent: "spent && !lost" }
+      - if: "!spent && slotted"
         then:
           - set: { caster.slotSpent: false }
-      - if: "works && pool == 'slot'"
+      - if: "spent && pool == 'slot'"
         then:
           - set: { "caster.slotsSpent[string(level)]": "1 + (string(level) in caster.slotsSpent ? caster.slotsSpent[string(level)] : 0)" }
-      - if: "works && pool == 'pact'"
+      - if: "spent && pool == 'pact'"
         then:
           - set: { caster.pactSpent: "caster.pactSpent + 1" }
-      - if: "works && pool == 'free'"
+      - if: "spent && pool == 'free'"
         then:
           - let: { key: "castsLeft(caster, castKey(caster.castFrom, spell.id)) ? castKey(caster.castFrom, spell.id) : spell.id" }
           - set: { "caster.usesSpent[key]": "1 + (key in caster.usesSpent ? caster.usesSpent[key] : 0)" }
@@ -863,7 +864,18 @@ procedures:
           - if: "used.size() > 0"
             then:
               - destroy: used[0]
-      - if: "works && !game.inert && spell.endsOnRecast"
+      - if: works
+        then:
+          - call: takeHold
+            with: { caster: caster, spell: spell, level: level, pool: pool }
+
+  takeHold:
+    doc: >-
+      A spell that has been cast, or one that takes effect without a casting of its own, begins to last: the earlier one
+      it replaces ends, and it takes the caster's Concentration.
+    params: { caster: creature, spell: spell, level: int, pool: slotPool }
+    do:
+      - if: "!game.inert && spell.endsOnRecast"
         then:
           - each: old
             in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
@@ -871,11 +883,11 @@ procedures:
               - call: endSpell
                 with: { work: old }
       # A new Concentration spell ends the old one.
-      - if: "works && !game.inert && concentrates(spell, level) && !game.unheld"
+      - if: "!game.inert && concentrates(spell, level) && !game.unheld"
         then:
           - call: breakConcentration
             with: { who: caster }
-      - if: "works && !game.inert && spell.lasts > 0"
+      - if: "!game.inert && spell.lasts > 0"
         then:
           - create:
               kind: ongoing
@@ -1213,6 +1225,10 @@ procedures:
                 as: { shut: blocked }
               - let: { take: "!shut" }
           # It is asked only about those it knows of, so the question gives no one away.
+          # A spell that takes only so many takes none its caster doesn't know of.
+          - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
+            then:
+              - let: { take: false }
           - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }

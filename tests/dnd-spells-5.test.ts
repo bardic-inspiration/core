@@ -86,7 +86,7 @@ describe('Sleet Storm', () => {
 describe('Slow', () => {
   const slowed = (rolls: number[] = []) => {
     const match = duel(['slow'], [1, ...rolls], { at: [2, 2], wields: ['club'] });
-    cast(match, 'slow');
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
     return match;
   };
   it('takes 2 from Armor Class and Dexterity saves, and the Reaction, and halves Speed', () => {
@@ -103,18 +103,40 @@ describe('Slow', () => {
 
   it('gives one attack with the Attack action', () => {
     const match = duel(['slow'], [1, 1, 3], { at: [2, 2], wields: ['club'], fields: { ...BLUE, attacksPerAction: 3 } });
-    cast(match, 'slow');
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
     passTurn(match, 'a');
     act(match, 'b', 'attack', { target: 'a' });
     expect(fields(match, 'b').attacksLeft).toBe(0);
   });
 
   it('fails a gestured spell one time in four, and the slot goes with it', () => {
-    const match = duel(['slow', 'fire-bolt'], [1, 25], { at: [6, 2], knows: ['fire-bolt'], fields: { ...BLUE, castsAs: 1 } });
-    cast(match, 'slow');
+    const match = duel(['slow', 'magic-missile'], [1, 25], { at: [6, 2], knows: ['magic-missile'], fields: { ...BLUE, castsAs: 1, noMaterial: true } }, { knows: ['slow'] });
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
     passTurn(match, 'a');
-    act(match, 'b', 'cast', { spell: 'fire-bolt', target: 'a' });
-    expect(lost(match, 'a')).toBe(0);
+    act(match, 'b', 'cast', { spell: 'magic-missile', target: 'a', slot: 1 });
+    expect([lost(match, 'a'), fields(match, 'b').slotsSpent['1']]).toEqual([0, 1]);
+  });
+
+  it('takes up to six creatures of its choice in a 40-foot Cube', () => {
+    const who = (id: string, at: [number, number]) => ({ id, side: 'blue', at });
+    const match = table([
+      { id: 'a', side: 'red', at: [0, 2], knows: ['slow'], fields: { castsAs: 5, noMaterial: true } },
+      ...Array.from({ length: 7 }, (_, i) => who(`b${i}`, [3 + (i % 4), 1 + Math.floor(i / 4)])),
+      who('far', [14, 2]),
+    ], { initiative: [20, 1, 1, 1, 1, 1, 1, 1, 1], entities: spellEntities(['slow']), rolls: Array(8).fill(1) });
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b0' });
+    const slowed = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'far'].filter((id) => value(match, id, 'pace') === 15);
+    expect([slowed.length, slowed.includes('far')]).toEqual([6, false]);
+  });
+
+  it('takes no slot for an item spell, which needs no gesture', () => {
+    const rod = { id: 'rod', kind: 'item', fields: { name: 'rod', spells: ['fire-bolt'] } };
+    const match = duel(['slow', 'fire-bolt'], [1, 15, 4], { at: [6, 2], fields: { ...BLUE, castsAs: 1 } }, { knows: ['slow'] },
+      { entities: [rod], links: [{ rel: 'holds', from: 'b', to: 'rod' }] });
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
+    passTurn(match, 'a');
+    act(match, 'b', 'cast', { spell: 'fire-bolt', via: 'rod', target: 'a' });
+    expect(lost(match, 'a')).toBeGreaterThan(0);
   });
 
   it('ends on one that succeeds at the end of its turn', () => {

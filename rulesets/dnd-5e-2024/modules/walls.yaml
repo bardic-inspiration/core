@@ -157,26 +157,33 @@ intents:
         as: { works: works }
       - if: works
         then:
-          # Which way it runs, and to which side it pushes, is asked once the casting stands.
-          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
-          - prompt:
-              agent: actor
-              offer: [runWall]
-              as: { run: way, side: flank }
-              default: { way: "'south'", flank: "1" }
-          - withdraw: { to: actor, report: raising, key: "'raising'" }
-          - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == actor && w.spell.id == spell.id)" }
-          - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
-          - if: "mine.size() > 0 && inBounds(middle)"
-            then:
-              - call: raiseWall
-                with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+          - call: putUpWall
+            with: { caster: actor, spell: spell, at: at, up: up }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
 procedures:
+  putUpWall:
+    doc: Asks which way a wall that now lasts runs, and raises it.
+    params: { caster: creature, spell: spell, at: cell, up: int }
+    do:
+      # Which way it runs, and to which side it pushes, is asked once the casting stands.
+      - observe: { to: caster, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
+      - prompt:
+          agent: caster
+          offer: [runWall]
+          as: { run: way, side: flank }
+          default: { way: "'south'", flank: "1" }
+      - withdraw: { to: caster, report: raising, key: "'raising'" }
+      - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == caster && w.spell.id == spell.id)" }
+      - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
+      - if: "mine.size() > 0 && inBounds(middle)"
+        then:
+          - call: raiseWall
+            with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+
   raiseWall:
     params: { work: ongoing, at: cell, run: wallRun, side: int }
     do:

@@ -2,7 +2,7 @@
 format: 4
 module: { id: spells-5-wish, title: "Wish and Simulacrum" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, summons, toolbox]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
 
 kinds:
   creature:
@@ -49,6 +49,15 @@ procedures:
       - call: declare
         with: { caster: caster, spell: spell, level: level, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
+
+  wishFor:
+    doc: >-
+      The spell a Wish duplicates takes effect with no casting of its own, so nothing answers it as a spell being cast.
+      It begins to last, as any spell does.
+    params: { caster: creature, spell: spell }
+    do:
+      - call: takeHold
+        with: { caster: caster, spell: spell, level: spell.level, pool: "'none'" }
 
 reactions:
   - on: spell.cast
@@ -102,11 +111,15 @@ intents:
   wishSpell:
     doc: >-
       Wish's basic use: the effect of any other spell of level 8 or lower, with none of its requirements, at a creature
-      it can see.
+      it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
     actor: creature
     params:
       wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
-      spell: { type: spell, in: "all.spell.filter(s, s.level <= 8 && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'area'] && s.id != 'wish')" }
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+            && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
       slot:
         type: int
@@ -118,7 +131,13 @@ intents:
         in: >-
           cel.bind(m, reports.magicState[0].fields,
             poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)" }
+      variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, spell.reach == 'self' && spell.form != 'area' ? c.key == reports.known[0].fields.self
+            : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
@@ -129,16 +148,99 @@ intents:
         as: { works: works }
       - if: works
         then:
+          - call: wishFor
+            with: { caster: actor, spell: spell }
           - each: victim
             in: "targets(target)"
             do:
-              - if: "spell.form == 'area'"
+              - call: choose
+                with: { caster: actor, spell: spell }
+                as: { form: picked }
+              - if: "form.form == 'area'"
                 then:
+                  - call: chooseType
+                    with: { caster: actor, spell: form }
+                    as: { damageType: chosen }
                   - call: spellArea
-                    with: { caster: actor, spell: spell, level: spell.level, from: "originAt(actor.pos, victim.pos)", aim: "originAt(actor.pos, victim.pos)", damageType: spell.damageType }
-                else:
+                    with:
+                      caster: actor
+                      spell: form
+                      level: form.level
+                      from: "form.reach == 'self' ? actor.pos : originAt(actor.pos, victim.pos)"
+                      aim: "form.reach == 'self' ? victim.pos : originAt(actor.pos, victim.pos)"
+                      damageType: damageType
+              - if: "form.form == 'shape'"
+                then:
+                  - call: reshape
+                    with: { caster: actor, spell: form, variant: variant, target: victim }
+              - if: "!(form.form in ['area', 'shape'])"
+                then:
                   - call: resolveSpell
-                    with: { caster: actor, spell: spell, level: spell.level, target: victim }
+                    with: { caster: actor, spell: form, level: form.level, target: victim }
+          - call: lapse
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wishPlace:
+    doc: >-
+      Wish's basic use for a spell aimed at a place: what it brings, the wall it raises, the ground it changes or the
+      space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
+    actor: creature
+    params:
+      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      spell:
+        type: spell
+        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+      variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
+      at:
+        type: cell
+        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(q, inBounds(q) && !solid(q) && lineOfSight(reports.me[0].fields.pos, q))"
+      up: { type: int, range: { min: 0, max: 100, step: 5 } }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - call: wishFor
+            with: { caster: actor, spell: spell }
+          - if: "spell.form == 'summon'"
+            then:
+              - call: summon
+                with: { caster: actor, spell: spell, variant: variant, to: at }
+          - if: "spell.form == 'wall'"
+            then:
+              - call: putUpWall
+                with: { caster: actor, spell: spell, at: at, up: up }
+          - if: "spell.form == 'ground'"
+            then:
+              - each: square
+                in: "cellsWithin(at, spell.size).filter(p, cellAt(p).terrain == 'open')"
+                do:
+                  - at: square
+                    set: { terrain: spell.leaves }
+          - if: "spell.form == 'step' && fits(at, actor.squares, actor.digs)"
+            then:
+              - call: arrive
+                with: { who: actor, to: at }
+          - call: lapse
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
@@ -370,4 +472,4 @@ intents:
                 with: { target: it, amount: points }
 
 menus:
-  turn: [wishSpell, wishHealth, wishResist, wishImmunity]
+  turn: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]

@@ -23,6 +23,29 @@ describe('Wish', () => {
     expect(lost(match, 'b')).toBe(3);
   });
 
+  it('duplicates one that lasts, which takes its Concentration and runs out in its own time', () => {
+    const veil = { id: 'veil', kind: 'spell', fields: { name: 'veil', level: 2, form: 'bestow', reach: 'self', acBonus: 2, concentration: true, lasts: 60 } };
+    const match = wisher([], [], {}, {}, { entities: [veil] });
+    const before = value(match, 'a', 'armorClass') as number;
+    act9(match, 'wishSpell', { spell: 'veil', target: 'a' });
+    expect([value(match, 'a', 'armorClass'), value(match, 'a', 'concentrating'), fields(match, 'a').stressed ?? false]).toEqual([before + 2, true, false]);
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(value(match, 'a', 'armorClass')).toBe(before);
+  });
+
+  it('duplicates a spell that raises a wall', () => {
+    const match = wisher(['wall-of-force']);
+    act9(match, 'wishPlace', { spell: 'wall-of-force', at: { x: 8, y: 2, z: 0 }, up: 0, variant: '' });
+    act(match, 'a', 'runWall', { run: 'south', side: 1 });
+    expect(state(match, "all.ongoing.exists(w, w.spell.id == 'wall-of-force' && w.placed && w.concentration)")).toBe(true);
+  });
+
+  it('duplicates a spell that brings a creature', () => {
+    const match = wisher(['unseen-servant'], [], {}, {}, { blocks: spellEntities(['unseen-servant-stats']), links: [{ rel: 'calls', from: 'unseen-servant', to: 'unseen-servant-stats' }] });
+    act9(match, 'wishPlace', { spell: 'unseen-servant', at: { x: 2, y: 3, z: 0 }, up: 0, variant: 'unseen-servant-stats' });
+    expect(state(match, "all.ongoing.exists(w, w.spell.id == 'unseen-servant' && w.raises.size() == 1)")).toBe(true);
+  });
+
   it('restores all Hit Points to those it is wished on, and ends what Greater Restoration ends', () => {
     const match = wisher([], STRESS, { fields: { hp: 3, exhaustion: 2 }, has: 'charmed' });
     act9(match, 'wishHealth');

@@ -17,7 +17,7 @@ entries:
     fields: { classes: [druid, sorcerer, wizard], name: Sleet Storm, level: 3, school: conjuration, form: area, shape: cylinder, size: 20, height: 40, range: 150, material: true, shroud: heavy, leaves: difficult, douses: true, onAppear: false, triggers: [enter, startTurn], save: dex, applies: prone, stays: true, breaksFocus: true, concentration: true, lasts: 60 }
   slow:
     kind: spell
-    fields: { classes: [bard, sorcerer, wizard], name: Slow, level: 3, school: transmutation, form: save, range: 120, material: true, targets: 6, save: wis, halvesSpeed: true, acBonus: -2, saveBonus: -2, saveBonusTo: [dex], noReactions: true, oneOf: true, oneAttack: true, somaticFails: 25, resaveEnd: true, concentration: true, lasts: 60 }
+    fields: { classes: [bard, sorcerer, wizard], name: Slow, level: 3, school: transmutation, form: area, shape: cube, size: 40, range: 120, material: true, chooses: true, atMost: 6, save: wis, halvesSpeed: true, acBonus: -2, saveBonus: -2, saveBonusTo: [dex], noReactions: true, oneOf: true, oneAttack: true, somaticFails: 25, resaveEnd: true, concentration: true, lasts: 60 }
   sorcerous-burst:
     kind: spell
     fields: { classes: [sorcerer], name: Sorcerous Burst, level: 0, school: evocation, form: attack, range: 120, dice: 1, die: 8, damageType: fire, damageTypes: [acid, cold, fire, lightning, poison, psychic, thunder], ownDice: true, explodes: true }

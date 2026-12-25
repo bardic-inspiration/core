@@ -234,23 +234,16 @@ reactions:
       - call: turnOneOf
         with: { who: who }
   - on: spell.cast
-    doc: A gesture made too slowly loses the spell, and the slot with it.
-    when: "spell.somatic && caster.effects.size() > 0"
+    doc: A gesture made too slowly loses the spell. An item's spell needs no gesture of its holder.
+    when: "spell.somatic && pool != 'item' && caster.effects.size() > 0"
     do:
       - each: boon
         in: "caster.boons.filter(b, b.somaticFails > 0)"
         do:
           - roll: { as: luck, d: 100 }
-          - if: "luck <= boon.somaticFails && !countered"
+          - if: "luck <= boon.somaticFails"
             then:
-              - let: { countered: true }
-              - if: "level > 0"
-                then:
-                  - if: "caster.slotsLeft[level] > 0"
-                    then:
-                      - set: { "caster.slotsSpent[string(level)]": "1 + (string(level) in caster.slotsSpent ? caster.slotsSpent[string(level)] : 0)" }
-                    else:
-                      - set: { caster.pactSpent: "caster.pactSpent + 1" }
+              - let: { spoiled: true }
   - on: turn.end
     when: "actor.effects.size() > 0"
     do:
