@@ -12,7 +12,7 @@
 # live hands to every player until the pot is paid. A folded hand is never shown.
 # Every hand's reports are withdrawn, and forgotten, when the hand is over.
 format: 4
-ruleset: { id: holdem, version: 0.5.1, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.5.2, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -20,6 +20,11 @@ space:
   grid: none
   places: [board, pot]
   map: { standard: table }
+
+uses:
+  - { pattern: deck }
+  # No limit: the least raise is the size of the last one, and the most is all in.
+  - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
 
 enums:
   street: [preflop, flop, turn, river, showdown, done]
@@ -36,10 +41,6 @@ globals:
   button: { type: int, default: -1, doc: The chair of the dealer button. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
-  deck: { type: list<int>, default: [], visible: false, doc: "The cards not yet dealt. It is never reported: it would give away the hole cards." }
-  bet: { type: int, default: 0, doc: What each player must have staked this street to stay in. }
-  minRaise: { type: int, default: 0, doc: The size of the last full raise; a raise must be at least as big. }
-  last: { type: int, default: 0, doc: The chair that acted last; play passes to its left. }
 
 kinds:
   player:
@@ -48,20 +49,13 @@ kinds:
       seat: seat
     fields:
       seat: { type: seat, public: true }
-      chair: { type: int, public: true, doc: "Position at the table, clockwise from 0." }
-      chips: { type: int, public: true }
       hole:
         type: list<int>
         default: []
         doc: "The two cards a player holds. Private: only the `hole` report tells them, and only to their owner, and at a contested showdown the `hands` report shows the live ones."
         # What an engine's view of a seat shows. No offer or score can read it.
         visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
-      staked: { type: int, default: 0, public: true, doc: Chips put in on this street. }
-      committed: { type: int, default: 0, public: true, doc: "Chips put in on this hand and not yet awarded." }
-      folded: { type: bool, default: false, public: true }
-      acted: { type: bool, default: false, public: true, doc: Has acted since the last full raise. }
     derived:
-      canAct: { type: bool, value: "!self.folded && self.chips > 0" }
       cards: { type: list<int>, value: "self.hole + game.board" }
       counts:
         type: list<int>
@@ -134,9 +128,6 @@ kinds:
                   : 10 + (hi >= 13 ? 6 : 0)
                     + (game.board.size() < 5 && self.hole.exists(c, self.cards.filter(d, d % 4 == c % 4).size() == 4) ? 14 : 0))))
     checks:
-      - { that: "self.chips >= 0 && self.staked >= 0 && self.committed >= 0", message: chips cannot go below zero }
-      - { that: "self.chair >= 0 && self.chair < all.player.size()", message: chairs are numbered from 0 }
-      - { that: "all.player.filter(p, p.chair == self.chair).size() == 1", message: two players cannot share a chair }
       - { that: "self.hole.size() <= 2", message: a player holds at most two cards }
 
 reports:
@@ -150,10 +141,6 @@ reports:
   board:
     # The cards face up on the table, told to every player each time one is dealt.
     fields: { cards: "list<int>" }
-  bets:
-    # What the player about to act faces. The chips each player has staked and committed are public.
-    recall: false
-    fields: { bet: int, minRaise: int }
   hands:
     # One live hand shown at a contested showdown, told to every player. Keyed by the player, it is withdrawn and forgotten once the pot is paid.
     fields: { player: string, cards: "list<int>" }
@@ -162,28 +149,13 @@ signals:
   pot.win: { params: { player: player, amount: int }, doc: "A pot or a side pot goes to a player." }
 
 procedures:
-  draw:
-    doc: Takes one card at random from the cards not yet dealt.
-    returns: { card: int }
-    do:
-      - roll: { as: pick, d: "game.deck.size()" }
-      - let: { card: "game.deck[pick - 1]" }
-      - set: { game.deck: "game.deck.filter(c, c != card)" }
-
-  pay:
-    doc: Moves chips from a player's stack into the pot.
-    params: { player: player, amount: int }
-    do:
-      - set:
-          player.chips: "player.chips - amount"
-          player.staked: "player.staked + amount"
-          player.committed: "player.committed + amount"
-
   dealHand:
     doc: Moves the button, posts the blinds, and deals two cards each.
     do:
       # The street is set first: a scenario reads `done` as "between hands".
-      - set: { game.street: "'preflop'", game.hand: "game.hand + 1", game.deck: "range(52)", game.board: "[]" }
+      - set: { game.street: "'preflop'", game.hand: "game.hand + 1" }
+      - call: shuffle
+      - set: { game.board: "[]" }
       - each: player
         in: all.player
         do:
@@ -225,11 +197,9 @@ procedures:
     doc: Opens a new street and deals its board cards. Play starts on the button's left.
     params: { street: street }
     do:
-      - set: { game.street: street, game.bet: 0, game.minRaise: game.bigBlind, game.last: game.button }
-      - each: player
-        in: all.player
-        do:
-          - set: { player.staked: 0, player.acted: false }
+      - set: { game.street: street }
+      - call: newRound
+        with: { minRaise: game.bigBlind, last: game.button }
       - each: dealt
         in: "range(street == 'flop' ? 3 : 1)"
         do:
@@ -243,26 +213,6 @@ procedures:
           - if: "!player.folded"
             then:
               - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength } }
-
-  bettingRound:
-    doc: >-
-      Play passes clockwise until everyone still in has matched the bet and
-      has acted since the last full raise. A player who is all in is skipped.
-    do:
-      - while: >-
-          all.player.filter(p, !p.folded).size() > 1
-          && all.player.exists(p, p.canAct
-            && (p.staked < game.bet || (!p.acted && all.player.filter(q, q.canAct).size() > 1)))
-        do:
-          - let:
-              n: "all.player.size()"
-              waiting: "all.player.filter(p, p.canAct && (p.staked < game.bet || !p.acted))"
-          - let: { next: "sortBy(waiting, waiting.map(p, (p.chair - game.last - 1 + n) % n)).first()" }
-          - observe: { to: next, report: bets, key: "'bets'", with: { bet: game.bet, minRaise: game.minRaise } }
-          - prompt:
-              agent: next
-              offer: [fold, check, call, raise, allIn]
-          - set: { game.last: next.chair }
 
   showdown:
     doc: >-
@@ -320,68 +270,6 @@ procedures:
           - withdraw: { to: watcher, report: board }
           - forget: { to: watcher, report: board }
           - withdraw: { to: watcher, report: bets }
-
-intents:
-  fold:
-    actor: player
-    gate: "actor.staked < reports.bets[0].fields.bet"
-    effects:
-      - set: { actor.folded: true, actor.acted: true }
-
-  check:
-    actor: player
-    gate: "actor.staked == reports.bets[0].fields.bet"
-    effects:
-      - set: { actor.acted: true }
-
-  call:
-    doc: Match the bet, or go all in for less.
-    actor: player
-    gate: "actor.staked < reports.bets[0].fields.bet"
-    effects:
-      - call: pay
-        with: { player: actor, amount: "min(actor.chips, game.bet - actor.staked)" }
-      - set: { actor.acted: true }
-
-  raise:
-    doc: >-
-      Bet or raise so that the stake for the street is `to`, from the minimum
-      raise up to all in.
-    actor: player
-    params:
-      to:
-        type: int
-        range:
-          min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
-          max: "actor.staked + actor.chips"
-    gate:
-      - "!actor.acted"
-      - "all.player.exists(p, p.id != actor.id && p.canAct)"
-    effects:
-      - if: "to - game.bet >= game.minRaise"
-        then:
-          - set: { game.minRaise: "to - game.bet" }
-          - each: other
-            in: "all.player.filter(p, p.id != actor.id)"
-            do:
-              - set: { other.acted: false }
-      - call: pay
-        with: { player: actor, amount: "to - actor.staked" }
-      - set: { game.bet: to, actor.acted: true }
-
-  allIn:
-    doc: Go all in for less than a minimum raise; does not reopen the betting.
-    actor: player
-    gate:
-      - "!actor.acted"
-      - "all.player.exists(p, p.id != actor.id && p.canAct)"
-      - "actor.staked + actor.chips > reports.bets[0].fields.bet"
-      - "actor.staked + actor.chips < reports.bets[0].fields.bet + reports.bets[0].fields.minRaise"
-    effects:
-      - let: { to: "actor.staked + actor.chips" }
-      - call: pay
-        with: { player: actor, amount: "actor.chips" }
-      - set: { game.bet: to, actor.acted: true }
 
 flow:
   # The scenario says when the match ends; the ruleset only knows how to play a hand.
