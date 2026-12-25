@@ -3,7 +3,7 @@
 # reacts to `class.gained`. None of them is named here.
 format: 4
 module: { id: characters, title: Characters }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -14,7 +14,7 @@ enums:
      abyssal, celestial, deepSpeech, druidic, infernal, primordial, sylvan, thievesCant, undercommon]
   originPart: [background, species]
   scoreMethod: [standardArray, random, pointCost]
-  # Where a chosen spell goes: prepared (cantrips among them), what may be prepared from, or always prepared.
+  # Where a spell goes: prepared and counted (cantrips among them), learned to prepare from, or always prepared.
   spellHow: [known, spellbook, always]
 
 tables:
@@ -93,6 +93,17 @@ kinds:
     checks:
       - { that: "self.classOrder.size() == 0 || self.characterLevel <= 20", message: a character has no level above 20 in its classes }
       - { that: "self.classOrder.size() == self.classOrder.distinct().size()", message: a class is listed once }
+      # What play changes is what is prepared, so an import holds that to what the build lets it prepare. This is one check,
+      # since each is worked out for every creature.
+      - that: >-
+          self.classOrder.size() == 0 || (
+            self.knows.all(s, self.preparedBy.exists(k, s.id in self.preparedBy[k]))
+              && self.preparedBy.all(k, k in self.castingAs
+                && self.preparedBy[k].size() == self.preparedBy[k].distinct().size()
+                && self.preparedBy[k].all(i, self.knows.exists(s, s.id == i && preparable(self, k, s)))
+                && cel.bind(cantrips, self.knows.filter(s, s.level == 0 && s.id in self.preparedBy[k]).size(),
+                  cantrips <= self.cantripMax[k] && self.preparedBy[k].size() - cantrips <= self.prepareMax[k])))
+        message: "a character has prepared from each class only what that class lets it prepare, and no more than its level allows"
       - { that: "self.expertise.size() == self.expertise.distinct().size()", message: Expertise in a skill is had once }
 
 relations:
@@ -114,9 +125,10 @@ reports:
   languagePick:
     recall: false
     fields: { from: "list<language>" }
+  # Spells to choose one of, for what it has them from: to have, or to give up where they are `leaving`.
   spellPick:
     recall: false
-    fields: { from: "list<string>" }
+    fields: { source: string, from: "list<string>", leaving: bool }
   abilityPick:
     recall: false
     fields: { from: "list<ability>", score: int }
@@ -140,6 +152,9 @@ signals:
   origin.due:
     params: { creature: creature, part: originPart }
     doc: A new character is to choose its background or its species.
+  downtime.due:
+    params: { creature: creature }
+    doc: A character in a build has taken its levels. What it does between adventures that a build is to prove comes here.
   feat.due:
     params: { creature: creature, boon: bool }
     doc: A class gives a feat, or at level 19 an Epic Boon or another feat.
@@ -203,6 +218,8 @@ procedures:
           - call: takeLevel
             with: { creature: creature }
             as: { more: took }
+      - emit: downtime.due
+        with: { creature: creature }
       - if: new
         then:
           - set: { creature.hp: creature.hpMax }
@@ -331,45 +348,100 @@ procedures:
               - prompt: { agent: creature, offer: [pickLanguage] }
               - withdraw: { to: creature, report: languagePick, key: "'language'" }
 
-  learnSpell:
-    params: { creature: creature, id: string, how: spellHow }
+  grantCasting:
+    doc: >-
+      Lets a creature have spells from a source, cast with an ability. They count as those of the class `cls`, which its
+      lists and Spellcasting Focus follow, or of none (''). It comes before anything is learned from there.
+    params: { creature: creature, source: spellSource, ability: ability, cls: string }
     do:
+      - set: { "creature.castingAs[string(source)]": ability, "creature.sourceClass[string(source)]": cls }
+
+  grantFreeCast:
+    doc: Lets a creature cast a spell it has from a source so many times a day with no slot.
+    params: { creature: creature, source: spellSource, id: string, uses: int }
+    do:
+      - set: { "creature.perDay[string(source) + '/' + id]": uses }
+
+  learnSpell:
+    doc: >-
+      Gives a creature a spell from a source. One always prepared isn't counted, so where it was among those counted, that
+      leaves room for another.
+    params: { creature: creature, source: spellSource, id: string, how: spellHow }
+    do:
+      - let: { from: string(source) }
       - each: spell
         in: "all.spell.filter(s, s.id == id)"
         do:
-          - if: "how == 'known'"
-            then:
-              - link: { rel: knows, from: creature, to: spell }
-          - if: "how == 'spellbook'"
-            then:
-              - link: { rel: learned, from: creature, to: spell }
           - if: "how == 'always'"
             then:
-              - link: { rel: always, from: creature, to: spell }
+              - call: unprepare
+                with: { who: creature, source: from, spell: spell }
+              - if: "!(id in idsOf(creature.alwaysBy, from))"
+                then:
+                  - set: { "creature.alwaysBy[from]": "idsOf(creature.alwaysBy, from) + [id]" }
+              - if: "!creature.always.exists(s, s.id == id)"
+                then:
+                  - link: { rel: always, from: creature, to: spell }
+          - if: "how != 'always' && !preparable(creature, from, spell)"
+            then:
+              - set: { "creature.learnedBy[from]": "idsOf(creature.learnedBy, from) + [id]" }
+              - if: "!creature.learned.exists(s, s.id == id)"
+                then:
+                  - link: { rel: learned, from: creature, to: spell }
+          - if: "how == 'known'"
+            then:
+              - call: prepare
+                with: { who: creature, source: from, spell: spell }
 
   learnSpells:
-    params: { creature: creature, ids: list<string>, how: spellHow }
+    params: { creature: creature, source: spellSource, ids: list<string>, how: spellHow }
     do:
       - each: id
         in: ids
         do:
           - call: learnSpell
-            with: { creature: creature, id: id, how: how }
+            with: { creature: creature, source: source, id: id, how: how }
+
+  forgetSpell:
+    doc: Takes a spell from a source away.
+    params: { creature: creature, source: spellSource, id: string }
+    do:
+      - let: { from: string(source) }
+      - each: spell
+        in: "all.spell.filter(s, s.id == id)"
+        do:
+          - call: unprepare
+            with: { who: creature, source: from, spell: spell }
+          - if: "id in idsOf(creature.learnedBy, from)"
+            then:
+              - set: { "creature.learnedBy[from]": "creature.learnedBy[from].filter(i, i != id)" }
+              - if: "!creature.learnedBy.exists(k, id in creature.learnedBy[k])"
+                then:
+                  - unlink: { rel: learned, from: creature, to: spell }
+          - if: "id in idsOf(creature.alwaysBy, from)"
+            then:
+              - set: { "creature.alwaysBy[from]": "creature.alwaysBy[from].filter(i, i != id)" }
+              - if: "!creature.alwaysBy.exists(k, id in creature.alwaysBy[k])"
+                then:
+                  - unlink: { rel: always, from: creature, to: spell }
 
   chooseSpells:
-    doc: "`count` of the spells `from` that it doesn't have that way yet, chosen one at a time, such as new cantrips."
-    params: { creature: creature, from: list<string>, count: int, how: spellHow }
+    doc: >-
+      `count` of the spells `from` that it doesn't have from the source yet, chosen one at a time: for a spellbook, or to
+      have always prepared. Those it prepares and counts are `fillSpells`'s.
+    params: { creature: creature, source: spellSource, from: list<string>, count: int, how: spellHow }
     do:
       - each: pick
         in: range(count)
         do:
           - let:
               had: >-
-                (how == 'known' ? creature.knows : how == 'spellbook' ? creature.learned : creature.always).map(s, s.id)
+                idsOf(creature.alwaysBy, string(source))
+                  + (how == 'spellbook' ? idsOf(creature.learnedBy, string(source)) : idsOf(creature.preparedBy, string(source)))
           - let: { open: "from.filter(i, !(i in had) && all.spell.exists(s, s.id == i))", picked: "''" }
           - if: "open.size() > 0"
             then:
-              - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+              - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: string(source), from: open, leaving: false } }
               - prompt:
                   agent: creature
                   offer: [pickSpell]
@@ -378,7 +450,58 @@ procedures:
               - let: { picked: chosePick }
               - withdraw: { to: creature, report: spellPick, key: "'spell'" }
               - call: learnSpell
-                with: { creature: creature, id: picked, how: how }
+                with: { creature: creature, source: source, id: picked, how: how }
+
+  fillSpells:
+    doc: >-
+      Has a creature choose cantrips and then spells of level 1 or higher `from` those given, until it has as many
+      prepared from the source as `cantripMax` and `prepareMax` say.
+    params: { creature: creature, source: spellSource, from: list<string> }
+    do:
+      - let:
+          k: string(source)
+          cantrips: "all.spell.filter(s, s.level == 0 && s.id in from).map(s, s.id)"
+          known: "creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, string(source))).size()"
+      - call: chooseSpells
+        with: { creature: creature, source: source, from: cantrips, count: "max(0, creature.cantripMax[k] - known)", how: "'known'" }
+      - let: { known: "creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, k)).size()" }
+      - call: chooseSpells
+        with: { creature: creature, source: source, from: "from.filter(i, !(i in cantrips))", count: "max(0, creature.prepareMax[k] - known)", how: "'known'" }
+
+  swapSpell:
+    doc: >-
+      Lets a creature replace one of the spells `out` that it has from a source with one of `into`, as a new level may. With
+      `sameLevel` the new one is of the level of the old.
+    params: { creature: creature, source: spellSource, out: list<string>, into: list<string>, how: spellHow, sameLevel: bool }
+    do:
+      - let:
+          fresh: "all.spell.filter(s, s.id in into && !(s.id in idsOf(creature.preparedBy, string(source))) && !(s.id in idsOf(creature.alwaysBy, string(source))))"
+      - let:
+          loose: >-
+            all.spell.filter(o, o.id in out && (o.id in idsOf(creature.preparedBy, string(source)) || o.id in idsOf(creature.alwaysBy, string(source)))
+              && fresh.exists(s, (s.level == 0) == (o.level == 0) && (!sameLevel || s.level == o.level)))
+      - if: "loose.size() > 0"
+        then:
+          - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: string(source), from: "loose.map(s, s.id)", leaving: true } }
+          - prompt:
+              agent: creature
+              offer: [keepSpells, forgetSpell]
+              as: { chosePick: picked }
+              default: { picked: "''" }
+          - let: { gone: chosePick }
+          - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+          - each: old
+            in: "loose.filter(s, s.id == gone)"
+            do:
+              - call: forgetSpell
+                with: { creature: creature, source: source, id: old.id }
+              - call: chooseSpells
+                with:
+                  creature: creature
+                  source: source
+                  from: "fresh.filter(s, (s.level == 0) == (old.level == 0) && (!sameLevel || s.level == old.level)).map(s, s.id)"
+                  count: 1
+                  how: how
 
   raiseAbility:
     doc: Raises an ability score, to no more than the creature's cap for it.
@@ -592,6 +715,22 @@ intents:
       - set: { actor.languages: "actor.languages + [language]" }
 
   pickSpell:
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellPick[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  keepSpells:
+    doc: Replace none of its spells.
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  forgetSpell:
+    doc: Give up a spell for another.
     actor: creature
     returns: { picked: string }
     params:

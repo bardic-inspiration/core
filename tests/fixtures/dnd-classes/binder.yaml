@@ -1,11 +1,13 @@
-# A test class: Pact Magic, a d8 Hit Die, and uses that all return on a Short Rest.
+# A test class: Pact Magic whose spells change only as it gains a level, a d8 Hit Die, and uses that all return on a
+# Short Rest.
 format: 4
 module: { id: binder, title: Binder }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:
   className: [binder]
+  spellSource: [binder]
   classFeature: [binderWhisper]
 
 kinds:
@@ -17,6 +19,9 @@ kinds:
       classHitDie: { sources: { binder: "c == 'binder' ? 8 : 0" } }
       classPrimary: { sources: { binder: "c == 'binder' && self.ability['cha'] >= 13" } }
       pactLevel: { sources: { binder: self.binderLevel } }
+      prepareLevel: { sources: { binder: "s == 'binder' ? min(5, ceilDiv(self.binderLevel, 2)) : 0" } }
+      prepareMax: { sources: { binder: "s == 'binder' && self.binderLevel > 0 ? 1 + self.binderLevel : 0" } }
+      cantripMax: { sources: { binder: "s == 'binder' && self.binderLevel > 0 ? 1 : 0" } }
       featureUses: { sources: { binder: "f == 'binderWhisper' && self.binderLevel > 0 ? 2 : 0" } }
       shortRestUses: { sources: { binder: "f == 'binderWhisper' && self.binderLevel > 0 ? 2 : 0" } }
 
@@ -27,7 +32,6 @@ reactions:
       - set: { creature.binderLevel: level }
       - if: "level == 1 && first"
         then:
-          - set: { creature.castingAbility: "'cha'" }
           - call: grantSaves
             with: { creature: creature, saves: "['wis', 'cha']" }
           - call: grantWeaponTraining
@@ -38,6 +42,18 @@ reactions:
         then:
           - call: grantArmorTraining
             with: { creature: creature, categories: "['light']" }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'binder'", ability: "'cha'", cls: "'binder'" }
+      # No rest changes its spells. A level may replace one, and then brings the new.
+      - let: { listed: "all.spell.filter(s, 'binder' in s.classes && s.level <= creature.prepareLevel['binder']).map(s, s.id)" }
+      - if: "level > 1"
+        then:
+          - call: swapSpell
+            with: { creature: creature, source: "'binder'", out: "idsOf(creature.preparedBy, 'binder')", into: listed, how: "'known'", sameLevel: false }
+      - call: fillSpells
+        with: { creature: creature, source: "'binder'", from: listed }
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due

@@ -1,0 +1,48 @@
+# A test class: a full caster with a spellbook, a d6 Hit Die, and a cantrip it may change after a Long Rest.
+format: 4
+module: { id: scribe, title: Scribe }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [scribe]
+  spellSource: [scribe]
+
+kinds:
+  creature:
+    fields:
+      scribeLevel: { type: int, default: 0 }
+    derived:
+      classLevels: { sources: { scribe: "c == 'scribe' ? self.scribeLevel : 0" } }
+      classHitDie: { sources: { scribe: "c == 'scribe' ? 6 : 0" } }
+      classPrimary: { sources: { scribe: "c == 'scribe' && self.ability['int'] >= 13" } }
+      casterLevel: { sources: { scribe: self.scribeLevel } }
+      prepareLevel: { sources: { scribe: "s == 'scribe' ? min(9, ceilDiv(self.scribeLevel, 2)) : 0" } }
+      prepareMax: { sources: { scribe: "s == 'scribe' && self.scribeLevel > 0 ? 1 + self.scribeLevel : 0" } }
+      cantripMax: { sources: { scribe: "s == 'scribe' && self.scribeLevel > 0 ? 1 : 0" } }
+      # It prepares from its book: any number after a Long Rest, and from level 5 one after a Short Rest.
+      keepsBook: { sources: { scribe: "s == 'scribe'" } }
+      longSwaps: { sources: { scribe: "s == 'scribe' ? 99 : 0" } }
+      shortSwaps: { sources: { scribe: "s == 'scribe' && self.scribeLevel >= 5 ? 1 : 0" } }
+      # A cantrip is replaced with any of its class's.
+      cantripSwaps: { sources: { scribe: "s == 'scribe' ? 1 : 0" } }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'scribe'"
+    do:
+      - set: { creature.scribeLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'scribe'", ability: "'int'", cls: "'scribe'" }
+      - let: { listed: "all.spell.filter(s, 'scribe' in s.classes && s.level <= creature.prepareLevel['scribe'])" }
+      # First the book, then what is prepared from it.
+      - call: chooseSpells
+        with: { creature: creature, source: "'scribe'", from: "listed.filter(s, s.level > 0).map(s, s.id)", count: "level == 1 ? 3 : 1", how: "'spellbook'" }
+      - call: fillSpells
+        with: { creature: creature, source: "'scribe'", from: "listed.filter(s, s.level == 0).map(s, s.id) + idsOf(creature.learnedBy, 'scribe')" }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, boon: "level == 19" }

@@ -2,7 +2,7 @@
 # objects in an area, and what divination can and can't find. A spell's content sets the fields.
 format: 4
 module: { id: spell-rules, title: Shared spell rules }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, toolbox]
 
 enums:
@@ -232,23 +232,27 @@ intents:
         in: >-
           all.spell.filter(s, s.form == 'rider' && s.id in reports.spellbook[0].fields.spells
             && (!reports.aiming[0].fields.distinct || !s.meleeRider))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       victim: { type: string, contact: contact, in: "[reports.aiming[0].fields.chosen[1]]" }
       roll: { type: string, in: "[reports.aiming[0].fields.spell]" }
     gate: "reports.me[0].fields.bonus > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -266,6 +270,8 @@ intents:
                 with: { caster: actor, spell: spell, target: foe }
               - emit: spell.aimed
                 with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -296,8 +302,12 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.atObjects && s.form == 'attack' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       thing: { type: string, in: "['']" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - each: it
         in: "all.thing.filter(t, t.id == thing)"
         do:
@@ -319,6 +329,8 @@ intents:
                 as: { total: total, second: more }
               - call: harmThing
                 with: { thing: it, amount: "total + spell.flat", damageType: spell.damageType }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
 
   identifySpell:
     doc: Ruled by the GM. Study the effects of an ongoing spell on a creature, and learn which it is on a DC 15 Arcana check.
@@ -352,25 +364,29 @@ intents:
         in: >-
           all.spell.filter(s, s.form == 'locate' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
             && !reports.me[0].fields.shaped && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       name:
         type: string
         in: "spell.seeks == '' ? recall.contact.map(c, c.key) : [spell.seeks]"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -394,6 +410,8 @@ intents:
                     feet: "feetBetween(actor.pos, actor.takes, near.pos, near.takes)"
             else:
               - observe: { to: actor, report: nothing, key: name, with: { target: name } }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

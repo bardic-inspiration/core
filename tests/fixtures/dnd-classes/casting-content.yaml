@@ -1,0 +1,48 @@
+# Spells for the tests of a character with several casting classes, some on the lists of two, and what brings them in.
+format: 4
+content: { id: test-casting, version: 0.22.0, title: Test casting spells }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+extensions: []
+entries:
+  # On two lists: the Adept's (Wisdom) and the Scribe's (Intelligence), or the Sentry's (Wisdom).
+  burn: { kind: spell, fields: { classes: [adept, scribe], name: Burn, level: 1, form: save, range: 60, save: dex, dice: 1, die: 6, damageType: fire } }
+  mend: { kind: spell, fields: { classes: [adept, sentry], name: Mend, level: 1, form: heal, reach: touch, dice: 1, die: 8, addsModifier: true } }
+  # The Scribe's.
+  ink: { kind: spell, fields: { classes: [scribe], name: Ink, level: 0, form: save, range: 60, save: dex, dice: 1, die: 6 } }
+  blot: { kind: spell, fields: { classes: [scribe], name: Blot, level: 0, form: attack, range: 60, dice: 1, die: 6 } }
+  quill: { kind: spell, fields: { classes: [scribe], name: Quill, level: 1, form: save, range: 60, save: dex, dice: 1, die: 6 } }
+  chain: { kind: spell, fields: { classes: [scribe], name: Chain, level: 1, form: save, range: 60, save: wis, applies: restrained, ends: saveAtTurnEnd, concentration: true, lasts: 60 } }
+  page: { kind: spell, fields: { classes: [scribe], name: Page, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  rune: { kind: spell, fields: { classes: [scribe], name: Rune, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  tome: { kind: spell, fields: { classes: [scribe], name: Tome, level: 2, form: heal, reach: touch, dice: 2, die: 8 } }
+  # The Sentry's.
+  watch: { kind: spell, fields: { classes: [sentry], name: Watch, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  guard: { kind: spell, fields: { classes: [sentry], name: Guard, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  post: { kind: spell, fields: { classes: [sentry], name: Post, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  # The Binder's.
+  hush: { kind: spell, fields: { classes: [binder], name: Hush, level: 0, form: attack, range: 60, dice: 1, die: 6 } }
+  oath: { kind: spell, fields: { classes: [binder], name: Oath, level: 1, form: save, range: 60, save: dex, dice: 1, die: 6 } }
+  pact: { kind: spell, fields: { classes: [binder], name: Pact, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  vow: { kind: spell, fields: { classes: [binder], name: Vow, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  debt: { kind: spell, fields: { classes: [binder], name: Debt, level: 1, form: heal, reach: touch, dice: 1, die: 8 } }
+  library:
+    kind: catalogue
+    fields: { name: Library }
+    links:
+      - { rel: offersSpells, to: burn }
+      - { rel: offersSpells, to: mend }
+      - { rel: offersSpells, to: ink }
+      - { rel: offersSpells, to: blot }
+      - { rel: offersSpells, to: quill }
+      - { rel: offersSpells, to: chain }
+      - { rel: offersSpells, to: page }
+      - { rel: offersSpells, to: rune }
+      - { rel: offersSpells, to: tome }
+      - { rel: offersSpells, to: watch }
+      - { rel: offersSpells, to: guard }
+      - { rel: offersSpells, to: post }
+      - { rel: offersSpells, to: hush }
+      - { rel: offersSpells, to: oath }
+      - { rel: offersSpells, to: pact }
+      - { rel: offersSpells, to: vow }
+      - { rel: offersSpells, to: debt }

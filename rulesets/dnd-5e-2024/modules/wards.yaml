@@ -4,7 +4,7 @@
 # Perception check against the caster's save DC. One set on an object breaks when the object is taken 10 feet away.
 format: 4
 module: { id: wards, title: Glyphs and alarms }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 kinds:
@@ -119,7 +119,7 @@ intents:
         in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1))"
         do:
           - call: abilityTest
-            with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
             as: { found: success }
           - if: found
             then:

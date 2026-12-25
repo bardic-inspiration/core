@@ -2,7 +2,7 @@
 # the caster sees. What it asks of the dead and what it gives back are its own fields.
 format: 4
 module: { id: revival, title: Bringing back the dead }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, toolbox]
 
 enums:
@@ -123,20 +123,21 @@ intents:
       via:
         type: string
         in: >-
-          (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, reports.me[0].fields.action, reports.me[0].fields.bonus) ? [''] : [])
+          (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, reports.me[0].fields.action, reports.me[0].fields.bonus)
+            ? reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id) : [])
             + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, reports.me[0].fields.action, reports.me[0].fields.bonus)).map(r, r.fields.item)
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+            cel.bind(levels, (via == '' || via in m.sources) ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level)
                 : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+            (via == '' || via in m.sources) ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot) : ['item'])
       body:
         type: string
         contact: remains
@@ -147,7 +148,7 @@ intents:
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: time }
       - call: declare
@@ -160,10 +161,8 @@ intents:
             do:
               - call: returnToLife
                 with: { caster: actor, spell: spell, target: dead }
-      - if: "via != ''"
-        then:
-          - emit: spell.done
-            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -172,21 +171,25 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.form == 'revive' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       body: { type: string, contact: remains, in: "reports.remains.map(r, r.key)" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -195,6 +198,8 @@ intents:
             do:
               - call: returnToLife
                 with: { caster: actor, spell: spell, target: dead }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

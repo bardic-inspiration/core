@@ -30,15 +30,19 @@ export function classRegistry(names: string[] = CLASSES, extra: Record<string, u
 export const registry = classRegistry();
 
 const hasAdept = (reg: Registry) => reg.intents.has('adeptStyle');
+/** The spells of `casting-content.yaml` come with the Scribe, whom only the tests of casting list. */
+const hasScribe = (reg: Registry) => (reg.enums.get('className') as readonly string[]).includes('scribe');
 
 export const contentFor = (reg: Registry): ContentLibrary => loadContent(reg, [
   readYaml(`rulesets/${NAME}/content/characters.yaml`),
-  ...['content', ...(hasAdept(reg) ? ['adept-content'] : [])]
+  ...['content', ...(hasAdept(reg) ? ['adept-content'] : []), ...(hasScribe(reg) ? ['casting-content'] : [])]
     .map((name) => ({ ...(readYaml(`${FIXTURES}/${name}.yaml`) as object), ruleset: { id: NAME, version: reg.version } })),
 ]);
 
 /** What brings the tests' weapons, armor and spells into a match. */
-const catalogues = (reg: Registry) => [{ id: 'stock', from: 'stock' }, ...(hasAdept(reg) ? [{ id: 'spellbook', from: 'spellbook' }] : [])];
+export const catalogues = (reg: Registry) => [
+  { id: 'stock', from: 'stock' }, ...(hasAdept(reg) ? [{ id: 'spellbook', from: 'spellbook' }] : []), ...(hasScribe(reg) ? [{ id: 'library', from: 'library' }] : []),
+];
 
 const scenario = (reg: Registry, id: string, extra: Record<string, unknown>) => ({
   format: 4, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },

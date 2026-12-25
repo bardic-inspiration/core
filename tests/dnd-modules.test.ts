@@ -26,7 +26,7 @@ describe('the modules of dnd-5e-2024', () => {
       core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'], characters: ['core', 'equipment', 'combat', 'magic'], lasting: ['core', 'equipment', 'combat', 'magic'], zones: ['core', 'equipment', 'combat', 'magic', 'lasting'], summons: ['core', 'equipment', 'combat', 'magic', 'lasting'], gear: ['core', 'equipment', 'combat', 'magic'],
       trade: ['core', 'equipment', 'combat', 'magic', 'gear'], toolbox: ['core', 'equipment', 'combat', 'magic', 'gear'],
       'ice-knife': ['core', 'equipment', 'combat', 'magic'],
-      'item-spells': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade'], 'spell-move': ['core', 'equipment', 'combat', 'magic', 'gear'], revival: ['core', 'equipment', 'combat', 'magic', 'toolbox'],
+      'item-spells': ['core', 'equipment', 'combat', 'magic', 'characters', 'gear', 'trade'], 'spell-move': ['core', 'equipment', 'combat', 'magic', 'gear'], revival: ['core', 'equipment', 'combat', 'magic', 'toolbox'],
       'spell-rules': ['core', 'equipment', 'combat', 'magic', 'gear', 'toolbox'], 'item-powers': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade', 'item-spells'],
       walls: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'], granted: ['core', 'equipment', 'combat', 'magic', 'lasting', 'gear', 'toolbox', 'spell-move'],
       readied: ['core', 'equipment', 'combat', 'magic', 'lasting'], wards: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'],

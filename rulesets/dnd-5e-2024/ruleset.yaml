@@ -9,7 +9,7 @@
 # ("SRD 5.2") by Wizards of the Coast LLC, available at
 # https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
 format: 4
-ruleset: { id: dnd-5e-2024, version: 0.21.0, title: D&D 5e (SRD 5.2) }
+ruleset: { id: dnd-5e-2024, version: 0.22.0, title: D&D 5e (SRD 5.2) }
 modules: [core, equipment, combat, magic, characters, lasting, zones, walls, summons, gear, trade, toolbox, ice-knife, item-spells, spell-move, revival, spell-rules, item-powers, granted, readied, wards, spellcraft, senses]
 
 # What homebrew may change. `x.+` allows additions directly under x and

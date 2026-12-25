@@ -1,11 +1,13 @@
-# A test class: a half caster with two primary abilities, a d10 Hit Die and Extra Attack.
+# A test class: a half caster that changes one prepared spell a Long Rest, with two primary abilities, a d10 Hit Die
+# and Extra Attack.
 format: 4
 module: { id: sentry, title: Sentry }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:
   className: [sentry]
+  spellSource: [sentry]
 
 kinds:
   creature:
@@ -16,6 +18,9 @@ kinds:
       classHitDie: { sources: { sentry: "c == 'sentry' ? 10 : 0" } }
       classPrimary: { sources: { sentry: "c == 'sentry' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
       halfCasterLevel: { sources: { sentry: self.sentryLevel } }
+      prepareLevel: { sources: { sentry: "s == 'sentry' && self.sentryLevel > 0 ? min(5, ceilDiv(self.sentryLevel, 4)) : 0" } }
+      prepareMax: { sources: { sentry: "s == 'sentry' && self.sentryLevel > 0 ? 1 + self.sentryLevel : 0" } }
+      longSwaps: { sources: { sentry: "s == 'sentry' ? 1 : 0" } }
       ownAttacksPerAction: { sources: { sentry: "self.sentryLevel >= 5 ? 2 : 0" } }
       ac: { sources: { sentry: "self.sentryLevel > 0 && self.ownAc == 0 && self.suit.size() == 0 ? 10 + self.mod['dex'] + self.mod['wis'] : 0" } }
       martialWith: { sources: { sentry: "self.sentryLevel > 0 && p == 'light'" } }
@@ -27,7 +32,6 @@ reactions:
       - set: { creature.sentryLevel: level }
       - if: "level == 1 && first"
         then:
-          - set: { creature.castingAbility: "'wis'" }
           - call: grantSaves
             with: { creature: creature, saves: "['str', 'dex']" }
           - call: grantWeaponTraining
@@ -38,6 +42,15 @@ reactions:
         then:
           - call: grantWeaponTraining
             with: { creature: creature, categories: "['simple']" }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'sentry'", ability: "'wis'", cls: "'sentry'" }
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'sentry'"
+          from: "all.spell.filter(s, 'sentry' in s.classes && s.level > 0 && s.level <= creature.prepareLevel['sentry']).map(s, s.id)"
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due
