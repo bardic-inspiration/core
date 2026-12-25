@@ -1,0 +1,87 @@
+# The standard starting position. The end conditions live here: checkmate wins,
+# and stalemate, repetition, the move count, bare material and agreement draw.
+format: 4
+scenario: { id: standard, title: Standard game }
+ruleset: { id: chess, version: 0.1.0 }
+
+seats:
+  white: { behavior: material }
+  black: { behavior: attacker }
+
+entities:
+  - { id: wr0, kind: piece, fields: { owner: white, type: rook, pos: [0, 0] } }
+  - { id: wn1, kind: piece, fields: { owner: white, type: knight, pos: [1, 0] } }
+  - { id: wb2, kind: piece, fields: { owner: white, type: bishop, pos: [2, 0] } }
+  - { id: wq3, kind: piece, fields: { owner: white, type: queen, pos: [3, 0] } }
+  - { id: wk4, kind: piece, fields: { owner: white, type: king, pos: [4, 0] } }
+  - { id: wb5, kind: piece, fields: { owner: white, type: bishop, pos: [5, 0] } }
+  - { id: wn6, kind: piece, fields: { owner: white, type: knight, pos: [6, 0] } }
+  - { id: wr7, kind: piece, fields: { owner: white, type: rook, pos: [7, 0] } }
+  - { id: wp0, kind: piece, fields: { owner: white, type: pawn, pos: [0, 1] } }
+  - { id: wp1, kind: piece, fields: { owner: white, type: pawn, pos: [1, 1] } }
+  - { id: wp2, kind: piece, fields: { owner: white, type: pawn, pos: [2, 1] } }
+  - { id: wp3, kind: piece, fields: { owner: white, type: pawn, pos: [3, 1] } }
+  - { id: wp4, kind: piece, fields: { owner: white, type: pawn, pos: [4, 1] } }
+  - { id: wp5, kind: piece, fields: { owner: white, type: pawn, pos: [5, 1] } }
+  - { id: wp6, kind: piece, fields: { owner: white, type: pawn, pos: [6, 1] } }
+  - { id: wp7, kind: piece, fields: { owner: white, type: pawn, pos: [7, 1] } }
+  - { id: br0, kind: piece, fields: { owner: black, type: rook, pos: [0, 7] } }
+  - { id: bn1, kind: piece, fields: { owner: black, type: knight, pos: [1, 7] } }
+  - { id: bb2, kind: piece, fields: { owner: black, type: bishop, pos: [2, 7] } }
+  - { id: bq3, kind: piece, fields: { owner: black, type: queen, pos: [3, 7] } }
+  - { id: bk4, kind: piece, fields: { owner: black, type: king, pos: [4, 7] } }
+  - { id: bb5, kind: piece, fields: { owner: black, type: bishop, pos: [5, 7] } }
+  - { id: bn6, kind: piece, fields: { owner: black, type: knight, pos: [6, 7] } }
+  - { id: br7, kind: piece, fields: { owner: black, type: rook, pos: [7, 7] } }
+  - { id: bp0, kind: piece, fields: { owner: black, type: pawn, pos: [0, 6] } }
+  - { id: bp1, kind: piece, fields: { owner: black, type: pawn, pos: [1, 6] } }
+  - { id: bp2, kind: piece, fields: { owner: black, type: pawn, pos: [2, 6] } }
+  - { id: bp3, kind: piece, fields: { owner: black, type: pawn, pos: [3, 6] } }
+  - { id: bp4, kind: piece, fields: { owner: black, type: pawn, pos: [4, 6] } }
+  - { id: bp5, kind: piece, fields: { owner: black, type: pawn, pos: [5, 6] } }
+  - { id: bp6, kind: piece, fields: { owner: black, type: pawn, pos: [6, 6] } }
+  - { id: bp7, kind: piece, fields: { owner: black, type: pawn, pos: [7, 6] } }
+
+end:
+  - at: blocked
+    when: "all.piece.exists(k, k.type == 'king' && k.owner == game.blocked && !(k.pos in k.stands))"
+    outcome:
+      result: "'win'"
+      winner: "seats.filter(s, s != game.blocked).first()"
+  - at: blocked
+    when: "game.blocked != ''"
+    outcome:
+      result: "'draw'"
+      reason: "'stalemate'"
+  - when: "game.resigned != ''"
+    outcome:
+      result: "'win'"
+      winner: "seats.filter(s, s != game.resigned).first()"
+      reason: "'resignation'"
+  - when: "game.agreed"
+    outcome:
+      result: "'draw'"
+      reason: "'agreement'"
+  - when: "game.claimed != ''"
+    outcome:
+      result: "'draw'"
+      reason: game.claimed
+  - when: "game.repeats >= 5"
+    outcome:
+      result: "'draw'"
+      reason: "'fivefold repetition'"
+  # A move that mates stands, so this waits until the side to move has one.
+  - when: "game.quiet >= 150 && all.piece.exists(p, p.owner == game.turn && p.moves.size() > 0)"
+    outcome:
+      result: "'draw'"
+      reason: "'seventy-five moves'"
+  # Bare kings, one knight, or bishops that all stand on one colour.
+  - when: >-
+      !all.piece.exists(p, p.type in ['pawn', 'rook', 'queen'])
+      && (all.piece.filter(p, p.type != 'king').size() <= 1
+        || (!all.piece.exists(p, p.type == 'knight')
+          && all.piece.filter(p, p.type == 'bishop').map(p, (p.pos.x + p.pos.y) % 2).distinct().size() == 1))
+    outcome:
+      result: "'draw'"
+      reason: "'insufficient material'"
+limits: { maxDecisions: 1000 }

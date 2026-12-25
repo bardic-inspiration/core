@@ -1,0 +1,47 @@
+# How the chess AI seats play. Neither looks ahead: each reads the board as it is.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: chess, version: 0.1.0 }
+
+helpers:
+  lead:
+    params: { side: seat }
+    type: int
+    value: "all.piece.map(p, p.owner == side ? tables.worth[p.type] : -tables.worth[p.type]).sum()"
+
+behaviors:
+  material:
+    doc: >-
+      Takes the most valuable piece it can, likes a queen, and would sooner not
+      stand where an enemy bears. Well behind, it asks for a draw, and it takes
+      one unless it is ahead.
+    scores:
+      move: >-
+        1 + all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum() * 10
+        + (becomes == 'queen' && piece.type == 'pawn' ? 80 : 0)
+        - (all.piece.exists(e, e.owner != piece.owner && e.pos != to && to in e.aim) ? tables.worth[piece.type] : 0)
+      offerDraw: "lead(actor.seat) <= -5 ? 500 : -1000000"
+      claimDraw: "lead(actor.seat) <= 0 ? 1000 : -1000000"
+      acceptDraw: "lead(actor.seat) <= 0 ? 1 : -1"
+      declineDraw: 0
+      resign: -1000000
+
+  attacker:
+    doc: >-
+      Presses toward the enemy king and takes what it meets, with little care for
+      its own pieces. It declines a draw unless it is behind, claims one only
+      then, and resigns when the game is far gone.
+    scores:
+      move: >-
+        4 * all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum()
+        + (becomes == 'queen' && piece.type == 'pawn' ? 40 : 0)
+        + all.piece.filter(k, k.type == 'king' && k.owner != piece.owner)
+          .map(k, max(abs(k.pos.x - piece.pos.x), abs(k.pos.y - piece.pos.y))
+            - max(abs(k.pos.x - to.x), abs(k.pos.y - to.y))).sum()
+        + (piece.type == 'pawn' ? 1 : 0)
+      offerDraw: -1000000
+      claimDraw: "lead(actor.seat) < 0 ? 1000 : -1000000"
+      acceptDraw: "lead(actor.seat) < 0 ? 1 : -1000000"
+      declineDraw: 0
+      resign: "lead(actor.seat) <= -20 ? 1000 : -1000000"
+    select: { mode: weighted, top: 4, temperature: 1.0 }
