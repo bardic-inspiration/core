@@ -12,7 +12,7 @@ enums:
   castTime: [action, bonus, reaction]
   # How a spell resolves. Spells are content; these are the parts the rules know, each with its numbers left open. A
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
-  spellForm: [attack, save, darts, heal, temporary, bestow, area, ward, counter, step, ground, summon, shape, special]
+  spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, ground, summon, shape, special]
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
@@ -208,6 +208,9 @@ kinds:
     fields:
       name: { type: string, public: true }
       level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
+      barrier: { type: bool, default: false, public: true, doc: "A force barrier, which stops movement, attacks and effects and can be seen through." }
+      seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
+      screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
       school: { type: school, default: none, public: true }
       form: { type: spellForm, public: true }
       time: { type: castTime, default: action, public: true }
@@ -266,8 +269,9 @@ kinds:
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
       - { that: "self.die >= 2 && self.dice >= 0 && self.count >= 1 && self.targets >= 1", message: a spell's dice must make sense }
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
+      - { that: "self.form != 'wall' || self.lasts > 0", message: a wall lasts }
       - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
-      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form == 'area' && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
+      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
   item:
@@ -366,6 +370,10 @@ reports:
     fields: { target: string }
 
 signals:
+  spell.touching:
+    params: { caster: creature, level: int, target: creature }
+    returns: { blocked: bool }
+    doc: A spell is about to affect a creature while some area screens spells out.
   spell.reaching:
     params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
     returns: { stopped: bool, back: bool }
@@ -914,9 +922,17 @@ procedures:
             as: { rolled: total, second: more }
           - let: { total: rolled, more: second }
       - each: caught
-        in: "all.creature.filter(c, strikes && !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
+        in: >-
+          all.creature.filter(c, strikes && !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
+            && (!all.ongoing.exists(w, w.spell.barrier) || coverFrom(spot, side, c.pos, c.takes, [], []) < 3))
         do:
           - let: { take: true }
+          - if: "all.ongoing.exists(w, w.spell.screens >= level)"
+            then:
+              - emit: spell.touching
+                with: { caster: caster, level: level, target: caught, blocked: false }
+                as: { shut: blocked }
+              - let: { take: "!shut" }
           # It is asked only about those it knows of, so the question gives no one away.
           - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
@@ -960,6 +976,12 @@ procedures:
         with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
         as: { no: stopped, turned: back }
       - let: { struck: "turned ? caster : target", stopped: no }
+      - if: "!stopped && all.ongoing.exists(w, w.spell.screens >= level)"
+        then:
+          - emit: spell.touching
+            with: { caster: caster, level: level, target: target, blocked: false }
+            as: { shut: blocked }
+          - let: { stopped: shut }
 
   answerWard:
     doc: A target of darts, which cannot miss, may still ward them off.
@@ -1146,7 +1168,7 @@ procedures:
       - let: { side: "tables.squaresBySize[who.curSize]" }
       - let:
           free: >-
-            cellsWithin(to, 30).filter(p, fits(p, side, who.digs)
+            cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && cellAt(p).sealed == cellAt(who.pos).sealed
               && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
       - if: "free.size() > 0"
         then:
@@ -1308,7 +1330,7 @@ intents:
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
           !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= (spell.reach == 'feet' ? spell.range : 5)
-            && clearLine(me.pos, me.takes, there.pos, there.takes)))
+            && clearLine(me.pos, me.takes, there.pos, there.takes) && !barredBetween(me.pos, there.pos)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }

@@ -487,11 +487,12 @@ kinds:
       burning: { type: bool, default: false, carry: true }
       hp: { type: int, init: self.hpMax }
       toughness: { type: int, default: 0, doc: "Its Hit Points, where its stat block states them, or 0 for its size's." }
+      statedAc: { type: int, default: 0, doc: "Its Armor Class where stated, or 0 for its material's." }
       threshold: { type: int, default: 0 }
       resists: { type: list<damageType>, default: [] }
       vulnerable: { type: list<damageType>, default: [] }
     derived:
-      armorClass: { type: int, value: "tables.materialAc[self.material]" }
+      armorClass: { type: int, value: "self.statedAc > 0 ? self.statedAc : tables.materialAc[self.material]" }
       hpMax: { type: int, value: "self.toughness > 0 ? self.toughness : self.fragile ? tables.fragileHp[self.size] : tables.resilientHp[self.size]" }
     checks:
       - { that: "self.size in ['tiny', 'small', 'medium', 'large']", message: give each Large or smaller section of a big object its own entry }
@@ -527,6 +528,9 @@ reports:
     fields: { who: "list<string>" }
 
 signals:
+  thing.destroyed:
+    params: { thing: thing }
+    doc: An object is about to be destroyed by damage.
   creature.died: { params: { creature: creature } }
   form.taking:
     params: { creature: creature, form: statBlock }
@@ -904,6 +908,8 @@ procedures:
           - set: { thing.hp: "max(0, thing.hp - dealt)" }
       - if: "thing.hp == 0"
         then:
+          - emit: thing.destroyed
+            with: { thing: thing }
           - destroy: thing
 
   heal:

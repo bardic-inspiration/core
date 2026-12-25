@@ -29,6 +29,7 @@ kinds:
   ongoing:
     fields:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
+      cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells it has written. }
       wasTerrain: { type: list<terrain>, default: [] }
       wasObscure: { type: list<obscure>, default: [] }
@@ -44,16 +45,18 @@ functions:
     params: { work: ongoing, from: cell, aim: cell, at: cell, side: int }
     type: bool
     value: >-
-      catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
-        work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
-        at, side)
+      work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
+        : catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
+          work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
+          at, side)
   zoneCells:
     doc: The cells a lasting area takes in.
     params: { work: ongoing }
     type: list<cell>
     value: >-
-      cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
-        .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
+      work.cells.size() > 0 ? work.cells
+        : cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
+          .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
   spares:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
@@ -185,7 +188,7 @@ procedures:
     do:
       - if: >-
           !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
-            || work.spell.darkens)
+            || work.spell.darkens || work.spell.barrier || work.spell.seals)
         then:
           - let: { cells: "zoneCells(work)" }
           - set:
@@ -221,6 +224,14 @@ procedures:
             then:
               - at: square
                 set: { light: "'bright'" }
+          - if: work.spell.barrier
+            then:
+              - at: square
+                set: { barrier: "true" }
+          - if: work.spell.seals
+            then:
+              - at: square
+                set: { sealed: "true" }
           - if: work.spell.darkens
             then:
               - at: square
@@ -237,6 +248,10 @@ procedures:
             do:
               - at: "work.laid[i]"
                 set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
+              - if: "work.spell.barrier || work.spell.seals"
+                then:
+                  - at: "work.laid[i]"
+                    set: { barrier: "false", sealed: "false" }
           # One laid over it took what this one had written for what was there.
           - each: other
             in: "all.ongoing.filter(w, w.id != work.id && w.laid.exists(p, p in work.laid))"

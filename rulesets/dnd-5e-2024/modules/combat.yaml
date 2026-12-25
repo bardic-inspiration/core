@@ -306,8 +306,13 @@ functions:
     type: int
     value: >-
       !lineOfSight(a, b) ? 4 : ([0] + lineCells(a, b).map(x,
-        max(onMap(x) ? max(floorDiv(4 * cellAt(x).low, 5), cellAt(x).cover) : 0,
+        max(onMap(x) ? (cellAt(x).barrier ? 4 : max(floorDiv(4 * cellAt(x).low, 5), cellAt(x).cover)) : 0,
           range(screens.size()).exists(i, within(x, screens[i], sides[i])) ? 2 : 0))).max()
+  barredBetween:
+    doc: Whether a barrier of force, which can be seen through, lies on the line between two cells.
+    params: { a: cell, b: cell }
+    type: bool
+    value: "lineCells(a, b).exists(x, onMap(x) && cellAt(x).barrier)"
   coverAt:
     doc: The cover a space has from one cell.
     params: { p: cell, b: cell, sideB: int, screens: list<cell>, sides: list<int> }
@@ -596,7 +601,9 @@ space:
     obscure: { type: obscure, default: none, mutable: true, public: true }
     ice: { type: bool, default: false, mutable: true, public: true }
     hindering: { type: bool, default: false, mutable: true, public: true }
-  blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
+    barrier: { type: bool, default: false, mutable: true, public: true }
+    sealed: { type: bool, default: false, mutable: true, public: true }
+  blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars' || cell.barrier"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
     - { that: "cell.low >= 0 && cell.low <= 4", message: an obstacle 5 feet high or more fills its cell }
