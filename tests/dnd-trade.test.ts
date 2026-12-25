@@ -39,7 +39,7 @@ describe('coins', () => {
     rule(match, 'a', 'sell', { thing: 'crowbar' });
     rule(match, 'a', 'sell', { thing: 'dagger' });
     rule(match, 'a', 'sell', { thing: 'gem' });
-    expect([value(match, 'a', 'wealth'), has(match), value(match, 'a', 'wields.size()')]).toEqual([10100, [], 0]);
+    expect([value(match, 'a', 'wealth'), has(match), value(match, 'a', 'wields.size()')]).toEqual([10000 + 100 + 100, [], 0]);
   });
 
   it('buy what is for sale', () => {

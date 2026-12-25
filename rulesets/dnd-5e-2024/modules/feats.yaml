@@ -86,10 +86,11 @@ reports:
   initiativeAllies:
     recall: false
     fields: { who: "list<string>" }
-  # A D20 Test within 60 feet, told to one who may change it.
+  # A D20 Test within 60 feet, told to one who may change it: whose it is and how it came out. What a creature rolled is
+  # its own to know, so the `total` is there for the teller's own roll alone, and the DC or Armor Class never is.
   fateRoll:
     recall: false
-    fields: { who: string, total: int, dc: int, success: bool }
+    fields: { who: string, success: bool, total: "list<int>" }
   damageRoll:
     recall: false
     fields: { total: int, dice: int, die: int }
@@ -236,19 +237,21 @@ reactions:
             with: { by: attacker, target: target }
 
   - on: d20.rolled
-    doc: Boon of Fate adds or takes 2d4 from a D20 Test within 60 feet.
-    when: "all.creature.exists(c, !c.fateSpent && 'boonFate' in c.feats)"
+    doc: >-
+      Boon of Fate adds or takes 2d4 from a D20 Test within 60 feet that has succeeded or failed, which an Initiative roll
+      does not. It takes a creature its owner knows is there.
+    when: "!game.initiating && all.creature.exists(c, !c.fateSpent && 'boonFate' in c.feats)"
     do:
       - each: seer
         in: >-
           all.creature.filter(c, !c.fateSpent && 'boonFate' in c.feats && c.able
-            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= 60)
+            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= 60 && (sees(c, roller) || located(c, roller)))
         do:
           - observe:
               to: seer
               report: fateRoll
               key: "'fate'"
-              with: { who: roller.id, total: total, dc: dc, success: "total >= dc" }
+              with: { who: roller.id, success: "total >= dc", total: "roller.id == seer.id ? [total] : []" }
           - prompt:
               agent: seer
               offer: [fating]

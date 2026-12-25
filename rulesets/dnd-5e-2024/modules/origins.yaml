@@ -247,10 +247,21 @@ reactions:
           - call: changeElfCantrip
             with: { creature: creature }
 
-  - on: drop.warded
-    when: "target.species == 'orc'"
+  - on: hp.dropping
+    doc: "An Orc's Relentless Endurance, which it may use when it isn't killed outright."
+    when: >-
+      target.species == 'orc' && keeps == 0 && !outright
+        && !('relentless' in target.usesSpent && target.usesSpent['relentless'] > 0)
     do:
-      - set: { "target.usesSpent['relentless']": 1 }
+      - prompt:
+          agent: target
+          offer: [enduring]
+          as: { choseEndure: endure }
+          default: { endure: false }
+      - if: choseEndure
+        then:
+          - set: { "target.usesSpent['relentless']": 1 }
+          - let: { keeps: 1 }
 
   - on: condition.gained
     doc: Draconic Flight's wings end when their owner is Incapacitated.
@@ -955,6 +966,20 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  endure:
+    doc: "Use Relentless Endurance, and be at 1 Hit Point in place of 0."
+    actor: creature
+    returns: { endure: bool }
+    effects:
+      - let: { endure: true }
+
+  dropDown:
+    doc: Drop to 0 Hit Points, and keep Relentless Endurance.
+    actor: creature
+    returns: { endure: bool }
+    effects:
+      - let: { endure: false }
+
   swapCantrip:
     actor: creature
     returns: { picked: string }
@@ -1015,6 +1040,7 @@ menus:
   originStart: [quickAcolyte, quickCriminal, quickSage, quickSoldier]
   turn: [breathWeapon, draconicFlight, largeForm, endTrait, stonecunning, adrenalineRush, cloudJaunt]
   giantStriking: [useGiant, holdGiant]
+  enduring: [endure, dropDown]
   swappingCantrip: [keepCantrip, swapCantrip]
   kitChoosing: [takeKit, takeCoins]
   outfitting: [doneOutfitting, buyKitWeapon, buyKitItem]

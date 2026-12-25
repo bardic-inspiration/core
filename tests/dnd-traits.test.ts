@@ -269,12 +269,18 @@ describe('an Orc', () => {
     expect(after(rested, 'a').usesSpent.adrenaline).toBe(0);
   });
 
-  it('drops to 1 Hit Point in place of 0, once a Long Rest, unless killed outright', () => {
+  it('may drop to 1 Hit Point in place of 0, once a Long Rest, unless killed outright', () => {
     const match = pair(orc);
     rule(match, 'a', 'hurt', { amount: 25, damageType: 'fire' });
+    choose(match, 'a', 'endure');
     expect([after(match, 'a').hp, read(match, 'a', 'unconscious'), after(match, 'a').usesSpent.relentless]).toEqual([1, false, 1]);
     rule(match, 'a', 'hurt', { amount: 5, damageType: 'fire' });
     expect(after(match, 'a').hp).toBe(0);
+    // It can keep the trait, and drop.
+    const falls = pair(orc);
+    rule(falls, 'a', 'hurt', { amount: 25, damageType: 'fire' });
+    choose(falls, 'a', 'dropDown');
+    expect([after(falls, 'a').hp, after(falls, 'a').usesSpent]).toEqual([0, {}]);
     const slain = pair(orc);
     rule(slain, 'a', 'hurt', { amount: 100, damageType: 'fire' });
     expect(after(slain, 'a').dead).toBe(true);
@@ -407,9 +413,7 @@ describe('an Epic Boon', () => {
   it('Fate adds or takes 2d4 from a D20 Test within 60 feet, until it next rolls Initiative or rests', () => {
     // 9 + 3 of Strength + 2 of proficiency hits Armor Class 13, and misses once 3 and 4 are taken from it.
     const match = pair({ attacksPerAction: 2 }, [9, 3, 4, 9, 4], { ...boon('boonFate'), statedAc: 13 });
-    // Initiative is a D20 Test too, so each roll of it is offered first.
-    choose(match, 'b', 'fateKeep');
-    choose(match, 'b', 'fateKeep');
+    // An Initiative roll neither succeeds nor fails, so none was offered.
     attack(match, 'a', 'b');
     choose(match, 'b', 'fateBane');
     expect([lost(match, 'b'), after(match, 'b').fateSpent]).toEqual([0, true]);

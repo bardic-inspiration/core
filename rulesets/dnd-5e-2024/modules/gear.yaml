@@ -918,7 +918,7 @@ procedures:
       - if: "item.chargesMax > 0"
         then:
           - call: spendCharges
-            with: { item: item, count: item.chargeCost }
+            with: { who: user, item: item, count: item.chargeCost }
         else:
           - if: item.consumable
             then:
@@ -926,9 +926,15 @@ procedures:
                 with: { item: item }
 
   spendCharges:
-    doc: An item's charges are spent, and what spending the last one does.
-    params: { item: item, count: int }
+    doc: A creature spends an item's charges, unless a feature of its own saves them, and what spending the last one does.
+    params: { who: creature, item: item, count: int }
     do:
+      - if: "who.savesCharges && count > 0"
+        then:
+          - emit: charges.spending
+            with: { who: who, item: item, count: count }
+            as: { spent: count }
+          - let: { count: spent }
       - set: { item.charges: "max(0, item.charges - count)" }
       - if: "item.charges == 0 && count > 0"
         then:
