@@ -48,6 +48,22 @@ describe('coins', () => {
     expect([has(match), value(match, 'a', 'wealth')]).toEqual([['crowbar'], 2800]);
   });
 
+  it('sell one copy at a time, and never a container with something in it', () => {
+    const bag = { id: 'bag', kind: 'item', fields: { name: 'bag', holdsWeight: 30, price: 100 } };
+    const match = market(['crowbar'], { extra: ['club'] }, { entities: [bag], links: [...holds('a', 'bag'), { rel: 'wields', from: 'a', to: 'club' }] });
+    rule(match, 'a', 'stash', { item: 'crowbar', container: 'bag' });
+    rule(match, 'a', 'sell', { thing: 'bag' });
+    rule(match, 'a', 'sell', { thing: 'club' });
+    expect([has(match), value(match, 'a', 'wields.map(w, w.id)'), fields(match, 'a').extra]).toEqual([['bag'], ['club'], []]);
+  });
+
+  it('leave off a second thing of a kind already worn', () => {
+    const boots = (id: string) => ({ id, kind: 'item', fields: { name: id, slot: 'footwear' } });
+    const match = market([], { purse: purse(30) }, { entities: [boots('old'), boots('new')], links: holds('a', 'old') });
+    rule(match, 'a', 'buy', { thing: 'new' });
+    expect([has(match), fields(match, 'a').doffed]).toEqual([['old', 'new'], ['new']]);
+  });
+
   it('pay a lifestyle by the week, and a hired casting with its expensive components', () => {
     const match = market([], { purse: purse(100) });
     rule(match, 'a', 'payLifestyle', { lifestyle: 'modest', days: 7 });
@@ -149,6 +165,13 @@ describe('crafting', () => {
     const supplied = forge(ring, artificer(), [magic('band', { price: 100000 })] as never);
     rule(supplied, 'a', 'craft', { thing: 'ring', base: 'band' });
     expect([coins(supplied).gp, has(supplied)]).toEqual([9950, ['loupe']]);
+  });
+
+  it('keeps the base item when the work can not start', () => {
+    const ring = magic('ring', { category: 'ring', rarity: 'common', price: 100000 });
+    const match = forge(ring, artificer({ skills: [] }), [magic('band', { price: 100000 })] as never);
+    rule(match, 'a', 'craft', { thing: 'ring', base: 'band' });
+    expect(has(match)).toEqual(['loupe', 'band']);
   });
 
   it('needs the spells an item casts prepared', () => {

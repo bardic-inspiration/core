@@ -49,6 +49,16 @@ globals:
   aidHelped: { type: bool, default: false }
 
 functions:
+  usable:
+    doc: Whether what needs Attunement or wearing works for the creature now, and an application that takes time is not made on its turn.
+    params: { who: creature, it: item }
+    type: bool
+    value: "((!it.attunement && it.slot == 'none') || who.activeItems.exists(i, i.id == it.id)) && (it.applySeconds == 0 || !who.acting)"
+  spare:
+    doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
+    params: { it: item }
+    type: bool
+    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.effect.exists(e, e.bond && e.item == it.id)"
   taskSkills:
     doc: The skill a task is also a check of, so that proficiency in both the tool and it gives Advantage.
     params: { task: toolTask }
@@ -637,7 +647,7 @@ procedures:
           with:
             name: item.name
             cost: item.useCost
-            ready: item.ready
+            ready: "item.ready && usable(who, item)"
             administer: item.administer
             throwRange: item.throwRange
             spreadRange: item.spreadRange
@@ -687,7 +697,22 @@ procedures:
         in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
         do:
           - withdraw: { to: owner, report: gear, key: item.id }
+      - each: bound
+        in: "all.creature.filter(c, item.id in c.attuned)"
+        do:
+          - set: { bound.attuned: "bound.attuned.filter(i, i != item.id)" }
       - destroy: item
+
+  takeUp:
+    doc: An item comes into a creature's hands, left off where something is worn in its place already.
+    params: { who: creature, item: item }
+    do:
+      - if: "item.slot != 'none' && item.slot != 'ring' && who.holds.exists(j, j.id != item.id && j.slot == item.slot && !(j.id in who.doffed))"
+        then:
+          - if: "!(item.id in who.doffed)"
+            then:
+              - set: { who.doffed: "who.doffed + [item.id]" }
+      - link: { rel: holds, from: who, to: item }
 
   give:
     doc: What an item leaves on a creature, lasting as long as the item says.
@@ -940,7 +965,8 @@ procedures:
       - each: rope
         in: "all.item.filter(i, i.id == bond.item)"
         do:
-          - link: { rel: holds, from: who, to: rope }
+          - call: takeUp
+            with: { who: who, item: rope }
       - destroy: bond
 
 intents:
@@ -1195,7 +1221,7 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && distance(actor.pos, whom.pos) <= 5))"
+              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && distance(actor.pos, whom.pos) <= 5))"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }
@@ -1768,7 +1794,8 @@ intents:
           - each: thing
             in: spot.lays
             do:
-              - link: { rel: holds, from: actor, to: thing }
+              - call: takeUp
+                with: { who: actor, item: thing }
           - destroy: spot
 
   probe:

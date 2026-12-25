@@ -83,6 +83,21 @@ describe('using an item', () => {
     expect(value(match, 'a', 'canSpeak')).toBe(false);
   });
 
+  it('does nothing with what needs Attunement or wearing and has not got it', () => {
+    expect(choices(kit(['wand-of-winds']), 'use')).toEqual([]);
+    const off = kit(['boots-of-haste']);
+    rule(off, 'a', 'removeItem', { item: 'boots-of-haste' });
+    act(off, 'a', 'dash', {});
+    expect(choices(off, 'use')).toEqual([]);
+  });
+
+  it('ends the Attunement to an item that is gone', () => {
+    const wand = { id: 'wand', from: 'wand-of-winds', fields: { charges: 1 } };
+    const match = table([{ id: 'a', fields: { attuned: ['wand'] } }, { id: 'b' }], { entities: [wand], links: holds('a', 'wand'), rolls: [1] });
+    act(match, 'a', 'use', { item: 'wand', target: 'a' });
+    expect(fields(match, 'a').attuned).toEqual([]);
+  });
+
   it('comes back after its hours have passed', () => {
     const horn = { id: 'horn', kind: 'item', fields: { name: 'horn', useCost: 'magic', recharge: 'cooldown', cooldown: 7200, tempFlat: 3 } };
     const match = table([{ id: 'a' }, { id: 'b' }], { entities: [horn], links: holds('a', 'horn') });
@@ -142,7 +157,10 @@ describe('using an item', () => {
 
   it('takes its time to apply an oil', () => {
     const match = kit(['oil-of-etherealness']);
-    act(match, 'a', 'use', { item: 'oil-of-etherealness', target: 'a' });
+    // Not on its turn: ten minutes don't pass in the middle of one.
+    expect(choices(match, 'use')).toEqual([]);
+    act(match, 'a', 'endTurn', {});
+    rule(match, 'a', 'use', { item: 'oil-of-etherealness', target: 'a' });
     expect([time(match), conditions(match, 'a')]).toEqual([600, ['invisible']]);
   });
 });

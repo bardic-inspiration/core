@@ -165,9 +165,10 @@ procedures:
           - if: "work.makes == 'item'"
             then:
               - each: made
-                in: "all.item.filter(i, i.id == work.product && i.holders.size() == 0)"
+                in: "all.item.filter(i, i.id == work.product && spare(i))"
                 do:
-                  - link: { rel: holds, from: maker, to: made }
+                  - call: takeUp
+                    with: { who: maker, item: made }
           - if: "work.makes == 'weapon'"
             then:
               - each: blade
@@ -251,22 +252,36 @@ intents:
       - each: goods
         in: "actor.holds.filter(i, i.id == thing)"
         do:
-          - if: "goods.value >= 0"
+          - if: "goods.value >= 0 && goods.contains.size() == 0"
             then:
               - call: takeCoins
                 with: { who: actor, cp: "goods.tradeGood ? goods.value : floorDiv(goods.value, 2)" }
               - call: discard
                 with: { item: goods }
       - each: blade
-        in: "actor.wields.filter(w, w.id == thing)"
+        in: "actor.wields.filter(w, w.id == thing && !actor.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
         do:
           - call: takeCoins
             with: { who: actor, cp: "floorDiv(blade.price, 2)" }
+          # One copy goes: a stowed one first.
+          - if: "blade.id in actor.stowed"
+            then:
+              - call: takeOut
+                with: { who: actor, weapon: blade }
           - if: "blade.id in actor.extra"
             then:
-              - set: { actor.extra: "actor.extra.filter(i, i != blade.id)", actor.stowed: "actor.stowed.filter(i, i != blade.id)" }
-          - set: { actor.stowed: "actor.stowed.filter(i, i != blade.id)" }
-          - unlink: { rel: wields, from: actor, to: blade }
+              - let: { kept: "actor.extra.filter(i, false)", taken: false }
+              - each: copy
+                in: actor.extra
+                do:
+                  - if: "!taken && copy == blade.id"
+                    then:
+                      - let: { taken: true }
+                    else:
+                      - let: { kept: "kept + [copy]" }
+              - set: { actor.extra: kept }
+            else:
+              - unlink: { rel: wields, from: actor, to: blade }
       - each: suit
         in: "actor.dons.filter(a, a.id == thing)"
         do:
@@ -282,14 +297,15 @@ intents:
       thing: { type: string, in: "['']" }
     effects:
       - each: goods
-        in: "all.item.filter(i, i.id == thing && i.holders.size() == 0 && i.containers.size() == 0 && i.value >= 0)"
+        in: "all.item.filter(i, i.id == thing && spare(i) && i.value >= 0)"
         do:
           - call: pay
             with: { who: actor, cp: goods.value }
             as: { paid: paid }
           - if: paid
             then:
-              - link: { rel: holds, from: actor, to: goods }
+              - call: takeUp
+                with: { who: actor, item: goods }
       - each: blade
         in: "all.weapon.filter(w, w.id == thing && !actor.wields.exists(o, o.id == w.id))"
         do:
@@ -367,7 +383,7 @@ intents:
       base: { type: string, in: "['']" }
     effects:
       - each: goods
-        in: "all.item.filter(i, i.id == thing && i.holders.size() == 0)"
+        in: "all.item.filter(i, i.id == thing && spare(i))"
         do:
           - let: { magic: "goods.rarity != 'mundane' && goods.craftCost == 0 && goods.craftDays == 0" }
           - let:
@@ -377,16 +393,13 @@ intents:
                 goods.craftTool != 'none' ? goods.craftTool : goods.category == 'ring' ? 'jewelers'
                   : goods.category in ['rod', 'staff', 'wand'] ? 'woodcarvers' : goods.category == 'scroll' ? 'calligraphers'
                   : goods.category == 'potion' ? (actor.holds.exists(i, i.tool == 'alchemists') ? 'alchemists' : 'herbalism') : 'tinkers'
+          - let: { supplied: false, started: "all.work.exists(w, w.maker == actor.id && w.product == goods.id)" }
           # A magic item built on a base: the base is made already, or paid for whole.
           - if: "magic && goods.price > 0"
             then:
               - if: "actor.holds.exists(i, i.id == base && i.price == goods.price)"
                 then:
-                  - each: used
-                    in: "actor.holds.filter(i, i.id == base)"
-                    do:
-                      - call: discard
-                        with: { item: used }
+                  - let: { supplied: true }
                 else:
                   - let: { cost: "cost + goods.price" }
           - if: >-
@@ -394,6 +407,13 @@ intents:
             then:
               - call: beginWork
                 with: { maker: actor, makes: "'item'", product: goods.id, tool: needed, arcana: magic, days: days, cost: cost }
+              - if: "supplied && !started && all.work.exists(w, w.maker == actor.id && w.product == goods.id)"
+                then:
+                  - each: used
+                    in: "actor.holds.filter(i, i.id == base)"
+                    do:
+                      - call: discard
+                        with: { item: used }
       - each: blade
         in: "all.weapon.filter(w, w.id == thing)"
         do:
@@ -513,7 +533,7 @@ intents:
       load: { type: int, range: { min: 0, max: 1000000 } }
     effects:
       - each: rig
-        in: "all.vehicle.filter(v, v.id == vehicle && (v.cargoTons == 0 || load <= v.cargoTons * 2000))"
+        in: "all.vehicle.filter(v, v.id == vehicle && (v.cargoTons == 0 || load <= v.cargoTons * 2000) && v.riders.size() <= v.berths + max(hands, 1))"
         do:
           - set: { rig.crew: hands, rig.cargo: load }
 
@@ -638,4 +658,5 @@ intents:
                 in: "box.contains.filter(j, j.id == item)"
                 do:
                   - unlink: { rel: contains, from: box, to: goods }
-                  - link: { rel: holds, from: actor, to: goods }
+                  - call: takeUp
+                    with: { who: actor, item: goods }
