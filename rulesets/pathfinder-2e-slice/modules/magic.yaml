@@ -1,0 +1,215 @@
+# Three spells and the slots they take: Electric Arc, Fear and Heal.
+format: 4
+module: { id: magic, title: Spells }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+requires: [core, conditions, combat]
+
+enums:
+  spellForm: [basic, fear, heal]
+  # What casting it takes: nothing, a spell slot, or a slot of the healing font.
+  spellCost: [cantrip, slot, font]
+
+kinds:
+  spell:
+    public: true
+    fields:
+      name: { type: string, public: true }
+      form: { type: spellForm, public: true }
+      cost: { type: spellCost, default: cantrip, public: true }
+      range: { type: int, default: 30, public: true }
+      save: { type: stat, default: reflex, public: true }
+      dice: { type: int, default: 0, public: true }
+      die: { type: int, default: 4, public: true }
+      damageType: { type: damageType, default: electricity, public: true }
+      aims: { type: int, default: 1, public: true, doc: How many creatures it can be aimed at. }
+  creature:
+    fields:
+      slots: { type: int, default: 0 }
+      font: { type: int, default: 0 }
+
+relations:
+  knows: { from: creature, to: spell, inverse: casters }
+  alsoAims: { from: creature, to: creature, inverse: alsoAimedBy }
+
+reports:
+  book:
+    fields: { spells: "list<string>", slots: int, font: int }
+  casting:
+    recall: false
+    fields: { spell: string, first: string }
+
+reactions:
+  - on: turn.start
+    do:
+      - call: tellBook
+        with: { who: actor }
+
+procedures:
+  tellBook:
+    params: { who: creature }
+    do:
+      - observe:
+          to: who
+          report: book
+          key: "'book'"
+          with: { spells: "who.knows.map(s, s.id)", slots: who.slots, font: who.font }
+
+  payFor:
+    params: { who: creature, spell: spell }
+    do:
+      - if: "spell.cost == 'slot'"
+        then:
+          - set: { who.slots: "who.slots - 1" }
+      - if: "spell.cost == 'font'"
+        then:
+          - set: { who.font: "who.font - 1" }
+      - call: tellBook
+        with: { who: who }
+
+  basicSave:
+    doc: A basic save - no damage on a critical success, half on a success, all of it on a failure, double on a critical failure.
+    params: { caster: creature, spell: spell, target: creature, damage: int }
+    do:
+      - call: check
+        with: { who: target, stat: spell.save, penalty: 0, dc: "caster.dc['spell']" }
+        as: { degree: degree }
+      - call: harm
+        with:
+          target: target
+          amount: "degree == 3 ? 0 : degree == 2 ? floorDiv(damage, 2) : degree == 1 ? damage : damage * 2"
+          damageType: spell.damageType
+          critical: "degree == 0"
+
+intents:
+  cast:
+    doc: >-
+      Cast a two-action spell at a creature: one that deals damage against a
+      basic save, or Fear. A spell that can be aimed at a second creature asks
+      for it before the damage is rolled, and the damage is rolled once.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.id in reports.book[0].fields.spells && s.form in ['basic', 'fear']
+            && (s.cost != 'slot' || reports.book[0].fields.slots > 0)
+            && reports.me[0].fields.able && reports.me[0].fields.actions >= 2)
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.able).map(c, c.key)"
+    gate: >-
+      cel.bind(here, reports.me[0].fields.pos,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          feetBetween(here, there) <= spell.range && lineOfSight(here, there)))
+    effects:
+      - call: spend
+        with: { who: actor, actions: 2 }
+      - call: payFor
+        with: { who: actor, spell: spell }
+      - call: provoke
+        with: { mover: actor, manipulate: true }
+        as: { lost: disrupted }
+      - if: "!lost && actor.able"
+        then:
+          - if: "spell.aims > 1"
+            then:
+              - observe: { to: actor, report: casting, key: "'casting'", with: { spell: spell.id, first: target } }
+              - prompt:
+                  agent: actor
+                  offer: [second]
+              - withdraw: { to: actor, report: casting, key: "'casting'" }
+          - if: "spell.form == 'basic'"
+            then:
+              - roll: { as: damage, n: spell.dice, d: spell.die }
+              - each: victim
+                in: "targets(target) + actor.alsoAims"
+                do:
+                  - call: basicSave
+                    with: { caster: actor, spell: spell, target: victim, damage: damage }
+          - if: "spell.form == 'fear'"
+            then:
+              - each: victim
+                in: "targets(target)"
+                do:
+                  - call: check
+                    with: { who: victim, stat: spell.save, penalty: 0, dc: "actor.dc['spell']" }
+                    as: { degree: degree }
+                  # Frightened 1 on a success, 2 on a failure, 3 on a critical failure.
+                  - if: "degree < 3"
+                    then:
+                      - call: afflict
+                        with: { target: victim, source: actor, condition: "'frightened'", value: "3 - degree", ends: "'decays'" }
+          - each: other
+            in: actor.alsoAims
+            do:
+              - unlink: { rel: alsoAims, from: actor, to: other }
+      - call: refresh
+        with: { who: actor }
+
+  alsoAim:
+    doc: Name the second creature a spell is aimed at.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          cel.bind(now, reports.casting[0].fields, cel.bind(s, all.spell.filter(s, s.id == now.spell)[0],
+            reports.contact.filter(c, c.key != now.first && c.fields.side != reports.known[0].fields.side && c.fields.able
+              && feetBetween(reports.me[0].fields.pos, c.fields.pos) <= s.range && lineOfSight(reports.me[0].fields.pos, c.fields.pos)).map(c, c.key)))
+    effects:
+      - each: victim
+        in: "targets(target)"
+        do:
+          - link: { rel: alsoAims, from: actor, to: victim }
+
+  heal:
+    doc: >-
+      Cast Heal with one, two or three actions: by touch, at 30 feet for 8
+      more, or on every creature within 30 feet, friend and foe.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.id in reports.book[0].fields.spells && s.form == 'heal' && reports.me[0].fields.able
+            && (s.cost != 'font' || reports.book[0].fields.font > 0))
+      actions: { type: int, in: "[1, 2, 3].filter(n, n <= reports.me[0].fields.actions)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          cel.bind(kn, reports.known[0].fields,
+            actions == 3 ? [kn.self]
+              : reports.contact.filter(c, c.fields.side == kn.side && c.fields.hurt
+                  && feetBetween(reports.me[0].fields.pos, c.fields.pos) <= (actions == 1 ? 5 : spell.range)
+                  && lineOfSight(reports.me[0].fields.pos, c.fields.pos)).map(c, c.key))
+    effects:
+      - call: spend
+        with: { who: actor, actions: actions }
+      - call: payFor
+        with: { who: actor, spell: spell }
+      - call: provoke
+        with: { mover: actor, manipulate: true }
+        as: { lost: disrupted }
+      - if: "!lost && actor.able"
+        then:
+          - roll: { as: healed, n: spell.dice, d: spell.die }
+          - each: mended
+            in: >-
+              actions == 3 ? all.creature.filter(c, !c.defeated && feetBetween(actor.pos, c.pos) <= spell.range
+                && lineOfSight(actor.pos, c.pos)) : targets(target)
+            do:
+              - if: "mended.cond['dying'] > 0"
+                then:
+                  - call: worsen
+                    with: { target: mended, by: "-mended.cond['dying']" }
+              - emit: hp.gain
+                with: { target: mended, amount: "healed + (actions == 2 ? 8 : 0)" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [cast, heal]
+  second: [alsoAim, pass]

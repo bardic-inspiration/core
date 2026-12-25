@@ -1,0 +1,112 @@
+# Conditions with values, and what ends them: frightened, prone, off-guard,
+# a raised shield, and dying and wounded with the recovery check.
+format: 4
+module: { id: conditions, title: Conditions }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+requires: [core]
+
+enums:
+  condition: [frightened, prone, offGuard, dying, wounded, shieldRaised]
+  # When a lasting effect ends by itself. One that decays loses 1 at the end of each of the creature's turns.
+  expiry: [never, sourceTurnStart, decays]
+
+kinds:
+  effect:
+    fields:
+      condition: condition
+      value: { type: int, default: 1 }
+      source: creature
+      ends: { type: expiry, default: never }
+      acBonus: { type: int, default: 0 }
+  creature:
+    derived:
+      cond:
+        type: "map<condition,int>"
+        each: c
+        doc: The value of each condition - the highest among its effects, and 0 without one.
+        value: "self.effects.exists(e, e.condition == c) ? self.effects.filter(e, e.condition == c).map(e, e.value).max() : 0"
+      statusPenalty:
+        sources:
+          frightened: "self.cond['frightened']"
+
+relations:
+  affects: { from: effect, to: creature, inverse: effects }
+
+reactions:
+  - on: turn.start
+    do:
+      - each: expired
+        in: "all.effect.filter(e, e.ends == 'sourceTurnStart' && e.source == actor)"
+        do:
+          - destroy: expired
+      - if: "actor.cond['dying'] > 0 && !actor.defeated"
+        then:
+          # A recovery check is a flat check against 10 + the dying value.
+          - roll: { as: flat, d: 20 }
+          - call: degreeOf
+            with: { natural: flat, total: flat, dc: "10 + actor.cond['dying']" }
+            as: { degree: degree }
+          - call: worsen
+            with: { target: actor, by: "degree == 3 ? -2 : degree == 2 ? -1 : degree == 1 ? 1 : 2" }
+  - on: turn.end
+    do:
+      - each: fading
+        in: "actor.effects.filter(e, e.ends == 'decays')"
+        do:
+          - if: "fading.value <= 1"
+            then:
+              - destroy: fading
+            else:
+              - set: { fading.value: "fading.value - 1" }
+
+procedures:
+  afflict:
+    doc: Gives a condition a value. A creature already under it keeps the higher value.
+    params: { target: creature, source: creature, condition: condition, value: int, ends: expiry }
+    do:
+      - if: "target.cond[condition] > 0"
+        then:
+          - each: old
+            in: "target.effects.filter(e, e.condition == condition && e.value < value)"
+            do:
+              - set: { old.value: value }
+        else:
+          - create: { kind: effect, as: mark, fields: { condition: condition, value: value, source: source, ends: ends } }
+          - link: { rel: affects, from: mark, to: target }
+
+  lift:
+    params: { target: creature, condition: condition }
+    do:
+      - each: old
+        in: "target.effects.filter(e, e.condition == condition)"
+        do:
+          - destroy: old
+
+  worsen:
+    doc: >-
+      Raises dying, or lowers it for a negative number. A creature that starts
+      dying falls prone. Dying 4 is dead, and one that stops dying is wounded.
+    params: { target: creature, by: int }
+    do:
+      - let: { was: "target.cond['dying']" }
+      - let: { now: "max(0, was + by)" }
+      - call: lift
+        with: { target: target, condition: "'dying'" }
+      - if: "now >= 4"
+        then:
+          - set: { target.defeated: true }
+        else:
+          - if: "now > 0"
+            then:
+              - call: afflict
+                with: { target: target, source: target, condition: "'dying'", value: now, ends: "'never'" }
+              - if: "was == 0"
+                then:
+                  - call: afflict
+                    with: { target: target, source: target, condition: "'prone'", value: 1, ends: "'never'" }
+            else:
+              - let: { scars: "target.cond['wounded'] + 1" }
+              - call: lift
+                with: { target: target, condition: "'wounded'" }
+              - call: afflict
+                with: { target: target, source: target, condition: "'wounded'", value: scars, ends: "'never'" }

@@ -169,6 +169,8 @@ person. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) to get set up, and
 
 ## License
 
-[MIT](LICENSE). The D&D 5e ruleset includes material from the System Reference
+[MIT](LICENSE), except `rulesets/pathfinder-2e-slice/` and
+`docs/rulesets/pathfinder-2e-slice.md`, which are under the ORC License
+([notice](rulesets/pathfinder-2e-slice/ORC-NOTICE.md)). The D&D 5e ruleset includes material from the System Reference
 Document 5.2 by Wizards of the Coast LLC, licensed under
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).

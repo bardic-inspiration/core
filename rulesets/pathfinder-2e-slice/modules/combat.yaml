@@ -1,0 +1,559 @@
+# An encounter on the grid: initiative and turns, movement, Strikes and the
+# multiple attack penalty, Trip, Demoralize, shields, Reactive Strike and
+# damage, and what each creature is told.
+format: 4
+module: { id: combat, title: Combat }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+requires: [core, conditions]
+
+uses:
+  # Circumstance bonuses to AC do not stack: only the highest counts.
+  - pattern: stacking
+    with: { kind: creature, name: armorClass, base: "self.ac - self.statusPenalty", source: "self.effects.map(e, e.acBonus)", rule: max }
+
+enums:
+  trait: [agile, backstabber]
+
+tables:
+  physical: { bludgeoning: true, piercing: true, slashing: true, electricity: false, vitality: false }
+
+kinds:
+  creature:
+    fields:
+      str: { type: int, default: 0, doc: Added to melee damage. }
+      freeHand: { type: bool, default: true, doc: Trip needs a hand free. }
+      reactiveStrike: { type: bool, default: false }
+      shieldBonus: { type: int, default: 0 }
+      shieldHardness: { type: int, default: 0 }
+      resist: { type: "map<string,int>", default: {} }
+      weak: { type: "map<string,int>", default: {} }
+      movement: { type: int, default: 0, doc: Feet left of the Stride under way. }
+      diagonals: { type: int, default: 0, doc: Squares moved diagonally this turn. }
+      attacks: { type: int, default: 0, doc: Attacks made this turn. }
+    derived:
+      reach: { type: int, value: "self.wields.exists(w, !w.ranged) ? 5 : 0" }
+    checks:
+      - { that: "self.resist.all(k, k in ['bludgeoning', 'piercing', 'slashing', 'electricity', 'vitality'])", message: a resistance names a damage type }
+      - { that: "self.weak.all(k, k in ['bludgeoning', 'piercing', 'slashing', 'electricity', 'vitality'])", message: a weakness names a damage type }
+
+  weapon:
+    public: true
+    fields:
+      name: { type: string, public: true }
+      dice: { type: int, default: 1, public: true }
+      die: { type: int, public: true }
+      damageType: { type: damageType, public: true }
+      ranged: { type: bool, default: false, public: true }
+      range: { type: int, default: 0, public: true, doc: The range increment. }
+      traits: { type: "list<trait>", default: [], public: true }
+      deadly: { type: int, default: 0, public: true, doc: "The die a critical hit adds, for the deadly trait." }
+    derived:
+      maxRange: { type: int, value: "self.ranged ? self.range * 6 : 5" }
+
+relations:
+  wields: { from: creature, to: weapon, inverse: wielders }
+  sees: { from: creature, to: creature, inverse: seenBy }
+  cowed: { from: creature, to: creature, inverse: cowedBy }
+
+reports:
+  known:
+    fields: { self: string, side: string, speed: int, reach: int, freeHand: bool, shield: bool, reactiveStrike: bool, weapons: "list<string>" }
+  me:
+    recall: false
+    fields:
+      pos: cell
+      hp: int
+      actions: int
+      reaction: int
+      movement: int
+      diagonals: int
+      attacks: int
+      able: bool
+      prone: bool
+      frightened: int
+      shieldRaised: bool
+  # What anyone at the table can see of a creature. Its Hit Points, attacks
+  # and reactions are its own.
+  contact:
+    subject: creature
+    fields: { side: string, pos: cell, able: bool, hurt: bool, prone: bool, frightened: int, dying: int, shieldRaised: bool }
+  # Whom it has already tried to Demoralize, by contact key.
+  cowed:
+    fields: { who: string }
+  trigger:
+    recall: false
+    fields: { who: string }
+  incoming:
+    recall: false
+    fields: { amount: int }
+
+signals:
+  wound.incoming:
+    params: { target: creature, damageType: damageType }
+    returns: { amount: int }
+
+reactions:
+  - on: turn.start
+    do:
+      - set: { actor.attacks: 0, actor.movement: 0, actor.diagonals: 0 }
+  - on: turn.end
+    do:
+      - set: { actor.movement: 0, actor.diagonals: 0 }
+  - on: wound.incoming
+    doc: Weakness adds to damage and resistance takes from it.
+    do:
+      - let: { key: "string(damageType)" }
+      - if: "amount > 0 && key in target.weak"
+        then:
+          - let: { amount: "amount + target.weak[key]" }
+      - if: "key in target.resist"
+        then:
+          - let: { amount: "max(0, amount - target.resist[key])" }
+  - on: wound.incoming
+    doc: Shield Block - a raised shield takes its Hardness off physical damage, for a reaction.
+    when: "tables.physical[string(damageType)] && target.cond['shieldRaised'] > 0 && target.reaction > 0 && target.able"
+    do:
+      - if: "amount > 0"
+        then:
+          - call: refresh
+            with: { who: target }
+          - observe: { to: target, report: incoming, key: "'hit'", with: { amount: amount } }
+          - prompt:
+              agent: target
+              offer: [block]
+              as: { stopped: blocked }
+              default: { blocked: 0 }
+          - withdraw: { to: target, report: incoming, key: "'hit'" }
+          - let: { amount: "max(0, amount - stopped)" }
+
+procedures:
+  introduce:
+    params: { who: creature }
+    do:
+      - let: { weapons: "who.wields.map(w, w.id)" }
+      - if: "!recallOf(who).known.exists(k, k.fields.weapons == weapons && k.fields.speed == who.speed)"
+        then:
+          - observe:
+              to: who
+              report: known
+              key: "'known'"
+              with:
+                self: who.id
+                side: who.side
+                speed: who.speed
+                reach: who.reach
+                freeHand: who.freeHand
+                shield: "who.shieldBonus > 0"
+                reactiveStrike: who.reactiveStrike
+                weapons: weapons
+
+  refresh:
+    params: { who: creature }
+    do:
+      - call: introduce
+        with: { who: who }
+      - observe:
+          to: who
+          report: me
+          key: "'me'"
+          with:
+            pos: who.pos
+            hp: who.hp
+            actions: who.actions
+            reaction: who.reaction
+            movement: who.movement
+            diagonals: who.diagonals
+            attacks: who.attacks
+            able: who.able
+            prone: "who.cond['prone'] > 0"
+            frightened: "who.cond['frightened']"
+            shieldRaised: "who.cond['shieldRaised'] > 0"
+      - each: c
+        in: all.creature
+        do:
+          - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
+            then:
+              - if: >-
+                  !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
+                    && r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
+                    && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
+                    && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0))
+                then:
+                  - observe:
+                      to: who
+                      report: contact
+                      key: c.id
+                      subject: c
+                      with:
+                        side: c.side
+                        pos: c.pos
+                        able: c.able
+                        hurt: "c.hp < c.hpFull"
+                        prone: "c.cond['prone'] > 0"
+                        frightened: "c.cond['frightened']"
+                        dying: "c.cond['dying']"
+                        shieldRaised: "c.cond['shieldRaised'] > 0"
+                  - link: { rel: sees, from: who, to: c }
+            else:
+              - withdraw: { to: who, report: contact, key: c.id }
+              - unlink: { rel: sees, from: who, to: c }
+              - if: "recallOf(who).contact.exists(r, r.key == c.id)"
+                then:
+                  - forget: { to: who, report: contact, key: c.id }
+
+  spend:
+    doc: Pays for an action. Whatever was left of a Stride is lost.
+    params: { who: creature, actions: int }
+    do:
+      - set: { who.actions: "who.actions - actions", who.movement: 0 }
+
+  harm:
+    doc: >-
+      Deals damage. Weakness, resistance and a Shield Block change it in
+      flight. A hero brought to 0 Hit Points is dying, and anything else is dead.
+    params: { target: creature, amount: int, damageType: damageType, critical: bool }
+    do:
+      - emit: wound.incoming
+        with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+        as: { dealt: amount }
+      - if: "dealt > 0"
+        then:
+          - emit: hp.lose
+            with: { target: target, amount: dealt }
+          - if: "target.hp == 0 && !target.defeated"
+            then:
+              - if: target.hero
+                then:
+                  # Dying 1, or 2 from a critical hit, plus the wounded value.
+                  - call: worsen
+                    with: { target: target, by: "(critical ? 2 : 1) + target.cond['wounded']" }
+                else:
+                  - set: { target.defeated: true }
+
+  strike:
+    doc: One Strike, from the roll to the damage. A reaction's Strike takes no multiple attack penalty and adds none.
+    params: { attacker: creature, weapon: weapon, target: creature, reactive: bool }
+    returns: { degree: int }
+    do:
+      - let:
+          # The second attack of a turn is at -5 and every later one at -10, or -4 and -8 with an agile weapon.
+          multiple: "reactive ? 0 : min(attacker.attacks, 2) * ('agile' in weapon.traits ? 4 : 5)"
+          far: "weapon.ranged ? 2 * floorDiv(max(0, feetBetween(attacker.pos, target.pos) - 1), weapon.range) : 0"
+          low: "attacker.cond['prone'] > 0 ? 2 : 0"
+          # Flanked: an able ally threatens the target from the square straight across it.
+          flanked: >-
+            !weapon.ranged && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side && c.able && c.reach > 0
+              && feetBetween(c.pos, target.pos) <= c.reach
+              && c.pos.x + attacker.pos.x == 2 * target.pos.x && c.pos.y + attacker.pos.y == 2 * target.pos.y)
+      - let: { offGuard: "flanked || target.cond['prone'] > 0 || target.cond['offGuard'] > 0" }
+      - if: "!reactive"
+        then:
+          - set: { attacker.attacks: "attacker.attacks + 1" }
+      - call: check
+        with:
+          who: attacker
+          stat: "weapon.ranged ? 'ranged' : 'melee'"
+          penalty: "multiple + far + low"
+          dc: "target.armorClass - (offGuard ? 2 : 0)"
+        as: { degree: degree }
+      - if: "degree >= 2"
+        then:
+          - roll: { as: damage, n: weapon.dice, d: weapon.die }
+          - let: { extra: "(weapon.ranged ? 0 : attacker.str) + (offGuard && 'backstabber' in weapon.traits ? 1 : 0)" }
+          - let: { total: "(damage + extra) * (degree == 3 ? 2 : 1)" }
+          - if: "degree == 3 && weapon.deadly > 0"
+            then:
+              - roll: { as: more, d: weapon.deadly }
+              - let: { total: "total + more" }
+          - call: harm
+            with: { target: target, amount: total, damageType: weapon.damageType, critical: "degree == 3" }
+
+  provoke:
+    doc: >-
+      Gives each enemy with Reactive Strike that has the creature in reach a
+      Strike at it. A critical hit disrupts a manipulate action.
+    params: { mover: creature, manipulate: bool }
+    returns: { disrupted: bool }
+    do:
+      - let: { disrupted: false }
+      - each: foe
+        in: >-
+          all.creature.filter(c, c.reactiveStrike && c.side != mover.side && c.able && c.reaction > 0 && c.reach > 0
+            && feetBetween(c.pos, mover.pos) <= c.reach && lineOfSight(c.pos, mover.pos))
+        do:
+          - if: "mover.able && !disrupted"
+            then:
+              - call: refresh
+                with: { who: foe }
+              - observe: { to: foe, report: trigger, key: "'trigger'", with: { who: mover.id } }
+              - prompt:
+                  agent: foe
+                  offer: [reaction]
+                  as: { crit: critical }
+                  default: { critical: false }
+              - withdraw: { to: foe, report: trigger, key: "'trigger'" }
+              - let: { disrupted: "crit && manipulate" }
+
+intents:
+  stride:
+    doc: >-
+      One square of a Stride. The first square spends an action and gives Speed
+      in feet; every second diagonal of a turn costs 10 feet. Leaving a square
+      in an enemy's reach can draw a Reactive Strike.
+    actor: creature
+    params:
+      to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
+    gate:
+      - "reports.me[0].fields.able && !reports.me[0].fields.prone"
+      - "!reports.contact.exists(c, c.fields.pos == to)"
+      - >-
+        cel.bind(me, reports.me[0].fields,
+          cel.bind(carry, 5 + tables.squareExtra[cellAt(to).terrain]
+              + (to.x != me.pos.x && to.y != me.pos.y && me.diagonals % 2 == 1 ? 5 : 0),
+            me.movement >= carry || (me.actions > 0 && reports.known[0].fields.speed >= carry)))
+    effects:
+      - let: { diagonal: "to.x != actor.pos.x && to.y != actor.pos.y" }
+      - let: { cost: "5 + tables.squareExtra[cellAt(to).terrain] + (diagonal && actor.diagonals % 2 == 1 ? 5 : 0)" }
+      - if: "actor.movement < cost"
+        then:
+          - call: spend
+            with: { who: actor, actions: 1 }
+          - set: { actor.movement: actor.speed }
+      - call: provoke
+        with: { mover: actor, manipulate: false }
+      - if: actor.able
+        then:
+          - set: { actor.pos: to, actor.movement: "actor.movement - cost", actor.diagonals: "actor.diagonals + (diagonal ? 1 : 0)" }
+      - call: refresh
+        with: { who: actor }
+
+  step:
+    doc: Move 5 feet with care. It draws no reactions, and cannot enter difficult terrain.
+    actor: creature
+    params:
+      to: { type: cell, in: "neighbors(reports.me[0].fields.pos)" }
+    gate:
+      - "reports.me[0].fields.able && !reports.me[0].fields.prone && reports.me[0].fields.actions > 0"
+      - "cellAt(to).terrain == 'open' && !reports.contact.exists(c, c.fields.pos == to)"
+      # A diagonal that would cost 10 feet is further than a Step goes.
+      - >-
+        !(to.x != reports.me[0].fields.pos.x && to.y != reports.me[0].fields.pos.y && reports.me[0].fields.diagonals % 2 == 1)
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - if: "to.x != actor.pos.x && to.y != actor.pos.y"
+        then:
+          - set: { actor.diagonals: "actor.diagonals + 1" }
+      - set: { actor.pos: to }
+      - call: refresh
+        with: { who: actor }
+
+  strike:
+    doc: Strike with a weapon. A ranged Strike can draw a Reactive Strike.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons)" }
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.able).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          me.actions > 0 && feetBetween(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)))
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - if: weapon.ranged
+        then:
+          - call: provoke
+            with: { mover: actor, manipulate: false }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - if: actor.able
+            then:
+              - call: strike
+                with: { attacker: actor, weapon: weapon, target: victim, reactive: false }
+      - call: refresh
+        with: { who: actor }
+
+  trip:
+    doc: >-
+      Athletics against Reflex DC, with the multiple attack penalty. A success
+      knocks the target prone, a critical success also deals 1d6, and a
+      critical failure leaves the tripper prone.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.able && !c.fields.prone).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && me.actions > 0 && reports.known[0].fields.freeHand
+          && feetBetween(me.pos, reports.contact.filter(c, c.key == target)[0].fields.pos) <= 5)
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - let: { multiple: "min(actor.attacks, 2) * 5" }
+          - set: { actor.attacks: "actor.attacks + 1" }
+          - call: check
+            with: { who: actor, stat: "'athletics'", penalty: "multiple + (actor.cond['prone'] > 0 ? 2 : 0)", dc: "victim.dc['reflex']" }
+            as: { degree: degree }
+          - if: "degree >= 2"
+            then:
+              - call: afflict
+                with: { target: victim, source: actor, condition: "'prone'", value: 1, ends: "'never'" }
+          - if: "degree == 3"
+            then:
+              - roll: { as: fall, d: 6 }
+              - call: harm
+                with: { target: victim, amount: fall, damageType: "'bludgeoning'", critical: true }
+          - if: "degree == 0"
+            then:
+              - call: afflict
+                with: { target: actor, source: actor, condition: "'prone'", value: 1, ends: "'never'" }
+      - call: refresh
+        with: { who: actor }
+
+  demoralize:
+    doc: >-
+      Intimidation against Will DC, within 30 feet. A success leaves the target
+      frightened 1 and a critical success frightened 2. It cannot be tried on
+      the same creature twice.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.able
+            && !reports.cowed.exists(d, d.key == c.key)).map(c, c.key)
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && me.actions > 0 && feetBetween(me.pos, reports.contact.filter(c, c.key == target)[0].fields.pos) <= 30)
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - observe: { to: actor, report: cowed, key: target, with: { who: target } }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - if: "!actor.cowed.exists(c, c.id == victim.id)"
+            then:
+              - link: { rel: cowed, from: actor, to: victim }
+              - call: check
+                with: { who: actor, stat: "'intimidation'", penalty: 0, dc: "victim.dc['will']" }
+                as: { degree: degree }
+              - if: "degree >= 2"
+                then:
+                  - call: afflict
+                    with: { target: victim, source: actor, condition: "'frightened'", value: "degree - 1", ends: "'decays'" }
+      - call: refresh
+        with: { who: actor }
+
+  raiseShield:
+    doc: A circumstance bonus to AC until the start of its next turn, and the chance to Shield Block.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.actions > 0 && reports.known[0].fields.shield && !reports.me[0].fields.shieldRaised"
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - create: { kind: effect, as: up, fields: { condition: "'shieldRaised'", source: actor, ends: "'sourceTurnStart'", acBonus: actor.shieldBonus } }
+      - link: { rel: affects, from: up, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  stand:
+    doc: Stand up from prone. It is a move, so it can draw a Reactive Strike.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.prone && reports.me[0].fields.actions > 0"
+    effects:
+      - call: spend
+        with: { who: actor, actions: 1 }
+      - call: provoke
+        with: { mover: actor, manipulate: false }
+      - call: lift
+        with: { target: actor, condition: "'prone'" }
+      - call: refresh
+        with: { who: actor }
+
+  endTurn:
+    actor: creature
+    effects:
+      - done: true
+
+  reactiveStrike:
+    doc: A reaction - one melee Strike at the creature that drew it. It returns whether the Strike was a critical hit.
+    actor: creature
+    returns: { critical: bool }
+    params:
+      target: { type: string, contact: contact, in: "reports.trigger.map(r, r.fields.who)" }
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
+    effects:
+      - let: { critical: false }
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, reactive: true }
+            as: { degree: degree }
+          - let: { critical: "degree == 3" }
+
+  shieldBlock:
+    doc: A reaction to physical damage with a shield raised. It returns the damage the shield stops.
+    actor: creature
+    returns: { blocked: int }
+    gate: "reports.me[0].fields.reaction > 0 && reports.incoming.size() > 0"
+    effects:
+      - let: { blocked: actor.shieldHardness }
+      - set: { actor.reaction: "actor.reaction - 1" }
+
+  pass:
+    actor: creature
+    effects: []
+
+menus:
+  turn: [strike, trip, demoralize, raiseShield, stand, stride, step, endTurn]
+  reaction: [reactiveStrike, pass]
+  block: [shieldBlock, pass]
+
+flow:
+  # Initiative is a Perception check.
+  - each: combatant
+    in: all.creature
+    do:
+      - roll: { as: d20, d: 20 }
+      - set: { combatant.initiative: "d20 + combatant.modifier['perception']", combatant.reaction: 1 }
+      - call: introduce
+        with: { who: combatant }
+  - while: true
+    do:
+      - set: { game.round: "game.round + 1" }
+      - evaluateEnd: round
+      - each: actor
+        # On a tie, a creature that is not a hero goes first.
+        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 2 + (c.hero ? 0 : 1))))"
+        do:
+          - if: "!actor.defeated"
+            then:
+              - emit: turn.start
+                with: { actor: actor }
+              - if: actor.able
+                then:
+                  - call: refresh
+                    with: { who: actor }
+                  - prompt:
+                      agent: actor
+                      offer: [turn]
+                      repeat: true
+              - if: "!actor.defeated"
+                then:
+                  - emit: turn.end
+                    with: { actor: actor }

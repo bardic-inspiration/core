@@ -36,6 +36,7 @@ What each one models and who is told what: the worked examples of
 - [Hold 'em](rulesets/holdem.md)
 - [International draughts](rulesets/international-draughts.md)
 - [Junkyard](rulesets/junkyard.md)
+- [Pathfinder 2e slice](rulesets/pathfinder-2e-slice.md)
 - [Spades](rulesets/spades.md)
 
 ## Process
