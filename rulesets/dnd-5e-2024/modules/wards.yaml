@@ -119,7 +119,7 @@ intents:
         in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1))"
         do:
           - call: abilityTest
-            with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
             as: { found: success }
           - if: found
             then:
