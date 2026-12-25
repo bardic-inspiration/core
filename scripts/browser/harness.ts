@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { build } from 'esbuild';
+import { listedModules } from '../../src/compile/modules.ts';
 import { standardKit } from '../../src/kit.ts';
 import { readProject } from '../../src/node.ts';
 import type { Job, JobResult } from './job.ts';
@@ -44,6 +45,7 @@ export const shippedJob = (ruleset: string, scenario: string, seeds: number[]): 
   return {
     kit: standardKit,
     ruleset: docs.ruleset,
+    modules: listedModules(docs.ruleset, docs.modules),
     behaviors: [docs.behaviors.default],
     scenario: docs.scenarios[scenario],
     maps,

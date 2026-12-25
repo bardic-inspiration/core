@@ -1,4 +1,4 @@
-// The 5e combat slice. The derived numbers are checked against what SRD 5.2
+// The 5e combat rules. The derived numbers are checked against what SRD 5.2
 // prints for the worg and the scout, the same numbers ttrpg-library derives
 // in rulesets/dnd-5e-2024/derive.ts.
 
@@ -7,17 +7,17 @@ import { Match, RuleError } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { choose, loadScenario, play, read as readState, refusal } from './helpers.ts';
 
-const registry = loadRuleset('dnd-5e-2024-slice');
-const scenario = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'worg-vs-scout');
+const registry = loadRuleset('dnd-5e-2024');
+const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'worg-vs-scout');
 
 const read = (match: Match, source: string): unknown => readState(registry, scenario, match.state, source);
 const creature = (id: string) => `all.creature.filter(c, c.id == '${id}').first()`;
 
 /** The worg and scout standing next to each other, so tests can skip the approach. */
 const adjacent = () => {
-  const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/worg-vs-scout.yaml') as any;
-  doc.entities[0].fields.pos = [10, 6];
-  doc.entities[2].fields.pos = [11, 6];
+  const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
+  doc.entities[0].fields.pos = [10, 6, 0];
+  doc.entities[2].fields.pos = [11, 6, 0];
   return loadScenario(registry, doc);
 };
 
@@ -55,7 +55,7 @@ describe('derived values', () => {
 
 describe('scenario checks', () => {
   const broken = (change: (doc: any) => void) => {
-    const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/worg-vs-scout.yaml') as any;
+    const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
     change(doc);
     return refusal(() => loadScenario(registry, doc));
   };
@@ -104,21 +104,21 @@ describe('combat', () => {
   it('asks the other seat for a reaction in the middle of a move', () => {
     const match = new Match(registry, adjacent(), 2);
     until(match, 'ranger');
-    choose(match, 'ranger', 'move', { to: { x: 12, y: 6 } });
+    choose(match, 'ranger', 'move', { to: { x: 12, y: 6, z: 0 } });
     // The scout has not moved yet: the worg's seat decides first.
     const reaction = match.advance()!;
     expect(reaction.seat).toBe('wild');
     expect(reaction.options.map((option) => option.intent)).toEqual(['opportunityAttack', 'holdReaction']);
-    expect(match.state.entities.scout.fields.pos).toEqual({ x: 11, y: 6 });
+    expect(match.state.entities.scout.fields.pos).toEqual({ x: 11, y: 6, z: 0 });
     choose(match, 'wild', 'opportunityAttack');
     const back = match.advance();
     expect(match.state.entities.worg.fields.reaction).toBe(0);
     if (back) {
       // The move completes, and it is still the scout's turn.
       expect(back.seat).toBe('ranger');
-      expect(match.state.entities.scout.fields.pos).toEqual({ x: 12, y: 6 });
+      expect(match.state.entities.scout.fields.pos).toEqual({ x: 12, y: 6, z: 0 });
       // The reaction is spent: stepping away again provokes nothing.
-      choose(match, 'ranger', 'move', { to: { x: 13, y: 6 } });
+      choose(match, 'ranger', 'move', { to: { x: 13, y: 6, z: 0 } });
       expect(match.advance()!.seat).toBe('ranger');
     }
   });
@@ -126,7 +126,7 @@ describe('combat', () => {
   it('lets the reaction be declined', () => {
     const match = new Match(registry, adjacent(), 2);
     until(match, 'ranger');
-    choose(match, 'ranger', 'move', { to: { x: 12, y: 6 } });
+    choose(match, 'ranger', 'move', { to: { x: 12, y: 6, z: 0 } });
     choose(match, 'wild', 'holdReaction');
     expect(match.advance()!.seat).toBe('ranger');
     expect(match.state.entities.worg.fields.reaction).toBe(1);
@@ -158,6 +158,7 @@ describe('combat', () => {
     const downed = log.findLastIndex((event) => event.t === 'set' && event.id === loser && event.field === 'defeated');
     expect(downed).toBeGreaterThan(0);
     expect(log.slice(downed + 1, -1).every((event) => ['observe', 'withdraw', 'memory'].includes(event.t)
+      || (event.t === 'signal' && ['wound.taken', 'creature.told'].includes(event.name))
       || ((event.t === 'link' || event.t === 'unlink') && event.rel === 'sees'))).toBe(true);
     expect(log[log.length - 1].t).toBe('end');
   });
@@ -173,7 +174,7 @@ describe('referee seat', () => {
   it('authors new instances of declared kinds during play', () => {
     const match = start();
     match.author('referee', [
-      { create: { id: 'pup', kind: 'creature', fields: { name: 'Worg Pup', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', ac: 12, hitDice: 2, speed: 40, ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 }, pos: [3, 3] } } },
+      { create: { id: 'pup', kind: 'creature', fields: { name: 'Worg Pup', seat: 'wild', side: 'monsters', size: 'medium', cr: '1/8', ac: 12, hitDice: 2, speed: 40, ability: { str: 12, dex: 13, con: 12, int: 5, wis: 11, cha: 6 }, pos: [3, 3, 0] } } },
       { create: { id: 'nip', kind: 'weapon', fields: { name: 'Nip', ability: 'str', dice: 1, die: 4, damageType: 'piercing' } } },
       { link: { rel: 'wields', from: 'pup', to: 'nip' } },
     ]);

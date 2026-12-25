@@ -6,11 +6,8 @@ proves it. An area of [`SPEC.md`](../SPEC.md).
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-The starting point is the [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml):
-initiative, turns, grid movement, weapon attacks, opportunity attacks, saving
-throws, damage types, four conditions, and spellcasting with slots, reactions,
-and concentration, with stat blocks and spells written inline in each
-scenario.
+What is built of it is described in [its page](../docs/rulesets/dnd-5e-2024.md):
+four modules, with stat blocks and spells written inline in each scenario.
 
 ## Goal
 
@@ -58,15 +55,10 @@ a gate-checked measure of how much of the SRD it covers.
   by its ledger and carried by its `version`; core's quality bars do not
   depend on it ([v2.1.0](../SPEC.md#v210--the-build-out)).
 - **Only the SRD 5.2.** A rule from outside it is not in the base ruleset.
-- **The 5e slice grows into `dnd-5e-2024`.** There is one 5e ruleset, not a
-  slice and a full one side by side.
 
 **Not changing.** Core. A rule the format cannot express becomes a section of [`SPEC.md`](../SPEC.md) first.
 
-**Makes false.** Every statement about the 5e slice, which this ruleset replaces:
-
-- [`docs/format.md`](../docs/format.md#the-format): its row in the opening table, and the examples written for `dnd-5e-2024-slice`.
-- [Its page](../docs/README.md#shipped-rulesets), [`docs/testing.md`](../docs/testing.md#worked-example-the-five-shipped-rulesets), [`docs/batches.md`](../docs/batches.md), [`docs/documentation.md`](../docs/documentation.md#code), and `README.md`: the slice's name and path.
+**Makes false.** Nothing.
 
 ## The hierarchy of documents
 
@@ -122,7 +114,7 @@ isolated from each other and from lower-layer procedure bodies.
 
 **Shape.** One heading per module, below.
 
-**Not changing.** What the slice's rules do, except where a module's rules replace them.
+**Not changing.** What the built rules do, except where a module's rules replace them.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
@@ -147,23 +139,11 @@ Initiative and surprise, action/bonus/reaction/movement economy, the vertical sp
 To `creature` it adds speeds, whether it can hover, position, `hold`, initiative,
 and the turn's budgets, and to `statBlock` the speeds and hovering.
 
-It owns the reports a creature is told of itself and of others (`me`, `known`,
-`contact`) and the procedure that tells them, which emits
-`creature.told: { who: creature }` when it is done. A module above it that has
-more to tell declares a report of its own, and tells it in a reaction to that
-signal.
-Why: an `observe` gives exactly the fields its report declares, so a field
-added by another module would break the one that tells it.
-
 ### The `magic` module
 
 Requires `[core, equipment, combat]`. Owns:
 
 `spell` (`content: shared`), spell forms (attack, save, darts, heal, burst/cone/line/cube/sphere AoE, ward, counter, teleport, terrain, summon, shapeshift), preparation, [spell slots](#spell-slots) and pact magic, rituals, upcasting, concentration, timed durations (`expiresAt` in seconds).
-
-The lower modules name nothing of its own: a ward against an attack, ending
-concentration on damage, and the one slot a turn are its reactions to their
-signals.
 
 ### The `characters` module
 

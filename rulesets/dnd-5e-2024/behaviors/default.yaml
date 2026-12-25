@@ -1,4 +1,4 @@
-# How the 5e slice's AI seats play: one-step utility scores over the legal
+# How the 5e ruleset's AI seats play: one-step utility scores over the legal
 # intents, with goals that scale them. The rules never read these.
 #
 # A creature scores from what it has been told: its own state (`reports.me`,
@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.8.0 }
 
 behaviors:
   hunter:
@@ -23,7 +23,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : foes.map(c, distance(me.pos, c.pos)).min() <= kn.reach
                 ? -1
                 : (foes.map(c, distance(me.pos, c.pos)).min() - foes.map(c, distance(to, c.pos)).min()) * 2)))
@@ -50,7 +50,7 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             cel.bind(arms, all.weapon.filter(w, w.id in kn.weapons),
-              foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+              foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
                 : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                     cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
                       reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
@@ -83,7 +83,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : cel.bind(prey, sortBy(foes, foes.map(c, distance(me.pos, c.pos) + c.hp)).first(),
                   cel.bind(closer, distance(me.pos, prey.pos) - distance(to, prey.pos),
                     foes.exists(c, distance(me.pos, c.pos) <= kn.reach) ? closer * 2 - 3
@@ -123,7 +123,7 @@ behaviors:
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
             cel.bind(arms, all.weapon.filter(w, w.id in kn.weapons),
-              foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+              foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
                 : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                     cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
                       reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
@@ -148,7 +148,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                   near <= kn.reach ? -1 : (near - foes.map(c, distance(to, c.pos)).min()) * 2))))
       dash: -1
@@ -178,7 +178,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                   cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
                     reports.contact.filter(c, c.fields.side != kn.side).size() == 0 ? (near - next) * 2
@@ -209,7 +209,7 @@ behaviors:
                   : spell.form == 'darts' ? 200 - slot * 10 + floorDiv(each * shots, weak)
                   : spell.form == 'attack' ? 200 - slot * 10 + floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10 * weak)
                   : 200 - slot * 10 + floorDiv(each, weak)
-                    + (spell.applies != 'paralyzed' ? 0 : t.paralyzed || me.concentrating ? -500 : 250)))))))
+                    + (spell.applies != 'paralyzed' ? 0 : t.paralyzed || reports.magicState[0].fields.concentrating ? -500 : 250)))))))
       castAt: &burstValue >-
         cel.bind(kn, reports.known[0].fields,
           cel.bind(each, (spell.dice + spell.dicePerLevel * max(0, slot - spell.level)) * (spell.die + 1) * 5,
@@ -229,7 +229,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                   cel.bind(next, foes.map(c, distance(to, c.pos)).min(),
                     near <= 60 && next > near ? 700 : near > 120 && next < near ? 700 : -5)))))
@@ -245,7 +245,7 @@ behaviors:
       castAt: *burstValue
       # An opening move: worth an early level 1 slot while the enemy stands on open ground, ahead of a cantrip.
       # After that an action is better spent on damage.
-      castGround: "slot == 1 && reports.me[0].fields.slotCounts[1] >= 3 ? 290 : -1"
+      castGround: "slot == 1 && reports.magicState[0].fields.slotCounts[1] >= 3 ? 290 : -1"
       # Steps in when the enemy is out of reach, and out when it is too close.
       castStep: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
@@ -261,7 +261,7 @@ behaviors:
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side).map(c, c.fields),
-            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2))) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2)))
+            foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
               : cel.bind(near, foes.map(c, distance(me.pos, c.pos)).min(),
                   near > 60 ? (near - foes.map(c, distance(to, c.pos)).min()) * 140
                     : foes.exists(c, c.paralyzed) && near > 5 ? (near - foes.map(c, distance(to, c.pos)).min()) * 140
@@ -274,5 +274,5 @@ behaviors:
       - name: pin them down first
         when: >-
           cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
-            spell.applies == 'paralyzed' && !t.paralyzed && !reports.me[0].fields.concentrating)
+            spell.applies == 'paralyzed' && !t.paralyzed && !reports.magicState[0].fields.concentrating)
         scale: { cast: 1.5 }

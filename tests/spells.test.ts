@@ -1,4 +1,4 @@
-// Spellcasting in the 5e slice, played as the mage duel: slots, reactions
+// Spellcasting in the 5e ruleset, played as the mage duel: slots, reactions
 // that answer a spell or a hit while it is in flight, saving throws, lasting
 // effects, concentration, and damage types.
 
@@ -7,15 +7,15 @@ import { Match, type GameEvent } from '../src/index.ts';
 import { loadRuleset, readYaml } from '../src/load.ts';
 import { choose, loadScenario, read as readState, until } from './helpers.ts';
 
-const registry = loadRuleset('dnd-5e-2024-slice');
-const doc = (): any => readYaml('rulesets/dnd-5e-2024-slice/scenarios/mage-duel.yaml');
+const registry = loadRuleset('dnd-5e-2024');
+const doc = (): any => readYaml('rulesets/dnd-5e-2024/scenarios/mage-duel.yaml');
 /** The duel as shipped: 105 feet apart, out of reach of a counterspell. */
 const far = loadScenario(registry, doc());
 /** The duellists 40 feet apart, or wherever `rime` is put. */
 const close = (rime: [number, number] = [18, 6]) => {
   const d = doc();
-  d.entities[0].fields.pos = [10, 6];
-  d.entities[1].fields.pos = rime;
+  d.entities[0].fields.pos = [10, 6, 0];
+  d.entities[1].fields.pos = [...rime, 0];
   return loadScenario(registry, d);
 };
 const near = close();
@@ -57,17 +57,17 @@ describe('slots', () => {
     const reach = (a: { x: number; y: number }, b: number[]) => Math.max(Math.abs(a.x - b[0]), Math.abs(a.y - b[1])) * 5;
     expect(points.length).toBeGreaterThan(50);
     for (const point of points) expect(Math.min(reach(point, [10, 6]), reach(point, [18, 6]))).toBeLessThanOrEqual(20);
-    expect(points).toContainEqual({ x: 18, y: 6 });
+    expect(points).toContainEqual({ x: 18, y: 6, z: 0 });
   });
 
   it('spends the slot, and allows only one slot a turn', () => {
     const match = new Match(registry, near, 1);
     until(match, 'ember', 'castStep');
-    choose(match, 'ember', 'castStep', { to: { x: 10, y: 5 } });
+    choose(match, 'ember', 'castStep', { to: { x: 10, y: 5, z: 0 } });
     choose(match, 'rime', 'holdReaction');
     const next = match.advance()!;
     expect(next.seat).toBe('ember');
-    expect(fields(match, 'ember')).toMatchObject({ pos: { x: 10, y: 5 }, bonus: 0, slotSpent: true, slots: { 1: 4, 2: 2, 3: 2 } });
+    expect(fields(match, 'ember')).toMatchObject({ pos: { x: 10, y: 5, z: 0 }, bonus: 0, slotSpent: true, slots: { 1: 4, 2: 2, 3: 2 } });
     // Only cantrips are left this turn.
     expect(next.options.filter((option) => option.intent === 'cast').map((option) => option.params.slot)).toEqual([0]);
     expect(next.options.some((option) => option.intent === 'castAt')).toBe(false);
@@ -83,7 +83,7 @@ describe('counterspell', () => {
     // 2 initiative rolls (ember goes first), then Ember's CON save against counterspell.
     const match = new Match(registry, near, 1, { rolls: [20, 1, saved ? 20 : 1] });
     until(match, 'ember', 'castAt');
-    choose(match, 'ember', 'castAt', { at: { x: 18, y: 6 } });
+    choose(match, 'ember', 'castAt', { at: { x: 18, y: 6, z: 0 } });
     choose(match, 'rime', 'counterspell');
     match.advance();
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'ember' && event.args.ability === 'con');
@@ -112,7 +112,7 @@ describe('counterspell', () => {
   it('is not on offer from more than 60 feet', () => {
     const match = new Match(registry, far, 1);
     until(match, 'ember', 'castAt');
-    choose(match, 'ember', 'castAt', { at: { x: 28, y: 6 } });
+    choose(match, 'ember', 'castAt', { at: { x: 28, y: 6, z: 0 } });
     // Rime is not asked: the next decision is Ember's again.
     expect(match.advance()!.seat).toBe('ember');
     expect(lost(match, 'rime')).toBeGreaterThan(0);
@@ -274,7 +274,7 @@ describe('damage', () => {
     const adjacent = close([11, 6]);
     const match = new Match(registry, adjacent, 1);
     until(match, 'ember', 'castAt');
-    choose(match, 'ember', 'castAt', { at: { x: 10, y: 6 } });
+    choose(match, 'ember', 'castAt', { at: { x: 10, y: 6, z: 0 } });
     choose(match, 'rime', 'holdReaction');
     match.advance();
     expect(lost(match, 'ember')).toBeGreaterThan(0);
