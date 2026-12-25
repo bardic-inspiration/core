@@ -315,7 +315,7 @@ forget it.
 - **The map answers what the SRD leaves to the GM**: how much an object covers,
   whether a surface is hard to climb, and how high an obstacle to jump is. So no
   rule unit about position is `referee` in the ledger.
-- **Written once.** These are [functions](../SPEC.md#functions) of `combat`,
+- **Written once.** These are [functions](../docs/format.md#functions) of `combat`,
   over cells and squares on a side, which the rules, the gates, and the behavior
   set all call:
 
@@ -339,7 +339,7 @@ forget it.
 **Writing a map.**
 
 - **Most maps are one picture.** A legend entry says [how many levels its cell
-  fills](../SPEC.md#heights-in-a-maps-legend), and what is left above is air:
+  fills](../docs/format.md#heights-in-a-legend), and what is left above is air:
 
   ```yaml
   levels: 8
@@ -381,7 +381,7 @@ forget it.
 - **The map's top is the ceiling.** Nothing flies above it, so a map has as many
   levels of air as its flyers should have.
 
-**Not changing.** The [format](../docs/format.md#vertical-space), beyond [heights in a map's legend](../SPEC.md#heights-in-a-maps-legend), and the [host contract](../docs/host.md#vertical-space).
+**Not changing.** The [format](../docs/format.md#vertical-space) and the [host contract](../docs/host.md#vertical-space).
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 

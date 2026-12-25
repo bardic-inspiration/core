@@ -2,7 +2,7 @@
 // expressions, the log, and the host; and flat spaces exactly as they were.
 
 import { describe, expect, it } from 'vitest';
-import { compareHosts, compileExpression, createGridHost, fold, loadMap, Match, replay, type Registry, type Scenario, type SpaceMap, compile } from '../src/index.ts';
+import { compareHosts, compileExpression, createGridHost, fold, hashMap, loadMap, Match, replay, type Registry, type Scenario, type SpaceMap, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { loadScenario as loadScenarioWith } from '../src/index.ts';
 import { fixture, refusal } from './helpers.ts';
@@ -71,6 +71,115 @@ describe('a vertical map', () => {
     ['levels that disagree with the picture', (d: any) => { d.levels = 2; }, /map\.rows/],
   ])('refuses %s', (_name, change, message) => {
     expect(issues(() => loadMap(tower, mapDoc(change)))).toMatch(message);
+  });
+
+  // ── Heights in a legend: `levels` says how many levels a symbol fills ──
+  /** The map that draws every level of `mapDoc`'s towers, for comparison with one that says heights. */
+  const drawn = (rows: string[][], more: Record<string, unknown> = {}): any => ({
+    format: 4, map: { id: 'heights' }, ruleset: { id: 'tower', version: '0.1.0' },
+    legend: { '.': {}, '#': { solid: true }, '=': { solid: true }, 'o': { solid: false }, 'w': { worn: 2 } }, rows, ...more,
+  });
+  const heights = (rows: string[][], levels: Record<string, unknown>, more: Record<string, unknown> = {}): any => {
+    const doc = drawn(rows, more);
+    for (const [symbol, count] of Object.entries(levels)) doc.legend[symbol].levels = count;
+    return doc;
+  };
+  /** The solid cells by level, as pictures. */
+  const picture = (map: SpaceMap): string[][] => Array.from({ length: map.levels! }, (_, z) => Array.from({ length: map.height }, (_, y) =>
+    Array.from({ length: map.width }, (_, x) => (map.cells.some((c) => c.x === x && c.y === y && c.z === z && c.values.solid) ? '#' : '.')).join('')));
+
+  it('fills as many levels as a legend entry says, under what is drawn above it', () => {
+    const short = heights([['####', '#..#', '####'], ['....', 'o...', '....'], ['....', '.==.', '....']], { '#': 4 }, { levels: 6 });
+    const map = loadMap(tower, short);
+    const wall = ['####', '#..#', '####'];
+    expect(picture(map)).toEqual([wall, ['####', '...#', '####'], ['####', '####', '####'], wall, ['....', '....', '....'], ['....', '....', '....']]);
+    expect(map.levels).toBe(6);
+  });
+
+  it('loads as the same data as the map that draws every level', () => {
+    const short = loadMap(tower, heights([['####', '#ww#', '####'], ['....', 'o...', '....'], ['....', '.==.', '....']], { '#': 4 }, { levels: 6 }));
+    const whole = loadMap(tower, drawn([
+      ['####', '#ww#', '####'], ['####', 'o..#', '####'], ['####', '#==#', '####'], ['####', '#..#', '####'], ['....', '....', '....'], ['....', '....', '....'],
+    ]));
+    expect(JSON.stringify(short)).toBe(JSON.stringify(whole));
+    expect(hashMap(short)).toBe(hashMap(whole));
+  });
+
+  it('plays the same match, log and requests alike, on either', () => {
+    const levels = [['###', '#.#', '###'], ['...', '...', '...'], ['...', '...', '...']];
+    const short = heights(levels, { '#': 2 });
+    const whole = drawn([levels[0], levels[0], levels[2]]);
+    const run = (doc: any) => {
+      const scenario = loadScenarioWith(tower, scenarioDoc((d) => {
+        d.map = 'heights';
+        Object.assign(d.entities[0].fields, { pos: [1, 1, 1] });
+        Object.assign(d.entities[1].fields, { pos: [0, 0, 2] });
+      }), { maps: { heights: doc } });
+      const match = new Match(tower, scenario, 'seed');
+      const requests: unknown[] = [];
+      while (match.advance()) {
+        const { pick: _pick, ...request } = match.request();
+        requests.push(request);
+        match.submit(0);
+      }
+      return { log: match.log, requests };
+    };
+    expect(run(short)).toEqual(run(whole));
+  });
+
+  it('gives all its layers, those the entry does not name at their defaults, from the symbol drawn highest', () => {
+    const map = loadMap(tower, heights([['#'], ['w'], ['.'], ['.']], { '#': 4, 'w': 2 }));
+    expect(map.cells.map((c) => [c.z, c.values])).toEqual([
+      [0, { solid: true, worn: 0 }], [1, { solid: false, worn: 2 }], [2, { solid: false, worn: 2 }], [3, { solid: true, worn: 0 }],
+    ]);
+  });
+
+  it('takes a height of 1 as none, and an empty entry as saying nothing', () => {
+    const rows = [['#.'], ['..'], ['=.']];
+    expect(loadMap(tower, heights(rows, { '#': 1, '=': 1 }))).toEqual(loadMap(tower, drawn(rows)));
+    expect(picture(loadMap(tower, heights([['#'], ['.'], ['o']], { '#': 3 })))).toEqual([['#'], ['#'], ['.']]);
+  });
+
+  it('lets a listed cell win over the pictures and over what reaches it from below, in that one cell', () => {
+    const map = loadMap(tower, heights([['#'], ['.'], ['.'], ['=']], { '#': 3 }, { cells: [{ at: [0, 0, 1], solid: false }, { at: [0, 0, 3], worn: 1 }] }));
+    expect(map.cells.map((c) => [c.z, c.values])).toEqual([
+      [0, { solid: true, worn: 0 }], [1, { solid: false, worn: 0 }], [2, { solid: true, worn: 0 }], [3, { solid: false, worn: 1 }],
+    ]);
+  });
+
+  it('takes its height from its pictures when it says none, and more levels than it draws', () => {
+    expect(loadMap(tower, drawn([['#'], ['.']])).levels).toBe(2);
+    const tall = loadMap(tower, drawn([['#'], ['.']], { levels: 5 }));
+    expect([tall.levels, tall.cells.length, tall.blocksMove]).toEqual([5, 1, [{ x: 0, y: 0, z: 0 }]]);
+  });
+
+  it.each<[string, () => any, RegExp]>([
+    ['a symbol that reaches above the top of the map', () => heights([['.#.'], ['...'], ['...']], { '#': 4 }), /map\.rows\.0\.0: "#" at column 1 fills 4 levels from level 0, above the top of the map, which has 3/],
+    ['one a higher symbol covers', () => heights([['#'], ['=']], { '#': 3 }), /map\.rows\.0\.0: "#" at column 0 fills 3 levels/],
+    ['one a listed cell covers', () => heights([['.'], ['#']], { '#': 2 }, { cells: [{ at: [0, 0, 1], solid: false }] }), /map\.rows\.1\.0: "#" at column 0 fills 2 levels from level 1/],
+    ['a height of 0', () => heights([['#']], { '#': 0 }), /map\.legend\.#\.levels: 0 is not a whole number of 1 or more/],
+    ['a height that is not whole', () => heights([['#'], ['.']], { '#': 1.5 }), /map\.legend\.#\.levels: 1\.5 is not a whole number/],
+    ['a height that is not a number', () => heights([['#'], ['.']], { '#': '2' }), /map\.legend\.#\.levels: "2" is not a whole number/],
+    ['a height in an entry that names no layer', () => heights([['.'], ['.']], { '.': 2 }), /map\.legend\.\.\.levels: names no layer/],
+    ['fewer levels than its pictures', () => drawn([['#'], ['.']], { levels: 1 }), /map\.rows: the rows are 1 by 1 by 2, but/],
+  ])('refuses %s (INV-2)', (_name, doc, message) => {
+    expect(issues(() => loadMap(tower, doc()))).toMatch(message);
+  });
+
+  it('does not check an entry that no picture draws', () => {
+    for (const levels of [0, 1.5, 'tall', 99]) expect(issues(() => loadMap(tower, heights([['.']], { '#': levels }))), String(levels)).toBe('');
+  });
+
+  it('reports a wrong height once, however often its symbol is drawn', () => {
+    expect(issues(() => loadMap(tower, heights([['###']], { '#': 0 }))).match(/whole number/g)).toHaveLength(1);
+  });
+
+  it('leaves `levels` a layer where the ruleset declares one, and an undeclared one in a flat space (INV-2)', () => {
+    const layered = compileTower((d: any) => { d.space.layers.levels = { type: 'int', default: 0 }; });
+    const map = loadMap(layered, heights([['#'], ['.']], { '#': 7 }));
+    expect(map.cells).toEqual([{ x: 0, y: 0, z: 0, values: { solid: true, worn: 0, levels: 7 } }]);
+    const flat = compileTower((d: any) => { delete d.space.vertical; delete d.space.size; });
+    expect(issues(() => loadMap(flat, { ...heights([], { '#': 2 }), rows: ['#'] }))).toMatch(/map\.legend\.#\.levels: the ruleset declares no such cell layer/);
   });
 
   it('refuses levels in a flat ruleset, and a picture of levels', () => {

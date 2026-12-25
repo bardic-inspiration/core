@@ -9,11 +9,12 @@ import type {
 } from '../format.ts';
 import { celType, parseType, type ValueType } from '../types.ts';
 import { refuse, type Issue } from '../validate.ts';
+import { RESERVED_PARAMS, callFrames } from './calls.ts';
 import { findCycles } from './checks.ts';
 import { versionSatisfies } from './layers.ts';
-import { PREDICTOR, type Predictor } from '../runtime/predict.ts';
+import { PREDICTIONS, PREDICTOR, type Predictor } from '../runtime/predict.ts';
 import {
-  CompileError, RuleError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
+  CompileError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
   type ActorSpec, type Counts, type DecaySpec, type MemorySpec, type PrecedentSpec, type ScopedCompile, type SelectSpec, type TermSpec, type PriorsSpec,
 } from './program.ts';
 
@@ -27,9 +28,6 @@ export interface Behaviors {
 
 /** The most terms one behavior may give one intent. */
 const MAX_CONSIDERATIONS = 32;
-
-/** Names a helper's or a consideration's param may not take: what evidence scope or the rules already call something. */
-const RESERVED_PARAMS = new Set(['reports', 'recall', 'space', 'tables', 'all', 'cel', 'game', 'seats', 'self', 'seat', 'viewer']);
 
 type Report = (code: CompileErrorCode, path: string, message: string) => void;
 
@@ -177,9 +175,6 @@ function typeNamed(registry: Registry, text: string, path: string, report: Repor
   return type;
 }
 
-/** The functions that predict another agent: a behavior's alone. */
-const PREDICTIONS = ['predict', 'predictTop'] as const;
-
 /** Compiles a behavior's `priors`, refusing what names nothing and what nothing could read. */
 function compilePriors(
   registry: Registry, priors: PriorsDoc, actors: readonly ActorSpec[], path: string, report: Report,
@@ -226,20 +221,7 @@ function helperScope(
 ): { compile: ScopedCompile; calls: ReadonlyMap<string, ReadonlySet<string>> } {
   const taken = new Set([...registry.evidenceFunctions(), 'targets', ...PREDICTIONS]);
   const bodies = new Map<string, Compiled>();
-  /** The variables of the expression being evaluated, which a helper it calls reads its evidence from. */
-  let frame: Record<string, unknown> = {};
-  const framed = (compiled: Compiled): Compiled => ({
-    ...compiled,
-    run: (context) => {
-      const caller = frame;
-      frame = context;
-      try {
-        return compiled.run(context);
-      } finally {
-        frame = caller;
-      }
-    },
-  });
+  const frames = callFrames();
 
   const declared: { name: string; doc: HelperDoc; params: Map<string, ValueType>; type: ValueType }[] = [];
   for (const [name, doc] of helpers) {
@@ -255,29 +237,18 @@ function helperScope(
 
   const functions = declared.map(({ name, params, type }): ScopeFunction => ({
     name, type, params: [...params.values()],
-    call: (args) => {
-      const body = bodies.get(name)!;
-      const vars = { ...frame };
-      [...params.keys()].forEach((param, index) => { vars[param] = args[index]; });
-      try {
-        return body.run(vars);
-      } catch (error) {
-        if (error instanceof RuleError) throw error;
-        const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
-        throw new RuleError('expression', `${body.path}: ${reason} (in \`${body.source}\`)`);
-      }
-    },
+    call: (args) => frames.call(bodies.get(name)!, params.keys(), args),
   }));
   // A behavior's scoring carries its predictor beside its evidence.
   const predicted = (target: unknown, intent?: unknown) =>
-    (frame[PREDICTOR] as Predictor)(frame, String(target), intent === undefined ? undefined : String(intent));
+    (frames.current()[PREDICTOR] as Predictor)(frames.current(), String(target), intent === undefined ? undefined : String(intent));
   const [predict, predictTop] = PREDICTIONS;
   functions.push(
     { name: predict, type: { k: 'number' }, params: [{ k: 'string' }, { k: 'string' }], call: ([target, intent]) => predicted(target, intent).p },
     { name: predictTop, type: { k: 'string' }, params: [{ k: 'string' }], call: ([target]) => predicted(target).intent },
   );
   const scope = registry.evidenceScope(functions);
-  const compile: ScopedCompile = (...args) => framed(scope(...args));
+  const compile: ScopedCompile = (...args) => frames.framed(scope(...args));
 
   const calls = new Map<string, Set<string>>();
   for (const { name, doc, params, type } of declared) {

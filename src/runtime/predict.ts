@@ -14,6 +14,9 @@ export const MAX_PREDICTED_INTENTS = 16;
 /** The variable a behavior's expressions carry their predictor in; no expression can name it. */
 export const PREDICTOR = '__predictor';
 
+/** The functions that predict another agent, which only a behavior set's expressions have. */
+export const PREDICTIONS = ['predict', 'predictTop'] as const;
+
 /** What one profile has predicted for one decision, by target: each candidate's probability, the likeliest first. */
 export type Predictions = Map<string, ReadonlyMap<string, number>>;
 

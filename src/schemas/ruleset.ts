@@ -4,10 +4,11 @@ import { DOTTED, format, expr, exprMap, closed, id, named, united, effects, $exp
 
 const visible = { anyOf: [expr, exprMap] };
 
-const field = {
+// A global may also say whether every agent knows its value.
+const global = {
   anyOf: [
     { type: 'string' },
-    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' } }, ['type']),
+    closed({ type: { type: 'string' }, default: {}, init: expr, visible, doc: { type: 'string' }, public: { type: 'boolean' } }, ['type']),
   ],
 };
 
@@ -90,8 +91,9 @@ export const body = {
   seats: { type: 'array', items: $name, minItems: 1, uniqueItems: true },
   enums: named({ type: 'array', items: { type: 'string', pattern: '^[A-Za-z0-9_./-]+$' }, minItems: 1, uniqueItems: true }),
   tables: named({}),
+  functions: named(closed({ params: $typeMap, type: { type: 'string' }, value: $expr, doc: { type: 'string' } }, ['type', 'value'])),
   space,
-  globals: named(field),
+  globals: named(global),
   kinds,
   relations: named(closed({ from: $name, to: $name, inverse: $name, doc: { type: 'string' } }, ['from', 'to'])),
   signals,

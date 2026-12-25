@@ -299,7 +299,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 |---|---|
 | `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
 | `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
-| `entities`, `actor`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, and the public map. |
+| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 A request carries evidence alone: nothing hidden reaches a driver
@@ -551,7 +551,7 @@ them. Both tables are closed and guarded by tests.
 | `duplicate` | A name or cell declared twice. |
 | `type` | An expression or value of the wrong type. |
 | `closed` | A change to what the base ruleset keeps closed. |
-| `cycle` | A cycle the compiler refuses. |
+| `cycle` | A cycle the compiler refuses, such as functions that call one another. |
 | `invalid` | Any other rule the compiler checks. |
 
 ## Every export

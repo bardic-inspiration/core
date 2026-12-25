@@ -14,7 +14,7 @@ const namePattern0 = "^(?!(constructor|hasOwnProperty|isPrototypeOf|propertyIsEn
 
 "use strict";
 export const module = validate21;
-const schema6 = {"$defs":{"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","module","ruleset"],"properties":{"format":{"const":4},"module":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"title":{"type":"string"}},"required":["id"]},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"}},"required":["id","version"]},"requires":{"type":"array","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"uniqueItems":true},"uses":{"type":["object","array"]},"seats":{"type":["object","array"]},"enums":{"type":["object","array"]},"tables":{"type":["object","array"]},"space":{"type":["object","array"]},"globals":{"type":["object","array"]},"kinds":{"type":["object","array"]},"relations":{"type":["object","array"]},"signals":{"type":["object","array"]},"reactions":{"type":["object","array"]},"procedures":{"type":["object","array"]},"intents":{"type":["object","array"]},"menus":{"type":["object","array"]},"flow":{"type":["object","array"]},"reports":{"type":["object","array"]}}};
+const schema6 = {"$defs":{"expr":{"type":["string","number","boolean"]},"name":{"type":"string","pattern":namePattern0},"exprMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":["string","number","boolean"]}},"typeMap":{"type":"object","propertyNames":{"pattern":namePattern0},"additionalProperties":{"type":"string"}}},"type":"object","additionalProperties":false,"required":["format","module","ruleset"],"properties":{"format":{"const":4},"module":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"title":{"type":"string"}},"required":["id"]},"ruleset":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"version":{"type":"string","pattern":"^\\d+\\.\\d+\\.\\d+$"}},"required":["id","version"]},"requires":{"type":"array","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$"},"uniqueItems":true},"uses":{"type":["object","array"]},"seats":{"type":["object","array"]},"enums":{"type":["object","array"]},"tables":{"type":["object","array"]},"functions":{"type":["object","array"]},"space":{"type":["object","array"]},"globals":{"type":["object","array"]},"kinds":{"type":["object","array"]},"relations":{"type":["object","array"]},"signals":{"type":["object","array"]},"reactions":{"type":["object","array"]},"procedures":{"type":["object","array"]},"intents":{"type":["object","array"]},"menus":{"type":["object","array"]},"flow":{"type":["object","array"]},"reports":{"type":["object","array"]}}};
 const func2 = Object.prototype.hasOwnProperty;
 const pattern0 = new RegExp("^[a-z0-9][a-z0-9-]*$", "u");
 const pattern1 = new RegExp("^\\d+\\.\\d+\\.\\d+$", "u");
@@ -196,79 +196,86 @@ vErrors = fail(vErrors, instancePath+"/tables", "#/properties/tables/type", "typ
 errors++;
 }
 }
-if(data.space !== undefined){
-let data13 = data.space;
+if(data.functions !== undefined){
+let data13 = data.functions;
 if(!data13 || typeof data13 != "object"){
+vErrors = fail(vErrors, instancePath+"/functions", "#/properties/functions/type", "type", {type: schema6.properties.functions.type}, "must be object,array");
+errors++;
+}
+}
+if(data.space !== undefined){
+let data14 = data.space;
+if(!data14 || typeof data14 != "object"){
 vErrors = fail(vErrors, instancePath+"/space", "#/properties/space/type", "type", {type: schema6.properties.space.type}, "must be object,array");
 errors++;
 }
 }
 if(data.globals !== undefined){
-let data14 = data.globals;
-if(!data14 || typeof data14 != "object"){
+let data15 = data.globals;
+if(!data15 || typeof data15 != "object"){
 vErrors = fail(vErrors, instancePath+"/globals", "#/properties/globals/type", "type", {type: schema6.properties.globals.type}, "must be object,array");
 errors++;
 }
 }
 if(data.kinds !== undefined){
-let data15 = data.kinds;
-if(!data15 || typeof data15 != "object"){
+let data16 = data.kinds;
+if(!data16 || typeof data16 != "object"){
 vErrors = fail(vErrors, instancePath+"/kinds", "#/properties/kinds/type", "type", {type: schema6.properties.kinds.type}, "must be object,array");
 errors++;
 }
 }
 if(data.relations !== undefined){
-let data16 = data.relations;
-if(!data16 || typeof data16 != "object"){
+let data17 = data.relations;
+if(!data17 || typeof data17 != "object"){
 vErrors = fail(vErrors, instancePath+"/relations", "#/properties/relations/type", "type", {type: schema6.properties.relations.type}, "must be object,array");
 errors++;
 }
 }
 if(data.signals !== undefined){
-let data17 = data.signals;
-if(!data17 || typeof data17 != "object"){
+let data18 = data.signals;
+if(!data18 || typeof data18 != "object"){
 vErrors = fail(vErrors, instancePath+"/signals", "#/properties/signals/type", "type", {type: schema6.properties.signals.type}, "must be object,array");
 errors++;
 }
 }
 if(data.reactions !== undefined){
-let data18 = data.reactions;
-if(!data18 || typeof data18 != "object"){
+let data19 = data.reactions;
+if(!data19 || typeof data19 != "object"){
 vErrors = fail(vErrors, instancePath+"/reactions", "#/properties/reactions/type", "type", {type: schema6.properties.reactions.type}, "must be object,array");
 errors++;
 }
 }
 if(data.procedures !== undefined){
-let data19 = data.procedures;
-if(!data19 || typeof data19 != "object"){
+let data20 = data.procedures;
+if(!data20 || typeof data20 != "object"){
 vErrors = fail(vErrors, instancePath+"/procedures", "#/properties/procedures/type", "type", {type: schema6.properties.procedures.type}, "must be object,array");
 errors++;
 }
 }
 if(data.intents !== undefined){
-let data20 = data.intents;
-if(!data20 || typeof data20 != "object"){
+let data21 = data.intents;
+if(!data21 || typeof data21 != "object"){
 vErrors = fail(vErrors, instancePath+"/intents", "#/properties/intents/type", "type", {type: schema6.properties.intents.type}, "must be object,array");
 errors++;
 }
 }
 if(data.menus !== undefined){
-let data21 = data.menus;
-if(!data21 || typeof data21 != "object"){
+let data22 = data.menus;
+if(!data22 || typeof data22 != "object"){
 vErrors = fail(vErrors, instancePath+"/menus", "#/properties/menus/type", "type", {type: schema6.properties.menus.type}, "must be object,array");
 errors++;
 }
 }
 if(data.flow !== undefined){
-let data22 = data.flow;
-if(!data22 || typeof data22 != "object"){
+let data23 = data.flow;
+if(!data23 || typeof data23 != "object"){
 vErrors = fail(vErrors, instancePath+"/flow", "#/properties/flow/type", "type", {type: schema6.properties.flow.type}, "must be object,array");
 errors++;
 }
 }
 if(data.reports !== undefined){
-let data23 = data.reports;
-if(!data23 || typeof data23 != "object"){
+let data24 = data.reports;
+if(!data24 || typeof data24 != "object"){
 vErrors = fail(vErrors, instancePath+"/reports", "#/properties/reports/type", "type", {type: schema6.properties.reports.type}, "must be object,array");
 errors++;
 }

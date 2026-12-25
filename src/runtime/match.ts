@@ -15,7 +15,7 @@ import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned } from './range.ts';
 import {
-  chooseValues, evidenceOf, explainScores, publicEntities, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
+  chooseValues, evidenceOf, explainScores, publicEntities, publicGlobals, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
 } from './request.ts';
 import type { PredictionAsked, Predictions } from './predict.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
@@ -706,17 +706,19 @@ export class Match {
 
   /**
    * What a driver is given for the pending decision, built from the deciding agent's evidence alone: its reports
-   * and recall, the public entities and map, and the options. It goes stale when the decision is taken or discarded.
+   * and recall, the public entities, globals and map, and the options. It goes stale when the decision is taken or discarded.
    */
   request(): SeatRequest {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
     const map = this.scenario.mapAt(this.state);
+    const game = publicGlobals(this.registry, this.state);
     return freeze({
       ...evidenceOf(this.registry, this.state, decision.agent),
       entities: publicEntities(this.registry, this.state),
       ...(kind.public ? { actor: decision.agent } : {}),
+      ...(game ? { game } : {}),
       ...(map ? { map: publicMapOf(this.registry, map) } : {}),
       options: structuredClone(decision.options),
       pick: (count: number) => {

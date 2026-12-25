@@ -38,6 +38,12 @@ export interface KindFieldDoc extends FieldDoc {
   carry?: boolean;
 }
 
+/** A fact about the match itself. */
+export interface GlobalDoc extends FieldDoc {
+  /** Whether every agent knows its value at every moment. Absent: private. */
+  public?: boolean;
+}
+
 export interface DerivedDoc {
   /** Absent only where a document adds `sources` to a composed value that another declares. */
   type?: string;
@@ -140,6 +146,14 @@ export interface ProcedureDoc {
   returns?: Record<string, string>;
   do: EffectDoc[];
   doc?: string;
+}
+
+/** A named expression that others call: `name(args)`, in the order `params` declares. */
+export interface FunctionDoc {
+  doc?: string;
+  params?: Record<string, string>;
+  type: string;
+  value: Expr;
 }
 
 export interface PromptDoc {
@@ -356,8 +370,9 @@ export interface RulesBody {
   seats?: string[];
   enums?: Record<string, string[]>;
   tables?: Record<string, unknown>;
+  functions?: Record<string, FunctionDoc>;
   space?: SpaceDoc;
-  globals?: Record<string, string | FieldDoc>;
+  globals?: Record<string, string | GlobalDoc>;
   kinds?: Record<string, KindDoc>;
   relations?: Record<string, RelationDoc>;
   signals?: Record<string, SignalDoc>;
@@ -444,9 +459,9 @@ export interface MapDoc {
   /** The size in cells. Needed without `rows`; with them, it must agree. */
   width?: number;
   height?: number;
-  /** Vertical only: the size in levels. */
+  /** Vertical only: the size in levels, which may be more than `rows` draws. */
   levels?: number;
-  /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. */
+  /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. In a vertical space, `levels` is how many levels it fills. */
   legend?: Record<string, Record<string, unknown>>;
   /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. In a vertical space, a list of levels, lowest first, each a list of rows. */
   rows?: string[] | string[][];
