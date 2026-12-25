@@ -131,6 +131,18 @@ functions:
     value: >-
       range(n * n * n).exists(i, cel.bind(c, at.offset(i % n - 2, floorDiv(i, n) % n - 2, floorDiv(i, n * n) - 2),
         onMap(c) && cellAt(c).terrain in ['bars', 'earth', 'rock', 'ladder']))
+  nearWater:
+    doc: Whether there is water within `feet` of a cell.
+    params: { at: cell, feet: int }
+    type: bool
+    value: "cellsWithin(at, feet).exists(n, terrainIs(n, 'water'))"
+  stepsFrom:
+    doc: The cells a creature of this shape could step to from one, in a mode, whoever stands there.
+    params: { at: cell, mode: string, squares: int, digs: bool, spider: bool, climber: bool }
+    type: list<cell>
+    value: >-
+      cellsWithin(at, 5).filter(p, p != at && mayStep(at, p, mode, squares, digs, spider)
+        && (mode != 'climb' || climber || spider || climbGrip(at, p, squares, digs, spider) != 'none'))
   holdsBy:
     doc: Whether there is a filled cell with that grip to hold to from the space. Spider Climb holds to one above too.
     params: { at: cell, side: int, spider: bool, g: grip }
@@ -260,6 +272,13 @@ functions:
       range(8 * long).map(i, cel.bind(d, i % 8 < 4 ? i % 8 : i % 8 + 1, cel.bind(n, floorDiv(i, 8) + 1,
           from.offset((d % 3 - 1) * n, (floorDiv(d, 3) - 1) * n, 0))))
         + range(9 * high).map(i, from.offset(i % 3 - 1, floorDiv(i, 3) % 3 - 1, floorDiv(i, 9) + 1))
+  jumpsFrom:
+    doc: Where a jump from a cell may land, whoever stands there.
+    params: { at: cell, long: int, high: int, squares: int, digs: bool, str: int, strMod: int, running: bool }
+    type: list<cell>
+    value: >-
+      jumpEnds(at, long, high).filter(p, inBounds(p) && (p.z != at.z || leaps(at, p, squares))
+        && mayJump(at, p, squares, digs, str, strMod, running))
   leaps:
     doc: >-
       Whether a Long Jump gets over something a walk would not: a gap, an obstacle, Difficult Terrain. Over open ground it is no different from walking there, so none is offered.
@@ -1377,7 +1396,7 @@ procedures:
           modes: >-
             of.prone ? ['crawl'] : ['walk']
               + (nearHold(of.pos, of.takes + 4) ? ['climb'] : [])
-              + (cellsWithin(of.pos, of.takes * 5).exists(n, terrainIs(n, 'water')) ? ['swim'] : [])
+              + (nearWater(of.pos, of.takes * 5) ? ['swim'] : [])
               + (of.curFly > 0 ? ['fly'] : []) + (of.curBurrow > 0 ? ['burrow'] : [])
           left: "range(6).map(i, of.halted || of.speeds[i] == 0 ? 0 : of.movement + of.speeds[i] - of.pace)"
       # Through other creatures, only as far as what is left reaches a space that holds none.
@@ -1975,13 +1994,12 @@ intents:
         # No step costs less than 5 feet, so a mode with less left has none to look at.
         in: >-
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
+              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == ''"
       - >-
-        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !g.halted
-          && mayStep(g.pos, to, string(mode), g.squares, g.digs, g.spider)
-          && (mode != 'climb' || g.climber || g.spider || climbGrip(g.pos, to, g.squares, g.digs, g.spider) != 'none'))
+        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !g.halted)
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
@@ -2019,13 +2037,12 @@ intents:
         # No step costs less than 5 feet, so a mode with less left has none to look at.
         in: >-
           reports.gait.filter(g, g.key == 'mount').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
-            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
+              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.steering && reports.me[0].fields.able"
       - >-
-        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !g.halted
-          && mayStep(g.pos, to, string(mode), g.squares, g.digs, g.spider)
-          && (mode != 'climb' || g.climber || g.spider || climbGrip(g.pos, to, g.squares, g.digs, g.spider) != 'none'))
+        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !g.halted)
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
@@ -2067,10 +2084,9 @@ intents:
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
             cel.bind(kn, reports.known[0].fields, cel.bind(me, reports.me[0].fields,
               me.prone || me.riding != '' || me.crowded || g.halted || g.left[0] < 5 ? [] :
-              jumpEnds(g.pos, min(floorDiv(kn.str, g.running ? 5 : 10) + me.takes, floorDiv(g.left[0], 5)),
-                  min(floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5), floorDiv(g.left[0], 5)))
-                .filter(p, inBounds(p) && (p.z != g.pos.z || leaps(g.pos, p, g.squares))
-                  && mayJump(g.pos, p, g.squares, g.digs, kn.str, kn.strMod, g.running)))))
+              jumpsFrom(g.pos, min(floorDiv(kn.str, g.running ? 5 : 10) + me.takes, floorDiv(g.left[0], 5)),
+                min(floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5), floorDiv(g.left[0], 5)),
+                g.squares, g.digs, kn.str, kn.strMod, g.running))))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == '' && !reports.me[0].fields.prone && !reports.me[0].fields.crowded"
       - >-
