@@ -148,6 +148,14 @@ export interface ProcedureDoc {
   doc?: string;
 }
 
+/** A named expression that others call: `name(args)`, in the order `params` declares. */
+export interface FunctionDoc {
+  doc?: string;
+  params?: Record<string, string>;
+  type: string;
+  value: Expr;
+}
+
 export interface PromptDoc {
   agent: Expr;
   with?: Record<string, Expr>;
@@ -362,6 +370,7 @@ export interface RulesBody {
   seats?: string[];
   enums?: Record<string, string[]>;
   tables?: Record<string, unknown>;
+  functions?: Record<string, FunctionDoc>;
   space?: SpaceDoc;
   globals?: Record<string, string | GlobalDoc>;
   kinds?: Record<string, KindDoc>;

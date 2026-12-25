@@ -131,6 +131,30 @@ export function collectCalls(node: unknown, into: Set<string>): void {
   if (ast.args !== undefined) collectCalls(ast.args, into);
 }
 
+/** Collects every name a parsed CEL AST reads that no macro in it binds. */
+export function collectFreeNames(node: unknown, into: Set<string>, bound: ReadonlySet<string> = new Set()): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectFreeNames(item, into, bound);
+    return;
+  }
+  const ast = node as { op?: unknown; args?: unknown };
+  if (ast.op === 'id' && typeof ast.args === 'string') {
+    if (!bound.has(ast.args)) into.add(ast.args);
+    return;
+  }
+  if (ast.op === 'rcall' && Array.isArray(ast.args) && ['bind', 'all', 'exists', 'exists_one', 'filter', 'map'].includes(ast.args[0] as string)) {
+    const [method, receiver, [variable, ...rest]] = ast.args as [string, unknown, { args?: unknown }[]];
+    const inner = new Set([...bound, String(variable?.args)]);
+    collectFreeNames(receiver, into, bound);
+    // What `cel.bind` binds a name to is outside the name's scope.
+    if (method === 'bind') collectFreeNames(rest.shift(), into, bound);
+    collectFreeNames(rest, into, inner);
+    return;
+  }
+  if (ast.args !== undefined) collectFreeNames(ast.args, into, bound);
+}
+
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
 export function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();

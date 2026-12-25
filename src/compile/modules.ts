@@ -141,7 +141,7 @@ function addSources(contributions: Contribution[], kinds: Json, ownership: Owner
 
 /** What the ruleset may declare by name, once among all its documents, and what a declaration of each is called. */
 const NAMED: Record<string, string> = {
-  tables: 'table', globals: 'global', relations: 'relation', signals: 'signal', procedures: 'procedure', intents: 'intent', reports: 'report',
+  tables: 'table', functions: 'function', globals: 'global', relations: 'relation', signals: 'signal', procedures: 'procedure', intents: 'intent', reports: 'report',
 };
 const who = (id: string): string => (id ? `module "${id}"` : 'the ruleset document');
 

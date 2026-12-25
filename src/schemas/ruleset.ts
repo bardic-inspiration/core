@@ -91,6 +91,7 @@ export const body = {
   seats: { type: 'array', items: $name, minItems: 1, uniqueItems: true },
   enums: named({ type: 'array', items: { type: 'string', pattern: '^[A-Za-z0-9_./-]+$' }, minItems: 1, uniqueItems: true }),
   tables: named({}),
+  functions: named(closed({ params: $typeMap, type: { type: 'string' }, value: $expr, doc: { type: 'string' } }, ['type', 'value'])),
   space,
   globals: named(global),
   kinds,
