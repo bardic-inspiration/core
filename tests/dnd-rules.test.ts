@@ -9,9 +9,10 @@ import { choose, loadScenario, read as readState, rollSaves, until } from './hel
 const registry = loadRuleset('dnd-5e-2024');
 
 const ITEMS = [
-  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', ability: 'str', dice: 1, die: 8, damageType: 'slashing' } },
-  { id: 'bite', kind: 'weapon', fields: { name: 'Bite', ability: 'str', dice: 1, die: 8, damageType: 'piercing', exposes: true, knocksProne: true } },
-  { id: 'bow', kind: 'weapon', fields: { name: 'Bow', ability: 'dex', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 20, longRange: 40 } },
+  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', dice: 1, die: 8, damageType: 'slashing' } },
+  { id: 'bite', kind: 'attack', fields: { name: 'Bite', dice: 1, die: 8, damageType: 'piercing', exposes: true, knocksProne: true } },
+  { id: 'biter', kind: 'statBlock', fields: { name: 'Biter', size: 'medium', cr: '1', hitDice: 4, ac: 10, speed: 30, attacksPerAction: 2, ability: { str: 16, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } },
+  { id: 'bow', kind: 'weapon', fields: { name: 'Bow', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 20, longRange: 40 } },
   { id: 'fire-bolt', kind: 'spell', fields: { name: 'Fire Bolt', level: 0, form: 'attack', range: 120, dice: 1, die: 10, damageType: 'fire' } },
   { id: 'burning', kind: 'spell', fields: { name: 'Burning Hands', level: 1, form: 'save', range: 15, save: 'dex', half: true, dice: 3, die: 6, dicePerLevel: 1, damageType: 'fire' } },
   { id: 'cure', kind: 'spell', fields: { name: 'Cure Wounds', level: 1, form: 'heal', range: 5, dice: 2, die: 8, addsModifier: true } },
@@ -30,7 +31,7 @@ interface Who {
   has?: 'prone' | 'paralyzed';
 }
 
-const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
+const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
 
 /** A match on 12 by 5 squares of open ground, where the first creature listed takes its turn first if the dice say so. */
 function table(who: Who[], rolls: number[]): Match {
@@ -39,11 +40,12 @@ function table(who: Who[], rolls: number[]): Match {
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 12, height: 5, levels: 1 },
     entities: [
-      ...who.map((one) => ({ id: one.id, kind: 'creature', fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...BASE, pos: [...one.at, 0], ...one.fields } })),
       ...ITEMS,
+      ...who.map((one) => ({ id: one.id, kind: 'creature', fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...(one.fields?.statBlock ? {} : BASE), pos: [...one.at, 0], ...one.fields } })),
       ...who.filter((one) => one.has).map((one) => ({ id: `${one.id}-${one.has}`, kind: 'effect', fields: { condition: one.has, source: one.id } })),
     ],
     links: who.flatMap((one) => [
+      ...(one.fields?.statBlock ? [{ rel: 'strikes', from: 'biter', to: 'bite' }] : []),
       ...(one.wields ?? []).map((to) => ({ rel: 'wields', from: one.id, to })),
       ...(one.knows ?? []).map((to) => ({ rel: 'knows', from: one.id, to })),
       ...(one.has ? [{ rel: 'affects', from: `${one.id}-${one.has}`, to: one.id }] : []),
@@ -71,21 +73,21 @@ const lost = (match: Match, id = 'b') => (value(match, id, 'hpMax') as number) -
 describe('attack rolls', () => {
   it('hits when the total equals the Armor Class, and misses below it', () => {
     // Strength +3 and Proficiency +2.
-    expect(lost(swing([5, 4], {}, { fields: { ac: 10 } }))).toBe(7);
-    expect(lost(swing([4], {}, { fields: { ac: 10 } }))).toBe(0);
+    expect(lost(swing([5, 4], {}, { fields: { statedAc: 10 } }))).toBe(7);
+    expect(lost(swing([4], {}, { fields: { statedAc: 10 } }))).toBe(0);
   });
 
   it('adds the ability modifier and the Proficiency Bonus of the wielder', () => {
-    expect(lost(swing([10, 1], {}, { fields: { ac: 15 } }))).toBe(4);
-    expect(lost(swing([9], {}, { fields: { ac: 15 } }))).toBe(0);
+    expect(lost(swing([10, 1], {}, { fields: { statedAc: 15 } }))).toBe(4);
+    expect(lost(swing([9], {}, { fields: { statedAc: 15 } }))).toBe(0);
   });
 
   it('hits on a natural 20 whatever the Armor Class', () => {
-    expect(lost(swing([20, 1, 1], {}, { fields: { ac: 40 } }))).toBe(5);
+    expect(lost(swing([20, 1, 1], {}, { fields: { statedAc: 40 } }))).toBe(5);
   });
 
   it('misses on a natural 1 whatever the Armor Class', () => {
-    expect(lost(swing([1], {}, { fields: { ac: 1 } }))).toBe(0);
+    expect(lost(swing([1], {}, { fields: { statedAc: 1 } }))).toBe(0);
   });
 
   it('rolls the damage dice twice on a Critical Hit, and adds the modifier once', () => {
@@ -142,16 +144,16 @@ describe('attack rolls', () => {
 
 describe('what a hit leaves', () => {
   it('knocks a Large or smaller target Prone, with no save', () => {
-    const match = table([{ id: 'a', at: [1, 2], wields: ['bite'] }, { id: 'b', at: [2, 2], fields: { size: 'large', hitDice: 8 } }], [20, 1, 10, 1]);
-    choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
+    const match = table([{ id: 'a', at: [1, 2], fields: { statBlock: ['biter'] } }, { id: 'b', at: [2, 2], fields: { size: 'large', hitDice: 8 } }], [20, 1, 10, 1]);
+    choose(match, 'a', 'useAttack', { attack: 'bite', target: 'b' });
     rollSaves(match);
     expect(value(match, 'b', 'prone')).toBe(true);
   });
 
   it('gives the next attack roll against the target Advantage', () => {
-    const match = table([{ id: 'a', at: [1, 2], wields: ['bite'], fields: { attacksPerAction: 2 } }, { id: 'b', at: [2, 2], fields: { size: 'huge', hitDice: 8 } }], [20, 1, 10, 1, 2, 15, 1]);
-    choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
-    choose(match, 'a', 'attack', { weapon: 'bite', target: 'b' });
+    const match = table([{ id: 'a', at: [1, 2], fields: { statBlock: ['biter'] } }, { id: 'b', at: [2, 2], fields: { size: 'huge', hitDice: 8 } }], [20, 1, 10, 1, 2, 15, 1]);
+    choose(match, 'a', 'useAttack', { attack: 'bite', target: 'b' });
+    choose(match, 'a', 'useAttack', { attack: 'bite', target: 'b' });
     rollSaves(match);
     expect(lost(match)).toBe(8);
   });
@@ -174,7 +176,7 @@ describe('spells', () => {
   const caster = (knows: string[], slots: Record<number, number> = { 1: 2, 2: 2 }): Who => ({ id: 'a', at: [1, 2], knows, fields: { slots } });
 
   it('attacks with the casting modifier and Proficiency Bonus, and deals the listed damage', () => {
-    const match = table([caster(['fire-bolt']), { id: 'b', at: [4, 2], fields: { ac: 15 } }], [20, 1, 10, 9]);
+    const match = table([caster(['fire-bolt']), { id: 'b', at: [4, 2], fields: { statedAc: 15 } }], [20, 1, 10, 9]);
     choose(match, 'a', 'cast', { spell: 'fire-bolt', slot: 0, target: 'b' });
     rollSaves(match);
     expect(lost(match)).toBe(9);

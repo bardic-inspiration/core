@@ -26,7 +26,7 @@ function withModule(module: Record<string, unknown>): Registry {
   });
 }
 
-const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
+const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
 
 interface Who {
   id: string;

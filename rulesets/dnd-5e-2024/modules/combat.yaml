@@ -5,12 +5,12 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.11.0 }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
 requires: [core, equipment]
 
 uses:
   - pattern: budget
-    with: { kind: creature, name: movement, amount: "self.halted ? 0 : max(0, self.speedNow)", signal: turn.start, who: actor }
+    with: { kind: creature, name: movement, amount: "self.halted ? 0 : self.pace", signal: turn.start, who: actor }
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
@@ -19,7 +19,25 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0]", rule: sum }
+
+functions:
+  bothHands:
+    doc: Whether an attack with the weapon takes both hands, one of them to load an Ammunition weapon.
+    params: { w: weapon, mounted: bool }
+    type: bool
+    value: "('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties"
+  handCost:
+    doc: >-
+      How many weapons a creature has to draw or stow before its hands can attack with one, or 9 when they can't. A Shield
+      is put away only by a Utilize action, and a form uses no weapons.
+    params: { w: weapon, held: "list<string>", hands: int, shield: bool, mounted: bool, shaped: bool }
+    type: int
+    value: >-
+      shaped ? 9
+        : bothHands(w, mounted)
+          ? (shield ? 9 : (w.id in held ? hands - 1 : hands + 1))
+          : (w.id in held ? 0 : (hands + (shield ? 1 : 0) < 2 ? 1 : 9))
 
 enums:
   # What fills a 5-foot square. Rock stands for anything that fills its space: a wall, a boulder, a large tree.
@@ -70,6 +88,13 @@ kinds:
       attacksPerAction: { type: int, default: 1, doc: "How many attacks the Attack action gives (Multiattack)." }
       attacksLeft: { type: int, default: 0, carry: true }
       initiative: { type: int, default: 0, carry: true }
+      acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
+      fired: { type: "list<string>", default: [], carry: true, doc: Ids of the Loading weapons it has fired with this action. }
+      lightWith: { type: string, default: "", carry: true, doc: The Light weapon it attacked with as part of the Attack action this turn. }
+      lightThrown: { type: bool, default: false, carry: true, doc: "The `lightWith` weapon has left its hand, so another of the same kind is a different weapon." }
+      offHanded: { type: bool, default: false, carry: true, doc: Has made the Light property's extra attack this turn. }
+      grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still draw, stow or pick up without an action: one a turn, and one with each attack." }
+      cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
@@ -82,6 +107,10 @@ kinds:
       curAttacksPerAction: { type: int, value: "self.shaped ? self.wears[0].form.attacksPerAction : self.ownAttacksPerAction" }
       curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
       curNimbleEscape: { type: bool, value: "self.shaped ? self.wears[0].form.nimbleEscape : self.ownNimbleEscape" }
+      pace:
+        type: int
+        doc: Its Speed as it can use it. Dragging or lifting more than it can carry caps it at 5 feet.
+        value: "self.overCapacity ? min(5, max(0, self.speedNow)) : max(0, self.speedNow)"
       hampered: { sources: { halved: "self.speedNow * 2 <= self.curSpeed" } }
       # Travel by a high Speed, as with a Carpet of Flying: miles an hour, and a day of 8 hours at each pace.
       specialMilesPerHour: { type: int, value: "floorDiv(self.speedNow, 10)" }
@@ -101,11 +130,20 @@ kinds:
     fields:
       speedBonus: { type: int, default: 0 }
 
+  loose:
+    doc: A weapon lying on the map, thrown or let fall.
+    content: template
+    fields:
+      weapon: weapon
+      pos: cell
+      owner: { type: string, doc: The id of the creature it left. }
+
 relations:
   exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
   # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
   # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
   sees: { from: creature, to: creature, inverse: seenBy, carry: true }
+  notices: { from: creature, to: loose, inverse: noticedBy, carry: true }
 
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
@@ -114,7 +152,7 @@ reports:
   # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
   known:
-    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>" }
+    fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>", attacks: "list<string>" }
   # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
   # and before a reaction is asked of it.
   me:
@@ -127,7 +165,21 @@ reports:
       blinded: bool
       shaped: bool
       burning: bool
-      disarmed: bool
+      shield: bool
+      spareShield: bool
+      held: "list<string>"
+      hands: int
+      stowed: "list<string>"
+      room: int
+      hindered: bool
+      emptied: "list<string>"
+      fired: "list<string>"
+      lightWith: string
+      lightThrown: bool
+      pairs: "list<string>"
+      grabs: int
+      offHanded: bool
+      mounted: bool
       charmers: "list<string>"
       fears: "list<string>"
       action: int
@@ -151,6 +203,24 @@ reports:
   leaving:
     recall: false
     fields: { who: string }
+  # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  loot:
+    recall: false
+    subject: loose
+    fields: { weapon: string, pos: cell, mine: bool }
+  # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id.
+  blow:
+    recall: false
+    subject: attack
+    fields: { reach: int, maxRange: int }
+  # Who a Cleave may reach, and with which weapon, told before the attacker is asked.
+  cleavable:
+    recall: false
+    fields: { who: "list<string>", weapon: string }
+  # Who a Push may move, told before the attacker is asked.
+  pushable:
+    recall: false
+    fields: { who: string }
 
 signals:
   turn.start: { params: { actor: creature } }
@@ -166,9 +236,26 @@ signals:
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
 
 reactions:
+  - on: condition.gained
+    doc: The Unconscious drop what they hold, where they are.
+    when: "condition == 'unconscious'"
+    do:
+      - each: held
+        in: target.held
+        do:
+          - let: { count: "1 + target.extra.filter(i, i == held.id).size() - target.stowed.filter(i, i == held.id).size()" }
+          - each: copy
+            in: "range(count)"
+            do:
+              - call: letGo
+                with: { from: target, weapon: held, at: target.pos }
   - on: turn.start
     do:
-      - set: { actor.attacksLeft: 0, actor.disengaged: false }
+      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
+      - each: fresh
+        in: all.creature
+        do:
+          - set: { fresh.cleaved: false }
       - if: actor.burning
         then:
           - roll: { as: flames, d: 4 }
@@ -178,6 +265,17 @@ reactions:
         in: "all.effect.filter(e, e.ends == 'sourceTurnStart' && e.source == actor)"
         do:
           - destroy: expired
+  - on: turn.end
+    doc: A Vex lasts to the end of its source's next turn.
+    do:
+      - set: { actor.acting: false }
+      - each: vex
+        in: "all.effect.filter(e, e.vexed > 0 && e.source == actor)"
+        do:
+          - set: { vex.vexed: "vex.vexed - 1" }
+          - if: "vex.vexed == 0"
+            then:
+              - destroy: vex
   - on: turn.end
     doc: Out of breath or choking, it gains a level of Exhaustion at the end of each of its turns.
     when: "actor.choking"
@@ -215,11 +313,20 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.filter(w, !(w.id in who.dropped)).map(w, w.id)" }
+      - let: { weapons: "who.wields.map(w, w.id)", attacks: "who.attacks.map(a, a.id)" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
-            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons)
+            && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
+            && k.fields.mastered == who.mastered && k.fields.attacks == attacks)
         then:
+          - each: other
+            in: all.attack
+            do:
+              - withdraw: { to: who, report: blow, key: other.id }
+          - each: own
+            in: who.attacks
+            do:
+              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: "own.ranged ? 0 : own.reach", maxRange: "own.ranged ? own.longRange : own.reach" } }
           - observe:
               to: who
               report: known
@@ -229,9 +336,11 @@ procedures:
                 side: who.side
                 speed: who.curSpeed
                 hpMax: who.hpMax
-                reach: who.reach
+                reach: who.carriedReach
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
+                mastered: who.mastered
+                attacks: attacks
 
   refresh:
     doc: >-
@@ -256,7 +365,21 @@ procedures:
             blinded: who.blinded
             shaped: who.shaped
             burning: who.burning
-            disarmed: who.dropped.size() > 0
+            shield: who.shieldHeld
+            spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
+            held: who.held.map(w, w.id)
+            hands: who.hands
+            stowed: who.stowed
+            room: who.carryCapacity - who.carried
+            hindered: who.untrainedArmor
+            emptied: "['arrow', 'bolt', 'bullet', 'needle'].filter(k, who.ammo[k] <= 0)"
+            fired: who.fired
+            lightWith: who.lightWith
+            lightThrown: who.lightThrown
+            pairs: "who.held.filter(w, 1 + who.extra.filter(i, i == w.id).size() - who.stowed.filter(i, i == w.id).size() >= 2).map(w, w.id)"
+            grabs: who.grabs
+            offHanded: who.offHanded
+            mounted: who.mounted
             charmers: "who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: who.action
@@ -305,6 +428,18 @@ procedures:
               - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && lineOfSight(who.pos, c.pos)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
+      - each: lost
+        in: all.loose
+        do:
+          - if: "!who.defeated && !who.unconscious && lineOfSight(who.pos, lost.pos)"
+            then:
+              - if: "!who.notices.exists(n, n.id == lost.id)"
+                then:
+                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: lost.weapon.id, pos: lost.pos, mine: "lost.owner == who.id" } }
+                  - link: { rel: notices, from: who, to: lost }
+            else:
+              - withdraw: { to: who, report: loot, key: lost.id }
+              - unlink: { rel: notices, from: who, to: lost }
       - emit: creature.told
         with: { who: who }
 
@@ -313,7 +448,7 @@ procedures:
       One attack roll against a creature's Armor Class, with whatever gives
       Advantage or Disadvantage. A hit that is not a natural
       20 is announced by `attack.landing`, and a reaction may turn it into a miss.
-    params: { attacker: creature, target: creature, ability: ability, bonus: int, ranged: bool, normalRange: int }
+    params: { attacker: creature, target: creature, ability: ability, bonus: int, ranged: bool, normalRange: int, unwieldy: bool }
     returns: { hit: bool, critical: bool, advantage: bool }
     do:
       - let: { span: "distance(attacker.pos, target.pos)" }
@@ -323,16 +458,21 @@ procedures:
               || (attacker.invisible && !target.seesInvisible)
               || (attacker.curPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
                 && c.able && distance(c.pos, target.pos) <= 5))
+              || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || (target.invisible && !attacker.seesInvisible)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
         in: target.exposures
         do:
           - destroy: used
+      - each: vex
+        in: "target.effects.filter(e, e.vexed > 0 && e.source == attacker)"
+        do:
+          - destroy: vex
       - call: d20Test
         with:
           roller: attacker
@@ -357,22 +497,111 @@ procedures:
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
 
-  strike:
-    doc: One weapon attack, from the roll to the damage.
-    params: { attacker: creature, weapon: weapon, target: creature }
+  letGo:
+    doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
+    params: { from: creature, weapon: weapon, at: cell }
     do:
+      - if: "weapon.id in from.extra"
+        then:
+          - let: { kept: "from.extra.filter(i, false)", taken: false }
+          - each: spare
+            in: from.extra
+            do:
+              - if: "!taken && spare == weapon.id"
+                then:
+                  - let: { taken: true }
+                else:
+                  - let: { kept: "kept + [spare]" }
+          - set: { from.extra: kept }
+        else:
+          - unlink: { rel: wields, from: from, to: weapon }
+      - create: { kind: loose, as: lost, fields: { weapon: weapon, pos: at, owner: from.id } }
+
+  takeOut:
+    doc: One stowed copy of a weapon is in its hand.
+    params: { who: creature, weapon: weapon }
+    do:
+      - let: { kept: "who.stowed.filter(i, false)", taken: false }
+      - each: put
+        in: who.stowed
+        do:
+          - if: "!taken && put == weapon.id"
+            then:
+              - let: { taken: true }
+            else:
+              - let: { kept: "kept + [put]" }
+      - set: { who.stowed: kept }
+
+  ready:
+    doc: Gets a creature's hands ready to attack with a weapon it carries, stowing the others where it takes both.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "bothHands(weapon, who.mounted)"
+        then:
+          - set: { who.stowed: "who.wields.map(w, w.id) + who.extra" }
+          - call: takeOut
+            with: { who: who, weapon: weapon }
+        else:
+          - if: "!who.held.exists(w, w.id == weapon.id)"
+            then:
+              - call: takeOut
+                with: { who: who, weapon: weapon }
+
+  interact:
+    doc: One draw, stow or pick-up, which takes a Utilize action once the free ones are spent.
+    params: { who: creature }
+    do:
+      - if: "who.grabs > 0"
+        then:
+          - set: { who.grabs: "who.grabs - 1" }
+        else:
+          - set: { who.action: "who.action - 1" }
+
+  strike:
+    doc: >-
+      One weapon attack, from the roll to the damage and what its mastery property does, if a feature unlocks it.
+      `bare` leaves the ability modifier out of the damage unless it is negative.
+    params: { attacker: creature, weapon: weapon, target: creature, bare: bool }
+    do:
+      # A thrown melee weapon is one used past its reach.
+      - let:
+          ranged: "weapon.ranged || (weapon.thrown && distance(attacker.pos, target.pos) > weapon.meleeReach)"
+          ability: >-
+            'finesse' in weapon.properties ? (attacker.mod['dex'] > attacker.mod['str'] ? 'dex' : 'str')
+              : (weapon.ranged ? 'dex' : 'str')
+          unlocked: "weapon.id in attacker.mastered"
+      - let:
+          modifier: "attacker.mod[ability]"
+          proficiency: "weapon.category != 'improvised' && attacker.weaponTrained[weapon.category] ? attacker.pb : 0"
+      - if: "ranged && weapon.ammunition != 'none'"
+        then:
+          - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
+      - if: "ranged && weapon.thrown"
+        then:
+          - call: letGo
+            with: { from: attacker, weapon: weapon, at: target.pos }
+          - if: "weapon.id == attacker.lightWith"
+            then:
+              - set: { attacker.lightThrown: true }
       - call: attackRoll
         with:
           attacker: attacker
           target: target
-          ability: weapon.ability
-          bonus: "attacker.pb + attacker.mod[weapon.ability]"
-          ranged: weapon.ranged
-          normalRange: "weapon.ranged ? weapon.range : weapon.reach"
+          ability: ability
+          bonus: "proficiency + modifier + weapon.bonus"
+          ranged: ranged
+          normalRange: "ranged ? weapon.range : weapon.meleeReach"
+          unwieldy: "'heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13"
         as: { hit: hit, critical: critical, edge: advantage }
       - if: hit
         then:
-          - roll: { as: damage, n: "weapon.dice * (critical ? 2 : 1)", d: weapon.die }
+          # A Versatile weapon takes both hands when the other is free.
+          - let: { die: "!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die" }
+          - let: { damage: weapon.flat, added: 0 }
+          - if: "weapon.dice > 0"
+            then:
+              - roll: { as: rolled, n: "weapon.dice * (critical ? 2 : 1)", d: die }
+              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
           - let: { extra: 0 }
           - if: "edge && weapon.advantageDie > 0"
             then:
@@ -380,20 +609,124 @@ procedures:
               - let: { extra: more }
           - emit: attack.hit
             with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
-          - set: { game.melee: "!weapon.ranged" }
+          - set: { game.melee: "!ranged" }
+          - let: { before: "target.hp + target.tempHp", down: target.unconscious }
           - call: harm
-            with: { by: attacker, target: target, amount: "damage + extra + attacker.mod[weapon.ability]", damageType: weapon.damageType }
-          - if: "weapon.exposes && !target.defeated"
+            with: { by: attacker, target: target, amount: "damage + extra + added", damageType: weapon.damageType }
+          # Knocking it out spares it the whole hit, the extra dice among it.
+          - if: "weapon.extraDice > 0 && !target.defeated && !(target.unconscious && !down) && (weapon.extraAgainst.size() == 0 || target.ownCreatureType in weapon.extraAgainst)"
             then:
-              - create: { kind: exposure, as: mark, fields: { source: attacker } }
-              - link: { rel: exposureOn, from: mark, to: target }
-          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+              - roll: { as: magic, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
+              - set: { game.melee: "!ranged" }
+              - call: harm
+                with: { by: attacker, target: target, amount: magic, damageType: weapon.extraType }
+          - let: { wounded: "target.hp + target.tempHp < before" }
+          - if: "unlocked && !target.defeated"
             then:
-              - call: impose
-                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+              - if: "weapon.mastery == 'sap'"
+                then:
+                  - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'sourceTurnStart'", sapped: true } }
+                  - link: { rel: affects, from: sap, to: target }
+              - if: "weapon.mastery == 'slow' && wounded"
+                then:
+                  - create: { kind: effect, as: slow, fields: { source: attacker, ends: "'sourceTurnStart'", slowed: true } }
+                  - link: { rel: affects, from: slow, to: target }
+              - if: "weapon.mastery == 'vex' && wounded"
+                then:
+                  - create: { kind: effect, as: vex, fields: { source: attacker, vexed: "attacker.acting ? 2 : 1" } }
+                  - link: { rel: affects, from: vex, to: target }
+              - if: "weapon.mastery == 'topple' && !target.prone"
+                then:
+                  - call: savingThrow
+                    with: { creature: target, ability: "'con'", dc: "8 + modifier + attacker.pb" }
+                    as: { saved: saved }
+                  - if: "!saved"
+                    then:
+                      - call: impose
+                        with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+              - if: "weapon.mastery == 'push' && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+                then:
+                  - observe: { to: attacker, report: pushable, key: "'push'", with: { who: target.id } }
+                  - prompt:
+                      agent: attacker
+                      offer: [pushing]
+                  - withdraw: { to: attacker, report: pushable, key: "'push'" }
+          - if: "unlocked && weapon.mastery == 'cleave' && !ranged && !attacker.cleaved"
+            then:
+              - let:
+                  second: >-
+                    all.creature.filter(c, c.id != target.id && c.side != attacker.side && !c.defeated
+                      && distance(c.pos, target.pos) <= 5 && distance(c.pos, attacker.pos) <= weapon.meleeReach
+                      && attacker.sees.exists(s, s.id == c.id)
+                      && !attacker.effects.exists(e, e.condition == 'charmed' && 'charmed' in attacker.conditions && e.source == c)).map(c, c.id)
+              - if: "second.size() > 0 && !attacker.defeated"
+                then:
+                  - observe: { to: attacker, report: cleavable, key: "'cleave'", with: { who: second, weapon: weapon.id } }
+                  - prompt:
+                      agent: attacker
+                      offer: [cleaving]
+                  - withdraw: { to: attacker, report: cleavable, key: "'cleave'" }
         else:
           - emit: attack.miss
             with: { attacker: attacker, target: target, weapon: weapon }
+          - if: "unlocked && weapon.mastery == 'graze' && modifier > 0"
+            then:
+              - set: { game.melee: "!ranged" }
+              - call: harm
+                with: { by: attacker, target: target, amount: modifier, damageType: weapon.damageType }
+
+  maul:
+    doc: One attack of a stat block, from the roll to the damage.
+    params: { attacker: creature, attack: attack, target: creature }
+    do:
+      - let: { modifier: "attacker.mod[attack.ability]" }
+      - call: attackRoll
+        with:
+          attacker: attacker
+          target: target
+          ability: attack.ability
+          bonus: "attacker.pb + modifier"
+          ranged: attack.ranged
+          normalRange: "attack.ranged ? attack.range : attack.reach"
+          unwieldy: false
+        as: { hit: hit, critical: critical, edge: advantage }
+      - if: hit
+        then:
+          - let: { damage: attack.flat, added: 0, extra: 0 }
+          - if: "attack.dice > 0"
+            then:
+              - roll: { as: rolled, n: "attack.dice * (critical ? 2 : 1)", d: attack.die }
+              - let: { damage: "rolled + attack.flat", added: modifier }
+          - if: "edge && attack.advantageDie > 0"
+            then:
+              - roll: { as: more, n: "critical ? 2 : 1", d: attack.advantageDie }
+              - let: { extra: more }
+          - set: { game.melee: "!attack.ranged" }
+          - call: harm
+            with: { by: attacker, target: target, amount: "damage + extra + added", damageType: attack.damageType }
+          - if: "attack.exposes && !target.defeated"
+            then:
+              - create: { kind: exposure, as: mark, fields: { source: attacker } }
+              - link: { rel: exposureOn, from: mark, to: target }
+          - if: "attack.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  shove:
+    doc: Pushes a creature up to 10 feet straight away from another, as far as there is room.
+    params: { by: creature, target: creature }
+    do:
+      - let:
+          dx: "target.pos.x > by.pos.x ? 1 : (target.pos.x < by.pos.x ? -1 : 0)"
+          dy: "target.pos.y > by.pos.y ? 1 : (target.pos.y < by.pos.y ? -1 : 0)"
+      - each: step
+        in: "range(2)"
+        do:
+          - let: { next: "target.pos.offset(dx, dy, 0)" }
+          - if: "next in neighbors(target.pos) && !all.creature.exists(c, !c.defeated && c.pos == next)"
+            then:
+              - set: { target.pos: next }
 
 intents:
   move:
@@ -413,6 +746,7 @@ intents:
         !reports.contact.exists(c, c.key in reports.me[0].fields.fears
           && distance(to, c.fields.pos) < distance(reports.me[0].fields.pos, c.fields.pos))
     effects:
+      - let: { from: actor.pos }
       - each: foe
         in: >-
           all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
@@ -429,7 +763,8 @@ intents:
                   agent: foe
                   offer: [reaction]
               - withdraw: { to: foe, report: leaving, key: "'leaving'" }
-      - if: "!actor.defeated"
+      # One moved by the attack, as by a Push, is no longer where the step began.
+      - if: "!actor.defeated && actor.pos == from"
         then:
           - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain] - (actor.prone ? 5 : 0)" }
       - call: refresh
@@ -447,26 +782,142 @@ intents:
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
-          (me.attacksLeft > 0 || me.action > 0) && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)))
+          (me.attacksLeft > 0 || me.action > 0) && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)
+            && !(('loading' in weapon.properties) && weapon.id in me.fired && me.attacksLeft > 0)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
+            && !((weapon.ranged || distance(me.pos, there) > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
     effects:
       - if: "actor.attacksLeft == 0"
         then:
-          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction }
-      - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+      # Each attack allows one draw or stow, which readying the weapon may use.
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1", actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.hands, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
+      - if: "'loading' in weapon.properties"
+        then:
+          - set: { actor.fired: "actor.fired + [weapon.id]" }
+      - if: "'light' in weapon.properties"
+        then:
+          - set: { actor.lightWith: weapon.id, actor.lightThrown: false }
       - each: victim
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: false }
       - call: refresh
         with: { who: actor }
+
+  useAttack:
+    doc: One attack of the creature's stat block, as part of the Attack action.
+    actor: creature
+    params:
+      attack: { type: string, contact: blow, in: "reports.me[0].fields.able ? reports.blow.map(b, b.key) : []" }
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          (me.attacksLeft > 0 || me.action > 0) && lineOfSight(me.pos, there)
+            && distance(me.pos, there) <= reports.blow.filter(b, b.key == attack)[0].fields.maxRange))
+    effects:
+      - if: "actor.attacksLeft == 0"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.curAttacksPerAction, actor.fired: "[]" }
+      - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  offHandAttack:
+    doc: >-
+      The Light property's extra attack, with a different Light weapon, as a Bonus Action. A mastered Nick weapon makes it
+      part of the Attack action.
+    actor: creature
+    params:
+      weapon:
+        type: weapon
+        in: >-
+          all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons && 'light' in w.properties
+            && reports.me[0].fields.lightWith != ''
+            && (w.id != reports.me[0].fields.lightWith || reports.me[0].fields.lightThrown || w.id in reports.me[0].fields.pairs))
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
+          !me.offHanded && (me.bonus > 0 || (weapon.mastery == 'nick' && weapon.id in reports.known[0].fields.mastered))
+            && distance(me.pos, there) <= weapon.maxRange && lineOfSight(me.pos, there)
+            && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + (weapon.mastery == 'nick' && weapon.id in reports.known[0].fields.mastered ? 1 : 0)
+            && !((weapon.ranged || distance(me.pos, there) > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
+    effects:
+      # A Nick attack is part of the Attack action, so it allows a draw or stow as the others do.
+      - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.mastered ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.hands, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - call: ready
+        with: { who: actor, weapon: weapon }
+      - set: { actor.offHanded: true }
+      - if: "!(weapon.mastery == 'nick' && weapon.id in actor.mastered)"
+        then:
+          - set: { actor.bonus: "actor.bonus - 1" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: true }
+      - call: refresh
+        with: { who: actor }
+
+  cleaveAttack:
+    doc: The Cleave mastery's extra attack, once a turn.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.cleavable.exists(r, r.fields.weapon == w.id))" }
+      target: { type: string, contact: contact, in: "reports.cleavable.size() > 0 ? reports.cleavable[0].fields.who : []" }
+    effects:
+      - set: { actor.cleaved: true }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: true }
+
+  holdCleave:
+    actor: creature
+    effects: []
+
+  pushTarget:
+    doc: The Push mastery, moving what was hit up to 10 feet away.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.pushable.map(r, r.fields.who)" }
+    effects:
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: shove
+            with: { by: actor, target: victim }
+
+  holdPush:
+    actor: creature
+    effects: []
 
   dash:
     doc: Spend the action for extra movement equal to Speed.
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
-      - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + (actor.halted ? 0 : max(0, actor.speedNow))" }
+      - set: { actor.action: "actor.action - 1", actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
       - call: refresh
         with: { who: actor }
 
@@ -503,12 +954,93 @@ intents:
       - call: refresh
         with: { who: actor }
 
-  pickUp:
-    doc: Pick up what it dropped.
+  draw:
+    doc: >-
+      Draw a weapon it carries: the turn's free interaction, the one an attack allows, or else a Utilize action.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.disarmed"
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.stowed)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2)
     effects:
-      - set: { actor.dropped: "[]" }
+      - call: interact
+        with: { who: actor }
+      - call: takeOut
+        with: { who: actor, weapon: weapon }
+      - call: refresh
+        with: { who: actor }
+
+  stow:
+    doc: Sheathe or sling a weapon in its hand, which costs what drawing one does.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.held)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.shaped && (me.grabs > 0 || me.action > 0))
+    effects:
+      - call: interact
+        with: { who: actor }
+      - set: { actor.stowed: "actor.stowed + [weapon.id]" }
+      - call: refresh
+        with: { who: actor }
+
+  pickUp:
+    doc: >-
+      Pick up a weapon lying within 5 feet, one's own or not, into a free hand. It costs what drawing one does, and takes
+      no more than the creature can carry.
+    actor: creature
+    params:
+      item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        me.able && !me.shaped && (me.grabs > 0 || me.action > 0) && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.loot.exists(l, l.key == item && distance(me.pos, l.fields.pos) <= 5
+            && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
+    effects:
+      - each: found
+        in: "targets(item)"
+        do:
+          - call: interact
+            with: { who: actor }
+          - if: "actor.wields.exists(w, w.id == found.weapon.id)"
+            then:
+              - set: { actor.extra: "actor.extra + [found.weapon.id]" }
+            else:
+              - link: { rel: wields, from: actor, to: found.weapon }
+          - each: other
+            in: all.creature
+            do:
+              - withdraw: { to: other, report: loot, key: found.id }
+          - destroy: found
+      - call: refresh
+        with: { who: actor }
+
+  donShield:
+    doc: Take up a Shield, a Utilize action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.spareShield && reports.me[0].fields.hands < 2"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: held
+        in: "actor.dons.filter(a, a.category == 'shield')"
+        do:
+          - if: "!actor.shieldHeld"
+            then:
+              - set: { actor.doffed: "actor.doffed.filter(i, i != held.id)" }
+      - call: refresh
+        with: { who: actor }
+
+  doffShield:
+    doc: Put a Shield away, a Utilize action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.shield"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: held
+        in: "actor.dons.filter(a, a.category == 'shield' && !(a.id in actor.doffed))"
+        do:
+          - set: { actor.doffed: "actor.doffed + [held.id]" }
       - call: refresh
         with: { who: actor }
 
@@ -565,14 +1097,38 @@ intents:
     params:
       target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)
+        && handCost(weapon, reports.me[0].fields.held, reports.me[0].fields.hands, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 0
+        && reports.contact.exists(c, c.key == target && distance(reports.me[0].fields.pos, c.fields.pos) <= weapon.meleeReach)
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
       - each: victim
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+
+  opportunityStrike:
+    doc: An Opportunity Attack with a melee attack of the creature's stat block.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      attack: { type: string, contact: blow, in: "reports.blow.map(b, b.key)" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !(target in reports.me[0].fields.charmers)
+        && reports.contact.exists(c, c.key == target
+          && distance(reports.me[0].fields.pos, c.fields.pos) <= reports.blow.filter(b, b.key == attack)[0].fields.reach)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: own
+        in: "targets(attack)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: maul
+                with: { attacker: actor, attack: own, target: victim }
 
   holdReaction:
     doc: Let it pass.
@@ -580,7 +1136,9 @@ intents:
     effects: []
 
 menus:
-  reaction: [opportunityAttack, holdReaction]
+  reaction: [opportunityAttack, opportunityStrike, holdReaction]
+  cleaving: [cleaveAttack, holdCleave]
+  pushing: [pushTarget, holdPush]
 
 flow:
   # Initiative: a Dexterity check each, highest first, ties to the higher Dexterity.

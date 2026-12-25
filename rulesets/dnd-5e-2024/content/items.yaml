@@ -1,0 +1,38 @@
+# Items a creature holds, each an example of what an item can give. An item that needs Attunement says so.
+format: 4
+content: { id: items, version: 0.1.0, title: Items }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+entries:
+  ring-of-protection:
+    kind: item
+    fields: { name: Ring of Protection, attunement: true, acBonus: 1, saveBonus: 1 }
+  gauntlets-of-ogre-power:
+    kind: item
+    fields: { name: Gauntlets of Ogre Power, attunement: true, setsAbility: str, setsScore: 19 }
+  ioun-stone-of-strength:
+    kind: item
+    fields: { name: Ioun Stone of Strength, attunement: true, raisesAbility: str, raisesBy: 2 }
+  ring-of-warmth:
+    kind: item
+    fields: { name: Ring of Warmth, attunement: true, resists: [cold] }
+  periapt-of-proof-against-poison:
+    kind: item
+    fields: { name: Periapt of Proof against Poison, immune: [poison], conditionImmunities: [poisoned] }
+  cloak-of-elvenkind:
+    kind: item
+    fields: { name: Cloak of Elvenkind, attunement: true, checkAdvantage: [stealth] }
+  stone-of-good-luck:
+    kind: item
+    fields: { name: Stone of Good Luck, attunement: true, saveBonus: 1, checkBonus: 1 }
+  gloves-of-thievery:
+    kind: item
+    fields: { name: Gloves of Thievery, grantsSkills: [sleightOfHand] }
+  war-banner:
+    kind: item
+    fields: { name: Soldier's Sigil, attunement: true, grantsArmor: [heavy], grantsWeapons: [martial] }
+  cloak-of-displacement:
+    kind: item
+    fields: { name: Cloak of Displacement, attunement: true, hampersAttacks: true }
+  adamant-bracer:
+    kind: item
+    fields: { name: Bracer of Turning, reducesTypes: [bludgeoning, piercing, slashing], reducesDie: 4 }

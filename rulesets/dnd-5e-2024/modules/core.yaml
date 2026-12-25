@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.11.0 }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
 requires: []
 
 uses:
@@ -211,12 +211,38 @@ kinds:
       shaped: { type: bool, value: "self.wears.size() > 0" }
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.ownSize" }
+      naturalAbility:
+        type: "map<ability,int>"
+        each: a
+        doc: "Its score as its body gives it: the form's, or its own."
+        value: >-
+          self.shaped && (self.polymorphed || a in ['str', 'dex', 'con']) ? self.wears[0].form.ability[a] : self.ownAbility[a]
+      abilityScore:
+        type: "map<ability,int>"
+        each: a
+        combine: max
+        doc: Its score before anything drains it. A module that sets or raises one adds a source.
+        sources: { natural: "self.naturalAbility[a]" }
       curAbility:
         type: "map<ability,int>"
         each: a
-        value: >-
-          (self.shaped && (self.polymorphed || a in ['str', 'dex', 'con'])
-            ? self.wears[0].form.ability[a] : self.ownAbility[a]) - self.abilityDrain[a]
+        value: "self.abilityScore[a] - self.abilityDrain[a]"
+      resisting:
+        type: "map<damageType,bool>"
+        each: t
+        combine: any
+        doc: The damage types it has Resistance to. A module that gives one adds a source.
+        sources: { own: "t in self.curResists" }
+      immuneTo:
+        type: "map<damageType,bool>"
+        each: t
+        combine: any
+        sources: { own: "t in self.curImmune" }
+      immuneToCondition:
+        type: "map<condition,bool>"
+        each: c
+        combine: any
+        sources: { own: "c in self.curConditionImmunities" }
       curResists: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.resists : self.ownResists" }
       curVulnerable: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.vulnerable : self.ownVulnerable" }
       curImmune: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.immune : self.ownImmune" }
@@ -305,7 +331,7 @@ kinds:
       # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
       felt:
         type: list<string>
-        value: "self.effects.map(e, e.condition).filter(c, !self.curConditionImmunities.exists(i, string(i) == string(c))).map(c, string(c)).distinct()"
+        value: "self.effects.map(e, e.condition).filter(c, !self.immuneToCondition[c]).map(c, string(c)).distinct()"
       petrified: { type: bool, value: "'petrified' in self.felt" }
       conditions: { type: list<string>, value: "self.felt.filter(c, !(c == 'poisoned' && self.petrified))" }
       blinded: { type: bool, value: "'blinded' in self.conditions" }
@@ -438,6 +464,7 @@ reports:
 signals:
   condition.gained: { params: { target: creature, condition: condition } }
   rest.finished: { params: { creature: creature, long: bool } }
+  rest.interrupted: { params: { creature: creature } }
   gallop.ridden: { params: { mount: creature, miles: int } }
   encounter.distance: { params: { terrain: journey, feet: int } }
   thing.saved: { params: { thing: thing, ability: ability, saved: bool } }
@@ -653,8 +680,8 @@ procedures:
       - emit: wound.incoming
         with: { target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
-      - let: { dealt: "damageType in target.curImmune ? 0 : max(0, adjusted)" }
-      - let: { halved: "dealt > 0 && (target.petrified || damageType in target.curResists)" }
+      - let: { dealt: "target.immuneTo[damageType] ? 0 : max(0, adjusted)" }
+      - let: { halved: "dealt > 0 && (target.petrified || target.resisting[damageType])" }
       - if: halved
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
@@ -745,7 +772,7 @@ procedures:
       that is 0.
     params: { target: creature, condition: condition, source: creature, ends: expiry, lasts: int, knockedOut: bool, asleep: bool }
     do:
-      - if: "!target.curConditionImmunities.exists(i, i == condition)"
+      - if: "!target.immuneToCondition[condition]"
         then:
           - create:
               kind: effect
@@ -785,7 +812,7 @@ procedures:
     doc: Gains Exhaustion levels. A creature dies at level 6.
     params: { creature: creature, levels: int }
     do:
-      - if: "!('exhaustion' in creature.curConditionImmunities) && !creature.dead"
+      - if: "!creature.immuneToCondition['exhaustion'] && !creature.dead"
         then:
           - set: { creature.exhaustion: "min(6, creature.exhaustion + levels)" }
           - if: "creature.exhaustion == 6"
@@ -851,6 +878,10 @@ procedures:
       resumed with an hour more to run for each interruption.
     params: { creature: creature }
     do:
+      - if: "creature.resting != 'none'"
+        then:
+          - emit: rest.interrupted
+            with: { creature: creature }
       - if: "creature.resting == 'short'"
         then:
           - set: { creature.resting: "'none'", creature.restLeft: 0 }

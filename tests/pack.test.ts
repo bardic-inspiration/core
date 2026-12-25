@@ -65,7 +65,7 @@ describe('pack tactics', () => {
     const flanked = new Match(registry, arranged({ 'wolf-a': [8, 8], 'wolf-b': [8, 9] }), 1);
     turnOf(flanked, 'wolf-a');
     let from = flanked.log.length;
-    take(flanked, 'attack', { target: 'guard' });
+    take(flanked, 'useAttack', { target: 'guard' });
     flanked.advance();
     expect(d20s(flanked, from)).toBe(2);
 
@@ -73,7 +73,7 @@ describe('pack tactics', () => {
     const alone = new Match(registry, arranged({ 'wolf-a': [8, 8] }), 1);
     turnOf(alone, 'wolf-a');
     from = alone.log.length;
-    take(alone, 'attack', { target: 'guard' });
+    take(alone, 'useAttack', { target: 'guard' });
     alone.advance();
     expect(d20s(alone, from)).toBe(1);
   });
@@ -86,7 +86,7 @@ describe('prone', () => {
     const bitten = () => {
       const match = new Match(registry, scenario, 1, { rolls: [...Array(10).fill(10), 19, 1, 1] });
       turnOf(match, 'wolf-a');
-      take(match, 'attack', { target: 'guard' });
+      take(match, 'useAttack', { target: 'guard' });
       match.advance();
       return match;
     };
@@ -154,7 +154,7 @@ describe('advantage', () => {
       { link: { rel: 'affects', from: 'down', to: 'tough' } },
     ]);
     const from = match.log.length;
-    take(match, 'attack', { weapon: 'scimitar', target: 'tough' });
+    take(match, 'attack', { weapon: 'goblin-scimitar', target: 'tough' });
     match.advance();
     expect(d20s(match, from)).toBe(2);
     expect(match.log.slice(from).some((event) => event.t === 'signal' && event.name === 'attack.hit')).toBe(true);
@@ -207,6 +207,6 @@ describe('behaviors', () => {
       doc.links = [{ rel: 'affects', from: 'down', to: 'tough' }];
     }), 1);
     turnOf(match, 'wolf-a');
-    expect(best(match, 'packHunter').option).toMatchObject({ intent: 'attack', params: { target: 'tough' } });
+    expect(best(match, 'packHunter').option).toMatchObject({ intent: 'useAttack', params: { target: 'tough' } });
   });
 });

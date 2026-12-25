@@ -1,31 +1,79 @@
 format: 4
-content: { id: weapons, version: 0.1.0, title: Weapons }
-ruleset: { id: dnd-5e-2024, version: 0.11.0 }
+content: { id: weapons, version: 0.2.0, title: Weapons }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
 entries:
   dagger:
     kind: weapon
-    fields: { name: Dagger, ability: dex, dice: 1, die: 4, damageType: piercing }
+    fields: { name: Dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, weight: 1 }
   mace:
     kind: weapon
-    fields: { name: Mace, ability: str, dice: 1, die: 6, damageType: bludgeoning }
+    fields: { name: Mace, mastery: sap, die: 6, damageType: bludgeoning, weight: 4 }
+  quarterstaff:
+    kind: weapon
+    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4 }
   spear:
     kind: weapon
-    fields: { name: Spear, ability: str, dice: 1, die: 6, damageType: piercing }
+    fields: { name: Spear, properties: [thrown, versatile], mastery: sap, die: 6, versatileDie: 8, damageType: piercing, range: 20, longRange: 60, weight: 3 }
+  javelin:
+    kind: weapon
+    fields: { name: Javelin, properties: [thrown], mastery: slow, die: 6, damageType: piercing, range: 30, longRange: 120, weight: 2 }
   shortsword:
     kind: weapon
-    fields: { name: Shortsword, ability: dex, dice: 1, die: 6, damageType: piercing }
-  longbow:
-    kind: weapon
-    fields: { name: Longbow, ability: dex, dice: 1, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600 }
-  worg-bite:
-    kind: weapon
-    fields: { name: Bite, ability: str, dice: 1, die: 8, damageType: piercing, exposes: true }
-  wolf-bite:
-    kind: weapon
-    fields: { name: Bite, ability: dex, dice: 1, die: 6, damageType: piercing, knocksProne: true }
+    fields: { name: Shortsword, category: martial, properties: [finesse, light], mastery: vex, die: 6, damageType: piercing, weight: 2 }
   scimitar:
     kind: weapon
-    fields: { name: Scimitar, ability: dex, dice: 1, die: 6, damageType: slashing, advantageDie: 4 }
+    fields: { name: Scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, weight: 3 }
+  longsword:
+    kind: weapon
+    fields: { name: Longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3 }
+  warhammer:
+    kind: weapon
+    fields: { name: Warhammer, category: martial, properties: [versatile], mastery: push, die: 8, versatileDie: 10, damageType: bludgeoning, weight: 5 }
+  greataxe:
+    kind: weapon
+    fields: { name: Greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, weight: 7 }
+  glaive:
+    kind: weapon
+    fields: { name: Glaive, category: martial, properties: [heavy, reach, twoHanded], mastery: graze, die: 10, damageType: slashing, weight: 6 }
+  lance:
+    kind: weapon
+    fields: { name: Lance, category: martial, properties: [heavy, reach, twoHanded], oneHandedMounted: true, mastery: topple, die: 10, damageType: piercing, weight: 6 }
   shortbow:
     kind: weapon
-    fields: { name: Shortbow, ability: dex, dice: 1, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4 }
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, weight: 2 }
+  longbow:
+    kind: weapon
+    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2 }
+  hand-crossbow:
+    kind: weapon
+    fields: { name: Hand Crossbow, category: martial, properties: [ammunition, light, loading], mastery: vex, ammunition: bolt, die: 6, damageType: piercing, ranged: true, range: 30, longRange: 120, weight: 3 }
+  blowgun:
+    kind: weapon
+    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, weight: 1 }
+  torch:
+    kind: weapon
+    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, weight: 1 }
+  # Any object swung or thrown as a makeshift weapon.
+  improvised:
+    kind: weapon
+    fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60 }
+  # The goblin's scimitar and shortbow hit harder with Advantage.
+  goblin-scimitar:
+    kind: weapon
+    fields: { name: Scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, advantageDie: 4, weight: 3 }
+  goblin-shortbow:
+    kind: weapon
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2 }
+  # Magic weapons: a bonus, or extra damage, on a mundane one's numbers.
+  longsword-plus-1:
+    kind: weapon
+    fields: { name: Longsword +1, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, weight: 3 }
+  flame-tongue:
+    kind: weapon
+    fields: { name: Flame Tongue, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3 }
+  dragon-slayer:
+    kind: weapon
+    fields: { name: Dragon Slayer, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, extraDice: 3, extraType: slashing, extraAgainst: [dragon], weight: 3 }
+  sun-blade:
+    kind: weapon
+    fields: { name: Sun Blade, category: martial, properties: [finesse, versatile], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3 }

@@ -1,0 +1,19 @@
+format: 4
+content: { id: armor, version: 0.1.0, title: Armor }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+entries:
+  leather:
+    kind: armor
+    fields: { name: Leather Armor, category: light, ac: 11, weight: 10 }
+  chain-shirt:
+    kind: armor
+    fields: { name: Chain Shirt, category: medium, ac: 13, weight: 20 }
+  chain-mail:
+    kind: armor
+    fields: { name: Chain Mail, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, weight: 55 }
+  shield-armor:
+    kind: armor
+    fields: { name: Shield, category: shield, weight: 6 }
+  chain-mail-plus-1:
+    kind: armor
+    fields: { name: Chain Mail +1, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, bonus: 1, weight: 55 }

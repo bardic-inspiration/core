@@ -24,7 +24,7 @@ export function withModule(module: Record<string, unknown>): Registry {
 }
 
 /** Strength +3, Dexterity +2, Constitution +1, Wisdom +1, Charisma -1, Proficiency +2; 4d8 + 4 = 22 Hit Points. */
-export const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
+export const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
 
 export interface Who {
   id: string;
@@ -38,11 +38,11 @@ export interface Who {
   by?: string;
 }
 
-const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'weapon', fields: { name: id, ability: 'str', dice: 1, die: 6, damageType: 'bludgeoning', ...fields } });
+const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'weapon', fields: { name: id, dice: 1, die: 6, damageType: 'bludgeoning', ...fields } });
 /** The weapons and spells a creature here may wield or know. */
 const ITEMS = [
   weapon('club', {}),
-  weapon('bow', { ability: 'dex', ranged: true, range: 150, longRange: 600 }),
+  weapon('bow', { ranged: true, range: 150, longRange: 600 }),
   { id: 'blast', kind: 'spell', fields: { name: 'blast', level: 3, form: 'burst', range: 150, radius: 20, save: 'dex', dice: 8, die: 6, damageType: 'fire' } },
   { id: 'hold', kind: 'spell', fields: { name: 'hold', level: 2, form: 'save', range: 60, save: 'wis', applies: 'paralyzed', concentration: true } },
   { id: 'bolt', kind: 'spell', fields: { name: 'bolt', level: 0, form: 'attack', range: 120, die: 10, dice: 1 } },
@@ -58,18 +58,21 @@ export interface Table {
   reg?: Registry;
   entities?: Record<string, unknown>[];
   links?: Record<string, unknown>[];
+  /** Entities a creature's fields name, such as a stat block, which are made before the creatures. */
+  blocks?: Record<string, unknown>[];
 }
 
 /** A match where the first of `who` takes its turn first, unless it has no turn to take. `rolls` follow Initiative. */
-export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [] }: Table = {}): Match {
+export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [] }: Table = {}): Match {
   const scenario = loadScenario(reg, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 16, height: 5, levels: 1 },
     entities: [
+      ...blocks,
       ...who.map((one, i) => ({
         id: one.id, kind: 'creature',
-        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...BASE, pos: [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
+        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...(one.fields?.statBlock ? {} : BASE), pos: [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
       })),
       ...who.filter((one) => one.has).map((one) => ({ id: `${one.id}-has`, kind: 'effect', fields: { condition: one.has, source: one.by ?? one.id } })),
       ...ITEMS,

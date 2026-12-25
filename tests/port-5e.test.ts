@@ -49,14 +49,14 @@ describe('the 5e ruleset, as recorded', () => {
 interface Who { id: string; seat: string; side: string; at: [number, number]; fields?: Record<string, unknown>; wields?: string[]; knows?: string[] }
 
 const ITEMS = [
-  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', ability: 'str', dice: 1, die: 8, damageType: 'slashing' } },
+  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', dice: 1, die: 8, damageType: 'slashing' } },
   { id: 'fire-bolt', kind: 'spell', fields: { name: 'Fire Bolt', level: 0, form: 'attack', range: 120, dice: 2, die: 10, damageType: 'fire' } },
   { id: 'magic-missile', kind: 'spell', fields: { name: 'Magic Missile', level: 1, form: 'darts', range: 120, count: 3, countPerLevel: 1, dice: 1, die: 4, flat: 1, damageType: 'force' } },
   { id: 'shield', kind: 'spell', fields: { name: 'Shield', level: 1, form: 'ward', time: 'reaction' } },
   { id: 'counterspell', kind: 'spell', fields: { name: 'Counterspell', level: 3, form: 'counter', time: 'reaction', range: 60, save: 'con' } },
 ];
 
-const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
+const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
 
 interface Table {
   registry: Registry;
@@ -70,14 +70,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.11.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.12.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.11.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.12.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [
@@ -321,7 +321,7 @@ describe('INV-6: a creature it cannot see', () => {
     // Moved, stronger, an ally, with spells and slots of its own: nothing of it reaches the observer.
     for (const other of [
       { at: [10, 4] as [number, number] },
-      { fields: { hitDice: 12, ac: 18, hp: 3 } },
+      { fields: { hitDice: 12, statedAc: 18, hp: 3 } },
       { side: 'blue' },
       { fields: { slots: { 1: 4 } }, knows: ['magic-missile', 'shield'] },
     ]) {
@@ -349,7 +349,7 @@ describe('INV-6: a creature it cannot see', () => {
 
 describe('INV-6: a fact it has not been told', () => {
   const CASTER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], knows: ['fire-bolt', 'magic-missile'] };
-  const sturdy = { ac: 5, hitDice: 8 };
+  const sturdy = { statedAc: 5, hitDice: 8 };
   const target = (change: Partial<Who>): Who => ({ id: 'b', seat: 'b', side: 'red', at: [4, 2], fields: sturdy, ...change });
   const plan: [string, Record<string, unknown>?][] = [
     ['cast', { spell: 'fire-bolt', slot: 0, target: 'b' }], ['endTurn'],
@@ -413,7 +413,7 @@ describe('the Second Wind extension', () => {
 });
 
 describe('what a creature out of sight does unseen', () => {
-  const GLAIVE = { id: 'glaive', kind: 'weapon', fields: { name: 'Glaive', ability: 'str', dice: 1, die: 10, damageType: 'slashing', reach: 10 } };
+  const GLAIVE = { id: 'glaive', kind: 'weapon', fields: { name: 'Glaive', dice: 1, die: 10, damageType: 'slashing', reach: 10 } };
 
   it('leaves the observer\'s memory of it as it was when it is defeated there', () => {
     /** The observer sees c, c is moved behind the wall, and then, in one run, c is defeated there. */
@@ -459,7 +459,7 @@ describe('what a creature out of sight does unseen', () => {
 });
 
 describe('a behavior with no enemy in sight', () => {
-  const BOW = { id: 'bow', kind: 'weapon', fields: { name: 'Bow', ability: 'dex', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 80, longRange: 320 } };
+  const BOW = { id: 'bow', kind: 'weapon', fields: { name: 'Bow', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 80, longRange: 320 } };
 
   it.each(['sniper', 'skirmisher', 'medic'])('goes to where it last saw one, though it could shoot that far (%s)', (name) => {
     // a sees c across open ground, and then c is moved behind the wall: a still has a clear line to where c was.
