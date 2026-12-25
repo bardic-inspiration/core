@@ -461,7 +461,7 @@ functions:
     params: { who: creature, other: creature }
     type: bool
     value: >-
-      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
+      who.flyOnly || yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
         || abs(tables.sizeRank[who.curSize] - tables.sizeRank[other.curSize]) >= 2
   atFeet:
     doc: Whether one creature is within `feet` of another.
@@ -765,11 +765,13 @@ kinds:
           Each mode's speed, in the order of `moveMode`. What adds to or takes from Speed does so to every speed it has,
           halving does too, and a creature with no Climb or Swim Speed climbs or swims with its Speed.
         value: >-
+          self.flyOnly ? [0, 0, 0, 0, self.halted ? 0 : max(0, self.curFly), 0] :
           [self.halted ? 0 : self.pace, self.halted ? 0 : self.pace]
             + [self.curClimb > 0 ? self.curClimb : self.curSpeed, self.curSwim > 0 ? self.curSwim : self.curSpeed, self.curFly,
               self.curBurrow].map(s,
               s <= 0 || self.halted ? 0 : cel.bind(now, max(0, s + self.speedNow - self.curSpeed),
                 cel.bind(cut, self.speedHalved ? floorDiv(now, 2) : now, self.overCapacity ? min(5, cut) : cut)))
+      flyOnly: { type: bool, combine: any, sources: { none: "false" }, doc: "It moves only by flying, and may share any creature's space." }
       riding: { type: bool, value: "self.rides.size() > 0" }
       squares:
         type: int

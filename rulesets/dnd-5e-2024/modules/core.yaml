@@ -246,7 +246,16 @@ kinds:
       # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
       shaped: { type: bool, value: "self.wears.size() > 0" }
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
-      curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.ownSize" }
+      sizeShift:
+        type: int
+        combine: sum
+        doc: Size categories added to or taken from its size. A module that changes it adds a source.
+        sources: { none: "0" }
+      curSize:
+        type: size
+        value: >-
+          cel.bind(s, self.shaped ? self.wears[0].form.size : self.ownSize, self.sizeShift == 0 ? s
+            : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
       naturalAbility:
         type: "map<ability,int>"
         each: a
@@ -562,6 +571,16 @@ signals:
   thing.destroyed:
     params: { thing: thing }
     doc: An object is about to be destroyed by damage.
+  hp.dropping:
+    params: { target: creature, amount: int }
+    returns: { keeps: int }
+    doc: >-
+      A blow of `amount` is about to take a creature that has Hit Points to 0. A reaction may name the Hit Points it
+      keeps instead.
+  death.coming:
+    params: { creature: creature }
+    returns: { warded: bool }
+    doc: A creature with Hit Points left is about to be killed without damage. A reaction may stop it.
   creature.died: { params: { creature: creature } }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
@@ -873,8 +892,17 @@ procedures:
               as: { chose: spare }
               default: { spare: false }
           - let: { spare: chose }
+      - let: { loses: "spare ? target.hp - 1 : dealt - absorbed", kept: 0 }
+      - if: "target.effects.size() > 0 && target.hp > 0 && loses >= target.hp"
+        then:
+          - emit: hp.dropping
+            with: { target: target, amount: loses, keeps: "0" }
+            as: { left: keeps }
+          - if: "left > 0"
+            then:
+              - let: { loses: "max(0, target.hp - left)", kept: left }
       - emit: hp.lose
-        with: { target: target, amount: "spare ? target.hp - 1 : dealt - absorbed" }
+        with: { target: target, amount: loses }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
       # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
@@ -910,7 +938,7 @@ procedures:
                           - call: die
                             with: { creature: target }
             else:
-              - if: "target.hp == 0 && dealt - absorbed - was >= target.hpMax"
+              - if: "kept == 0 && target.hp == 0 && dealt - absorbed - was >= target.hpMax"
                 then:
                   - call: die
                     with: { creature: target }
@@ -1167,12 +1195,19 @@ procedures:
     doc: A creature dies, and reverts to its own form. What lasts until its next turn goes with it.
     params: { creature: creature }
     do:
+      - let: { stopped: false }
+      - if: "!creature.dead && creature.hp > 0 && creature.effects.size() > 0"
+        then:
+          - emit: death.coming
+            with: { creature: creature, warded: "false" }
+            as: { no: warded }
+          - let: { stopped: no }
       # Losing the last of its Hit Points is told as any other loss is, and may itself kill a monster.
-      - if: "!creature.dead && creature.hp > 0"
+      - if: "!stopped && !creature.dead && creature.hp > 0"
         then:
           - emit: hp.lose
             with: { target: creature, amount: creature.hp }
-      - if: "!creature.dead"
+      - if: "!stopped && !creature.dead"
         then:
           - call: endShape
             with: { creature: creature }

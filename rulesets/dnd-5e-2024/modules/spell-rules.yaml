@@ -44,6 +44,11 @@ kinds:
     derived:
       hiddenFromDivination: { type: bool, value: "self.effects.size() > 0 && self.effects.exists(e, e.veils)" }
 
+signals:
+  spell.riding:
+    params: { caster: creature, spell: spell, level: int, target: creature, critical: bool }
+    doc: A spell cast on a hit has done its damage to the creature hit, before it leaves its lasting effect.
+
 reports:
   # A mark of its own whose creature dropped, which it may move.
   looseMark:
@@ -262,6 +267,8 @@ intents:
               - call: wound
                 with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
               - set: { game.sameHit: "false" }
+              - emit: spell.riding
+                with: { caster: actor, spell: spell, level: slot, target: foe, critical: "roll == 'true'" }
               - call: afflict
                 with: { caster: actor, spell: spell, target: foe }
               - emit: spell.aimed
