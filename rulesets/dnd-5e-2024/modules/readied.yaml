@@ -71,6 +71,7 @@ intents:
               kind: ongoing
               as: work
               fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, concentration: "true", held: "true" }
+          - set: { game.ongoings: "game.ongoings + 1" }
           - set: { actor.readyOn: trigger, actor.readyDo: "'spell'" }
           - observe: { to: actor, report: holding, key: "'holding'", with: { spell: spell.id, range: spell.range } }
       - call: refresh

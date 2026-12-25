@@ -683,6 +683,7 @@ procedures:
                 castAttack: "via != '' ? caster.castAttack : 0"
                 castMod: "via != '' ? caster.castMod : -99"
                 castTier: "via != '' ? caster.castTier : 0"
+          - set: { game.ongoings: "game.ongoings + 1" }
           - emit: spell.lasting
             with: { work: work, caster: caster, spell: spell, level: level }
 
@@ -757,6 +758,7 @@ procedures:
         in: work.upholds
         do:
           - destroy: held
+      - set: { game.ongoings: "max(0, game.ongoings - 1)" }
       - destroy: work
       # A raised Hit Point maximum falls back, and Hit Points with it.
       - each: who
@@ -1284,6 +1286,7 @@ intents:
             casting: true
             kept: true
             pending: "spell.castSeconds + (rite ? 600 : 0)"
+      - set: { game.ongoings: "game.ongoings + 1" }
       - call: interrupt
         with: { creature: actor }
       - call: refresh

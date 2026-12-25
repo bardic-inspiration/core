@@ -6,6 +6,9 @@ module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
 ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move]
 
+globals:
+  links: { type: int, default: 0, doc: How many telepathic contacts are open. }
+
 kinds:
   spell:
     fields:
@@ -74,6 +77,7 @@ reactions:
   - on: spell.placed
     when: "spell.sensor"
     do:
+      - set: { game.sensing: "game.sensing + 1" }
       - set: { caster.sensors: "caster.sensors + [work.aim]", work.imaged: "[work.aim]" }
   - on: spell.ended
     when: "spell.sensor && work.imaged.size() > 0"
@@ -83,10 +87,12 @@ reactions:
     when: "spell.sensor && hit"
     doc: A sensor on a creature sees as that creature.
     do:
+      - set: { game.sensing: "game.sensing + 1" }
       - link: { rel: watches, from: caster, to: target }
   - on: spell.ended
     when: "spell.sensor"
     do:
+      - set: { game.sensing: "max(0, game.sensing - 1)" }
       - each: seen
         in: caster.watches
         do:
@@ -130,6 +136,7 @@ reactions:
           - observe: { to: who, report: truth, key: other.id, with: { own: other.name } }
   - on: turn.start
     doc: Telepathic contact breaks when either is Incapacitated or they get farther apart than its range.
+    when: "game.links > 0"
     do:
       - call: breakContacts
   - on: creature.entered
@@ -157,6 +164,7 @@ procedures:
         do:
           - withdraw: { to: telepath, report: mindlink, key: other.id }
           - withdraw: { to: other, report: mindlink, key: telepath.id }
+          - set: { game.links: "max(0, game.links - 1)" }
           - unlink: { rel: contacts, from: telepath, to: other }
 
 intents:
@@ -174,6 +182,7 @@ intents:
         do:
           - call: hangUp
             with: { telepath: actor }
+          - set: { game.links: "game.links + 1" }
           - link: { rel: contacts, from: actor, to: other }
           - observe: { to: actor, report: mindlink, key: other.id, with: { with: other.id, starter: "true" } }
           - observe: { to: other, report: mindlink, key: actor.id, with: { with: actor.id, starter: "false" } }

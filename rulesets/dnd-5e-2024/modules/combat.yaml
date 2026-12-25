@@ -402,13 +402,14 @@ functions:
     type: bool
     value: >-
       watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
-        onPlane(watcher, target, feet)
+        (watcher.plane == target.plane || onPlane(watcher, target, feet))
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
             || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
               && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
-            || watcher.watches.exists(w, w.id != watcher.id && !target.invisible && clearLine(w.pos, w.takes, target.pos, target.takes))
-            || (watcher.sensors.size() > 0 && !target.invisible && watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes))))))
+            || (game.sensing > 0 && !target.invisible
+              && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
+                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
   grounded:
     params: { who: creature }
     type: bool
@@ -663,6 +664,8 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  sensing: { type: int, default: 0, doc: How many sensors are in place. }
+  ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
   spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
   glooms: { type: int, default: 0, doc: How many areas of magical darkness are on the map. }
   illusions: { type: int, default: 0, doc: How many illusions are on the map. }
@@ -1512,9 +1515,13 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
-      - emit: creature.stepping
-        with: { mover: mover, from: from, to: to, barred: "false" }
-        as: { stop: barred }
+      - let: { stop: false }
+      - if: "game.ongoings > 0 || mover.effects.size() > 0"
+        then:
+          - emit: creature.stepping
+            with: { mover: mover, from: from, to: to, barred: "false" }
+            as: { no: barred }
+          - let: { stop: no }
       - if: "!stop"
         then:
           - call: leaveReach
@@ -1856,18 +1863,20 @@ procedures:
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0 }
-      - emit: attack.prepare
-        with:
-          attacker: attacker
-          target: target
-          ranged: ranged
-          magical: game.spellRoll
-          advantage: advantage
-          disadvantage: disadvantage
-          cover: cover
-          lost: "false"
-        as: { edge: advantage, hindrance: disadvantage, behind: cover, gone: lost }
-      - let: { advantage: edge, disadvantage: hindrance, cover: behind, lost: gone }
+      - if: "game.ongoings > 0 || attacker.effects.size() > 0 || target.effects.size() > 0"
+        then:
+          - emit: attack.prepare
+            with:
+              attacker: attacker
+              target: target
+              ranged: ranged
+              magical: game.spellRoll
+              advantage: advantage
+              disadvantage: disadvantage
+              cover: cover
+              lost: "false"
+            as: { edge: advantage, hindrance: disadvantage, behind: cover, gone: lost }
+          - let: { advantage: edge, disadvantage: hindrance, cover: behind, lost: gone }
       - let: { shelter: "cover == 0 || cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - each: used
         in: target.exposures
