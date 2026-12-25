@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -604,7 +604,7 @@ procedures:
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
 
-  strikeArea:
+  spellArea:
     doc: >-
       The area part: every creature caught saves against one roll of the damage, friend and foe, seen or not. `from` is
       the point of origin, or the caster's cell, and `aim` as `catches` reads it.
@@ -942,7 +942,7 @@ intents:
           - call: chooseType
             with: { caster: actor, spell: spell }
             as: { damageType: chosen }
-          - call: strikeArea
+          - call: spellArea
             with:
               caster: actor
               spell: spell

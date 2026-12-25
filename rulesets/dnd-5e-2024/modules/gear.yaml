@@ -2,7 +2,7 @@
 # What a creature wears, wields and carries is `equipment`.
 format: 4
 module: { id: gear, title: Using equipment }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -313,6 +313,7 @@ reports:
     fields: { burstable: bool, lockable: bool, others: bool }
 
 signals:
+  dawn.broke: { params: { creature: creature } }
   item.demands: { params: { creature: creature, item: string } }
   task.done: { params: { creature: creature, task: toolTask, success: bool } }
   sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
@@ -802,6 +803,11 @@ procedures:
         in: "target.effects.filter(e, e.condition != 'none' && e.condition in item.removes)"
         do:
           - destroy: ended
+      - each: stopped
+        in: item.removes
+        do:
+          - emit: condition.ended
+            with: { target: target, condition: stopped }
       - if: "item.exhaustionChange > 0"
         then:
           - call: exhaust
@@ -1806,6 +1812,8 @@ intents:
     doc: The next dawn comes, and what recharges at it does.
     actor: creature
     effects:
+      - emit: dawn.broke
+        with: { creature: actor }
       - each: it
         in: all.item
         do:
@@ -2013,7 +2021,7 @@ intents:
     params:
       dc: { type: int, range: { min: 0, max: 40 } }
     effects:
-      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed))"
+      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
         then:
           - set: { game.saveAgainst: "'exhaustion'" }
           - call: savingThrow

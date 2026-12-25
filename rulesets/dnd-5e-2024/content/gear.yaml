@@ -1,7 +1,7 @@
 # Adventuring gear, tools and a few magic items, each priced in Copper Pieces. A scenario places one to a copy.
 format: 4
 content: { id: gear, version: 0.1.0, title: Gear }
-ruleset: { id: dnd-5e-2024, version: 0.16.0 }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
 entries:
   potion-of-healing:
     kind: item
@@ -39,6 +39,9 @@ entries:
   caltrops:
     kind: item
     fields: { name: Caltrops, spreadRange: 5, spreadDc: 15, harmFlat: 1, harmType: piercing, halts: true, weight: 2, price: 100, craftTool: smiths }
+  iron-spike:
+    kind: item
+    fields: { name: Iron Spike, spike: true, weight: 1, price: 10, craftTool: smiths }
   hunting-trap:
     kind: item
     fields: { name: Hunting Trap, spreadRange: 5, spreadDc: 13, harmDice: 1, harmDie: 4, harmType: piercing, tethers: true, escapeDc: 13, escapeDamage: 1, weight: 25, price: 500, craftTool: tinkers }
@@ -62,10 +65,10 @@ entries:
     fields: { name: Lamp, burns: true, usesOil: true, brightRadius: 15, dimRadius: 30, weight: 1, price: 50, craftTool: potters }
   hooded-lantern:
     kind: item
-    fields: { name: Hooded Lantern, burns: true, usesOil: true, hoods: true, brightRadius: 30, dimRadius: 30, weight: 2, price: 500, craftTool: tinkers }
+    fields: { name: Hooded Lantern, enclosed: true, burns: true, usesOil: true, hoods: true, brightRadius: 30, dimRadius: 30, weight: 2, price: 500, craftTool: tinkers }
   bullseye-lantern:
     kind: item
-    fields: { name: Bullseye Lantern, burns: true, usesOil: true, cone: true, brightRadius: 60, dimRadius: 60, weight: 2, price: 1000, craftTool: tinkers }
+    fields: { name: Bullseye Lantern, enclosed: true, burns: true, usesOil: true, cone: true, brightRadius: 60, dimRadius: 60, weight: 2, price: 1000, craftTool: tinkers }
   tinderbox:
     kind: item
     fields: { name: Tinderbox, lightsFire: true, weight: 1, price: 50, craftTool: tinkers }
