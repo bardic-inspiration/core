@@ -382,6 +382,12 @@ functions:
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
         || (watcher.plane == 'material' && target.plane == 'ethereal' && watcher.curTruesight >= feet)
+  inGloom:
+    doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      cellAt(watcher.pos).gloom || cellAt(target.pos).gloom || lineCells(watcher.pos, target.pos).exists(x, onMap(x) && cellAt(x).gloom)
   behindImage:
     doc: Whether an illusion the watcher has not seen through lies in the way.
     params: { watcher: creature, target: creature }
@@ -399,7 +405,8 @@ functions:
         onPlane(watcher, target, feet)
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
             || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
-              && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target)))
+              && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
+              && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || watcher.watches.exists(w, w.id != watcher.id && !target.invisible && clearLine(w.pos, w.takes, target.pos, target.takes))
             || (watcher.sensors.size() > 0 && !target.invisible && watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes))))))
   grounded:
@@ -622,6 +629,7 @@ space:
     hindering: { type: bool, default: false, mutable: true, public: true }
     barrier: { type: bool, default: false, mutable: true, public: true }
     sealed: { type: bool, default: false, mutable: true, public: true }
+    gloom: { type: bool, default: false, mutable: true, public: true }
     sunlit: { type: bool, default: false, mutable: true, public: true }
     drag: { type: int, default: 0, mutable: true, public: true }
     image: { type: int, default: 0, mutable: true, public: true }
@@ -655,6 +663,8 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
+  glooms: { type: int, default: 0, doc: How many areas of magical darkness are on the map. }
   illusions: { type: int, default: 0, doc: How many illusions are on the map. }
   round: { type: int, default: 0 }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
@@ -983,6 +993,22 @@ reports:
     fields: { who: string }
 
 signals:
+  attack.prepare:
+    params: { attacker: creature, target: creature, ranged: bool, magical: bool }
+    returns: { advantage: bool, disadvantage: bool, cover: int, lost: bool }
+    doc: >-
+      An attack roll is about to be made. A reaction may give it Advantage or Disadvantage, raise the target's cover
+      (1 Half, 2 Three-Quarters), or have the attack `lost`, which misses with no roll.
+  creature.stepping:
+    params: { mover: creature, from: cell, to: cell }
+    returns: { barred: bool }
+    doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+  weapon.striking:
+    params: { attacker: creature, weapon: string }
+    returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType }
+    doc: >-
+      One that has an effect on it is about to attack with a weapon, or with an Unarmed Strike (`weapon` ''). A reaction
+      may change what the attack uses and deals.
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1425,12 +1451,20 @@ procedures:
     doc: An Unarmed Strike's attack roll, Strength and Proficiency Bonus, for 1 + Strength modifier Bludgeoning.
     params: { attacker: creature, target: creature }
     do:
+      - let: { ability: "'str'", swing: 0, boost: 0, n: 0, die: 0, kind: "'bludgeoning'" }
+      - if: "attacker.effects.size() > 0"
+        then:
+          - emit: weapon.striking
+            with: { attacker: attacker, weapon: "''", ability: ability, toHit: "0", damageBonus: "0", dice: "0", die: "0", damageType: kind }
+            as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
+          - let: { ability: a, swing: t, boost: d, n: c, die: f, kind: k }
+      - let: { rolled: 1 }
       - call: attackRoll
         with:
           attacker: attacker
           target: target
-          ability: "'str'"
-          bonus: "attacker.pb + attacker.mod['str']"
+          ability: ability
+          bonus: "attacker.pb + attacker.mod[ability] + swing"
           ranged: false
           normalRange: 5
           unwieldy: "submerged(attacker.pos, attacker.takes) && attacker.curSwim == 0"
@@ -1440,9 +1474,13 @@ procedures:
           - call: openBlow
             with: { target: target }
             as: { opened: opened, held: held, before: before }
+          - if: "n > 0"
+            then:
+              - roll: { as: dealt, n: "n * (critical ? 2 : 1)", d: die }
+              - let: { rolled: dealt }
           - set: { game.melee: true }
           - call: harm
-            with: { by: attacker, target: target, amount: "max(0, 1 + attacker.mod['str'])", damageType: "'bludgeoning'" }
+            with: { by: attacker, target: target, amount: "max(0, rolled + attacker.mod[ability] + boost)", damageType: kind }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
@@ -1474,10 +1512,15 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
-      - call: leaveReach
-        with: { mover: mover, to: to }
+      - emit: creature.stepping
+        with: { mover: mover, from: from, to: to, barred: "false" }
+        as: { stop: barred }
+      - if: "!stop"
+        then:
+          - call: leaveReach
+            with: { mover: mover, to: to }
       # One moved by the attack, as by a Push, or stopped by it is no longer where the step began.
-      - if: "!mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
+      - if: "!stop && !mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
         then:
           - let:
               price: >-
@@ -1798,7 +1841,6 @@ procedures:
           cover: >-
             coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
-      - let: { shelter: "cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
@@ -1813,6 +1855,20 @@ procedures:
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
+      - let: { lost: false, natural: 0, total: 0 }
+      - emit: attack.prepare
+        with:
+          attacker: attacker
+          target: target
+          ranged: ranged
+          magical: game.spellRoll
+          advantage: advantage
+          disadvantage: disadvantage
+          cover: cover
+          lost: "false"
+        as: { edge: advantage, hindrance: disadvantage, behind: cover, gone: lost }
+      - let: { advantage: edge, disadvantage: hindrance, cover: behind, lost: gone }
+      - let: { shelter: "cover == 0 || cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - each: used
         in: target.exposures
         do:
@@ -1825,22 +1881,24 @@ procedures:
         in: "target.effects.filter(e, e.aided && e.source != attacker && allied(attacker, e.source))"
         do:
           - destroy: aid
-      - call: d20Test
-        with:
-          roller: attacker
-          test: "'attack'"
-          ability: ability
-          skills: "[]"
-          bonus: bonus
-          advantage: advantage
-          disadvantage: disadvantage
-          dc: target.armorClass + shelter
-        as: { natural: natural, total: total }
+      - if: "!lost"
+        then:
+          - call: d20Test
+            with:
+              roller: attacker
+              test: "'attack'"
+              ability: ability
+              skills: "[]"
+              bonus: bonus
+              advantage: advantage
+              disadvantage: disadvantage
+              dc: target.armorClass + shelter
+            as: { natural: natural, total: total }
       # Attacking gives a hidden attacker away, after the roll has had its Advantage.
       - call: reveal
         with: { who: attacker }
       # A 20 on the die always hits; a 1 always misses.
-      - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
+      - let: { hit: "!lost && natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
       - if: "hit && natural != 20"
         then:
           - emit: attack.landing
@@ -1959,6 +2017,13 @@ procedures:
       - let:
           modifier: "attacker.mod[ability]"
           proficiency: "weapon.category != 'improvised' && attacker.weaponTrained[weapon.category] ? attacker.pb : 0"
+      - let: { swing: 0, boost: 0, count: weapon.dice, sides: 0, kind: weapon.damageType }
+      - if: "attacker.effects.size() > 0"
+        then:
+          - emit: weapon.striking
+            with: { attacker: attacker, weapon: weapon.id, ability: ability, toHit: "0", damageBonus: "0", dice: count, die: "0", damageType: kind }
+            as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
+          - let: { ability: a, swing: t, boost: d, count: c, sides: f, kind: k, modifier: "attacker.mod[a]" }
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
@@ -1986,7 +2051,7 @@ procedures:
               attacker: attacker
               target: victim
               ability: ability
-              bonus: "proficiency + modifier + weapon.bonus"
+              bonus: "proficiency + modifier + weapon.bonus + swing"
               ranged: ranged
               normalRange: "ranged ? weapon.range : weapon.meleeReach"
               unwieldy: >-
@@ -1996,11 +2061,11 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die" }
+          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die)" }
           - let: { damage: weapon.flat, added: 0 }
-          - if: "weapon.dice > 0"
+          - if: "count > 0"
             then:
-              - roll: { as: rolled, n: "weapon.dice * (critical ? 2 : 1)", d: die }
+              - roll: { as: rolled, n: "count * (critical ? 2 : 1)", d: die }
               - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
           - let: { extra: 0 }
           - if: "edge && weapon.advantageDie > 0"
@@ -2019,7 +2084,7 @@ procedures:
               game.anotherType: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
-            with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }
+            with: { by: attacker, target: victim, amount: "damage + extra + added + boost", damageType: kind }
           # Knocking it out spares it the whole hit, the extra dice among it.
           - if: "weapon.extraDice > 0 && !victim.defeated && !(victim.unconscious && !down) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
             then:

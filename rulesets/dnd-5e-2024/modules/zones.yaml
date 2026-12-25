@@ -22,6 +22,7 @@ kinds:
       moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
+      gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
       sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
       drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
       movesFree: { type: bool, default: false, public: true, doc: Its caster may move it at no cost once on each of its turns. }
@@ -77,6 +78,14 @@ signals:
     doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
 
 reactions:
+  - on: spell.placed
+    when: "spell.gloom"
+    do:
+      - set: { game.glooms: "game.glooms + 1" }
+  - on: spell.ended
+    when: "spell.gloom && work.placed"
+    do:
+      - set: { game.glooms: "game.glooms - 1" }
   - on: spell.placed
     do:
       - call: layArea
@@ -203,7 +212,7 @@ procedures:
     do:
       - if: >-
           !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
-            || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.drag > 0)
+            || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
         then:
           - let: { cells: "zoneCells(work)" }
           - set:
@@ -247,6 +256,10 @@ procedures:
             then:
               - at: square
                 set: { sealed: "true" }
+          - if: work.spell.gloom
+            then:
+              - at: square
+                set: { gloom: "true" }
           - if: work.spell.sunlight
             then:
               - at: square
@@ -271,6 +284,10 @@ procedures:
             do:
               - at: "work.laid[i]"
                 set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
+              - if: "work.spell.gloom"
+                then:
+                  - at: "work.laid[i]"
+                    set: { gloom: "false" }
               - if: "work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.drag > 0"
                 then:
                   - at: "work.laid[i]"

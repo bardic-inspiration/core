@@ -483,6 +483,7 @@ kinds:
       size: { type: size, default: medium }
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
+      arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds it shut. }
       lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
       held: { type: bool, default: false, carry: true, doc: Worn or carried. }
       flammable: { type: bool, default: false }
@@ -560,7 +561,7 @@ signals:
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
   wound.incoming:
-    params: { target: creature, damageType: damageType }
+    params: { by: creature, target: creature, damageType: damageType }
     returns: { amount: int }
     doc: Damage is about to land. A reaction may change its amount.
   condition.ended: { params: { target: creature, condition: condition }, doc: A cure or the like has ended it. }
@@ -817,7 +818,7 @@ procedures:
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0" }
       - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0 }
       - emit: wound.incoming
-        with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+        with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
       - let: { dealt: "target.immuneTo[damageType] || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && (target.petrified || target.resisting[damageType])" }

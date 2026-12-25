@@ -208,7 +208,7 @@ intents:
     doc: Give a charmed creature it commands a telepathic order, at no action, which it obeys with its movement.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
       way: { type: string, in: "['away', 'toward', 'halt']" }
     gate: "reports.me[0].fields.able && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
     effects:
@@ -224,8 +224,8 @@ intents:
     doc: Spend its own Reaction to have the creature it commands spend its Reaction attacking the target.
     actor: creature
     params:
-      puppet: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      puppet: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
     effects:
       - each: whom

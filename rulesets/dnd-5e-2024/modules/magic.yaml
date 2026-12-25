@@ -376,6 +376,10 @@ reports:
     fields: { target: string }
 
 signals:
+  spell.arriving:
+    params: { who: creature, from: cell, to: cell }
+    returns: { stopped: bool }
+    doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
   spell.touching:
     params: { caster: creature, level: int, target: creature }
     returns: { blocked: bool }
@@ -840,9 +844,11 @@ procedures:
     params: { caster: creature, spell: spell, level: int, target: creature, damageType: damageType }
     returns: { hit: bool }
     do:
+      - set: { game.spellRoll: "true" }
       - call: attackRoll
         with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.reach == 'feet' && spell.range > 5", normalRange: "max(5, spell.range)", unwieldy: false }
         as: { landed: hit, critical: critical }
+      - set: { game.spellRoll: "false" }
       - let: { hit: landed }
       - if: hit
         then:
@@ -1186,25 +1192,30 @@ procedures:
       crosses no space between, spends no movement and leaves its rider or mount behind.
     params: { who: creature, to: cell }
     do:
-      - let: { side: "tables.squaresBySize[who.curSize]" }
-      - let:
-          free: >-
-            cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && cellAt(p).sealed == cellAt(who.pos).sealed
-              && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
-      - if: "free.size() > 0"
+      - emit: spell.arriving
+        with: { who: who, from: who.pos, to: to, stopped: "false" }
+        as: { no: stopped }
+      - if: "!no"
         then:
-          - let: { spot: "sortBy(free, free.map(p, distance(to, p))).first()" }
-          - each: beast
-            in: who.rides
-            do:
-              - unlink: { rel: rides, from: who, to: beast }
-          - let: { from: who.pos }
-          # What it was roped to is left behind.
-          - set: { who.anchor: "[]" }
-          - set: { who.pos: spot, who.mounted: false, who.steering: false, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
-          - emit: creature.entered
-            with: { creature: who, from: from }
-          - call: settle
+          - let: { side: "tables.squaresBySize[who.curSize]" }
+          - let:
+              free: >-
+                cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && cellAt(p).sealed == cellAt(who.pos).sealed
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
+          - if: "free.size() > 0"
+            then:
+              - let: { spot: "sortBy(free, free.map(p, distance(to, p))).first()" }
+              - each: beast
+                in: who.rides
+                do:
+                  - unlink: { rel: rides, from: who, to: beast }
+              - let: { from: who.pos }
+              # What it was roped to is left behind.
+              - set: { who.anchor: "[]" }
+              - set: { who.pos: spot, who.mounted: false, who.steering: false, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
+              - emit: creature.entered
+                with: { creature: who, from: from }
+              - call: settle
 
   study:
     doc: Lets a creature change what it has prepared, one spell at a time, until it stops.

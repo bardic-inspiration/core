@@ -231,3 +231,42 @@ describe('what combines, and what melds', () => {
     expect(value(match, 'a', 'activeItems.size()')).toBe(0);
   });
 });
+
+describe('hooks a spell of its own reacts to', () => {
+  const hooked = (reactions: unknown[]) => withModule({ reactions, requires: ['core', 'equipment', 'combat', 'magic'] });
+  const duel = (reg: ReturnType<typeof withModule>, rolls: number[] = []) => table(
+    [{ id: 'a', side: 'red', at: [1, 2], wields: ['club'], has: 'prone', knows: ['hop'] }, { id: 'b', side: 'blue', at: [2, 2] }],
+    { initiative: [20, 1], reg, rolls, entities: [{ id: 'hop', kind: 'spell', fields: { name: 'hop', level: 0, form: 'step', range: 60, time: 'bonus' } }] },
+  );
+
+  it('loses an attack before the roll, and bars a step', () => {
+    const match = duel(hooked([
+      { on: 'attack.prepare', do: [{ let: { lost: true } }] },
+      { on: 'creature.stepping', do: [{ let: { barred: true } }] },
+    ]));
+    act(match, 'a', 'punch', { target: 'b' });
+    expect(value(match, 'b', 'hp')).toBe(22);
+    act(match, 'a', 'move', { mode: 'crawl', to: { x: 1, y: 1, z: 0 } });
+    expect(value(match, 'a', 'pos.y')).toBe(2);
+  });
+
+  it('changes what an attack deals, and stops a teleport', () => {
+    const reg = hooked([
+      { on: 'weapon.striking', do: [{ let: { dice: 1, die: 8, damageType: "'radiant'" } }] },
+      { on: 'spell.arriving', do: [{ let: { stopped: true } }] },
+    ]);
+    const match = duel(reg, [15, 6]);
+    act(match, 'a', 'punch', { target: 'b' });
+    expect(value(match, 'b', 'hp')).toBeLessThan(18);
+    act(match, 'a', 'castStep', { spell: 'hop', to: { x: 5, y: 2, z: 0 } });
+    expect(value(match, 'a', 'pos.x')).toBe(1);
+  });
+
+  it('is hidden by magical darkness from Darkvision', () => {
+    const dark = { id: 'dark', kind: 'spell', fields: { name: 'dark', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, darkens: true, gloom: true, onAppear: false } };
+    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['dark'], fields: { fullCasterLevels: 3 } }, { id: 'b', side: 'blue', at: [8, 2], fields: { darkvision: 120 } }],
+      { initiative: [20, 1], entities: [dark] });
+    act(match, 'a', 'castAt', { spell: 'dark', mark: 'b' });
+    expect(read(match, "sees(all.creature.filter(c, c.id == 'b')[0], all.creature.filter(c, c.id == 'a')[0])")).toBe(false);
+  });
+});
