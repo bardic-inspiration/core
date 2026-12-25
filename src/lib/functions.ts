@@ -177,13 +177,22 @@ function sortBy<T>(items: T[], keys: bigint[]): T[] {
     .map((entry) => entry.item);
 }
 
+/** Said of every function and operator core registers. Unsaid, the library checks each operand of each call for a promise. */
+export const SYNC = { async: false };
+
+/** Registers `==` for two values of one type. */
+export function registerEquality<T>(env: Environment, type: string, same: (a: T, b: T) => boolean): void {
+  // The library takes the same options here as for a function, and its types leave them out.
+  (env.registerOperator as (signature: string, handler: unknown, options: typeof SYNC) => unknown).call(env, `${type} == ${type}`, same, SYNC);
+}
+
 /**
  * Registers the library. `space` returns the geometry host and live ground of
  * the evaluation in progress. `cellAt` is registered by the compiler, which
  * generates its return type from the ruleset's cell layers.
  */
 export function registerFunctions(env: Environment, space: () => SpaceContext, vertical = false): void {
-  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
+  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never, SYNC);
   env.registerType('Cell', { ctor: Cell, fields: vertical ? { x: 'int', y: 'int', z: 'int' } : { x: 'int', y: 'int' } } as never);
 
   // Integer and decimal math.
@@ -218,7 +227,7 @@ export function registerFunctions(env: Environment, space: () => SpaceContext, v
   fn('range(int): list<int>', (n: bigint) => Array.from({ length: Number(n) }, (_, i) => BigInt(i)));
 
   // Cell arithmetic: core's own, no host needed.
-  env.registerOperator('Cell == Cell', ((a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.z === b.z) as never);
+  registerEquality<Cell>(env, 'Cell', (a, b) => a.x === b.x && a.y === b.y && a.z === b.z);
   fn('Cell.offset(int, int): Cell', (c: Cell, dx: bigint, dy: bigint) => new Cell(c.x + dx, c.y + dy, c.z));
   if (vertical) {
     fn('cell(int, int, int): Cell', (x: bigint, y: bigint, z: bigint) => new Cell(x, y, z));

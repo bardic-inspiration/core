@@ -273,6 +273,15 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   report updates only the agents the rules tell. A list of an agent's evidence
   is built again only after a write to that evidence. Held by
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
+- **Cost of a question asked again.** What a ruleset's
+  [function](format.md#functions) gave is kept and given again for the same
+  arguments. A function that reads only its arguments, the tables, and the map
+  keeps its answers for as long as the ground stands, across every state and
+  every match on that map; a write to the ground starts afresh. One that reads
+  more of the state keeps them for that state, and one that reads an agent's
+  evidence keeps none. An answer never outlives what it was worked out from, so
+  no log depends on what was kept. Held by "what a function gave before" in
+  [`tests/functions.test.ts`](../tests/functions.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —
@@ -283,8 +292,8 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   - peak match heap: ≤ 50 MB per match.
   The three targets measured in time or memory are **reported, not gated**:
   `npm run bench` measures them in Node for every shipped scenario and prints
-  each against its target, and `npm run browser` measures them in a browser
-  worker where one is installed.
+  each against its target, with how long a match took, and `npm run browser`
+  measures them in a browser worker where one is installed.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions. A behavior gives an
   intent at most 32 terms, and reads at most 256

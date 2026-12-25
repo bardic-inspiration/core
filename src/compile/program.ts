@@ -15,6 +15,8 @@ export interface Compiled {
   path: string;
   /** The CEL type the checker gave it. */
   type: string;
+  /** Every name it reads that nothing in it binds. Absent when it did not compile. */
+  reads?: readonly string[];
   run: (context: Record<string, unknown>) => unknown;
 }
 

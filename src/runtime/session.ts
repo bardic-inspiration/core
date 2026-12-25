@@ -9,6 +9,7 @@ import type { ValueType } from '../types.ts';
 import { showType } from '../types.ts';
 import { produce } from 'immer';
 import type { Ground } from './map.ts';
+import { textKey, type GroundAnswers } from '../compile/memo.ts';
 import type { State, Value } from './state.ts';
 
 /** What stays fixed for a whole match: the space, its host, and the seats. */
@@ -101,7 +102,8 @@ export interface DerivedCache {
   byDep: Map<string, Set<string>>;
 }
 
-function containsRef(type: ValueType): boolean {
+/** Whether a value of this type can hold an entity. */
+export function containsRef(type: ValueType): boolean {
   if (type.k === 'ref') return true;
   if (type.k === 'list') return containsRef(type.of);
   if (type.k === 'map') return containsRef(type.val);
@@ -110,6 +112,9 @@ function containsRef(type: ValueType): boolean {
 
 /** The dependency a read of what `agent` holds or recalls of `report` records. */
 export const experienceDep = (agent: string, report: string): string => `x:${agent}\u0000${report}`;
+
+/** The dependency a function that reads the ground records, whichever cells it read. */
+export const GROUND_DEP = 'm:';
 
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
@@ -124,6 +129,10 @@ export class Session {
   /** The agent entity id whose view this is. Absent: the session sees everything, as the rules do. */
   readonly viewer?: string;
   private unfiltered: Session | null = null;
+  /** What each function that reads the state gave here, by its arguments, and what it read to give it. */
+  private readonly calls = new Map<object, Map<string, { value: unknown; deps: Set<string> }>>();
+  /** What the functions that read only the map gave on this state's ground, once one is asked. */
+  groundAnswers?: GroundAnswers;
 
   constructor(registry: Registry, state: State, world: World, viewer?: string, derivedCache?: DerivedCache) {
     this.registry = registry;
@@ -161,6 +170,17 @@ export class Session {
     } finally {
       this.depTracker = prev;
       if (prev) for (const d of deps) prev.add(d);
+    }
+  }
+
+  /** Runs `run` with no state read recorded: the caller records what stands for all of them. */
+  untracked<T>(run: () => T): T {
+    const prev = this.depTracker;
+    this.depTracker = null;
+    try {
+      return run();
+    } finally {
+      this.depTracker = prev;
     }
   }
 
@@ -371,6 +391,22 @@ export class Session {
         outer.push(...calls);
       }
     }
+  }
+
+  /**
+   * What a function that reads the state gives for `args`: what it gave before in this session, whose state never
+   * changes. `run` works it out.
+   */
+  readCall(fn: object, params: Iterable<ValueType>, args: readonly unknown[], run: () => unknown): unknown {
+    let calls = this.calls.get(fn);
+    if (!calls) this.calls.set(fn, calls = new Map());
+    const key = textKey(params, args);
+    let call = calls.get(key);
+    if (!call) {
+      const deps = new Set<string>();
+      calls.set(key, call = { value: this.tracking(deps, run), deps });
+    } else if (this.depTracker) for (const dep of call.deps) this.depTracker.add(dep);
+    return call.value;
   }
 
   readRelation(id: string, kind: KindSpec, name: string): Handle[] {

@@ -6,14 +6,15 @@
 
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
-import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
+import { SYNC, cellKey, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
-import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
+import { GROUND_DEP, containsRef, experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
 import { PREDICTIONS } from '../runtime/predict.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
 import { PATH_FUNCTIONS, PATH_LOCALS, pathCallProblem, registerPathFunctions } from './paths.ts';
 import { RESERVED_PARAMS, callFrames, celReserves } from './calls.ts';
+import { Answers, answersByGround, keepable } from './memo.ts';
 import { checkStatic, collectCalls, collectCellReads, collectFreeNames, collectSelfReads, findCycles, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
 import { COMBINES, compose } from './compose.ts';
@@ -465,7 +466,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       throw new RuleError('no-space', `cellAt: ${at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`} is off the map`);
     }
     return registry.cellData(ctx.cellAt(at));
-  }) as never);
+  }) as never, SYNC);
 
   /** A class whose getters read through the session it was made for. */
   const reader = (members: Record<string, (self: { $s: Session; id: string }) => unknown>) => {
@@ -500,15 +501,15 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     }
     spec.handle = reader(members);
     env.registerType(`kind.${spec.name}`, { ctor: spec.handle, fields } as never);
-    env.registerOperator(`kind.${spec.name} == kind.${spec.name}`, ((a: { id: string }, b: { id: string }) => a.id === b.id) as never);
+    registerEquality<{ id: string }>(env, `kind.${spec.name}`, (a, b) => a.id === b.id);
     env.registerFunction(`aware(kind.${spec.name}): bool`, ((entity: { id: string }) => {
       const session = registry.active;
       return session ? session.isAware(entity.id) : true;
-    }) as never);
+    }) as never, SYNC);
     env.registerFunction(`aware(kind.${spec.name}, string): bool`, ((entity: { id: string }, field: string) => {
       const session = registry.active;
       return session ? session.isAwareField(entity.id, spec, field) : true;
-    }) as never);
+    }) as never, SYNC);
   }
 
   const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, (self) => self.$s.readGlobal(name)])));
@@ -579,12 +580,24 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       recalledOf[report.name] = listOf(recalled);
     }
   }
-  const evidenceMap = (members: Record<string, (session: Session, agent: string) => object[]>) => class {
-    constructor(session: Session, agent: string) {
-      for (const [name, list] of Object.entries(members)) {
-        Object.defineProperty(this, name, { get: () => list(session, agent), enumerable: true });
+  const evidenceMap = (members: Record<string, (session: Session, agent: string) => object[]>) => {
+    // One is made for every intent offered, so its lists are read through the class. The names its instances hold are
+    // private ones, which no report can have.
+    class Held {
+      readonly #session: Session;
+      readonly #agent: string;
+      constructor(session: Session, agent: string) {
+        this.#session = session;
+        this.#agent = agent;
+      }
+      static read(held: Held, list: (session: Session, agent: string) => object[]): object[] {
+        return list(held.#session, held.#agent);
       }
     }
+    for (const [name, list] of Object.entries(members)) {
+      Object.defineProperty(Held.prototype, name, { get(this: Held) { return Held.read(this, list); }, enumerable: true });
+    }
+    return Held;
   };
   const Reports = evidenceMap(currentOf);
   const Recalls = evidenceMap(recalledOf);
@@ -598,7 +611,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         if (!session) throw new RuleError('expression', 'recallOf: no match is being played');
         if (!session.state.entities[agent.id]) throw new RuleError('invalid-value', 'recallOf needs a live agent');
         return new Recalls(session, agent.id);
-      }) as never);
+      }) as never, SYNC);
     }
   }
   registry.evidenceFor = (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) });
@@ -629,11 +642,35 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const roots: Record<ScopeName, Environment> = { space: staticEnv, rules: full, evidence };
   /** One function's value, as one scope compiles it. */
   interface FunctionBody { compiled: Compiled; findings: Finding[]; issues: { code: CompileErrorCode; message: string }[]; ast?: Node }
-  interface FunctionSpec { name: string; params: Map<string, ValueType>; type: ValueType; value: Expr; bodies: Record<ScopeName, FunctionBody> }
+  interface FunctionSpec {
+    name: string; params: Map<string, ValueType>; type: ValueType; value: Expr; bodies: Record<ScopeName, FunctionBody>;
+    /**
+     * How long what it gives for one list of arguments stands: while the ground does, when it reads its arguments, the
+     * tables and the map alone, or in one state. Absent when it reads the deciding agent's evidence.
+     */
+    kept?: { by: 'map'; readsGround: boolean } | { by: 'state' };
+  }
   const functions = new Map<string, FunctionSpec>();
   /** Functions that are refused where they are declared, so that no call of one is refused again. */
   const refusedFunctions = new Set<string>();
   const frames = callFrames();
+  const answersOf = answersByGround();
+  /** What a function gives for `args`, called from `scope`: what it gave before, where that still stands. */
+  const callFunction = (spec: FunctionSpec, scope: ScopeName, args: unknown[]): unknown => {
+    const run = () => frames.call(spec.bodies[scope].compiled, spec.params.keys(), args);
+    const session = registry.active;
+    // A traced caller is shown every question its answer took, so each is asked again.
+    if (!spec.kept || !session || registry.trace) return run();
+    if (spec.kept.by === 'state') return session.readCall(spec, spec.params.values(), args, run);
+    if (spec.kept.readsGround) session.noteDep(GROUND_DEP);
+    const byFunction = session.groundAnswers ??= answersOf(session);
+    let answers = byFunction.get(spec);
+    if (!answers) byFunction.set(spec, answers = new Answers([...spec.params.values()], session.world.space));
+    const key = answers.keyOf(args);
+    let answer = answers.get(key);
+    if (answer === undefined) answers.keep(key, answer = session.untracked(run));
+    return answer;
+  };
   // Asked of the bare environment: a clone that lists its functions before its first is registered shares that one with
   // every other clone.
   const callable = new Set([
@@ -660,7 +697,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     functions.set(name, spec);
     const signature = `${name}(${[...params.values()].map(celType).join(', ')}): ${celType(spec.type)}`;
     for (const scope of Object.keys(roots) as ScopeName[]) {
-      roots[scope].registerFunction(signature, ((...args: unknown[]) => frames.call(spec.bodies[scope].compiled, params.keys(), args)) as never);
+      roots[scope].registerFunction(signature, ((...args: unknown[]) => callFunction(spec, scope, args)) as never, SYNC);
     }
   }
 
@@ -819,7 +856,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       node.evaluate = (ev, _node, ctx) => {
         const args: unknown[] = [];
         for (const arg of given!) args.push(ev.run(arg, ctx));
-        return frames.call(called.bodies[scope].compiled, called.params.keys(), args);
+        return callFunction(called, scope, args);
       };
     }
     for (const child of childrenOf(node)) inOrder(child, scope);
@@ -886,7 +923,9 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
       checkCalls(parsed.ast, scope, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       onAst?.(parsed.ast);
-      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
+      const reads = new Set<string>();
+      collectFreeNames(parsed.ast, reads);
+      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads: [...reads], run: (context) => parsed(context) };
       if (functions.size === 0) return compiled;
       inOrder(parsed.ast, scope);
       return frames.framed(compiled);
@@ -1078,6 +1117,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     return message;
   };
   const functionCalls = new Map<string, Set<string>>();
+  const functionReads = new Map<string, Set<string>>();
   const evidenceReaders = new Set<string>();
   for (const { name, value } of functions.values()) {
     const calls = new Set<string>();
@@ -1087,6 +1127,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       collectCalls(ast, calls);
       const reads = new Set<string>();
       collectFreeNames(ast, reads);
+      functionReads.set(name, reads);
       if (reads.has('reports') || reads.has('recall')) evidenceReaders.add(name);
     } catch {
       // What does not parse is refused below.
@@ -1117,11 +1158,37 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     })) as Record<ScopeName, FunctionBody>;
   }
   for (const cycle of findCycles(functionCalls)) issue('cycle', `functions.${cycle[0]}`, `functions call one another: ${cycle.join(' -> ')}`);
+  /**
+   * Whether a function, with every one it calls, reads nothing but its arguments, the tables and the map. No entity
+   * reaches one: it takes none, and it names nothing that holds any. That leaves the path functions, whose paths read
+   * the state.
+   */
+  const ofMap = (name: string, seen = new Set<string>()): boolean => {
+    seen.add(name);
+    const { params } = functions.get(name)!;
+    const reads = functionReads.get(name);
+    return reads !== undefined && ![...params.values()].some(containsRef)
+      && [...reads].every((read) => params.has(read) || read === 'tables' || read === 'space' || read === 'cel')
+      && [...functionCalls.get(name)!].every((called) => (functions.has(called)
+        ? seen.has(called) || ofMap(called, seen)
+        : !(PATH_FUNCTIONS as readonly string[]).includes(called)));
+  };
+  const readsGround = (name: string, seen = new Set<string>()): boolean => {
+    seen.add(name);
+    return [...functionCalls.get(name)!].some((called) => (functions.has(called)
+      ? !seen.has(called) && readsGround(called, seen)
+      : called !== 'distance' && HOST_CALLS.includes(called)));
+  };
   /** Whether a function reads the deciding agent's evidence, itself or through what it calls. */
   const readsEvidence = (name: string, seen = new Set<string>()): boolean => {
     seen.add(name);
     return evidenceReaders.has(name) || [...functionCalls.get(name)!].some((called) => functions.has(called) && !seen.has(called) && readsEvidence(called, seen));
   };
+  for (const spec of functions.values()) {
+    if (![...spec.params.values()].every(keepable)) continue;
+    if (ofMap(spec.name)) spec.kept = { by: 'map', readsGround: readsGround(spec.name) };
+    else if (functionReads.has(spec.name) && !readsEvidence(spec.name)) spec.kept = { by: 'state' };
+  }
   const nowhere = [...functions.values()].filter(({ name }) => problemOf('rules', { fn: name }) !== undefined && problemOf('evidence', { fn: name }) !== undefined);
   for (const { name } of nowhere) refusedFunctions.add(name);
   for (const { name, value, bodies } of nowhere) {
@@ -1154,7 +1221,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const root = evidence.clone();
     for (const added of functions) {
       const signature = `${added.name}(${added.params.map(celType).join(', ')}): ${celType(added.type)}`;
-      root.registerFunction(signature, ((...args: unknown[]) => added.call(args.slice(0, added.params.length))) as never);
+      root.registerFunction(signature, ((...args: unknown[]) => added.call(args.slice(0, added.params.length))) as never, SYNC);
     }
     return (source, vars, path, into, expected, calls) => evidenceExpr(
       source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '', root,
