@@ -438,7 +438,9 @@ from Node (`INV-5`).
 [`src/node.ts`](../src/node.ts) holds the Node-only utilities (never imported
 by `src/index.ts` or `src/kit.ts`):
 
-- `readYaml(path: string): unknown` parses one YAML file from disk.
+- `readYaml(path: string): unknown` parses one YAML file from disk. A file is
+  parsed again only when its text has changed, here and in `readProject` and
+  `loadProject`, and every caller gets a copy of its own.
 - `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
   like `rulesets/<name>/` — `ruleset.yaml`, and optional `modules/`,
   `extensions/`, `behaviors/`, `maps/`, `scenarios/`, and `content/` — from any

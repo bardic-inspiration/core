@@ -33,6 +33,32 @@ it can't talk its way past.
 - Shared test data lives in one fixtures directory. For each surface, provide
   a **minimal**, a **typical**, and a **maxed-out** case.
 
+## What a run costs
+
+Playing matches takes most of the time, and loading and compiling the big
+rulesets most of the rest. Four things keep a run short, and
+[`vitest.config.ts`](../vitest.config.ts) sets the last three:
+
+- **A ruleset is loaded through [`src/load.ts`](../src/load.ts).**
+  `loadRuleset` and `readContent` compile and load each one once in a worker and
+  share it, so its cost doesn't grow with the number of test files. What is
+  shared is read, never changed: the ruleset's document is frozen, and a test
+  that needs other rules compiles its own (`compileWith`, or `withModule` in
+  [`tests/dnd-table.ts`](../tests/dnd-table.ts)).
+- **Test files that run in one worker share their modules.** A file must
+  leave nothing behind that another could notice: no global, no changed
+  prototype. A file that replaces a module, a global or the clock with `vi` is
+  found by its text and runs in a worker of its own.
+- **Long files start first.** A run can't be shorter than its longest
+  file. Split a file that takes more than about a minute into files that run
+  side by side, as the `determinism-*.test.ts` files do with the cases in
+  [`tests/determinism.ts`](../tests/determinism.ts), and add the long ones to
+  the list in the config.
+- **The tests use every core.**
+
+A case that needs a match another case of its file has played can read that
+one. A case that compares two plays of a seed plays it again.
+
 ## Deterministic, always
 
 - No wall-clock time, unseeded randomness, live network, or dependence on

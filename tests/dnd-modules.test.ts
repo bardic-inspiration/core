@@ -49,20 +49,18 @@ describe('the modules of dnd-5e-2024', () => {
     expect(upTo(['core']).addresses.has('creature.pos')).toBe(false);
   });
 
-  it('carry every field and relation that play writes', () => {
+  it.each(Object.keys(docs.scenarios))('carry every field and relation that play writes: %s', (scenario) => {
     const registry = loadRuleset(NAME, ['second-wind']);
     const written = new Set<string>();
     const linked = new Set<string>();
-    for (const scenario of Object.keys(docs.scenarios)) {
-      const loaded = loadScenarioFile(registry, NAME, scenario);
-      for (let seed = 1; seed <= 5; seed++) {
-        const { log, state } = play(registry, loaded, seed);
-        const setup = new Set(loaded.doc.entities!.map((entity) => entity.id));
-        const start = log.findIndex((event) => event.t === 'roll');
-        for (const event of log.slice(start)) {
-          if (event.t === 'set' && setup.has(event.id)) written.add(`${state.entities[event.id].kind}.${event.field}`);
-          if (event.t === 'link' || event.t === 'unlink') linked.add(event.rel);
-        }
+    const loaded = loadScenarioFile(registry, NAME, scenario);
+    for (let seed = 1; seed <= 5; seed++) {
+      const { log, state } = play(registry, loaded, seed);
+      const setup = new Set(loaded.doc.entities!.map((entity) => entity.id));
+      const start = log.findIndex((event) => event.t === 'roll');
+      for (const event of log.slice(start)) {
+        if (event.t === 'set' && setup.has(event.id)) written.add(`${state.entities[event.id].kind}.${event.field}`);
+        if (event.t === 'link' || event.t === 'unlink') linked.add(event.rel);
       }
     }
     expect(written.size).toBeGreaterThan(5);
