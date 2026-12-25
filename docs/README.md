@@ -33,6 +33,7 @@ What each one models and who is told what: the worked examples of
 - [Chess](rulesets/chess.md)
 - [D&D 5e](rulesets/dnd-5e-2024.md)
 - [Hold 'em](rulesets/holdem.md)
+- [International draughts](rulesets/international-draughts.md)
 - [Junkyard](rulesets/junkyard.md)
 - [Seven-card stud](rulesets/seven-card-stud.md)
 
