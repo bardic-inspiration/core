@@ -11,7 +11,7 @@ seats:
   rime: { behavior: controller }
   referee: { referee: true }
 
-space: { width: 36, height: 12, levels: 4 }
+space: { width: 36, height: 12, levels: 1 }
 
 entities:
   - { id: ember, from: ember, fields: { seat: ember, side: red, pos: [7, 6, 0] } }

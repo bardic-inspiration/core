@@ -45,7 +45,12 @@ functions:
     doc: The cells of a space.
     params: { at: cell, side: int }
     type: list<cell>
-    value: "range(side * side * side).map(i, at.offset(i % side, floorDiv(i, side) % side, floorDiv(i, side * side)))"
+    # One and two on a side are written out, which most creatures are and is several times quicker.
+    value: >-
+      side == 1 ? [at] : (side == 2
+        ? [at, at.offset(1, 0, 0), at.offset(0, 1, 0), at.offset(1, 1, 0),
+          at.offset(0, 0, 1), at.offset(1, 0, 1), at.offset(0, 1, 1), at.offset(1, 1, 1)]
+        : range(side * side * side).map(i, at.offset(i % side, floorDiv(i, side) % side, floorDiv(i, side * side))))
   fits:
     doc: Whether a space fits there, with none of its cells filled. Earth is open to what has a Burrow Speed (`digs`).
     params: { at: cell, side: int, digs: bool }
@@ -120,7 +125,7 @@ functions:
     type: bool
     value: >-
       range(n * n * n).exists(i, cel.bind(c, at.offset(i % n - 2, floorDiv(i, n) % n - 2, floorDiv(i, n * n) - 2),
-        solid(c) || terrainIs(c, 'ladder')))
+        onMap(c) && cellAt(c).terrain in ['bars', 'earth', 'rock', 'ladder']))
   holdsBy:
     doc: Whether there is a filled cell with that grip to hold to from the space. Spider Climb holds to one above too.
     params: { at: cell, side: int, spider: bool, g: grip }
@@ -222,15 +227,28 @@ functions:
           && ((to.x == from.x && to.y == from.y) || rests(to, max(1, roomAt(to, squares, digs)))))
         && range(jumpSteps(from, to)).all(i, cel.bind(p, jumpPlace(from, to, i + 1), cel.bind(room, roomAt(p, squares, digs),
           room > 0 && !reachesInto(p, room, 'earth'))))
+  rough:
+    params: { c: cell }
+    type: bool
+    value: "onMap(c) && cel.bind(v, cellAt(c), v.low > 0 || v.terrain != 'open')"
+  jumpEnds:
+    doc: >-
+      Where a jump might end: up to `long` squares along one of the eight directions, or up to `high` squares up, straight
+      or one square aside.
+    params: { from: cell, long: int, high: int }
+    type: list<cell>
+    value: >-
+      range(8 * long).map(i, cel.bind(d, i % 8 < 4 ? i % 8 : i % 8 + 1, cel.bind(n, floorDiv(i, 8) + 1,
+          from.offset((d % 3 - 1) * n, (floorDiv(d, 3) - 1) * n, 0))))
+        + range(9 * high).map(i, from.offset(i % 3 - 1, floorDiv(i, 3) % 3 - 1, floorDiv(i, 9) + 1))
   leaps:
     doc: >-
-      Whether a Long Jump gets over something a walk would not: a gap, an obstacle, Difficult Terrain or a creature
-      (`thick`). Over open ground it is no different from walking there, so none is offered.
-    params: { from: cell, to: cell, squares: int, digs: bool }
+      Whether a Long Jump gets over something a walk would not: a gap, an obstacle, Difficult Terrain. Over open ground it is no different from walking there, so none is offered.
+    params: { from: cell, to: cell, squares: int }
     type: bool
     value: >-
-      range(jumpSteps(from, to)).exists(i, cel.bind(p, jumpPlace(from, to, i + 1), cel.bind(room, max(1, roomAt(p, squares, digs)),
-        !rests(p, room) || spaceAt(p, room).exists(c, onMap(c) && (cellAt(c).low > 0 || cellAt(c).terrain != 'open')))))
+      range(jumpSteps(from, to)).exists(i, cel.bind(p, jumpPlace(from, to, i + 1),
+        !rests(p, squares) || (squares == 1 ? rough(p) : spaceAt(p, squares).exists(c, rough(c)))))
   # Cover.
   lineCells:
     doc: The cells strictly between two, on the line the reference host walks.
@@ -1725,10 +1743,9 @@ intents:
         in: >-
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
             cel.bind(kn, reports.known[0].fields,
-              cellsWithin(g.pos, (floorDiv(kn.str, g.running ? 5 : 10) + reports.me[0].fields.takes) * 5)
-                .filter(p, p != g.pos && (p.z == g.pos.z
-                    ? (p.x == g.pos.x || p.y == g.pos.y || abs(p.x - g.pos.x) == abs(p.y - g.pos.y)) && leaps(g.pos, p, g.squares, g.digs)
-                    : p.z > g.pos.z && abs(p.x - g.pos.x) <= 1 && abs(p.y - g.pos.y) <= 1)
+              jumpEnds(g.pos, floorDiv(kn.str, g.running ? 5 : 10) + reports.me[0].fields.takes,
+                  floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5))
+                .filter(p, inBounds(p) && (p.z != g.pos.z || leaps(g.pos, p, g.squares))
                   && mayJump(g.pos, p, g.squares, g.digs, kn.str, kn.strMod, g.running))))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == '' && !reports.me[0].fields.prone && !reports.me[0].fields.crowded"

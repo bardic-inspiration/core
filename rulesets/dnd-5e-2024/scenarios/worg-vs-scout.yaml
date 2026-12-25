@@ -8,7 +8,7 @@ seats:
   ranger: { behavior: skirmisher }
   referee: { referee: true }
 
-space: { width: 24, height: 12, levels: 4 }
+space: { width: 24, height: 12, levels: 2 }
 
 entities:
   - { id: worg, from: worg, fields: { seat: wild, side: monsters, pos: [2, 6, 0] } }
