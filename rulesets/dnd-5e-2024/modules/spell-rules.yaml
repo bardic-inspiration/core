@@ -259,6 +259,8 @@ intents:
           - each: foe
             in: "targets(victim).filter(c, !c.defeated)"
             do:
+              - call: shapeCasting
+                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
               - call: rollDamage
                 with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
                 as: { total: total, second: more }
