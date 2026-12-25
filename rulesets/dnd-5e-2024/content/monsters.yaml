@@ -1,0 +1,112 @@
+# Each monster is a `statBlock` of its published numbers and a creature that
+# uses it, which a scenario places with its seat, side and position. What play
+# spends, such as spell slots, is the creature's. Stat-block inputs follow
+# SRD 5.2, written from the published blocks and not yet checked against
+# ttrpg-library, except the worg's and the scout's, which are the ones there
+# (content/dnd-5e-2024/creature/). The acolyte's healing is given as two level 1
+# slots, where the stat block gives uses per day. Ember and Rime are written
+# for the mage duel, not taken from a stat block: casters with slots for levels
+# 1 to 3, built on the creature rules.
+format: 4
+content: { id: monsters, version: 0.1.0, title: Monsters }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+entries:
+  tough-stats:
+    kind: statBlock
+    fields:
+      { name: Tough, size: medium, cr: "1/2", hitDice: 5, ac: 12, speed: 30, ability: { str: 15, dex: 12, con: 14, int: 10, wis: 10, cha: 11 }, packTactics: true }
+  tough:
+    kind: creature
+    fields: { name: Tough, statBlock: [tough-stats] }
+    links:
+      - { rel: wields, to: mace }
+  guard-stats:
+    kind: statBlock
+    fields:
+      { name: Guard, size: medium, cr: "1/8", hitDice: 2, ac: 16, speed: 30, ability: { str: 13, dex: 12, con: 12, int: 10, wis: 11, cha: 10 } }
+  guard:
+    kind: creature
+    fields: { name: Guard, statBlock: [guard-stats] }
+    links:
+      - { rel: wields, to: spear }
+  scout-stats:
+    kind: statBlock
+    fields:
+      { name: Scout, size: medium, cr: "1/2", hitDice: 3, ac: 13, speed: 30, ability: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }, attacksPerAction: 2 }
+  scout:
+    kind: creature
+    fields: { name: Scout, statBlock: [scout-stats] }
+    links:
+      - { rel: wields, to: shortsword }
+      - { rel: wields, to: longbow }
+  priest-acolyte-stats:
+    kind: statBlock
+    fields:
+      { name: Priest Acolyte, size: medium, cr: "1/4", hitDice: 2, ac: 13, speed: 30, ability: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }, castingAbility: wis }
+  priest-acolyte:
+    kind: creature
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], slots: { "1": 2 } }
+    links:
+      - { rel: wields, to: mace }
+      - { rel: knows, to: sacred-flame }
+      - { rel: knows, to: healing-word }
+  worg-stats:
+    kind: statBlock
+    fields:
+      { name: Worg, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
+  worg:
+    kind: creature
+    fields: { name: Worg, statBlock: [worg-stats] }
+    links:
+      - { rel: wields, to: worg-bite }
+  wolf-stats:
+    kind: statBlock
+    fields:
+      { name: Wolf, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
+  wolf:
+    kind: creature
+    fields: { name: Wolf, statBlock: [wolf-stats] }
+    links:
+      - { rel: wields, to: wolf-bite }
+  goblin-warrior-stats:
+    kind: statBlock
+    fields:
+      { name: Goblin Warrior, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
+  goblin-warrior:
+    kind: creature
+    fields: { name: Goblin Warrior, statBlock: [goblin-warrior-stats] }
+    links:
+      - { rel: wields, to: scimitar }
+      - { rel: wields, to: shortbow }
+  ember-stats:
+    kind: statBlock
+    fields:
+      { name: Ember, size: medium, cr: "5", hitDice: 9, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 12, int: 17, wis: 12, cha: 11 }, saves: [int, wis] }
+  ember:
+    kind: creature
+    fields: { name: Ember, statBlock: [ember-stats], slots: { "1": 4, "2": 3, "3": 2 } }
+    links:
+      - { rel: wields, to: dagger }
+      - { rel: knows, to: fire-bolt }
+      - { rel: knows, to: magic-missile }
+      - { rel: knows, to: shield }
+      - { rel: knows, to: scorching-ray }
+      - { rel: knows, to: misty-step }
+      - { rel: knows, to: counterspell }
+      - { rel: knows, to: fireball }
+  rime-stats:
+    kind: statBlock
+    fields:
+      { name: Rime, size: medium, cr: "5", hitDice: 9, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 14, int: 17, wis: 12, cha: 11 }, saves: [int, wis], resists: [fire] }
+  rime:
+    kind: creature
+    fields: { name: Rime, statBlock: [rime-stats], slots: { "1": 4, "2": 3, "3": 2 } }
+    links:
+      - { rel: wields, to: dagger }
+      - { rel: knows, to: ray-of-frost }
+      - { rel: knows, to: magic-missile }
+      - { rel: knows, to: grease }
+      - { rel: knows, to: shield }
+      - { rel: knows, to: hold-person }
+      - { rel: knows, to: misty-step }
+      - { rel: knows, to: counterspell }

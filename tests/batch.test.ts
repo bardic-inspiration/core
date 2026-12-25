@@ -55,12 +55,12 @@ describe('an experiment file', () => {
   it('plays every variant with every driver on every seed, in the order written', async () => {
     const played = await rowsOf(write({
       ...slice, seeds: ['a', 7],
-      variants: { control: null, tougher: { worg: { hitDice: 20 } } },
+      variants: { control: null, wounded: { worg: { hp: 5 } } },
       drivers: { chance: 'random', swapped: { wild: 'skirmisher' } },
     }));
     expect(played.map((row) => `${row.variant}/${row.driver}/${row.seed}`)).toEqual([
       'control/chance/a', 'control/chance/7', 'control/swapped/a', 'control/swapped/7',
-      'tougher/chance/a', 'tougher/chance/7', 'tougher/swapped/a', 'tougher/swapped/7',
+      'wounded/chance/a', 'wounded/chance/7', 'wounded/swapped/a', 'wounded/swapped/7',
     ]);
     expect(played[0].record!.seats.ranger.driver).toBe('random');
     expect(played[2].record!.seats).toMatchObject({ wild: { driver: 'skirmisher' }, ranger: { driver: 'skirmisher' } });
@@ -68,12 +68,12 @@ describe('an experiment file', () => {
 
   it('changes the fields a variant names, and no others', () => {
     const { scenarios } = loadExperiment(write({
-      ...slice, seeds: 1, variants: { control: {}, tougher: { worg: { hitDice: 20 }, scout: { ac: 5 } } },
+      ...slice, seeds: 1, variants: { control: {}, wounded: { worg: { hp: 5 }, scout: { side: 'monsters' } } },
     }));
     const fields = (at: number, id: string) => scenarios[at].doc.entities!.find((entity) => entity.id === id)!.fields!;
-    expect(fields(0, 'worg').hitDice).toBe(4);
-    expect(fields(1, 'worg')).toEqual({ ...fields(0, 'worg'), hitDice: 20 });
-    expect(fields(1, 'scout')).toEqual({ ...fields(0, 'scout'), ac: 5 });
+    expect(fields(0, 'worg').hp).toBeUndefined();
+    expect(fields(1, 'worg')).toEqual({ ...fields(0, 'worg'), hp: 5 });
+    expect(fields(1, 'scout')).toEqual({ ...fields(0, 'scout'), side: 'monsters' });
   });
 
   it('plays another scenario, by name or by path', async () => {
@@ -142,8 +142,7 @@ describe('an experiment file', () => {
       measures: { m: "'text'", n: 'game.nothing', o: true },
     })).toEqual([
       'unknown variants.a.wrog',
-      // The worg is refused, so what links to it is too.
-      expect.stringMatching(/^\w+ variants\.b\.scenario\.entities\.0/), expect.stringMatching(/^\w+ variants\.b\.scenario\.links\.0/),
+      expect.stringMatching(/^\w+ variants\.b\.scenario\.entities\.0/),
       'invalid variants.c', 'unknown variants.d', 'invalid variants.e.worg',
       'invalid drivers.y', 'unknown drivers.x',
       'type measures.m', expect.stringMatching(/^\w+ measures\.n/), 'invalid measures.o',

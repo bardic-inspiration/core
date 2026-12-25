@@ -1,0 +1,31 @@
+format: 4
+content: { id: weapons, version: 0.1.0, title: Weapons }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+entries:
+  dagger:
+    kind: weapon
+    fields: { name: Dagger, ability: dex, dice: 1, die: 4, damageType: piercing }
+  mace:
+    kind: weapon
+    fields: { name: Mace, ability: str, dice: 1, die: 6, damageType: bludgeoning }
+  spear:
+    kind: weapon
+    fields: { name: Spear, ability: str, dice: 1, die: 6, damageType: piercing }
+  shortsword:
+    kind: weapon
+    fields: { name: Shortsword, ability: dex, dice: 1, die: 6, damageType: piercing }
+  longbow:
+    kind: weapon
+    fields: { name: Longbow, ability: dex, dice: 1, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600 }
+  worg-bite:
+    kind: weapon
+    fields: { name: Bite, ability: str, dice: 1, die: 8, damageType: piercing, exposes: true }
+  wolf-bite:
+    kind: weapon
+    fields: { name: Bite, ability: dex, dice: 1, die: 6, damageType: piercing, knocksProne: true }
+  scimitar:
+    kind: weapon
+    fields: { name: Scimitar, ability: dex, dice: 1, die: 6, damageType: slashing, advantageDie: 4 }
+  shortbow:
+    kind: weapon
+    fields: { name: Shortbow, ability: dex, dice: 1, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4 }

@@ -2,7 +2,7 @@
 # catalogue, and the reach they give it.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
 requires: [core]
 
 uses:
@@ -10,13 +10,23 @@ uses:
     with: { relation: wields, holder: creature, item: weapon, inverse: wielders, capacity: 2 }
   # Armor Class is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorClass, base: self.ac, source: "self.effects.map(e, e.acBonus)", rule: sum }
+    with: { kind: creature, name: armorClass, base: self.ownAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
 
 kinds:
-  creature:
+  statBlock:
     fields:
       ac: int
+    checks:
+      - { that: "self.ac >= 1", message: a stat block gives its Armor Class }
+
+  creature:
+    fields:
+      ac: { type: int, default: 0 }
+    checks:
+      - { that: "self.statBlock.size() == 0 || self.ac == 0", message: a creature with a stat block gives no Armor Class of its own }
+      - { that: "self.ownAc >= 1", message: a creature has an Armor Class }
     derived:
+      ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.ac" }
       reach:
         type: int
         doc: The longest reach among the melee weapons it wields.
@@ -24,6 +34,7 @@ kinds:
 
   weapon:
     doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
+    content: shared
     public: true
     fields:
       name: { type: string, public: true }

@@ -7,7 +7,7 @@ proves it. An area of [`SPEC.md`](../SPEC.md).
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 What is built of it is described in [its page](../docs/rulesets/dnd-5e-2024.md):
-four modules, with stat blocks and spells written inline in each scenario.
+four modules, with stat blocks, weapons and spells in content documents.
 
 ## Goal
 
@@ -78,8 +78,6 @@ its own and is checked against them ([Content documents](../docs/format.md#conte
 | Scenario | Content placements (`from`), character `slots`, map reference, seats, scheduled end conditions, limits. |
 | Match | A scenario, a seed, seat bindings, and decisions; its log. |
 
-- **Content is a level of its own.** No shipped scenario writes a stat block
-  or a spell inline.
 - **Content never declares.** Something is content when it can be written as
   an instance of a declared kind with no new rule. Fire Bolt is content (a
   `shared` spell of the `attack` form); Counterspell is a rule.
@@ -563,13 +561,12 @@ everything it replaced would have to be copied back.
 
 **Shape.**
 
-- **`statBlock` is a kind of its own, `content: shared`.** A monster in play is a
-  `creature` linked to one. A character has none and holds its own statistics as
-  fields. `equipment` and `combat` add to the stat block what they add to a
-  creature's statistics, and a [monster part](#monsters) attaches to the stat
-  block, so a creature in that form has it.
-- **A summon** creates a `creature` and links it to a stat block.
-- **`statBlock` and `attack` are private kinds.** No request lists one. A form
+- **A character has no stat block** and holds its own statistics as fields.
+  A [monster part](#monsters) attaches to the stat block, so a creature in that
+  form has it, and `equipment` and `combat` add to the stat block what they add
+  to a creature's statistics.
+- **A summon** creates a `creature` that names a stat block.
+- **`attack` is a private kind**, as `statBlock` is. No request lists one of either. A form
   and an attack are offered by key, as [contacts](../docs/format.md#attempts) of
   reports whose `subject` is the stat block or the attack.
 - **A form is an overlay.** A `shape` entity links the creature to the form's
