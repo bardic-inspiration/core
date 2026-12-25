@@ -8,8 +8,8 @@
 # for the mage duel, not taken from a stat block: casters with slots for levels
 # 1 to 3, built on the creature rules.
 format: 4
-content: { id: monsters, version: 0.1.0, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+content: { id: monsters, version: 0.1.1, title: Monsters }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 entries:
   tough-stats:
     kind: statBlock
@@ -53,7 +53,7 @@ entries:
   worg-stats:
     kind: statBlock
     fields:
-      { name: Worg, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
+      { name: Worg, creatureType: fey, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
   worg:
     kind: creature
     fields: { name: Worg, statBlock: [worg-stats] }
@@ -62,7 +62,7 @@ entries:
   wolf-stats:
     kind: statBlock
     fields:
-      { name: Wolf, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
+      { name: Wolf, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
   wolf:
     kind: creature
     fields: { name: Wolf, statBlock: [wolf-stats] }
@@ -71,7 +71,7 @@ entries:
   goblin-warrior-stats:
     kind: statBlock
     fields:
-      { name: Goblin Warrior, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
+      { name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
   goblin-warrior:
     kind: creature
     fields: { name: Goblin Warrior, statBlock: [goblin-warrior-stats] }

@@ -2,7 +2,7 @@
 # catalogue, and the reach they give it.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 requires: [core]
 
 uses:
@@ -10,7 +10,7 @@ uses:
     with: { relation: wields, holder: creature, item: weapon, inverse: wielders, capacity: 2 }
   # Armor Class is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorClass, base: self.ownAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
+    with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
 
 kinds:
   statBlock:
@@ -22,15 +22,19 @@ kinds:
   creature:
     fields:
       ac: { type: int, default: 0 }
+      dropped: { type: "list<string>", default: [], carry: true, doc: Ids of the weapons it has let fall. }
     checks:
       - { that: "self.statBlock.size() == 0 || self.ac == 0", message: a creature with a stat block gives no Armor Class of its own }
       - { that: "self.ownAc >= 1", message: a creature has an Armor Class }
     derived:
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.ac" }
+      curAc: { type: int, value: "self.shaped ? self.wears[0].form.ac : self.ownAc" }
       reach:
         type: int
         doc: The longest reach among the melee weapons it wields.
-        value: "self.wields.exists(w, !w.ranged) ? self.wields.filter(w, !w.ranged).map(w, w.reach).max() : 0"
+        value: >-
+          self.wields.exists(w, !w.ranged && !(w.id in self.dropped))
+            ? self.wields.filter(w, !w.ranged && !(w.id in self.dropped)).map(w, w.reach).max() : 0
 
   weapon:
     doc: A weapon in the catalogue. Every creature knows what each one is; which a creature wields is its own `known` report.
@@ -62,3 +66,10 @@ kinds:
   effect:
     fields:
       acBonus: { type: int, default: 0 }
+
+reactions:
+  - on: condition.gained
+    doc: The Unconscious drop what they hold.
+    when: "condition == 'unconscious'"
+    do:
+      - set: { target.dropped: "target.wields.map(w, w.id)" }

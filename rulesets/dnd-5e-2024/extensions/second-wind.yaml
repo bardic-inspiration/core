@@ -5,8 +5,8 @@
 # one, as it is told everything else about itself. The scores that make the AI
 # seats use it are a behavior set of their own (behaviors/second-wind.yaml).
 format: 4
-extension: { id: second-wind, version: 0.3.0, title: Second Wind for everyone }
-extends: { id: dnd-5e-2024, version: 0.10.0 }
+extension: { id: second-wind, version: 0.3.1, title: Second Wind for everyone }
+extends: { id: dnd-5e-2024, version: 0.11.0 }
 
 kinds:
   creature:
@@ -28,12 +28,12 @@ intents:
     doc: Once bloodied, spend the action to regain 1d10 + 1 hit points.
     actor: creature
     gate:
-      - "reports.me[0].fields.action > 0 && reports.wind[0].fields.left > 0"
+      - "!reports.me[0].fields.defeated && reports.me[0].fields.action > 0 && reports.wind[0].fields.left > 0"
       - "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
     effects:
       - roll: { as: healed, d: 10 }
       - set: { actor.action: "actor.action - 1", actor.secondWinds: "actor.secondWinds - 1" }
-      - emit: hp.gain
+      - call: heal
         with: { target: actor, amount: "healed + 1" }
       - observe: { to: actor, report: wind, key: "'wind'", with: { left: actor.secondWinds } }
       - call: refresh

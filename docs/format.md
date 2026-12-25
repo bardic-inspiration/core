@@ -516,7 +516,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 behaviors:
   skirmisher:
     scores:
@@ -1050,7 +1050,7 @@ on it.
 ```yaml
 format: 4
 map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -1377,7 +1377,7 @@ name.
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }

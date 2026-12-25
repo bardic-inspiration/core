@@ -116,12 +116,6 @@ isolated from each other and from lower-layer procedure bodies.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
-### The `core` module
-
-Requires `[]`. Owns:
-
-The `creature` agent kind, with its seat, side, size, abilities, hit points, conditions, saves, and resistances; `statBlock`, `shape`, and what links them to a creature ([Stat blocks and forms](#stat-blocks-and-forms)); `catalogue`; sizes, damage types, `wound.incoming`, 15 conditions, exhaustion, HP and temporary HP, resistance/vulnerability/immunity, `game.time` (seconds), rest procedures.
-
 ### The `equipment` module
 
 Requires `[core]`. Owns:
@@ -572,7 +566,8 @@ everything it replaced would have to be copied back.
 - **A form is an overlay.** A `shape` entity links the creature to the form's
   stat block, and holds what the form keeps, what becomes of gear, when it ends,
   and whether its temporary hit points vanish. A creature has at most one, and
-  taking another ends the first. `core` owns the `shape`, `magic` the spell form
+  taking another ends the first. `core`'s
+  [`shape`](../docs/rulesets/dnd-5e-2024.md#changed-forms) is built; `magic` adds the spell form
   that makes one, and `druid` the Wild Shape intents.
 - **Each statistic has two values.** A creature's *own* comes from its fields, or
   from the stat block it was placed with. Its *current* one is the form's while
@@ -596,12 +591,6 @@ everything it replaced would have to be copied back.
 - **Armor Class** in a form is the same composed value: the current stat block's
   is one source, armor counts only while the form wears it, and Unarmored
   Defense reads the current abilities.
-- **Every way a form ends goes through one procedure of `core`, `endShape`.** It
-  clears the temporary hit points when the `shape` says so, and destroys the
-  `shape`, whose links go with it. Nothing else destroys one.
-  Why: `destroy` emits no signal, so a second way to end a form would leave the
-  temporary hit points behind.
-
 **Not changing.** What a `shared` kind is, which [`docs/format.md`](../docs/format.md#kinds) defines.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
@@ -729,12 +718,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#noncombat-rules) says.
 - **Building a character is played**: simulated matches with random seats
   build legal characters that pass all checks.
-- **Seams and timekeeping:** Entering combat (initiative, surprise), leaving
-  it, and resting between fights are explicit rules. `game.time` counts whole
-  seconds: each combat round advances it by `6`; outside combat,
-  `advanceTime(seconds)`, `shortRest` (`3600`), and `longRest` (`28800`)
-  advance `game.time` and expire any lasting effect with
-  `expiresAt <= game.time`.
+- **Seams:** Entering combat (initiative, surprise) and leaving it are
+  explicit rules.
 - **Diagonals:** SRD 5.2 counts every square on a 5-foot grid as 5 feet (no
   alternating 5/10 rule in the base ruleset; an extension may declare an
   alternating path rule via `space.paths`).

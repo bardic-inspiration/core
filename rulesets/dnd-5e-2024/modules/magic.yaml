@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -135,6 +135,20 @@ reactions:
         in: "all.effect.filter(e, e.source == target && e.concentration)"
         do:
           - destroy: lapsed
+  - on: condition.gained
+    doc: An Incapacitated creature's Concentration is broken.
+    when: "target.incapacitated && target.concentrating"
+    do:
+      - each: lost
+        in: "all.effect.filter(e, e.concentration && e.source == target)"
+        do:
+          - destroy: lost
+  - on: spell.cast
+    doc: Casting a spell other than a cantrip stops a rest.
+    when: "level > 0"
+    do:
+      - call: interrupt
+        with: { creature: caster }
   - on: wound.taken
     doc: Damage can break Concentration.
     when: "amount > 0 && !target.defeated && target.concentrating"
@@ -193,6 +207,7 @@ reactions:
       - each: foe
         in: >-
           all.creature.filter(c, c.side != caster.side && c.able && c.reaction > 0 && !c.slotSpent
+            && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
             && lineOfSight(c.pos, caster.pos)
             && c.knows.exists(s, s.form == 'counter' && distance(c.pos, caster.pos) <= s.range
               && c.slotLevels.exists(l, l >= s.level)))
@@ -273,6 +288,8 @@ procedures:
                 dc: caster.spellDc
                 concentration: spell.concentration
           - link: { rel: affects, from: mark, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: spell.applies }
 
   resolveSpell:
     doc: What a spell aimed at one creature does once it has been cast, by its form.
@@ -335,7 +352,7 @@ procedures:
       - if: "spell.form == 'heal'"
         then:
           - roll: { as: healed, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
-          - emit: hp.gain
+          - call: heal
             with: { target: target, amount: "healed + spell.flat + (spell.addsModifier ? max(0, caster.mod[caster.ownCastingAbility]) : 0)" }
 
 intents:
@@ -350,7 +367,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && s.form in ['attack', 'save', 'darts', 'heal']
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && (s.form == 'attack' || (!me.blinded && s.form in ['save', 'darts', 'heal']))
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -358,7 +375,10 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == (spell.form == 'heal')).map(c, c.key)"
+        in: >-
+          reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == (spell.form == 'heal')
+            && (spell.form == 'heal' || !(c.key in reports.me[0].fields.charmers))
+            && (spell.form == 'attack' || !c.fields.invisible || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(here, reports.me[0].fields.pos,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields.pos,
@@ -387,7 +407,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && s.form == 'burst'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'burst'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -432,7 +452,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && s.form == 'ground'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'ground'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -468,7 +488,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && s.form == 'step'
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.shaped && !me.blinded && s.form == 'step'
               && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
       slot:
         type: int
@@ -495,7 +515,7 @@ intents:
       `incoming` report. It takes the lowest slot that will do.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && s.form == 'ward')" }
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && !reports.me[0].fields.shaped && s.form == 'ward')" }
       slot: { type: int, in: "cel.bind(levels, reports.magicState[0].fields.slotLevels.filter(l, l >= spell.level), levels.size() > 0 ? [levels.min()] : levels)" }
     gate: "reports.magicState[0].fields.wardReady"
     effects:

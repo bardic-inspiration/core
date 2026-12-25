@@ -196,7 +196,7 @@ export function read(registry: Registry, scenario: Scenario, state: State, sourc
 export function until(match: Match, seat: string, intent?: string): void {
   for (let decision = match.advance(); decision; decision = match.advance()) {
     if (decision.seat === seat && (!intent || decision.options.some((option) => option.intent === intent))) return;
-    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold', 'rollSave'].includes(option.intent));
+    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold', 'rollSave', 'finishOff'].includes(option.intent));
     if (pass < 0) throw new Error(`${decision.seat} has no way to pass: ${JSON.stringify(decision.options)}`);
     match.submit(pass);
   }

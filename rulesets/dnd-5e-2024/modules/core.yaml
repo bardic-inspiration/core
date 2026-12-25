@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 requires: []
 
 uses:
@@ -12,13 +12,25 @@ uses:
       kind: creature
       name: hp
       # Average hit points: Hit Dice at their average, rounded down, plus Constitution.
-      max: "max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.mod['con'])"
+      max: >-
+        max(0, max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.ownConMod)
+          - self.hpDrain)
 
 enums:
   ability: [str, dex, con, int, wis, cha]
   size: [tiny, small, medium, large, huge, gargantuan]
-  damageType: [bludgeoning, piercing, slashing, fire, cold, force, radiant]
-  condition: [none, prone, paralyzed]
+  damageType: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder]
+  # `exhaustion` is never an effect: it has levels, on the creature. It is here so that a creature can be immune to it.
+  condition:
+    [none, blinded, charmed, deafened, exhaustion, frightened, grappled, incapacitated, invisible, paralyzed, petrified,
+     poisoned, prone, restrained, stunned, unconscious]
+  hazard: [none, burning]
+  creatureType:
+    [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead]
+  material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
+  restKind: [none, short, long]
+  shapeKind: [wildShape, polymorph]
+  sense: [none, sight, hearing]
   # When a lasting effect ends by itself.
   expiry: [never, sourceTurnStart, saveAtTurnEnd]
   d20Kind: [check, save, attack]
@@ -37,6 +49,18 @@ tables:
     { "0": 2, "1/8": 2, "1/4": 2, "1/2": 2, "1": 2, "2": 2, "3": 2, "4": 2, "5": 3, "6": 3, "7": 3, "8": 3,
       "9": 4, "10": 4, "11": 4, "12": 4, "13": 5, "14": 5, "15": 5, "16": 5, "17": 6, "18": 6, "19": 6, "20": 6,
       "21": 7, "22": 7, "23": 7, "24": 7, "25": 8, "26": 8, "27": 8, "28": 8, "29": 9, "30": 9 }
+  # An object's Armor Class by substance, and its Hit Points by size.
+  materialAc:
+    { cloth: 11, paper: 11, rope: 11, crystal: 13, glass: 13, ice: 13, wood: 15, stone: 17, iron: 19, steel: 19,
+      mithral: 21, adamantine: 23 }
+  fragileHp: { tiny: 2, small: 3, medium: 4, large: 5, huge: 0, gargantuan: 0 }
+  resilientHp: { tiny: 5, small: 10, medium: 18, large: 27, huge: 0, gargantuan: 0 }
+  # A day's water in quarts and food in ounces, by size.
+  waterNeed: { tiny: 1, small: 4, medium: 4, large: 16, huge: 64, gargantuan: 256 }
+  foodNeed: { tiny: 4, small: 16, medium: 16, large: 64, huge: 256, gargantuan: 1024 }
+  # The dice, rolled and multiplied by 10 feet, for how far off an encounter starts.
+  encounterDice: { arctic: 6, coastal: 2, desert: 6, forest: 2, grassland: 6, hill: 2, mountain: 4, swamp: 2, underdark: 2, urban: 2, waterborne: 6 }
+  encounterDie: { arctic: 6, coastal: 10, desert: 6, forest: 8, grassland: 6, hill: 10, mountain: 10, swamp: 8, underdark: 6, urban: 6, waterborne: 6 }
   # The ability each skill usually goes with.
   skillAbility:
     { acrobatics: dex, animalHandling: wis, arcana: int, athletics: str, deception: cha, history: int, insight: wis,
@@ -48,7 +72,7 @@ tables:
   paceMilesPerDay: { none: 0, slow: 18, normal: 24, fast: 30 }
   paceRank: { none: 0, slow: 1, normal: 2, fast: 3 }
   paceByRank: { "0": none, "1": slow, "2": normal, "3": fast }
-  # Travel Terrain. Arctic's Fast pace needs equipment, which no rule here asks for yet.
+  # Travel Terrain. A Fast pace in Arctic terrain also needs equipment such as skis (`snowGear`).
   terrainMaxPace:
     { arctic: fast, coastal: normal, desert: normal, forest: normal, grassland: fast, hill: normal, mountain: slow,
       swamp: slow, underdark: normal, urban: normal, waterborne: fast }
@@ -67,6 +91,24 @@ globals:
   dc: { type: int, default: 0 }
   other: { type: string, default: "" }
   near: { type: bool, default: true }
+  # Which sense the check the GM calls for needs, so that a creature without it fails.
+  sense: { type: sense, default: none }
+  # Seconds since the match began.
+  time: { type: int, default: 0 }
+  # Whether the damage being dealt is a melee attack's, which may knock out.
+  melee: { type: bool, default: false }
+
+functions:
+  allied:
+    doc: "Party members, creatures on its side, and those it is said to count as allies."
+    params: { one: creature, other: creature }
+    type: bool
+    value: "one.side == other.side || other.id in one.allies"
+  enemies:
+    doc: Who is not an ally is an enemy.
+    params: { one: creature, other: creature }
+    type: bool
+    value: "one.id != other.id && !allied(one, other)"
 
 kinds:
   statBlock:
@@ -82,6 +124,12 @@ kinds:
       skills: { type: list<skill>, default: [] }
       expertise: { type: list<skill>, default: [] }
       resists: { type: list<damageType>, default: [] }
+      vulnerable: { type: list<damageType>, default: [] }
+      immune: { type: list<damageType>, default: [] }
+      conditionImmunities: { type: list<condition>, default: [] }
+      creatureType: { type: creatureType, default: humanoid }
+      tags: { type: list<string>, default: [], doc: "Descriptive tags after the type, which have no rules of their own." }
+      perDay: { type: "map<string,int>", default: {}, doc: "Uses a day of each thing that is limited so." }
     checks:
       - { that: "self.cr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
       - { that: "self.hitDice >= 1", message: a creature has at least one Hit Die }
@@ -112,6 +160,36 @@ kinds:
       travelling: { type: travelPace, default: none, carry: true, doc: "The pace it travels at, `none` when it doesn't." }
       attitude: { type: attitude, default: indifferent, carry: true, doc: How it views whoever tries to influence it. }
       resists: { type: list<damageType>, default: [], doc: Damage types it has Resistance to. }
+      vulnerable: { type: list<damageType>, default: [], doc: Damage types it has Vulnerability to. }
+      immune: { type: list<damageType>, default: [], doc: Damage types it has Immunity to. }
+      conditionImmunities: { type: list<condition>, default: [] }
+      threshold: { type: int, default: 0, doc: "Its damage threshold: damage under it does nothing." }
+      creatureType: { type: creatureType, default: humanoid }
+      tags: { type: list<string>, default: [] }
+      allies: { type: list<string>, default: [], doc: Ids of creatures off its side that it counts as allies. }
+      perDay: { type: "map<string,int>", default: {} }
+      usesSpent: { type: "map<string,int>", default: {}, carry: true }
+      tempHp: { type: int, default: 0, carry: true, doc: Temporary Hit Points. }
+      hpDrain: { type: int, default: 0, carry: true, doc: How far its Hit Point maximum is reduced. }
+      abilityDrain: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true }
+      hitDiceSpent: { type: int, default: 0, carry: true }
+      dead: { type: bool, default: false, carry: true }
+      exhaustion: { type: int, default: 0, carry: true, doc: Exhaustion levels. }
+      thirst: { type: int, default: 0, carry: true, doc: "Levels from dehydration, which stay until a full day's water." }
+      hunger: { type: int, default: 0, carry: true, doc: "Levels from malnutrition, which stay until a full day's food." }
+      daysUnfed: { type: int, default: 0, carry: true }
+      breathLeft: { type: int, default: -1, carry: true, doc: "Seconds of held breath left, or -1 when it breathes." }
+      choking: { type: bool, default: false, carry: true, doc: Out of breath or choking. }
+      choked: { type: int, default: 0, carry: true, doc: Levels from suffocating. }
+      resting: { type: restKind, default: none, carry: true }
+      restLeft: { type: int, default: 0, carry: true, doc: Seconds until the rest finishes. }
+      restDone: { type: int, default: 0, carry: true, doc: Seconds of this Long Rest behind it. }
+      longRestWait: { type: int, default: 0, carry: true, doc: Seconds before it can start another Long Rest. }
+      travelHours: { type: int, default: 0, carry: true, doc: Hours travelled since its last Long Rest. }
+      winded: { type: bool, default: false, carry: true, doc: "A mount that has galloped, until it rests." }
+      aboard: { type: int, default: 0, carry: true, doc: "The miles an hour of the vehicle it travels in, or 0." }
+      snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
+      ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
       # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
       ownSize: { type: size, value: "self.statBlock.size() > 0 ? self.statBlock[0].size : self.size" }
@@ -122,11 +200,32 @@ kinds:
       ownSkills: { type: list<skill>, value: "self.statBlock.size() > 0 ? self.statBlock[0].skills : self.skills" }
       ownExpertise: { type: list<skill>, value: "self.statBlock.size() > 0 ? self.statBlock[0].expertise : self.expertise" }
       ownResists: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].resists : self.resists" }
+      ownVulnerable: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].vulnerable : self.vulnerable" }
+      ownImmune: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].immune : self.immune" }
+      ownConditionImmunities: { type: list<condition>, value: "self.statBlock.size() > 0 ? self.statBlock[0].conditionImmunities : self.conditionImmunities" }
+      ownCreatureType: { type: creatureType, value: "self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType" }
+      ownTags: { type: list<string>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tags : self.tags" }
+      ownPerDay: { type: "map<string,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].perDay : self.perDay" }
+      ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
+      # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
+      shaped: { type: bool, value: "self.wears.size() > 0" }
+      polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
+      curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.ownSize" }
+      curAbility:
+        type: "map<ability,int>"
+        each: a
+        value: >-
+          (self.shaped && (self.polymorphed || a in ['str', 'dex', 'con'])
+            ? self.wears[0].form.ability[a] : self.ownAbility[a]) - self.abilityDrain[a]
+      curResists: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.resists : self.ownResists" }
+      curVulnerable: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.vulnerable : self.ownVulnerable" }
+      curImmune: { type: list<damageType>, value: "self.shaped ? self.wears[0].form.immune : self.ownImmune" }
+      curConditionImmunities: { type: list<condition>, value: "self.shaped ? self.wears[0].form.conditionImmunities : self.ownConditionImmunities" }
       mod:
         type: "map<ability,int>"
         each: a
         doc: Ability modifiers. 5e rounds down, so a 9 gives -1.
-        value: "floorDiv(self.ownAbility[a] - 10, 2)"
+        value: "floorDiv(self.curAbility[a] - 10, 2)"
       characterLevel:
         type: int
         combine: sum
@@ -152,10 +251,23 @@ kinds:
         sources:
           proficient: "s in self.ownSkills ? 2 : 0"
           expertise: "s in self.ownExpertise ? 4 : 0"
+      skillProficiency:
+        type: "map<skill,int>"
+        each: s
+        doc: >-
+          What a check with the skill adds to the ability modifier. In a form, the stat block's own total counts in place
+          of it (Polymorph) or where it is higher (Wild Shape).
+        value: >-
+          !self.shaped ? floorDiv(self.pb * self.proficiencyHalves[s], 2)
+            : cel.bind(f, self.wears[0].form,
+              cel.bind(there, floorDiv(f.ability[tables.skillAbility[s]] - 10, 2)
+                  + tables.proficiencyByCr[f.cr] * (s in f.expertise ? 2 : s in f.skills ? 1 : 0)
+                  - self.mod[tables.skillAbility[s]],
+                self.polymorphed ? there : max(there, floorDiv(self.pb * self.proficiencyHalves[s], 2))))
       skillBonus:
         type: "map<skill,int>"
         each: s
-        value: "self.mod[tables.skillAbility[s]] + floorDiv(self.pb * self.proficiencyHalves[s], 2)"
+        value: "self.mod[tables.skillAbility[s]] + self.skillProficiency[s]"
       checkAdvantage:
         type: "map<skill,bool>"
         each: s
@@ -179,23 +291,59 @@ kinds:
           10 + self.skillBonus[s] + (self.checkAdvantage[s] == self.checkDisadvantage[s] ? 0
             : (self.checkAdvantage[s] ? 5 : -5))
       travelFeetPerMinute: { type: int, value: "tables.paceFeetPerMinute[self.travelling]" }
-      travelMilesPerHour: { type: int, value: "tables.paceMilesPerHour[self.travelling]" }
-      travelMilesPerDay: { type: int, value: "tables.paceMilesPerDay[self.travelling]" }
+      travelMilesPerHour: { type: int, value: "self.aboard > 0 ? self.aboard : tables.paceMilesPerHour[self.travelling]" }
+      travelMilesPerDay: { type: int, value: "self.aboard > 0 ? self.aboard * 8 : tables.paceMilesPerDay[self.travelling]" }
       save:
         type: "map<ability,int>"
         each: a
         doc: Saving throw bonuses.
-        value: "self.mod[a] + (a in self.ownSaves ? self.pb : 0)"
-      conditions: { type: list<string>, value: "self.effects.map(e, e.condition)" }
-      prone: { type: bool, value: "'prone' in self.conditions" }
+        value: >-
+          !self.shaped ? self.mod[a] + (a in self.ownSaves ? self.pb : 0)
+            : cel.bind(f, self.wears[0].form,
+              cel.bind(there, floorDiv(f.ability[a] - 10, 2) + (a in f.saves ? tables.proficiencyByCr[f.cr] : 0),
+                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves ? self.pb : 0))))
+      # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
+      felt:
+        type: list<string>
+        value: "self.effects.map(e, e.condition).filter(c, !self.curConditionImmunities.exists(i, string(i) == string(c))).map(c, string(c)).distinct()"
+      petrified: { type: bool, value: "'petrified' in self.felt" }
+      conditions: { type: list<string>, value: "self.felt.filter(c, !(c == 'poisoned' && self.petrified))" }
+      blinded: { type: bool, value: "'blinded' in self.conditions" }
+      deafened: { type: bool, value: "'deafened' in self.conditions" }
+      invisible: { type: bool, value: "'invisible' in self.conditions" }
       paralyzed: { type: bool, value: "'paralyzed' in self.conditions" }
-      incapacitated: { type: bool, doc: "Cannot take actions, Bonus Actions, or Reactions.", value: "self.paralyzed" }
+      poisoned: { type: bool, value: "'poisoned' in self.conditions" }
+      restrained: { type: bool, value: "'restrained' in self.conditions" }
+      stunned: { type: bool, value: "'stunned' in self.conditions" }
+      unconscious: { type: bool, value: "'unconscious' in self.conditions" }
+      prone: { type: bool, value: "'prone' in self.conditions || self.unconscious" }
+      burning: { type: bool, value: "self.effects.exists(e, e.hazard == 'burning')" }
+      incapacitated:
+        type: bool
+        doc: "Cannot take actions, Bonus Actions, or Reactions."
+        value: "'incapacitated' in self.conditions || self.paralyzed || self.petrified || self.stunned || self.unconscious"
+      # Speed 0, which nothing raises.
+      halted:
+        type: bool
+        value: "'grappled' in self.conditions || self.restrained || self.paralyzed || self.petrified || self.unconscious"
+      failsPhysicalSaves: { type: bool, value: "self.paralyzed || self.petrified || self.stunned || self.unconscious" }
+      attackedWithAdvantage:
+        type: bool
+        value: "self.blinded || self.paralyzed || self.petrified || self.restrained || self.stunned || self.unconscious"
+      seesInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: A feature that lets it see the Invisible adds a source. }
+      canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
+      bloodied: { type: bool, value: "self.hp * 2 <= self.hpMax" }
+      hitDiceLeft: { type: int, value: "self.ownHitDice - self.hitDiceSpent" }
+      breathSeconds: { type: int, value: "max(30, (1 + self.mod['con']) * 60)" }
+      hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
       - that: >-
           self.statBlock.size() == 0 || (self.size == 'medium' && self.cr == '' && self.hitDice == 0 && self.ability.all(a, self.ability[a] == 0)
-            && self.saves.size() == 0 && self.resists.size() == 0 && self.skills.size() == 0 && self.expertise.size() == 0)
+            && self.saves.size() == 0 && self.resists.size() == 0 && self.skills.size() == 0 && self.expertise.size() == 0
+            && self.vulnerable.size() == 0 && self.immune.size() == 0 && self.conditionImmunities.size() == 0
+            && self.creatureType == 'humanoid' && self.tags.size() == 0 && self.perDay.size() == 0)
         message: a creature with a stat block gives none of the numbers the stat block gives
       - { that: "self.characterLevel > 0 || self.ownCr in tables.proficiencyByCr", message: the challenge rating is not in the CR table }
       - { that: "self.ownHitDice >= 1", message: a creature has at least one Hit Die }
@@ -204,6 +352,10 @@ kinds:
       - that: "self.characterLevel == 0 || self.ownAbility.all(a, self.ownAbility[a] <= self.abilityCap[a])"
         message: an adventurer's ability score stops at 20 unless a feature says otherwise
       - { that: "self.ownExpertise.all(s, s in self.ownSkills)", message: Expertise is in a skill it is proficient in }
+      - { that: "self.tempHp >= 0", message: Temporary Hit Points are never negative }
+      - { that: "self.exhaustion >= 0 && self.exhaustion <= 6", message: Exhaustion runs from 0 to 6 }
+      - { that: "!self.dead || self.hp == 0", message: a dead creature has no Hit Points }
+      - { that: "self.wears.size() <= 1", message: a creature is in one form at most }
 
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
@@ -214,9 +366,50 @@ kinds:
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
       dc: { type: int, default: 0 }
       helps: { type: list<skill>, default: [], doc: "Gives Advantage on the next check with one of these skills, which uses it up." }
+      expiresAt: { type: int, default: 0, doc: "The `game.time` it ends at, or 0 when time doesn't end it." }
+      knockedOut: { type: bool, default: false, doc: "A knock-out's, which ends with healing, first aid or its Short Rest." }
+      asleep: { type: bool, default: false, doc: A Long Rest's sleep. }
+      hazard: { type: hazard, default: none }
+      urged: { type: string, default: "", doc: "A creature and skill it failed to Influence, for as long as this lasts." }
+
+  shape:
+    doc: A form a creature is in. It holds what the form keeps and when it ends.
+    fields:
+      keeps: shapeKind
+      form: statBlock
+      expiresAt: { type: int, default: 0 }
+
+  catalogue:
+    doc: Brings stat blocks into a match that no creature placed in it uses, such as the forms one may take.
+    content: template
+    fields:
+      name: string
+
+  thing:
+    doc: >-
+      An object: a discrete inanimate item, not a building or vehicle made of many. A Huge or Gargantuan one is an
+      entry for each Large or smaller section. It has no ability scores.
+    fields:
+      name: string
+      material: material
+      size: { type: size, default: medium }
+      fragile: { type: bool, default: false }
+      magical: { type: bool, default: false }
+      hp: { type: int, init: self.hpMax }
+      threshold: { type: int, default: 0 }
+      resists: { type: list<damageType>, default: [] }
+      vulnerable: { type: list<damageType>, default: [] }
+    derived:
+      armorClass: { type: int, value: "tables.materialAc[self.material]" }
+      hpMax: { type: int, value: "self.fragile ? tables.fragileHp[self.size] : tables.resilientHp[self.size]" }
+    checks:
+      - { that: "self.size in ['tiny', 'small', 'medium', 'large']", message: give each Large or smaller section of a big object its own entry }
+      - { that: "self.hp >= 0 && self.hp <= self.hpMax", message: an object's Hit Points are between 0 and its maximum }
 
 relations:
   affects: { from: effect, to: creature, inverse: effects, carry: true }
+  wears: { from: creature, to: shape, inverse: wearers, carry: true }
+  offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
 reports:
   # A damage type that a creature it hurt takes half of, keyed by the creature's id and the damage type. Told to the
@@ -243,6 +436,11 @@ reports:
     fields: { who: "list<string>" }
 
 signals:
+  condition.gained: { params: { target: creature, condition: condition } }
+  rest.finished: { params: { creature: creature, long: bool } }
+  gallop.ridden: { params: { mount: creature, miles: int } }
+  encounter.distance: { params: { terrain: journey, feet: int } }
+  thing.saved: { params: { thing: thing, ability: ability, saved: bool } }
   d20.prepare:
     params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int }
     returns: { bonus: int, advantage: bool, disadvantage: bool, fails: bool }
@@ -267,18 +465,52 @@ signals:
 
 reactions:
   - on: hp.empty
+    doc: A monster dies the instant it drops to 0 Hit Points, and reverts to its own form.
     do:
-      - set: { target.defeated: true }
+      - call: endShape
+        with: { creature: target }
+      - set: { target.dead: true, target.defeated: true }
       # What lasts until its next turn goes with it.
       - each: lapsed
         in: "all.effect.filter(e, e.source == target && e.ends == 'sourceTurnStart')"
         do:
           - destroy: lapsed
-  - on: wound.incoming
-    doc: Resistance halves the damage.
-    when: "damageType in target.ownResists"
+  - on: wound.taken
+    doc: Damage stops a Short Rest, and a Long Rest until it is resumed.
+    when: "amount > 0 && target.resting != 'none'"
     do:
-      - let: { amount: "floorDiv(amount, 2)" }
+      - call: interrupt
+        with: { creature: target }
+  - on: condition.gained
+    doc: >-
+      The Unconscious fall Prone, and stay so when they wake. Wild Shape ends on a creature that is Incapacitated.
+    do:
+      - if: "target.unconscious && !target.effects.exists(e, e.condition == 'prone')"
+        then:
+          - create: { kind: effect, as: fallen, fields: { condition: "'prone'", source: target } }
+          - link: { rel: affects, from: fallen, to: target }
+      - if: "target.incapacitated && target.shaped && !target.polymorphed"
+        then:
+          - call: endShape
+            with: { creature: target }
+  - on: d20.prepare
+    doc: Exhaustion and conditions on the one rolling.
+    do:
+      - if: "roller.exhaustion > 0"
+        then:
+          - let: { bonus: "bonus - 2 * roller.exhaustion" }
+      - if: "test != 'save' && roller.poisoned"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'attack' && (roller.blinded || roller.restrained || roller.prone)"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'save' && ability == 'dex' && roller.restrained"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'check' && ((game.sense == 'sight' && roller.blinded) || (game.sense == 'hearing' && roller.deafened))"
+        then:
+          - let: { fails: true }
   - on: d20.prepare
     doc: What lasts, such as a Travel Pace, gives a check Advantage or Disadvantage.
     when: "test == 'check'"
@@ -366,9 +598,7 @@ procedures:
           test: "'check'"
           ability: ability
           skills: skills
-          bonus: >-
-            creature.mod[ability] + floorDiv(creature.pb
-              * (skills.size() > 0 ? skills.map(s, creature.proficiencyHalves[s]).max() : 0), 2)
+          bonus: "creature.mod[ability] + (skills.size() > 0 ? skills.map(s, creature.skillProficiency[s]).max() : 0)"
           advantage: advantage
           disadvantage: disadvantage
           dc: dc
@@ -406,33 +636,346 @@ procedures:
 
   harm:
     doc: >-
-      Deals damage. The damage is a number in flight while it is worked out:
-      reactions to `wound.incoming` may change it before it comes off hit
-      points, and the signal returns what is left. The creature that dealt it
-      learns that the target resists the damage type when it is halved.
+      Deals damage. The damage is a number in flight while it is worked out.
+      Reactions to `wound.incoming` make the adjustments, such as a bonus or a
+      reduction. Then Immunity, Resistance and Vulnerability apply, in that
+      order, then the damage threshold, then Temporary Hit Points take what
+      they can, and the rest comes off Hit Points. The creature that dealt it
+      learns that the target resists the damage type when it is halved. A melee
+      attacker that would drop the target to 0 may knock it out instead.
     params: { by: creature, target: creature, amount: int, damageType: damageType }
     do:
+      # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
+      - let: { close: game.melee }
+      - if: close
+        then:
+          - set: { game.melee: false }
       - emit: wound.incoming
         with: { target: target, damageType: damageType, amount: "max(0, amount)" }
-        as: { dealt: amount }
-      - let: { dealt: "max(0, dealt)" }
-      - if: "damageType in target.ownResists && amount > 0"
+        as: { adjusted: amount }
+      - let: { dealt: "damageType in target.curImmune ? 0 : max(0, adjusted)" }
+      - let: { halved: "dealt > 0 && (target.petrified || damageType in target.curResists)" }
+      - if: halved
         then:
+          - let: { dealt: "floorDiv(dealt, 2)" }
           - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
+      - if: "damageType in target.curVulnerable"
+        then:
+          - let: { dealt: "dealt * 2" }
+      - if: "dealt < target.threshold"
+        then:
+          - let: { dealt: 0 }
+      - let: { absorbed: "min(target.tempHp, dealt)", spare: false }
+      - if: "absorbed > 0"
+        then:
+          - set: { target.tempHp: "target.tempHp - absorbed" }
+      - if: "close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
+        then:
+          - prompt:
+              agent: by
+              offer: [mercy]
+              as: { chose: spare }
+              default: { spare: false }
+          - let: { spare: chose }
       - emit: hp.lose
-        with: { target: target, amount: dealt }
+        with: { target: target, amount: "spare ? target.hp - 1 : dealt - absorbed" }
       - emit: wound.taken
         with: { target: target, amount: dealt }
+      - if: spare
+        then:
+          - call: knockOut
+            with: { target: target }
+      # A form that ends at no Temporary Hit Points.
+      - if: "absorbed > 0 && target.tempHp == 0 && target.polymorphed"
+        then:
+          - call: endShape
+            with: { creature: target }
+
+  harmThing:
+    doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
+    params: { thing: thing, amount: int, damageType: damageType }
+    do:
+      - let: { dealt: "damageType in ['poison', 'psychic'] ? 0 : max(0, amount)" }
+      - if: "damageType in thing.resists"
+        then:
+          - let: { dealt: "floorDiv(dealt, 2)" }
+      - if: "damageType in thing.vulnerable"
+        then:
+          - let: { dealt: "dealt * 2" }
+      - if: "dealt >= thing.threshold"
+        then:
+          - set: { thing.hp: "max(0, thing.hp - dealt)" }
+      - if: "thing.hp == 0"
+        then:
+          - destroy: thing
+
+  heal:
+    doc: >-
+      Restores Hit Points, up to the maximum. The dead regain none. Any Hit Point regained ends a knock-out.
+    params: { target: creature, amount: int }
+    do:
+      - if: "!target.dead && amount > 0"
+        then:
+          - emit: hp.gain
+            with: { target: target, amount: amount }
+          - call: wake
+            with: { target: target }
+
+  wake:
+    doc: Ends a knock-out.
+    params: { target: creature }
+    do:
+      - each: out
+        in: "target.effects.filter(e, e.knockedOut)"
+        do:
+          - destroy: out
+
+  knockOut:
+    doc: Leaves a creature Unconscious and starting a Short Rest, at the end of which it wakes.
+    params: { target: creature }
+    do:
+      - call: impose
+        with: { target: target, condition: "'unconscious'", source: target, ends: "'never'", lasts: 0, knockedOut: true, asleep: false }
+      - call: beginRest
+        with: { creature: target, kind: "'short'" }
+
+  impose:
+    doc: >-
+      Gives a creature a condition, unless it is immune to it. It lasts `lasts` seconds, or until something ends it when
+      that is 0.
+    params: { target: creature, condition: condition, source: creature, ends: expiry, lasts: int, knockedOut: bool, asleep: bool }
+    do:
+      - if: "!target.curConditionImmunities.exists(i, i == condition)"
+        then:
+          - create:
+              kind: effect
+              as: given
+              fields:
+                condition: condition
+                source: source
+                ends: ends
+                knockedOut: knockedOut
+                asleep: asleep
+                expiresAt: "lasts > 0 ? game.time + lasts : 0"
+          - link: { rel: affects, from: given, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: condition }
+
+  grantTemp:
+    doc: >-
+      Temporary Hit Points. They don't add to those it has: it chooses which to keep. They are not healing.
+    params: { creature: creature, amount: int }
+    do:
+      - if: "amount > 0"
+        then:
+          - let: { take: true }
+          - if: "creature.tempHp > 0"
+            then:
+              - prompt:
+                  agent: creature
+                  offer: [temporary]
+                  as: { chose: take }
+                  default: { take: false }
+              - let: { take: chose }
+          - if: take
+            then:
+              - set: { creature.tempHp: amount }
+
+  exhaust:
+    doc: Gains Exhaustion levels. A creature dies at level 6.
+    params: { creature: creature, levels: int }
+    do:
+      - if: "!('exhaustion' in creature.curConditionImmunities) && !creature.dead"
+        then:
+          - set: { creature.exhaustion: "min(6, creature.exhaustion + levels)" }
+          - if: "creature.exhaustion == 6"
+            then:
+              - if: "creature.hp > 0"
+                then:
+                  - emit: hp.lose
+                    with: { target: creature, amount: creature.hp }
+                else:
+                  - set: { creature.defeated: true, creature.dead: true }
+
+  takeShape:
+    doc: >-
+      Shape-shifts a creature into a stat block's form, ending any it is in. What is on it carries over. It gains
+      `temporary` Temporary Hit Points, and the form ends after `lasts` seconds, or never by time when that is 0.
+    params: { creature: creature, form: statBlock, keeps: shapeKind, temporary: int, lasts: int }
+    do:
+      - call: endShape
+        with: { creature: creature }
+      - create: { kind: shape, as: taken, fields: { keeps: keeps, form: form, expiresAt: "lasts > 0 ? game.time + lasts : 0" } }
+      - link: { rel: wears, from: creature, to: taken }
+      - call: grantTemp
+        with: { creature: creature, amount: temporary }
+
+  endShape:
+    doc: The one way a form ends. Polymorph's Temporary Hit Points vanish with it.
+    params: { creature: creature }
+    do:
+      - each: old
+        in: creature.wears
+        do:
+          - if: "old.keeps == 'polymorph'"
+            then:
+              - set: { creature.tempHp: 0 }
+          - destroy: old
+
+  beginRest:
+    doc: >-
+      Starts a rest, which `passTime` finishes. It takes at least 1 Hit Point, and a Long Rest a wait of 16 hours after
+      the last. A sleeper is Unconscious.
+    params: { creature: creature, kind: restKind }
+    do:
+      - if: "creature.hp >= 1 && creature.resting == 'none' && (kind == 'short' || (kind == 'long' && creature.longRestWait == 0))"
+        then:
+          - set: { creature.resting: kind, creature.restLeft: "kind == 'long' ? 28800 : 3600", creature.restDone: 0 }
+          - if: "kind == 'long'"
+            then:
+              - call: impose
+                with: { target: creature, condition: "'unconscious'", source: creature, ends: "'never'", lasts: 0, knockedOut: false, asleep: true }
+
+  rouse:
+    doc: Ends a Long Rest's sleep.
+    params: { creature: creature }
+    do:
+      - each: sleep
+        in: "creature.effects.filter(e, e.asleep)"
+        do:
+          - destroy: sleep
+
+  interrupt:
+    doc: >-
+      Stops a rest. A Short Rest gives nothing. A Long Rest of an hour or more gives a Short Rest's benefits, and may be
+      resumed with an hour more to run for each interruption.
+    params: { creature: creature }
+    do:
+      - if: "creature.resting == 'short'"
+        then:
+          - set: { creature.resting: "'none'", creature.restLeft: 0 }
+      - if: "creature.resting == 'long'"
+        then:
+          - set: { creature.resting: "'none'", creature.restLeft: "creature.restLeft + 3600" }
+          - call: rouse
+            with: { creature: creature }
+          - if: "creature.restDone >= 3600"
+            then:
+              - call: shortBenefits
+                with: { creature: creature }
+              - set: { creature.restDone: 0 }
+
+  shortBenefits:
+    doc: >-
+      What finishing a Short Rest gives: Hit Point Dice to spend one at a time, and what recharges on one, which reacts to
+      `rest.finished`.
+    params: { creature: creature }
+    do:
+      - let: { more: true }
+      - while: "more && creature.hitDiceLeft > 0 && creature.hp < creature.hpMax && !creature.dead"
+        do:
+          - prompt:
+              agent: creature
+              offer: [hitDice]
+              as: { chose: more }
+              default: { more: false }
+          - let: { more: chose }
+      - set: { creature.winded: false }
+      - emit: rest.finished
+        with: { creature: creature, long: false }
+
+  longBenefits:
+    params: { creature: creature }
+    do:
+      - each: drained
+        in: "['str', 'dex', 'con', 'int', 'wis', 'cha']"
+        do:
+          - set: { "creature.abilityDrain[drained]": 0 }
+      - set: { creature.hpDrain: 0 }
+      - set:
+          creature.hp: creature.hpMax
+          creature.hitDiceSpent: 0
+          creature.tempHp: 0
+          creature.travelHours: 0
+          creature.winded: false
+          creature.longRestWait: 57600
+      - if: "creature.exhaustion > creature.thirst + creature.hunger + creature.choked"
+        then:
+          - set: { creature.exhaustion: "creature.exhaustion - 1" }
+      - each: feature
+        in: creature.usesSpent.map(f, f)
+        do:
+          - set: { "creature.usesSpent[feature]": 0 }
+      - emit: rest.finished
+        with: { creature: creature, long: true }
+
+  passTime:
+    doc: >-
+      Moves `game.time` on. Every lasting effect and form whose time is up ends, held breath runs out, and rests move
+      towards their end.
+    params: { seconds: int }
+    do:
+      - set: { game.time: "game.time + seconds" }
+      - each: over
+        in: "all.effect.filter(e, e.expiresAt > 0 && e.expiresAt <= game.time)"
+        do:
+          - destroy: over
+      - each: shifted
+        in: "all.creature.filter(c, c.wears.exists(f, f.expiresAt > 0 && f.expiresAt <= game.time))"
+        do:
+          - call: endShape
+            with: { creature: shifted }
+      - each: waiting
+        in: "all.creature.filter(c, c.longRestWait > 0)"
+        do:
+          - set: { waiting.longRestWait: "max(0, waiting.longRestWait - seconds)" }
+      - each: holding
+        in: "all.creature.filter(c, c.breathLeft >= 0 && !c.choking)"
+        do:
+          - set: { holding.breathLeft: "max(0, holding.breathLeft - seconds)" }
+          - if: "holding.breathLeft == 0"
+            then:
+              - set: { holding.choking: true }
+              - call: douse
+                with: { creature: holding }
+      - each: sleeper
+        in: "all.creature.filter(c, c.resting != 'none' && !c.dead)"
+        do:
+          - set: { sleeper.restDone: "sleeper.restDone + seconds", sleeper.restLeft: "sleeper.restLeft - seconds" }
+          - if: "sleeper.restLeft <= 0"
+            then:
+              - let: { long: "sleeper.resting == 'long'" }
+              - set: { sleeper.resting: "'none'", sleeper.restLeft: 0 }
+              - call: wake
+                with: { target: sleeper }
+              - call: rouse
+                with: { creature: sleeper }
+              - if: long
+                then:
+                  - call: longBenefits
+                    with: { creature: sleeper }
+                else:
+                  - call: shortBenefits
+                    with: { creature: sleeper }
+
+  douse:
+    doc: Puts out a creature's fire.
+    params: { creature: creature }
+    do:
+      - each: flame
+        in: "creature.effects.filter(e, e.hazard == 'burning')"
+        do:
+          - destroy: flame
 
   savingThrow:
     doc: >-
       A saving throw against a DC, which the effect that calls for it sets. The creature may fail it without rolling. A
-      Paralyzed one fails Strength and Dexterity saves.
+      Paralyzed, Petrified, Stunned or Unconscious one fails Strength and Dexterity saves.
     params: { creature: creature, ability: ability, dc: int }
     returns: { saved: bool }
     do:
       - let: { saved: false, gaveUp: false }
-      - if: "!(creature.paralyzed && (ability == 'str' || ability == 'dex'))"
+      - if: "!(creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex'))"
         then:
           - prompt:
               agent: creature
@@ -533,6 +1076,399 @@ intents:
       - call: inspire
         with: { creature: actor }
 
+  finishOff:
+    doc: Let the blow drop the target to 0 Hit Points.
+    actor: creature
+    returns: { spare: bool }
+    effects:
+      - let: { spare: false }
+
+  knockOutBlow:
+    doc: Leave the target at 1 Hit Point and Unconscious instead.
+    actor: creature
+    returns: { spare: bool }
+    effects:
+      - let: { spare: true }
+
+  keepTemporary:
+    doc: Keep the Temporary Hit Points it has.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  takeTemporary:
+    doc: Gain the new Temporary Hit Points in place of those it has.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: true }
+
+  spendHitDie:
+    doc: Spend a Hit Point Die to regain its roll plus Constitution, 1 at least.
+    actor: creature
+    returns: { more: bool }
+    effects:
+      - set: { actor.hitDiceSpent: "actor.hitDiceSpent + 1" }
+      - roll: { as: die, d: "tables.hitDie[actor.ownSize]" }
+      - call: heal
+        with: { target: actor, amount: "max(1, die + actor.mod['con'])" }
+      - let: { more: true }
+
+  keepHitDice:
+    doc: Spend no more Hit Point Dice.
+    actor: creature
+    returns: { more: bool }
+    effects:
+      - let: { more: false }
+
+  # What the GM, or a rule with no action of its own, does to a creature. Nothing schedules them.
+  hurt:
+    doc: Damage from no attack, such as a hazard's.
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 0, max: 1000 } }
+      damageType:
+        type: damageType
+        in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']"
+    effects:
+      - call: harm
+        with: { by: actor, target: actor, amount: amount, damageType: damageType }
+
+  mend:
+    doc: Healing.
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 0, max: 1000 } }
+    effects:
+      - call: heal
+        with: { target: actor, amount: amount }
+
+  grantTempHp:
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 0, max: 1000 } }
+    effects:
+      - call: grantTemp
+        with: { creature: actor, amount: amount }
+
+  reduce:
+    doc: An effect drains life, lowering the Hit Point maximum, or an ability score.
+    actor: creature
+    params:
+      hitPoints: { type: int, range: { min: 0, max: 1000 } }
+      ability: { type: ability, in: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+      points: { type: int, range: { min: 0, max: 30 } }
+    effects:
+      - set: { actor.hpDrain: "actor.hpDrain + hitPoints", "actor.abilityDrain[ability]": "actor.abilityDrain[ability] + points" }
+      - if: "actor.hp > actor.hpMax"
+        then:
+          - set: { actor.hp: actor.hpMax }
+
+  revive:
+    doc: Magic calls a dead creature back, with one Exhaustion level fewer.
+    actor: creature
+    params:
+      hitPoints: { type: int, range: { min: 1, max: 1000 } }
+    effects:
+      - if: "actor.dead"
+        then:
+          - set: { actor.exhaustion: "max(0, actor.exhaustion - 1)", actor.dead: false, actor.defeated: false }
+          - set: { actor.hp: "min(hitPoints, actor.hpMax)" }
+
+  inflict:
+    doc: A creature gains a condition. `by` names the creature it is from, itself when empty.
+    actor: creature
+    params:
+      condition:
+        type: condition
+        in: "['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']"
+      by: { type: string, in: "['']" }
+      lasts: { type: int, range: { min: 0, max: 1000000 } }
+    effects:
+      - let: { from: actor }
+      - each: other
+        in: "all.creature.filter(c, c.id == by)"
+        do:
+          - let: { from: other }
+      - call: impose
+        with: { target: actor, condition: condition, source: from, ends: "'never'", lasts: lasts, knockedOut: false, asleep: false }
+
+  cure:
+    doc: A condition ends.
+    actor: creature
+    params:
+      condition:
+        type: condition
+        in: "['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']"
+    effects:
+      - each: gone
+        in: "actor.effects.filter(e, e.condition == condition)"
+        do:
+          - destroy: gone
+
+  tire:
+    doc: An effect gives Exhaustion.
+    actor: creature
+    params:
+      levels: { type: int, range: { min: 1, max: 6 } }
+    effects:
+      - call: exhaust
+        with: { creature: actor, levels: levels }
+
+  ignite:
+    doc: The creature catches fire.
+    actor: creature
+    effects:
+      - if: "!actor.burning"
+        then:
+          - create: { kind: effect, as: flame, fields: { source: actor, hazard: "'burning'" } }
+          - link: { rel: affects, from: flame, to: actor }
+
+  quench:
+    doc: The fire is doused or the creature submerged.
+    actor: creature
+    effects:
+      - call: douse
+        with: { creature: actor }
+
+  endDay:
+    doc: A day's end, with the quarts of water drunk and the ounces of food eaten in it.
+    actor: creature
+    params:
+      water: { type: int, range: { min: 0, max: 10000 } }
+      food: { type: int, range: { min: 0, max: 10000 } }
+    effects:
+      - let: { thirsty: "tables.waterNeed[actor.ownSize]", hungry: "tables.foodNeed[actor.ownSize]" }
+      - if: "water * 2 < thirsty"
+        then:
+          - call: exhaust
+            with: { creature: actor, levels: 1 }
+          - set: { actor.thirst: "actor.thirst + 1" }
+      - if: "water >= thirsty"
+        then:
+          - set: { actor.thirst: 0 }
+      - set: { actor.daysUnfed: "food == 0 ? actor.daysUnfed + 1 : 0" }
+      - let: { starves: "food == 0 && actor.daysUnfed >= 5" }
+      - if: "food > 0 && food * 2 < hungry"
+        then:
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: 10 }
+            as: { saved: saved }
+          - let: { starves: "!saved" }
+      - if: starves
+        then:
+          - call: exhaust
+            with: { creature: actor, levels: 1 }
+          - set: { actor.hunger: "actor.hunger + 1" }
+      - if: "food >= hungry"
+        then:
+          - set: { actor.hunger: 0 }
+
+  holdBreath:
+    doc: The creature stops breathing, and holds its breath.
+    actor: creature
+    effects:
+      - if: "actor.breathLeft < 0"
+        then:
+          - set: { actor.breathLeft: actor.breathSeconds }
+
+  choke:
+    doc: The creature is choking, with no breath held.
+    actor: creature
+    effects:
+      - set: { actor.breathLeft: 0, actor.choking: true }
+      - call: douse
+        with: { creature: actor }
+
+  breathe:
+    doc: The creature breathes again, and loses the Exhaustion that suffocating gave it.
+    actor: creature
+    effects:
+      - set: { actor.exhaustion: "max(0, actor.exhaustion - actor.choked)" }
+      - set: { actor.choked: 0, actor.choking: false, actor.breathLeft: -1 }
+
+  useDaily:
+    doc: Uses one of a day's uses, when one is left. A Long Rest gives them all back.
+    actor: creature
+    returns: { used: bool }
+    params:
+      feature: { type: string, in: "['']" }
+    effects:
+      - let: { spent: "feature in actor.usesSpent ? actor.usesSpent[feature] : 0" }
+      - let: { used: "feature in actor.ownPerDay && spent < actor.ownPerDay[feature]" }
+      - if: used
+        then:
+          - set: { "actor.usesSpent[feature]": "spent + 1" }
+
+  advanceTime:
+    doc: Time passes outside a battle.
+    actor: creature
+    params:
+      seconds: { type: int, range: { min: 0, max: 1000000 } }
+    effects:
+      - call: passTime
+        with: { seconds: seconds }
+
+  shortRest:
+    doc: The creature takes a Short Rest, an hour long.
+    actor: creature
+    effects:
+      - call: beginRest
+        with: { creature: actor, kind: "'short'" }
+      - call: passTime
+        with: { seconds: 3600 }
+
+  longRest:
+    doc: The creature takes a Long Rest, eight hours long.
+    actor: creature
+    effects:
+      - call: beginRest
+        with: { creature: actor, kind: "'long'" }
+      - call: passTime
+        with: { seconds: 28800 }
+
+  startRest:
+    doc: A rest begins, for time to pass in and something perhaps to interrupt.
+    actor: creature
+    params:
+      kind: { type: restKind, in: "['short', 'long']" }
+    effects:
+      - call: beginRest
+        with: { creature: actor, kind: kind }
+
+  interruptRest:
+    doc: Something stops a rest, such as an hour of exertion.
+    actor: creature
+    effects:
+      - call: interrupt
+        with: { creature: actor }
+
+  resumeRest:
+    doc: Takes an interrupted Long Rest up again.
+    actor: creature
+    effects:
+      - if: "actor.resting == 'none' && actor.restLeft > 0 && actor.hp >= 1"
+        then:
+          - set: { actor.resting: "'long'" }
+          - call: impose
+            with: { target: actor, condition: "'unconscious'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: true }
+
+  assumeShape:
+    doc: Shape-shifts into the form of a stat block in the match, named by its id.
+    actor: creature
+    params:
+      form: { type: string, in: "['']" }
+      keeps: { type: shapeKind, in: "['wildShape', 'polymorph']" }
+      temporary: { type: int, range: { min: 0, max: 1000 } }
+      lasts: { type: int, range: { min: 0, max: 1000000 } }
+    effects:
+      - each: block
+        in: "all.statBlock.filter(b, b.id == form)"
+        do:
+          - call: takeShape
+            with: { creature: actor, form: block, keeps: keeps, temporary: temporary, lasts: lasts }
+
+  revertShape:
+    doc: The form ends.
+    actor: creature
+    effects:
+      - call: endShape
+        with: { creature: actor }
+
+  attackThing:
+    doc: >-
+      An attack roll against an object's Armor Class, outside a battle, and its damage. `thing` is the object's id.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      amount: { type: int, range: { min: 0, max: 1000 } }
+      damageType:
+        type: damageType
+        in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']"
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing)"
+        do:
+          - call: d20Test
+            with:
+              { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb",
+                advantage: false, disadvantage: false, dc: it.armorClass }
+            as: { natural: natural, success: success }
+          - if: "natural != 1 && (natural == 20 || success)"
+            then:
+              - call: harmThing
+                with: { thing: it, amount: amount, damageType: damageType }
+
+  breakFragile:
+    doc: Breaks a fragile object that isn't magical, with no roll.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing && t.fragile && !t.magical)"
+        do:
+          - destroy: it
+
+  askThingSave:
+    doc: An object is made to save, which it fails, having no ability scores.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      ability: { type: ability, in: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing)"
+        do:
+          - emit: thing.saved
+            with: { thing: it, ability: ability, saved: false }
+
+  requireSense:
+    doc: Says which sense the check the GM calls for next needs.
+    actor: creature
+    params:
+      sense: { type: sense, in: "['none', 'sight', 'hearing']" }
+    effects:
+      - set: { game.sense: sense }
+
+  travelHour:
+    doc: An hour of travel. Past the eighth of a day, a Constitution save or Exhaustion.
+    actor: creature
+    effects:
+      - set: { actor.travelHours: "actor.travelHours + 1" }
+      - if: "actor.travelHours > 8"
+        then:
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: "10 + actor.travelHours - 8" }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - call: exhaust
+                with: { creature: actor, levels: 1 }
+
+  gallop:
+    doc: A mount covers twice the distance for an hour, and needs a rest before it does so again.
+    actor: creature
+    effects:
+      - if: "!actor.winded && actor.travelling != 'none'"
+        then:
+          - set: { actor.winded: true }
+          - emit: gallop.ridden
+            with: { mount: actor, miles: "2 * tables.paceMilesPerHour[actor.travelling]" }
+
+  encounterAt:
+    doc: How far off an encounter starts in the terrain.
+    actor: creature
+    params:
+      terrain:
+        type: journey
+        in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
+    effects:
+      - roll: { as: rolled, n: "tables.encounterDice[terrain]", d: "tables.encounterDie[terrain]" }
+      - emit: encounter.distance
+        with: { terrain: terrain, feet: "rolled * 10" }
+
   # The noncombat rules. Nothing schedules them: a referee rules one with `adjudicate`, or calls on a creature with
   # `callFor` and leaves it to choose.
   callFor:
@@ -550,6 +1486,7 @@ intents:
       - prompt:
           agent: actor
           offer: [noncombat]
+      - set: { game.sense: "'none'" }
 
   abilityCheck:
     doc: A check with no skill, against the GM's DC.
@@ -624,18 +1561,28 @@ intents:
       - each: monster
         in: "all.creature.filter(c, c.id == game.other)"
         do:
-          - let: { hard: "max(15, monster.ownAbility['int'])" }
-          - call: abilityTest
-            with:
-              creature: actor
-              ability: "tables.skillAbility[skill]"
-              skills: "[skill]"
-              dc: hard
-              advantage: "monster.attitude == 'friendly'"
-              disadvantage: "monster.attitude == 'hostile'"
-            as: { total: total, success: success }
-          - call: answer
-            with: { creature: actor, total: total, dc: hard, success: success }
+          - let: { hard: "max(15, monster.curAbility['int'])", key: "monster.id + '/' + string(skill)" }
+          # One who can't speak can't urge with words, and the same urging can't be tried again for 24 hours.
+          - if: "(actor.canSpeak || skill == 'animalHandling' || skill == 'intimidation') && !actor.effects.exists(e, e.urged == key)"
+            then:
+              - call: abilityTest
+                with:
+                  creature: actor
+                  ability: "tables.skillAbility[skill]"
+                  skills: "[skill]"
+                  dc: hard
+                  advantage: "monster.attitude == 'friendly' || monster.effects.exists(e, e.condition == 'charmed' && e.source == actor)"
+                  disadvantage: "monster.attitude == 'hostile'"
+                as: { total: total, success: success }
+              - if: "!success"
+                then:
+                  - create: { kind: effect, as: rebuff, fields: { source: actor, urged: key, expiresAt: "game.time + 86400" } }
+                  - link: { rel: affects, from: rebuff, to: actor }
+              - call: answer
+                with: { creature: actor, total: total, dc: hard, success: success }
+            else:
+              - call: answer
+                with: { creature: actor, total: 0, dc: hard, success: false }
 
   contest:
     doc: >-
@@ -674,7 +1621,7 @@ intents:
         in: "reports.sheet.size() > 0 ? ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival'].filter(s, s in reports.sheet[0].fields.skills) : []"
     effects:
       - each: ally
-        in: "all.creature.filter(c, c.id == game.other && c.id != actor.id && c.side == actor.side && skill in actor.ownSkills)"
+        in: "all.creature.filter(c, c.id == game.other && c.id != actor.id && allied(actor, c) && skill in actor.ownSkills)"
         do:
           - create: { kind: effect, as: aid, fields: { source: actor, ends: "'sourceTurnStart'", helps: "[skill]" } }
           - link: { rel: affects, from: aid, to: ally }
@@ -690,8 +1637,15 @@ intents:
         in: "['arctic', 'coastal', 'desert', 'forest', 'grassland', 'hill', 'mountain', 'swamp', 'underdark', 'urban', 'waterborne']"
       road: { type: bool, in: "[false, true]" }
     effects:
-      - let: { most: "min(3, tables.paceRank[tables.terrainMaxPace[terrain]] + (road ? 1 : 0))" }
-      - set: { actor.travelling: "tables.paceByRank[string(min(most, tables.paceRank[pace]))]" }
+      - let: { most: "actor.ignoresTerrain ? 3 : min(3, tables.paceRank[tables.terrainMaxPace[terrain]] + (road ? 1 : 0))" }
+      - if: "terrain == 'arctic' && !actor.snowGear && !actor.ignoresTerrain"
+        then:
+          - let: { most: "min(most, 2)" }
+      - if: "all.creature.exists(c, c.side == actor.side && !c.dead && c.hampered)"
+        then:
+          - let: { most: "min(most, 1)" }
+      # A vehicle sets its own speed, and no pace is chosen.
+      - set: { actor.travelling: "actor.aboard > 0 ? 'none' : tables.paceByRank[string(min(most, tables.paceRank[pace]))]" }
 
   forage:
     doc: A Wisdom (Survival) check to forage, against the terrain's DC.
@@ -745,4 +1699,7 @@ menus:
   save: [rollSave, failSave]
   inspiration: [keepDice, rerollDie]
   passing: [keepInspiration, passInspiration]
+  mercy: [finishOff, knockOutBlow]
+  temporary: [keepTemporary, takeTemporary]
+  hitDice: [spendHitDie, keepHitDice]
   noncombat: [abilityCheck, skillCheck, passiveCheck, search, study, influence, contest, help, setOut, forage, navigate, lookOut]

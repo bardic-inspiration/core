@@ -1,6 +1,6 @@
 format: 4
 content: { id: weapons, version: 0.1.0, title: Weapons }
-ruleset: { id: dnd-5e-2024, version: 0.10.0 }
+ruleset: { id: dnd-5e-2024, version: 0.11.0 }
 entries:
   dagger:
     kind: weapon
