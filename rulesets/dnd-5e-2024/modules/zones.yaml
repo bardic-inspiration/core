@@ -1,0 +1,323 @@
+# Areas that stay: clouds, walls of effect, and auras that move with their caster. The `area` part puts them down
+# (`spell.placed`); this affects who comes into them, writes what they do to the ground, moves them and takes them up.
+# An aura that follows its caster is never written to the map, so that the ground stands.
+format: 4
+module: { id: zones, title: Lasting areas }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic, lasting]
+
+enums:
+  # When a lasting area affects a creature, besides as it appears: coming into it, starting or ending a turn in it, and
+  # the area moving onto it.
+  areaWhen: [appear, enter, startTurn, endTurn, moved]
+
+kinds:
+  spell:
+    fields:
+      triggers: { type: list<areaWhen>, default: [], public: true }
+      follows: { type: bool, default: false, public: true, doc: An Emanation that moves with its caster. }
+      shroud: { type: obscure, default: none, public: true, doc: How obscured the area is. }
+      illumines: { type: bool, default: false, public: true, doc: Fills the area with Bright Light. }
+      darkens: { type: bool, default: false, public: true, doc: Fills the area with Darkness. }
+      moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
+      moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
+      drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
+      whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
+      disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
+      douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
+
+  ongoing:
+    fields:
+      hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
+      laid: { type: list<cell>, default: [], doc: The cells it has written. }
+      wasTerrain: { type: list<terrain>, default: [] }
+      wasObscure: { type: list<obscure>, default: [] }
+      wasLight: { type: list<light>, default: [] }
+
+functions:
+  zoneSize:
+    params: { work: ongoing }
+    type: int
+    value: "work.spell.size + work.spell.sizePerLevel * max(0, work.level - work.spell.level)"
+  zoneHolds:
+    doc: Whether a lasting area, with its origin at `from`, takes in a space of `side` cells at `at`.
+    params: { work: ongoing, from: cell, aim: cell, at: cell, side: int }
+    type: bool
+    value: >-
+      catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
+        work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
+        at, side)
+  zoneCells:
+    doc: The cells a lasting area takes in.
+    params: { work: ongoing }
+    type: list<cell>
+    value: >-
+      cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
+        .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
+  spares:
+    doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: "work.spell.chooses && allied(work.caster, who)"
+
+signals:
+  spell.area:
+    params: { work: ongoing, target: creature, when: areaWhen }
+    doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
+
+reactions:
+  - on: spell.placed
+    do:
+      - call: layArea
+        with: { work: work }
+  - on: spell.caught
+    doc: What an area affects as it appears is not affected by it again this turn.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id && !(target.id in w.hit))"
+        do:
+          - set: { work.hit: "work.hit + [target.id]" }
+  - on: spell.ended
+    do:
+      - withdraw: { to: caster, report: movable, key: work.id }
+      - call: liftArea
+        with: { work: work }
+  - on: creature.told
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.moveFeet > 0)"
+        do:
+          - observe: { to: who, report: movable, key: work.id, with: { at: work.aim, feet: work.spell.moveFeet, time: work.spell.moveTime } }
+  - on: creature.entered
+    doc: Coming into an area, being carried into one by the caster's aura, and leaving one.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed)"
+        do:
+          - if: "work.spell.follows && work.caster == creature"
+            then:
+              - let: { before: from }
+              - set: { work.origin: creature.pos, work.aim: creature.pos }
+              - if: "'moved' in work.spell.triggers"
+                then:
+                  - each: other
+                    in: >-
+                      all.creature.filter(c, c.id != creature.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)
+                        && !zoneHolds(work, before, before, c.pos, c.takes))
+                    do:
+                      - call: affectArea
+                        with: { work: work, target: other, when: "'moved'" }
+            else:
+              - let:
+                  now: "zoneHolds(work, work.origin, work.aim, creature.pos, creature.takes)"
+                  was: "zoneHolds(work, work.origin, work.aim, from, creature.takes)"
+              - if: "now && !was && 'enter' in work.spell.triggers"
+                then:
+                  - call: affectArea
+                    with: { work: work, target: creature, when: "'enter'" }
+              - if: "was && !now && work.spell.whileInside"
+                then:
+                  - each: left
+                    in: "creature.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
+                    do:
+                      - destroy: left
+  - on: turn.start
+    doc: Each turn, an area may affect a creature once more. One that drifts moves off as its caster's turn starts.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed)"
+        do:
+          - set: { work.hit: "[]" }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.drift > 0 && w.caster == actor)"
+        do:
+          - let:
+              far: "work.spell.drift / 5"
+              off: "cell(work.aim.x - actor.pos.x, work.aim.y - actor.pos.y, 0)"
+          - let:
+              reach: "max(1, max(abs(off.x), abs(off.y)))"
+          - let:
+              to: "work.aim.offset(floorDiv(off.x * far + floorDiv(reach, 2), reach), floorDiv(off.y * far + floorDiv(reach, 2), reach), 0)"
+          - call: shiftArea
+            with: { work: work, to: to }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && 'startTurn' in w.spell.triggers && zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes))"
+        do:
+          - call: affectArea
+            with: { work: work, target: actor, when: "'startTurn'" }
+  - on: turn.end
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && 'endTurn' in w.spell.triggers && zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes))"
+        do:
+          - call: affectArea
+            with: { work: work, target: actor, when: "'endTurn'" }
+
+procedures:
+  affectArea:
+    doc: A lasting area affects a creature, once a turn at most.
+    params: { work: ongoing, target: creature, when: areaWhen }
+    do:
+      - if: "!(target.id in work.hit) && !target.defeated && !spares(work, target)"
+        then:
+          - set: { work.hit: "work.hit + [target.id]" }
+          - let: { spell: work.spell, caster: work.caster }
+          - emit: spell.area
+            with: { work: work, target: target, when: when }
+          - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
+            then:
+              - call: rollDamage
+                with: { caster: caster, spell: spell, level: work.level, times: 1 }
+                as: { total: total, more: more }
+              - call: strikeSave
+                with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+                as: { saved: saved }
+              - emit: spell.aimed
+                with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
+
+  layArea:
+    doc: Writes what an area does to the ground, keeping what was there.
+    params: { work: ongoing }
+    do:
+      - if: >-
+          !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
+            || work.spell.darkens)
+        then:
+          - let: { cells: "zoneCells(work)" }
+          - set:
+              work.laid: cells
+              work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
+              work.wasObscure: "cells.map(p, cellAt(p).obscure)"
+              work.wasLight: "cells.map(p, cellAt(p).light)"
+          - call: writeArea
+            with: { work: work }
+      - if: work.spell.douses
+        then:
+          - each: wet
+            in: "all.creature.filter(c, zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            do:
+              - call: douse
+                with: { creature: wet }
+
+  writeArea:
+    params: { work: ongoing }
+    do:
+      - each: square
+        in: work.laid
+        do:
+          - if: "work.spell.leaves != 'open' && cellAt(square).terrain == 'open'"
+            then:
+              - at: square
+                set: { terrain: work.spell.leaves }
+          - if: "work.spell.shroud != 'none' && cellAt(square).obscure != 'heavy'"
+            then:
+              - at: square
+                set: { obscure: work.spell.shroud }
+          - if: work.spell.illumines
+            then:
+              - at: square
+                set: { light: "'bright'" }
+          - if: work.spell.darkens
+            then:
+              - at: square
+                set: { light: "'dark'" }
+
+  liftArea:
+    doc: Puts back the ground an area wrote, and writes again what other areas still do to it.
+    params: { work: ongoing }
+    do:
+      - if: "work.laid.size() > 0"
+        then:
+          - each: i
+            in: "range(work.laid.size())"
+            do:
+              - at: "work.laid[i]"
+                set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
+          # One laid over it took what this one had written for what was there.
+          - each: other
+            in: "all.ongoing.filter(w, w.id != work.id && w.laid.exists(p, p in work.laid))"
+            do:
+              - set:
+                  other.wasTerrain: >-
+                    range(other.laid.size()).map(i, other.laid[i] in work.laid
+                      ? work.wasTerrain[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasTerrain[i])
+                  other.wasObscure: >-
+                    range(other.laid.size()).map(i, other.laid[i] in work.laid
+                      ? work.wasObscure[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasObscure[i])
+                  other.wasLight: >-
+                    range(other.laid.size()).map(i, other.laid[i] in work.laid
+                      ? work.wasLight[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasLight[i])
+              - call: writeArea
+                with: { work: other }
+          - set: { work.laid: "[]" }
+          - call: settle
+
+  shiftArea:
+    doc: Moves a lasting area, and affects those it moves onto.
+    params: { work: ongoing, to: cell }
+    do:
+      - let: { was: work.aim }
+      - let: { before: "all.creature.filter(c, zoneHolds(work, work.spell.reach == 'self' ? work.origin : was, was, c.pos, c.takes)).map(c, c.id)" }
+      - call: liftArea
+        with: { work: work }
+      - set: { work.aim: to }
+      - if: "work.spell.reach != 'self'"
+        then:
+          - set: { work.origin: to }
+      - call: layArea
+        with: { work: work }
+      - if: "'moved' in work.spell.triggers"
+        then:
+          - each: other
+            in: "all.creature.filter(c, !(c.id in before) && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            do:
+              - call: affectArea
+                with: { work: work, target: other, when: "'moved'" }
+
+intents:
+  moveSpell:
+    doc: Move the area of a spell it keeps up, which is not held to the spell's range.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.movable.map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          reports.movable.filter(r, r.key == which).size() == 0 ? [] : cel.bind(r, reports.movable.filter(r, r.key == which)[0].fields,
+            cellsWithin(r.at, r.feet).filter(p, p != r.at && p.z == r.at.z && inBounds(p) && !solid(p)))
+    gate: >-
+      reports.me[0].fields.able && (reports.movable.filter(r, r.key == which)[0].fields.time == 'bonus'
+        ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - if: "work.spell.moveTime == 'bonus'"
+            then:
+              - set: { actor.bonus: "actor.bonus - 1" }
+            else:
+              - set: { actor.action: "actor.action - 1" }
+          - call: shiftArea
+            with: { work: work, to: to }
+          - observe: { to: actor, report: movable, key: work.id, with: { at: to, feet: work.spell.moveFeet, time: work.spell.moveTime } }
+      - call: refresh
+        with: { who: actor }
+
+  blowAway:
+    doc: The GM rules that a strong wind reaches a cell, which ends the clouds over it.
+    actor: creature
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.disperses && zoneHolds(w, w.origin, w.aim, at, 1))"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+reports:
+  # An area a creature can move, keyed by the casting's id.
+  movable:
+    recall: false
+    fields: { at: cell, feet: int, time: castTime }
+

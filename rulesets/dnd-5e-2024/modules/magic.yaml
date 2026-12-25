@@ -237,6 +237,7 @@ kinds:
       freeAt: { type: int, default: 0, public: true, doc: "The slot level from which it takes no Concentration, or 0." }
       castSeconds: { type: int, default: 0, public: true, doc: "A casting time of a minute or more, or 0 when `time` says it." }
       ritual: { type: bool, default: false, public: true }
+      onAppear: { type: bool, default: true, public: true, doc: "Those in a lasting area when it appears are affected then." }
       endsOnRecast: { type: bool, default: false, public: true, doc: Casting it again ends the earlier casting. }
     checks:
       - { that: "!self.concentration || self.lasts > 0", message: a Concentration spell has a duration }
@@ -244,7 +245,7 @@ kinds:
       - { that: "self.die >= 2 && self.dice >= 0 && self.count >= 1 && self.targets >= 1", message: a spell's dice must make sense }
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
       - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
-      - { that: "(self.form == 'ground') == (self.leaves != 'open')", message: a ground spell leaves a terrain behind and nothing else does }
+      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form == 'area' && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
   item:
@@ -268,6 +269,10 @@ kinds:
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
       kept: { type: bool, default: false, carry: true, doc: Its caster has taken the Magic action for it this turn. }
       offered: { type: bool, default: false, carry: true, doc: Its casting was finished as its caster's turn started. }
+      placed: { type: bool, default: false, doc: It has an area on the map. }
+      origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
+      aim: { type: cell, default: [0, 0] }
+      damageType: { type: damageType, default: force, doc: The damage type chosen at the casting. }
 
 relations:
   # What a lasting spell keeps up, and the spell whose lasting effect an effect is.
@@ -343,6 +348,12 @@ signals:
   spell.lasting:
     params: { work: ongoing, caster: creature, spell: spell, level: int }
     doc: A casting that lasts has begun. A spell that sets something up of its own does it here and links it to `work`.
+  spell.caught:
+    params: { caster: creature, spell: spell, target: creature }
+    doc: An area has affected a creature as it appeared.
+  spell.placed:
+    params: { work: ongoing, caster: creature, spell: spell, level: int }
+    doc: A lasting spell's area is on the map, before anyone in it is affected.
   spell.ended:
     params: { work: ongoing, caster: creature, spell: spell }
     doc: A lasting spell is about to end, with what it keeps up still in place.
@@ -780,11 +791,22 @@ procedures:
           side: "spell.reach == 'self' ? caster.takes : 1"
           spot: "spell.reach == 'self' ? from : aim"
           origin: "beamFrom(spell.shape, from, caster.takes, aim)"
-      - call: rollDamage
-        with: { caster: caster, spell: spell, level: level, times: 1 }
-        as: { total: total, more: more }
+      - let: { strikes: true, mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == caster && w.spell.id == spell.id)" }
+      - if: "spell.lasts > 0 && mine.size() > 0"
+        then:
+          - let: { work: "mine[mine.size() - 1]", strikes: spell.onAppear }
+          - set: { work.placed: true, work.origin: from, work.aim: aim, work.damageType: damageType }
+          - emit: spell.placed
+            with: { work: work, caster: caster, spell: spell, level: level }
+      - let: { total: 0, more: 0 }
+      - if: strikes
+        then:
+          - call: rollDamage
+            with: { caster: caster, spell: spell, level: level, times: 1 }
+            as: { rolled: total, second: more }
+          - let: { total: rolled, more: second }
       - each: caught
-        in: "all.creature.filter(c, !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
+        in: "all.creature.filter(c, strikes && !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
         do:
           - let: { take: true }
           # It is asked only about those it knows of, so the question gives no one away.
@@ -805,6 +827,8 @@ procedures:
                 as: { saved: saved }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: level, target: caught, hit: "!saved" }
+              - emit: spell.caught
+                with: { caster: caster, spell: spell, target: caught }
 
   answerWard:
     doc: A target of darts, which cannot miss, may still ward them off.

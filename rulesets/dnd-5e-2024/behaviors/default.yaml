@@ -39,6 +39,7 @@ behaviors:
       dismiss: -1
       shake: -1
       throwOff: -1
+      moveSpell: -1
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -128,6 +129,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -222,6 +224,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -322,6 +325,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -401,6 +405,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -495,6 +500,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -613,6 +619,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -709,6 +716,7 @@ behaviors:
       dismiss: 0
       shake: 0
       throwOff: 0
+      moveSpell: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1

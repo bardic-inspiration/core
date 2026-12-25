@@ -375,3 +375,105 @@ describe('what ends a lasting spell early', () => {
     expect(has(match, 'c', 'paralyzed')).toBe(false);
   });
 });
+
+const cell = (x: number, y: number, z = 0) => ({ x, y, z });
+const ground = (match: Match, x: number, y: number, layer: string) => read(match, `cellAt(cell(${x}, ${y}, 0)).${layer}`);
+
+describe('areas that last', () => {
+  const cloud = (more: Record<string, unknown> = {}) =>
+    spell('s', { form: 'area', shape: 'sphere', size: 5, range: 60, save: 'dex', dice: 1, die: 6, damageType: 'poison', lasts: 60, concentration: true, ...more });
+  /** `a` puts the area on `b`, at (6, 2); `rolls` are the damage and saves that follow. */
+  const cast = (more: Record<string, unknown>, rolls: number[], who: Parameters<typeof party>[1] = {}, table: Table = {}) => {
+    const match = party([cloud(more)], who, { rolls, ...table });
+    act(match, 'a', 'castAt', { spell: 's', mark: 'b' });
+    return match;
+  };
+  const lost = (match: Match, id = 'b') => (value(match, id, 'hpMax') as number) - (fields(match, id).hp as number);
+
+  it('affects those in it when it appears, where it says so', () => {
+    expect(lost(cast({}, [4, 1]))).toBe(4);
+    expect(lost(cast({ onAppear: false }, [4, 1]))).toBe(0);
+  });
+
+  it('affects a creature that comes into it, or starts or ends its turn there', () => {
+    const enter = cast({ onAppear: false, triggers: ['enter'] }, [4, 1]);
+    until(enter, 'b');
+    act(enter, 'b', 'move', { mode: 'walk', to: cell(7, 2) });
+    act(enter, 'b', 'move', { mode: 'walk', to: cell(8, 2) });
+    expect(lost(enter)).toBe(0);
+    act(enter, 'b', 'move', { mode: 'walk', to: cell(7, 2) });
+    expect(lost(enter)).toBe(4);
+    const start = cast({ onAppear: false, triggers: ['startTurn'] }, [4, 1]);
+    until(start, 'b');
+    expect(lost(start)).toBe(4);
+    const end = cast({ onAppear: false, triggers: ['endTurn'] }, [4, 1]);
+    until(end, 'b');
+    expect(lost(end)).toBe(0);
+    act(end, 'b', 'endTurn');
+    expect(lost(end)).toBe(4);
+  });
+
+  it('affects a creature once a turn at most', () => {
+    const match = cast({ triggers: ['enter', 'endTurn'] }, [2, 1, 3, 1]);
+    expect(lost(match)).toBe(2);
+    until(match, 'b');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(7, 2) });
+    act(match, 'b', 'move', { mode: 'walk', to: cell(8, 2) });
+    act(match, 'b', 'move', { mode: 'walk', to: cell(7, 2) });
+    expect(lost(match)).toBe(5);
+    act(match, 'b', 'endTurn');
+    expect(lost(match)).toBe(5);
+  });
+
+  it('obscures, lights, darkens or hinders its ground, and gives the ground back when it ends', () => {
+    const match = cast({ dice: 0, shroud: 'heavy', leaves: 'difficult', darkens: true }, []);
+    expect([ground(match, 6, 2, 'obscure'), ground(match, 6, 2, 'terrain'), ground(match, 6, 2, 'light'), ground(match, 9, 2, 'obscure')]).toEqual(['heavy', 'difficult', 'dark', 'none']);
+    act(match, 'a', 'dismiss');
+    expect([ground(match, 6, 2, 'obscure'), ground(match, 6, 2, 'terrain'), ground(match, 6, 2, 'light')]).toEqual(['none', 'open', 'bright']);
+  });
+
+  it('is moved by its caster, past the range of the spell', () => {
+    const match = cast({ onAppear: false, triggers: ['moved'], moveFeet: 30, moveTime: 'bonus', range: 25 }, [4, 1], { b: { at: [6, 2] } }, { space: { width: 20, height: 5, levels: 4 } });
+    expect(lost(match)).toBe(0);
+    until(match, 'c');
+    until(match, 'a');
+    act(match, 'a', 'moveSpell', { to: cell(12, 2) });
+    expect([lost(match), read(match, 'all.ongoing.map(w, w.aim.x)')]).toEqual([0, [12]]);
+  });
+
+  it('drifts away from its caster as the caster’s turn starts, and affects whom it reaches', () => {
+    const match = cast({ onAppear: false, triggers: ['moved'], drift: 10, shroud: 'heavy' }, [], { b: { at: [9, 2] } }, { space: { width: 20, height: 5, levels: 4 } });
+    until(match, 'c');
+    until(match, 'a');
+    expect([read(match, 'all.ongoing.map(w, w.aim.x)'), ground(match, 11, 2, 'obscure'), ground(match, 9, 2, 'obscure')]).toEqual([[11], 'heavy', 'none']);
+  });
+
+  it('that comes from its caster moves with them and leaves the map as it was', () => {
+    const aura = spell('s', { form: 'area', shape: 'emanation', reach: 'self', size: 10, range: 0, chooses: true, save: 'wis', dice: 1, die: 8, follows: true, triggers: ['enter', 'endTurn', 'moved'], shroud: 'light', lasts: 60, onAppear: false, concentration: true });
+    const match = party([aura], { b: { at: [5, 2] }, c: { at: [2, 2] } }, { rolls: [4, 1] });
+    act(match, 'a', 'castAt', { spell: 's', mark: 'c' });
+    expect(ground(match, 2, 2, 'obscure')).toBe('none');
+    act(match, 'a', 'move', { mode: 'walk', to: cell(2, 3) });
+    act(match, 'a', 'move', { mode: 'walk', to: cell(3, 3) });
+    expect((value(match, 'b', 'hpMax') as number) - fields(match, 'b').hp).toBe(4);
+    until(match, 'c');
+    act(match, 'c', 'endTurn');
+    expect(fields(match, 'c').hp).toBe(value(match, 'c', 'hpMax'));
+  });
+
+  it('ends its effect on a creature that leaves it, where it says so', () => {
+    const match = cast({ dice: 0, applies: 'deafened', whileInside: true }, [1]);
+    expect(has(match, 'b', 'deafened')).toBe(true);
+    until(match, 'b');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(7, 2) });
+    expect(has(match, 'b', 'deafened')).toBe(true);
+    act(match, 'b', 'move', { mode: 'walk', to: cell(8, 2) });
+    expect(has(match, 'b', 'deafened')).toBe(false);
+  });
+
+  it('is ended by a strong wind, where it says so', () => {
+    const match = cast({ disperses: true, dice: 0, shroud: 'heavy' }, []);
+    rule(match, 'a', 'blowAway', { at: cell(6, 2) });
+    expect(works(match)).toEqual([]);
+  });
+});
