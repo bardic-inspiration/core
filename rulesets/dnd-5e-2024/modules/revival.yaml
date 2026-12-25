@@ -64,7 +64,7 @@ procedures:
       # A spell that does not suit the dead fails.
       - if: >-
           target.dead && (spell.deadWithin == 0 || target.deadFor <= spell.deadWithin) && !target.diedOfAge
-            && (spell.raisesUndead || target.creatureType != 'undead')
+            && (spell.raisesUndead || target.ownCreatureType != 'undead')
             && (!spell.needsBody || !target.missingVital || spell.restoresParts)
         then:
           - call: refresh

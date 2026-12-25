@@ -117,9 +117,8 @@ reactions:
       A save made against a turned spell leaves the bearer unaffected, and a spell on it alone can then be sent back.
     when: "only && !stopped && level <= 7 && spell.form == 'save' && target.holds.size() > 0 && target.activeItems.exists(i, i.turnsSpells)"
     do:
-      - set: { game.saveMagic: true, game.saveBy: caster.id }
-      - call: savingThrow
-        with: { creature: target, ability: spell.save, dc: caster.spellDc }
+      - call: saveAgainstSpell
+        with: { caster: caster, spell: spell, target: target }
         as: { resisted: saved }
       - set: { game.saveFailed: "!resisted" }
       - if: resisted

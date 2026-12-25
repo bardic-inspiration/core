@@ -402,6 +402,7 @@ kinds:
       leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
+      magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
@@ -448,7 +449,7 @@ kinds:
     fields:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
     derived:
-      magical: { sources: { spell: "self.gives.size() > 0" } }
+      magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
 
   item:
     fields:
@@ -1057,10 +1058,10 @@ procedures:
         then:
           - set:
               game.saveAgainst: spell.applies
-              game.saveMagic: true
+              game.saveMagic: spell.magical
               game.saveBy: caster.id
               game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
-              game.saveHindered: "target.creatureType in spell.disadvantaged || target.id in caster.castHinders"
+              game.saveHindered: "target.ownCreatureType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { made: saved }
@@ -1326,14 +1327,14 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
-      - if: "saved || target.creatureType in spell.autoSaves"
+      - if: "saved || target.ownCreatureType in spell.autoSaves"
         then:
           - let: { saved: true }
         else:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.creatureType in spell.autoFails) && !game.saveFailed"
+          - if: "!saved && !(target.ownCreatureType in spell.autoFails) && !game.saveFailed"
             then:
               - if: "!spell.noCover"
                 then:
@@ -1347,7 +1348,7 @@ procedures:
       # One that is spared, or that a spell does nothing to once it saves, takes nothing even where the rest take half.
       - let:
           half: "spell.half || (spell.level == 0 && caster.cantripsGraze)"
-          clear: "saved && (target.unharmedOnSave || target.id in caster.castSpares)"
+          clear: "saved && ((target.unharmedOnSave && spell.magical) || target.id in caster.castSpares)"
       - call: wound
         with:
           caster: caster
@@ -1593,7 +1594,7 @@ procedures:
               - call: reach
                 with: { caster: caster, spell: spell, level: level, target: named, only: "aimed.size() == 1" }
                 as: { victim: struck, stopped: stopped }
-              - if: "!stopped && spell.types.size() > 0 && !(victim.creatureType in spell.types)"
+              - if: "!stopped && spell.types.size() > 0 && !(victim.ownCreatureType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"

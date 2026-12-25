@@ -318,6 +318,15 @@ describe('who and what a saving throw is against', () => {
     expect([conditions(match, 'b'), d20s(match)]).toEqual([[], 2]);
   });
 
+  it('leave Magic Resistance out of a breath weapon written as an entry that isn’t `magical`, first and again', () => {
+    const breath = dread({ magical: false });
+    const match = duel('', [breath], [1, 19], {}, {}, { fields: { tags: ['devil'] } });
+    act(match, 'a', 'cast', { spell: 'dread' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect([conditions(match, 'b'), d20s(match)]).toEqual([[], 2]);
+  });
+
   feature('nimbus', {
     reactions: [{
       on: 'd20.prepare', when: "test == 'save' && 'nimbus' in roller.tags && all.creature.exists(c, c.id == game.saveBy && c.ownCreatureType in ['fiend', 'undead'])",
@@ -437,5 +446,26 @@ describe('several creatures caught at once', () => {
     expect(lost(moved, 'b')).toBe(0);
     for (const x of [2, 3]) act(moved, 'a', 'move', { mode: 'walk', to: { x, y: 2, z: 0 } });
     expect([lost(moved, 'b'), lost(moved, 'c')]).toEqual([9, 9]);
+  });
+});
+
+describe('a spell that asks for a creature type', () => {
+  const wolf = { id: 'cur', kind: 'statBlock', fields: { name: 'Cur', size: 'medium', cr: '1', hitDice: 20, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 6 }, speed: 30, ac: 10, creatureType: 'beast' } };
+  it('reads it from the stat block of a creature that has one', () => {
+    const run = (more: Record<string, unknown>, rolls: number[]) => {
+      const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], fields: { statBlock: ['cur'] } }],
+        { blocks: [wolf], entities: [spell('s', { dice: 1, half: true, ...more })], rolls });
+      act(match, 'a', 'cast', { spell: 's' });
+      return [lost(match, 'b'), d20s(match)];
+    };
+    expect([run({ types: ['humanoid'] }, []), run({ types: ['beast'] }, [4, 1])]).toEqual([[0, 0], [4, 1]]);
+    expect([run({ autoSaves: ['beast'] }, [4]), run({ autoFails: ['beast'] }, [4]), run({ disadvantaged: ['beast'] }, [4, 19, 2])]).toEqual([[2, 0], [4, 0], [4, 2]]);
+  });
+
+  it('is so of one that finds a kind of creature', () => {
+    const seek = spell('seek', { form: 'locate', reach: 'self', range: 1000, seeks: 'beast' });
+    const match = table([{ id: 'a', at: [1, 2], knows: ['seek'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], fields: { statBlock: ['cur'] } }], { blocks: [wolf], entities: [seek] });
+    act(match, 'a', 'locate', { spell: 'seek', name: 'beast' });
+    expect(match.experience('a').reports.bearing?.[0]?.fields).toMatchObject({ x: 1, y: 0, feet: 20 });
   });
 });
