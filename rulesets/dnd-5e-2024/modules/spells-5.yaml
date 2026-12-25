@@ -40,6 +40,7 @@ kinds:
       walksWater: { type: bool, default: false, public: true }
       truth: { type: bool, default: false, public: true, doc: One who fails its save in the area can't deliberately lie. }
       speaksBeasts: { type: bool, default: false, public: true }
+      gaseous: { type: bool, default: false, public: true, doc: What it affects is a cloud of gas. }
       burns: { type: bool, default: false, public: true, doc: Fire burns its area away in a round. }
       unanchored: { type: bool, default: false, public: true, doc: It collapses unless it lies on a floor or against something solid. }
 

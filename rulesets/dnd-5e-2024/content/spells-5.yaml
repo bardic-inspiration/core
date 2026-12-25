@@ -88,3 +88,15 @@ entries:
   zone-of-truth:
     kind: spell
     fields: { classes: [bard, cleric, paladin], name: Zone of Truth, level: 2, school: enchantment, form: area, shape: sphere, size: 15, range: 60, onAppear: false, triggers: [enter, startTurn], save: cha, truth: true, whileInside: true, lasts: 600 }
+  wall-of-fire:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Wall of Fire, level: 4, school: evocation, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 20, shroud: heavy, sided: true, burnsSide: 10, triggers: [enter, endTurn], save: dex, dice: 5, die: 8, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
+  wall-of-ice:
+    kind: spell
+    fields: { classes: [wizard], name: Wall of Ice, level: 6, school: evocation, form: wall, range: 120, material: true, length: 100, ring: 20, tall: 10, leaves: rock, wallHp: 30, wallAc: 12, wallMaterial: ice, wallVulnerable: [fire], wallImmune: [cold], hurtsPushed: true, save: dex, dice: 10, die: 6, dicePerLevel: 2, damageType: cold, half: true, chills: 5, concentration: true, lasts: 600 }
+  wall-of-thorns:
+    kind: spell
+    fields: { classes: [druid], name: Wall of Thorns, level: 6, school: conjuration, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 10, leaves: difficult, drag: 2, shroud: heavy, triggers: [enter, endTurn], save: dex, dice: 7, die: 8, dicePerLevel: 1, damageType: piercing, lingerTypes: [slashing], half: true, concentration: true, lasts: 600 }
+  wind-wall:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Wind Wall, level: 3, school: evocation, form: wall, range: 120, material: true, length: 50, tall: 15, gale: true, save: str, dice: 4, die: 8, damageType: bludgeoning, half: true, concentration: true, lasts: 60 }

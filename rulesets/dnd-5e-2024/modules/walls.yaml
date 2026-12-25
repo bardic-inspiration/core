@@ -29,6 +29,7 @@ kinds:
   ongoing:
     fields:
       facing: { type: int, default: 1, carry: true, doc: "The side of a wall its caster chose, 1 or -1." }
+      course: { type: wallRun, default: east, doc: The way the wall runs. }
 
   thing:
     fields:
@@ -187,7 +188,7 @@ procedures:
           cells: >-
             range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
               .filter(p, inBounds(p))
-      - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.damageType: spell.damageType }
+      - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.course: run, work.damageType: spell.damageType }
       - let: { shoved: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
       - if: "spell.leaves == 'rock' || spell.barrier"
         then:
