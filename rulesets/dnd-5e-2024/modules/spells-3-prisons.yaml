@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-3-prisons, title: "Prisons and portals, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spells-3, spells-3-wards]
+requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spells-3, spells-3-wards, spells-3-objects]
 
 globals:
   portals: { type: int, default: 0, doc: How many portals stand open. }
@@ -13,6 +13,7 @@ kinds:
     fields:
       prison: { type: string, default: "", public: true, doc: "How it holds what it affects: `maze`, `burial`, `chaining`, `hedged`, `containment`, `slumber`, `stone` or `jar`." }
       lifts: { type: int, default: 0, public: true, doc: "Cells it raises what it affects, or changes its height by." }
+      liftsObject: { type: bool, default: false, public: true, doc: It raises a loose object of 500 pounds or less. }
       immunizes: { type: string, default: "", public: true, doc: One who saves against it is immune to this spell for 24 hours. }
       portal: { type: bool, default: false, public: true, doc: "A one-sided way off this plane for whatever enters its front." }
 
@@ -33,6 +34,8 @@ kinds:
       spentWas: { type: "map<string,int>", default: {} }
 
   creature:
+    fields:
+      soulActs: { type: int, default: 0, carry: true, doc: "The action the soul in a jar has this turn." }
     derived:
       heldUp: { sources: { levitated: "self.effects.size() > 0 && self.effects.exists(e, e.prison == 'levitate')" } }
 
@@ -48,7 +51,7 @@ reports:
   # Where the soul in a jar is, told while it is there.
   jarred:
     recall: false
-    fields: { at: cell, work: string }
+    fields: { at: cell, work: string, ready: bool }
   # The body a soul is in, and the jar it can go back to.
   possessing:
     recall: false
@@ -114,6 +117,7 @@ procedures:
           host.abilityDrain: held.drainWas
           host.castsAs: held.castsAsWas
           soul.slotsSpent: host.slotsSpent
+          soul.soulActs: "0"
           host.slotsSpent: held.spentWas
       - each: lent
         in: host.knows
@@ -168,12 +172,14 @@ reactions:
           - call: endSpell
             with: { work: work }
   - on: turn.start
-    doc: The body a soul has left in a jar takes no action, Bonus Action or Reaction.
+    doc: >-
+      The body a soul has left in a jar takes no action, Bonus Action or Reaction. The soul has one action, to leave the
+      jar.
     when: "actor.effects.size() > 0"
     do:
       - if: "actor.effects.exists(e, e.prison == 'jar')"
         then:
-          - set: { actor.action: "0", actor.bonus: "0", actor.reaction: "0" }
+          - set: { actor.action: "0", actor.bonus: "0", actor.reaction: "0", actor.soulActs: "1" }
   - on: spell.reaching
     when: "spell.immunizes != '' && target.effects.size() > 0"
     do:
@@ -263,24 +269,63 @@ reactions:
 
   # Levitate.
   - on: spell.aimed
-    when: "hit && spell.lifts > 0 && !target.defeated"
+    when: "hit && spell.lifts > 0 && !spell.liftsObject && !target.defeated"
     do:
-      - if: "tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+      - let:
+          up: >-
+            range(spell.lifts).map(i, cell(target.pos.x, target.pos.y, target.pos.z + spell.lifts - i))
+              .filter(p, fits(p, target.takes, false) && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(p, target.takes, c.pos, c.takes)))
+      - create: { kind: effect, as: mark, fields: { source: caster, prison: "'levitate'" } }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+      - if: "up.size() > 0"
         then:
-          - let:
-              up: >-
-                range(spell.lifts).map(i, cell(target.pos.x, target.pos.y, target.pos.z + spell.lifts - i))
-                  .filter(p, fits(p, target.takes, false) && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(p, target.takes, c.pos, c.takes)))
-          - create: { kind: effect, as: mark, fields: { source: caster, prison: "'levitate'" } }
-          - call: uphold
-            with: { caster: caster, spell: spell, mark: mark }
-          - link: { rel: affects, from: mark, to: target }
-          - if: "up.size() > 0"
+          - let: { from: target.pos }
+          - set: { target.pos: "up[0]", target.hold: "'flying'" }
+          - emit: creature.entered
+            with: { creature: target, from: from }
+  - on: spell.aimed
+    when: "spell.liftsObject"
+    do:
+      - call: ask
+        with:
+          who: caster
+          about: spell.id
+          options: >-
+            all.thing.filter(t, !t.held && !t.fixed && t.weight <= 500 && t.lies.size() > 0
+              && feetBetween(caster.pos, caster.takes, t.lies[0], 1) <= 60 && clearLine(caster.pos, caster.takes, t.lies[0], 1)).map(t, t.id)
+        as: { one: picked }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id && w.thing == '')"
+        do:
+          - if: "one == ''"
             then:
-              - let: { from: target.pos }
-              - set: { target.pos: "up[0]", target.hold: "'flying'" }
-              - emit: creature.entered
-                with: { creature: target, from: from }
+              - call: endSpell
+                with: { work: work }
+            else:
+              - set: { work.thing: one }
+              - each: it
+                in: "all.thing.filter(t, t.id == one)"
+                do:
+                  - let:
+                      up: >-
+                        range(spell.lifts + 1).filter(k, range(k + 1).all(j,
+                          it.lies.all(c, inBounds(c.offset(0, 0, j)) && !solid(c.offset(0, 0, j))))).max()
+                  - set: { it.lies: "it.lies.map(c, c.offset(0, 0, up))" }
+  - on: spell.ended
+    doc: A levitated object floats down to what holds it up.
+    when: "spell.liftsObject && work.thing != ''"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
+        do:
+          - let:
+              low: "it.lies.map(c, c.z).min()"
+          - let:
+              down: >-
+                range(low + 1).filter(k, it.lies.exists(c, filled(c.offset(0, 0, -k - 1))) || k == low).min()
+          - set: { it.lies: "it.lies.map(c, c.offset(0, 0, -down))" }
 
   # Gate.
   - on: spell.aimed
@@ -349,7 +394,9 @@ reactions:
           - observe: { to: who, report: merged, key: "'merged'", with: { work: "held.filter(e, e.prison == 'stone')[0].upheldBy[0].id" } }
         else:
           - withdraw: { to: who, report: merged, key: "'merged'" }
-      - if: "held.exists(e, e.prison == 'jar' && e.upheldBy.size() > 0)"
+      - if: >-
+          held.exists(e, e.prison == 'jar' && e.upheldBy.size() > 0)
+            && !all.effect.exists(e, e.prison == 'possessed' && e.source == who)
         then:
           - observe:
               to: who
@@ -358,6 +405,7 @@ reactions:
               with:
                 at: "held.filter(e, e.prison == 'jar')[0].home"
                 work: "held.filter(e, e.prison == 'jar')[0].upheldBy[0].id"
+                ready: "who.soulActs > 0"
         else:
           - withdraw: { to: who, report: jarred, key: "'jarred'" }
 
@@ -499,6 +547,20 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
+          - if: "work.spell.liftsObject && actor.action > 0"
+            then:
+              - each: it
+                in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
+                do:
+                  - let:
+                      steps: "range(abs(by) / 5 + 1).map(i, by > 0 ? i : -i)"
+                  - let:
+                      shift: >-
+                        steps.filter(k, it.lies.all(c, inBounds(c.offset(0, 0, k)) && !solid(c.offset(0, 0, k))
+                          && feetBetween(actor.pos, actor.takes, c.offset(0, 0, k), 1) <= work.spell.range))
+                  - if: "shift.size() > 0"
+                    then:
+                      - set: { actor.action: "actor.action - 1", it.lies: "it.lies.map(c, c.offset(0, 0, shift[shift.size() - 1]))" }
           - each: held
             in: "work.upholds.filter(e, e.prison == 'levitate')"
             do:
@@ -518,7 +580,8 @@ intents:
                       - let:
                           path: >-
                             range(feet / 5).map(i, cell(who.pos.x, who.pos.y, who.pos.z + (by > 0 ? i + 1 : -i - 1)))
-                              .filter(p, inBounds(p) && fits(p, who.takes, false))
+                              .filter(p, inBounds(p) && fits(p, who.takes, false)
+                                && (mine || feetBetween(actor.pos, actor.takes, p, who.takes) <= work.spell.range))
                       - if: "path.size() > 0"
                         then:
                           - let: { from: who.pos }
@@ -532,15 +595,17 @@ intents:
         with: { who: actor }
 
   jarPossess:
-    doc: From the container, try to possess a Humanoid seen within 100 feet, which saves with Charisma.
+    doc: >-
+      As a Magic action from the container, try to possess a Humanoid seen within 100 feet, which saves with Charisma.
     actor: creature
     params:
       target:
         type: string
         contact: contact
         in: "reports.jarred.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && feetBetween(reports.jarred[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 100).map(c, c.key)"
-    gate: "reports.jarred.size() > 0"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
     effects:
+      - set: { actor.soulActs: "0" }
       - each: casting
         in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.prison == 'jar')"
         do:
@@ -615,10 +680,11 @@ intents:
                 with: { host: actor, held: held }
 
   jarLeave:
-    doc: From the container, go back to its own living body, which ends the spell.
+    doc: As a Magic action from the container, go back to its own living body, which ends the spell.
     actor: creature
-    gate: "reports.jarred.size() > 0"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
     effects:
+      - set: { actor.soulActs: "0" }
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.prison == 'jar')"
         do:

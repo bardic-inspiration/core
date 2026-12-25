@@ -1010,6 +1010,12 @@ signals:
     params: { mover: creature, from: cell, to: cell }
     returns: { barred: bool }
     doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+  creature.shoved:
+    params: { target: creature, from: cell, to: cell }
+    returns: { barred: bool }
+    doc: >-
+      A push or a pull is about to move a creature a cell, which is no movement of its own. A reaction may bar it. Told
+      only while a lasting spell is up.
   weapon.striking:
     params: { attacker: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType }
@@ -2245,12 +2251,19 @@ procedures:
           dy: "sign((2 * target.pos.y + target.takes) - (2 * by.pos.y + by.takes))"
           side: target.takes
           moved: false
+      - let: { held: false }
       - each: pace
         in: "range(floorDiv(feet, 5))"
         do:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
+          - if: "game.ongoings > 0"
+            then:
+              - emit: creature.shoved
+                with: { target: target, from: target.pos, to: next, barred: "false" }
+                as: { no: barred }
+              - let: { held: no }
           - if: >-
-              squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
@@ -2392,6 +2405,16 @@ intents:
           high: "to.z > actor.pos.z"
           cleared: false
           stopped: false
+      # What bars a step bars the whole jump, which then costs nothing.
+      - if: "game.ongoings > 0 || actor.effects.size() > 0"
+        then:
+          - each: i
+            in: range(count)
+            do:
+              - emit: creature.stepping
+                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", barred: "false" }
+                as: { no: barred }
+              - let: { stopped: "stopped || no" }
       - each: i
         in: range(count)
         do:

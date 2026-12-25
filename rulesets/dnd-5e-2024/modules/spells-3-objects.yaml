@@ -18,7 +18,8 @@ kinds:
 
   thing:
     fields:
-      weight: { type: int, default: 0 }
+      weight: { type: int, default: 0, doc: Its weight in pounds. }
+      fixed: { type: bool, default: false, doc: "Set in place, as a door hung in its frame is, so not a loose object." }
       locks: { type: int, default: 0, carry: true, doc: Mundane locks holding it shut. }
       stuck: { type: bool, default: false, carry: true }
       barred: { type: bool, default: false, carry: true }
@@ -31,6 +32,8 @@ kinds:
       sought: { type: string, default: "", carry: true, doc: What a Locate spell follows. }
       screened: { type: bool, default: false, carry: true, doc: Lead lies between. }
       door: { type: bool, default: false, doc: It has a door at `aim`. }
+      guests: { type: list<string>, default: [], doc: Ids of those its caster named to pass the door. }
+      covered: { type: bool, default: false, carry: true, doc: Something opaque covers the object it lights. }
 
   creature:
     fields:
@@ -72,6 +75,31 @@ procedures:
       - call: ask
         with: { who: caster, about: spell.id, options: options }
         as: { one: picked }
+
+  relight:
+    doc: >-
+      Sets the light of a Light on an object where the object is, lying or in a Mage Hand, or nowhere while it is covered.
+    params: { work: ongoing }
+    do:
+      - let: { thing: work.thing }
+      - let:
+          spots: >-
+            work.covered ? [] : all.thing.filter(t, t.id == thing && t.lies.size() > 0).map(t, t.lies[0])
+              + all.ongoing.filter(h, h.spell.does == 'hand' && h.thing == thing).map(h, h.aim)
+      - if: "spots.size() == 0"
+        then:
+          - each: shine
+            in: "all.glow.filter(g, g.item == thing)"
+            do:
+              - destroy: shine
+        else:
+          - if: "!all.glow.exists(g, g.item == thing)"
+            then:
+              - create: { kind: glow, as: shine, fields: { pos: "spots[0]", bright: 20, reach: 40, item: thing } }
+          - each: shine
+            in: "all.glow.filter(g, g.item == thing && g.pos != spots[0])"
+            do:
+              - set: { shine.pos: "spots[0]" }
 
   follow:
     doc: Tells a Locate spell's caster where what it follows is, when it can be found.
@@ -234,14 +262,29 @@ reactions:
             all.thing.filter(t, !t.held && t.lies.size() > 0 && feetBetween(caster.pos, caster.takes, t.lies[0], 1) <= 5
               && t.size != 'huge' && t.size != 'gargantuan').map(t, t.id)
         as: { chosen: one }
-      - each: it
-        in: "all.thing.filter(t, t.id == chosen)"
+      - each: work
+        in: "all.ongoing.filter(w, chosen != '' && !w.casting && w.caster == caster && w.spell.id == spell.id && w.thing == '')"
         do:
-          - create: { kind: glow, as: shine, fields: { pos: "it.lies[0]", bright: 20, reach: 40, item: it.id } }
-          - each: work
-            in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
-            do:
-              - set: { work.thing: it.id }
+          - set: { work.thing: chosen }
+          - call: relight
+            with: { work: work }
+  # The light goes where its object goes, and is put back if anything else has put it out.
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.does == 'lamp' && w.thing != '')"
+        do:
+          - call: relight
+            with: { work: work }
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.does == 'lamp' && w.thing != '')"
+        do:
+          - call: relight
+            with: { work: work }
   - on: spell.lasting
     doc: Casting Light again ends the earlier one, on a creature or an object.
     when: "spell.does == 'lamp' || spell.id == 'light'"
@@ -322,6 +365,28 @@ reactions:
         in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
         do:
           - set: { work.door: true, work.aim: "inBounds(at) && !solid(at) ? at : caster.pos" }
+          # It names any number of those it knows of, one at a time, until it takes no more.
+          - let: { more: true }
+          - while: more
+            do:
+              - call: refresh
+                with: { who: caster }
+              - let:
+                  left: >-
+                    all.creature.filter(c, c.id != caster.id && !c.dead && !(c.id in work.guests)
+                      && (c.side == caster.side || caster.sees.exists(s, s.id == c.id))).map(c, c.id)
+              - if: "left.size() == 0"
+                then:
+                  - let: { more: false }
+                else:
+                  - call: ask
+                    with: { who: caster, about: spell.id, options: "left + ['']" }
+                    as: { guest: picked }
+                  - if: "guest == ''"
+                    then:
+                      - let: { more: false }
+                    else:
+                      - set: { work.guests: "work.guests + [guest]" }
   - on: spell.ended
     doc: When the mansion ends, what is inside is expelled by the entrance.
     when: "spell.does == 'mansion'"
@@ -368,7 +433,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.door)"
         do:
-          - if: "who.side == work.caster.side && (who.plane == 'away' ? who.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)) : distance(work.aim, who.pos) <= 5)"
+          - if: "(who.id == work.caster.id || who.id in work.guests) && (who.plane == 'away' ? who.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)) : distance(work.aim, who.pos) <= 5)"
             then:
               - observe: { to: who, report: doorway, key: work.id, with: { at: work.aim, inside: "who.plane == 'away'" } }
             else:
@@ -395,16 +460,9 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.does == 'lamp' && w.thing != '')"
         do:
-          - each: shine
-            in: "all.glow.filter(g, g.item == work.thing)"
-            do:
-              - destroy: shine
-          - if: "!shut"
-            then:
-              - each: it
-                in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
-                do:
-                  - create: { kind: glow, as: shine, fields: { pos: "it.lies[0]", bright: 20, reach: 40, item: it.id } }
+          - set: { work.covered: shut }
+          - call: relight
+            with: { work: work }
 
   moveHand:
     doc: Take a Magic action to move a Mage Hand up to 30 feet and have it handle an object within 5 feet of it.
@@ -494,7 +552,7 @@ intents:
             with: { work: work }
 
   enterDoor:
-    doc: A creature the caster designates steps through the mansion's door, out of this plane.
+    doc: The caster, or one it named, steps through the mansion's door, out of this plane.
     actor: creature
     params:
       which: { type: string, in: "reports.doorway.filter(r, !r.fields.inside).map(r, r.key)" }

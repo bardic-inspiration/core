@@ -108,7 +108,7 @@ entries:
   # Warding spells (modules/spells-3-wards.yaml).
   globe-of-invulnerability:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Globe of Invulnerability, level: 6, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 10, material: true, concentration: true, lasts: 60, onAppear: false, screens: 5, screensPerLevel: 1 }
+    fields: { classes: [sorcerer, wizard], name: Globe of Invulnerability, level: 6, school: abjuration, form: special, drawn: true, reach: self, shape: emanation, size: 10, material: true, concentration: true, lasts: 60, onAppear: false, screens: 5, screensPerLevel: 1 }
   glyph-of-warding:
     kind: spell
     fields: { classes: [bard, cleric, wizard], name: Glyph of Warding, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, material: true, component: true, consumesComponent: true, castSeconds: 3600, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, options: [glyph-explosive-rune, glyph-spell] }
@@ -198,6 +198,9 @@ entries:
   levitate-willing:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Levitate (willing), level: 2, school: transmutation, form: special, range: 60, friendly: true, material: true, concentration: true, lasts: 600, lifts: 4 }
+  levitate-object:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate (object), level: 2, school: transmutation, form: special, reach: self, material: true, concentration: true, lasts: 600, lifts: 4, liftsObject: true, range: 60 }
   magic-jar:
     kind: spell
     fields: { classes: [wizard], name: Magic Jar, level: 6, school: necromancy, form: special, reach: self, material: true, component: true, castSeconds: 60, lasts: 1000000000, prison: jar }

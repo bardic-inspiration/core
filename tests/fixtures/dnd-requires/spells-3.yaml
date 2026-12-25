@@ -1,5 +1,5 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
 spells-3: [core, equipment, combat, magic, lasting, zones, summons, toolbox, spell-move, spell-rules, spellcraft]
 spells-3-wards: [core, equipment, combat, magic, lasting, zones, summons, gear, spell-move, wards, spells-3]
-spells-3-prisons: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spells-3, spells-3-wards]
+spells-3-prisons: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spells-3, spells-3-wards, spells-3-objects]
 spells-3-objects: [core, equipment, combat, magic, lasting, gear, spell-rules, revival, spells-3, spells-3-wards]

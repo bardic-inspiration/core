@@ -10,7 +10,7 @@ entries:
     fields: { name: Mace, mastery: sap, die: 6, damageType: bludgeoning, weight: 4 }
   quarterstaff:
     kind: weapon
-    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4 }
+    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4, metal: false }
   spear:
     kind: weapon
     fields: { name: Spear, properties: [thrown, versatile], mastery: sap, die: 6, versatileDie: 8, damageType: piercing, range: 20, longRange: 60, weight: 3 }
@@ -40,30 +40,30 @@ entries:
     fields: { name: Lance, category: martial, properties: [heavy, reach, twoHanded], oneHandedMounted: true, mastery: topple, die: 10, damageType: piercing, weight: 6 }
   shortbow:
     kind: weapon
-    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, weight: 2 }
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, weight: 2, metal: false }
   longbow:
     kind: weapon
-    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2 }
+    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2, metal: false }
   hand-crossbow:
     kind: weapon
     fields: { name: Hand Crossbow, category: martial, properties: [ammunition, light, loading], mastery: vex, ammunition: bolt, die: 6, damageType: piercing, ranged: true, range: 30, longRange: 120, weight: 3 }
   blowgun:
     kind: weapon
-    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, weight: 1 }
+    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, weight: 1, metal: false }
   torch:
     kind: weapon
-    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, weight: 1 }
+    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, weight: 1, metal: false }
   # Any object swung or thrown as a makeshift weapon.
   improvised:
     kind: weapon
-    fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60 }
+    fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60, metal: false }
   # The goblin's scimitar and shortbow hit harder with Advantage.
   goblin-scimitar:
     kind: weapon
     fields: { name: Scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, advantageDie: 4, weight: 3 }
   goblin-shortbow:
     kind: weapon
-    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2 }
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2, metal: false }
   # Magic weapons: a bonus, or extra damage, on a mundane one's numbers.
   longsword-plus-1:
     kind: weapon

@@ -4,7 +4,7 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   leather:
     kind: armor
-    fields: { name: Leather Armor, category: light, ac: 11, weight: 10 }
+    fields: { name: Leather Armor, category: light, ac: 11, weight: 10, metal: false }
   chain-shirt:
     kind: armor
     fields: { name: Chain Shirt, category: medium, ac: 13, weight: 20 }

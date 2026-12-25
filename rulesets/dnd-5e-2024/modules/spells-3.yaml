@@ -32,6 +32,14 @@ kinds:
       blinds: { type: list<creatureType>, default: [], public: true, doc: Creature types blinded if they hit a guarded one in melee. }
       halfAttacks: { type: bool, default: false, public: true, doc: A summoned creature attacks half the slot level's times. }
 
+  weapon:
+    fields:
+      metal: { type: bool, default: true, doc: "It is made of metal, or mostly so, as Heat Metal needs." }
+
+  armor:
+    fields:
+      metal: { type: bool, default: true, doc: "It is made of metal, or mostly so, as Heat Metal needs." }
+
   attack:
     fields:
       addsLevel: { type: bool, default: false, doc: A summoned creature's hit adds the spell's level in damage. }
@@ -67,7 +75,7 @@ kinds:
         doc: An aura of its own side guards it.
         value: >-
           game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && allied(w.caster, self)
-            && atFeet(w.caster, self, w.spell.aura))
+            && atFeet(w.caster, self, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, self.pos, self.takes))
       attackedWithDisadvantage: { sources: { aura: "self.guarded" } }
       ac:
         sources:
@@ -302,9 +310,8 @@ reactions:
                   who: caster
                   about: "spell.id"
                   options: >-
-                    target.wields.filter(w, !(w.id in ['club', 'greatclub', 'quarterstaff', 'blowgun', 'shortbow', 'longbow',
-                      'sling', 'whip', 'dart'])).map(w, w.id)
-                      + target.suit.filter(a, a.category in ['medium', 'heavy'] && a.name != 'Hide Armor').map(a, a.id)
+                    target.wields.filter(w, w.metal).map(w, w.id)
+                      + target.suit.filter(a, a.metal && a.category in ['medium', 'heavy']).map(a, a.id)
                 as: { one: picked }
               - set: { casting.heated: one }
           - let: { thing: casting.heated, times: "max(0, casting.level - spell.level)" }
@@ -427,7 +434,7 @@ reactions:
       - if: "target.guarded"
         then:
           - each: work
-            in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura))"
+            in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - set: { game.saveMagic: true }
               - call: savingThrow
@@ -629,11 +636,23 @@ intents:
       reports.me[0].fields.able && !reports.me[0].fields.prone && reports.me[0].fields.movement >= 10
         && lineOfSight(reports.me[0].fields.pos, to)
     effects:
-      - set: { actor.leapt: true, actor.movement: "actor.movement - 10" }
-      - let: { from: actor.pos }
-      - call: leaveReach
-        with: { mover: actor, to: to }
-      - if: "actor.pos == from && !actor.defeated && !actor.halted"
+      # What bars a step bars the leap over any cell of its line, and then nothing is spent.
+      - let: { from: actor.pos, stopped: false }
+      - each: over
+        in: "lineCells(actor.pos, to) + [to]"
+        do:
+          - if: "!stopped && (game.ongoings > 0 || actor.effects.size() > 0)"
+            then:
+              - emit: creature.stepping
+                with: { mover: actor, from: from, to: over, barred: "false" }
+                as: { no: barred }
+              - let: { stopped: no }
+      - if: "!stopped"
+        then:
+          - set: { actor.leapt: true, actor.movement: "actor.movement - 10" }
+          - call: leaveReach
+            with: { mover: actor, to: to }
+      - if: "!stopped && actor.pos == from && !actor.defeated && !actor.halted"
         then:
           - set: { actor.pos: to, actor.hold: "'ground'" }
           - call: carry

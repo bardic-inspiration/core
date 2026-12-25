@@ -255,6 +255,23 @@ reactions:
       - if: "all.ongoing.exists(w, w.placed && w.warded.size() > 0 && crosses(w, mover, from, to))"
         then:
           - let: { barred: true }
+  - on: creature.shoved
+    doc: >-
+      A reversed Magic Circle keeps its kinds from leaving by any push, and no push moves a creature into a Guardian's
+      space. Other wards stop only what goes in willingly.
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && ((w.spell.reversed && w.spell.wardsTeleport && crosses(w, target, from, to))
+            || (w.spell.guardDamage > 0 && overlaps(to, target.takes, w.aim, 2))))
+        then:
+          - let: { barred: true }
+  - on: spell.arriving
+    doc: No teleport arrives in the space a Guardian holds.
+    when: "game.ongoings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.guardDamage > 0 && overlaps(to, who.takes, w.aim, 2))"
+        then:
+          - let: { stopped: true }
   - on: spell.arriving
     doc: A warded creature saves to teleport across a Magic Circle.
     when: "game.wardings > 0"
@@ -298,6 +315,15 @@ reactions:
             do:
               - at: square
                 set: { light: "'bright'", gloom: "false" }
+
+  # Globe of Invulnerability: an immobile Emanation, with what stands at its origin inside it.
+  - on: spell.placed
+    when: "spell.screens >= 0 && spell.shape == 'emanation'"
+    do:
+      - set:
+          work.cells: >-
+            cellsWithin(work.origin, zoneSize(work) + 5 * caster.takes).filter(p, inBounds(p) && (within(p, work.origin, caster.takes)
+              || (feetBetween(work.origin, caster.takes, p, 1) <= zoneSize(work) && clearLine(work.origin, caster.takes, p, 1))))
 
   # Guardian of Faith.
   - on: spell.placed

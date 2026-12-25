@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offers, rule, signals, table, targets, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const CONTENT = (readYaml('rulesets/dnd-5e-2024/content/spells-3.yaml') as { entries: Record<string, any> }).entries;
 const SHARED = (readYaml('rulesets/dnd-5e-2024/content/spells.yaml') as { entries: Record<string, any> }).entries;
@@ -126,9 +126,10 @@ describe('Hideous Laughter', () => {
     expect(has(match, 'b', 'incapacitated')).toBe(true);
     endTurn(match, 'a');
     endTurn(match, 'b');
+    const before = d20s(match);
     act(match, 'a', 'cast', { spell: 'magic-missile', target: 'b', slot: 1 });
     while (offers(match).includes('aim')) act(match, 'a', 'aim', { target: 'b' });
-    expect(has(match, 'b', 'incapacitated')).toBe(false);
+    expect([d20s(match) - before, has(match, 'b', 'incapacitated')]).toEqual([2, false]);
   });
 });
 
@@ -185,6 +186,71 @@ describe('Jump', () => {
     act(match, 'a', 'cast', { spell: 'jump', target: 'a' });
     act(match, 'a', 'leap', { to: cell(6, 2) });
     expect([fields(match, 'a').pos, fields(match, 'a').movement, offers(match).includes('leap')]).toEqual([cell(6, 2), 20, false]);
+  });
+});
+
+describe('a jump against what guards a place', () => {
+  /** `a` lays a Magic Circle against Fiends about itself, and `b`, a Fiend outside it, is to act. */
+  const circled = (b: Partial<Who> = {}, space: Record<string, unknown> = { width: 30, height: 9, levels: 2 }) => {
+    const match = duel(['magic-circle'], { at: [4, 2] }, { at: [9, 2], fields: { creatureType: 'fiend', castsAs: 17, noMaterial: true }, knows: ['jump'], ...b }, { space });
+    act(match, 'a', 'cast', { spell: 'magic-circle', target: 'a' });
+    act(match, 'a', 'pickOption', { choice: 'magic-circle-keeping-out' });
+    for (const option of ['here', 'fiend', '']) act(match, 'a', 'choosePart', { choice: option });
+    act(match, 'a', 'endTurn');
+    return match;
+  };
+  it('stops a leap from Jump into a ward, spending nothing', () => {
+    const match = circled();
+    act(match, 'b', 'cast', { spell: 'jump', target: 'b' });
+    act(match, 'b', 'leap', { to: { x: 5, y: 2, z: 0 } });
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 9, y: 2, z: 0 }, 30]);
+    act(match, 'b', 'leap', { to: { x: 7, y: 2, z: 0 } });
+    expect(fields(match, 'b').pos).toEqual({ x: 7, y: 2, z: 0 });
+  });
+  it('stops an ordinary Long Jump into a ward too', () => {
+    // Rough ground at x = 6 makes the jump over it worth offering.
+    const row = '......D.........';
+    const match = circled({ at: [7, 2] }, { legend: { '.': { terrain: 'open' }, D: { terrain: 'difficult' } }, rows: [[row, row, row, row, row]] });
+    act(match, 'b', 'jump', { to: { x: 5, y: 2, z: 0 } });
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 7, y: 2, z: 0 }, 30]);
+  });
+  it('stops a leap into the space of a Guardian of Faith', () => {
+    const match = duel(['guardian-of-faith'], { at: [2, 2] }, { at: [8, 2], knows: ['jump'], fields: { castsAs: 17, noMaterial: true } }, { space: { width: 30, height: 9, levels: 2 }, rolls: [20] });
+    act(match, 'a', 'castAt', { spell: 'guardian-of-faith', mark: 'b' });
+    const guard = (Object.values(match.state.entities).find((e: any) => e.kind === 'ongoing') as any).fields.aim;
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'cast', { spell: 'jump', target: 'b' });
+    act(match, 'b', 'leap', { to: guard });
+    expect(fields(match, 'b').pos).toEqual({ x: 8, y: 2, z: 0 });
+  });
+});
+
+describe('a creature shoved', () => {
+  const shove = { id: 'shove', kind: 'spell', fields: { name: 'shove', level: 1, form: 'save', save: 'str', range: 120, push: 10 } };
+  const room = { space: { width: 30, height: 9, levels: 2 } };
+  const circled = (option: string, at: [number, number]) => {
+    const match = duel(['magic-circle'], { at: [4, 2], knows: ['magic-circle', 'shove'] }, { at, fields: { creatureType: 'fiend' } }, { ...room, rolls: [1], entities: [shove] });
+    act(match, 'a', 'cast', { spell: 'magic-circle', target: 'a' });
+    act(match, 'a', 'pickOption', { choice: option });
+    for (const answer of ['here', 'fiend', '']) act(match, 'a', 'choosePart', { choice: answer });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'shove', target: 'b' });
+    return match;
+  };
+  it('isn’t pushed out of a Magic Circle that keeps it in', () => {
+    expect(fields(circled('magic-circle-keeping-in', [6, 2]), 'b').pos).toEqual({ x: 6, y: 2, z: 0 });
+  });
+  it('is pushed past a ward that only stops it going in willingly', () => {
+    expect(fields(circled('magic-circle-keeping-out', [7, 2]), 'b').pos).toEqual({ x: 9, y: 2, z: 0 });
+  });
+  it('stops at the space of a Guardian of Faith', () => {
+    const match = duel(['guardian-of-faith'], { knows: ['guardian-of-faith', 'shove'] }, { at: [4, 2] }, { ...room, rolls: [20, 1], entities: [{ ...shove, fields: { ...shove.fields, push: 30 } }] }, [{ id: 'c', at: [7, 3], side: 'c' }]);
+    act(match, 'a', 'castAt', { spell: 'guardian-of-faith', mark: 'c' });
+    const guard = (Object.values(match.state.entities).find((e: any) => e.kind === 'ongoing') as any).fields.aim;
+    for (const seat of ['a', 'b', 'c']) act(match, seat, 'endTurn');
+    act(match, 'a', 'cast', { spell: 'shove', target: 'b' });
+    expect([guard.y <= 2 && guard.y >= 1, fields(match, 'b').pos.x]).toEqual([true, guard.x - 1]);
   });
 });
 
@@ -277,6 +343,17 @@ describe('Heat Metal', () => {
     const match = heat({}, [3, 4, 20], { ...mail, initiative: [20, 1, 1] });
     pick(match, 'mail');
     expect([lost(match, 'b'), Object.values(match.state.entities).some((e: any) => e.kind === 'effect' && e.fields.scalded)]).toEqual([7, true]);
+  });
+
+  it('takes only what is made of metal', () => {
+    const match = heat({ wields: ['stake'], knows: [] }, [], {
+      entities: [
+        { id: 'stake', kind: 'weapon', fields: { name: 'stake', die: 4, damageType: 'piercing', metal: false } },
+        { id: 'scale', kind: 'armor', fields: { name: 'Bone Scales', category: 'medium', ac: 14, metal: false } },
+      ],
+      links: [{ rel: 'dons', from: 'b', to: 'scale' }],
+    });
+    expect([offers(match).includes('choosePart'), lost(match, 'b')]).toEqual([false, 0]);
   });
 
   it('deals it again as a Bonus Action on a later turn', () => {
@@ -390,6 +467,24 @@ describe('Globe of Invulnerability', () => {
   });
 });
 
+describe('areas measured as Emanations', () => {
+  it('has a Large caster’s Globe of Invulnerability reach 10 feet from every side of it', () => {
+    const match = duel(['globe-of-invulnerability'], { at: [2, 2], fields: { size: 'large' } }, { at: [12, 2], knows: ['magic-missile'], fields: { castsAs: 17 } },
+      { space: { width: 30, height: 9, levels: 3 }, rolls: [1, 1, 1] }, [{ id: 'c', at: [5, 2], side: 'a' }]);
+    act(match, 'a', 'cast', { spell: 'globe-of-invulnerability', slot: 6, target: 'a' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'cast', { spell: 'magic-missile', target: 'c', slot: 1 });
+    while (offers(match).includes('aim')) act(match, 'b', 'stopAiming');
+    expect(lost(match, 'c')).toBe(0);
+  });
+  it('gives nothing of a Holy Aura to one behind Total Cover', () => {
+    const match = duel(['holy-aura'], { at: [0, 0] }, { at: [8, 2] }, { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows: [['.W.......', '.........', '.........']] } },
+      [{ id: 'c', at: [2, 0], side: 'a' }, { id: 'd', at: [0, 2], side: 'a' }]);
+    act(match, 'a', 'cast', { spell: 'holy-aura', target: 'a' });
+    expect([value(match, 'c', 'attackedWithDisadvantage'), value(match, 'd', 'attackedWithDisadvantage')]).toEqual([false, true]);
+  });
+});
+
 /** `a` casts an area spell at the cell of creature `mark`, answering its questions with `options`. */
 const lay = (match: Match, spell: string, option: string, mark: string, ...options: string[]) => {
   act(match, 'a', 'cast', { spell, target: 'a' });
@@ -419,6 +514,15 @@ describe('Magic Circle', () => {
     endTurn(match, 'a');
     step(match, 'b', 7);
     expect(fields(match, 'b').pos).toEqual(cell(6, 2));
+  });
+  it('asks a Charisma save of a warded creature that teleports in', () => {
+    const port = (roll: number) => {
+      const match = circle('magic-circle-keeping-out', { wields: [], knows: ['misty-step'], fields: { creatureType: 'fiend', castsAs: 17 } }, [8, 2], [roll]);
+      endTurn(match, 'a');
+      act(match, 'b', 'castStep', { spell: 'misty-step', to: cell(5, 2) });
+      return fields(match, 'b').pos;
+    };
+    expect([port(1), port(20)]).toEqual([cell(8, 2), cell(5, 2)]);
   });
   it('keeps those inside from being Charmed or Frightened by it', () => {
     const match = circle('magic-circle-keeping-out', {});
@@ -617,6 +721,12 @@ describe('Imprisonment', () => {
     const match = prison('imprison-chaining');
     expect(value(match, 'b', 'hiddenFromDivination')).toBe(true);
   });
+  it('keeps the prisoner from teleporting', () => {
+    const match = prison('imprison-chaining', [1], { knows: ['misty-step'], fields: { castsAs: 17 } });
+    endTurn(match, 'a');
+    act(match, 'b', 'castStep', { spell: 'misty-step', to: cell(8, 2) });
+    expect(fields(match, 'b').pos).toEqual(cell(4, 2));
+  });
   it('buries it in a globe nothing passes', () => {
     const match = prison('imprison-burial');
     expect([fields(match, 'b').plane, value(match, 'b', 'pace')]).toEqual(['away', 0]);
@@ -671,9 +781,18 @@ describe('Meld into Stone', () => {
   });
   it('gives it Disadvantage to hear what is outside', () => {
     const match = meld();
+    const before = d20s(match);
     rule(match, 'a', 'skillCheck', { skill: 'perception', ability: 'wis' });
     rollSaves(match);
-    expect(d20s(match)).toBeGreaterThan(0);
+    expect(d20s(match) - before).toBe(2);
+  });
+  it('lets it cast a spell on itself in there', () => {
+    const match = duel(['meld-into-stone', 'mage-armor'], { at: [2, 0] }, { at: [8, 2] }, { ...stone });
+    act(match, 'a', 'cast', { spell: 'meld-into-stone', target: 'a' });
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'mage-armor', target: 'a' });
+    expect(value(match, 'a', 'curAc')).toBe(15);
   });
   it('expels it Prone for 6d6 damage when the stone is partly destroyed, 50 when wholly', () => {
     const partly = duel(['meld-into-stone'], { at: [2, 0], fields: { hitDice: 30 } }, { at: [8, 2] }, { ...stone, rolls: [2, 2, 2, 2, 2, 2] });
@@ -703,12 +822,36 @@ describe('Levitate', () => {
     endTurn(match, 'a');
     expect(offers(match)).not.toContain('haulAlong');
   });
+  it('lets it pull itself along a wall within reach, as when climbing', () => {
+    const rows = Array(5).fill(['.....W......', '............', '.....W......', '............', '............']);
+    const match = duel(['levitate'], {}, { at: [4, 2] }, { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows }, rolls: [1] });
+    act(match, 'a', 'cast', { spell: 'levitate', target: 'b' });
+    endTurn(match, 'a');
+    act(match, 'b', 'haulAlong', { to: cell(4, 1, 4) });
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([cell(4, 1, 4), 20]);
+  });
   it('has the caster change its height by 20 feet on its turn, with a Magic action for another', () => {
     const match = lift();
     endTurn(match, 'a');
     endTurn(match, 'b');
     act(match, 'a', 'shiftHeight', { which: work(match), by: -10 });
     expect([fields(match, who).pos, fields(match, 'a').action]).toEqual([cell(4, 2, 2), 0]);
+  });
+  it('lifts a creature of any size, as its weight limit is an object’s', () => {
+    expect(fields(lift('levitate', { fields: { size: 'huge' } }), 'b').pos.z).toBe(4);
+  });
+  it('lifts a loose object of up to 500 pounds, moved by the caster’s Magic action, and lets it down', () => {
+    const match = duel(['levitate-object'], {}, { at: [8, 2] }, { ...open, entities: [crate('cask', { weight: 500 }), crate('rock', { weight: 501 }), crate('door', { fixed: true })] });
+    cast_(match, 'levitate-object');
+    const choices = match.request().options.filter((o) => o.intent === 'choosePart').map((o) => o.params.choice);
+    pick(match, 'cask');
+    expect([choices, fields(match, 'cask').lies]).toEqual([['cask'], [cell(2, 2, 4)]]);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'shiftHeight', { which: work(match), by: 10 });
+    expect([fields(match, 'cask').lies, fields(match, 'a').action]).toEqual([[cell(2, 2, 6)], 0]);
+    rule(match, 'a', 'dismiss', { which: work(match) });
+    expect(fields(match, 'cask').lies).toEqual([cell(2, 2, 0)]);
   });
   it('lets it float to the ground, unhurt, when it ends', () => {
     const match = lift();
@@ -769,6 +912,36 @@ describe('Magic Jar', () => {
     endTurn(match, 'b');
     act(match, 'a', 'jarPossess', { target: 'b' });
     expect(fields(match, 'b').side).toBe('b');
+  });
+  it('spends the soul’s action to try, leaving no second try or return that turn', () => {
+    const match = inside([20]);
+    expect([offers(match).includes('jarPossess'), offers(match).includes('jarLeave')]).toEqual([false, false]);
+  });
+  it('can’t possess one a Magic Circle protects', () => {
+    const match = duel(['magic-jar', 'magic-circle'], { at: [1, 2] }, { at: [3, 2] }, { ...open, rolls: [1] });
+    act(match, 'a', 'cast', { spell: 'magic-circle', target: 'a' });
+    act(match, 'a', 'pickOption', { choice: 'magic-circle-keeping-out' });
+    picks(match, 'here', 'fiend', '');
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'magic-jar', target: 'a' });
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'jarPossess', { target: 'b' });
+    expect(fields(match, 'b').side).toBe('b');
+  });
+  it('has its soul in one body at a time', () => {
+    const match = inside([1]);
+    endTurn(match, 'a');
+    until(match, 'a');
+    // Two turns of `a`'s seat: the host's, where it may return, and its own body's, where nothing is left to do.
+    const turns = [1, 2].map(() => {
+      const offered = offers(match);
+      endTurn(match, 'a');
+      until(match, 'a');
+      return [offered.includes('jarReturn'), offered.includes('jarPossess')];
+    });
+    expect(turns.sort()).toEqual([[false, false], [true, false]]);
   });
   it('gives the possessor the body’s physical statistics, keeping its own mind', () => {
     const match = inside();
@@ -856,6 +1029,28 @@ describe('Light on an object', () => {
     rule(match, 'a', 'dismiss', { which: work(match) });
     expect(glows(match)).toEqual([]);
   });
+  const shineAt = (match: Match) => Object.values(match.state.entities).filter((e: any) => e.kind === 'glow').map((e: any) => e.fields.pos);
+  it('keeps shining as time passes', () => {
+    const match = lit();
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(glows(match)).toEqual([20]);
+  });
+  it('goes where the object goes', () => {
+    const match = duel(['light-object', 'mage-hand'], {}, { at: [12, 2] }, { ...open, entities: [crate('stone', { weight: 1 })] });
+    cast_(match, 'light-object');
+    pick(match, 'stone');
+    const next = () => { endTurn(match, 'a'); endTurn(match, 'b'); };
+    const which = () => Object.entries(match.state.entities).find(([, e]: any) => e.kind === 'ongoing' && e.fields.spell === 'mage-hand')![0];
+    next();
+    cast_(match, 'mage-hand');
+    next();
+    act(match, 'a', 'moveHand', { which: which(), to: cell(2, 2) });
+    pick(match, 'take:stone');
+    next();
+    act(match, 'a', 'moveHand', { which: which(), to: cell(7, 2) });
+    pick(match, '');
+    expect(shineAt(match)).toEqual([cell(7, 2)]);
+  });
 });
 
 describe('Gentle Repose', () => {
@@ -912,6 +1107,23 @@ describe('Instant Summons', () => {
   const next = (match: Match) => { endTurn(match, 'a'); endTurn(match, 'b'); };
   it('marks an object of 10 pounds or less and binds it to a sapphire', () => {
     expect(works(marked())[0].thing).toBe('ring');
+  });
+  it('tells who holds it and where, when another does', () => {
+    const reg = withModule({
+      requires: ['core', 'equipment'],
+      intents: { take: { actor: 'creature', effects: [{ each: 'it', in: "all.item.filter(i, i.id == 'ring')", do: [
+        { each: 'was', in: "all.creature.filter(c, c.holds.exists(h, h.id == 'ring'))", do: [{ unlink: { rel: 'holds', from: 'was', to: 'it' } }] },
+        { link: { rel: 'holds', from: 'actor', to: 'it' } },
+      ] }] } },
+    });
+    const match = duel(['instant-summons'], {}, { at: [8, 2] }, { ...open, ...item('ring', { weight: 1 }), reg });
+    cast_(match, 'instant-summons');
+    pick(match, 'ring');
+    rule(match, 'b', 'take');
+    next(match);
+    act(match, 'a', 'crushSapphire');
+    expect(match.experience('a').reports.located?.map((r) => r.fields)).toEqual([{ holder: 'b', x: 8, y: 2, z: 0 }]);
+    expect(holder(match)).toBe('b');
   });
   it('brings it to hand when the sapphire is crushed', () => {
     const match = marked();
@@ -993,19 +1205,23 @@ describe('Mage Hand', () => {
 });
 
 describe('Magnificent Mansion', () => {
-  const built = () => {
-    const match = duel(['magnificent-mansion'], {}, { at: [8, 2] }, open);
+  const built = (...guests: string[]) => {
+    const match = duel(['magnificent-mansion'], {}, { at: [1, 0] }, open, [{ id: 'c', at: [0, 1], side: 'a' }]);
     cast_(match, 'magnificent-mansion');
     pick(match, 'north');
+    for (const guest of guests) pick(match, guest);
+    if (offers(match).includes('choosePart')) pick(match, '');
     return match;
   };
-  it('has a door only those of its caster’s side pass, out of this plane', () => {
-    const match = built();
-    endTurn(match, 'a');
-    expect(offers(match)).not.toContain('enterDoor');
-    endTurn(match, 'b');
+  it('has a door the caster and whom it names pass, out of this plane', () => {
+    const match = built('b');
     act(match, 'a', 'enterDoor', { which: work(match) });
     expect(fields(match, 'a').plane).toBe('away');
+    endTurn(match, 'a');
+    act(match, 'b', 'enterDoor', { which: work(match) });
+    expect(fields(match, 'b').plane).toBe('away');
+    endTurn(match, 'b');
+    expect(offers(match)).not.toContain('enterDoor');
   });
   it('expels what is inside by the entrance when it ends', () => {
     const match = built();
