@@ -4,17 +4,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeMatch, analyzeMatches, CompileError, compile, compileBehaviors, loadScenario, Match,
-  type Registry, type Scenario,
+  type OptionQuery, type Registry, type Scenario,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 
-/** Scout `s1` marks `orc` or `rat`, or waits. Scout `s2` then moves, and `s1` and `s2` do both once more. */
-const ruleset = () => ({
+/**
+ * Scout `s1` marks `masked` or `rat`, or waits. Scout `s2` then moves, and `s1` and `s2` do both once more.
+ * `offer` is what `s1` is offered, and `then` what happens before it is offered it again.
+ */
+const ruleset = (offer = ['attack', 'wait'], then: unknown[] = []) => ({
   format: 4,
   ruleset: { id: 'duel', version: '1.0.0' },
   seats: ['a', 'b'],
   uses: [{ pattern: 'witness', with: { kind: 'scout', report: 'acted', intent: 'deed' } }],
   enums: { deed: ['attack', 'wait', 'flee'] },
+  globals: { round: { type: 'int', default: 0, public: true } },
   kinds: {
     scout: { public: true, agent: { seat: 'owner' }, fields: { owner: 'seat' } },
     beast: { fields: {} },
@@ -28,9 +32,11 @@ const ruleset = () => ({
   flow: [
     { observe: { to: 'all.scout[0]', report: 'contact', key: "'masked'", with: { health: '0.25' }, subject: 'all.scout[1]' } },
     { observe: { to: 'all.scout[0]', report: 'contact', key: "'rat'", with: { health: '1.0' }, subject: 'all.scout[0]' } },
-    { prompt: { agent: 'all.scout[0]', offer: ['attack', 'wait'] } },
+    { prompt: { agent: 'all.scout[0]', offer } },
     { prompt: { agent: 'all.scout[1]', offer: ['wait', 'flee'] } },
-    { prompt: { agent: 'all.scout[0]', offer: ['attack', 'wait'] } },
+    { set: { 'game.round': '1' } },
+    ...then,
+    { prompt: { agent: 'all.scout[0]', offer } },
     { prompt: { agent: 'all.scout[1]', offer: ['wait', 'flee'] } },
   ],
 });
@@ -38,6 +44,8 @@ const ruleset = () => ({
 const linear = { kind: 'linear', slope: 1, offset: 0 };
 const considerations = {
   hurt: { params: { mark: 'string' }, input: 'reports.contact.filter(r, r.key == mark)[0].fields.health', curve: { kind: 'linear', slope: -1, offset: 1 } },
+  healthy: { params: { mark: 'string' }, input: 'reports.contact.filter(r, r.key == mark)[0].fields.health', curve: linear },
+  late: { input: 'game.round', curve: linear },
   none: { input: '0.0', curve: linear },
   full: { input: '1.0', curve: linear },
 };
@@ -67,12 +75,12 @@ const behaviors = compileBehaviors(registry, set({
 
 const scenario: Scenario = loadScenario(registry, scenarioDoc());
 
-/** `s1` waits twice; `s2` takes `moves`. */
-const played = (moves: readonly string[], on: Scenario = scenario) => {
-  const match = new Match(registry, on, 1);
+/** `s1` makes the choice `take` each time, and `s2` takes `moves`. */
+const played = (moves: readonly string[], on: Scenario = scenario, take: OptionQuery = { intent: 'wait' }, by: Registry = registry) => {
+  const match = new Match(by, on, 1);
   for (const move of moves) {
     match.advance();
-    match.choose({ intent: 'wait' });
+    match.choose(take);
     match.advance();
     match.choose({ intent: move });
   }
@@ -86,11 +94,9 @@ describe('dominance and ignored terms', () => {
   const found = analyzeMatch(registry, scenario, log, behaviors, { bind: { a: 'decisive' } });
 
   it('shows a term that decides everything as dominant', () => {
-    // Scores are [1.5, 0, 1]: variance 7/18. The term's contributions are [1.5, 0, 0]: variance 1/2.
-    // Without it they are [0, 0, 1], so the top choice moves from `masked` to `wait` each time.
+    // Without it the scores are [0, 0, 1], so the top choice moves from `masked` to `wait` each time.
     const hurt = found.dominance.find((d) => d.term === 'hurt')!;
-    expect(hurt).toMatchObject({ behavior: 'decisive', intent: 'attack', decisions: 2, flipRate: 1 });
-    expect(hurt.varianceShare).toBeCloseTo(9 / 7, 12);
+    expect(hurt).toEqual({ behavior: 'decisive', intent: 'attack', term: 'hurt', decisions: 2, flipRate: 1, varianceShare: 1 });
   });
 
   it('shows a constant term as ignored', () => {
@@ -112,18 +118,74 @@ describe('dominance and ignored terms', () => {
     expect(dominance.map((d) => d.flipRate)).toEqual([1, 1]);
   });
 
-  it('takes a `product` contribution as the logarithm of the weighted value', () => {
-    // `masked`: sqrt(0.75 * 1); `rat`: 0 (vetoed). Contributions of `hurt`: ln(0.75)/2, ln(1e-6)/2, and 0 for `wait`.
-    const geometric = compileBehaviors(registry, set({
-      g: { intents: { attack: { combine: 'product', terms: [{ use: 'hurt', weight: 1 }, { use: 'full', weight: 1 }] } }, scores: {} },
+});
+
+describe('a term\'s share of its intent\'s variance', () => {
+  type Terms = [use: string, weight: number][];
+  /** The share of each term of `attack`, in the order written, over two decisions of `s1`. */
+  const shares = (terms: Terms, { combine = 'sum', wait = '1.0', on = registry, take, goals = [] }: {
+    combine?: string; wait?: string; on?: Registry; take?: OptionQuery; goals?: unknown[];
+  } = {}) => {
+    const compiled = compileBehaviors(on, set({
+      b: { intents: { attack: { combine, terms: terms.map(([use, weight]) => ({ use, weight })) } }, scores: { wait }, goals },
     }));
-    const variance = (values: number[]) => {
-      const mean = values.reduce((a, b) => a + b, 0) / values.length;
-      return values.reduce((a, v) => a + (v - mean) ** 2, 0) / values.length;
-    };
-    const { dominance } = analyzeMatch(registry, scenario, log, geometric, { bind: { a: 'g' } });
-    expect(dominance[0].varianceShare).toBeCloseTo(
-      variance([Math.log(0.75) / 2, Math.log(1e-6) / 2, 0]) / variance([Math.sqrt(0.75), 0, 0]), 9);
+    const board = loadScenario(on, scenarioDoc());
+    const found = analyzeMatch(on, board, played(['flee', 'wait'], board, take, on), compiled, { bind: { a: 'b' } });
+    return found.dominance.map((d) => d.varianceShare);
+  };
+  const close = (found: number[], expected: number[]) => {
+    expect(found).toHaveLength(expected.length);
+    found.forEach((share, at) => expect(share).toBeCloseTo(expected[at], 12));
+  };
+
+  it('is over the dominance limit where one term alone decides', () => {
+    // `hurt` adds [1.5, 0] and `healthy` [0.125, 0.5]: variances 9/16 and 9/256.
+    const [hurt, healthy] = shares([['hurt', 2], ['healthy', 0.5]]);
+    expect(hurt).toBeGreaterThan(0.9);
+    close([hurt, healthy], [16 / 17, 1 / 17]);
+  });
+
+  it('is not inflated by options that score almost alike', () => {
+    // `hurt` adds [0.75, 0] and `healthy` [0.24975, 0.999], so the scores are [0.99975, 0.999, 0.9995]: variance
+    // under 1e-7, against 1/8 for what `hurt` adds.
+    const even = shares([['hurt', 1], ['healthy', 0.999]], { wait: '0.9995' });
+    close(even, [1 / (1 + 0.999 ** 2), 0.999 ** 2 / (1 + 0.999 ** 2)]);
+  });
+
+  it('is that of the score itself under `product`, so a veto counts for the score it takes away', () => {
+    // Of `sqrt(hurt * healthy)`, `hurt` gives the factors [sqrt(3)/2, 0] and `healthy` [1/2, 1].
+    // At its mean, `hurt` moves the scores by [sqrt(3)/8, -sqrt(3)/4], and `healthy` by [-sqrt(3)/8, 0].
+    close(shares([['hurt', 1], ['healthy', 1]], { combine: 'product' }), [5 / 6, 1 / 6]);
+  });
+
+  it('is exactly 0 for a term that never varies, whatever its weight', () => {
+    expect(shares([['hurt', 0.1], ['full', 7]])).toEqual([1, 0]);
+    expect(shares([['hurt', 0.1], ['full', 7]], { combine: 'product' })).toEqual([1, 0]);
+    expect(shares([['full', 1], ['none', 1]])).toEqual([0, 0]);
+  });
+
+  it('counts what differs between decisions only where another intent is offered', () => {
+    // `late` is 0 for both targets at the first decision and 1 at the second: variance 1/4, against 9/64 for `hurt`.
+    const terms: Terms = [['hurt', 1], ['late', 1]];
+    close(shares(terms), [9 / 25, 16 / 25]);
+    // With nothing but targets to choose between, `late` tells none of them apart.
+    const alone = compile({ kit: standardKit, base: ruleset(['attack']) });
+    expect(shares(terms, { on: alone, take: { intent: 'attack', params: { mark: 'rat' } } })).toEqual([1, 0]);
+  });
+
+  describe('where one decision has more options than another', () => {
+    const cat = { observe: { to: 'all.scout[0]', report: 'contact', key: "'cat'", with: { health: '1.0' }, subject: 'all.scout[0]' } };
+    const third = compile({ kit: standardKit, base: ruleset(undefined, [cat]) });
+    // `hurt` is [3/4, 0], then [3/4, 0, 0]: means 3/8 and 1/4, so 5/16 over the two decisions.
+    // Mean squares from it: 37/256, then 33/256. For `late`: 1/4 at each.
+    const terms: Terms = [['hurt', 1], ['late', 1]];
+
+    it('counts each decision once', () => close(shares(terms, { on: third }), [70 / 198, 128 / 198]));
+
+    it('counts a difference as much as the active goals leave of it', () => {
+      const goals = [{ name: 'calm', when: 'game.round > 0', scale: { attack: 0 } }];
+      close(shares(terms, { on: third, goals }), [37 / 101, 64 / 101]);
+    });
   });
 });
 

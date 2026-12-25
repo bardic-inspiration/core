@@ -78,53 +78,66 @@ helpers:
     params: { me: player }
     type: int
     value: "min(me.chips, reports.bets[0].fields.bet - me.staked)"
+  # The opponents who have not folded.
+  rivals:
+    params: { me: player }
+    type: list<player>
+    value: "all.player.filter(p, p.id != me.id && !p.folded)"
   # How likely the likeliest opponent still in is to push the price up.
   threat:
     params: { me: player }
     type: number
     value: >-
-      ([0.0] + all.player.filter(p, p.id != me.id && !p.folded && p.chips > 0)
+      ([0.0] + rivals(me).filter(p, p.chips > 0)
         .map(p, predict(p.id, 'raise') + predict(p.id, 'allIn'))).max()
   # How likely the opponents still in are to give up, on average.
   timid:
     params: { me: player }
     type: number
     value: >-
-      cel.bind(chances, all.player.filter(p, p.id != me.id && !p.folded && p.chips > 0).map(p, predict(p.id, 'fold')),
+      cel.bind(chances, rivals(me).filter(p, p.chips > 0).map(p, predict(p.id, 'fold')),
         chances.size() == 0 ? 0.0 : chances.sum() / double(chances.size()))
 
-# Each is a yes or no, at a threshold. Scores then differ by whole weights, so no two options are a hair apart.
 considerations:
   strong:
+    doc: Good enough to raise with. Top pair falls a little short of even.
     input: "strength()"
-    curve: { kind: step, threshold: 60 }
+    curve: { kind: logistic, k: 0.18, mid: 65 }
+  playable:
+    doc: Good enough to see more cards with.
+    input: "strength()"
+    curve: { kind: logistic, k: 0.12, mid: 50 }
   weak:
+    doc: Not good enough to pay for.
     input: "strength()"
-    curve: { kind: step, threshold: 45, low: 1, high: 0 }
+    curve: { kind: logistic, k: -0.12, mid: 45 }
   cheap:
-    doc: Whether calling costs under a fifth of the pot it makes.
+    doc: 1 when calling costs a tenth of the pot it makes, and 0 at two fifths, which takes a bet of twice the pot.
     params: { actor: player }
     input: "double(cost(actor)) / double(pot() + cost(actor))"
-    curve: { kind: step, threshold: 0.2, low: 1, high: 0 }
+    curve: { kind: linear, slope: -3.3, offset: 1.33 }
   menaced:
+    doc: 0 when no opponent is likelier than a quarter to raise, and 1 from seven twelfths.
     params: { actor: player }
     input: "threat(actor)"
-    curve: { kind: step, threshold: 0.1 }
-  safe:
-    params: { actor: player }
-    input: "threat(actor)"
-    curve: { kind: step, threshold: 0.1, low: 1, high: 0 }
+    curve: { kind: linear, slope: 3, offset: -0.75 }
   steal:
+    doc: 0 when opponents fold a tenth of the time, and 1 from seven twentieths.
     params: { actor: player }
     input: "timid(actor)"
-    curve: { kind: step, threshold: 0.15 }
+    curve: { kind: linear, slope: 4, offset: -0.4 }
+  few:
+    doc: 1 against one opponent still in, and 0 against three.
+    params: { actor: player }
+    input: "rivals(actor).size()"
+    curve: { kind: linear, slope: -0.5, offset: 1.5 }
 
 behaviors:
   shark:
     doc: >-
-      Tight: folds far more than a station and calls less. Bets in proportion to the pot when no one has, with a
-      strong hand or against opponents who tend to fold, calls a bet with a strong hand, and gives way to
-      opponents who have been raising.
+      Tight and careful: folds far more than a station and calls less. Raises with a strong hand, in proportion to
+      the pot, and sometimes with less against few opponents or ones who tend to fold. Calls with a middling hand
+      when it is cheap, and gives way with one to opponents who have been raising.
     memory:
       decay: { kind: exponential, halfLife: 8 }
     priors:
@@ -132,19 +145,19 @@ behaviors:
     intents:
       fold:
         terms:
-          - { use: weak, weight: 40 }
+          - { use: weak, weight: 50 }
           - { use: menaced, weight: 30 }
-      check: 10
+      check: 35
       call:
         terms:
-          - { use: strong, weight: 60 }
-          - { use: cheap, weight: 50 }
-          - { use: safe, weight: 50 }
+          - { use: playable, weight: 45 }
+          - { use: cheap, weight: 30 }
       raise:
         terms:
-          - { use: strong, weight: 20 }
+          - { use: strong, weight: 80 }
+          - { use: few, weight: 26 }
           - { use: steal, weight: 30 }
-      allIn: "strength() >= 80 ? 60 : 0"
+      allIn: "strength() >= 75 ? 90 : 0"
     chooseParam:
       raise:
         to: "reports.bets[0].fields.bet + floorDiv(pot() * strength(), 100)"
@@ -167,14 +180,14 @@ behaviors:
     intents:
       fold:
         terms:
-          - { use: weak, weight: 15 }
-          - { use: menaced, weight: 5 }
-      check: 5
-      call: 35
+          - { use: weak, weight: 35 }
+          - { use: cheap, weight: -35 }
+      check: 15
+      call: 30
       raise:
         terms:
-          - { use: strong, weight: 60 }
-          - { use: steal, weight: 5 }
+          - { use: strong, weight: 50 }
+          - { use: steal, weight: 40 }
       allIn: "strength() >= 60 ? 60 : 0"
     select: { mode: weighted, top: 3, temperature: 6 }
     chooseParam:
