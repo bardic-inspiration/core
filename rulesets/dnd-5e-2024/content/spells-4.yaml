@@ -179,12 +179,6 @@ entries:
   resilient-sphere:
     kind: spell
     fields: { classes: [wizard], name: Resilient Sphere, level: 4, school: abjuration, form: special, range: 30, material: true, save: dex, unwillingSave: true, concentration: true, lasts: 60 }
-  polymorph-beast:
-    kind: spell
-    fields: { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, variants: [wolf-stats], save: wis, crLimit: true,
-      concentration: true, lasts: 3600 }
-    links:
-      - { rel: calls, to: wolf-stats }
   planar-ally:
     kind: spell
     fields: { classes: [cleric], name: Planar Ally, level: 6, school: conjuration, form: special, range: 60, castSeconds: 600 }

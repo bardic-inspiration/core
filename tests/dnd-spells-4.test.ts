@@ -229,6 +229,17 @@ describe('Shillelagh', () => {
     expect(value(match, 'b', 'hp')).toBe(22 - 9);
   });
 
+  it('rolls a larger die as the caster grows', () => {
+    const die = (castsAs: number) => {
+      const match = duel(['shillelagh'], [15, 1, 1], { at: [2, 2] }, { wields: ['club'], fields: { castsAs } });
+      act(match, 'a', 'cast', { spell: 'shillelagh', target: 'a' });
+      act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
+      const roll = match.log.filter((e: any) => e.t === 'roll').slice(-1)[0] as any;
+      return [roll.n, roll.d];
+    };
+    expect([die(5), die(11), die(17)]).toEqual([[1, 10], [1, 12], [2, 6]]);
+  });
+
   it('ends if the caster lets go of the weapon', () => {
     const match = held();
     act(match, 'a', 'cast', { spell: 'shillelagh', target: 'a' });
@@ -238,6 +249,18 @@ describe('Shillelagh', () => {
     act(match, 'a', 'draw', { weapon: 'club' });
     act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
     expect((match.log.filter((e: any) => e.t === 'roll').slice(-1) as any[])[0].d).toBe(6);
+  });
+});
+
+describe('Protection from Evil and Good, on one already charmed', () => {
+  it('gives Advantage on new saves against it', () => {
+    const match = table(
+      [{ id: 'a', side: 'red', at: [1, 2], knows: ['protection-from-evil-and-good'], fields: { castsAs: 3 } }, { id: 'b', side: 'blue', at: at(6), fields: { creatureType: 'fiend' } }],
+      { initiative: [20, 1], entities: [...used(['protection-from-evil-and-good']), { id: 'water', kind: 'item', fields: { name: 'water', componentFor: 'protection-from-evil-and-good' } }, { id: 'spellbound', kind: 'effect', fields: { condition: 'charmed', source: 'b', ends: 'saveAtTurnEnd', save: 'wis', dc: 15 } }],
+        links: [{ rel: 'holds', from: 'a', to: 'water' }, { rel: 'affects', from: 'spellbound', to: 'a' }] },
+    );
+    act(match, 'a', 'cast', { spell: 'protection-from-evil-and-good', target: 'a' });
+    expect(fields(match, 'spellbound').saveEdge).toBe(1);
   });
 });
 

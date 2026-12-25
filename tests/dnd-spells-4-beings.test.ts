@@ -20,7 +20,7 @@ function party(spells: string[], others: Who[], more: Table = {}, a: Partial<Who
   const stats = others.flatMap((one) => (one.fields?.statBlock as string[] | undefined) ?? []);
   return table(
     [{ id: 'a', side: 'red', at: [1, 2], knows: spells, ...a, fields: { castsAs: 20, noMaterial: true, ...a.fields } }, ...others],
-    { initiative: [20, ...others.map((one) => (one.id === 's' ? 10 : 1))], ...more, entities: [...used([...spells.filter((id) => id !== 'disintegrate'), ...stats]), ...(more.entities ?? [])] },
+    { initiative: [20, ...others.map((one) => (one.id === 's' ? 10 : 1))], ...more, entities: [...used([...spells.filter((id) => id !== 'disintegrate' && id !== 'call'), ...stats]), ...(more.entities ?? [])] },
   );
 }
 const foe = (more: Partial<Who> = {}): Who => ({ id: 'b', side: 'blue', at: at(6), ...more });
@@ -68,9 +68,17 @@ describe('the Otherworldly Steed', () => {
   });
 
   it('has a Fly Speed only when a level 4 slot or higher calls it', () => {
-    const match = party([], [steed('fey'), foe()]);
-    expect(value(match, 's', 'curFly')).toBe(0);
-    expect(ask(match, `all.spell.size()`)).toBeGreaterThanOrEqual(0);
+    const call = {
+      id: 'call', kind: 'spell', fields: { name: 'call', level: 2, form: 'summon', range: 30, variants: ['steed-fey-stats'], lasts: 600 },
+    };
+    const fly = (slot: number) => {
+      const match = party(['call'], [foe()], {
+        entities: [...used(['steed-fey-stats']), call], links: [{ rel: 'calls', from: 'call', to: 'steed-fey-stats' }],
+      });
+      act(match, 'a', 'castSummon', { spell: 'call', variant: 'steed-fey-stats', slot, to: cell(2) });
+      return value(match, ask(match, 'all.creature.filter(c, c.steed).map(c, c.id)')[0], 'curFly');
+    };
+    expect([fly(2), fly(4)]).toEqual([0, 60]);
   });
 });
 
@@ -117,15 +125,22 @@ describe('Planar Binding', () => {
   });
 
   it('extends a summoning spell to match', () => {
-    const match = bind([1]);
-    expect(ongoing(match).map((w) => w.spell)).toContain('planar-binding');
+    const match = party(['planar-binding'], [foe({ fields: { creatureType: 'fiend' } })], {
+      rolls: [1],
+      entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: 'planar-binding' } }, { id: 'call', kind: 'spell', fields: { name: 'call', level: 3, form: 'special', lasts: 600 } }, { id: 'summons', kind: 'ongoing', fields: { spell: 'call', caster: 'a', level: 3, left: 100000 } }],
+      links: [{ rel: 'holds', from: 'a', to: 'gem' }, { rel: 'raises', from: 'summons', to: 'b' }],
+    });
+    act(match, 'a', 'beginCast', { spell: 'planar-binding' });
+    referee(match, 'a', 'advanceTime', { seconds: 3600 });
+    act(match, 'a', 'cast', { spell: 'planar-binding', target: 'b' });
+    expect(fields(match, 'summons').left).toBe(86400);
   });
 });
 
 describe('Polymorph', () => {
   const cast = () => {
-    const match = party(['polymorph-beast'], [foe({ fields: { cr: '1' } })], { rolls: [1] });
-    act(match, 'a', 'castShape', { spell: 'polymorph-beast', variant: 'wolf-stats', target: 'b' });
+    const match = party(['polymorph'], [foe({ fields: { cr: '1' } })], { rolls: [1] });
+    act(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
     return match;
   };
 
@@ -144,7 +159,7 @@ describe('Polymorph', () => {
 });
 
 describe('Shapechange', () => {
-  const circlet: Table = { entities: [{ id: 'circlet', kind: 'item', fields: { name: 'circlet', componentFor: 'shapechange' } }], links: [{ rel: 'holds', from: 'a', to: 'circlet' }] };
+  const circlet: Required<Pick<Table, 'entities' | 'links'>> = { entities: [{ id: 'circlet', kind: 'item', fields: { name: 'circlet', componentFor: 'shapechange' } }], links: [{ rel: 'holds', from: 'a', to: 'circlet' }] };
   const shaped = () => {
     const match = party(['shapechange', 'fire-bolt'], [foe()], circlet, { fields: { cr: '10', ability: { str: 10, dex: 10, con: 10, int: 18, wis: 16, cha: 14 } } });
     act(match, 'a', 'castShape', { spell: 'shapechange', variant: 'wolf-stats', target: 'a' });
@@ -162,9 +177,11 @@ describe('Shapechange', () => {
   });
 
   it('takes no Construct or Undead form', () => {
-    const match = shaped();
-    referee(match, 'a', 'assumeShape', { form: 'phantom-steed-stats', keeps: 'wildShape', temporary: 1, lasts: 0 });
-    expect(value(match, 'a', 'shaped')).toBe(true);
+    const golem = { id: 'golem', kind: 'statBlock', fields: { name: 'golem', creatureType: 'construct', size: 'huge', cr: '1', hitDice: 3, ac: 10, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 1 } } };
+    const match = party(['shapechange'], [foe()], { entities: [...circlet.entities!, golem], links: circlet.links }, { fields: { cr: '10' } });
+    act(match, 'a', 'castShape', { spell: 'shapechange', variant: 'wolf-stats', target: 'a' });
+    referee(match, 'a', 'assumeShape', { form: 'golem', keeps: 'shapechange', temporary: 1, lasts: 0 });
+    expect(value(match, 'a', 'curSize')).toBe('medium');
   });
 
   it('lets the caster choose whether what it holds drops or reshapes', () => {
@@ -207,7 +224,7 @@ describe('bringing back the dead', () => {
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
     referee(match, 'a', 'advanceTime', { seconds: wait });
-    referee(match, 'a', 'raiseDead', { spell, slot: spell === 'resurrection' ? 7 : 5, pool: 'slot', body: 'c' });
+    referee(match, 'a', 'raiseDead', { spell, slot: spell === 'resurrection' ? 7 : 5, pool: 'slot', body: 'c', via: '' });
     act(match, 'c', 'comeBack');
     return match;
   };
@@ -298,7 +315,7 @@ describe('Purify Food and Drink', () => {
       entities: [{ id: 'venom', kind: 'poison', fields: { name: 'venom', form: 'ingested', dc: 10 } }, { id: 'stew', kind: 'item', fields: { name: 'stew', toxin: ['venom'] } }],
       links: [{ rel: 'holds', from: 'a', to: 'stew' }],
     });
-    referee(match, 'a', 'purify', { dose: 'stew' });
+    referee(match, 'a', 'purify', { via: '', dose: 'stew' });
     expect(fields(match, 'stew').toxin).toEqual([]);
   });
 });
@@ -306,7 +323,7 @@ describe('Purify Food and Drink', () => {
 describe('Sending', () => {
   const send = (rolls: number[] = [], plane = 'material') => {
     const match = party(['sending'], [foe({ fields: { plane } })], { rolls });
-    referee(match, 'a', 'send', { target: 'b' });
+    referee(match, 'a', 'send', { via: '', target: 'b' });
     return match;
   };
   const told = (match: Match, report: string) => match.log.some((e: any) => e.t === 'observe' && e.report === report);
@@ -325,10 +342,23 @@ describe('Sending', () => {
 });
 
 describe('spells with rules already shared', () => {
-  it('ends all curses, and breaks Attunement to a cursed item that stays cursed', () => {
-    const match = party(['remove-curse'], [foe({ side: 'red' })], { entities: [{ id: 'ring', kind: 'item', fields: { name: 'ring', cursed: true, attunement: true } }], links: [{ rel: 'holds', from: 'b', to: 'ring' }] });
-    referee(match, 'b', 'hurt', { amount: 0, damageType: 'fire' });
-    act(match, 'a', 'cast', { spell: 'remove-curse', target: 'a' });
+  const item = { id: 'ring', kind: 'item', fields: { name: 'ring', cursed: true, attunement: true } };
+  const cure = (b: Partial<Who>) => {
+    const match = party(['remove-curse'], [foe({ side: 'red', at: [2, 2], ...b })], {
+      entities: [item, { id: 'hex', kind: 'effect', fields: { curse: 'demonic', source: 'b' } }],
+      links: [{ rel: 'holds', from: 'b', to: 'ring' }, { rel: 'affects', from: 'hex', to: 'b' }],
+    });
+    act(match, 'a', 'cast', { spell: 'remove-curse', target: 'b' });
+    return match;
+  };
+
+  it('ends all curses on a creature', () => {
+    expect(value(cure({}), 'b', 'effects')).toEqual([]);
+  });
+
+  it('breaks Attunement to a cursed item, which stays cursed', () => {
+    const match = cure({ fields: { attuned: ['ring'] } });
+    expect(fields(match, 'b').attuned).toEqual([]);
     expect(fields(match, 'ring').cursed).toBe(true);
   });
 

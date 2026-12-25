@@ -426,7 +426,7 @@ intents:
     doc: Take a Magic action to move Mislead's double up to twice its Speed.
     actor: creature
     params:
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 2 * reports.known[0].fields.speed).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+      to: { type: cell, in: "!reports.sustained.exists(r, r.fields.spell == 'mislead') ? [] : cellsWithin(reports.me[0].fields.pos, 2 * reports.known[0].fields.speed).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.action > 0
         && reports.sustained.exists(r, r.fields.spell == 'mislead')
@@ -476,6 +476,7 @@ intents:
       well the caster knows it and by what it holds of it, is watched by a sensor that follows it.
     actor: creature
     params:
+      via: { type: string, in: "['']" }
       target: { type: string, in: "['']" }
       known: { type: string, in: "['secondhand', 'firsthand', 'familiar']" }
       holding: { type: string, in: "['nothing', 'likeness', 'garment', 'body']" }
@@ -488,8 +489,11 @@ intents:
             do:
               - if: "!(who.id in actor.scryBlocked && actor.scryBlocked[who.id] > 0) && who.plane == actor.plane"
                 then:
+                  - call: source
+                    with: { caster: actor, via: via, spell: spell }
+                    as: { time: time, heard: heard, shown: shown, was: was, had: had }
                   - call: declare
-                    with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                    with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                     as: { works: works }
                   - if: works
                     then:
@@ -514,6 +518,8 @@ intents:
                             in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'scrying')"
                             do:
                               - set: { work.choices: "[who.id]" }
+                  - call: finish
+                    with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -521,13 +527,17 @@ intents:
     doc: Ruled by the GM. Watch a place the caster has seen with a fixed sensor, with no saving throw.
     actor: creature
     params:
+      via: { type: string, in: "['']" }
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     effects:
       - each: spell
         in: "all.spell.filter(s, s.id == 'scrying')"
         do:
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
           - call: declare
-            with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+            with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: works
             then:
@@ -536,6 +546,8 @@ intents:
                 in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'scrying')"
                 do:
                   - set: { work.imaged: "[at]" }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -543,6 +555,7 @@ intents:
     doc: Ruled by the GM. Cast Secret Chest on a chest the GM names, which goes to the Ethereal Plane.
     actor: creature
     params:
+      via: { type: string, in: "['']" }
       thing: { type: string, in: "['']" }
     effects:
       - each: spell
@@ -551,8 +564,11 @@ intents:
           - each: chest
             in: "all.thing.filter(t, t.id == thing)"
             do:
+              - call: source
+                with: { caster: actor, via: via, spell: spell }
+                as: { time: time, heard: heard, shown: shown, was: was, had: had }
               - call: declare
-                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:
@@ -561,6 +577,8 @@ intents:
                     in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'secret-chest')"
                     do:
                       - set: { work.choices: "[chest.id]" }
+              - call: finish
+                with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -568,7 +586,7 @@ intents:
     doc: Take a Magic action with the replica to recall a Secret Chest, or to send it back.
     actor: creature
     params:
-      way: { type: string, in: "['recall', 'send']" }
+      way: { type: string, in: "!reports.sustained.exists(r, r.fields.spell == 'secret-chest') ? [] : ['recall', 'send']" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'secret-chest')"
     effects:
       - each: work
@@ -588,7 +606,7 @@ intents:
       new area may be chosen once it is done.
     actor: creature
     params:
-      at: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      at: { type: string, contact: contact, in: "!reports.sustained.exists(r, r.fields.spell == 'move-earth') ? [] : reports.contact.map(c, c.key)" }
       way: { type: string, in: "['raise', 'lower']" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'move-earth')"
     effects:
@@ -612,14 +630,20 @@ intents:
     doc: Cast Move Earth.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'move-earth' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))" }
+      spell: { type: spell, in: "!('move-earth' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'move-earth' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
+      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
     effects:
       - set: { actor.action: "actor.action - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -627,9 +651,10 @@ intents:
     doc: Cast Passwall into a wall of wood, plaster or stone beside the caster, opening a passage 20 feet deep.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'passwall' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))" }
+      spell: { type: spell, in: "!('passwall' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'passwall' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
+      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
       way: { type: string, in: "['east', 'west', 'north', 'south', 'down']" }
     effects:
       - let:
@@ -642,8 +667,11 @@ intents:
         then:
           - let: { at: "faces[0]" }
           - set: { actor.action: "actor.action - 1" }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
           - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: works
             then:
@@ -662,6 +690,8 @@ intents:
                   - at: square
                     set: { terrain: "'open'" }
               - call: settle
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -709,13 +739,17 @@ intents:
       of the fight. Where they arrive is the GM's.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'plane-shift' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))" }
+      spell: { type: spell, in: "!('plane-shift' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'plane-shift' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
+      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
     effects:
       - set: { actor.action: "actor.action - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -729,6 +763,8 @@ intents:
               - let: { gone: "beside[n]" }
               - set: { gone.plane: "'away'" }
           - set: { actor.plane: "'away'" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

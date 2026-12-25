@@ -113,10 +113,27 @@ describe('Plant Growth', () => {
 
 describe('Private Sanctum', () => {
   const raise = () => {
-    const match = scene(['private-sanctum'], [], { space: { width: 40, height: 5, levels: 1 } });
-    rule(match, 'a', 'advanceTime', { seconds: 0 });
+    const match = scene(['private-sanctum', 'arcane-eye'], [], { space: { width: 60, height: 5, levels: 1 } });
+    rule(match, 'a', 'beginCast', { spell: 'private-sanctum', rite: false, slot: 4, pool: 'slot', via: '' });
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    act(match, 'a', 'castAt', { spell: 'private-sanctum', mark: 'b' });
     return match;
   };
+
+  it('surrounds its Cube with dark fog that blocks vision', () => {
+    const match = raise();
+    expect(ask(match, "range(60).exists(x, cellAt(cell(x, 2, 0)).obscure == 'heavy')")).toBe(true);
+  });
+
+  it('lets no Divination sensor appear inside it', () => {
+    const match = raise();
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    rule(match, 'a', 'advanceTime', { seconds: 0 });
+    expect(match.log.some((e: any) => e.t === 'signal' && e.name === 'spell.placed')).toBe(true);
+    act(match, 'a', 'castAt', { spell: 'arcane-eye', mark: 'b' });
+    expect(ongoing(match).map((w) => w.spell)).toEqual(['private-sanctum']);
+  });
 
   it('grows its Cube by 100 feet a slot level above 4', () => {
     expect(ask(raise(), `all.spell.filter(s, s.id == 'private-sanctum')[0].sizePerLevel`)).toBe(100);
@@ -209,7 +226,7 @@ describe('Project Image', () => {
 describe('Scrying', () => {
   const scry = (rolls: number[], known = 'firsthand', holding = 'nothing') => {
     const match = scene(['scrying'], rolls);
-    rule(match, 'a', 'scry', { target: 'b', known, holding });
+    rule(match, 'a', 'scry', { via: '', target: 'b', known, holding });
     rollSaves(match);
     return match;
   };
@@ -221,7 +238,7 @@ describe('Scrying', () => {
 
   it('watches a place with a fixed sensor', () => {
     const match = scene(['scrying']);
-    rule(match, 'a', 'scryPlace', { at: cell(8) });
+    rule(match, 'a', 'scryPlace', { via: '', at: cell(8) });
     expect(value(match, 'a', 'sensors')).toHaveLength(1);
   });
 
@@ -240,7 +257,7 @@ describe('Scrying', () => {
 describe('Secret Chest', () => {
   const hide = (rolls: number[] = []) => {
     const match = scene(['secret-chest'], rolls, { entities: [thing('box', 2)] });
-    rule(match, 'a', 'hideChest', { thing: 'box' });
+    rule(match, 'a', 'hideChest', { via: '', thing: 'box' });
     return match;
   };
   const lies = (match: Match) => fields(match, 'box').lies;

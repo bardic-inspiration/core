@@ -656,15 +656,19 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.id == 'meteor-swarm' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))" }
+          !('meteor-swarm' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'meteor-swarm'
+            && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
+      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     effects:
       - set: { actor.action: "actor.action - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -706,6 +710,8 @@ intents:
                 with: { thing: thing, amount: total, damageType: "'fire'" }
               - call: harmThing
                 with: { thing: thing, amount: more2, damageType: "'bludgeoning'" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 

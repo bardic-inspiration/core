@@ -292,7 +292,7 @@ intents:
     doc: A Fiend steed's Bonus Action, which Frightens a creature within 60 feet that fails a Wisdom save.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : reports.contact.map(c, c.key)" }
     gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
     effects:
       - each: foe
@@ -319,7 +319,7 @@ intents:
     doc: A Fey steed's Bonus Action, which teleports it with its rider up to 60 feet.
     actor: creature
     params:
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+      to: { type: cell, in: "reports.gift.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, 60).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: "reports.gift.exists(g, g.fields.gift == 'fey') && reports.me[0].fields.bonus > 0"
     effects:
       - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
@@ -338,7 +338,7 @@ intents:
     doc: A Celestial steed's Bonus Action, which restores 2d8 plus the spell's level to a creature within 5 feet.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
+      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
     gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
     effects:
       - each: patient
@@ -369,6 +369,7 @@ intents:
       the poison out.
     actor: creature
     params:
+      via: { type: string, in: "['']" }
       dose: { type: string, in: "['']" }
     effects:
       - each: spell
@@ -377,12 +378,17 @@ intents:
           - each: food
             in: "all.item.filter(i, i.id == dose && i.toxin.size() > 0 && all.creature.exists(c, atFeet(actor, c, 10) && c.holds.exists(h, h.id == i.id)))"
             do:
+              - call: source
+                with: { caster: actor, via: via, spell: spell }
+                as: { time: time, heard: heard, shown: shown, was: was, had: had }
               - call: declare
-                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:
                   - set: { food.toxin: "[]" }
+              - call: finish
+                with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -392,6 +398,7 @@ intents:
       planes it fails 5 times in 100.
     actor: creature
     params:
+      via: { type: string, in: "['']" }
       target: { type: string, in: "['']" }
     effects:
       - each: spell
@@ -400,8 +407,11 @@ intents:
           - each: who
             in: "all.creature.filter(c, c.id == target && c.id != actor.id)"
             do:
+              - call: source
+                with: { caster: actor, via: via, spell: spell }
+                as: { time: time, heard: heard, shown: shown, was: was, had: had }
               - call: declare
-                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:
@@ -421,6 +431,8 @@ intents:
                       - observe: { to: actor, report: undelivered, key: who.id, with: { to: who.id, why: why } }
                     else:
                       - observe: { to: who, report: summons, key: actor.id, with: { from: actor.id } }
+              - call: finish
+                with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -437,7 +449,7 @@ intents:
     doc: Push the walls of the Resilient Sphere it is in, which rolls up to half its Speed.
     actor: creature
     params:
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+      to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.enclosed.size() > 0"
     effects:
       - if: "fits(to, actor.takes, false) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
