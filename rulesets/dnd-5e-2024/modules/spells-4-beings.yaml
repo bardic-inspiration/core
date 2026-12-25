@@ -1,5 +1,458 @@
-# Spells from Mending to Shillelagh about the creatures they bring, bind, raise and change (SRD 5.2).
+# Spells from Mending to Shillelagh about the creatures they bring, bind, raise and change, and about what a creature
+# carries or says (SRD 5.2).
 format: 4
 module: { id: spells-4-beings, title: "Spells, Mending to Shillelagh: creatures" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, spells-4]
+requires: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, spells-4]
+
+globals:
+  lifeBond: { type: bool, default: false, doc: A spell of level 1 or higher is healing. }
+
+kinds:
+  creature:
+    fields:
+      giftSpent: { type: bool, default: false, carry: true, doc: Its Otherworldly Steed gift waits for a Long Rest. }
+      prayedFor: { type: bool, default: false, carry: true, doc: Prayer of Healing has helped it since its last Long Rest. }
+      blockedSenders: { type: "map<string,int>", default: {}, carry: true, doc: Seconds for which it hears no Sending from each. }
+      bornAs: { type: string, default: "", carry: true, doc: The species of the body Reincarnate made. }
+    derived:
+      steed: { type: bool, value: "self.statBlock.size() > 0 && self.statBlock[0].id.startsWith('steed-')" }
+      hpBoost: { sources: { steed: "self.steed ? 10 : 0" } }
+      muted: { sources: { taxed: "self.effects.size() > 0 && self.effects.exists(e, e.taxed)" } }
+
+  effect:
+    fields:
+      taxed: { type: bool, default: false, carry: true, doc: Resurrection taxes its caster until a Long Rest. }
+      fading: { type: int, default: 0, carry: true, doc: Seconds before a Phantom Steed is gone. }
+      boundFrom: { type: string, default: "", carry: true, doc: The side Planar Binding took a creature from. }
+      enclosed: { type: bool, default: false, carry: true, doc: It is inside a Resilient Sphere. }
+
+reports:
+  # The gift an Otherworldly Steed has, while it may use it.
+  gift:
+    recall: false
+    fields: { gift: string }
+  # What Sending's caster learns of a message that did not arrive.
+  undelivered:
+    fields: { to: string, why: string }
+  # Told to a creature shut in a Resilient Sphere.
+  enclosed:
+    recall: false
+    fields: { in: bool }
+  # A message from a creature that sent one, which the recipient may block.
+  summons:
+    fields: { from: string }
+
+reactions:
+  # Otherworldly Steed.
+  - on: creature.summoned
+    when: "creature.steed && work.level >= 4"
+    do:
+      - create:
+          kind: effect
+          as: wings
+          fields: { source: creature, grantsFly: 60 }
+      - link: { rel: affects, from: wings, to: creature }
+  - on: creature.told
+    when: "who.steed"
+    do:
+      - if: "!who.giftSpent"
+        then:
+          - observe: { to: who, report: gift, key: "'gift'", with: { gift: "string(who.statBlock[0].creatureType)" } }
+        else:
+          - withdraw: { to: who, report: gift, key: "'gift'" }
+  - on: rest.finished
+    when: "long && (creature.giftSpent || creature.prayedFor || creature.effects.size() > 0)"
+    do:
+      - set: { creature.giftSpent: false, creature.prayedFor: false }
+      - each: mark
+        in: "creature.effects.filter(e, e.taxed)"
+        do:
+          - destroy: mark
+  - on: spell.reaching
+    when: "level > 0 && spell.form == 'heal'"
+    do:
+      - set: { game.lifeBond: true }
+  - on: spell.aimed
+    when: "game.lifeBond"
+    do:
+      - set: { game.lifeBond: false }
+  - on: hp.gain
+    doc: A level 1+ spell that heals the steed's rider heals it too, when it is within 5 feet.
+    when: "game.lifeBond"
+    do:
+      - each: mount
+        in: "all.creature.filter(c, c.steed && c.id != target.id && c.seat == target.seat && !c.defeated && atFeet(c, target, 5))"
+        do:
+          - set: { game.lifeBond: false }
+          - call: heal
+            with: { target: mount, amount: amount }
+          - set: { game.lifeBond: true }
+
+  # Phantom Steed: when the spell ends it fades for a minute, and damage ends it.
+  - on: spell.ended
+    when: "spell.id == 'phantom-steed'"
+    do:
+      - each: beast
+        in: work.raises
+        do:
+          - set: { beast.side: caster.side }
+          - create:
+              kind: effect
+              as: mark
+              fields: { source: caster, fading: 60 }
+          - link: { rel: affects, from: mark, to: beast }
+  - on: time.passed
+    do:
+      - each: beast
+        in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.fading > 0))"
+        do:
+          - each: mark
+            in: "beast.effects.filter(e, e.fading > 0)"
+            do:
+              - if: "mark.fading <= seconds"
+                then:
+                  - destroy: mark
+                  - call: die
+                    with: { creature: beast }
+                else:
+                  - set: { mark.fading: "mark.fading - seconds" }
+  - on: damage.landed
+    when: "target.raisedBy.size() > 0 && target.raisedBy[0].spell.id == 'phantom-steed'"
+    do:
+      - call: endSpell
+        with: { work: "target.raisedBy[0]" }
+
+  # Planar Binding.
+  - on: spell.aimed
+    when: "spell.id == 'planar-binding' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { mark.boundFrom: target.side }
+      - set: { target.side: caster.side }
+      - each: mine
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - each: theirs
+            in: target.raisedBy
+            do:
+              - set: { theirs.left: mine.left }
+  - on: spell.ended
+    when: "spell.id == 'planar-binding'"
+    do:
+      - each: mark
+        in: work.upholds
+        do:
+          - each: who
+            in: mark.affects
+            do:
+              - set: { who.side: mark.boundFrom }
+
+  # Polymorph ends on a creature with no Temporary Hit Points left.
+  - on: damage.landed
+    when: "target.shaped && target.polymorphed && target.tempHp == 0 && !target.defeated"
+    do:
+      - call: endShape
+        with: { creature: target }
+
+  # Shapechange takes no Construct or Undead.
+  - on: form.taking
+    when: "creature.concentrating && all.ongoing.exists(w, w.caster == creature && w.spell.id == 'shapechange') && form.creatureType in ['construct', 'undead']"
+    do:
+      - let: { refused: true }
+  - on: spell.lasting
+    when: "spell.id == 'shapechange'"
+    do:
+      - if: "caster.wields.size() > 0"
+        then:
+          - prompt:
+              agent: caster
+              offer: [dropGear, reshapeGear]
+              as: { chose: drop }
+              default: { drop: false }
+          - if: chose
+            then:
+              - each: held
+                in: caster.wields
+                do:
+                  - unlink: { rel: wields, from: caster, to: held }
+
+  # Prayer of Healing.
+  - on: spell.aimed
+    when: "spell.id == 'prayer-of-healing' && !target.prayedFor && !target.dead"
+    do:
+      - set: { target.prayedFor: true }
+      - roll: { as: healed, n: "2 + max(0, level - 2)", d: 8 }
+      - call: shortBenefits
+        with: { creature: target }
+      - set: { game.lifeBond: true }
+      - call: heal
+        with: { target: target, amount: healed }
+      - set: { game.lifeBond: false }
+
+  # Reincarnate makes a new body of a species rolled on a d10, rerolling a 1.
+  - on: spell.aimed
+    when: "spell.id == 'reincarnate' && hit"
+    do:
+      - roll: { as: face, d: 10 }
+      - while: "face == 1"
+        do:
+          - roll: { as: next, d: 10 }
+          - let: { face: next }
+      - set:
+          target.bornAs: "['dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'human', 'orc', 'tiefling'][face - 2]"
+
+  # Resurrection of one long dead taxes its caster.
+  - on: spell.aimed
+    when: "spell.id == 'resurrection' && hit && target.deadFor >= 31536000"
+    do:
+      - create:
+          kind: effect
+          as: tax
+          fields: { source: caster, taxed: true }
+      - link: { rel: affects, from: tax, to: caster }
+  - on: d20.prepare
+    when: "roller.effects.size() > 0 && roller.effects.exists(e, e.taxed)"
+    do:
+      - let: { disadvantage: true }
+
+  # Sequester's target, if it is a creature, lies Unconscious and cannot be found.
+  - on: spell.aimed
+    when: "spell.id == 'sequester' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { mark.veils: true, mark.also: "'unconscious'" }
+          - emit: condition.gained
+            with: { target: target, condition: "'unconscious'" }
+
+  # Resilient Sphere: nothing passes it.
+  - on: spell.aimed
+    when: "spell.id == 'resilient-sphere' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { mark.enclosed: true }
+  - on: wound.incoming
+    when: "by.id != target.id && (target.effects.exists(e, e.enclosed) || by.effects.exists(e, e.enclosed))"
+    do:
+      - let: { amount: 0 }
+  - on: spell.reaching
+    when: "caster.id != target.id && (target.effects.exists(e, e.enclosed) || caster.effects.exists(e, e.enclosed))"
+    do:
+      - if: "spell.id == 'disintegrate' && target.effects.exists(e, e.enclosed)"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.spell.id == 'resilient-sphere' && w.upholds.exists(e, e.affects.exists(c, c.id == target.id)))"
+            do:
+              - call: endSpell
+                with: { work: work }
+      - let: { stopped: true }
+
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - if: "who.effects.exists(e, e.enclosed)"
+        then:
+          - observe: { to: who, report: enclosed, key: "'enclosed'", with: { in: true } }
+        else:
+          - withdraw: { to: who, report: enclosed, key: "'enclosed'" }
+
+  # Sending's blocks run out.
+  - on: time.passed
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.blockedSenders.size() > 0)"
+        do:
+          - each: k
+            in: who.blockedSenders.map(k, k)
+            do:
+              - set: { "who.blockedSenders[k]": "max(0, who.blockedSenders[k] - seconds)" }
+
+intents:
+  dropGear:
+    doc: Let what it holds drop as it changes shape.
+    actor: creature
+    returns: { drop: bool }
+    effects:
+      - let: { drop: true }
+
+  reshapeGear:
+    doc: Have its equipment change to fit the new form.
+    actor: creature
+    returns: { drop: bool }
+    effects:
+      - let: { drop: false }
+
+  fellGlare:
+    doc: A Fiend steed's Bonus Action, which Frightens a creature within 60 feet that fails a Wisdom save.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: foe
+        in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+          - call: savingThrow
+            with: { creature: foe, ability: "'wis'", dc: "summonerDc(actor)" }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - create:
+                  kind: effect
+                  as: mark
+                  fields: { condition: "'frightened'", source: actor, lastsNextTurn: true }
+              - link: { rel: affects, from: mark, to: foe }
+              - set: { game.lingering: "game.lingering + 1" }
+              - emit: condition.gained
+                with: { target: foe, condition: "'frightened'" }
+      - call: refresh
+        with: { who: actor }
+
+  feyStep:
+    doc: A Fey steed's Bonus Action, which teleports it with its rider up to 60 feet.
+    actor: creature
+    params:
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+    gate: "reports.gift.exists(g, g.fields.gift == 'fey') && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+      - let: { riders: actor.riders }
+      - call: arrive
+        with: { who: actor, to: to }
+      - each: rider
+        in: riders
+        do:
+          - set: { rider.pos: actor.pos, rider.mounted: true }
+          - link: { rel: rides, from: rider, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  healingTouch:
+    doc: A Celestial steed's Bonus Action, which restores 2d8 plus the spell's level to a creature within 5 feet.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
+    gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: patient
+        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+          - roll: { as: healed, n: 2, d: 8 }
+          - call: heal
+            with: { target: patient, amount: "healed + (actor.raisedBy.size() > 0 ? actor.raisedBy[0].level : 2)" }
+      - call: refresh
+        with: { who: actor }
+
+  prestidigitate:
+    doc: Light or snuff a candle, torch or small campfire within 10 feet, which the GM names.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      way: { type: string, in: "['light', 'snuff']" }
+    effects:
+      - each: fire
+        in: "all.thing.filter(t, t.id == thing && t.flammable && t.lies.exists(p, feetBetween(actor.pos, actor.takes, p, 1) <= 10))"
+        do:
+          - set: { fire.burning: "way == 'light'" }
+
+  purify:
+    doc: >-
+      Ruled by the GM. Cast Purify Food and Drink on a dose of poison in food or drink held within 10 feet, which takes
+      the poison out.
+    actor: creature
+    params:
+      dose: { type: string, in: "['']" }
+    effects:
+      - each: spell
+        in: "all.spell.filter(s, s.id == 'purify-food-and-drink')"
+        do:
+          - each: food
+            in: "all.item.filter(i, i.id == dose && i.toxin.size() > 0 && all.creature.exists(c, atFeet(actor, c, 10) && c.holds.exists(h, h.id == i.id)))"
+            do:
+              - call: declare
+                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                as: { works: works }
+              - if: works
+                then:
+                  - set: { food.toxin: "[]" }
+      - call: refresh
+        with: { who: actor }
+
+  send:
+    doc: >-
+      Ruled by the GM. Cast Sending to a creature, which may be anywhere. The message and reply are the players'; across
+      planes it fails 5 times in 100.
+    actor: creature
+    params:
+      target: { type: string, in: "['']" }
+    effects:
+      - each: spell
+        in: "all.spell.filter(s, s.id == 'sending')"
+        do:
+          - each: who
+            in: "all.creature.filter(c, c.id == target && c.id != actor.id)"
+            do:
+              - call: declare
+                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: "''", heard: true, shown: true }
+                as: { works: works }
+              - if: works
+                then:
+                  - let: { why: "''" }
+                  - if: "actor.id in who.blockedSenders && who.blockedSenders[actor.id] > 0"
+                    then:
+                      - let: { why: "'blocked'" }
+                    else:
+                      - if: "who.plane != actor.plane"
+                        then:
+                          - roll: { as: luck, d: 100 }
+                          - if: "luck <= 5"
+                            then:
+                              - let: { why: "'lost'" }
+                  - if: "why != ''"
+                    then:
+                      - observe: { to: actor, report: undelivered, key: who.id, with: { to: who.id, why: why } }
+                    else:
+                      - observe: { to: who, report: summons, key: actor.id, with: { from: actor.id } }
+      - call: refresh
+        with: { who: actor }
+
+  blockSender:
+    doc: Block a sender from reaching it with Sending for 8 hours.
+    actor: creature
+    params:
+      from: { type: string, in: "reports.summons.map(r, r.key)" }
+    effects:
+      - set: { "actor.blockedSenders[from]": 28800 }
+      - withdraw: { to: actor, report: summons, key: from }
+
+  rollSphere:
+    doc: Push the walls of the Resilient Sphere it is in, which rolls up to half its Speed.
+    actor: creature
+    params:
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.enclosed.size() > 0"
+    effects:
+      - if: "fits(to, actor.takes, false) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.pos: to }
+          - call: settle
+      - call: refresh
+        with: { who: actor }
+
+functions:
+  summonerDc:
+    doc: The save DC of the creature that called a steed, the caster on its seat.
+    params: { steed: creature }
+    type: int
+    value: "cel.bind(of, all.creature.filter(c, c.seat == steed.seat && !c.steed && c.spellcaster), of.size() > 0 ? of[0].spellDc : 10)"
+
+menus:
+  turn: [fellGlare, feyStep, healingTouch, rollSphere, blockSender]

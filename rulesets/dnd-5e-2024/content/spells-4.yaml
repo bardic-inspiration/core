@@ -147,3 +147,84 @@ entries:
     kind: spell
     fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 6, chooses: true, shroud: heavy, undispellable: true,
       triggers: [enter], onAppear: false, save: dex, lasts: 600 }
+  # Creatures, and what is done for and to them.
+  mending:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, sorcerer, wizard], name: Mending, level: 0, school: transmutation, form: special, reach: touch, material: true, castSeconds: 60 }
+  message:
+    kind: spell
+    fields: { classes: [bard, druid, sorcerer, wizard], name: Message, level: 0, school: transmutation, form: special, range: 120, verbal: false, material: true }
+  prestidigitation:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Prestidigitation, level: 0, school: transmutation, form: own, range: 10 }
+  purify-food-and-drink:
+    kind: spell
+    fields: { classes: [cleric, druid, paladin], name: Purify Food and Drink, level: 1, school: transmutation, form: own, range: 10, ritual: true }
+  pass-without-trace:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: self, friendly: true, material: true, checkBonus: 10, skills: [stealth],
+      concentration: true, lasts: 3600 }
+  prayer-of-healing:
+    kind: spell
+    fields: { classes: [cleric, paladin], name: Prayer of Healing, level: 2, school: abjuration, form: special, range: 30, targets: 5, somatic: false, friendly: true, dice: 2, die: 8, dicePerLevel: 1,
+      castSeconds: 600 }
+  phantom-steed:
+    kind: spell
+    fields: { classes: [wizard], name: Phantom Steed, level: 3, school: illusion, form: summon, range: 30, variants: [phantom-steed-stats], outlives: true, castSeconds: 60, ritual: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: phantom-steed-stats }
+  sending:
+    kind: spell
+    fields: { classes: [bard, cleric, wizard], name: Sending, level: 3, school: divination, form: own, material: true }
+  resilient-sphere:
+    kind: spell
+    fields: { classes: [wizard], name: Resilient Sphere, level: 4, school: abjuration, form: special, range: 30, material: true, save: dex, unwillingSave: true, concentration: true, lasts: 60 }
+  polymorph-beast:
+    kind: spell
+    fields: { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, variants: [wolf-stats], save: wis, crLimit: true,
+      concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+  planar-ally:
+    kind: spell
+    fields: { classes: [cleric], name: Planar Ally, level: 6, school: conjuration, form: special, range: 60, castSeconds: 600 }
+  planar-binding:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Planar Binding, level: 5, school: abjuration, form: special, range: 60, material: true, component: true,
+      consumesComponent: true, save: cha, unwillingSave: true, types: [celestial, elemental, fey, fiend], castSeconds: 3600, lasts: 86400,
+      lastsBySlot: { "6": 864000, "7": 2592000, "8": 15552000, "9": 31622400 } }
+  reincarnate:
+    kind: spell
+    fields: { classes: [druid], name: Reincarnate, level: 5, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
+      longCast: true, deadWithin: 864000, needsBody: false, restoresParts: true }
+  seeming:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, lasts: 28800 }
+  resurrection:
+    kind: spell
+    fields: { classes: [bard, cleric], name: Resurrection, level: 7, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
+      longCast: true, deadWithin: 3153600000, restoresParts: true, neutralizesPoison: true, ordeal: 4 }
+  sequester:
+    kind: spell
+    fields: { classes: [wizard], name: Sequester, level: 7, school: transmutation, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true,
+      applies: invisible, endsOn: [anyDamage], lasts: 3153600000 }
+  shapechange:
+    kind: spell
+    fields: { classes: [druid, wizard], name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, material: true, component: true, variants: [wolf-stats], crLimit: true,
+      shapeKeeps: shapechange, concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+  # What Phantom Steed calls: a Riding Horse with a Speed of 100 feet.
+  phantom-steed-stats:
+    kind: statBlock
+    fields: { name: Phantom Steed, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
+  # The Otherworldly Steed that Find Steed calls, as a level 2 slot makes it: one for each creature type.
+  steed-celestial-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Celestial)", creatureType: celestial, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+  steed-fey-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Fey)", creatureType: fey, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+  steed-fiend-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Fiend)", creatureType: fiend, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
