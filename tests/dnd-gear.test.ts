@@ -217,7 +217,7 @@ describe('thrown gear', () => {
 });
 
 /** `b` steps one square towards x = `to`, from 3. */
-const step = (match: Match, x: number) => act(match, 'b', 'move', { to: { x, y: 2, z: 0 } });
+const step = (match: Match, x: number) => act(match, 'b', 'move', { mode: 'walk', to: { x, y: 2, z: 0 } });
 const spread = (match: Match, name: string, x = 3) => {
   act(match, 'a', 'spread', { item: name, at: { x, y: 2, z: 0 } });
   act(match, 'a', 'endTurn', {});
@@ -476,5 +476,114 @@ describe('Basic Poison', () => {
     expect(value(match, 'a', 'effects[0].shots')).toBe(3);
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     expect(value(match, 'a', 'effects.size()')).toBe(0);
+  });
+});
+
+/** A yard with a ledge two levels up over its east half: `b` stands at its west edge. */
+const LEGEND = { '.': {}, '#': { terrain: 'rock' } };
+const drawn = (...levels: string[]) => ({ legend: LEGEND, rows: [...levels].reverse().map((row) => [row]), levels: levels.length + 4 });
+const climb = (match: Match, mode: string, x: number, z: number) => act(match, 'b', 'move', { mode, to: { x, y: 0, z } });
+/** Where the next decision could walk. */
+const walks = (match: Match) => {
+  rollSaves(match);
+  return match.request().options.filter((o) => o.params.mode === 'walk').map((o) => { const { x, z } = o.params.to as { x: number; z: number }; return `${x},${z}`; });
+};
+
+describe("a Climber's Kit", () => {
+  // A ledge 30 feet up, over open ground.
+  const tower = drawn('........', ...Array(5).fill('....####'), '....####');
+  const roped = (rolls: number[] = []) => {
+    const match = table([{ id: 'b', at: [4, 0, 6], fields: { hitDice: 40 } }, { id: 'a', at: [0, 0, 0] }],
+      { entities: from('climbers-kit'), links: holds('b', 'climbers-kit'), space: tower, rolls });
+    act(match, 'b', 'anchor', { item: 'climbers-kit' });
+    return match;
+  };
+
+  it('anchors with a Utilize action, and lets its wearer move no more than 25 feet off', () => {
+    const match = kit(['climbers-kit'], {}, { at: [12, 2] });
+    act(match, 'a', 'anchor', { item: 'climbers-kit' });
+    expect([fields(match, 'a').anchor, fields(match, 'a').action]).toEqual([[{ x: 1, y: 2, z: 0 }], 0]);
+    for (const x of [2, 3, 4, 5, 6]) act(match, 'a', 'move', { mode: 'walk', to: { x, y: 2, z: 0 } });
+    const onward = choices(match, 'move', 'to') as { x: number }[];
+    expect([fields(match, 'a').movement, Math.max(...onward.map((to) => to.x))]).toEqual([5, 6]);
+  });
+
+  it('stops a fall 25 feet below the anchor, with the damage of what was fallen', () => {
+    const match = roped([3, 3]);
+    climb(match, 'walk', 3, 6);
+    expect([fields(match, 'b').pos.z, lost(match)]).toEqual([1, 6]);
+    expect(value(match, 'b', 'heldUp')).toBe(true);
+  });
+
+  it('is undone as a Bonus Action, which drops whoever hangs from it', () => {
+    const match = roped([3, 3, 1]);
+    climb(match, 'walk', 3, 6);
+    act(match, 'b', 'unanchor', {});
+    expect([fields(match, 'b').anchor, fields(match, 'b').bonus, fields(match, 'b').pos.z]).toEqual([[], 0, 0]);
+  });
+});
+
+describe('a Ladder', () => {
+  const yard = drawn('........', '....####', '....####');
+  const raised = (a: [number, number, number], space = yard) => {
+    const match = table([{ id: 'b', at: [2, 0, 0] }, { id: 'a', at: a }], { entities: from('ladder'), links: holds('b', 'ladder'), space });
+    act(match, 'b', 'raiseLadder', { item: 'ladder', at: { x: 3, y: 0, z: 0 } });
+    return match;
+  };
+
+  it('stands 10 feet tall, and going up it takes climbing', () => {
+    const match = raised([6, 0, 2]);
+    climb(match, 'walk', 3, 0);
+    expect(walks(match)).not.toContain('3,1');
+    climb(match, 'climb', 3, 1);
+    // 5 feet, and 5 more for climbing with no Climb Speed.
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 3, y: 0, z: 1 }, 15]);
+    // Up past the lip, and off the ladder onto the ledge.
+    climb(match, 'climb', 3, 2);
+    climb(match, 'walk', 4, 2);
+    expect([fields(match, 'b').pos, lost(match)]).toEqual([{ x: 4, y: 0, z: 2 }, 0]);
+  });
+
+  it('is taken up again, and drops whoever is on it', () => {
+    // Nothing else to hold on to.
+    const match = raised([4, 0, 0], drawn('........', '........', '........'));
+    climb(match, 'walk', 3, 0);
+    climb(match, 'climb', 3, 1);
+    act(match, 'b', 'endTurn', {});
+    rule(match, 'a', 'takeLadder', { at: { x: 3, y: 0, z: 1 } });
+    expect([patches(match), value(match, 'a', 'holds.map(i, i.id)'), fields(match, 'b').pos.z]).toEqual([0, ['ladder'], 0]);
+  });
+});
+
+describe('gear and big creatures', () => {
+  // `b` is Large: it takes 2 squares on a side.
+  const large = (names: string[], rolls: number[], at: [number, number] = [4, 2]) =>
+    kit(names, { at: [2, 2] }, { at, fields: { size: 'large', hitDice: 20 } }, { rolls });
+
+  it('springs a hazard under any square of a Large creature', () => {
+    // `b` enters the Caltrops with a square other than the one it is placed by.
+    const match = large(['caltrops'], [2], [4, 1]);
+    spread(match, 'caltrops');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 3, y: 1, z: 0 } });
+    expect([lost(match), value(match, 'b', 'pace')]).toEqual([1, 0]);
+  });
+
+  it('reaches a Large creature by its nearest square with a thrown flask', () => {
+    // Its anchor is 20 feet off and its nearest square 15.
+    const match = kit(['acid'], { at: [7, 2] }, { at: [3, 2], fields: { size: 'large', hitDice: 20 } });
+    expect(choices(match, 'throwItem', 'target')).toContain('b');
+  });
+
+  it('measures a throw up to a height', () => {
+    const up = (z: number) => kit(['acid'], {}, { at: [2, 2, z], fields: { hitDice: 20 } });
+    expect(choices(up(4), 'throwItem', 'target')).toEqual(['b']);
+    expect(choices(up(5), 'throwItem', 'target') ?? []).toEqual([]);
+  });
+
+  it('leaves one that flies over a hazard alone', () => {
+    const match = kit(['caltrops'], { at: [2, 2] }, { at: [4, 2], fields: { flySpeed: 30, hold: 'flying', hitDice: 20 } });
+    spread(match, 'caltrops');
+    act(match, 'b', 'move', { mode: 'fly', to: { x: 3, y: 2, z: 0 } });
+    expect([fields(match, 'b').pos.x, lost(match)]).toEqual([3, 0]);
   });
 });

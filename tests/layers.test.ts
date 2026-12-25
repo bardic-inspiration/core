@@ -12,7 +12,7 @@ import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScen
 const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
 const modules = () => listedModules(base(), readProject('rulesets/dnd-5e-2024').modules);
 const build = (extensions: unknown[]) => compile({ kit: loadKit(), base: base(), modules: modules(), extensions });
-const extension = (body: Record<string, unknown>, wants = '0.13.0') => ({
+const extension = (body: Record<string, unknown>, wants = '0.14.0') => ({
   format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024', version: wants }, ...body,
 });
 

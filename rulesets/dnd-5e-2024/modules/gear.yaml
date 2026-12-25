@@ -2,7 +2,7 @@
 # What a creature wears, wields and carries is `equipment`.
 format: 4
 module: { id: gear, title: Using equipment }
-ruleset: { id: dnd-5e-2024, version: 0.13.0 }
+ruleset: { id: dnd-5e-2024, version: 0.14.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -49,6 +49,11 @@ globals:
   aidHelped: { type: bool, default: false }
 
 functions:
+  onPatch:
+    doc: Whether any cell of a space there is one of the cells.
+    params: { at: cell, side: int, cells: list<cell> }
+    type: bool
+    value: "cells.exists(c, within(c, at, side))"
   usable:
     doc: Whether what needs Attunement or wearing works for the creature now, and an application that takes time is not made on its turn.
     params: { who: creature, it: item }
@@ -81,6 +86,8 @@ kinds:
       craftCost: { type: int, default: 0, doc: "Its raw materials in Copper Pieces, when its price or rarity doesn't set them." }
       consumable: { type: bool, default: false, doc: Using it uses it up. }
       administer: { type: bool, default: false, doc: It may be given to another within 5 feet. }
+      anchors: { type: bool, default: false, doc: "Its wearer can rope itself to where it is, as with a Climber's Kit." }
+      ladder: { type: bool, default: false, doc: "A ladder, which stands 10 feet tall." }
       command: { type: bool, default: false, doc: "A command word works it, so its user must be able to speak." }
       applySeconds: { type: int, default: 0, doc: "The time applying it takes, as an oil's." }
       healDice: { type: int, default: 0 }
@@ -244,6 +251,7 @@ kinds:
       imposes: { type: condition, default: none }
       halts: { type: bool, default: false }
       tethers: { type: bool, default: false }
+      ladder: { type: bool, default: false, doc: A ladder stood in these cells. }
       escapeDc: { type: int, default: 0 }
       escapeSkill: { type: skill, default: athletics }
       escapeDamage: { type: int, default: 0 }
@@ -270,6 +278,8 @@ reports:
       cost: useCost
       ready: bool
       administer: bool
+      anchors: bool
+      ladder: bool
       throwRange: int
       spreadRange: int
       binds: bool
@@ -355,7 +365,7 @@ reactions:
     doc: Perfume helps Persuade an Indifferent Humanoid within 5 feet.
     when: "test == 'check' && 'persuasion' in skills && roller.effects.exists(e, e.perfumed)"
     do:
-      - if: "all.creature.exists(c, c.id == game.other && c.attitude == 'indifferent' && c.ownCreatureType == 'humanoid' && distance(c.pos, roller.pos) <= 5)"
+      - if: "all.creature.exists(c, c.id == game.other && c.attitude == 'indifferent' && c.ownCreatureType == 'humanoid' && atFeet(c, roller, 5))"
         then:
           - let: { advantage: true }
 
@@ -411,7 +421,7 @@ reactions:
   - on: creature.entered
     do:
       - each: spot
-        in: "all.patch.filter(p, creature.pos in p.cells && !(from in p.cells))"
+        in: "all.patch.filter(p, onPatch(creature.pos, creature.takes, p.cells) && !onPatch(from, creature.takes, p.cells))"
         do:
           - call: spring
             with: { creature: creature, patch: spot }
@@ -419,7 +429,7 @@ reactions:
     doc: Burning oil also burns whoever ends a turn in it.
     do:
       - each: spot
-        in: "all.patch.filter(p, p.burning && actor.pos in p.cells)"
+        in: "all.patch.filter(p, p.burning && !actor.riding && onPatch(actor.pos, actor.takes, p.cells))"
         do:
           - call: spring
             with: { creature: actor, patch: spot }
@@ -447,7 +457,7 @@ reactions:
           - each: bearer
             in: >-
               all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
-                && c.activeItems.exists(i, i.catches) && distance(c.pos, target.pos) <= 5)
+                && c.activeItems.exists(i, i.catches) && atFeet(c, target, 5))
             do:
               - if: "redirected == ''"
                 then:
@@ -550,7 +560,7 @@ reactions:
           - each: it
             in: "all.item.filter(i, i.id in owner.attuned)"
             do:
-              - let: { far: "!owner.holds.exists(h, h.id == it.id) && !owner.holds.exists(h, h.contains.exists(j, j.id == it.id)) && (it.away || all.creature.exists(c, c.holds.exists(h, h.id == it.id) && distance(c.pos, owner.pos) > 100))" }
+              - let: { far: "!owner.holds.exists(h, h.id == it.id) && !owner.holds.exists(h, h.contains.exists(j, j.id == it.id)) && (it.away || all.creature.exists(c, c.holds.exists(h, h.id == it.id) && !atFeet(c, owner, 100)))" }
               - set: { it.apart: "far ? it.apart + seconds : 0" }
               - if: "it.apart >= 86400 || !meetsAttunement(owner, it)"
                 then:
@@ -649,6 +659,8 @@ procedures:
             cost: item.useCost
             ready: "item.ready && usable(who, item)"
             administer: item.administer
+            anchors: item.anchors
+            ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
             binds: "item.bindDc > 0"
@@ -818,7 +830,9 @@ procedures:
     doc: What is spread on the ground works on a creature in it, once a turn.
     params: { creature: creature, patch: patch }
     do:
-      - if: "!creature.defeated && !(patch.id in creature.hazarded) && (patch.burning || !patch.oil)"
+      - if: >-
+          !patch.ladder && !creature.defeated && !creature.riding && !(patch.id in creature.hazarded)
+            && (patch.burning || (!patch.oil && creature.hold == 'ground'))
         then:
           - set: { creature.hazarded: "creature.hazarded + [patch.id]" }
           - if: patch.burning
@@ -850,7 +864,7 @@ procedures:
                     then:
                       - create: { kind: effect, as: stopped, fields: { source: creature, ends: "'sourceTurnStart'", speedBonus: -1000 } }
                       - link: { rel: affects, from: stopped, to: creature }
-                      - set: { creature.movement: 0 }
+                      - set: { creature.movement: "min(0, creature.movement)" }
                   - if: patch.tethers
                     then:
                       - create:
@@ -866,7 +880,7 @@ procedures:
                             othersFree: true
                             item: "patch.lays.size() > 0 ? patch.lays[0].id : ''"
                       - link: { rel: affects, from: caught, to: creature }
-                      - set: { creature.movement: 0 }
+                      - set: { creature.movement: "min(0, creature.movement)" }
                       - destroy: patch
 
   harmItem:
@@ -1173,8 +1187,10 @@ intents:
           - each: victim
             in: "all.creature.filter(c, c.id == target)"
             do:
-              - let: { thrown: "distance(actor.pos, victim.pos) > 5" }
-              - if: "(thrown ? !blade.thrown && !blade.ranged : blade.ranged) && distance(actor.pos, victim.pos) <= 60"
+              - let: { thrown: "!atFeet(actor, victim, 5)" }
+              - if: >-
+                  (thrown ? !blade.thrown && !blade.ranged : blade.ranged) && atFeet(actor, victim, 60)
+                    && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)
                 then:
                   - call: attackSpend
                     with: { who: actor }
@@ -1209,8 +1225,9 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.key == reports.known[0].fields.self
-            || (reports.gear.exists(g, g.key == item && g.fields.administer) && distance(c.fields.pos, reports.me[0].fields.pos) <= 5)).map(c, c.key)
+            || (reports.gear.exists(g, g.key == item && g.fields.administer) && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(c, c.key)
     gate: >-
+      !reports.me[0].fields.crowded &&
       cel.bind(me, reports.me[0].fields,
         cel.bind(cost, reports.gear.filter(g, g.key == item)[0].fields.cost,
           cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : me.action > 0)))
@@ -1221,7 +1238,7 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && distance(actor.pos, whom.pos) <= 5))"
+              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && atFeet(actor, whom, 5)))"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }
@@ -1236,6 +1253,7 @@ intents:
   endEffect:
     doc: End what an item it holds is doing, early.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1275,8 +1293,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.key != reports.known[0].fields.self
-            && distance(c.fields.pos, reports.me[0].fields.pos) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
-    gate: "reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0"
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
+    gate: "!reports.me[0].fields.crowded && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0)"
     effects:
       - each: thing
         in: "targets(item)"
@@ -1284,7 +1302,7 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "distance(actor.pos, victim.pos) <= thing.throwRange && lineOfSight(actor.pos, victim.pos)"
+              - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
                   - call: attackSpend
                     with: { who: actor }
@@ -1295,9 +1313,12 @@ intents:
                       - if: "!saved"
                         then:
                           - set: { game.saveAgainst: "thing.restrains ? 'restrained' : thing.imposes" }
+                          - call: shelter
+                            with: { from: actor.pos, side: actor.takes, target: victim }
                           - call: savingThrow
                             with: { creature: victim, ability: "'dex'", dc: "8 + actor.mod['dex'] + actor.pb" }
                             as: { saved: saved }
+                          - set: { game.saveCover: 0 }
                           - set: { game.saveAgainst: "'none'" }
                       - if: "!saved"
                         then:
@@ -1334,6 +1355,7 @@ intents:
   spread:
     doc: Spread or set what it holds over squares near it, as a Utilize action.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1341,19 +1363,22 @@ intents:
         in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.spreadRange > 0 && !g.fields.contained).map(g, g.key) : []"
       at:
         type: cell
-        in: "cellsWithin(reports.me[0].fields.pos, reports.gear.filter(g, g.key == item)[0].fields.spreadRange)"
+        in: >-
+          cel.bind(me, reports.me[0].fields, cel.bind(far, reports.gear.filter(g, g.key == item)[0].fields.spreadRange,
+            cellsWithin(me.pos, far + (me.takes - 1) * 5).filter(p, fits(p, 1, false) && rests(p, 1)
+              && feetBetween(me.pos, me.takes, p, 1) <= far && clearLine(me.pos, me.takes, p, 1))))
     effects:
       - each: thing
         in: "targets(item)"
         do:
-          - if: "actor.action > 0 && distance(actor.pos, at) <= thing.spreadRange"
+          - if: "actor.action > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= thing.spreadRange"
             then:
               - set: { actor.action: "actor.action - 1" }
               - create:
                   kind: patch
                   as: laid
                   fields:
-                    cells: "thing.spreadWidth == 2 ? [at, at.offset(1, 0, 0), at.offset(0, 1, 0), at.offset(1, 1, 0)] : [at]"
+                    cells: "(thing.spreadWidth == 2 ? [at, at.offset(1, 0, 0), at.offset(0, 1, 0), at.offset(1, 1, 0)] : [at]).filter(c, fits(c, 1, false) && rests(c, 1))"
                     saveDc: thing.spreadDc
                     harmDice: "thing.oils ? 0 : thing.harmDice"
                     harmDie: thing.harmDie
@@ -1375,6 +1400,7 @@ intents:
   bind:
     doc: Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1385,7 +1411,7 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.key != reports.known[0].fields.self
-            && distance(c.fields.pos, reports.me[0].fields.pos) <= 5).map(c, c.key)
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
       legs: { type: bool, in: "[false, true]" }
     effects:
       - each: thing
@@ -1395,7 +1421,7 @@ intents:
             in: "targets(target)"
             do:
               - if: >-
-                  actor.action > 0 && distance(actor.pos, victim.pos) <= 5
+                  actor.action > 0 && atFeet(actor, victim, 5)
                     && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
                 then:
@@ -1419,13 +1445,13 @@ intents:
         contact: bound
         in: >-
           reports.me[0].fields.able ? reports.bound.filter(b, b.key == reports.known[0].fields.self
-            || (b.fields.others && reports.contact.exists(c, c.key == b.key && distance(c.fields.pos, reports.me[0].fields.pos) <= 5))).map(b, b.key) : []
-    gate: "reports.me[0].fields.action > 0"
+            || (b.fields.others && reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0"
     effects:
       - each: caught
         in: "targets(who)"
         do:
-          - if: "actor.action > 0 && (caught == actor || distance(actor.pos, caught.pos) <= 5)"
+          - if: "actor.action > 0 && (caught == actor || atFeet(actor, caught, 5))"
             then:
               - let: { done: false }
               - each: tie
@@ -1453,7 +1479,7 @@ intents:
   burst:
     doc: An action and a Strength (Athletics) check to break what binds it, which destroys it.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.bound.exists(b, b.key == reports.known[0].fields.self && b.fields.burstable)"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.bound.exists(b, b.key == reports.known[0].fields.self && b.fields.burstable)"
     effects:
       - let: { done: false }
       - each: tie
@@ -1485,8 +1511,8 @@ intents:
         contact: bound
         in: >-
           reports.me[0].fields.able && reports.gear.exists(g, g.fields.tool == 'thieves') ? reports.bound.filter(b, b.fields.lockable
-            && (b.key == reports.known[0].fields.self || reports.contact.exists(c, c.key == b.key && distance(c.fields.pos, reports.me[0].fields.pos) <= 5))).map(b, b.key) : []
-    gate: "reports.me[0].fields.action > 0"
+            && (b.key == reports.known[0].fields.self || reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0"
     effects:
       - each: caught
         in: "targets(who)"
@@ -1535,6 +1561,7 @@ intents:
   utilize:
     doc: One task with a tool or piece of gear it holds, as a Utilize action.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1563,7 +1590,7 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.key == reports.known[0].fields.self
-            || (task == 'modifyFootwear' && distance(c.fields.pos, reports.me[0].fields.pos) <= 5)).map(c, c.key)
+            || (task == 'modifyFootwear' && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(c, c.key)
     effects:
       - each: thing
         in: "targets(item)"
@@ -1594,7 +1621,7 @@ intents:
                         with:
                           creature: actor
                           feet: thing.soundFeet
-                          heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && distance(c.pos, actor.pos) <= thing.soundFeet).map(c, c.id)"
+                          heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && atFeet(c, actor, thing.soundFeet)).map(c, c.id)"
                   - emit: task.done
                     with: { creature: actor, task: task, success: success }
       - call: refresh
@@ -1603,6 +1630,7 @@ intents:
   light:
     doc: Light what burns, with a tinderbox, as a Bonus Action.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1621,6 +1649,7 @@ intents:
   putOut:
     doc: Put out what burns, as a Utilize action. What is left of it burns when lit again.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1639,6 +1668,7 @@ intents:
   coat:
     doc: Coat a weapon, or three pieces of ammunition, as a Bonus Action.
     actor: creature
+    gate: "!reports.me[0].fields.crowded"
     params:
       item:
         type: string
@@ -1787,7 +1817,7 @@ intents:
       at: { type: cell, in: "[]" }
     effects:
       - each: spot
-        in: "all.patch.filter(p, !p.oil && at in p.cells)"
+        in: "all.patch.filter(p, !p.oil && !p.ladder && at in p.cells)"
         do:
           - call: passTime
             with: { seconds: 600 }
@@ -1798,13 +1828,111 @@ intents:
                 with: { who: actor, item: thing }
           - destroy: spot
 
+  anchor:
+    doc: >-
+      Rope itself to where it is with a Climber's Kit, as a Utilize action, where there is ground or something to hold.
+      It can then neither move nor fall more than 25 feet from there.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.anchors && !g.fields.contained).map(g, g.key) : []"
+    gate:
+      - >-
+        !reports.me[0].fields.crowded && reports.me[0].fields.riding == ''
+          && cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+            g.anchor.size() == 0 && (rests(g.pos, reports.me[0].fields.takes) || gripAt(g.pos, reports.me[0].fields.takes, g.spider) != ''))
+    effects:
+      - set: { actor.action: "actor.action - 1", actor.anchor: "[actor.pos]" }
+      - call: refresh
+        with: { who: actor }
+
+  unanchor:
+    doc: Undo its anchor, as a Bonus Action.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() > 0
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.anchor: "[]" }
+      # What the rope alone held up falls.
+      - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  raiseLadder:
+    doc: >-
+      Stand a ladder it holds on the ground within 5 feet, as a Utilize action. It fills 10 feet upward, and going up or
+      down it takes climbing.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.ladder && !g.fields.contained).map(g, g.key) : []"
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cellsWithin(me.pos, me.takes * 5).filter(p,
+            rests(p, 1) && terrainIs(p, 'open') && terrainIs(p.offset(0, 0, 1), 'open')
+              && feetBetween(me.pos, me.takes, p, 1) <= 5 && clearLine(me.pos, me.takes, p, 1)))
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - if: >-
+              actor.action > 0 && terrainIs(at, 'open') && terrainIs(at.offset(0, 0, 1), 'open')
+                && feetBetween(actor.pos, actor.takes, at, 1) <= 5
+            then:
+              - set: { actor.action: "actor.action - 1" }
+              - create: { kind: patch, as: stood, fields: { cells: "[at, at.offset(0, 0, 1)]", ladder: true } }
+              - link: { rel: lays, from: stood, to: thing }
+              - each: rung
+                in: stood.cells
+                do:
+                  - at: rung
+                    set: { terrain: "'ladder'" }
+              - unlink: { rel: holds, from: actor, to: thing }
+              - withdraw: { to: actor, report: gear, key: thing.id }
+      - call: refresh
+        with: { who: actor }
+
+  takeLadder:
+    doc: Take up a ladder that was stood, from within 5 feet, as a Utilize action. Whoever it held up falls.
+    actor: creature
+    params:
+      at: { type: cell, in: "[]" }
+    effects:
+      - each: spot
+        in: "all.patch.filter(p, p.ladder && at in p.cells)"
+        do:
+          - if: "actor.action > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
+            then:
+              - set: { actor.action: "actor.action - 1" }
+              - each: rung
+                in: spot.cells
+                do:
+                  - at: rung
+                    set: { terrain: "'open'" }
+              - each: thing
+                in: spot.lays
+                do:
+                  - call: takeUp
+                    with: { who: actor, item: thing }
+              - destroy: spot
+              - call: settle
+      - call: refresh
+        with: { who: actor }
+
   probe:
     doc: Touch a square within a pole's reach, which springs what is set there with nobody in it.
     actor: creature
     params:
       at: { type: cell, in: "[]" }
     effects:
-      - if: "actor.holds.exists(i, i.reach > 0 && distance(actor.pos, at) <= i.reach)"
+      - if: "actor.holds.exists(i, i.reach > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= i.reach)"
         then:
           - each: spot
             in: "all.patch.filter(p, p.tethers && at in p.cells)"

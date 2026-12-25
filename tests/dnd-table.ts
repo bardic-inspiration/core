@@ -28,7 +28,8 @@ export const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 
 
 export interface Who {
   id: string;
-  at?: [number, number];
+  /** Its cell, `[x, y]` on the ground or `[x, y, z]`. */
+  at?: [number, number] | [number, number, number];
   side?: string;
   fields?: Record<string, unknown>;
   wields?: string[];
@@ -60,19 +61,21 @@ export interface Table {
   links?: Record<string, unknown>[];
   /** Entities a creature's fields name, such as a stat block, which are made before the creatures. */
   blocks?: Record<string, unknown>[];
+  /** The space, in place of open ground 16 squares by 5: a width, height and levels, or a map's legend and rows. */
+  space?: Record<string, unknown>;
 }
 
 /** A match where the first of `who` takes its turn first, unless it has no turn to take. `rolls` follow Initiative. */
-export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [] }: Table = {}): Match {
+export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [], space = { width: 16, height: 5, levels: 4 } }: Table = {}): Match {
   const scenario = loadScenario(reg, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
-    space: { width: 16, height: 5, levels: 1 },
+    ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
       ...blocks,
       ...who.map((one, i) => ({
         id: one.id, kind: 'creature',
-        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...(one.fields?.statBlock ? {} : BASE), pos: [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
+        fields: { name: one.id, seat: one.id, side: one.side ?? one.id, ...(one.fields?.statBlock ? {} : BASE), pos: one.at?.length === 3 ? one.at : [...(one.at ?? [1 + i, 2]), 0], ...one.fields },
       })),
       ...who.filter((one) => one.has).map((one) => ({ id: `${one.id}-has`, kind: 'effect', fields: { condition: one.has, source: one.by ?? one.id } })),
       ...ITEMS,
@@ -88,7 +91,7 @@ export function table(who: Who[], { rolls = [], initiative: given, reg = registr
     ],
     end: [{ when: 'false', outcome: { result: "'win'" } }],
     limits: { maxDecisions: 200 },
-  } as never);
+  } as never, 'rows' in space ? { maps: { drawn: { format: 4, map: { id: 'drawn' }, ruleset: { id: reg.id, version: reg.version }, ...space } } } : {});
   const initiative = given ?? who.flatMap((one, i) => Array(one.has && TWO.includes(one.has) ? 2 : 1).fill(i === 0 ? 20 : 1));
   const match = new Match(reg, scenario, 1, { rolls: [...initiative, ...rolls] });
   match.advance();
