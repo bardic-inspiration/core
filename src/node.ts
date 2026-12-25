@@ -2,12 +2,11 @@
 // projects from disk, and running batch simulations across Node worker threads.
 // Nothing in `src/index.ts` or `src/kit.ts` imports this module (INV-5).
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { parse } from 'yaml';
 import { compileBehaviors, type Behaviors } from './compile/behaviors.ts';
 import { CompileError, type CompileIssue, type Registry } from './compile/program.ts';
 import { compile } from './compile/resolve.ts';
@@ -21,6 +20,9 @@ import { loadScenario } from './runtime/export.ts';
 import { waitsForEntrant, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
 import type { MainToWorkerMessage, WorkerInitData, WorkerToMainMessage } from './worker.ts';
+import { parsedFiles, readYaml } from './yaml.ts';
+
+export { readYaml };
 
 /** Plain parsed documents of a ruleset directory, keyed by file name without `.yaml`. */
 export interface ProjectDocs {
@@ -77,11 +79,6 @@ export interface WorkerSimulateOptions {
   seeds: number | readonly (string | number)[];
   /** Number of worker threads. Defaults to `Math.max(1, os.availableParallelism() - 1)`. */
   workers?: number;
-}
-
-/** Parses one YAML file from disk. */
-export function readYaml(path: string): unknown {
-  return parse(readFileSync(path, 'utf8'));
 }
 
 function readYamlDir(dir: string): Record<string, unknown> {
@@ -223,7 +220,7 @@ export async function* simulateInWorkers(options: WorkerSimulateOptions): AsyncG
     import.meta.url,
   );
   const execArgv = workerExecArgv(workerUrl, setupUrl);
-  const initData: WorkerInitData = { setupUrl, seeds };
+  const initData: WorkerInitData = { setupUrl, seeds, parsed: parsedFiles() };
 
   const pool: Worker[] = [];
   const spawn = (): Worker => {
