@@ -514,7 +514,7 @@ intents:
       the GM names, of any kind the match has. One of another side saves against it.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-polymorph' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'true-polymorph' in b.fields.spells) ? all.spell.filter(s, s.id == 'true-polymorph') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
@@ -604,7 +604,7 @@ intents:
     params:
       spell:
         type: spell
-        in: "all.spell.filter(s, s.id == 'tsunami' && s.id in reports.magicState[0].fields.ready)"
+        in: "reports.magicState.exists(m, 'tsunami' in m.fields.ready) ? all.spell.filter(s, s.id == 'tsunami') : []"
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       way: { type: string, in: "['north', 'east', 'south', 'west']" }
       cells: { type: int, range: { min: 1, max: 1000 } }
@@ -649,4 +649,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [raiseTsunami, revertCloud, polymorphInto]
+  turn: [raiseTsunami, revertCloud]

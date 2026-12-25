@@ -308,7 +308,7 @@ intents:
       how it comes out, and they are gone from the map.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'teleport' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'teleport' in b.fields.spells) ? all.spell.filter(s, s.id == 'teleport') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
@@ -375,7 +375,7 @@ intents:
       creatures within 5 feet. With no sanctuary it does nothing.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'word-of-recall' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'word-of-recall' in b.fields.spells) ? all.spell.filter(s, s.id == 'word-of-recall') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
@@ -483,7 +483,7 @@ intents:
     params:
       spell:
         type: spell
-        in: "all.spell.filter(s, s.id == 'tiny-hut' && s.id in reports.magicState[0].fields.ready)"
+        in: "reports.magicState.exists(m, 'tiny-hut' in m.fields.ready) ? all.spell.filter(s, s.id == 'tiny-hut') : []"
     gate: "reports.me[0].fields.able"
     effects:
       - each: casting
@@ -511,7 +511,7 @@ intents:
     doc: Command the light inside its Tiny Hut, at no action.
     actor: creature
     params:
-      light: { type: light, in: "['bright', 'dim', 'dark']" }
+      light: { type: light, in: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut') ? ['bright', 'dim', 'dark'] : []" }
     gate: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut')"
     effects:
       - each: work

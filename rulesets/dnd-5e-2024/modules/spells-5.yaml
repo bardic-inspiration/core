@@ -580,7 +580,7 @@ intents:
     doc: Take a Bonus Action to pass through a liquid's surface, down or back up.
     actor: creature
     params:
-      down: { type: bool, in: "[true, false]" }
+      down: { type: bool, in: "reports.wading.size() > 0 ? [true, false] : []" }
     gate: "reports.wading.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
     effects:
       - each: held
@@ -596,7 +596,7 @@ intents:
       questioned in the past 10 days.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'speak-with-dead' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'speak-with-dead' in b.fields.spells) ? all.spell.filter(s, s.id == 'speak-with-dead') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
@@ -640,7 +640,7 @@ intents:
       into Difficult Terrain.
     actor: creature
     params:
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
+      at: { type: cell, in: "reports.sustained.exists(r, r.fields.spell == 'speak-with-plants') ? cellsWithin(reports.me[0].fields.pos, 30) : []" }
       grow: { type: bool, in: "[true, false]" }
     gate: "reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')"
     effects:
@@ -663,7 +663,7 @@ intents:
       stone.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'stone-shape' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'stone-shape' in b.fields.spells) ? all.spell.filter(s, s.id == 'stone-shape') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
@@ -707,7 +707,7 @@ intents:
       the caster, who speaks its name.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-resurrection' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'true-resurrection' in b.fields.spells) ? all.spell.filter(s, s.id == 'true-resurrection') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int

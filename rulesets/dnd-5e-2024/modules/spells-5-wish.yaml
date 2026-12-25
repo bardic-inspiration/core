@@ -114,7 +114,7 @@ intents:
       it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
     actor: creature
     params:
-      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
       spell:
         type: spell
         in: >-
@@ -189,7 +189,7 @@ intents:
       space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
     actor: creature
     params:
-      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
       spell:
         type: spell
         in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
@@ -252,7 +252,7 @@ intents:
       Greater Restoration ends is ended.
     actor: creature
     params:
-      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
       slot:
         type: int
@@ -302,7 +302,7 @@ intents:
     doc: "Wish for Resistance: up to ten creatures it can see gain Resistance to a damage type for good."
     actor: creature
     params:
-      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
       slot:
         type: int
@@ -344,7 +344,7 @@ intents:
     doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
     actor: creature
     params:
-      wish: { type: spell, in: "all.spell.filter(s, s.id == 'wish' && s.id in reports.spellbook[0].fields.spells)" }
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
       slot:
         type: int
@@ -392,7 +392,7 @@ intents:
       Any the caster made before is destroyed.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'simulacrum' && s.id in reports.spellbook[0].fields.spells)" }
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'simulacrum' in b.fields.spells) ? all.spell.filter(s, s.id == 'simulacrum') : []" }
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
