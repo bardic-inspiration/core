@@ -1,0 +1,53 @@
+# Two ways to fight. ORC-NOTICE.md says what license this is under.
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+
+behaviors:
+  # Closes, hits once or twice, then raises a shield. Casts and heals when it can.
+  vanguard:
+    scores:
+      strike: "(weapon.ranged ? 40 : 100) - 35 * reports.me[0].fields.attacks"
+      trip: "reports.me[0].fields.attacks == 1 ? 70 : 20"
+      demoralize: 60
+      raiseShield: 50
+      stand: 150
+      cast: "spell.form == 'fear' ? 85 : 90"
+      heal: "actions == 2 ? 120 : actions == 3 ? 5 : 95"
+      alsoAim: 10
+      reactiveStrike: 100
+      shieldBlock: 100
+      stride: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
+          cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && c.fields.able).map(c, c.fields),
+            foes.size() == 0 || foes.map(c, feetBetween(me.pos, c.pos)).min() <= 5 ? -1
+              : (foes.map(c, feetBetween(me.pos, c.pos)).min() - foes.map(c, feetBetween(to, c.pos)).min()) * 2 + 20)))
+      step: -1
+      endTurn: 0
+      pass: 0
+
+  # Shoots from afar, Steps out of melee to shoot again, and shouts to frighten.
+  skirmisher:
+    scores:
+      strike: >-
+        weapon.ranged ? 80 - 35 * reports.me[0].fields.attacks : 70 - 25 * reports.me[0].fields.attacks
+      trip: 5
+      demoralize: "reports.me[0].fields.attacks == 0 ? 45 : 35"
+      raiseShield: 0
+      stand: 150
+      step: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
+          cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && c.fields.able).map(c, c.fields),
+            foes.size() > 0 && foes.map(c, feetBetween(me.pos, c.pos)).min() <= 5
+              && foes.map(c, feetBetween(to, c.pos)).min() > 5 && me.actions > 1 ? 110 : -1)))
+      stride: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
+          cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && c.fields.able).map(c, c.fields),
+            foes.size() == 0 || foes.map(c, feetBetween(me.pos, c.pos)).min() <= 40
+              || foes.map(c, feetBetween(to, c.pos)).min() >= foes.map(c, feetBetween(me.pos, c.pos)).min() ? -1
+              : 100 + foes.map(c, feetBetween(me.pos, c.pos)).min() - foes.map(c, feetBetween(to, c.pos)).min())))
+      reactiveStrike: 100
+      shieldBlock: 100
+      alsoAim: 10
+      endTurn: 0
+      pass: 0
