@@ -25,11 +25,8 @@ kinds:
       stoppedTurns: { type: int, default: 0, carry: true, doc: Turns of a Time Stop left to take. }
       stoodAt: { type: list<cell>, default: [], carry: true, doc: Where it stood as it stopped time. }
       heldBack: { type: int, default: 0, carry: true, doc: The Reaction it gets back when time goes on. }
-      stormed: { type: bool, default: false, carry: true, doc: Under the freezing rain of a storm. }
-      rained: { type: list<string>, default: [], carry: true, doc: Ids of the storms whose rain it is under. }
       inWave: { type: bool, default: false, carry: true, doc: It is in a wall of water. }
     derived:
-      speedHalved: { sources: { storm: "self.stormed" } }
       heldUp: { sources: { wave: "self.inWave" } }
 
   effect:
@@ -160,15 +157,38 @@ procedures:
               - roll: { as: hail, n: 2, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
+      - if: "turn == 5"
+        then:
+          - call: freeze
+            with: { work: work }
       - if: "turn >= 5 && turn <= 10"
         then:
           - each: who
             in: below
             do:
-              - set: { who.stormed: true }
               - roll: { as: chill, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
+
+  freeze:
+    doc: The rain makes the ground under the storm Difficult Terrain and Heavily Obscured, until the storm ends.
+    params: { work: ongoing }
+    do:
+      - let: { cells: "zoneCells(work).filter(p, under(work, p))" }
+      - set:
+          work.laid: cells
+          work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
+          work.wasObscure: "cells.map(p, cellAt(p).obscure)"
+          work.wasLight: "cells.map(p, cellAt(p).light)"
+      - each: square
+        in: cells
+        do:
+          - if: "cellAt(square).terrain == 'open'"
+            then:
+              - at: square
+                set: { terrain: "'difficult'" }
+          - at: square
+            set: { obscure: "'heavy'" }
 
   # ---- Tsunami ----
   wash:
@@ -271,10 +291,6 @@ reactions:
     when: "spell.storm"
     do:
       - set: { game.storms: "max(0, game.storms - 1)" }
-      - each: who
-        in: "all.creature.filter(c, c.stormed)"
-        do:
-          - set: { who.stormed: false }
   - on: turn.start
     when: "game.storms > 0"
     do:
@@ -289,13 +305,12 @@ reactions:
           - call: takeNumbers
             with: { caster: actor, from: before, numbers: numbers }
   - on: attack.prepare
-    doc: From the fifth turn the rain obscures heavily, and no weapon can be shot or thrown under the cloud.
+    doc: From the fifth turn no weapon can be shot or thrown under the cloud.
     when: "game.storms > 0"
     do:
-      - if: "attacker.stormed || target.stormed"
-        then:
-          - let: { advantage: true, disadvantage: true }
-      - if: "ranged && !magical && (attacker.stormed || target.stormed)"
+      - if: >-
+          ranged && !magical && all.ongoing.exists(w, w.placed && w.spell.storm && w.stormTurn >= 5
+            && (under(w, attacker.pos) || under(w, target.pos)))
         then:
           - let: { lost: true }
 

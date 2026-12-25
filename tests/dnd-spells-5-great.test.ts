@@ -52,13 +52,27 @@ describe('Storm of Vengeance', () => {
     expect(types(match)).toContain('bludgeoning');
   });
 
+  it('makes the ground under it Difficult Terrain and Heavily Obscured from the fifth, until it ends', () => {
+    const match = storm();
+    const ground = () => [state(match, 'cellAt(cell(8, 4, 0)).terrain'), state(match, 'cellAt(cell(8, 4, 0)).obscure')];
+    until(match, 4);
+    expect(ground()).toEqual(['open', 'none']);
+    passTurn(match, 'a');
+    choose(match, 'b', 'endTurn');
+    rollSaves(match);
+    expect(ground()).toEqual(['difficult', 'heavy']);
+    act(match, 'a', 'dismiss');
+    expect(ground()).toEqual(['open', 'none']);
+  });
+
   it('deals Cold each turn from the fifth and stops weapons being shot under it', () => {
     const match = storm();
     until(match, 5);
     expect(types(match)).toContain('cold');
     const before = fields(match, 'a').hp;
     passTurn(match, 'a');
-    act(match, 'b', 'attack', { target: 'a' });
+    // It can't see its mark through the rain, and can only shoot at the spot.
+    act(match, 'b', 'attackSpot', { weapon: 'bow', at: { x: 1, y: 4, z: 0 } });
     expect(fields(match, 'a').hp).toBe(before);
   });
 });
