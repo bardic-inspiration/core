@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offers, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
 
 const CONTENT = (readYaml('rulesets/dnd-5e-2024/content/spells-3.yaml') as { entries: Record<string, any> }).entries;
 const SHARED = (readYaml('rulesets/dnd-5e-2024/content/spells.yaml') as { entries: Record<string, any> }).entries;
@@ -795,5 +795,230 @@ describe('Magic Jar', () => {
     const match = inside();
     rule(match, 'a', 'breakJar', {});
     expect([fields(match, 'b').side, match.state.entities.a.fields.dead]).toEqual(['b', false]);
+  });
+});
+
+const crate = (id: string, more: Record<string, unknown> = {}, at: [number, number] = [2, 2]) =>
+  ({ id, kind: 'thing', fields: { name: id, material: 'wood', size: 'small', lies: [{ x: at[0], y: at[1], z: 0 }], ...more } });
+const cast_ = (match: Match, spell: string, target = 'a', more: Record<string, unknown> = {}) => act(match, 'a', 'cast', { spell, target, ...more });
+const item = (id: string, fields: Record<string, unknown>, by = 'a') =>
+  ({ entities: [{ id, kind: 'item', fields: { name: id, ...fields } }], links: [{ rel: 'holds', from: by, to: id }] });
+
+describe('Magic Missile', () => {
+  it('strikes with three darts of 1d4 + 1 Force, with no roll, all at once', () => {
+    const match = duel(['magic-missile'], {}, {}, { rolls: [1, 2, 3] });
+    cast_(match, 'magic-missile', 'b', { slot: 1 });
+    while (offers(match).includes('aim')) act(match, 'a', 'aim', { target: 'b' });
+    expect(lost(match, 'b')).toBe(9);
+  });
+});
+
+describe('Knock', () => {
+  const knock = (more: Record<string, unknown>) => {
+    const match = duel(['knock'], {}, { at: [8, 2] }, { ...open, entities: [crate('door', more)] });
+    cast_(match, 'knock');
+    pick(match, 'door');
+    return match;
+  };
+  const door = (match: Match) => fields(match, 'door');
+  it('opens one mundane lock, stuck or barred closure', () => {
+    expect(door(knock({ barred: true, locks: 1 }))).toMatchObject({ barred: false, locks: 1 });
+    expect(door(knock({ stuck: true })).stuck).toBe(false);
+    expect(door(knock({ locks: 2 })).locks).toBe(1);
+  });
+  it('suppresses an Arcane Lock for 10 minutes', () => {
+    const match = knock({ arcaneLocked: true });
+    expect(door(match).arcaneLocked).toBe(false);
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    expect(door(match).arcaneLocked).toBe(true);
+  });
+  it('gives a knock heard 300 feet away', () => {
+    const match = knock({ stuck: true });
+    expect(match.experience('b').reports.knocking?.[0]?.fields).toEqual({ x: 2, y: 2, z: 0 });
+  });
+});
+
+describe('Light on an object', () => {
+  const lit = () => {
+    const match = duel(['light-object'], {}, { at: [8, 2] }, { ...open, entities: [crate('stone')] });
+    cast_(match, 'light-object');
+    pick(match, 'stone');
+    return match;
+  };
+  const glows = (match: Match) => Object.values(match.state.entities).filter((e: any) => e.kind === 'glow').map((e: any) => e.fields.bright);
+  it('makes an unworn object shine, and an opaque cover block it', () => {
+    const match = lit();
+    expect(glows(match)).toEqual([20]);
+    rule(match, 'a', 'coverLight', { shut: true });
+    expect(glows(match)).toEqual([]);
+    rule(match, 'a', 'coverLight', { shut: false });
+    expect(glows(match)).toEqual([20]);
+    rule(match, 'a', 'dismiss', { which: work(match) });
+    expect(glows(match)).toEqual([]);
+  });
+});
+
+describe('Gentle Repose', () => {
+  const laid = () => {
+    const match = duel(['gentle-repose'], {}, { side: 'a', fields: { dead: true, defeated: true, hp: 0 } });
+    cast_(match, 'gentle-repose');
+    pick(match, 'b');
+    return match;
+  };
+  it('keeps remains from decaying or becoming Undead', () => {
+    expect(value(laid(), 'b', 'noUndead')).toBe(true);
+  });
+  it('doesn’t count its days against the time to raise the dead', () => {
+    const match = laid();
+    rule(match, 'a', 'advanceTime', { seconds: 86400 });
+    expect(fields(match, 'b').deadFor).toBe(0);
+  });
+});
+
+describe('Glibness', () => {
+  it('replaces a low die of a Charisma check with 15', () => {
+    const match = duel(['glibness'], {}, {}, { rolls: [2, 2] });
+    cast_(match, 'glibness');
+    rule(match, 'a', 'abilityCheck', { ability: 'cha' });
+    rollSaves(match);
+    rule(match, 'a', 'abilityCheck', { ability: 'wis' });
+    rollSaves(match);
+    expect(signals(match, 'check.rolled').map((s) => s.total)).toEqual([15 - 1, 2 + 1]);
+  });
+});
+
+describe('Identify', () => {
+  it('reveals a magic item’s properties, and the spells affecting a creature', () => {
+    const match = duel(['identify'], {}, { side: 'a' }, item('wand', { attunement: true, chargesMax: 7, charges: 5, spells: ['fire-bolt'] }, 'b'));
+    cast_(match, 'identify', 'b');
+    expect(match.experience('a').reports.appraised?.map((r) => r.fields)).toEqual([{ item: 'wand', name: 'wand', attunement: true, charges: 5, spells: ['fire-bolt'] }]);
+    const spelled = duel(['identify', 'mage-armor'], {}, { side: 'a' });
+    cast_(spelled, 'mage-armor', 'b');
+    endTurn(spelled, 'a');
+    endTurn(spelled, 'b');
+    cast_(spelled, 'identify', 'b');
+    expect(spelled.experience('a').reports.identified?.map((r) => r.fields.spell)).toEqual(['mage-armor']);
+  });
+});
+
+describe('Instant Summons', () => {
+  const marked = () => {
+    const match = duel(['instant-summons'], {}, { at: [8, 2] }, { ...open, ...item('ring', { weight: 1 }) });
+    cast_(match, 'instant-summons');
+    pick(match, 'ring');
+    return match;
+  };
+  const holder = (match: Match) => ['a', 'b'].find((id) => JSON.stringify(value(match, id, 'holds')).includes('ring'));
+  const next = (match: Match) => { endTurn(match, 'a'); endTurn(match, 'b'); };
+  it('marks an object of 10 pounds or less and binds it to a sapphire', () => {
+    expect(works(marked())[0].thing).toBe('ring');
+  });
+  it('brings it to hand when the sapphire is crushed', () => {
+    const match = marked();
+    next(match);
+    act(match, 'a', 'crushSapphire');
+    expect([holder(match), works(match)]).toEqual(['a', []]);
+  });
+});
+
+describe('Locate Creature and Object', () => {
+  const seek = (spell: string, name: string, b: Partial<Who> = {}, more: Table = {}) => {
+    const match = duel([spell], {}, { at: [4, 2], ...b }, { ...open, ...more });
+    cast_(match, spell);
+    pick(match, name);
+    return match;
+  };
+  const bearing = (match: Match) => match.experience('a').reports.bearing?.[0]?.fields;
+  it('tells the direction to what was seen up close, and as it moves', () => {
+    const match = seek('locate-creature', 'b');
+    expect(bearing(match)).toMatchObject({ x: 1, y: 0, feet: 15 });
+    endTurn(match, 'a');
+    step(match, 'b', 5);
+    endTurn(match, 'b');
+    expect(bearing(match)?.feet).toBe(20);
+  });
+  it('fails on a transformed creature, or through lead', () => {
+    const match = seek('locate-creature', 'b');
+    rule(match, 'a', 'leadBetween', { there: true });
+    expect(bearing(match)).toBeUndefined();
+    const hound = { id: 'hound', kind: 'statBlock', fields: { name: 'Hound', size: 'medium', cr: '1/4', hitDice: 2, ac: 12, speed: 40, creatureType: 'beast', ability: { str: 14, dex: 14, con: 12, int: 3, wis: 12, cha: 6 } } };
+    const shaped = seek('locate-creature', 'b', {}, {
+      entities: [hound, { id: 'form', kind: 'shape', fields: { keeps: 'polymorph', form: 'hound' } }],
+      links: [{ rel: 'wears', from: 'b', to: 'form' }],
+    });
+    expect(bearing(shaped)).toBeUndefined();
+  });
+  it('can’t find what it has not seen within 30 feet', () => {
+    const match = duel(['locate-creature'], {}, { at: [20, 2] }, { space: { width: 30, height: 9, levels: 2 } });
+    cast_(match, 'locate-creature');
+    expect(match.request().options.filter((o) => o.intent === 'choosePart')).toEqual([]);
+  });
+  it('finds an object another holds', () => {
+    const match = seek('locate-object', 'ring', {}, item('ring', {}, 'b'));
+    expect(bearing(match)).toMatchObject({ of: 'ring', feet: 15 });
+  });
+});
+
+describe('Mage Hand', () => {
+  const hand = (things: Record<string, unknown>[]) => {
+    const match = duel(['mage-hand'], {}, { at: [12, 2] }, { ...open, entities: things });
+    cast_(match, 'mage-hand');
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    return match;
+  };
+  const move = (match: Match, to: number, deed: string) => {
+    act(match, 'a', 'moveHand', { which: work(match), to: cell(to, 2) });
+    pick(match, deed);
+  };
+  it('carries an object 30 feet and opens what is unlocked', () => {
+    const match = hand([crate('cup', { weight: 1 }), crate('box', { shut: true }, [6, 2])]);
+    move(match, 2, 'take:cup');
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    move(match, 6, 'drop');
+    expect(fields(match, 'cup').lies).toEqual([cell(6, 2)]);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    move(match, 6, 'open:box');
+    expect(fields(match, 'box').shut).toBe(false);
+  });
+  it('can’t carry over 10 pounds or handle a magic item', () => {
+    const match = hand([crate('anvil', { weight: 50 }), crate('orb', { magical: true })]);
+    act(match, 'a', 'moveHand', { which: work(match), to: cell(2, 2) });
+    const options = match.request().options.filter((o) => o.intent === 'choosePart').map((o) => o.params.choice);
+    expect(options).not.toContain('take:anvil');
+    expect(options).not.toContain('take:orb');
+  });
+});
+
+describe('Magnificent Mansion', () => {
+  const built = () => {
+    const match = duel(['magnificent-mansion'], {}, { at: [8, 2] }, open);
+    cast_(match, 'magnificent-mansion');
+    pick(match, 'north');
+    return match;
+  };
+  it('has a door only those of its caster’s side pass, out of this plane', () => {
+    const match = built();
+    endTurn(match, 'a');
+    expect(offers(match)).not.toContain('enterDoor');
+    endTurn(match, 'b');
+    act(match, 'a', 'enterDoor', { which: work(match) });
+    expect(fields(match, 'a').plane).toBe('away');
+  });
+  it('expels what is inside by the entrance when it ends', () => {
+    const match = built();
+    act(match, 'a', 'enterDoor', { which: work(match) });
+    rule(match, 'a', 'advanceTime', { seconds: 86400 });
+    expect([fields(match, 'a').plane, fields(match, 'a').pos]).toEqual(['material', cell(1, 1)]);
+  });
+});
+
+describe('Major Image', () => {
+  it('lays an image up to a 20-foot Cube that does no damage, until dispelled from a level 4 slot', () => {
+    const match = duel(['major-image'], {}, { at: [6, 2] }, open);
+    act(match, 'a', 'castAt', { spell: 'major-image', mark: 'b', slot: 4 });
+    expect([lost(match, 'b'), works(match)[0].concentration, works(match)[0].imaged.length > 0]).toEqual([0, false, true]);
   });
 });

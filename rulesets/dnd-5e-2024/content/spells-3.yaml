@@ -207,3 +207,52 @@ entries:
   meld-into-stone:
     kind: spell
     fields: { classes: [cleric, druid, ranger], name: Meld into Stone, level: 3, school: transmutation, form: special, reach: self, ritual: true, lasts: 28800, prison: stone }
+
+  # Objects, remains, doors and finding (modules/spells-3-objects.yaml).
+  gentle-repose:
+    kind: spell
+    fields: { classes: [cleric, paladin, wizard], name: Gentle Repose, level: 2, school: necromancy, form: special, reach: self, material: true, component: true, consumesComponent: true, ritual: true, lasts: 864000, does: repose }
+  glibness:
+    kind: spell
+    fields: { classes: [bard, warlock], name: Glibness, level: 8, school: enchantment, form: bestow, reach: self, somatic: false, lasts: 3600, glib: 15 }
+  identify:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Identify, level: 1, school: divination, form: special, reach: touch, friendly: true, material: true, component: true, castSeconds: 60, ritual: true, does: identify }
+  instant-summons:
+    kind: spell
+    fields: { classes: [wizard], name: Instant Summons, level: 6, school: conjuration, form: special, reach: self, material: true, component: true, castSeconds: 60, ritual: true, lasts: 1000000000, does: mark }
+  knock:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Knock, level: 2, school: transmutation, form: special, reach: self, somatic: false, does: knock }
+  light-object:
+    kind: spell
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light (on an object), level: 0, school: evocation, form: special, reach: self, somatic: false, material: true, lasts: 3600, does: lamp }
+  locate-creature:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger, wizard], name: Locate Creature, level: 4, school: divination, form: special, reach: self, range: 1000, material: true, concentration: true, lasts: 3600, does: locate }
+  locate-object:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger, wizard], name: Locate Object, level: 2, school: divination, form: special, reach: self, range: 1000, material: true, concentration: true, lasts: 600, does: locate, findsObjects: true }
+  mage-hand:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Mage Hand, level: 0, school: conjuration, form: special, reach: self, lasts: 60, endsOnRecast: true, does: hand }
+  magnificent-mansion:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Magnificent Mansion, level: 7, school: conjuration, form: special, reach: self, material: true, component: true, castSeconds: 60, lasts: 86400, does: mansion }
+
+  # What a spell makes or says that only the GM can tell of, built from the shared parts.
+  guards-and-wards:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Guards and Wards, level: 6, school: abjuration, form: special, reach: self, material: true, component: true, castSeconds: 3600, lasts: 86400 }
+  hallucinatory-terrain:
+    kind: spell
+    fields: { classes: [bard, druid, warlock, wizard], name: Hallucinatory Terrain, level: 4, school: illusion, form: special, reach: self, material: true, castSeconds: 600, lasts: 86400 }
+  illusory-script:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Illusory Script, level: 1, school: illusion, form: special, reach: self, verbal: false, material: true, component: true, consumesComponent: true, castSeconds: 60, ritual: true, lasts: 864000 }
+  magic-mouth:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Magic Mouth, level: 2, school: illusion, form: special, reach: self, material: true, component: true, consumesComponent: true, castSeconds: 60, ritual: true, lasts: 1000000000 }
+  major-image:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Major Image, level: 3, school: illusion, form: area, range: 120, shape: cube, size: 20, material: true, concentration: true, lasts: 600, lastsBySlot: { "4": 1000000000 }, freeAt: 4, onAppear: false, illusory: true, moveFeet: 120, moveTime: action }
