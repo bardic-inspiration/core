@@ -161,24 +161,37 @@ functions:
       by making only some of those changes.
     params: { from: cell, to: cell, side: int, digs: bool }
     type: bool
+    # A step along a level is written out, which most steps are and is several times quicker.
     value: >-
-      [from.x, to.x].all(x, [from.y, to.y].all(y, [from.z, to.z].all(z,
-        (x == from.x && y == from.y && z == from.z) || fits(cell(x, y, z), side, digs))))
+      to.z == from.z
+        ? fits(to, side, digs) && (to.x == from.x || to.y == from.y
+          || (fits(cell(to.x, from.y, from.z), side, digs) && fits(cell(from.x, to.y, from.z), side, digs)))
+        : [from.x, to.x].all(x, [from.y, to.y].all(y, [from.z, to.z].all(z,
+          (x == from.x && y == from.y && z == from.z) || fits(cell(x, y, z), side, digs))))
   mayStep:
     doc: Whether the map lets a creature of `squares` on a side take the step in the mode.
     params: { from: cell, to: cell, mode: string, squares: int, digs: bool, spider: bool }
     type: bool
+    # The space it leaves is measured only where something reads it, and a walk off the level without stairs is refused
+    # first: this is asked for every cell around each creature.
     value: >-
-      cel.bind(size, max(1, roomAt(from, squares, digs)), cel.bind(room, roomAt(to, squares, digs),
+      (mode != 'walk' && mode != 'crawl' || to.z == from.z || stairUnder(to.z > from.z ? from : to, squares))
+        && cel.bind(room, roomAt(to, squares, digs),
         room > 0
-          && (mode == 'burrow' ? digs && (reachesInto(from, size, 'earth') || reachesInto(to, room, 'earth')) : !reachesInto(to, room, 'earth'))
-          && (mode == 'swim' ? reachesInto(from, size, 'water') || reachesInto(to, room, 'water') : !reachesInto(to, room, 'water'))
-          && (mode == 'walk' || mode == 'crawl' ? to.z == from.z || stairStep(from, to, size, room, digs) : true)
+          && (mode == 'burrow'
+            ? digs && (reachesInto(to, room, 'earth') || reachesInto(from, max(1, roomAt(from, squares, digs)), 'earth'))
+            : !reachesInto(to, room, 'earth'))
+          && (mode == 'swim'
+            ? reachesInto(to, room, 'water') || reachesInto(from, max(1, roomAt(from, squares, digs)), 'water')
+            : !reachesInto(to, room, 'water'))
+          && (mode == 'walk' || mode == 'crawl'
+            ? to.z == from.z || stairStep(from, to, max(1, roomAt(from, squares, digs)), room, digs) : true)
           && (mode == 'climb'
-            ? (!rests(from, size) || !rests(to, room))
-              && (gripAt(to, room, spider) != '' || (rests(to, room) && gripAt(from, size, spider) != ''))
+            ? cel.bind(size, max(1, roomAt(from, squares, digs)), (!rests(from, size) || !rests(to, room))
+              && (gripAt(to, room, spider) != '' || (rests(to, room) && gripAt(from, size, spider) != '')))
             : true)
-          && (stairStep(from, to, size, room, digs) || squarely(from, to, room, digs))))
+          && ((to.z != from.z && stairStep(from, to, max(1, roomAt(from, squares, digs)), room, digs))
+            || squarely(from, to, room, digs)))
   climbGrip:
     doc: The grip a climbing step is made by, that of the place it ends, or of the place it leaves to climb off.
     params: { from: cell, to: cell, squares: int, digs: bool, spider: bool }
@@ -193,10 +206,11 @@ functions:
     params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool }
     type: int
     value: >-
-      cel.bind(size, max(1, roomAt(from, squares, digs)), cel.bind(room, roomAt(to, squares, digs),
+      cel.bind(room, roomAt(to, squares, digs),
         5 + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
-          + (thronged || room < squares || spaceAt(to, room).exists(c, !within(c, from, size) && onMap(c)
-              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0)) ? 5 : 0)))
+          + (thronged || room < squares || spaceAt(to, room).exists(c, onMap(c)
+              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0)
+              && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   # Jumps.
   jumpSteps:
     doc: The places a jump passes.
@@ -1730,7 +1744,12 @@ intents:
     actor: creature
     params:
       mode: { type: moveMode, in: "reports.gait.filter(g, g.key == 'self').size() > 0 ? reports.gait.filter(g, g.key == 'self')[0].fields.modes : []" }
-      to: { type: cell, in: "reports.gait.filter(g, g.key == 'self').size() > 0 ? cellsWithin(reports.gait.filter(g, g.key == 'self')[0].fields.pos, 5).filter(p, p != reports.gait.filter(g, g.key == 'self')[0].fields.pos) : []" }
+      to:
+        type: cell
+        # No step costs less than 5 feet, so a mode with less left has none to look at.
+        in: >-
+          reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == ''"
       - >-
@@ -1740,9 +1759,10 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
-              reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+            g.left[tables.modeRank[string(mode)]] >= 15
+              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+                reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -1753,6 +1773,7 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
+        reports.me[0].fields.fears.size() == 0 ||
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
@@ -1767,7 +1788,12 @@ intents:
     actor: creature
     params:
       mode: { type: moveMode, in: "reports.gait.filter(g, g.key == 'mount').size() > 0 ? reports.gait.filter(g, g.key == 'mount')[0].fields.modes : []" }
-      to: { type: cell, in: "reports.gait.filter(g, g.key == 'mount').size() > 0 ? cellsWithin(reports.gait.filter(g, g.key == 'mount')[0].fields.pos, 5).filter(p, p != reports.gait.filter(g, g.key == 'mount')[0].fields.pos) : []" }
+      to:
+        type: cell
+        # No step costs less than 5 feet, so a mode with less left has none to look at.
+        in: >-
+          reports.gait.filter(g, g.key == 'mount').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
+            g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? [] : cellsWithin(g.pos, 5).filter(p, p != g.pos))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.steering && reports.me[0].fields.able"
       - >-
@@ -1777,9 +1803,10 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
-              reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+            g.left[tables.modeRank[string(mode)]] >= 15
+              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+                reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -1790,6 +1817,7 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
+        reports.me[0].fields.fears.size() == 0 ||
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
@@ -1811,11 +1839,12 @@ intents:
         type: cell
         in: >-
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-            cel.bind(kn, reports.known[0].fields,
-              jumpEnds(g.pos, floorDiv(kn.str, g.running ? 5 : 10) + reports.me[0].fields.takes,
-                  floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5))
+            cel.bind(kn, reports.known[0].fields, cel.bind(me, reports.me[0].fields,
+              me.prone || me.riding != '' || me.crowded || g.halted || g.left[0] < 5 ? [] :
+              jumpEnds(g.pos, min(floorDiv(kn.str, g.running ? 5 : 10) + me.takes, floorDiv(g.left[0], 5)),
+                  min(floorDiv(floorDiv(max(0, 3 + kn.strMod), g.running ? 1 : 2), 5), floorDiv(g.left[0], 5)))
                 .filter(p, inBounds(p) && (p.z != g.pos.z || leaps(g.pos, p, g.squares))
-                  && mayJump(g.pos, p, g.squares, g.digs, kn.str, kn.strMod, g.running))))
+                  && mayJump(g.pos, p, g.squares, g.digs, kn.str, kn.strMod, g.running)))))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == '' && !reports.me[0].fields.prone && !reports.me[0].fields.crowded"
       - >-
