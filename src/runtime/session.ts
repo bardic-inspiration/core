@@ -10,7 +10,7 @@ import { showType } from '../types.ts';
 import { produce } from 'immer';
 import type { Ground } from './map.ts';
 import { textKey, type GroundAnswers } from '../compile/memo.ts';
-import type { State, Value } from './state.ts';
+import { idsOf, type State, type Value } from './state.ts';
 
 /** What stays fixed for a whole match: the space, its host, and the seats. */
 export interface World {
@@ -110,11 +110,25 @@ export function containsRef(type: ValueType): boolean {
   return false;
 }
 
+/** What was read of the state: one dependency, or the finished list of them for something worked out. */
+export type Reads = string | Set<string>;
+
+export const globalDep = (name: string): string => `g:${name}`;
+export const kindDep = (kind: string): string => `k:${kind}`;
+export const fieldDep = (id: string, name: string): string => `f:${id}\u0000${name}`;
+export const relationDep = (rel: string, side: 'from' | 'to', id: string): string => `r:${rel}\u0000${side}\u0000${id}`;
+
 /** The dependency a read of what `agent` holds or recalls of `report` records. */
 export const experienceDep = (agent: string, report: string): string => `x:${agent}\u0000${report}`;
 
 /** The dependency a function that reads the ground records, whichever cells it read. */
 export const GROUND_DEP = 'm:';
+
+/** What an evaluation being tracked has read, and the finished lists of reads already added to it. */
+interface Tracker {
+  deps: Set<string>;
+  added: Set<Set<string>>;
+}
 
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
@@ -122,7 +136,7 @@ export class Session {
   private readonly computing = new Set<string>();
   private readonly handles = new Map<string, Handle>();
   private readonly globals: Record<string, unknown>;
-  private depTracker: Set<string> | null = null;
+  private tracker: Tracker | null = null;
   readonly registry: Registry;
   readonly state: State;
   readonly world: World;
@@ -146,41 +160,47 @@ export class Session {
 
   /** Records a state read dependency when an evaluation is being tracked. */
   noteDep(dep: string): void {
-    this.depTracker?.add(dep);
+    this.tracker?.deps.add(dep);
+  }
+
+  /** Records every read of something worked out before. Its list no longer grows, so one evaluation adds it once however often it asks. */
+  private noteAll(deps: Set<string>): void {
+    if (!this.tracker || this.tracker.added.has(deps)) return;
+    this.tracker.added.add(deps);
+    for (const dep of deps) this.tracker.deps.add(dep);
+  }
+
+  /** Records what something read before had read. */
+  note(reads: Reads): void {
+    if (typeof reads === 'string') this.noteDep(reads);
+    else this.noteAll(reads);
   }
 
   /** Evaluates an expression while recording all state read dependencies into `deps`. */
   evalTracked(compiled: Compiled, vars: Record<string, unknown>, deps: Set<string>): unknown {
-    const prev = this.depTracker;
-    this.depTracker = deps;
-    try {
-      return this.eval(compiled, vars);
-    } finally {
-      this.depTracker = prev;
-      if (prev) for (const d of deps) prev.add(d);
-    }
+    return this.tracking(deps, () => this.eval(compiled, vars));
   }
 
   /** Runs `run`, adding every state read it makes to `deps`, and all of `deps` to whatever tracks this one. */
   tracking<T>(deps: Set<string>, run: () => T): T {
-    const prev = this.depTracker;
-    this.depTracker = deps;
+    const outer = this.tracker;
+    this.tracker = { deps, added: new Set() };
     try {
       return run();
     } finally {
-      this.depTracker = prev;
-      if (prev) for (const d of deps) prev.add(d);
+      this.tracker = outer;
+      if (outer) for (const dep of deps) outer.deps.add(dep);
     }
   }
 
   /** Runs `run` with no state read recorded: the caller records what stands for all of them. */
   untracked<T>(run: () => T): T {
-    const prev = this.depTracker;
-    this.depTracker = null;
+    const outer = this.tracker;
+    this.tracker = null;
     try {
       return run();
     } finally {
-      this.depTracker = prev;
+      this.tracker = outer;
     }
   }
 
@@ -307,14 +327,13 @@ export class Session {
   }
 
   entitiesOf(kind: string): Handle[] {
-    this.noteDep(`k:${kind}`);
-    return Object.entries(this.state.entities)
-      .filter(([id, entity]) => entity.kind === kind && (this.viewer === undefined || this.entityVisible(this.viewer, id)))
-      .map(([id]) => this.handle(id, kind));
+    this.noteDep(kindDep(kind));
+    const ids = idsOf(this.state, kind);
+    return (this.viewer === undefined ? ids : ids.filter((id) => this.entityVisible(this.viewer!, id))).map((id) => this.handle(id, kind));
   }
 
   readGlobal(name: string): unknown {
-    this.noteDep(`g:${name}`);
+    this.noteDep(globalDep(name));
     const spec = this.registry.globals.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec)) {
       throw new RuleError('hidden', `game.${name} is hidden from agent "${this.viewer}"`);
@@ -323,7 +342,7 @@ export class Session {
   }
 
   readField(id: string, kind: KindSpec, name: string): unknown {
-    this.noteDep(`f:${id}\u0000${name}`);
+    this.noteDep(fieldDep(id, name));
     const entity = this.state.entities[id];
     if (!entity) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
     if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
@@ -342,7 +361,7 @@ export class Session {
     const spec = kind.derived.get(name)!;
     const cached = this.derived.get(key);
     if (cached) {
-      if (this.depTracker) for (const d of cached.deps) this.depTracker.add(d);
+      this.noteAll(cached.deps);
       // A traced reader is shown the host calls the value was computed from, cached or not.
       if (outer && cached.calls) outer.push(...cached.calls);
       return cached.rebind ? this.hydrate(cached.value as Value, spec.type) : cached.value;
@@ -356,8 +375,8 @@ export class Session {
     const calls: HostCall[] = [];
     if (outer) this.registry.trace = calls;
     const deps = new Set<string>([`e:${id}`]);
-    const prevTracker = this.depTracker;
-    this.depTracker = deps;
+    const outerTracker = this.tracker;
+    this.tracker = { deps, added: new Set() };
     try {
       const self = this.handle(id, kind.name);
       const value = spec.each
@@ -383,14 +402,19 @@ export class Session {
       }
       return value;
     } finally {
-      this.depTracker = prevTracker;
-      if (prevTracker) for (const d of deps) prevTracker.add(d);
+      this.tracker = outerTracker;
+      this.noteAll(deps);
       this.computing.delete(key);
       if (outer) {
         this.registry.trace = outer;
         outer.push(...calls);
       }
     }
+  }
+
+  /** What a derived value that has been read here read in turn. Undefined once a write has dropped it from what the match keeps. */
+  derivedDeps(id: string, name: string): Set<string> | undefined {
+    return this.derived.get(`${id}\u0000${name}`)?.deps;
   }
 
   /**
@@ -405,7 +429,7 @@ export class Session {
     if (!call) {
       const deps = new Set<string>();
       calls.set(key, call = { value: this.tracking(deps, run), deps });
-    } else if (this.depTracker) for (const dep of call.deps) this.depTracker.add(dep);
+    } else this.noteAll(call.deps);
     return call.value;
   }
 
@@ -414,7 +438,7 @@ export class Session {
       throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
     }
     const { rel, side, other } = kind.traversals.get(name)!;
-    this.noteDep(`r:${rel}\u0000${side}\u0000${id}`);
+    this.noteDep(relationDep(rel, side, id));
     const links = this.state.links[rel] ?? [];
     const ids = side === 'from'
       ? links.filter(([from]) => from === id).map(([, to]) => to)

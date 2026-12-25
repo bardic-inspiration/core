@@ -18,7 +18,7 @@ import { PREDICTOR, predictorOf, type PredictionAsked, type Predictions, type Pr
 import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
 import { Session, type World } from './session.ts';
-import { emptyState, recalled, type Experience, type State, type Value } from './state.ts';
+import { emptyState, heldOf, idsOf, recalled, type Entity, type Experience, type Held, type State, type Value } from './state.ts';
 
 export type Report = { readonly key: string; readonly fields: Readonly<Record<string, Value>> };
 export type Evidence = Readonly<Record<string, readonly Report[]>>;
@@ -64,32 +64,56 @@ export interface Seat {
 
 const deep = <T>(value: T): T => freeze(structuredClone(value), true);
 
+/** What an agent is given of one report type, by what it holds of it. State never changes, so a list stands until what is held is replaced. */
+const evidenceLists = new WeakMap<Held, { reports: readonly Report[]; recall: readonly Report[] }>();
+
+function evidenceListsOf(held: Held): { reports: readonly Report[]; recall: readonly Report[] } {
+  let known = evidenceLists.get(held);
+  if (!known) {
+    const names = Object.keys(held).sort();
+    evidenceLists.set(held, known = {
+      reports: deep(names.flatMap((key) => (held[key].current ? [{ key, fields: held[key].current!.fields }] : []))),
+      recall: deep(names.flatMap((key) => { const fields = recalled(held[key]); return fields ? [{ key, fields }] : []; })),
+    });
+  }
+  return known;
+}
+
 /** What `agent` holds now, and what it recalls, by report type and then key in UTF-16 order. Every declared type is listed; a type that leaves nothing to recall is not in `recall`. */
 export function evidenceOf(registry: Registry, state: State, agent: string): { reports: Evidence; recall: Evidence } {
-  const held = Object.hasOwn(state.experience, agent) ? state.experience[agent] : {};
-  const reports: Record<string, Report[]> = {};
-  const recall: Record<string, Report[]> = {};
+  const reports: Record<string, readonly Report[]> = {};
+  const recall: Record<string, readonly Report[]> = {};
   for (const spec of registry.reports.values()) {
-    const keys = Object.hasOwn(held, spec.name) ? held[spec.name] : {};
-    const names = Object.keys(keys).sort();
-    reports[spec.name] = names.flatMap((key) => (keys[key].current ? [{ key, fields: keys[key].current!.fields }] : []));
-    if (spec.recall) recall[spec.name] = names.flatMap((key) => { const fields = recalled(keys[key]); return fields ? [{ key, fields }] : []; });
+    const lists = evidenceListsOf(heldOf(state, agent, spec.name) ?? NOTHING);
+    reports[spec.name] = lists.reports;
+    if (spec.recall) recall[spec.name] = lists.recall;
   }
-  return deep({ reports, recall });
+  return freeze({ reports, recall }, true);
 }
+const NOTHING: Held = Object.freeze({});
+
+/** What every agent is given of each entity of a public kind, by the registry and the entity as it stands. */
+const shownEntities = new WeakMap<Registry, WeakMap<Entity, PublicEntity>>();
 
 /** The live entities of each public kind, in creation order, with their public fields alone. */
 export function publicEntities(registry: Registry, state: State): Record<string, readonly PublicEntity[]> {
-  const out: Record<string, PublicEntity[]> = {};
-  for (const kind of registry.kinds.values()) if (kind.public) out[kind.name] = [];
-  for (const [id, entity] of Object.entries(state.entities)) {
-    const kind = registry.kinds.get(entity.kind);
-    if (!kind?.public) continue;
-    const fields: Record<string, Value> = {};
-    for (const spec of kind.fields.values()) if (spec.public) fields[spec.name] = entity.fields[spec.name];
-    out[entity.kind].push({ id, fields });
+  let known = shownEntities.get(registry);
+  if (!known) shownEntities.set(registry, known = new WeakMap());
+  const out: Record<string, readonly PublicEntity[]> = {};
+  for (const kind of registry.kinds.values()) {
+    if (!kind.public) continue;
+    out[kind.name] = idsOf(state, kind.name).map((id) => {
+      const entity = state.entities[id];
+      let shown = known.get(entity);
+      if (shown?.id !== id) {
+        const fields: Record<string, Value> = {};
+        for (const spec of kind.fields.values()) if (spec.public) fields[spec.name] = entity.fields[spec.name];
+        known.set(entity, shown = deep({ id, fields }));
+      }
+      return shown!;
+    });
   }
-  return deep(out);
+  return freeze(out, true);
 }
 
 /** Every public global, in the order declared, or undefined when the ruleset declares none. */
@@ -264,8 +288,9 @@ function sessionOf(registry: Registry, request: SeatRequest, host: HostFactory):
   const state = emptyState();
   Object.assign(state.game, request.game);
   for (const [kind, list] of Object.entries(request.entities)) {
-    for (const entity of list) state.entities[entity.id] = { kind, fields: { ...entity.fields } };
+    for (const entity of list) state.entities[entity.id] = { kind, fields: entity.fields };
   }
+  Object.freeze(state.entities);
   // Report types and keys are authored strings, so `toString` or `__proto__` is an own key like any other.
   const held: Record<string, Record<string, Experience>> = {};
   const entry = <T extends object>(map: Record<string, T>, key: string): T => {
