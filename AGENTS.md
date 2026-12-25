@@ -16,6 +16,7 @@ Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
 | Print how they differ from `main`'s, for a PR | `npm run sim:diff` |
+| Count chess positions past the depths `check` runs (minutes) | `npm run perft` |
 | Play many seeds, then summarize | `npm run batch -- <experiment.yaml>`, `npm run stats -- <rows.jsonl>` |
 | Regenerate the validators; `src/kit.ts` from core's pattern kit (not agent-kit) | `npm run validators`; `npm run kit` |
 | Build the package; benchmark in Node or a browser worker | `npm run build`; `npm run bench`, `npm run browser` |
