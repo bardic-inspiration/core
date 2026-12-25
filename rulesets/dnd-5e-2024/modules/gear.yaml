@@ -827,30 +827,37 @@ procedures:
           - set: { item.used: "item.recharge != 'cooldown'", item.readyAt: "item.recharge == 'cooldown' ? game.time + item.cooldown : 0" }
       - if: "item.chargesMax > 0"
         then:
-          - set: { item.charges: "item.charges - item.chargeCost" }
-          - if: "item.charges == 0"
-            then:
-              - if: "item.lastCharge != 'none'"
-                then:
-                  - roll: { as: fate, d: 20 }
-                  - if: "fate == 1"
-                    then:
-                      - if: "item.lastCharge == 'destroyed'"
-                        then:
-                          - call: discard
-                            with: { item: item }
-                        else:
-                          - set: { item.mundane: true }
-                else:
-                  # Charges that never come back take the property with them.
-                  - if: "item.regainDice == 0 && item.regainFlat == 0"
-                    then:
-                      - set: { item.mundane: true }
+          - call: spendCharges
+            with: { item: item, count: item.chargeCost }
         else:
           - if: item.consumable
             then:
               - call: discard
                 with: { item: item }
+
+  spendCharges:
+    doc: An item's charges are spent, and what spending the last one does.
+    params: { item: item, count: int }
+    do:
+      - set: { item.charges: "max(0, item.charges - count)" }
+      - if: "item.charges == 0 && count > 0"
+        then:
+          - if: "item.lastCharge != 'none'"
+            then:
+              - roll: { as: fate, d: 20 }
+              - if: "fate == 1"
+                then:
+                  - if: "item.lastCharge == 'destroyed'"
+                    then:
+                      - call: discard
+                        with: { item: item }
+                    else:
+                      - set: { item.mundane: true }
+            else:
+              # Charges that never come back take the property with them.
+              - if: "item.regainDice == 0 && item.regainFlat == 0"
+                then:
+                  - set: { item.mundane: true }
 
   spring:
     doc: What is spread on the ground works on a creature in it, once a turn.
@@ -1265,7 +1272,7 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying)"
+              - if: "thing.ready && usable(actor, thing) && (!thing.command || (actor.canSpeak && !('silenced' in actor.conditions))) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying)"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }

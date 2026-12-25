@@ -16,8 +16,8 @@ enums:
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
-  # spell, or nothing, for a cantrip.
-  slotPool: [none, slot, pact, free]
+  # spell, an item (`via`), or nothing, for a cantrip.
+  slotPool: [none, slot, pact, free, item]
 
 tables:
   # The Multiclass Spellcaster table: the slots of levels 1 to 9 at each caster level.
@@ -44,6 +44,11 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  hasTime:
+    doc: Whether a creature with `action` and `bonus` left has the casting time `time` on its turn.
+    params: { time: castTime, action: int, bonus: int }
+    type: bool
+    value: "time == 'bonus' ? bonus > 0 : time == 'action' && action > 0"
   slotsFor:
     doc: >-
       The levels a spell of level `base` can be cast at, lowest first: those with a Spellcasting slot left, the Pact
@@ -81,11 +86,18 @@ kinds:
       preparedMax: { type: int, default: 0, doc: "How many spells of level 1 or higher it may have prepared, or 0 when the list is fixed." }
       preparesOn: { type: restKind, default: long, doc: The rest that lets it change the list. }
       noMaterial: { type: bool, default: false, doc: "Its spells need no Material components, as many stat blocks say." }
+      castDc: { type: int, default: 0, carry: true, doc: "The save DC of the casting under way, where its source gives one, or 0." }
+      castAttack: { type: int, default: 0, carry: true, doc: "The spell attack bonus of the casting under way, or 0." }
+      castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
+      castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
     derived:
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
-      spellAttack: { type: int, value: "self.pb + self.mod[self.ownCastingAbility]" }
-      spellDc: { type: int, value: "8 + self.pb + self.mod[self.ownCastingAbility]" }
+      castingModifier: { type: int, value: "self.castMod > -99 ? self.castMod : self.mod[self.ownCastingAbility]" }
+      spellAttack: { type: int, value: "self.castAttack > 0 ? self.castAttack : self.pb + self.castingModifier" }
+      spellDc: { type: int, value: "self.castDc > 0 ? self.castDc : 8 + self.pb + self.castingModifier" }
+      itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
+      itemCounter: { type: bool, combine: any, doc: An item it holds can cast a spell that counters., sources: { none: "false" } }
       shielded: { type: bool, value: "'shielded' in self.conditions" }
       halfCasterLevel:
         type: int
@@ -105,7 +117,7 @@ kinds:
         type: int
         doc: How many times a damage cantrip's dice are rolled, by character level, or by caster level for a monster.
         value: >-
-          cel.bind(l, self.characterLevel > 0 ? self.characterLevel : self.casterLevel,
+          self.castTier > 0 ? self.castTier : cel.bind(l, self.characterLevel > 0 ? self.characterLevel : self.casterLevel,
             l >= 17 ? 4 : (l >= 11 ? 3 : (l >= 5 ? 2 : 1)))
       slotsTotal:
         type: list<int>
@@ -152,15 +164,16 @@ kinds:
           self.prepared.filter(s, (!s.verbal || !('silenced' in self.conditions))
             && (!(s.somatic || (s.material && !self.noMaterial)) || self.freeHand)
             && (!s.material || (self.noMaterial && !s.component) || self.holds.exists(i, i.componentFor == s.id)
-              || (!s.component && self.holds.exists(i, i.pouch || i.focusFor.exists(k, self.classed[k]))))).map(s, s.id)
+              || (!s.component && self.holds.exists(i, i.pouch || i.focusFor.exists(k, self.classed[k])
+                || (i.category in ['rod', 'staff', 'wand'] && !i.mundane && ['sorcerer', 'warlock', 'wizard'].exists(k, self.classed[k])))))).map(s, s.id)
       concentrating: { type: bool, value: "all.effect.exists(e, e.concentration && e.source == self)" }
       wardReady:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && self.prepared.size() > 0 && !self.shielded
-            && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
-              && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded
+            && (self.itemWard || (self.prepared.size() > 0 && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
+              && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)))
     checks:
       - { that: "self.slots.all(l, self.slots[l] >= 0)", message: a creature cannot have fewer than no spell slots }
       - { that: "self.statBlock.size() == 0 || self.castingAbility == 'int'", message: a creature with a stat block takes its spellcasting ability from it }
@@ -244,6 +257,10 @@ relations:
   always: { from: creature, to: spell, inverse: keepers, carry: true }
 
 reports:
+  # A spell an item it holds can cast now, keyed `item/spell`: the levels it offers and its casting time. `alone` is an
+  # item whose spell targets its user alone.
+  itemSpell:
+    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool }
   # The spells a creature may cast and has the components for, by id. Told when play starts, and again only when that has
   # changed.
   spellbook:
@@ -289,9 +306,20 @@ reports:
 
 signals:
   spell.cast:
-    params: { caster: creature, spell: spell, level: int }
+    params: { caster: creature, spell: spell, level: int, heard: bool, shown: bool }
     returns: { countered: bool }
-    doc: A spell has been cast and has not yet taken effect. A reaction may counter it.
+    doc: >-
+      A spell has been cast and has not yet taken effect. A reaction may counter it. `heard` when it has a Verbal
+      component, and `shown` when it has any component to be seen casting.
+  # The item a casting comes from: what it changes of the casting before it starts, and its cost once it is known whether
+  # it was countered.
+  spell.sourced:
+    params: { caster: creature, via: string, spell: spell }
+    returns: { time: castTime, heard: bool, shown: bool }
+  spell.drawn:
+    params: { caster: creature, via: string, spell: spell, level: int, countered: bool }
+    returns: { failed: bool }
+  spell.done: { params: { caster: creature }, doc: A casting from an item is over. }
   spell.countered: { params: { caster: creature, spell: spell, level: int } }
   spell.aimed:
     params: { caster: creature, spell: spell, level: int, target: creature, hit: bool }
@@ -324,7 +352,7 @@ reactions:
           - destroy: lost
   - on: spell.cast
     doc: A spell with a Verbal component is heard, which gives away a hidden caster.
-    when: spell.verbal
+    when: heard
     do:
       - call: reveal
         with: { who: caster }
@@ -415,11 +443,11 @@ reactions:
     do:
       - each: foe
         in: >-
-          all.creature.filter(c, c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && c.prepared.size() > 0
+          all.creature.filter(c, shown && c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && (c.prepared.size() > 0 || c.itemCounter)
             && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
             && clearLine(c.pos, c.takes, caster.pos, caster.takes)
-            && c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
-              && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0))
+            && (c.itemCounter || c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
+              && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0)))
         do:
           - if: "!countered"
             then:
@@ -440,7 +468,7 @@ procedures:
       Begins casting a spell. A reaction to `spell.cast` can counter it, and the
       signal returns whether one did. A countered spell uses up the casting
       time but not the slot, and a component it consumes stays.
-    params: { caster: creature, spell: spell, level: int, pool: slotPool }
+    params: { caster: creature, spell: spell, level: int, pool: slotPool, via: string, heard: bool, shown: bool }
     returns: { works: bool }
     do:
       - let: { slotted: "pool == 'slot' || pool == 'pact'" }
@@ -448,9 +476,15 @@ procedures:
         then:
           - set: { caster.slotSpent: true }
       - emit: spell.cast
-        with: { caster: caster, spell: spell, level: level, countered: false }
+        with: { caster: caster, spell: spell, level: level, heard: heard, shown: shown, countered: false }
         as: { stopped: countered }
       - let: { works: "!stopped" }
+      - if: "via != ''"
+        then:
+          - emit: spell.drawn
+            with: { caster: caster, via: via, spell: spell, level: level, countered: stopped, failed: false }
+            as: { lost: failed }
+          - let: { works: "works && !lost" }
       - if: "!works && slotted"
         then:
           - set: { caster.slotSpent: false }
@@ -477,11 +511,24 @@ procedures:
             do:
               - destroy: old
 
+  source:
+    doc: What a casting is like, for the item `via` it comes from, or '' for the caster's own.
+    params: { caster: creature, via: string, spell: spell }
+    returns: { time: castTime, heard: bool, shown: bool }
+    do:
+      - let: { time: spell.time, heard: spell.verbal, shown: "spell.verbal || spell.somatic || spell.material" }
+      - if: "via != ''"
+        then:
+          - emit: spell.sourced
+            with: { caster: caster, via: via, spell: spell, time: time, heard: heard, shown: shown }
+            as: { how: time, aloud: heard, seen: shown }
+          - let: { time: how, heard: aloud, shown: seen }
+
   spend:
     doc: Pays a spell's casting time.
-    params: { caster: creature, spell: spell }
+    params: { caster: creature, time: castTime }
     do:
-      - if: "spell.time == 'bonus'"
+      - if: "time == 'bonus'"
         then:
           - set: { caster.bonus: "caster.bonus - 1" }
         else:
@@ -789,7 +836,7 @@ procedures:
                       - call: rollDamage
                         with: { caster: caster, spell: spell, level: level, times: 1 }
                         as: { total: total, second: more }
-                      - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.mod[caster.ownCastingAbility]) : 0)" }
+                      - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                       - if: "spell.form == 'heal'"
                         then:
                           - call: heal
@@ -867,24 +914,30 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped
-              && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary'] && (s.reach != 'feet' || !me.blinded)))
-              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+              && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary'] && (s.reach != 'feet' || !me.blinded)))))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
       target:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, spell.reach == 'self' ? c.key == reports.known[0].fields.self
+          reports.contact.filter(c, spell.reach == 'self' || reports.itemSpell.exists(r, r.fields.item == via && r.fields.alone) ? c.key == reports.known[0].fields.self
             : (c.fields.side == reports.known[0].fields.side) == (spell.form in ['heal', 'temporary'])
               && (spell.form in ['heal', 'temporary'] || !(c.key in reports.me[0].fields.charmers))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
@@ -894,10 +947,13 @@ intents:
           !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= (spell.reach == 'feet' ? spell.range : 5)
             && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: spend
-        with: { caster: actor, spell: spell }
+        with: { caster: actor, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -906,6 +962,10 @@ intents:
             do:
               - call: resolveSpell
                 with: { caster: actor, spell: spell, level: slot, target: victim }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -920,18 +980,25 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped
-              && s.form == 'area' && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+              && s.form == 'area'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
       mark:
         type: string
         contact: contact
@@ -947,10 +1014,13 @@ intents:
                   places, seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0]))))
     gate: "!reports.me[0].fields.crowded"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: spend
-        with: { caster: actor, spell: spell }
+        with: { caster: actor, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -965,6 +1035,10 @@ intents:
               from: "spell.reach == 'self' ? actor.pos : originAt(actor.pos, at)"
               aim: "spell.reach == 'self' ? at : originAt(actor.pos, at)"
               damageType: damageType
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -979,19 +1053,25 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'
-              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
       at:
         type: cell
         in: >-
@@ -1000,10 +1080,13 @@ intents:
             && cellAt(c.fields.pos).terrain == 'open').map(c, c.fields.pos)
     gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: spend
-        with: { caster: actor, spell: spell }
+        with: { caster: actor, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1012,6 +1095,10 @@ intents:
             do:
               - at: square
                 set: { terrain: spell.leaves }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -1023,19 +1110,25 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'
-              && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
       # Its whole space fits where it arrives, and no creature is there.
       to:
         type: cell
@@ -1045,15 +1138,22 @@ intents:
               && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
     gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: spend
-        with: { caster: actor, spell: spell }
+        with: { caster: actor, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
           - call: arrive
             with: { who: actor, to: to }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -1065,28 +1165,42 @@ intents:
       `incoming` report. It takes the lowest slot that will do.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && !reports.me[0].fields.shaped && s.form == 'ward')" }
+      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.shaped && s.form == 'ward')" }
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && true ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && true).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
     gate: "reports.magicState[0].fields.wardReady"
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
           - create: { kind: effect, as: ward, fields: { condition: "'shielded'", source: actor, ends: "'sourceTurnStart'", acBonus: 5 } }
           - link: { rel: affects, from: ward, to: actor }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
 
   counterspell:
     doc: >-
@@ -1097,26 +1211,36 @@ intents:
     returns: { countered: bool }
     params:
       caster: { type: string, contact: contact, in: "reports.casting.map(r, r.fields.caster)" }
-      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && s.form == 'counter')" }
+      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && s.form == 'counter')" }
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && true ? [''] : [])
+              + reports.itemSpell.filter(r, r.fields.spell == spell.id && true).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
     gate:
       - "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
       - "feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, reports.contact.filter(c, c.key == caster)[0].fields.pos, reports.contact.filter(c, c.key == caster)[0].fields.takes) <= spell.range"
     effects:
       - let: { countered: false }
       - set: { actor.reaction: "actor.reaction - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1131,6 +1255,10 @@ intents:
                   - let: { countered: true }
                   - emit: spell.countered
                     with: { caster: victim, spell: spell, level: slot }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
 
 
   aim:

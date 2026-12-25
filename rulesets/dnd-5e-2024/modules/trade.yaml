@@ -35,6 +35,7 @@ kinds:
       scrollSpell: { type: string, default: "", doc: "The id of the spell a scroll holds." }
       scrollDc: { type: int, default: 0 }
       scrollAttack: { type: int, default: 0 }
+      scrollTier: { type: int, default: 1, doc: "The cantrip tier of a scribed cantrip, its scribe's." }
     derived:
       scribeCost: { type: int, value: "self.scrollSpell == '' ? 0 : ([0] + all.spell.filter(s, s.id == self.scrollSpell).map(s, tables.scribeCp[string(s.level)])).max()" }
       value:
@@ -197,6 +198,7 @@ procedures:
                         scrollSpell: spell.id
                         scrollDc: maker.spellDc
                         scrollAttack: maker.spellAttack
+                        scrollTier: maker.cantripTier
                   - link: { rel: holds, from: maker, to: scroll }
                   - if: spell.consumesComponent
                     then:
