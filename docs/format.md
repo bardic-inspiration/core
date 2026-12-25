@@ -363,7 +363,8 @@ relations:
 
 `creature.wields` lists the weapons; `weapon.wielders` lists the creatures.
 A reference field is always required, so an optional association is a
-relation.
+relation. A relation may say `carry: true`, as a field may: an [import](#exports)
+then takes its links as they were exported.
 
 ## Intents
 
@@ -1388,11 +1389,17 @@ gives and a [slot](#character-slots) takes. It is plain data:
 {
   format: 4,
   export: { ruleset: { id, version }, extensions },   // extensions by id
-  entities: [{ id, kind, fields }],                   // whole, in the order of `ids`
+  entities: [{ id, kind, fields, built }],            // whole, in the order of `ids`
   links: [{ rel, from, to }],
-  build: { steps: [{ scenario, log }] },              // how they were built
+  build: { steps: [{ scenario, characters, log }] },  // how they were built
 }
 ```
+
+- An entity's `built` is `{ step, id }`: which step last held it, by index, and
+  the id it had there. One that no step built has none.
+- A step's `characters` is what filled each slot of its scenario, by slot name, as
+  `{ entities, links }` in the form above. Their `built` names earlier steps of the
+  same list. A step whose scenario has no slots has none.
 
 - A link is kept when it joins two of the entities, or one of them to an entity
   of a [`shared` kind](#kinds). Any other is dropped.
@@ -1407,9 +1414,10 @@ exported once it has ended, and never with
 [overridden rolls](api.md#roll-overrides).
 
 A kind's field may say `carry: true`: play may change it after the build, and an
-export takes it along (hit points, spent slots, experience). Whatever play
-outside a build writes, and whatever a slot sets, is declared `carry`, or the next
-import refuses the character.
+export takes it along (hit points, spent slots, experience). A relation may say it
+too: play may make and break its links (an item picked up, a weapon drawn).
+Whatever play outside a build writes, and whatever a slot sets, is declared
+`carry`, or the next import refuses the character.
 
 ```yaml
 kinds:
@@ -1418,6 +1426,9 @@ kinds:
       level: { type: int, default: 1 }                    # must be as it was built
       hp: { type: int, init: self.hpMax, carry: true }    # taken as exported
       pos: { type: cell, carry: true }                    # each slot sets it
+relations:
+  knows: { from: creature, to: spell }                    # must be as they were built
+  carries: { from: creature, to: item, carry: true }      # taken as exported
 ```
 
 **An import proves the build.** `loadScenario` refuses the scenario with a
@@ -1429,13 +1440,21 @@ kinds:
    it is now. A refusal names the step and the log entry. A step's scenario says
    `build: true`, its log is complete, and it holds no overridden roll. Its slots
    are filled by what the steps before it built.
-3. Each entity that a step built has every field, and those that don't `carry` are
-   as the last step to hold the entity left them.
-4. The entity that fills the slot is one a step built. Any other may be one that no
+3. Each entity that says it was `built` is one that its step left, of the same kind,
+   and has every field. Those that don't `carry` are as that step left them.
+4. An entity of a step goes on once, into one later step or the export. So one sword
+   is not two, and what a step left of a character is not replaced by what an
+   earlier one did.
+5. The entity that fills the slot is one a step built. Any other may be one that no
    step did (an item picked up in play), and is taken as data.
-5. Every field is of its type, every link and every field that names an entity
-   reaches one in the export or a `shared` one of the new match, no id is taken,
-   and every check holds.
+6. The links of a relation that doesn't `carry` are those that the steps left, of
+   what the export holds: between two entities of one step, or from one to a
+   `shared` entity. A refusal of a link added, dropped or changed names the relation
+   and the two entities. So a link to an entity that no step built needs a relation
+   that carries.
+7. Every field is of its type, every link and every field that names an entity
+   reaches one in the export or a `shared` one of the new match, no id is given
+   twice, and every check holds.
 
 A step is replayed with the `maps`, `content` and `host` given for the new
 scenario. A step whose scenario names a map needs that map document among them,
@@ -1443,16 +1462,33 @@ unchanged: another map under the same id is refused by its hash. The shared
 entries a build used must be unchanged too, since its log holds them. A build
 scenario that writes its `space` inline needs no map kept.
 
-A carried field, a link, and an entity that no step built are held to their types
-and the kinds' checks alone. **Core does not judge a step's scenario**: a scenario
+A carried field, a link of a relation that carries, the order of links, and an
+entity that no step built are held to their types and the kinds' checks alone. **Core does not judge a step's scenario**: a scenario
 that starts with a level 20 creature proves one. An engine that takes exports from
 strangers compares `build.steps[].scenario` with the build scenarios it accepts.
 
-**In the new match** an entity keeps its id, so two characters that bring the same
-id are refused. An id that core gives passes over those taken. The writes are part
-of the match's own start, so its log replays without the export (`INV-4`): after
-the scenario's entities come the characters, by slot name in UTF-16 order, then
-what each brought, then their links.
+**In the new match** the writes are part of the match's own start, so its log replays
+without the export (`INV-4`): after the scenario's entities come the characters, by
+slot name in UTF-16 order, then what each brought, then their links.
+
+**An entity keeps its id unless it is taken**, by the scenario, by content, or by
+what arrived before it. Then it gets the id core would give it if play created it at
+that point, `<kind>#<n>`. That passes over the ids of everything still to arrive, so
+the same scenario and characters give the same ids (`INV-3`). An id that core gives
+later in play passes over those taken.
+
+- Links, `ref` fields and lists and maps of refs follow the entity to its new id, so
+  each character's reach its own items. An id in an export always means the entity
+  that the export holds by it, before a shared one.
+- **An id held as text stays as it was written**: a `string` field, or the key of a
+  map. It may then name nothing in the new match, or another entity. A rule that
+  must find an entity again holds a reference or a link. The keys of
+  [reports](#reports) and of what is [recalled](#recall) are text too, and none is
+  exported: an agent starts a match having been told nothing.
+- A character given a new id exports as any other does: `built` says which entity of
+  its steps it is.
+- One export may fill two slots. Each is a character of its own from there on, with
+  its own copy of the steps.
 
 ## What an agent is told
 

@@ -4,7 +4,7 @@
 // their entries, so that a log never depends on how an entry was reached.
 
 import type { Registry } from '../compile/program.ts';
-import type { ExportDoc, ScenarioDoc } from '../format.ts';
+import type { Party, ScenarioDoc } from '../format.ts';
 import type { ValueType } from '../types.ts';
 import type { ContentEntry, ContentLibrary } from './content.ts';
 
@@ -18,19 +18,27 @@ export function refsIn(type: ValueType, value: unknown): unknown[] {
   return Object.entries(value).flatMap(([key, item]) => [...refsIn(type.key, key), ...refsIn(type.val, item)]);
 }
 
+/** A value of `type` with `rename` applied to every id it names, however deep. Text stays as it is, and a map's key is text. */
+export function renameRefs(type: ValueType, value: unknown, rename: (id: string) => string): unknown {
+  if (type.k === 'ref') return typeof value === 'string' ? rename(value) : value;
+  if (type.k === 'list') return Array.isArray(value) ? value.map((item) => renameRefs(type.of, item, rename)) : value;
+  if (type.k !== 'map' || typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renameRefs(type.val, item, rename)]));
+}
+
 /** The shared entries reached by the placements, named by `from`, and by what fills the slots: through links and `ref` fields. */
 export function sharedReached(
-  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, brought: Pick<ExportDoc, 'entities' | 'links'>,
+  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, parties: Party[],
 ): string[] {
   const seen = new Set<string>();
   const shared = new Set<string>();
-  const refs = (kind: string, fields: Record<string, unknown>) => {
+  const refs = (kind: string, fields: Record<string, unknown>, others?: ReadonlySet<string>) => {
     for (const [name, value] of Object.entries(fields)) {
       const spec = registry.kinds.get(kind)?.fields.get(name);
-      for (const id of spec ? refsIn(spec.type, value) : []) reachShared(id as string);
+      for (const id of spec ? refsIn(spec.type, value) : []) if (!others?.has(id as string)) reachShared(id as string);
     }
   };
-  // What is named may also be an entity the scenario writes out itself, or one that a character brings.
+  // What is named may also be an entity the scenario writes out itself.
   const reachShared = (id: string) => {
     const entry = content.entries.get(id);
     if (entry && registry.kinds.get(entry.kind)!.shared) reach(id);
@@ -49,8 +57,13 @@ export function sharedReached(
     reach(from!);
     refs(entry.kind, fields ?? {});
   }
-  for (const { kind, fields } of [...Object.values(slots), ...brought.entities]) refs(kind, fields ?? {});
-  for (const { to } of brought.links) reachShared(to);
+  for (const { kind, fields } of Object.values(slots)) refs(kind, fields ?? {});
+  for (const { entities: arriving, links } of parties) {
+    // An id that a character brings is its own, whatever the content calls by it.
+    const theirs = new Set(arriving.map(({ id }) => id));
+    for (const { kind, fields } of arriving) refs(kind, fields, theirs);
+    for (const { to } of links) if (!theirs.has(to)) reachShared(to);
+  }
   return inOrder(content, shared);
 }
 

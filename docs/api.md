@@ -586,7 +586,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `ContentLibrary`, `ContentEntry` | type | Loaded content: `registry`, and `entries` by id in the order written; an entry is its document's id (`content`), `kind`, `fields` and `links`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
-| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, `maxDecisions`, and `history`, the build steps of the characters in its slots. |
+| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, `maxDecisions`, and `history`, what built the characters in its slots: the `steps`, the `characters` as they were exported, and `built`, which entity of the steps each one is, by its id in the match. |
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
@@ -597,4 +597,4 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
-| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, `ExportDoc` with its `BuildStep`s, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |
+| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, `ExportDoc` with its `ExportedEntity`s, `BuildStep`s and `Party`s, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

@@ -312,7 +312,7 @@ export interface Registry {
   hasSpace: boolean;
   globals: Map<string, FieldSpec>;
   kinds: Map<string, KindSpec>;
-  relations: Map<string, { from: string; to: string }>;
+  relations: Map<string, { from: string; to: string; carry: boolean }>;
   signals: Map<string, SignalSpec>;
   procedures: Map<string, ProcedureSpec>;
   intents: Map<string, IntentSpec>;
