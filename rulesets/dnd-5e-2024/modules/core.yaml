@@ -471,6 +471,7 @@ kinds:
       condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }
+      saveEdge: { type: int, default: 0, carry: true, doc: "Advantage (above 0) or Disadvantage on the saves that end it." }
       source: creature
       ends: { type: expiry, default: never }
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }

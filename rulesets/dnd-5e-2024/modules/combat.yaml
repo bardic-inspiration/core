@@ -1241,9 +1241,11 @@ reactions:
       - each: lasting
         in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
         do:
+          - set: { game.saveEdge: lasting.saveEdge }
           - call: savingThrow
             with: { creature: actor, ability: lasting.save, dc: lasting.dc }
             as: { saved: saved }
+          - set: { game.saveEdge: 0 }
           - if: saved
             then:
               - destroy: lasting
