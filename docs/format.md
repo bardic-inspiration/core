@@ -1098,7 +1098,7 @@ intent charges what the table `squareCost` says the square costs to enter.
 
 The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates:
 `pool`, `budget`, `check`, `duration`, `slots`, `stacking`, `witness`, `deck`,
-`bettingRound`. A layer uses one with arguments:
+`bettingRound`, `pokerHand`, `pots`. A layer uses one with arguments:
 
 ```yaml
 uses:
@@ -1157,7 +1157,9 @@ relies on are not params:
 `allIn`, and the report `bets` (`bet`, `minRaise`), told to the player about to
 act. A ruleset posts a forced bet with `pay`, opens a later round with
 `newRound` (the smallest raise, and the chair before the one who opens) and
-runs it with `bettingRound`. What a raise may be is four expressions, which an
+runs it with `bettingRound`. The global `raises` counts the bets and raises
+made with `raise` in the round. It is private until a ruleset with a cap declares
+it again with `public: true`. What a raise may be is four expressions, which an
 offer reads, so they are over `actor`, `reports.bets` and public facts such as
 a [public global](#public-globals):
 
@@ -1177,6 +1179,28 @@ uses:
 That is no-limit. A raise of at least `minRaise` reopens the betting, so `min`
 is never below the bet plus `minRaise`. A fixed limit gives `max` as well, and
 a cap on raises gives `canRaise`.
+
+`pokerHand` ranks the best five-card poker hand in a list of cards numbered as
+`deck` numbers them. It emits derived values of a `kind`, among them
+`category`, an index into the table `category` it also emits, and `hand`, one
+number that is higher for a better hand and equal for a tie. Its params are the
+`kind`, the `cards` (an expression over `self`) and `of`, a suffix on every
+derived value, so that one kind can rank two lists (`hand` and `handUp`). A
+value of it can be read wherever its `cards` can.
+
+`pots` pays what the players of a `bettingRound` have committed, a layer at a
+time from the smallest amount a player still in put in, so that each layer is
+the main pot or a side pot. It emits the procedure `awardPots` and the signal
+`pot.win` (`player`, `amount`). Its params are the `kind`, the `score` of a
+player `p` that wins when it is higher, and `odd`, which orders tied winners
+for the odd chips (over `p`, and `n`, the number of players). A player alone in
+a layer takes it, and `score` is not worked out.
+
+```yaml
+uses:
+  - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
+  - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
+```
 
 `witness` keeps, for each agent, a bounded record of the actions it was told
 of, for behaviors to read as [precedents](#precedents). Its params are the

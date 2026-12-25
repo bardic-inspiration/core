@@ -37,6 +37,7 @@ What each one models and who is told what: the worked examples of
 - [International draughts](rulesets/international-draughts.md)
 - [Junkyard](rulesets/junkyard.md)
 - [Pathfinder 2e slice](rulesets/pathfinder-2e-slice.md)
+- [Seven-card stud](rulesets/seven-card-stud.md)
 - [Spades](rulesets/spades.md)
 
 ## Process

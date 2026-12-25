@@ -105,6 +105,9 @@ generated artifacts match their sources without modifying files:
 - **Recorded matches:** the files under [`data/matches/`](../data/matches/)
   must match current play and contain no record with `overriddenRolls`; run
   `npm run sim` and commit them after an intended change in play.
+- **Coverage ledgers:** a ruleset's `ledger.yaml` must name only statuses,
+  modules and tests that hold ([`rulesets/dnd-5e-2024.md`](rulesets/dnd-5e-2024.md#coverage-ledger)).
+  Its coverage is printed, never gated.
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside

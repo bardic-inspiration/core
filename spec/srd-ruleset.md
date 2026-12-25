@@ -749,39 +749,17 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** A ledger says, for every SRD 5.2 rule unit, whether the ruleset models it, and `check` holds the ledger to its word.
+**What.** Every unit of the ledger is built, or the ledger says why not.
 
-**Shape.**
+**Shape.** The ledger and what `check` holds it to are [on the ruleset's
+page](../docs/rulesets/dnd-5e-2024.md#coverage-ledger). What is left:
 
-- The ledger lives at `rulesets/dnd-5e-2024/ledger.yaml` and lists every SRD
-  5.2 rule unit (one independently testable rule clause, mapped to its SRD
-  chapter, `mode: combat | noncombat`, and owning `module`).
-  ```yaml
-  format: 4
-  ruleset: { id: dnd-5e-2024 }
-  units:
-    - id: combat.opportunity-attack
-      chapter: Playing the Game
-      mode: combat
-      module: combat
-      status: modelled
-      tests: [tests/dnd-combat.test.ts::opportunity attack provokes on leaving reach]
-  ```
-- Each unit has one status:
-  - `modelled`: must list one or more existing tests in `tests/`;
-  - `stubbed`: present in the ruleset with no combat effect;
-  - `referee`: calls for a ruling no data can make;
-  - `excluded`: out of scope, with an explicit `reason`.
-- `npm run check` fails when a unit has no valid status, a `modelled` unit
-  lists no test or names a test that does not exist, an `excluded` unit has no
-  `reason`, or a `module` does not exist in `ruleset.yaml`.
-- Coverage is the share of units modelled, reported per chapter and per mode.
-  It is the ruleset's measure, checked by `check` as above; it is not one of
-  core's quality bars.
+- #246 lists the classes and monsters in `ruleset.yaml`, takes them out of the
+  ledger's `planned`, and makes `check` fail while any unit is `unbuilt`.
 
 **Not changing.** Core's quality bars.
 
-**Makes false.** [`docs/architecture.md`](../docs/architecture.md#quality-bars) and [`docs/ci.md`](../docs/ci.md): what `npm run check` runs.
+**Makes false.** Nothing found.
 
 ## Testing
 

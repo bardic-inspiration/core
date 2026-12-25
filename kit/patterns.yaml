@@ -206,6 +206,83 @@ patterns:
             - let: { card: "game.${name}[pick - 1]" }
             - set: { "game.${name}": "game.${name}.filter(c, c != card)" }
 
+  pokerHand:
+    doc: >-
+      The best poker hand in a list of cards, as one number: a higher number
+      beats a lower one and equal numbers tie. Cards are numbered as `deck`
+      numbers them: rank `c / 4 + 2` and suit `c % 4`. Any number of cards may
+      be given; fewer than five make no straight and no flush. Emits derived
+      values of the kind, the best of them `hand${of}` and its kind of hand
+      `category${of}`, and the tables `place` and `category`. `of` is a suffix,
+      so one kind can rank two lists.
+    params:
+      kind: { doc: The kind that holds the cards. }
+      cards: { doc: Expression over `self` for the cards. }
+      of: { doc: Suffix of every derived value emitted., default: "" }
+    emits:
+      tables:
+        place: [50625, 3375, 225, 15, 1]
+        category: [high card, pair, two pair, three of a kind, straight, flush, full house, four of a kind, straight flush]
+      kinds:
+        ${kind}:
+          derived:
+            cards${of}: { type: "list<int>", value: "${cards}" }
+            counts${of}:
+              type: "list<int>"
+              doc: How many cards of each rank are held, indexed by rank (2 to 14).
+              value: "range(15).map(r, self.cards${of}.filter(c, c / 4 + 2 == r).size())"
+            groups${of}:
+              type: "list<int>"
+              doc: The ranks held, the most copies first and then the highest, padded with zeros.
+              value: >-
+                cel.bind(held, range(15).filter(r, self.counts${of}[r] > 0),
+                  sortBy(held, held.map(r, -(self.counts${of}[r] * 100 + r))) + [0, 0, 0, 0, 0])
+            flush${of}:
+              type: "list<int>"
+              doc: The ranks in a suit that holds five or more cards, highest first. Empty without a flush.
+              value: >-
+                cel.bind(ranks, self.cards${of}.filter(c, self.cards${of}.filter(d, d % 4 == c % 4).size() >= 5).map(c, c / 4 + 2),
+                  sortBy(ranks, ranks.map(r, -r)))
+            straight${of}:
+              type: int
+              doc: The top rank of the best straight, or 0. The ace also plays low.
+              value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, self.counts${of}[h - k == 1 ? 14 : h - k] > 0))).max()"
+            straightFlush${of}:
+              type: int
+              value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, (h - k == 1 ? 14 : h - k) in self.flush${of}))).max()"
+            category${of}:
+              type: int
+              doc: The kind of hand, as an index into tables.category.
+              value: >-
+                cel.bind(most, self.counts${of}[self.groups${of}[0]], cel.bind(next, self.counts${of}[self.groups${of}[1]],
+                  self.straightFlush${of} > 0 ? 8
+                  : most == 4 ? 7
+                  : most == 3 && next >= 2 ? 6
+                  : self.flush${of}.size() > 0 ? 5
+                  : self.straight${of} > 0 ? 4
+                  : most == 3 ? 3
+                  : most == 2 && next == 2 ? 2
+                  : most == 2 ? 1
+                  : 0))
+            kickers${of}:
+              type: "list<int>"
+              doc: The five numbers that break a tie between two hands of the same category, most important first.
+              value: >-
+                cel.bind(g, self.groups${of},
+                  self.category${of} == 8 ? [self.straightFlush${of}, 0, 0, 0, 0]
+                  : self.category${of} == 7 ? [g[0], ([0] + range(15).filter(r, self.counts${of}[r] > 0 && r != g[0])).max(), 0, 0, 0]
+                  : self.category${of} == 6 ? [g[0], g[1], 0, 0, 0]
+                  : self.category${of} == 5 ? range(5).map(i, self.flush${of}[i])
+                  : self.category${of} == 4 ? [self.straight${of}, 0, 0, 0, 0]
+                  : self.category${of} == 3 ? [g[0], g[1], g[2], 0, 0]
+                  : self.category${of} == 2 ? [g[0], g[1], ([0] + range(15).filter(r, self.counts${of}[r] > 0 && r != g[0] && r != g[1])).max(), 0, 0]
+                  : self.category${of} == 1 ? [g[0], g[1], g[2], g[3], 0]
+                  : [g[0], g[1], g[2], g[3], g[4]])
+            hand${of}:
+              type: int
+              doc: The best five-card hand as one number. A higher number beats a lower one; equal numbers split.
+              value: "self.category${of} * 759375 + range(5).map(i, self.kickers${of}[i] * tables.place[i]).sum()"
+
   bettingRound:
     doc: >-
       A round of betting. Play passes clockwise by `chair` from the chair after
@@ -228,6 +305,7 @@ patterns:
         bet: { type: int, default: 0, doc: What each player must have staked this round to stay in. }
         minRaise: { type: int, default: 0, doc: The size of the last full raise; a raise must be at least as big. }
         last: { type: int, default: 0, doc: The chair that acted last; play passes to its left. }
+        raises: { type: int, default: 0, doc: "The bets and raises made with `raise` this round. A ruleset with a cap makes it public." }
       kinds:
         ${kind}:
           fields:
@@ -261,7 +339,7 @@ patterns:
           doc: Clears the stakes for a new round. Play starts on the left of chair `last`.
           params: { minRaise: int, last: int }
           do:
-            - set: { game.bet: 0, game.minRaise: minRaise, game.last: last }
+            - set: { game.bet: 0, game.minRaise: minRaise, game.raises: 0, game.last: last }
             - each: player
               in: "all.${kind}"
               do:
@@ -328,7 +406,7 @@ patterns:
                     - set: { other.acted: false }
             - call: pay
               with: { player: actor, amount: "to - actor.staked" }
-            - set: { game.bet: to, actor.acted: true }
+            - set: { game.bet: to, game.raises: "game.raises + 1", actor.acted: true }
         allIn:
           doc: Go all in for less than a full raise; does not reopen the betting.
           actor: "${kind}"
@@ -343,3 +421,48 @@ patterns:
             - call: pay
               with: { player: actor, amount: "actor.chips" }
             - set: { game.bet: to, actor.acted: true }
+
+  pots:
+    doc: >-
+      Pays out what the players have committed, a layer at a time from the
+      smallest amount any remaining player put in: each layer is a main or a
+      side pot and goes to the best score among those who paid into it. A
+      player left alone in a layer takes it. Tied scores split, and an odd
+      chip goes to the lowest `odd` first. Emits the signal `pot.win` and the
+      procedure `awardPots`. It reads the `committed`, `folded` and `chips`
+      that `bettingRound` gives the kind.
+    params:
+      kind: { doc: The agent kind that bets. }
+      score: { doc: "Expression over `p` for what wins: the higher number." }
+      odd: { doc: "Expression over `p`, and `n` the number of players, that orders tied winners for the odd chips." }
+    emits:
+      signals:
+        pot.win: { params: { player: "${kind}", amount: int }, doc: "A pot or a side pot goes to a player." }
+      procedures:
+        awardPots:
+          do:
+            - let: { n: "all.${kind}.size()" }
+            - while: "all.${kind}.exists(p, !p.folded && p.committed > 0)"
+              do:
+                - let: { live: "all.${kind}.filter(p, !p.folded && p.committed > 0)" }
+                - let: { level: "live.map(p, p.committed).min()" }
+                - let:
+                    share: "all.${kind}.map(p, min(p.committed, level)).sum()"
+                    best: "live.size() == 1 ? 0 : live.map(p, ${score}).max()"
+                - let:
+                    winners: >-
+                      live.size() == 1 ? live
+                        : cel.bind(tied, live.filter(p, (${score}) == best), sortBy(tied, tied.map(p, ${odd})))
+                - each: player
+                  in: "all.${kind}"
+                  do:
+                    - set: { player.committed: "max(0, player.committed - level)" }
+                - each: i
+                  in: "range(winners.size())"
+                  do:
+                    - let:
+                        winner: "winners[i]"
+                        amount: "floorDiv(share, winners.size()) + (i < share % winners.size() ? 1 : 0)"
+                    - set: { winner.chips: "winner.chips + amount" }
+                    - emit: pot.win
+                      with: { player: winner, amount: amount }
