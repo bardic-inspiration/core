@@ -71,10 +71,10 @@ describe('potions mixed', () => {
   it('explodes on a 01, is lost from 02 to 15, halved to 35, normal to 90 and doubled to 99', () => {
     expect([lost(second(1), 'a'), has(second(1), 'a', 'invisible')]).toEqual([14, false]);
     expect(has(second(12), 'a', 'invisible')).toBe(false);
-    expect(Object.values(second(30, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.expiresAt > 0 && e.fields.expiresAt < 600)).toBe(true);
+    expect(Object.values(second(30, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.timeLeft > 0 && e.fields.timeLeft < 600)).toBe(true);
     expect(has(second(50), 'a', 'invisible')).toBe(true);
     // The second potion's ten minutes are twenty.
-    expect(Object.values(second(95, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.expiresAt >= 1200)).toBe(true);
+    expect(Object.values(second(95, 0).state.entities).some((e: any) => e.kind === 'effect' && e.fields.timeLeft >= 1200)).toBe(true);
   });
 });
 

@@ -2,7 +2,7 @@
 # objects in an area, and what divination can and can't find. A spell's content sets the fields.
 format: 4
 module: { id: spell-rules, title: Shared spell rules }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, gear, toolbox]
 
 enums:
@@ -33,7 +33,6 @@ kinds:
   effect:
     fields:
       spell: { type: string, default: "", doc: The id of the spell that left it. }
-      extraDice: { type: int, default: 0 }
       extraDie: { type: int, default: 6 }
       extraType: { type: damageType, default: force }
       movesMark: { type: bool, default: false }
@@ -112,7 +111,8 @@ reactions:
                 extraDie: spell.extraDie
                 extraType: spell.extraType
                 movesMark: spell.movesMark
-                concentration: spell.concentration
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: mark }
           - link: { rel: affects, from: mark, to: target }
 
   - on: blow.landed
@@ -127,6 +127,14 @@ reactions:
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
           - set: { game.sameHit: "false" }
+
+  - on: spell.ended
+    doc: A mark that ends can no longer be moved.
+    do:
+      - each: mark
+        in: "work.upholds.filter(e, e.movesMark)"
+        do:
+          - withdraw: { to: caster, report: looseMark, key: mark.id }
 
   - on: hp.empty
     doc: A mark that moves waits for its caster to move it.
@@ -333,7 +341,7 @@ intents:
         type: spell
         in: >-
           all.spell.filter(s, s.form == 'locate' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.shaped && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+            && !reports.me[0].fields.shaped && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
       slot:
         type: int
         in: >-

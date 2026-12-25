@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -12,7 +12,7 @@ enums:
   castTime: [action, bonus, reaction]
   # How a spell resolves. Spells are content; these are the parts the rules know, each with its numbers left open. A
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
-  spellForm: [attack, save, darts, heal, temporary, area, ward, counter, step, ground, special]
+  spellForm: [attack, save, darts, heal, temporary, bestow, area, ward, counter, step, ground, summon, shape, special]
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
@@ -44,6 +44,18 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  spanOf:
+    doc: "The seconds a spell lasts when cast with a slot of `level`, or 0 for one that time doesn't end."
+    params: { spell: spell, level: int }
+    type: int
+    value: >-
+      cel.bind(by, range(10).filter(l, l <= level && string(l) in spell.lastsBySlot),
+        by.size() > 0 ? spell.lastsBySlot[string(by.max())] : spell.lasts)
+  concentrates:
+    doc: Whether a casting at `level` takes Concentration.
+    params: { spell: spell, level: int }
+    type: bool
+    value: "spell.concentration && (spell.freeAt == 0 || level < spell.freeAt)"
   hasTime:
     doc: Whether a creature with `action` and `bonus` left has the casting time `time` on its turn.
     params: { time: castTime, action: int, bonus: int }
@@ -69,6 +81,7 @@ functions:
 
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
+  inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
 
 kinds:
@@ -95,6 +108,7 @@ kinds:
       castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
     derived:
+      muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
       castingModifier: { type: int, value: "self.castMod > -99 ? self.castMod : self.mod[self.ownCastingAbility]" }
@@ -166,17 +180,18 @@ kinds:
           Material one a free hand, and Material its own item, or for one with no cost a Component Pouch or a
           Spellcasting Focus of its class.
         value: >-
-          self.prepared.filter(s, (!s.verbal || !('silenced' in self.conditions))
+          self.muted ? [] : self.prepared.filter(s, (!s.verbal || !('silenced' in self.conditions))
             && (!(s.somatic || (s.material && !self.noMaterial)) || self.freeHand)
             && (!s.material || (self.noMaterial && !s.component) || self.holds.exists(i, i.componentFor == s.id)
               || (!s.component && self.holds.exists(i, i.pouch || i.focusFor.exists(k, self.classed[k])
                 || (i.category in ['rod', 'staff', 'wand'] && !i.mundane && ['sorcerer', 'warlock', 'wizard'].exists(k, self.classed[k])))))).map(s, s.id)
-      concentrating: { type: bool, value: "all.effect.exists(e, e.concentration && e.source == self)" }
+      totalsBlows: { sources: { concentration: self.concentrating } }
+      concentrating: { type: bool, value: "all.ongoing.exists(w, w.concentration && w.caster == self)" }
       wardReady:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded && !self.muted
             && (self.itemWard || (self.prepared.size() > 0 && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
               && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)))
     checks:
@@ -239,12 +254,20 @@ kinds:
       ends: { type: expiry, default: never, public: true }
       slow: { type: int, default: 0, public: true, doc: Feet of Speed its lasting effect takes away. }
       concentration: { type: bool, default: false, public: true }
+      lasts: { type: int, default: 0, public: true, doc: "Seconds it lasts, or 0 when it is over at once." }
+      lastsBySlot: { type: "map<string,int>", default: {}, public: true, doc: "Seconds it lasts from each slot level up, where a higher slot gives longer." }
+      freeAt: { type: int, default: 0, public: true, doc: "The slot level from which it takes no Concentration, or 0." }
+      castSeconds: { type: int, default: 0, public: true, doc: "A casting time of a minute or more, or 0 when `time` says it." }
+      ritual: { type: bool, default: false, public: true }
+      onAppear: { type: bool, default: true, public: true, doc: "Those in a lasting area when it appears are affected then." }
+      endsOnRecast: { type: bool, default: false, public: true, doc: Casting it again ends the earlier casting. }
     checks:
+      - { that: "!self.concentration || self.lasts > 0", message: a Concentration spell has a duration }
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
       - { that: "self.die >= 2 && self.dice >= 0 && self.count >= 1 && self.targets >= 1", message: a spell's dice must make sense }
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
       - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
-      - { that: "(self.form == 'ground') == (self.leaves != 'open')", message: a ground spell leaves a terrain behind and nothing else does }
+      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form == 'area' && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
   item:
@@ -254,11 +277,34 @@ kinds:
       pouch: { type: bool, default: false, doc: A Component Pouch. }
       focusFor: { type: list<className>, default: [], doc: The classes it is a Spellcasting Focus for. }
 
-  effect:
+  ongoing:
+    doc: >-
+      A spell that lasts, or one still being cast. Everything it keeps up is linked to it, and goes when it does. Its
+      time runs out only as `passTime` moves.
     fields:
-      concentration: { type: bool, default: false, doc: Ends when its source loses Concentration. }
+      spell: spell
+      caster: creature
+      level: int
+      pool: { type: slotPool, default: none }
+      left: { type: int, default: 0, carry: true, doc: "Seconds it has left, or 0 until something ends it." }
+      concentration: { type: bool, default: false, carry: true }
+      castDc: { type: int, default: 0, doc: "The save DC of the item it was cast from, or 0 for its caster's." }
+      castAttack: { type: int, default: 0 }
+      castMod: { type: int, default: -99 }
+      castTier: { type: int, default: 0 }
+      casting: { type: bool, default: false, carry: true, doc: It is still being cast. }
+      pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
+      kept: { type: bool, default: false, carry: true, doc: Its caster has taken the Magic action for it this turn. }
+      offered: { type: bool, default: false, carry: true, doc: Its casting was finished as its caster's turn started. }
+      placed: { type: bool, default: false, doc: It has an area on the map. }
+      origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
+      aim: { type: cell, default: [0, 0] }
+      damageType: { type: damageType, default: force, doc: The damage type chosen at the casting. }
 
 relations:
+  # What a lasting spell keeps up, and the spell whose lasting effect an effect is.
+  upholds: { from: ongoing, to: effect, inverse: upheldBy, carry: true }
+  gives: { from: effect, to: spell, inverse: givenBy, carry: true }
   # What a creature has prepared, what it may prepare from, and what it always has prepared.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
   learned: { from: creature, to: spell, inverse: learners, carry: true }
@@ -291,6 +337,13 @@ reports:
       pactAt: int
       free: "list<string>"
       tier: int
+      ready: "list<string>"
+      readySlot: int
+      readyPool: slotPool
+  # A spell it keeps up or is casting, keyed by that casting's id, which it may end.
+  sustained:
+    recall: false
+    fields: { spell: string, casting: bool }
   # A creature it can see that a warding spell is protecting, keyed by the creature's id.
   warded:
     recall: false
@@ -351,6 +404,18 @@ signals:
     doc: >-
       A spell has done its work on one target, `hit` for an attack that hit or a saving throw that failed. A spell with a
       rule of its own reacts to this.
+  spell.lasting:
+    params: { work: ongoing, caster: creature, spell: spell, level: int }
+    doc: A casting that lasts has begun. A spell that sets something up of its own does it here and links it to `work`.
+  spell.caught:
+    params: { caster: creature, spell: spell, target: creature }
+    doc: An area has affected a creature as it appeared.
+  spell.placed:
+    params: { work: ongoing, caster: creature, spell: spell, level: int }
+    doc: A lasting spell's area is on the map, before anyone in it is affected.
+  spell.ended:
+    params: { work: ongoing, caster: creature, spell: spell }
+    doc: A lasting spell is about to end, with what it keeps up still in place.
 
 reactions:
   - on: turn.start
@@ -361,20 +426,16 @@ reactions:
         do:
           - set: { caster.slotSpent: false }
   - on: hp.empty
-    doc: What a defeated creature was sustaining goes with it.
+    doc: What a defeated creature was concentrating on, or was casting, goes with it.
     do:
-      - each: lapsed
-        in: "all.effect.filter(e, e.source == target && e.concentration)"
-        do:
-          - destroy: lapsed
+      - call: breakConcentration
+        with: { who: target }
   - on: condition.gained
     doc: An Incapacitated creature's Concentration is broken.
-    when: "target.incapacitated && target.concentrating"
+    when: "target.incapacitated"
     do:
-      - each: lost
-        in: "all.effect.filter(e, e.concentration && e.source == target)"
-        do:
-          - destroy: lost
+      - call: breakConcentration
+        with: { who: target }
   - on: spell.cast
     doc: A spell with a Verbal component is heard, which gives away a hidden caster.
     when: heard
@@ -387,19 +448,55 @@ reactions:
     do:
       - call: interrupt
         with: { creature: caster }
-  - on: wound.taken
-    doc: Damage can break Concentration.
-    when: "amount > 0 && !target.defeated && target.concentrating"
+  - on: damage.landed
+    doc: Damage can break Concentration, one save for one blow.
+    when: "!target.defeated && target.concentrating"
     do:
       - call: savingThrow
-        with: { creature: target, ability: "'con'", dc: "max(10, floorDiv(amount, 2))" }
+        with: { creature: target, ability: "'con'", dc: "min(30, max(10, floorDiv(amount, 2)))" }
         as: { held: saved }
       - if: "!held"
         then:
-          - each: lost
-            in: "all.effect.filter(e, e.concentration && e.source == target)"
-            do:
-              - destroy: lost
+          - call: breakConcentration
+            with: { who: target }
+  - on: time.passed
+    doc: A lasting spell runs out, and a long casting goes on.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.casting && w.pending > 0)"
+        do:
+          - set: { work.pending: "max(0, work.pending - seconds)" }
+          - if: "work.pending == 0"
+            then:
+              - call: refresh
+                with: { who: work.caster }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.left > 0)"
+        do:
+          - if: "work.left <= seconds"
+            then:
+              - call: endSpell
+                with: { work: work }
+            else:
+              - set: { work.left: "work.left - seconds" }
+  - on: turn.start
+    doc: A casting of a minute or more takes the Magic action on each of its caster's turns.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.casting && w.caster == actor)"
+        do:
+          - set: { work.kept: false, work.offered: "work.pending == 0" }
+  - on: turn.end
+    doc: >-
+      A long casting not kept up fails, and so does a finished one that is not released. A spell that has nothing left
+      to keep up is over.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.casting && w.caster == actor && (w.pending == 0 ? w.offered : !w.kept))"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: lapse
   - on: attack.landing
     doc: A target that is hit may answer with a warding spell, which can turn the hit into a miss.
     when: "target.wardReady"
@@ -452,6 +549,13 @@ reactions:
             pactAt: who.pactAt
             free: who.freeCasts
             tier: who.cantripTier
+            ready: "all.ongoing.filter(w, w.caster == who && w.casting && w.pending == 0).map(w, w.spell.id)"
+            readySlot: "cel.bind(r, all.ongoing.filter(w, w.caster == who && w.casting && w.pending == 0), r.size() > 0 ? r[0].level : 0)"
+            readyPool: "cel.bind(r, all.ongoing.filter(w, w.caster == who && w.casting && w.pending == 0), r.size() > 0 ? r[0].pool : 'none')"
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == who)"
+        do:
+          - observe: { to: who, report: sustained, key: work.id, with: { spell: work.spell.id, casting: work.casting } }
       - each: c
         in: all.creature
         do:
@@ -528,13 +632,36 @@ procedures:
           - if: "used.size() > 0"
             then:
               - destroy: used[0]
-      # A new Concentration spell ends the old one.
-      - if: "works && spell.concentration"
+      - if: "works && !game.inert && spell.endsOnRecast"
         then:
           - each: old
-            in: "all.effect.filter(e, e.concentration && e.source == caster)"
+            in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
             do:
-              - destroy: old
+              - call: endSpell
+                with: { work: old }
+      # A new Concentration spell ends the old one.
+      - if: "works && !game.inert && concentrates(spell, level)"
+        then:
+          - call: breakConcentration
+            with: { who: caster }
+      - if: "works && !game.inert && spell.lasts > 0"
+        then:
+          - create:
+              kind: ongoing
+              as: work
+              fields:
+                spell: spell
+                caster: caster
+                level: level
+                pool: pool
+                left: "spanOf(spell, level)"
+                concentration: "concentrates(spell, level)"
+                castDc: "via != '' ? caster.castDc : 0"
+                castAttack: "via != '' ? caster.castAttack : 0"
+                castMod: "via != '' ? caster.castMod : -99"
+                castTier: "via != '' ? caster.castTier : 0"
+          - emit: spell.lasting
+            with: { work: work, caster: caster, spell: spell, level: level }
 
   source:
     doc: What a casting is like, for the item `via` it comes from, or '' for the caster's own.
@@ -559,14 +686,80 @@ procedures:
         else:
           - set: { caster.action: "caster.action - 1" }
 
+  payCasting:
+    doc: >-
+      Pays the casting time of a spell cast from `via`. A long casting of its own that has finished has paid it already,
+      and is over.
+    params: { caster: creature, spell: spell, via: string, time: castTime }
+    do:
+      - let:
+          done: >-
+            all.ongoing.filter(w, via == '' && w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id)
+      - if: "done.size() > 0"
+        then:
+          - destroy: done[0]
+        else:
+          - call: spend
+            with: { caster: caster, time: time }
+
+  uphold:
+    doc: Says which spell left an effect, and has the caster's latest casting of it keep the effect up.
+    params: { caster: creature, spell: spell, mark: effect }
+    do:
+      - link: { rel: gives, from: mark, to: spell }
+      - let: { works: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+      - if: "works.size() > 0"
+        then:
+          - link: { rel: upholds, from: "works[works.size() - 1]", to: mark }
+
+  breakConcentration:
+    doc: Ends whatever a creature is concentrating on, a spell it is casting among them.
+    params: { who: creature }
+    do:
+      - each: lost
+        in: "all.ongoing.filter(w, w.concentration && w.caster == who)"
+        do:
+          - call: endSpell
+            with: { work: lost }
+
+  endSpell:
+    doc: The one way a lasting spell ends. What it keeps up goes with it.
+    params: { work: ongoing }
+    do:
+      - emit: spell.ended
+        with: { work: work, caster: work.caster, spell: work.spell }
+      - withdraw: { to: work.caster, report: sustained, key: work.id }
+      - let: { touched: "work.upholds.map(e, e.affects)" }
+      - each: held
+        in: work.upholds
+        do:
+          - destroy: held
+      - destroy: work
+      # A raised Hit Point maximum falls back, and Hit Points with it.
+      - each: who
+        in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
+        do:
+          - set: { who.hp: who.hpMax }
+
+  lapse:
+    doc: A spell that was there to leave an effect, and has none left, is over.
+    do:
+      - each: empty
+        in: >-
+          all.ongoing.filter(w, !w.casting && w.spell.form in ['attack', 'save', 'bestow'] && w.upholds.size() == 0
+            && w.spell.applies != 'none')
+        do:
+          - call: endSpell
+            with: { work: empty }
+
   afflict:
     doc: Leaves a spell's lasting effect on a creature, replacing the same effect from the same caster.
     params: { caster: creature, spell: spell, target: creature }
     do:
-      - if: "spell.applies != 'none' && !target.defeated"
+      - if: "(spell.applies != 'none' || spell.lasts > 0) && !target.defeated"
         then:
           - each: old
-            in: "target.effects.filter(e, e.condition == spell.applies && e.source == caster)"
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
             do:
               - destroy: old
           - create:
@@ -579,10 +772,13 @@ procedures:
                 speedBonus: "-spell.slow"
                 save: spell.save
                 dc: caster.spellDc
-                concentration: spell.concentration
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: mark }
           - link: { rel: affects, from: mark, to: target }
-          - emit: condition.gained
-            with: { target: target, condition: spell.applies }
+          - if: "spell.applies != 'none'"
+            then:
+              - emit: condition.gained
+                with: { target: target, condition: spell.applies }
 
   rollDamage:
     doc: A spell's dice, `times` over, for the slot it is cast with. A damage cantrip's grow with its caster.
@@ -611,6 +807,7 @@ procedures:
       - let: { crit: game.critical, first: "spell.dice > 0 || spell.flat > 0" }
       - if: first
         then:
+          - set: { game.anotherType: "spell.moreDice > 0" }
           - call: harm
             with: { by: caster, target: target, amount: amount, damageType: damageType }
       - if: "spell.moreDice > 0 && !target.defeated"
@@ -633,6 +830,9 @@ procedures:
           - call: rollDamage
             with: { caster: caster, spell: spell, level: level, times: "critical ? 2 : 1" }
             as: { total: total, more: more }
+          - call: openBlow
+            with: { target: target }
+            as: { opened: opened, held: held, before: before }
           - set: { game.critical: critical }
           - call: wound
             with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
@@ -642,6 +842,8 @@ procedures:
             then:
               - emit: blow.landed
                 with: { attacker: caster, target: target, ranged: "spell.reach == 'feet' && spell.range > 5", critical: critical, weapon: false }
+          - call: closeBlow
+            with: { by: caster, target: target, opened: opened, held: held, before: before }
 
   strikeSave:
     doc: >-
@@ -697,11 +899,22 @@ procedures:
           side: "spell.reach == 'self' ? caster.takes : 1"
           spot: "spell.reach == 'self' ? from : aim"
           origin: "beamFrom(spell.shape, from, caster.takes, aim)"
-      - call: rollDamage
-        with: { caster: caster, spell: spell, level: level, times: 1 }
-        as: { total: total, more: more }
+      - let: { strikes: true, mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == caster && w.spell.id == spell.id)" }
+      - if: "spell.lasts > 0 && mine.size() > 0"
+        then:
+          - let: { work: "mine[mine.size() - 1]", strikes: spell.onAppear }
+          - set: { work.placed: true, work.origin: from, work.aim: aim, work.damageType: damageType }
+          - emit: spell.placed
+            with: { work: work, caster: caster, spell: spell, level: level }
+      - let: { total: 0, more: 0 }
+      - if: strikes
+        then:
+          - call: rollDamage
+            with: { caster: caster, spell: spell, level: level, times: 1 }
+            as: { rolled: total, second: more }
+          - let: { total: rolled, more: second }
       - each: caught
-        in: "all.creature.filter(c, !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
+        in: "all.creature.filter(c, strikes && !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
         do:
           - let: { take: true }
           # It is asked only about those it knows of, so the question gives no one away.
@@ -722,6 +935,8 @@ procedures:
                 as: { saved: saved }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: level, target: caught, hit: "!saved" }
+              - emit: spell.caught
+                with: { caster: caster, spell: spell, target: caught }
       - emit: spell.swept
         with: { caster: caster, spell: spell, level: level, origin: origin, aim: aim, size: size, extra: extra, total: total, more: more, damageType: damageType }
 
@@ -906,7 +1121,7 @@ procedures:
                             else:
                               - call: grantTemp
                                 with: { creature: victim, amount: amount }
-                      - if: "spell.form == 'special'"
+                      - if: "spell.form == 'special' || spell.form == 'bestow'"
                         then:
                           # One that is not willing may save against it.
                           - if: "spell.unwillingSave && victim.side != caster.side"
@@ -974,6 +1189,82 @@ procedures:
         with: { who: who }
 
 intents:
+  beginCast:
+    doc: >-
+      Start a casting that takes a minute or more, or a Ritual one, which takes 10 minutes longer and no slot. It takes
+      Concentration and the Magic action on each turn, and the slot is spent only when the spell is cast.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && me.action > 0
+              && (s.castSeconds > 0 || s.ritual) && !(s.id in reports.magicState[0].fields.ready)))
+      rite:
+        type: bool
+        in: "spell.ritual ? (spell.castSeconds > 0 ? [true, false] : [true]) : [false]"
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            rite ? [spell.level] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            rite ? ['none'] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level, slot))
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: breakConcentration
+        with: { who: actor }
+      - create:
+          kind: ongoing
+          as: work
+          fields:
+            spell: spell
+            caster: actor
+            level: slot
+            pool: pool
+            concentration: true
+            casting: true
+            kept: true
+            pending: "spell.castSeconds + (rite ? 600 : 0)"
+      - call: interrupt
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+  keepCasting:
+    doc: Take the Magic action to carry on a long casting.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.casting).map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { work.kept: true }
+      - call: refresh
+        with: { who: actor }
+
+  dismiss:
+    doc: End a spell it keeps up, or give up a casting. It takes no action, and the Incapacitated can't.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.map(r, r.key)" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
   cast:
     doc: >-
       Cast a spell at one creature it can see: a spell attack, a spell it must save
@@ -986,31 +1277,32 @@ intents:
         in: >-
           cel.bind(me, reports.me[0].fields,
             all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
-              && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary'] && (s.reach != 'feet' || !me.blinded)))))
+              && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary', 'bestow'] && (s.reach != 'feet' || !me.blinded)))))
       via:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
-              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
               : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       target:
         type: string
         contact: contact
         in: >-
           reports.contact.filter(c, spell.reach == 'self' || reports.itemSpell.exists(r, r.fields.item == via && r.fields.alone) ? c.key == reports.known[0].fields.self
-            : (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary']))
-              && ((spell.friendly || spell.form in ['heal', 'temporary']) || !(c.key in reports.me[0].fields.charmers))
+            : (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -1021,8 +1313,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown }
-      - call: spend
-        with: { caster: actor, time: time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -1036,6 +1328,7 @@ intents:
                 as: { form: picked }
               - call: resolveSpell
                 with: { caster: actor, spell: form, level: slot, target: victim }
+          - call: lapse
       - if: "via != ''"
         then:
           - emit: spell.done
@@ -1060,19 +1353,20 @@ intents:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
-              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
               : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       mark:
         type: string
         contact: contact
@@ -1091,8 +1385,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown }
-      - call: spend
-        with: { caster: actor, time: time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -1135,20 +1429,21 @@ intents:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
-              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
             cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
                 : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
-              levels.size() > 0 ? [levels.min()] : levels))
+              via == '' && spell.id in m.ready ? [m.readySlot] : levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       at:
         type: cell
         in: >-
@@ -1160,8 +1455,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown }
-      - call: spend
-        with: { caster: actor, time: time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -1192,20 +1487,21 @@ intents:
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
-            (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, me.action, me.bonus) ? [''] : [])
-              + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
             cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
                 : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
-              levels.size() > 0 ? [levels.min()] : levels))
+              via == '' && spell.id in m.ready ? [m.readySlot] : levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       # Its whole space fits where it arrives, and no creature is there.
       to:
         type: cell
@@ -1218,8 +1514,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown }
-      - call: spend
-        with: { caster: actor, time: time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -1359,8 +1655,8 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary']))
-                && ((spell.friendly || spell.form in ['heal', 'temporary']) || !(c.key in reports.me[0].fields.charmers))
+              reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= (spell.reach == 'feet' ? spell.range : 5)

@@ -70,14 +70,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.18.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.19.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.18.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.19.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [

@@ -3,7 +3,7 @@
 # Every reaction is guarded, so a match with none of these pays nothing for them.
 format: 4
 module: { id: toolbox, title: Hazards }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -909,7 +909,7 @@ reactions:
                   - create:
                       kind: effect
                       as: fit
-                      fields: { condition: "'incapacitated'", source: target, ends: "'saveAtTurnEnd'", save: "'con'", dc: 13, expiresAt: "game.time + 60" }
+                      fields: { condition: "'incapacitated'", source: target, ends: "'saveAtTurnEnd'", save: "'con'", dc: 13, timeLeft: 60 }
                   - link: { rel: affects, from: fit, to: target }
                   - emit: condition.gained
                     with: { target: target, condition: "'incapacitated'" }

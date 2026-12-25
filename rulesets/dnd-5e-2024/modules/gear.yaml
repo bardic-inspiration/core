@@ -2,7 +2,7 @@
 # What a creature wears, wields and carries is `equipment`.
 format: 4
 module: { id: gear, title: Using equipment }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -533,7 +533,7 @@ reactions:
             then:
               - if: weapon.immuneAfterSave
                 then:
-                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, expiresAt: "game.time + 86400" } }
+                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, timeLeft: 86400 } }
                   - link: { rel: affects, from: proof, to: target }
             else:
               - if: "weapon.onHitDice > 0"
@@ -620,6 +620,11 @@ reactions:
               - if: flame.consumable
                 then:
                   - destroy: flame
+      # A light set down goes out with what sheds it.
+      - each: dead
+        in: "all.glow.filter(g, !all.item.exists(i, i.id == g.item && i.lit))"
+        do:
+          - destroy: dead
       - each: hurt
         in: "all.item.filter(i, i.selfRepairs && i.hp > 0 && i.hp < i.hpMax)"
         do:
@@ -763,7 +768,7 @@ procedures:
                 onIncapacity: item.endsIncapacitated
                 saveAdvantage: item.saveAdvantage
                 perfumed: item.perfumes
-                expiresAt: "lasts > 0 ? game.time + lasts : 0"
+                timeLeft: lasts
                 potion: "item.category == 'potion'"
           - link: { rel: affects, from: left, to: to }
           - if: "item.imposes != 'none'"
@@ -823,9 +828,9 @@ procedures:
         then:
           - let: { half: 1 }
           - each: old
-            in: "drinker.effects.filter(e, e.potion && e.expiresAt > 0)"
+            in: "drinker.effects.filter(e, e.potion && e.timeLeft > 0)"
             do:
-              - set: { old.expiresAt: "game.time + floorDiv(old.expiresAt - game.time, 2)" }
+              - set: { old.timeLeft: "floorDiv(old.timeLeft, 2)" }
       - if: "roll >= 91 && roll <= 99"
         then:
           - let: { half: 4 }
@@ -1242,7 +1247,7 @@ intents:
                     item: it.id
                     seized: true
                     saveDc: "12 + floorDiv(it.mind['cha'] - 10, 2)"
-                    expiresAt: "game.time + span * 3600"
+                    timeLeft: "span * 3600"
               - link: { rel: affects, from: grip, to: actor }
               - emit: condition.gained
                 with: { target: actor, condition: "'charmed'" }
@@ -1454,7 +1459,7 @@ intents:
                               - link: { rel: affects, from: flame, to: victim }
                           - if: thing.oils
                             then:
-                              - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, expiresAt: "game.time + 60" } }
+                              - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
                       # A net stays on what it holds, and what is caught by none of it lies spent.
                       - if: "thing.restrains && !saved"
@@ -1814,6 +1819,50 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  setDown:
+    doc: "Set a lit light down where it stands, which takes a hand's movement and no action. It goes on shining there."
+    actor: creature
+    gate: "!reports.me[0].fields.crowded"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.lit && !g.fields.cone).map(g, g.key) : []"
+    effects:
+      - each: flame
+        in: "targets(item)"
+        do:
+          - create:
+              kind: glow
+              as: left
+              fields:
+                pos: actor.pos
+                bright: "flame.hooded ? 0 : flame.brightRadius"
+                reach: "flame.hooded ? 5 : flame.brightRadius + flame.dimRadius"
+                item: flame.id
+          - unlink: { rel: holds, from: actor, to: flame }
+          - withdraw: { to: actor, report: gear, key: flame.id }
+      - call: refresh
+        with: { who: actor }
+
+  takeUp:
+    doc: Pick up a light set down within 5 feet, as the free object interaction of a turn.
+    actor: creature
+    params:
+      item: { type: string, in: "all.glow.filter(g, distance(reports.me[0].fields.pos, g.pos) <= 5).map(g, g.item)" }
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded"
+    effects:
+      - each: flame
+        in: "all.item.filter(i, i.id == item)"
+        do:
+          - link: { rel: holds, from: actor, to: flame }
+      - each: left
+        in: "all.glow.filter(g, g.item == item)"
+        do:
+          - destroy: left
+      - call: refresh
+        with: { who: actor }
+
   coat:
     doc: Coat a weapon, or three pieces of ammunition, as a Bonus Action.
     actor: creature
@@ -1839,7 +1888,7 @@ intents:
                     coats: on
                     poisonDie: vial.coatDie
                     shots: "on in ['arrow', 'bolt', 'bullet', 'needle'] ? vial.coatShots : 1"
-                    expiresAt: "game.time + vial.coatLasts"
+                    timeLeft: vial.coatLasts
               - link: { rel: affects, from: venom, to: actor }
               - call: discard
                 with: { item: vial }

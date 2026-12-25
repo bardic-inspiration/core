@@ -190,7 +190,7 @@ describe('sentient items', () => {
     const match = bearer([sword], {}, {}, { rolls: [2, 7, 2, 18] });
     rule(match, 'a', 'seize', { item: 'sword' });
     rollSaves(match);
-    expect([value(match, 'a', 'conditions'), value(match, 'a', 'effects[0].expiresAt')]).toEqual([['charmed'], 7 * 3600]);
+    expect([value(match, 'a', 'conditions'), value(match, 'a', 'effects[0].timeLeft')]).toEqual([['charmed'], 7 * 3600]);
     rule(match, 'a', 'hurt', { amount: 1, damageType: 'slashing' });
     rollSaves(match);
     expect(value(match, 'a', 'conditions')).toEqual(['charmed']);
@@ -220,7 +220,7 @@ describe('magic weapons', () => {
 
   it('leave one who saves immune for 24 hours', () => {
     const match = struck({ onHitDc: 5, onHitCondition: 'poisoned', immuneAfterSave: true }, [10, 1, 18]);
-    expect(value(match, 'b', 'effects.exists(e, e.immuneFrom == "w" && e.expiresAt == 86400)')).toBe(true);
+    expect(value(match, 'b', 'effects.exists(e, e.immuneFrom == "w" && e.timeLeft == 86400)')).toBe(true);
   });
 
   it('do more on a 20 on the d20', () => {

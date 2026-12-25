@@ -2,13 +2,13 @@
 # properties and masteries, the reach weapons give, what it can carry, and what it is attuned to.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core]
 
 uses:
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus)", rule: sum }
+    with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
 
 enums:
   weaponCategory: [simple, martial, improvised]
@@ -110,6 +110,7 @@ kinds:
       - that: "['footwear', 'gloves', 'bracers', 'armor', 'headwear', 'cloak'].all(s, self.holds.filter(i, string(i.slot) == s && !(i.id in self.doffed)).size() <= 1)"
         message: "one each of footwear, gloves, bracers, armor, headwear and cloak is worn"
     derived:
+      acExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Added to Armor Class by what a module above keeps." }
       coins: { type: int, value: "self.purse['cp'] + self.purse['sp'] + self.purse['ep'] + self.purse['gp'] + self.purse['pp']" }
       wealth: { type: int, doc: What its coins are worth in Copper Pieces., value: "self.purse['cp'] + 10 * self.purse['sp'] + 50 * self.purse['ep'] + 100 * self.purse['gp'] + 1000 * self.purse['pp']" }
       ownTools: { type: list<toolKind>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tools : self.toolTraining" }

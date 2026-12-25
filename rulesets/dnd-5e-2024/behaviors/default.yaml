@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 
 behaviors:
   hunter:
@@ -34,6 +34,17 @@ behaviors:
           me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 0
+      beginCast: -1
+      keepCasting: -1
+      dismiss: -1
+      shake: -1
+      throwOff: -1
+      moveSpell: -1
+      castSummon: -1
+      castShape: -1
+      command: -1
+      setDown: -1
+      takeUp: -1
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -118,6 +129,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -207,6 +229,17 @@ behaviors:
           me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -302,6 +335,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -376,6 +420,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -465,6 +520,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -578,6 +644,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1
@@ -669,6 +746,17 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      beginCast: 0
+      keepCasting: 0
+      dismiss: 0
+      shake: 0
+      throwOff: 0
+      moveSpell: 0
+      castSummon: 0
+      castShape: 0
+      command: 0
+      setDown: 0
+      takeUp: 0
       holdReaction: 0
       rollSave: 1
       finishOff: 1

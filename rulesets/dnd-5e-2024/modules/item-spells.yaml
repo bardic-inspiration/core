@@ -3,7 +3,7 @@
 # says what it can cast, gives the casting the item's own numbers, and takes its charges or the scroll.
 format: 4
 module: { id: item-spells, title: Spells from items }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, gear, trade]
 
 tables:
@@ -61,7 +61,7 @@ procedures:
     do:
       - let: { told: "['']" }
       - each: thing
-        in: "who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyAt <= game.time && usable(who, i))"
+        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyAt <= game.time && usable(who, i))"
         do:
           - each: one
             in: "all.spell.filter(s, s.id in thing.casts)"

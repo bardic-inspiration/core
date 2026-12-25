@@ -2,7 +2,7 @@
 # along on a teleport. Each acts on `spell.aimed`, so a spell's content says what it does and no part changes.
 format: 4
 module: { id: spell-move, title: Spells and movement }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -127,7 +127,6 @@ reactions:
             ends: spell.ends
             save: spell.save
             dc: caster.spellDc
-            concentration: spell.concentration
             doublesSpeed: spell.doublesSpeed
             halvesSpeed: spell.halvesSpeed
             stops: spell.stops
@@ -136,6 +135,8 @@ reactions:
             grantsClimb: spell.grantsClimb
             grantsHover: spell.grantsHover
             compels: "spell.compelsAt == 'turn' ? spell.compels : 'none'"
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
       - link: { rel: affects, from: mark, to: target }
   - on: spell.aimed
     when: "hit && spell.compels != 'none' && spell.compelsAt == 'now' && target.able && target.reaction > 0"

@@ -2,7 +2,7 @@
 # spells, a broken staff and a talisman.
 format: 4
 module: { id: item-powers, title: Magic item powers }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells]
 
 kinds:
@@ -199,7 +199,7 @@ reactions:
 
   - on: creature.told
     doc: What an item stores is told as what it can cast.
-    when: "all.stored.size() > 0 && who.holds.size() > 0 && who.holds.exists(i, i.stores > 0)"
+    when: "!who.muted && all.stored.size() > 0 && who.holds.size() > 0 && who.holds.exists(i, i.stores > 0)"
     do:
       - each: thing
         in: "who.holds.filter(i, i.stores > 0 && usable(who, i))"
@@ -271,7 +271,7 @@ intents:
         type: spell
         in: >-
           all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
+            && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
       slot:
         type: int
         in: >-
@@ -287,9 +287,11 @@ intents:
     effects:
       - call: spend
         with: { caster: actor, time: spell.time }
+      - set: { game.inert: true }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
         as: { works: works }
+      - set: { game.inert: false }
       - if: works
         then:
           - each: thing

@@ -46,7 +46,7 @@ describe('using an item', () => {
   it('gives Antitoxin its Advantage against Poisoned for an hour', () => {
     const match = kit(['antitoxin']);
     act(match, 'a', 'use', { item: 'antitoxin', target: 'a' });
-    expect(value(match, 'a', "effects.exists(e, 'poisoned' in e.saveAdvantage && e.expiresAt == 3600)")).toBe(true);
+    expect(value(match, 'a', "effects.exists(e, 'poisoned' in e.saveAdvantage && e.timeLeft == 3600)")).toBe(true);
   });
 
   it('spends charges, can not be used without enough, and regains them at dawn', () => {

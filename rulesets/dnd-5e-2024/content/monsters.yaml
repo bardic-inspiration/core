@@ -10,7 +10,7 @@
 # A `patrol-` entry is one the GM lets make Death Saving Throws as a character does.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 entries:
   tough-stats:
     kind: statBlock
@@ -89,6 +89,16 @@ entries:
   worg:
     kind: creature
     fields: { name: Worg, statBlock: [worg-stats] }
+  skeleton-shortsword:
+    kind: attack
+    fields: { name: Shortsword, ability: dex, die: 6, damageType: piercing }
+  skeleton-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Skeleton, creatureType: undead, size: medium, cr: "1/4", hitDice: 2, ac: 14, speed: 30, ability: { str: 10, dex: 16, con: 15, int: 6, wis: 8, cha: 5 },
+        immune: [poison], vulnerable: [bludgeoning], conditionImmunities: [exhaustion, poisoned] }
+    links:
+      - { rel: strikes, to: skeleton-shortsword }
   wolf-stats:
     kind: statBlock
     fields:

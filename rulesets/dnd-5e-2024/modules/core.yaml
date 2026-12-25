@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: []
 
 uses:
@@ -14,7 +14,7 @@ uses:
       # Average hit points: Hit Dice at their average, rounded down, plus Constitution.
       max: >-
         max(0, max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.ownConMod)
-          - self.hpDrain)
+          - self.hpDrain) + self.hpBoost
 
 enums:
   ability: [str, dex, con, int, wis, cha]
@@ -104,6 +104,10 @@ globals:
   # both say how many Death Saving Throws a creature at 0 Hit Points fails.
   critical: { type: bool, default: false }
   sameHit: { type: bool, default: false }
+  # A blow with a second damage type is two calls of `harm`: the caller says before the first that another follows, and
+  # `blow` carries what has been dealt until the last.
+  anotherType: { type: bool, default: false }
+  blow: { type: int, default: 0 }
 
 functions:
   allied:
@@ -149,6 +153,8 @@ kinds:
     agent:
       seat: seat
     fields:
+      blow: { type: int, default: 0, carry: true, doc: What the hit on it under way has dealt so far. }
+      blowHeld: { type: bool, default: false, carry: true, doc: The total of a hit on it is held open. }
       darkvision: { type: int, default: 0 }
       blindsight: { type: int, default: 0 }
       tremorsense: { type: int, default: 0 }
@@ -216,6 +222,7 @@ kinds:
       snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
       ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
+      totalsBlows: { type: bool, combine: any, sources: { none: "false" }, doc: "What a hit deals it is totalled, as a module that reads the total adds." }
       # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
       ownSize: { type: size, value: "self.statBlock.size() > 0 ? self.statBlock[0].size : self.size" }
       ownCr: { type: string, value: "self.statBlock.size() > 0 ? self.statBlock[0].cr : self.cr" }
@@ -318,7 +325,7 @@ kinds:
       skillBonus:
         type: "map<skill,int>"
         each: s
-        value: "self.mod[tables.skillAbility[s]] + self.skillProficiency[s]"
+        value: "self.mod[tables.skillAbility[s]] + self.skillProficiency[s] + self.skillExtra[s]"
       checkAdvantage:
         type: "map<skill,bool>"
         each: s
@@ -364,7 +371,8 @@ kinds:
       conditions: { type: list<string>, value: "self.felt.filter(c, !(c == 'poisoned' && self.petrified))" }
       blinded: { type: bool, value: "'blinded' in self.conditions" }
       deafened: { type: bool, value: "'deafened' in self.conditions" }
-      invisible: { type: bool, value: "'invisible' in self.conditions" }
+      invisible: { type: bool, value: "'invisible' in self.conditions && !self.unveiled" }
+      unveiled: { type: bool, combine: any, sources: { none: "false" }, doc: "It gets nothing from being Invisible. A module that reveals it adds a source." }
       paralyzed: { type: bool, value: "'paralyzed' in self.conditions" }
       poisoned: { type: bool, value: "'poisoned' in self.conditions" }
       restrained: { type: bool, value: "'restrained' in self.conditions" }
@@ -383,14 +391,18 @@ kinds:
       failsPhysicalSaves: { type: bool, value: "self.paralyzed || self.petrified || self.stunned || self.unconscious" }
       attackedWithAdvantage:
         type: bool
-        value: "self.paralyzed || self.petrified || self.restrained || self.stunned || self.unconscious"
+        combine: any
+        sources: { conditions: "self.paralyzed || self.petrified || self.restrained || self.stunned || self.unconscious" }
+      attackedWithDisadvantage: { type: bool, combine: any, sources: { none: "false" }, doc: "What protects it adds a source." }
+      hpBoost: { type: int, combine: sum, sources: { none: "0" }, doc: "Hit Points added to its maximum for a time. A module that adds some adds a source." }
+      skillExtra: { type: "map<skill,int>", each: s, combine: sum, sources: { none: "0" }, doc: "A flat bonus or penalty to checks with the skill." }
       seesInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: A feature that lets it see the Invisible adds a source. }
       canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
-      curDarkvision: { type: int, value: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" }
-      curBlindsight: { type: int, value: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" }
-      curTremorsense: { type: int, value: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" }
-      curTruesight: { type: int, value: "self.shaped ? self.wears[0].form.truesight : (self.statBlock.size() > 0 ? self.statBlock[0].truesight : self.truesight)" }
+      curDarkvision: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" } }
+      curBlindsight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" } }
+      curTremorsense: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" } }
+      curTruesight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.truesight : (self.statBlock.size() > 0 ? self.statBlock[0].truesight : self.truesight)" } }
       character:
         type: bool
         doc: A creature with no stat block is a character, and so is one the GM treats as one.
@@ -438,7 +450,8 @@ kinds:
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
       dc: { type: int, default: 0 }
       helps: { type: list<skill>, default: [], doc: "Gives Advantage on the next check with one of these skills, which uses it up." }
-      expiresAt: { type: int, default: 0, doc: "The `game.time` it ends at, or 0 when time doesn't end it." }
+      extraDice: { type: int, default: 0, doc: "Dice more that its source's hits on what it is on deal." }
+      timeLeft: { type: int, default: 0, carry: true, doc: "Seconds before time ends it, or 0 when time doesn't." }
       knockedOut: { type: bool, default: false, doc: "A knock-out's, which ends with healing, first aid or its Short Rest." }
       asleep: { type: bool, default: false, doc: A Long Rest's sleep. }
       atZero: { type: bool, default: false, doc: "The unconsciousness of 0 Hit Points, which ends when it regains any." }
@@ -450,7 +463,7 @@ kinds:
     fields:
       keeps: shapeKind
       form: statBlock
-      expiresAt: { type: int, default: 0 }
+      timeLeft: { type: int, default: 0, carry: true }
 
   catalogue:
     doc: Brings stat blocks into a match that no creature placed in it uses, such as the forms one may take.
@@ -549,6 +562,11 @@ signals:
   wound.taken:
     params: { target: creature, amount: int, damageType: damageType }
     doc: Damage has come off a creature's hit points.
+  damage.landed:
+    params: { by: creature, target: creature, amount: int }
+    doc: >-
+      One hit, spell or hazard has dealt all its damage to a creature, of every type together. What a hit sets off once,
+      such as a save to keep Concentration, reacts to this and not to `wound.taken`.
 
 reactions:
   - on: hp.empty
@@ -650,6 +668,31 @@ reactions:
           - let: { second: face }
 
 procedures:
+  openBlow:
+    doc: >-
+      Holds a creature's damage total open for a hit on it, so that all the hit deals is one blow. Only one for whom the
+      total matters (`totalsBlows`) is held.
+    params: { target: creature }
+    returns: { opened: bool, held: bool, before: int }
+    do:
+      - let: { opened: target.totalsBlows, held: target.blowHeld, before: target.blow }
+      - if: opened
+        then:
+          - set: { target.blowHeld: true, target.blow: 0 }
+
+  closeBlow:
+    doc: Ends a hit on a creature, and says what it dealt altogether.
+    params: { by: creature, target: creature, opened: bool, held: bool, before: int }
+    do:
+      - if: opened
+        then:
+          - let: { amount: target.blow }
+          - set: { target.blowHeld: held, target.blow: before }
+          - if: "amount > 0"
+            then:
+              - emit: damage.landed
+                with: { by: by, target: target, amount: amount }
+
   raiseUp:
     doc: >-
       A dead creature returns to life with the Hit Points the magic gives, and one Exhaustion level fewer. What was on it
@@ -765,7 +808,8 @@ procedures:
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false }
+      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0" }
+      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0 }
       - emit: wound.incoming
         with: { target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
@@ -797,6 +841,19 @@ procedures:
         with: { target: target, amount: "spare ? target.hp - 1 : dealt - absorbed" }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
+      # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
+      - if: target.blowHeld
+        then:
+          - set: { target.blow: "target.blow + dealt" }
+        else:
+          - if: "more && !spare && !target.defeated"
+            then:
+              - set: { game.blow: "before + dealt" }
+            else:
+              - if: "before + dealt > 0"
+                then:
+                  - emit: damage.landed
+                    with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
       # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
       - if: "target.character && !target.dead && dealt > 0 && !spare"
@@ -896,7 +953,7 @@ procedures:
                 ends: ends
                 knockedOut: knockedOut
                 asleep: asleep
-                expiresAt: "lasts > 0 ? game.time + lasts : 0"
+                timeLeft: lasts
           - link: { rel: affects, from: given, to: target }
           - emit: condition.gained
             with: { target: target, condition: condition }
@@ -946,7 +1003,7 @@ procedures:
         then:
           - call: endShape
             with: { creature: creature }
-          - create: { kind: shape, as: taken, fields: { keeps: keeps, form: form, expiresAt: "lasts > 0 ? game.time + lasts : 0" } }
+          - create: { kind: shape, as: taken, fields: { keeps: keeps, form: form, timeLeft: lasts } }
           - link: { rel: wears, from: creature, to: taken }
           - call: grantTemp
             with: { creature: creature, amount: temporary }
@@ -1139,15 +1196,26 @@ procedures:
         do:
           - call: heal
             with: { target: waking, amount: "1" }
-      - each: over
-        in: "all.effect.filter(e, e.expiresAt > 0 && e.expiresAt <= game.time)"
+      - each: fading
+        in: "all.effect.filter(e, e.timeLeft > 0)"
         do:
-          - destroy: over
+          - if: "fading.timeLeft <= seconds"
+            then:
+              - destroy: fading
+            else:
+              - set: { fading.timeLeft: "fading.timeLeft - seconds" }
       - each: shifted
-        in: "all.creature.filter(c, c.wears.exists(f, f.expiresAt > 0 && f.expiresAt <= game.time))"
+        in: "all.creature.filter(c, c.wears.exists(f, f.timeLeft > 0))"
         do:
-          - call: endShape
-            with: { creature: shifted }
+          - if: "shifted.wears[0].timeLeft <= seconds"
+            then:
+              - call: endShape
+                with: { creature: shifted }
+            else:
+              - each: form
+                in: shifted.wears
+                do:
+                  - set: { form.timeLeft: "form.timeLeft - seconds" }
       - each: waiting
         in: "all.creature.filter(c, c.longRestWait > 0)"
         do:
@@ -1803,7 +1871,7 @@ intents:
                 as: { total: total, success: success }
               - if: "!success"
                 then:
-                  - create: { kind: effect, as: rebuff, fields: { source: actor, urged: key, expiresAt: "game.time + 86400" } }
+                  - create: { kind: effect, as: rebuff, fields: { source: actor, urged: key, timeLeft: 86400 } }
                   - link: { rel: affects, from: rebuff, to: actor }
               - call: answer
                 with: { creature: actor, total: total, dc: hard, success: success }

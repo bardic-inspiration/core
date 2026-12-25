@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.18.0 }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
 requires: [core, equipment]
 
 uses:
@@ -19,7 +19,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0, self.speedExtra]", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -348,7 +348,8 @@ functions:
     value: >-
       cellAt(c).light == 'bright' ? 2
         : ([cellAt(c).light == 'dim' ? 1 : 0]
-          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))).max()
+          + all.creature.filter(h, h.shineReach > 0 || h.coneReach > 0).map(h, shineOn(h, c))
+          + all.glow.map(g, !lineOfSight(g.pos, c) ? 0 : distance(g.pos, c) <= g.bright ? 2 : (distance(g.pos, c) <= g.reach ? 1 : 0))).max()
   fogged:
     doc: Whether Heavy Obscurement lies on the line between two cells, either end included.
     params: { a: cell, b: cell }
@@ -699,12 +700,14 @@ kinds:
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, value: "([(self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed))] + self.effects.map(e, e.grantsClimb)).max()" }
-      curSwim: { type: int, value: "([(self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed))] + self.effects.map(e, e.grantsSwim)).max()" }
-      curFly: { type: int, value: "([(self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed))] + self.effects.map(e, e.grantsFly)).max()" }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, value: "(self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)) || self.effects.exists(e, e.grantsHover)" }
-      spider: { type: bool, value: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
+      spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
+      toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
+      speedExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to or taken from Speed by what a module above keeps." }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
       veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
@@ -806,6 +809,16 @@ kinds:
       grantsHover: { type: bool, default: false }
       hiding: { type: bool, default: false, doc: "The Invisible condition of one who hides, whose `dc` finds it." }
       aided: { type: bool, default: false, doc: "The next attack roll of an ally of its source against the creature has Advantage." }
+
+  glow:
+    doc: Something set down that sheds light where it lies. Everyone sees the light, so it is public.
+    public: true
+    content: template
+    fields:
+      pos: { type: cell, public: true }
+      bright: { type: int, default: 0, public: true, doc: Feet of Bright Light it sheds. }
+      reach: { type: int, default: 0, public: true, doc: Feet to the far edge of its Dim Light. }
+      item: { type: string, default: "", public: true, doc: The id of the item that sheds it. }
 
   loose:
     doc: A weapon lying on the map, thrown or let fall.
@@ -958,6 +971,9 @@ signals:
     params: { attacker: creature, target: creature, ranged: bool, critical: bool, weapon: bool }
     doc: An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
+  attack.rolled:
+    params: { attacker: creature, target: creature, hit: bool }
+    doc: Any attack roll against a creature, a weapon's or not, is over.
   attack.landing:
     params: { target: creature, total: int }
     returns: { hit: bool }
@@ -1386,6 +1402,9 @@ procedures:
         as: { hit: hit, critical: critical }
       - if: hit
         then:
+          - call: openBlow
+            with: { target: target }
+            as: { opened: opened, held: held, before: before }
           - set: { game.melee: true }
           - call: harm
             with: { by: attacker, target: target, amount: "max(0, 1 + attacker.mod['str'])", damageType: "'bludgeoning'" }
@@ -1393,6 +1412,8 @@ procedures:
             then:
               - emit: blow.landed
                 with: { attacker: attacker, target: target, ranged: false, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: target, opened: opened, held: held, before: before }
 
   resist:
     doc: The target of a grapple or shove saves with Strength or Dexterity, its choice.
@@ -1753,7 +1774,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && sees(target, attacker)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
@@ -1794,6 +1815,8 @@ procedures:
           # A 20 is a Critical Hit, and so is any hit on a Paralyzed or Unconscious creature from within 5 feet.
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
+      - emit: attack.rolled
+        with: { attacker: attacker, target: target, hit: hit }
 
   reveal:
     doc: Ends a creature's hiding.
@@ -1948,9 +1971,16 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
+          - call: openBlow
+            with: { target: victim }
+            as: { opened: opened, held: held, before: before }
+          - let: { open: opened, outer: held, earlier: before }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical }
-          - set: { game.melee: "!ranged", game.critical: critical }
+          - set:
+              game.melee: "!ranged"
+              game.critical: critical
+              game.anotherType: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }
@@ -1968,6 +1998,8 @@ procedures:
             then:
               - emit: blow.landed
                 with: { attacker: attacker, target: victim, ranged: ranged, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: victim, opened: open, held: outer, before: earlier }
           - if: "unlocked && !victim.defeated"
             then:
               - if: "weapon.mastery == 'sap'"
@@ -2045,7 +2077,7 @@ procedures:
               attacker: attacker
               target: victim
               ability: attack.ability
-              bonus: "attacker.pb + modifier"
+              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
               ranged: attack.ranged
               normalRange: "attack.ranged ? attack.range : attack.reach"
               unwieldy: "wet && (attack.ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
@@ -2061,6 +2093,9 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: attack.advantageDie }
               - let: { extra: more }
+          - call: openBlow
+            with: { target: victim }
+            as: { opened: opened, held: held, before: before }
           - set: { game.melee: "!attack.ranged", game.critical: critical }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: attack.damageType }
@@ -2076,6 +2111,8 @@ procedures:
             then:
               - emit: blow.landed
                 with: { attacker: attacker, target: victim, ranged: attack.ranged, critical: critical, weapon: true }
+          - call: closeBlow
+            with: { by: attacker, target: victim, opened: opened, held: held, before: before }
 
   thrust:
     doc: >-
