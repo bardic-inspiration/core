@@ -43,7 +43,9 @@ behaviors:
       stride: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && c.fields.able).map(c, c.fields),
-            foes.size() == 0 || foes.map(c, feetBetween(me.pos, c.pos)).min() <= 40 ? -1 : 100)))
+            foes.size() == 0 || foes.map(c, feetBetween(me.pos, c.pos)).min() <= 40
+              || foes.map(c, feetBetween(to, c.pos)).min() >= foes.map(c, feetBetween(me.pos, c.pos)).min() ? -1
+              : 100 + foes.map(c, feetBetween(me.pos, c.pos)).min() - foes.map(c, feetBetween(to, c.pos)).min())))
       reactiveStrike: 100
       shieldBlock: 100
       alsoAim: 10
