@@ -2,7 +2,7 @@
 # be made of. It adds to composed values, reacts to `class.gained`, and declares the intents its choices are made with.
 format: 4
 module: { id: adept, title: Adept }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]
 
 enums:

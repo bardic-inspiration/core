@@ -2,7 +2,7 @@
 # places a trap and gives it its cells; its dice and DC at higher levels are fields it may give in their place.
 format: 4
 content: { id: hazards, version: 0.1.0, title: Hazards }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 entries:
   assassins-blood:
     kind: poison

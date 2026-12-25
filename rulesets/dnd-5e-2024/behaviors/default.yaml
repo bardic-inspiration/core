@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 
 behaviors:
   hunter:
@@ -37,6 +37,12 @@ behaviors:
       beginCast: -1
       keepCasting: -1
       dismiss: -1
+      readySpell: -1
+      useAgain: -1
+      switchOption: -1
+      order: -1
+      commandReaction: -1
+      castWall: -1
       shake: -1
       throwOff: -1
       moveSpell: -1
@@ -87,6 +93,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -132,6 +139,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -182,6 +195,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -232,6 +246,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -282,6 +302,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -338,6 +359,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -388,6 +415,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -423,6 +451,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -473,6 +507,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -523,6 +558,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -573,6 +614,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -647,6 +689,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -697,6 +745,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1
@@ -749,6 +798,12 @@ behaviors:
       beginCast: 0
       keepCasting: 0
       dismiss: 0
+      readySpell: 0
+      useAgain: 0
+      switchOption: 0
+      order: 0
+      commandReaction: 0
+      castWall: 0
       shake: 0
       throwOff: 0
       moveSpell: 0
@@ -799,6 +854,7 @@ behaviors:
       readyAttack: 100
       readyStrike: 100
       readyDodge: 1
+      releaseSpell: 100
       readyMove: -1
       endReadied: 1
       saveFirst: 1

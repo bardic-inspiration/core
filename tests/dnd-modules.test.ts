@@ -28,6 +28,9 @@ describe('the modules of dnd-5e-2024', () => {
       'ice-knife': ['core', 'equipment', 'combat', 'magic'],
       'item-spells': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade'], 'spell-move': ['core', 'equipment', 'combat', 'magic', 'gear'], revival: ['core', 'equipment', 'combat', 'magic', 'toolbox'],
       'spell-rules': ['core', 'equipment', 'combat', 'magic', 'gear', 'toolbox'], 'item-powers': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade', 'item-spells'],
+      walls: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'], granted: ['core', 'equipment', 'combat', 'magic', 'lasting', 'gear', 'toolbox', 'spell-move'],
+      readied: ['core', 'equipment', 'combat', 'magic', 'lasting'], wards: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'],
+      spellcraft: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'], senses: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones', 'spell-move'],
     });
   });
 

@@ -190,11 +190,11 @@ describe('crafting', () => {
     rule(match, 'a', 'seekMaterials', { city: true });
     rule(match, 'a', 'craft', { thing: 'ring', base: '' });
     rule(match, 'a', 'seekMaterials', { city: false });
-    expect([fields(match, 'a').materialsAt, coins(match).gp]).toEqual([604800, 10000]);
+    expect([fields(match, 'a').materialsIn, coins(match).gp]).toEqual([604800, 10000]);
     rule(match, 'a', 'advanceTime', { seconds: 604800 });
     rule(match, 'a', 'seekMaterials', { city: false });
     rule(match, 'a', 'craft', { thing: 'ring', base: '' });
-    expect([fields(match, 'a').materialsAt, coins(match).gp]).toEqual([0, 9950]);
+    expect([fields(match, 'a').materialsIn, coins(match).gp]).toEqual([0, 9950]);
   });
 
   it('sets what a magic item is worth by its rarity, halved for a consumable, with its base item added', () => {

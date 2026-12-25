@@ -1,0 +1,122 @@
+# A readied spell (SRD 5.2 "Ready"). It is cast at once, spending its slot, then held with Concentration until the
+# trigger of `combat`'s Ready action comes, and released by Reaction. It is lost if Concentration breaks, or the trigger
+# has not come by its caster's next turn.
+format: 4
+module: { id: readied, title: Readied spells }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+requires: [core, equipment, combat, magic, lasting]
+
+reports:
+  holding:
+    recall: false
+    fields: { spell: string, range: int }
+
+reactions:
+  - on: turn.start
+    doc: A spell held past its caster's next turn is lost.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.held && w.caster == actor)"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: spell.ended
+    when: "work.held"
+    do:
+      - withdraw: { to: caster, report: holding, key: "'holding'" }
+
+intents:
+  readySpell:
+    doc: >-
+      The Ready action with a spell of an action's casting time: cast it now, and hold its energy for the trigger,
+      `approach` or `appear`.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped
+              && s.time == 'action' && s.castSeconds == 0 && s.form in ['attack', 'save', 'darts', 'area', 'heal', 'temporary', 'bestow']))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      trigger: { type: string, in: "['approach', 'appear']" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0 && reports.me[0].fields.reaction > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1", game.inert: "true" }
+      - call: declare
+        with:
+          caster: actor
+          spell: spell
+          level: slot
+          pool: pool
+          via: "''"
+          heard: spell.verbal
+          shown: "spell.verbal || spell.somatic || spell.material"
+        as: { works: works }
+      - set: { game.inert: "false" }
+      - if: works
+        then:
+          - call: breakConcentration
+            with: { who: actor }
+          - create:
+              kind: ongoing
+              as: work
+              fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, concentration: "true", held: "true" }
+          - set: { game.ongoings: "game.ongoings + 1" }
+          - set: { actor.readyOn: trigger, actor.readyDo: "'spell'" }
+          - observe: { to: actor, report: holding, key: "'holding'", with: { spell: spell.id, range: spell.range } }
+      - call: refresh
+        with: { who: actor }
+
+  releaseSpell:
+    doc: Release the spell it holds at the creature that set it off, or in the case of an area, on the space it is in.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.readyDo == 'spell' && reports.me[0].fields.reaction > 0
+        && reports.holding.size() > 0 && !(target in reports.me[0].fields.charmers)
+        && reports.contact.exists(c, c.key == target
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= reports.holding[0].fields.range)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: work
+        in: "all.ongoing.filter(w, w.held && w.caster == actor)"
+        do:
+          - let: { spell: work.spell, level: work.level }
+          - call: endSpell
+            with: { work: work }
+          - call: declare
+            with: { caster: actor, spell: spell, level: level, pool: "'none'", via: "''", heard: "false", shown: "false" }
+            as: { works: works }
+          - if: works
+            then:
+              - each: victim
+                in: "targets(target)"
+                do:
+                  - if: "spell.form == 'area'"
+                    then:
+                      - call: chooseType
+                        with: { caster: actor, spell: spell }
+                        as: { damageType: chosen }
+                      - call: spellArea
+                        with:
+                          caster: actor
+                          spell: spell
+                          level: level
+                          from: "spell.reach == 'self' ? actor.pos : originAt(actor.pos, victim.pos)"
+                          aim: "spell.reach == 'self' ? victim.pos : originAt(actor.pos, victim.pos)"
+                          damageType: damageType
+                    else:
+                      - call: resolveSpell
+                        with: { caster: actor, spell: spell, level: level, target: victim }
+              - call: lapse

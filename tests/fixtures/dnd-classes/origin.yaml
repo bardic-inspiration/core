@@ -1,7 +1,7 @@
 # What stands in for species, backgrounds and feats: each is a module that reacts to the signal that asks for it.
 format: 4
 module: { id: origin, title: Test origins and feats }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, combat, characters]
 
 enums:

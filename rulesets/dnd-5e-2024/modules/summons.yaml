@@ -2,7 +2,7 @@
 # named in `variants` for its caster to choose among.
 format: 4
 module: { id: summons, title: Summoning and changing shape }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 tables:
@@ -33,6 +33,7 @@ kinds:
       casterAttack: { type: bool, default: false, public: true, doc: "A summoned creature attacks with its caster's spell attack bonus." }
       commandCosts: { type: bool, default: false, public: true, doc: "Commanding the summoned creature takes a Bonus Action, without which it Dodges." }
       outlives: { type: bool, default: false, public: true, doc: "The creature stays, out of control, when the spell ends." }
+      hostile: { type: bool, default: false, public: true, doc: "The creature it brings is on no side but its own, and may turn on its summoner." }
       crLimit: { type: bool, default: false, public: true, doc: "A new shape's Challenge Rating is at most the target's, or its level." }
 
 relations:
@@ -130,18 +131,25 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && s.form == 'summon'
-              && (s.id in reports.magicState[0].fields.ready || (s.castSeconds == 0 && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && s.form == 'summon'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       variant: { type: string, in: "spell.variants" }
       to:
         type: cell
@@ -152,15 +160,22 @@ intents:
               && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
     gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: payCasting
-        with: { caster: actor, spell: spell, via: "''", time: spell.time }
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: "spell.verbal || spell.somatic || spell.material" }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
           - call: summon
             with: { caster: actor, spell: spell, variant: variant, to: to }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -173,18 +188,25 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'shape'
-              && (s.id in reports.magicState[0].fields.ready || (s.castSeconds == 0 && (s.time == 'bonus' ? me.bonus > 0 : s.time == 'action' && me.action > 0)))))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'shape'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
       variant: { type: string, in: "spell.variants" }
       target:
         type: string
@@ -198,10 +220,13 @@ intents:
           !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= (spell.reach == 'feet' ? spell.range : 5)
             && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
       - call: payCasting
-        with: { caster: actor, spell: spell, via: "''", time: spell.time }
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: "spell.verbal || spell.somatic || spell.material" }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -210,6 +235,10 @@ intents:
             do:
               - call: reshape
                 with: { caster: actor, spell: spell, variant: variant, target: victim }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
       - call: refresh
         with: { who: actor }
 
@@ -256,7 +285,7 @@ procedures:
                   fields:
                     name: block.name
                     seat: caster.seat
-                    side: caster.side
+                    side: "spell.hostile ? 'uncontrolled' : caster.side"
                     statBlock: "[block]"
                     pos: "sortBy(free, free.map(p, distance(to, p))).first()"
                     initiative: caster.initiative

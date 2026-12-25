@@ -2,7 +2,7 @@
 # creature do each.
 format: 4
 module: { id: trade, title: "Coins, crafting and vehicles" }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -51,7 +51,7 @@ kinds:
 
   creature:
     fields:
-      materialsAt: { type: int, default: 0, carry: true, doc: The time from which it may look again for materials for a magic item. }
+      materialsIn: { type: int, default: 0, carry: true, doc: Seconds until it may look again for materials for a magic item. }
 
   work:
     doc: Something being made, by days of 8 hours that need not follow one another.
@@ -361,14 +361,14 @@ intents:
     params:
       city: { type: bool, in: "[false, true]" }
     effects:
-      - if: "game.time >= actor.materialsAt"
+      - if: "actor.materialsIn == 0"
         then:
           - roll: { as: chance, d: 100 }
           - if: "chance <= (city ? 75 : 25)"
             then:
-              - set: { actor.materialsAt: "0" }
+              - set: { actor.materialsIn: "0" }
             else:
-              - set: { actor.materialsAt: "game.time + 604800" }
+              - set: { actor.materialsIn: "604800" }
 
   craft:
     doc: >-
@@ -400,7 +400,7 @@ intents:
                 else:
                   - let: { cost: "cost + goods.price" }
           - if: >-
-              (!magic || actor.materialsAt <= game.time) && goods.imbues.all(s, actor.knows.exists(k, k.id == s.id))
+              (!magic || actor.materialsIn == 0) && goods.imbues.all(s, actor.knows.exists(k, k.id == s.id))
             then:
               - call: beginWork
                 with: { maker: actor, makes: "'item'", product: goods.id, tool: needed, arcana: magic, days: days, cost: cost }
@@ -668,3 +668,12 @@ intents:
                   - unlink: { rel: contains, from: box, to: goods }
                   - call: takeUp
                     with: { who: actor, item: goods }
+
+reactions:
+  - on: time.passed
+    doc: The wait to look for materials again counts down.
+    do:
+      - each: seeker
+        in: "all.creature.filter(c, c.materialsIn > 0)"
+        do:
+          - set: { seeker.materialsIn: "max(0, seeker.materialsIn - seconds)" }

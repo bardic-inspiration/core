@@ -140,7 +140,7 @@ describe('a Stable creature', () => {
 
   it('regains 1 Hit Point after 1d4 hours', () => {
     const match = stable();
-    const due = fields(match, 'b').recoverAt - time(match);
+    const due = fields(match, 'b').recoverIn as number;
     expect(due).toBeGreaterThan(7100);
     rule(match, 'b', 'advanceTime', { seconds: due - 1 });
     expect(fields(match, 'b').hp).toBe(0);

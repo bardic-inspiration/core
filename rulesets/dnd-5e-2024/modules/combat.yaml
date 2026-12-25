@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment]
 
 uses:
@@ -215,12 +215,12 @@ functions:
     doc: >-
       What a step costs in feet: 5, 5 more where the mode costs extra, and 5 more where it ends squeezed or enters
       Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it.
-    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool }
+    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool }
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
-        5 + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
-          + (thronged || room < squares || spaceAt(to, room).exists(c, onMap(c)
+        5 + (onMap(to) ? 5 * cellAt(to).drag : 0) + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
+          + ((thronged && !sure) || room < squares || !sure && spaceAt(to, room).exists(c, onMap(c)
               && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   # Jumps.
@@ -306,8 +306,13 @@ functions:
     type: int
     value: >-
       !lineOfSight(a, b) ? 4 : ([0] + lineCells(a, b).map(x,
-        max(onMap(x) ? max(floorDiv(4 * cellAt(x).low, 5), cellAt(x).cover) : 0,
+        max(onMap(x) ? (cellAt(x).barrier ? 4 : max(floorDiv(4 * cellAt(x).low, 5), cellAt(x).cover)) : 0,
           range(screens.size()).exists(i, within(x, screens[i], sides[i])) ? 2 : 0))).max()
+  barredBetween:
+    doc: Whether a barrier of force, which can be seen through, lies on the line between two cells.
+    params: { a: cell, b: cell }
+    type: bool
+    value: "lineCells(a, b).exists(x, onMap(x) && cellAt(x).barrier)"
   coverAt:
     doc: The cover a space has from one cell.
     params: { p: cell, b: cell, sideB: int, screens: list<cell>, sides: list<int> }
@@ -367,6 +372,28 @@ functions:
       !watcher.blinded && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
         && spaceAt(target.pos, target.takes).exists(c, onMap(c) && !fogged(watcher.pos, c)
           && (cellAt(c).light == 'bright' || watcher.curDarkvision >= feet || watcher.curTruesight >= feet || lightOn(c) > 0))
+  onPlane:
+    doc: >-
+      Whether what is at a creature's distance is on a plane it can see: its own, the material one from the Ethereal as
+      far as 60 feet, or with Truesight the Ethereal.
+    params: { watcher: creature, target: creature, feet: int }
+    type: bool
+    value: >-
+      watcher.plane == target.plane
+        || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && watcher.curTruesight >= feet)
+  inGloom:
+    doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      cellAt(watcher.pos).gloom || cellAt(target.pos).gloom || lineCells(watcher.pos, target.pos).exists(x, onMap(x) && cellAt(x).gloom)
+  behindImage:
+    doc: Whether an illusion the watcher has not seen through lies in the way.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      lineCells(watcher.pos, target.pos).exists(x, onMap(x) && cellAt(x).image > 0 && !(x in watcher.seesThrough))
   sees:
     doc: >-
       Whether a creature sees another: with Blindsight, anything not behind Total Cover; else by eye, where the
@@ -375,9 +402,14 @@ functions:
     type: bool
     value: >-
       watcher.id == target.id || (!watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
-        (watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
-          || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
-            && lookAt(watcher, target, feet))))
+        (watcher.plane == target.plane || onPlane(watcher, target, feet))
+          && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
+            || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden))
+              && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
+              && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
+            || (game.sensing > 0 && !target.invisible
+              && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
+                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
   grounded:
     params: { who: creature }
     type: bool
@@ -390,8 +422,8 @@ functions:
     type: bool
     value: >-
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
-        (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
-          || (clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+        watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
+          || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
             && (watcher.side == target.side || (!target.hidden && (!watcher.deafened || feet <= 5)))))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
@@ -429,7 +461,7 @@ functions:
     params: { who: creature, other: creature }
     type: bool
     value: >-
-      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny'
+      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
         || abs(tables.sizeRank[who.curSize] - tables.sizeRank[other.curSize]) >= 2
   atFeet:
     doc: Whether one creature is within `feet` of another.
@@ -596,7 +628,13 @@ space:
     obscure: { type: obscure, default: none, mutable: true, public: true }
     ice: { type: bool, default: false, mutable: true, public: true }
     hindering: { type: bool, default: false, mutable: true, public: true }
-  blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
+    barrier: { type: bool, default: false, mutable: true, public: true }
+    sealed: { type: bool, default: false, mutable: true, public: true }
+    gloom: { type: bool, default: false, mutable: true, public: true }
+    sunlit: { type: bool, default: false, mutable: true, public: true }
+    drag: { type: int, default: 0, mutable: true, public: true }
+    image: { type: int, default: 0, mutable: true, public: true }
+  blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars' || cell.barrier"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
     - { that: "cell.low >= 0 && cell.low <= 4", message: an obstacle 5 feet high or more fills its cell }
@@ -617,7 +655,7 @@ space:
       step: "cellsWithin(from, 5).filter(p, p != from)"
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
-          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs))))
+          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs))), mover.surefooted)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -626,6 +664,11 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  sensing: { type: int, default: 0, doc: How many sensors are in place. }
+  ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
+  spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
+  glooms: { type: int, default: 0, doc: How many areas of magical darkness are on the map. }
+  illusions: { type: int, default: 0, doc: How many illusions are on the map. }
   round: { type: int, default: 0 }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
@@ -661,6 +704,8 @@ kinds:
       hovers: { type: bool, default: false, doc: It can hover. }
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
+      sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
+      seesThrough: { type: list<cell>, default: [], doc: The cells of illusions it has seen for what they are. }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
@@ -743,6 +788,7 @@ kinds:
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
+      surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
@@ -838,6 +884,7 @@ relations:
   # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
   # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
   sees: { from: creature, to: creature, inverse: seenBy, carry: true }
+  watches: { from: creature, to: creature, inverse: watchedBy, carry: true }
   notices: { from: creature, to: loose, inverse: noticedBy, carry: true }
 
 # What a creature is told. Every report is refreshed before the creature
@@ -910,6 +957,7 @@ reports:
       digs: bool
       climber: bool
       swimmer: bool
+      sure: bool
       spider: bool
       anchor: list<cell>
       halted: bool
@@ -952,6 +1000,22 @@ reports:
     fields: { who: string }
 
 signals:
+  attack.prepare:
+    params: { attacker: creature, target: creature, ranged: bool, magical: bool }
+    returns: { advantage: bool, disadvantage: bool, cover: int, lost: bool }
+    doc: >-
+      An attack roll is about to be made. A reaction may give it Advantage or Disadvantage, raise the target's cover
+      (1 Half, 2 Three-Quarters), or have the attack `lost`, which misses with no roll.
+  creature.stepping:
+    params: { mover: creature, from: cell, to: cell }
+    returns: { barred: bool }
+    doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+  weapon.striking:
+    params: { attacker: creature, weapon: string }
+    returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType }
+    doc: >-
+      One that has an effect on it is about to attack with a weapon, or with an Unarmed Strike (`weapon` ''). A reaction
+      may change what the attack uses and deals.
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1394,12 +1458,20 @@ procedures:
     doc: An Unarmed Strike's attack roll, Strength and Proficiency Bonus, for 1 + Strength modifier Bludgeoning.
     params: { attacker: creature, target: creature }
     do:
+      - let: { ability: "'str'", swing: 0, boost: 0, n: 0, die: 0, kind: "'bludgeoning'" }
+      - if: "attacker.effects.size() > 0"
+        then:
+          - emit: weapon.striking
+            with: { attacker: attacker, weapon: "''", ability: ability, toHit: "0", damageBonus: "0", dice: "0", die: "0", damageType: kind }
+            as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
+          - let: { ability: a, swing: t, boost: d, n: c, die: f, kind: k }
+      - let: { rolled: 1 }
       - call: attackRoll
         with:
           attacker: attacker
           target: target
-          ability: "'str'"
-          bonus: "attacker.pb + attacker.mod['str']"
+          ability: ability
+          bonus: "attacker.pb + attacker.mod[ability] + swing"
           ranged: false
           normalRange: 5
           unwieldy: "submerged(attacker.pos, attacker.takes) && attacker.curSwim == 0"
@@ -1409,9 +1481,13 @@ procedures:
           - call: openBlow
             with: { target: target }
             as: { opened: opened, held: held, before: before }
+          - if: "n > 0"
+            then:
+              - roll: { as: dealt, n: "n * (critical ? 2 : 1)", d: die }
+              - let: { rolled: dealt }
           - set: { game.melee: true }
           - call: harm
-            with: { by: attacker, target: target, amount: "max(0, 1 + attacker.mod['str'])", damageType: "'bludgeoning'" }
+            with: { by: attacker, target: target, amount: "max(0, rolled + attacker.mod[ability] + boost)", damageType: kind }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
@@ -1443,15 +1519,24 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
-      - call: leaveReach
-        with: { mover: mover, to: to }
+      - let: { stop: false }
+      - if: "game.ongoings > 0 || mover.effects.size() > 0"
+        then:
+          - emit: creature.stepping
+            with: { mover: mover, from: from, to: to, barred: "false" }
+            as: { no: barred }
+          - let: { stop: no }
+      - if: "!stop"
+        then:
+          - call: leaveReach
+            with: { mover: mover, to: to }
       # One moved by the attack, as by a Push, or stopped by it is no longer where the step began.
-      - if: "!mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
+      - if: "!stop && !mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
         then:
           - let:
               price: >-
                 stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
-                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))))
+                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))), mover.surefooted)
               slipped: false
           - if: "mode == 'climb' && !mover.gripped && !mover.spider && climbGrip(from, to, mover.squares, mover.digs, mover.spider) == 'poor'"
             then:
@@ -1582,6 +1667,7 @@ procedures:
             digs: of.digs
             climber: "of.curClimb > 0"
             swimmer: "of.curSwim > 0"
+            sure: of.surefooted
             spider: of.spider
             anchor: of.anchor
             halted: of.halted
@@ -1766,7 +1852,6 @@ procedures:
           cover: >-
             coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
-      - let: { shelter: "cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.attackedWithAdvantage || (target.prone && span <= 5)
@@ -1781,6 +1866,22 @@ procedures:
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
+      - let: { lost: false, natural: 0, total: 0 }
+      - if: "game.ongoings > 0 || attacker.effects.size() > 0 || target.effects.size() > 0"
+        then:
+          - emit: attack.prepare
+            with:
+              attacker: attacker
+              target: target
+              ranged: ranged
+              magical: game.spellRoll
+              advantage: advantage
+              disadvantage: disadvantage
+              cover: cover
+              lost: "false"
+            as: { edge: advantage, hindrance: disadvantage, behind: cover, gone: lost }
+          - let: { advantage: edge, disadvantage: hindrance, cover: behind, lost: gone }
+      - let: { shelter: "cover == 0 || cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - each: used
         in: target.exposures
         do:
@@ -1793,22 +1894,24 @@ procedures:
         in: "target.effects.filter(e, e.aided && e.source != attacker && allied(attacker, e.source))"
         do:
           - destroy: aid
-      - call: d20Test
-        with:
-          roller: attacker
-          test: "'attack'"
-          ability: ability
-          skills: "[]"
-          bonus: bonus
-          advantage: advantage
-          disadvantage: disadvantage
-          dc: target.armorClass + shelter
-        as: { natural: natural, total: total }
+      - if: "!lost"
+        then:
+          - call: d20Test
+            with:
+              roller: attacker
+              test: "'attack'"
+              ability: ability
+              skills: "[]"
+              bonus: bonus
+              advantage: advantage
+              disadvantage: disadvantage
+              dc: target.armorClass + shelter
+            as: { natural: natural, total: total }
       # Attacking gives a hidden attacker away, after the roll has had its Advantage.
       - call: reveal
         with: { who: attacker }
       # A 20 on the die always hits; a 1 always misses.
-      - let: { hit: "natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
+      - let: { hit: "!lost && natural != 1 && (natural == 20 || total >= target.armorClass + shelter)" }
       - if: "hit && natural != 20"
         then:
           - emit: attack.landing
@@ -1927,6 +2030,13 @@ procedures:
       - let:
           modifier: "attacker.mod[ability]"
           proficiency: "weapon.category != 'improvised' && (attacker.weaponTrained[weapon.category] || (weapon.category == 'martial' && weapon.properties.exists(p, attacker.martialWith[p]))) ? attacker.pb : 0"
+      - let: { swing: 0, boost: 0, count: weapon.dice, sides: 0, kind: weapon.damageType }
+      - if: "attacker.effects.size() > 0"
+        then:
+          - emit: weapon.striking
+            with: { attacker: attacker, weapon: weapon.id, ability: ability, toHit: "0", damageBonus: "0", dice: count, die: "0", damageType: kind }
+            as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
+          - let: { ability: a, swing: t, boost: d, count: c, sides: f, kind: k, modifier: "attacker.mod[a]" }
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
@@ -1954,7 +2064,7 @@ procedures:
               attacker: attacker
               target: victim
               ability: ability
-              bonus: "proficiency + modifier + weapon.bonus"
+              bonus: "proficiency + modifier + weapon.bonus + swing"
               ranged: ranged
               normalRange: "ranged ? weapon.range : weapon.meleeReach"
               unwieldy: >-
@@ -1964,11 +2074,11 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die" }
+          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die)" }
           - let: { damage: weapon.flat, added: 0 }
-          - if: "weapon.dice > 0"
+          - if: "count > 0"
             then:
-              - roll: { as: rolled, n: "weapon.dice * (critical ? 2 : 1)", d: die }
+              - roll: { as: rolled, n: "count * (critical ? 2 : 1)", d: die }
               - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
           - let: { extra: 0 }
           - if: "edge && weapon.advantageDie > 0"
@@ -1987,7 +2097,7 @@ procedures:
               game.anotherType: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
-            with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }
+            with: { by: attacker, target: victim, amount: "damage + extra + added + boost", damageType: kind }
           # Knocking it out spares it the whole hit, the extra dice among it.
           - if: "weapon.extraDice > 0 && !victim.defeated && !(victim.unconscious && !down) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
             then:
@@ -2181,7 +2291,7 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -2224,7 +2334,7 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -3270,7 +3380,6 @@ menus:
   reaction: [opportunityAttack, opportunityStrike, opportunityPunch, holdReaction]
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
-  readied: [readyAttack, readyStrike, readyDodge, readyMove, holdReaction]
   readiedMove: [move, endReadied]
   ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]

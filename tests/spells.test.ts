@@ -40,7 +40,7 @@ describe('slots', () => {
     const match = new Match(registry, near, 1);
     until(match, 'ember', 'cast');
     const options = match.advance()!.options;
-    const levels = (spell: string) => options.filter((option) => option.params.spell === spell).map((option) => option.params.slot);
+    const levels = (spell: string) => options.filter((option) => option.params.spell === spell && option.intent !== 'readySpell').map((option) => option.params.slot);
     expect(levels('fire-bolt')).toEqual([0]);
     expect(levels('magic-missile')).toEqual([1, 2, 3]);
     expect(levels('scorching-ray')).toEqual([2, 3]);

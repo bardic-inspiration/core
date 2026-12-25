@@ -2,7 +2,7 @@
 # the caster sees. What it asks of the dead and what it gives back are its own fields.
 format: 4
 module: { id: revival, title: Bringing back the dead }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, toolbox]
 
 enums:
@@ -63,7 +63,7 @@ procedures:
     do:
       # A spell that does not suit the dead fails.
       - if: >-
-          target.dead && (spell.deadWithin == 0 || game.time - target.diedAt <= spell.deadWithin) && !target.diedOfAge
+          target.dead && (spell.deadWithin == 0 || target.deadFor <= spell.deadWithin) && !target.diedOfAge
             && (spell.raisesUndead || target.creatureType != 'undead')
             && (!spell.needsBody || !target.missingVital || spell.restoresParts)
         then:

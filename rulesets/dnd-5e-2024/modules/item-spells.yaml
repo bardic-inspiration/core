@@ -3,7 +3,7 @@
 # says what it can cast, gives the casting the item's own numbers, and takes its charges or the scroll.
 format: 4
 module: { id: item-spells, title: Spells from items }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, gear, trade]
 
 tables:
@@ -35,6 +35,7 @@ kinds:
       itemDc: { type: int, default: 0, doc: "The save DC it casts with, or 0 for its user's." }
       itemAttack: { type: int, default: 0, doc: "The spell attack bonus it casts with, or 0 for its user's." }
       itemModifier: { type: int, default: -99, doc: "The spellcasting modifier it casts with, or -99 for its user's." }
+      unheld: { type: list<string>, default: [], doc: Those of its spells that take no Concentration from their user. }
       needsComponents: { type: bool, default: false, doc: Its spells need their components. }
     derived:
       casts: { type: list<string>, value: "self.scrollSpell == '' ? self.spells : [self.scrollSpell]" }
@@ -61,7 +62,7 @@ procedures:
     do:
       - let: { told: "['']" }
       - each: thing
-        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyAt <= game.time && usable(who, i))"
+        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
         do:
           - each: one
             in: "all.spell.filter(s, s.id in thing.casts)"
@@ -108,6 +109,7 @@ reactions:
       - each: thing
         in: "caster.holds.filter(i, i.id == via)"
         do:
+          - set: { game.unheld: "spell.id in thing.unheld" }
           - if: "thing.scrollSpell != ''"
             then:
               - set:
@@ -156,7 +158,7 @@ reactions:
             else:
               - if: "thing.recharge != 'none'"
                 then:
-                  - set: { thing.used: "thing.recharge != 'cooldown'", thing.readyAt: "thing.recharge == 'cooldown' ? game.time + thing.cooldown : 0" }
+                  - set: { thing.used: "thing.recharge != 'cooldown'", thing.readyIn: "thing.recharge == 'cooldown' ? thing.cooldown : 0" }
               - if: "thing.chargesMax > 0"
                 then:
                   - call: spendCharges
@@ -172,7 +174,7 @@ reactions:
                         with: { item: thing }
   - on: spell.done
     do:
-      - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0" }
+      - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0", game.unheld: "false" }
 
 intents:
   copyScroll:

@@ -3,7 +3,7 @@
 # An aura that follows its caster is never written to the map, so that the ground stands.
 format: 4
 module: { id: zones, title: Lasting areas }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting]
 
 enums:
@@ -22,6 +22,12 @@ kinds:
       moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
+      gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
+      sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
+      drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
+      movesFree: { type: bool, default: false, public: true, doc: Its caster may move it at no cost once on each of its turns. }
+      springs: { type: bool, default: false, public: true, doc: It ends once it has affected a creature that set it off. }
+      spotted: { type: bool, default: false, public: true, doc: Only a creature that can be seen sets it off. }
       whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
       disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
       douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
@@ -29,7 +35,11 @@ kinds:
   ongoing:
     fields:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
+      cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells it has written. }
+      imaged: { type: list<cell>, default: [], doc: The cells its image or sensor is at. }
+      moved: { type: bool, default: false, carry: true, doc: It has been moved for free this turn. }
+      spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
       wasTerrain: { type: list<terrain>, default: [] }
       wasObscure: { type: list<obscure>, default: [] }
       wasLight: { type: list<light>, default: [] }
@@ -44,21 +54,23 @@ functions:
     params: { work: ongoing, from: cell, aim: cell, at: cell, side: int }
     type: bool
     value: >-
-      catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
-        work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
-        at, side)
+      work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
+        : catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
+          work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
+          at, side)
   zoneCells:
     doc: The cells a lasting area takes in.
     params: { work: ongoing }
     type: list<cell>
     value: >-
-      cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
-        .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
+      work.cells.size() > 0 ? work.cells
+        : cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
+          .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
   spares:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "work.spell.chooses && allied(work.caster, who)"
+    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || (work.spell.spotted && who.invisible)"
 
 signals:
   spell.area:
@@ -66,6 +78,14 @@ signals:
     doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
 
 reactions:
+  - on: spell.placed
+    when: "spell.gloom"
+    do:
+      - set: { game.glooms: "game.glooms + 1" }
+  - on: spell.ended
+    when: "spell.gloom && work.placed"
+    do:
+      - set: { game.glooms: "game.glooms - 1" }
   - on: spell.placed
     do:
       - call: layArea
@@ -87,7 +107,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.moveFeet > 0)"
         do:
-          - observe: { to: who, report: movable, key: work.id, with: { at: work.aim, feet: work.spell.moveFeet, time: work.spell.moveTime } }
+          - observe: { to: who, report: movable, key: work.id, with: { at: work.aim, feet: work.spell.moveFeet, time: work.spell.moveTime, free: work.spell.movesFree, moved: work.moved } }
   - on: creature.entered
     doc: Coming into an area, being carried into one by the caster's aura, and leaving one.
     do:
@@ -128,6 +148,9 @@ reactions:
         in: "all.ongoing.filter(w, w.placed)"
         do:
           - set: { work.hit: "[]" }
+          - if: "work.caster == actor"
+            then:
+              - set: { work.moved: "false" }
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.drift > 0 && w.caster == actor)"
         do:
@@ -178,6 +201,10 @@ procedures:
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
           - set: { caster.castDc: dc, caster.castAttack: attack, caster.castMod: modifier, caster.castTier: tier }
+          - if: spell.springs
+            then:
+              - call: endSpell
+                with: { work: work }
 
   layArea:
     doc: Writes what an area does to the ground, keeping what was there.
@@ -185,7 +212,7 @@ procedures:
     do:
       - if: >-
           !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
-            || work.spell.darkens)
+            || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
         then:
           - let: { cells: "zoneCells(work)" }
           - set:
@@ -221,6 +248,26 @@ procedures:
             then:
               - at: square
                 set: { light: "'bright'" }
+          - if: work.spell.barrier
+            then:
+              - at: square
+                set: { barrier: "true" }
+          - if: work.spell.seals
+            then:
+              - at: square
+                set: { sealed: "true" }
+          - if: work.spell.gloom
+            then:
+              - at: square
+                set: { gloom: "true" }
+          - if: work.spell.sunlight
+            then:
+              - at: square
+                set: { sunlit: "true" }
+          - if: work.spell.drag > 0
+            then:
+              - at: square
+                set: { drag: work.spell.drag }
           - if: work.spell.darkens
             then:
               - at: square
@@ -237,6 +284,14 @@ procedures:
             do:
               - at: "work.laid[i]"
                 set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
+              - if: "work.spell.gloom"
+                then:
+                  - at: "work.laid[i]"
+                    set: { gloom: "false" }
+              - if: "work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.drag > 0"
+                then:
+                  - at: "work.laid[i]"
+                    set: { barrier: "false", sealed: "false", sunlit: "false", drag: "0" }
           # One laid over it took what this one had written for what was there.
           - each: other
             in: "all.ongoing.filter(w, w.id != work.id && w.laid.exists(p, p in work.laid))"
@@ -290,20 +345,25 @@ intents:
           reports.movable.filter(r, r.key == which).size() == 0 ? [] : cel.bind(r, reports.movable.filter(r, r.key == which)[0].fields,
             cellsWithin(r.at, r.feet).filter(p, p != r.at && p.z == r.at.z && inBounds(p) && !solid(p)))
     gate: >-
-      reports.me[0].fields.able && (reports.movable.filter(r, r.key == which)[0].fields.time == 'bonus'
-        ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+      reports.me[0].fields.able && (reports.movable.filter(r, r.key == which)[0].fields.free
+        ? !reports.movable.filter(r, r.key == which)[0].fields.moved
+        : (reports.movable.filter(r, r.key == which)[0].fields.time == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0))
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
-          - if: "work.spell.moveTime == 'bonus'"
+          - if: "work.spell.movesFree"
             then:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - set: { work.moved: "true" }
             else:
-              - set: { actor.action: "actor.action - 1" }
+              - if: "work.spell.moveTime == 'bonus'"
+                then:
+                  - set: { actor.bonus: "actor.bonus - 1" }
+                else:
+                  - set: { actor.action: "actor.action - 1" }
           - call: shiftArea
             with: { work: work, to: to }
-          - observe: { to: actor, report: movable, key: work.id, with: { at: to, feet: work.spell.moveFeet, time: work.spell.moveTime } }
+          - observe: { to: actor, report: movable, key: work.id, with: { at: to, feet: work.spell.moveFeet, time: work.spell.moveTime, free: work.spell.movesFree, moved: work.moved } }
       - call: refresh
         with: { who: actor }
 
@@ -323,5 +383,5 @@ reports:
   # An area a creature can move, keyed by the casting's id.
   movable:
     recall: false
-    fields: { at: cell, feet: int, time: castTime }
+    fields: { at: cell, feet: int, time: castTime, free: bool, moved: bool }
 
