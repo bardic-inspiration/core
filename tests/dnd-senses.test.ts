@@ -18,7 +18,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
 };
 function duel(spells: ReturnType<typeof spell>[], b: Partial<Who> = {}, rolls: number[] = [], a: Partial<Who> = {}): Match {
   return table([
-    { id: 'a', side: 'red', at: [1, 2], knows: spells.map((s) => s.id), ...a, fields: { fullCasterLevels: 7, ...a.fields } },
+    { id: 'a', side: 'red', at: [1, 2], knows: spells.map((s) => s.id), ...a, fields: { castsAs: 7, ...a.fields } },
     { id: 'b', side: 'blue', at: [9, 2], ...b },
   ], { initiative: [20, 1], entities: spells, rolls });
 }
@@ -109,7 +109,7 @@ describe('what Truesight discerns', () => {
     const wolf = { id: 'wolf', kind: 'statBlock', fields: { name: 'wolf', size: 'medium', cr: '1/4', hitDice: 2, speed: 40, ac: 13, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } };
     const shift = { id: 'shift', kind: 'spell', fields: { name: 'shift', level: 1, form: 'shape', range: 60, lasts: 600, variants: ['wolf'] } };
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['shift'], fields: { fullCasterLevels: 7 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['shift'], fields: { castsAs: 7 } },
       { id: 'c', side: 'red', at: [2, 2] },
       { id: 'b', side: 'blue', at: [6, 2], fields: { truesight: 60 } },
     ], { initiative: [20, 10, 1], blocks: [wolf], entities: [shift], links: [{ rel: 'calls', from: 'shift', to: 'wolf' }] });
@@ -122,7 +122,7 @@ describe('what Truesight discerns', () => {
 
 describe('telepathic contact', () => {
   it('needs a creature that understands a language, and only its starter ends it', () => {
-    const mute = duel([], { fields: { languages: [] } }, [], { fields: { telepathy: 60 } });
+    const mute = duel([], { fields: { speechless: true } }, [], { fields: { telepathy: 60 } });
     rule(mute, 'a', 'contactMind', { target: 'b' });
     expect(read(mute, "all.creature.filter(c, c.id == 'a')[0].contacts.size()")).toBe(0);
     const match = duel([], {}, [], { fields: { telepathy: 60 } });

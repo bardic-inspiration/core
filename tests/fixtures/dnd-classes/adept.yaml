@@ -1,0 +1,158 @@
+# A test class, and the example a class module is written after: a full caster that fights, with everything a class can
+# be made of. It adds to composed values, reacts to `class.gained`, and declares the intents its choices are made with.
+format: 4
+module: { id: adept, title: Adept }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]
+
+enums:
+  className: [adept]
+  classFeature: [adeptSurge]
+  adeptStyle: [none, guard, strike]
+  adeptPath: [none, warden, seer]
+  adeptKit: [arms, coins]
+
+tables:
+  # The class's features table: what each level has.
+  adeptSurges: { "1": 2, "2": 2, "3": 3, "4": 3, "5": 3, "6": 3, "7": 3, "8": 3, "9": 4, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4, "17": 4, "18": 4, "19": 4, "20": 4 }
+  adeptCantrips: { "0": 0, "1": 2, "2": 2, "3": 2, "4": 3, "5": 3, "6": 3, "7": 3, "8": 3, "9": 3, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4, "17": 4, "18": 4, "19": 4, "20": 4 }
+  adeptPrepared: { "0": 0, "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "10": 11, "11": 12, "12": 12, "13": 13, "14": 13, "15": 14, "16": 14, "17": 15, "18": 15, "19": 16, "20": 16 }
+  # The highest level of spell it prepares, as a single-classed Adept.
+  adeptSpellLevel: { "1": 1, "2": 1, "3": 2, "4": 2, "5": 3, "6": 3, "7": 4, "8": 4, "9": 5, "10": 5, "11": 6, "12": 6, "13": 7, "14": 7, "15": 8, "16": 8, "17": 9, "18": 9, "19": 9, "20": 9 }
+
+kinds:
+  creature:
+    fields:
+      # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
+      adeptLevel: { type: int, default: 0 }
+      adeptStyle: { type: adeptStyle, default: none }
+      adeptPath: { type: adeptPath, default: none }
+    derived:
+      # What every class adds: its levels, its Hit Die, and whether it meets its primary abilities.
+      classLevels: { sources: { adept: "c == 'adept' ? self.adeptLevel : 0" } }
+      classHitDie: { sources: { adept: "c == 'adept' ? 10 : 0" } }
+      classPrimary: { sources: { adept: "c == 'adept' && self.ability['str'] >= 13" } }
+      # A full caster adds all its levels. A half caster adds them to `halfCasterLevel`, Pact Magic to `pactLevel`.
+      casterLevel: { sources: { adept: self.adeptLevel } }
+      spellcaster: { sources: { adept: "self.adeptLevel > 0" } }
+      featureUses: { sources: { adept: "f == 'adeptSurge' && self.adeptLevel > 0 ? tables.adeptSurges[string(self.adeptLevel)] : 0" } }
+      shortRestUses: { sources: { adept: "f == 'adeptSurge' && self.adeptLevel > 0 ? 1 : 0" } }
+      # Extra Attack. Sources don't add up, so two classes that give it give two attacks.
+      ownAttacksPerAction: { sources: { adept: "self.adeptLevel >= 5 ? 2 : 0" } }
+      # A way to calculate Armor Class: `ac` takes the best of them, one at a time.
+      ac:
+        sources:
+          adept: "self.adeptStyle == 'guard' && self.ownAc == 0 && self.suit.size() == 0 ? 10 + self.mod['dex'] + self.mod['con'] : 0"
+
+reactions:
+  - on: class.gained
+    doc: A level of Adept. The level is set first, then what that level brings.
+    when: "cls == 'adept'"
+    do:
+      - set: { creature.adeptLevel: level }
+      # The class it started in gives its proficiencies whole, and a later one only some.
+      - if: "level == 1 && first"
+        then:
+          - set: { creature.castingAbility: "'wis'" }
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'con']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+          - call: chooseSkills
+            with: { creature: creature, from: "['athletics', 'history', 'insight', 'perception', 'survival']", count: 2 }
+          - prompt: { agent: creature, offer: [adeptKit] }
+          - call: shop
+            with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - call: chooseSkills
+            with: { creature: creature, from: "['athletics', 'history', 'insight', 'perception', 'survival']", count: 1 }
+      - if: "level == 1"
+        then:
+          - prompt: { agent: creature, offer: [adeptStyle] }
+      # A feature that gives a language, a rare one here.
+      - if: "level == 2"
+        then:
+          - call: grantLanguage
+            with: { creature: creature, language: "'druidic'" }
+      # The subclass, at level 3.
+      - if: "level == 3"
+        then:
+          - prompt: { agent: creature, offer: [adeptPath] }
+          - call: chooseExpertise
+            with: { creature: creature, from: "['athletics', 'history', 'insight', 'perception', 'survival']", count: 1 }
+      - if: "level == 3 && creature.adeptPath == 'seer'"
+        then:
+          - call: learnSpell
+            with: { creature: creature, id: "'adept-sight'", how: "'always'" }
+      # Cantrips and prepared spells, from the spells that list the class. Those it may prepare after a rest are all of
+      # them up to its level.
+      - let: { listed: "all.spell.filter(s, 'adept' in s.classes)", highest: "tables.adeptSpellLevel[string(level)]" }
+      - call: chooseSpells
+        with:
+          creature: creature
+          from: "listed.filter(s, s.level == 0).map(s, s.id)"
+          count: "tables.adeptCantrips[string(level)] - tables.adeptCantrips[string(level - 1)]"
+          how: "'known'"
+      - call: learnSpells
+        with: { creature: creature, ids: "listed.filter(s, s.level > 0 && s.level <= highest).map(s, s.id)", how: "'spellbook'" }
+      - set: { creature.preparedMax: "creature.preparedMax + tables.adeptPrepared[string(level)] - tables.adeptPrepared[string(level - 1)]" }
+      - call: chooseSpells
+        with:
+          creature: creature
+          from: "listed.filter(s, s.level > 0 && s.level <= highest).map(s, s.id)"
+          count: "tables.adeptPrepared[string(level)] - tables.adeptPrepared[string(level - 1)]"
+          how: "'known'"
+      # Feats, and the Epic Boon at 19.
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, boon: "level == 19" }
+
+intents:
+  # A choice is an intent the class offers at a prompt of its own.
+  adeptStyle:
+    actor: creature
+    params:
+      style: { type: adeptStyle, in: "['guard', 'strike']" }
+    effects:
+      - set: { actor.adeptStyle: style }
+  adeptPath:
+    actor: creature
+    params:
+      path: { type: adeptPath, in: "['warden', 'seer']" }
+    effects:
+      - set: { actor.adeptPath: path }
+  adeptKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: adeptKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: grantGear
+            with: { creature: actor, weapons: "['mace', 'javelin', 'javelin']", armor: "['chain-shirt', 'round-shield']", gold: 10 }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 110 }
+  # A feature with uses: offered in the turn menu while the report of its uses says one is left.
+  adeptSurge:
+    actor: creature
+    gate:
+      - "reports.featureLeft.exists(r, r.key == 'adeptSurge' && r.fields.left > 0) && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'adeptSurge'" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [adeptSurge]

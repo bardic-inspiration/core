@@ -13,7 +13,7 @@ const spell = (id: string, more: Record<string, unknown> = {}) =>
 /** `a`, who knows `spells`, its ally `c` beside it, and the enemy `b`. `a` goes first, then `c`, then `b`. */
 function party(spells: ReturnType<typeof spell>[], who: Record<'a' | 'b' | 'c', Partial<Who>> | Partial<Record<'a' | 'b' | 'c', Partial<Who>>> = {}, more: Table = {}): Match {
   return table([
-    { id: 'a', side: 'red', at: [1, 2], knows: spells.map((one) => one.id), ...who.a, fields: { fullCasterLevels: 9, ...who.a?.fields } },
+    { id: 'a', side: 'red', at: [1, 2], knows: spells.map((one) => one.id), ...who.a, fields: { castsAs: 9, ...who.a?.fields } },
     { id: 'c', side: 'red', at: [2, 2], ...who.c },
     { id: 'b', side: 'blue', at: [6, 2], ...who.b },
   ], { initiative: [20, 10, 1], ...more, entities: [...spells, ...(more.entities ?? [])] });
@@ -110,7 +110,7 @@ describe('Concentration', () => {
 
   it('takes one save for one blow of two damage types, against their total', () => {
     const match = party([veil, spell('twin', { form: 'attack', lasts: 0, dice: 1, die: 12, moreDice: 1, moreDie: 12, moreType: 'cold', damageType: 'fire' })],
-      { b: { knows: ['twin'], at: [6, 3], fields: { fullCasterLevels: 9 } }, a: { fields: { hitDice: 40 } } }, { rolls: [15, 12, 12, 10] });
+      { b: { knows: ['twin'], at: [6, 3], fields: { castsAs: 9 } }, a: { fields: { hitDice: 40 } } }, { rolls: [15, 12, 12, 10] });
     act(match, 'a', 'cast', { spell: 'veil', target: 'c' });
     until(match, 'b');
     act(match, 'b', 'cast', { spell: 'twin', slot: 1, target: 'a' });
@@ -184,7 +184,7 @@ describe('long casting and Rituals', () => {
     rule(match, 'a', 'advanceTime', { seconds: 1 });
     act(match, 'a', 'cast', { spell: 'find', target: 'c' });
     expect([has(match, 'c', 'invisible'), value(match, 'a', 'slotsLeft')[1], fields(match, 'a').slotSpent]).toEqual([true, 4, false]);
-    const unprepared = party([], { a: { fields: { fullCasterLevels: 9 } } }, { entities: [rite] });
+    const unprepared = party([], { a: { fields: { castsAs: 9 } } }, { entities: [rite] });
     expect(offers(unprepared)).not.toContain('beginCast');
   });
 });
@@ -203,7 +203,7 @@ describe('what a lasting spell does to a creature', () => {
   it('adds to Armor Class and Speed while it lasts, one casting of a spell at a time', () => {
     const match = on({ acBonus: 2, speed: 10 });
     expect([value(match, 'c', 'armorClass'), value(match, 'c', 'speedNow')]).toEqual([12, 40]);
-    const twice = party([spell('s', { acBonus: 2, level: 0 })], { b: { side: 'red', knows: ['s'], at: [3, 2], fields: { fullCasterLevels: 9 } } });
+    const twice = party([spell('s', { acBonus: 2, level: 0 })], { b: { side: 'red', knows: ['s'], at: [3, 2], fields: { castsAs: 9 } } });
     act(twice, 'a', 'cast', { spell: 's', target: 'c' });
     until(twice, 'b');
     act(twice, 'b', 'cast', { spell: 's', target: 'c' });
@@ -289,7 +289,7 @@ describe('what a lasting spell does to a creature', () => {
   });
 
   it('takes away Reactions, actions, Bonus Actions and casting', () => {
-    const match = party([spell('s', { form: 'save', save: 'wis', noReactions: true, noActions: true, noBonus: true, mutes: true })], { b: { knows: ['s'], fields: { fullCasterLevels: 9 } } }, { rolls: [1] });
+    const match = party([spell('s', { form: 'save', save: 'wis', noReactions: true, noActions: true, noBonus: true, mutes: true })], { b: { knows: ['s'], fields: { castsAs: 9 } } }, { rolls: [1] });
     act(match, 'a', 'cast', { spell: 's', target: 'b' });
     expect([value(match, 'b', 'reaction'), value(match, 'b', 'castable')]).toEqual([0, []]);
     until(match, 'b');
@@ -310,7 +310,7 @@ describe('what ends a lasting spell early', () => {
     expect(has(any, 'c', 'invisible')).toBe(false);
     const struck = (endsOn: string[]) => {
       const match = party([spell('s', { applies: 'deafened', endsOn }), spell('zap', { form: 'attack', lasts: 0, level: 0, dice: 1, die: 6 })],
-        { b: { knows: ['zap'], fields: { fullCasterLevels: 1 } } }, { rolls: [15, 3] });
+        { b: { knows: ['zap'], fields: { castsAs: 1 } } }, { rolls: [15, 3] });
       act(match, 'a', 'cast', { spell: 's', target: 'c' });
       until(match, 'b');
       act(match, 'b', 'cast', { spell: 'zap', target: 'c' });
@@ -324,7 +324,7 @@ describe('what ends a lasting spell early', () => {
 
   it('ends once the creature attacks, deals damage or casts a spell', () => {
     const match = party([spell('s', { applies: 'invisible', endsOn: ['offensiveAct'] }), spell('zap', { form: 'attack', lasts: 0, level: 0, dice: 1, die: 6 })],
-      { c: { knows: ['zap'], fields: { fullCasterLevels: 1 } }, b: { at: [3, 2] } }, { rolls: [15, 3] });
+      { c: { knows: ['zap'], fields: { castsAs: 1 } }, b: { at: [3, 2] } }, { rolls: [15, 3] });
     act(match, 'a', 'cast', { spell: 's', target: 'c' });
     until(match, 'c');
     expect(has(match, 'c', 'invisible')).toBe(true);
@@ -652,7 +652,7 @@ describe('the spells in content', () => {
   /** A caster of level 9 who knows one spell from content, with what its stat blocks link to. */
   const knowing = (id: string, more: string[] = [], who: Parameters<typeof party>[1] = {}, rolls: number[] = []) => {
     const ids = [id, ...more];
-    return party([], { ...who, a: { knows: [id], fields: { fullCasterLevels: 9, noMaterial: true } } }, { rolls, entities: from(...ids), links: linked(...ids) });
+    return party([], { ...who, a: { knows: [id], fields: { castsAs: 9, noMaterial: true } } }, { rolls, entities: from(...ids), links: linked(...ids) });
   };
 
   it('Light makes what it touches shine', () => {

@@ -18,7 +18,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
 describe('a readied spell', () => {
   const zap = spell('zap', { form: 'save', save: 'dex', dice: 1, die: 8 });
   const duel = (spells = [zap]) => table([
-    { id: 'a', side: 'red', at: [1, 2], knows: ['zap'], fields: { fullCasterLevels: 3 } },
+    { id: 'a', side: 'red', at: [1, 2], knows: ['zap'], fields: { castsAs: 3 } },
     { id: 'b', side: 'blue', at: [5, 2] },
   ], { initiative: [20, 1], entities: spells, rolls: [5, 1] });
 
@@ -48,7 +48,7 @@ describe('a glyph', () => {
   });
   function laid(rolls: number[] = []) {
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['glyph'], fields: { fullCasterLevels: 3 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['glyph'], fields: { castsAs: 3 } },
       { id: 'b', side: 'blue', at: [9, 2] },
     ], { initiative: [20, 1], entities: [glyph], rolls });
     act(match, 'a', 'castAt', { spell: 'glyph', mark: 'b' });

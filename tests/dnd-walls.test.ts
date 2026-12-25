@@ -17,7 +17,7 @@ const fire = spell('fire', { shroud: 'heavy', onAppear: true, dice: 2, die: 8, s
 /** `a` casts from the west, `b` stands six squares east of it. */
 function duel(one: ReturnType<typeof spell>, more: Partial<Who> = {}, rolls: number[] = []): Match {
   return table([
-    { id: 'a', side: 'red', at: [1, 2], knows: [one.id], fields: { fullCasterLevels: 9 } },
+    { id: 'a', side: 'red', at: [1, 2], knows: [one.id], fields: { castsAs: 9 } },
     { id: 'b', side: 'blue', at: [7, 2], ...more },
   ], { initiative: [20, 1], entities: [one], rolls });
 }
@@ -85,8 +85,8 @@ describe('barriers', () => {
 
   it('screens a spell cast from outside an area at what is inside it', () => {
     const match = table([
-      { id: 'b', side: 'blue', at: [7, 2], knows: ['globe'], fields: { fullCasterLevels: 9 } },
-      { id: 'a', side: 'red', at: [1, 2], knows: ['dart'], fields: { fullCasterLevels: 9 } },
+      { id: 'b', side: 'blue', at: [7, 2], knows: ['globe'], fields: { castsAs: 9 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['dart'], fields: { castsAs: 9 } },
     ], { initiative: [20, 1], entities: [globe, dart], rolls: [1, 4] });
     match.advance();
     choose(match, 'b', 'castAt', { spell: 'globe', mark: 'b' });
@@ -101,7 +101,7 @@ describe('barriers', () => {
     const ward = spell('ward', { form: 'wall', ring: 20, seals: true });
     const hop = { id: 'hop', kind: 'spell', fields: { name: 'hop', level: 0, form: 'step', range: 60, time: 'bonus' } };
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['ward', 'hop'], fields: { fullCasterLevels: 9 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['ward', 'hop'], fields: { castsAs: 9 } },
       { id: 'b', side: 'blue', at: [7, 2] },
     ], { initiative: [20, 1], entities: [ward, hop] });
     cast(match, { spell: 'ward', at: { x: 7, y: 2, z: 0 }, run: 'ring', side: 1 });

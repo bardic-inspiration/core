@@ -2,7 +2,7 @@
 # later, a Magic action to use it again or change its choice, what ends it, and what makes it permanent.
 format: 4
 module: { id: spellcraft, title: Spells that go on }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 kinds:

@@ -16,7 +16,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
 /** `a` beside `b`, its ally, who is dead. */
 function dead(more: Record<string, unknown> = {}, b: Partial<Who> = {}): Match {
   return table([
-    { id: 'a', at: [1, 2], knows: ['raise'], fields: { fullCasterLevels: 5 } },
+    { id: 'a', at: [1, 2], knows: ['raise'], fields: { castsAs: 5 } },
     { id: 'b', at: [2, 2], side: 'a', ...b, fields: { dead: true, defeated: true, hp: 0, ...b.fields } },
     { id: 'c', at: [9, 2] },
   ], { entities: [spell(more)] });

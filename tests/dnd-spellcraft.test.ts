@@ -18,7 +18,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
 };
 function duel(spells: ReturnType<typeof spell>[], rolls: number[] = [], b: Partial<Who> = {}): Match {
   return table([
-    { id: 'a', side: 'red', at: [1, 2], knows: spells.filter((s) => !s.id.startsWith('other')).map((s) => s.id), fields: { fullCasterLevels: 5 } },
+    { id: 'a', side: 'red', at: [1, 2], knows: spells.filter((s) => !s.id.startsWith('other')).map((s) => s.id), fields: { castsAs: 5 } },
     { id: 'b', side: 'blue', at: [6, 2], ...b },
   ], { initiative: [20, 1], entities: spells, rolls });
 }
@@ -100,7 +100,7 @@ describe('sunlight', () => {
   it('counts for those in an area that says it is sunlight', () => {
     const sun = { id: 'sun', kind: 'spell', fields: { name: 'sun', level: 1, form: 'area', shape: 'sphere', size: 10, range: 60, lasts: 60, illumines: true, sunlight: true, onAppear: false } };
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['sun'], fields: { fullCasterLevels: 3 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['sun'], fields: { castsAs: 3 } },
       { id: 'b', side: 'blue', at: [8, 2] },
     ], { initiative: [20, 1], entities: [sun] });
     act(match, 'a', 'castAt', { spell: 'sun', mark: 'b' });
@@ -113,7 +113,7 @@ describe('areas that are moved, slowed and drawn on things', () => {
     ({ id: 'orb', kind: 'spell', fields: { name: 'orb', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, onAppear: false, moveFeet: 30, ...more } });
   const caster = (one: ReturnType<typeof orb>, rolls: number[] = [], reg = registry) => {
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { fullCasterLevels: 5 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { castsAs: 5 } },
       { id: 'b', side: 'blue', at: [8, 2] },
     ], { initiative: [20, 1], reg, entities: [one, { id: 'stone', kind: 'thing', fields: { name: 'stone', material: 'stone', lies: [[8, 2, 0]] } }], rolls });
     act(match, 'a', 'castAt', { spell: 'orb', mark: 'b' });
@@ -136,7 +136,7 @@ describe('areas that are moved, slowed and drawn on things', () => {
   it('strikes from the thing it conjured after moving it', () => {
     const blade = { id: 'blade', kind: 'spell', fields: { name: 'blade', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, onAppear: false, moveFeet: 30, again: 'bonus', atThing: true, save: 'dex', dice: 1, die: 8 } };
     const match = table([
-      { id: 'a', side: 'red', at: [1, 2], knows: ['blade'], fields: { fullCasterLevels: 5 } },
+      { id: 'a', side: 'red', at: [1, 2], knows: ['blade'], fields: { castsAs: 5 } },
       { id: 'b', side: 'blue', at: [8, 2] },
     ], { initiative: [20, 1], entities: [blade], rolls: [4, 1] });
     act(match, 'a', 'castAt', { spell: 'blade', mark: 'b' });
@@ -184,7 +184,7 @@ describe('areas that are moved, slowed and drawn on things', () => {
     });
     for (const [undispellable, left] of [[true, 1], [false, 0]] as const) {
       const match = table([
-        { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { fullCasterLevels: 5 } },
+        { id: 'a', side: 'red', at: [1, 2], knows: ['orb'], fields: { castsAs: 5 } },
         { id: 'b', side: 'blue', at: [8, 2] },
       ], { initiative: [20, 1], reg, entities: [orb({ undispellable })] });
       act(match, 'a', 'castAt', { spell: 'orb', mark: 'b' });
@@ -207,7 +207,7 @@ describe('stored times', () => {
 
 describe('what combines, and what melds', () => {
   it('counts two castings of one spell once, and takes the more recent', () => {
-    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['ward'], fields: { fullCasterLevels: 5 } }, { id: 'c', side: 'red', at: [2, 2] }, { id: 'b', side: 'blue' }],
+    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['ward'], fields: { castsAs: 5 } }, { id: 'c', side: 'red', at: [2, 2] }, { id: 'b', side: 'blue' }],
       { initiative: [20, 10, 1], entities: [spell('ward', { form: 'bestow', applies: 'none', acBonus: 2 })] });
     act(match, 'a', 'cast', { spell: 'ward', target: 'c' });
     act(match, 'a', 'endTurn');
@@ -264,7 +264,7 @@ describe('hooks a spell of its own reacts to', () => {
 
   it('is hidden by magical darkness from Darkvision', () => {
     const dark = { id: 'dark', kind: 'spell', fields: { name: 'dark', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, lasts: 600, darkens: true, gloom: true, onAppear: false } };
-    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['dark'], fields: { fullCasterLevels: 3 } }, { id: 'b', side: 'blue', at: [8, 2], fields: { darkvision: 120 } }],
+    const match = table([{ id: 'a', side: 'red', at: [1, 2], knows: ['dark'], fields: { castsAs: 3 } }, { id: 'b', side: 'blue', at: [8, 2], fields: { darkvision: 120 } }],
       { initiative: [20, 1], entities: [dark] });
     act(match, 'a', 'castAt', { spell: 'dark', mark: 'b' });
     expect(read(match, "sees(all.creature.filter(c, c.id == 'b')[0], all.creature.filter(c, c.id == 'a')[0])")).toBe(false);

@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -93,9 +93,7 @@ kinds:
   creature:
     fields:
       castingAbility: { type: ability, default: int }
-      fullCasterLevels: { type: int, default: 0, doc: "Levels of Bard, Cleric, Druid, Sorcerer and Wizard it has, for one written without class modules." }
-      halfCasterLevels: { type: int, default: 0, doc: Levels of Paladin and Ranger it has. }
-      warlockLevels: { type: int, default: 0, doc: Levels of Warlock it has. }
+      castsAs: { type: int, default: 0, doc: "The caster level of one that has it from no class, as a monster's Spellcasting says." }
       slots: { type: "map<string,int>", default: {}, doc: "Its slots by level ('1', '2', ...), where they are written out rather than taken from its caster level." }
       slotsSpent: { type: "map<string,int>", default: {}, carry: true }
       slotsMade: { type: "map<string,int>", default: {}, carry: true, doc: "Slots a feature has made, until a Long Rest." }
@@ -123,16 +121,16 @@ kinds:
         type: int
         combine: sum
         doc: Paladin and Ranger levels, which the class modules add to before they are halved.
-        sources: { written: self.halfCasterLevels }
+        sources: { none: "0" }
       casterLevel:
         type: int
         combine: sum
         doc: The row of the Multiclass Spellcaster table. Each full caster's class module adds its level as a source.
-        sources: { written: self.fullCasterLevels, halves: "ceilDiv(self.halfCasterLevel, 2)" }
+        sources: { written: self.castsAs, halves: "ceilDiv(self.halfCasterLevel, 2)" }
       pactLevel:
         type: int
         combine: sum
-        sources: { written: self.warlockLevels }
+        sources: { none: "0" }
       cantripTier:
         type: int
         doc: How many times a damage cantrip's dice are rolled, by character level, or by caster level for a monster.

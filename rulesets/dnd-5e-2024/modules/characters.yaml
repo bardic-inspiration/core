@@ -1,0 +1,673 @@
+# Making a character and taking it from level 1 to 20, in a scenario that builds: the choices of creation, each
+# level-up, and what a class module plugs into. A class is a module of its own that adds to the composed values here and
+# reacts to `class.gained`. None of them is named here.
+format: 4
+module: { id: characters, title: Characters }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+requires: [core, equipment, combat, magic]
+
+enums:
+  # What a class feature with limited uses is called. Each class module adds its own.
+  classFeature: [none]
+  language:
+    [common, commonSign, draconic, dwarvish, elvish, giant, gnomish, goblin, halfling, orc,
+     abyssal, celestial, deepSpeech, druidic, infernal, primordial, sylvan, thievesCant, undercommon]
+  originPart: [background, species]
+  scoreMethod: [standardArray, random, pointCost]
+  # Where a chosen spell goes: prepared (cantrips among them), what may be prepared from, or always prepared.
+  spellHow: [known, spellbook, always]
+
+tables:
+  # The Character Advancement table: the XP a level takes.
+  xpByLevel:
+    { "1": 0, "2": 300, "3": 900, "4": 2700, "5": 6500, "6": 14000, "7": 23000, "8": 34000, "9": 48000, "10": 64000,
+      "11": 85000, "12": 100000, "13": 120000, "14": 140000, "15": 165000, "16": 195000, "17": 225000, "18": 265000,
+      "19": 305000, "20": 355000 }
+  # The Ability Score Point Costs table, out of 27 points.
+  pointCost: { "8": 0, "9": 1, "10": 2, "11": 3, "12": 4, "13": 5, "14": 7, "15": 9 }
+  standardLanguages: { all: [commonSign, draconic, dwarvish, elvish, giant, gnomish, goblin, halfling, orc] }
+
+kinds:
+  creature:
+    fields:
+      xp: { type: int, default: 0, carry: true, doc: Experience Points. }
+      startLevel: { type: int, default: 1, doc: The level a new character starts at. It begins with that level's XP. }
+      classOrder: { type: list<className>, default: [], doc: "The classes it has levels in, in the order it took the first of each." }
+      hpBase:
+        type: int
+        default: 0
+        doc: "What its Hit Dice have given its Hit Point maximum, before Constitution: the die's maximum at level 1, then each roll or fixed value."
+      languages: { type: list<language>, default: [] }
+    derived:
+      classLevels:
+        type: "map<className,int>"
+        each: c
+        combine: sum
+        doc: Its levels in each class. A class module adds its level as a source.
+        sources: { none: "0" }
+      classHitDie:
+        type: "map<className,int>"
+        each: c
+        combine: sum
+        doc: "The sides of each class's Hit Die, 0 for a class no module gives. A class module adds its own."
+        sources: { none: "0" }
+      classPrimary:
+        type: "map<className,bool>"
+        each: c
+        combine: any
+        doc: "Whether it has 13 in the class's primary abilities, as multiclassing asks. A class module says which those are."
+        sources: { none: "false" }
+      takable:
+        type: list<className>
+        doc: >-
+          The classes it may take its next level in: any one at level 1, then those it has, and another for which, and for
+          each it has, it meets the primary ability.
+        value: >-
+          self.classHitDie.filter(c, self.classHitDie[c] > 0 && (self.classOrder.size() == 0 || c in self.classOrder
+            || (self.classPrimary[c] && self.classOrder.all(k, self.classPrimary[k]))))
+      characterLevel:
+        sources: { classes: "self.classOrder.size() == 0 ? 0 : ([0] + self.classOrder.map(c, self.classLevels[c])).sum()" }
+      classed:
+        sources: { levels: "c in self.classOrder" }
+      leveled:
+        sources: { classes: "self.classOrder.size() > 0" }
+      hpFromDice:
+        sources:
+          levels: "self.classOrder.size() > 0 ? max(1, self.hpBase + self.characterLevel * self.ownConMod) : 0"
+      hitDicePool:
+        sources:
+          levels: >-
+            ([0] + self.classOrder.filter(c, self.classHitDie[c] == tables.dieSides[d]).map(c, self.classLevels[c])).sum()
+      featureUses:
+        type: "map<classFeature,int>"
+        each: f
+        combine: sum
+        doc: How many uses a feature has in all, which a Long Rest gives back. A class module adds its own.
+        sources: { none: "0" }
+      shortRestUses:
+        type: "map<classFeature,int>"
+        each: f
+        combine: sum
+        doc: How many of a feature's uses a Short Rest gives back.
+        sources: { none: "0" }
+    checks:
+      - { that: "self.classOrder.size() == 0 || self.characterLevel <= 20", message: a character has no level above 20 in its classes }
+      - { that: "self.classOrder.size() == self.classOrder.distinct().size()", message: a class is listed once }
+      - { that: "self.expertise.size() == self.expertise.distinct().size()", message: Expertise in a skill is had once }
+
+relations:
+  # What a catalogue brings into a match for a character to start with or buy.
+  offersWeapons: { from: catalogue, to: weapon, inverse: weaponOfferedBy }
+  offersArmor: { from: catalogue, to: armor, inverse: armorOfferedBy }
+  offersSpells: { from: catalogue, to: spell, inverse: spellOfferedBy }
+
+reports:
+  classOption:
+    recall: false
+    fields: { cls: className }
+  skillPick:
+    recall: false
+    fields: { from: "list<skill>" }
+  expertisePick:
+    recall: false
+    fields: { from: "list<skill>" }
+  languagePick:
+    recall: false
+    fields: { from: "list<language>" }
+  spellPick:
+    recall: false
+    fields: { from: "list<string>" }
+  abilityPick:
+    recall: false
+    fields: { from: "list<ability>", score: int }
+  pointBudget:
+    recall: false
+    fields: { left: int }
+  shop:
+    recall: false
+    fields: { cp: int, weapons: "list<string>", armor: "list<string>" }
+  # The uses a creature has left of each class feature, keyed by the feature.
+  featureLeft:
+    recall: false
+    fields: { left: int }
+
+signals:
+  class.gained:
+    params: { creature: creature, cls: className, level: int, first: bool }
+    doc: >-
+      A creature has taken a level in a class, its `level`th there, `first` when it is the class it started in. The class
+      sets its own level first, then grants the level's proficiencies and features and asks its choices.
+  origin.due:
+    params: { creature: creature, part: originPart }
+    doc: A new character is to choose its background or its species.
+  feat.due:
+    params: { creature: creature, boon: bool }
+    doc: A class gives a feat, or at level 19 an Epic Boon or another feat.
+
+reactions:
+  - on: build.requested
+    do:
+      - each: hero
+        in: "all.creature.filter(c, c.building)"
+        do:
+          - call: buildCharacter
+            with: { creature: hero }
+  - on: rest.finished
+    doc: A Short Rest gives back the uses a feature says it does. A Long Rest gives back all of them.
+    when: "!long && creature.usesSpent.size() > 0 && creature.characterLevel > 0"
+    do:
+      - each: feature
+        in: "creature.shortRestUses.filter(f, creature.shortRestUses[f] > 0 && string(f) in creature.usesSpent)"
+        do:
+          - set: { "creature.usesSpent[string(feature)]": "max(0, creature.usesSpent[string(feature)] - creature.shortRestUses[feature])" }
+  - on: creature.told
+    when: "who.classOrder.size() > 0"
+    do:
+      - call: tellUses
+        with: { creature: who }
+
+procedures:
+  buildCharacter:
+    doc: >-
+      Creates a character that has no level, then gives it each level its XP reaches. Creation goes class, species
+      and languages, ability scores, background.
+    params: { creature: creature }
+    do:
+      - let: { new: "creature.characterLevel == 0", more: true }
+      - if: new
+        then:
+          - set:
+              creature.xp: "max(creature.xp, tables.xpByLevel[string(creature.startLevel)])"
+              creature.weaponTraining: "[]"
+              creature.armorTraining: "[]"
+          - call: takeLevel
+            with: { creature: creature }
+            as: { more: took }
+          - if: more
+            then:
+              - emit: origin.due
+                with: { creature: creature, part: "'species'" }
+              - call: grantLanguage
+                with: { creature: creature, language: "'common'" }
+              - call: chooseLanguages
+                with: { creature: creature, count: 2 }
+              - call: chooseScores
+                with: { creature: creature }
+              # The background adjusts the scores once they are assigned.
+              - emit: origin.due
+                with: { creature: creature, part: "'background'" }
+      - while: >-
+          more && creature.characterLevel > 0 && creature.characterLevel < 20
+            && creature.xp >= tables.xpByLevel[string(creature.characterLevel + 1)]
+        do:
+          - call: takeLevel
+            with: { creature: creature }
+            as: { more: took }
+      - if: new
+        then:
+          - set: { creature.hp: creature.hpMax }
+      - set: { creature.building: false }
+
+  takeLevel:
+    doc: Asks which class its next level is in.
+    params: { creature: creature }
+    returns: { took: bool }
+    do:
+      - let: { open: creature.takable }
+      - let: { took: "open.size() > 0" }
+      - each: cls
+        in: open
+        do:
+          - observe: { to: creature, report: classOption, key: string(cls), with: { cls: cls } }
+      - if: took
+        then:
+          - prompt: { agent: creature, offer: [takeClass] }
+      - each: cls
+        in: open
+        do:
+          - withdraw: { to: creature, report: classOption, key: string(cls) }
+
+  gainLevel:
+    doc: >-
+      A level in a class. It adds a Hit Die and what that gives to the Hit Point maximum: the whole die at character level
+      1, and after it a roll or the fixed value, at least 1 with the Constitution modifier.
+    params: { creature: creature, cls: className }
+    do:
+      - let: { total: "creature.characterLevel + 1", die: "creature.classHitDie[cls]" }
+      - let: { inClass: "creature.classLevels[cls] + 1", gain: die, rolled: false }
+      - if: "total > 1"
+        then:
+          - prompt:
+              agent: creature
+              offer: [rollHitPoints, fixedHitPoints]
+              as: { chose: rolled }
+              default: { rolled: false }
+          - let: { rolled: chose }
+          - if: rolled
+            then:
+              - roll: { as: face, d: die }
+              - let: { gain: face }
+            else:
+              - let: { gain: "floorDiv(die, 2) + 1" }
+          - let: { gain: "max(gain, 1 - creature.ownConMod)" }
+      - if: "!(cls in creature.classOrder)"
+        then:
+          - set: { creature.classOrder: "creature.classOrder + [cls]" }
+      - set: { creature.hpBase: "creature.hpBase + gain", creature.hitDice: total }
+      - emit: class.gained
+        with: { creature: creature, cls: cls, level: inClass, first: "creature.classOrder[0] == cls" }
+
+  grantSaves:
+    params: { creature: creature, saves: list<ability> }
+    do:
+      - set: { creature.saves: "creature.saves + saves.filter(a, !(a in creature.saves))" }
+
+  grantSkills:
+    params: { creature: creature, skills: list<skill> }
+    do:
+      - set: { creature.skills: "creature.skills + skills.filter(s, !(s in creature.skills))" }
+
+  grantWeaponTraining:
+    params: { creature: creature, categories: list<weaponCategory> }
+    do:
+      - set: { creature.weaponTraining: "creature.weaponTraining + categories.filter(c, !(c in creature.weaponTraining))" }
+
+  grantArmorTraining:
+    params: { creature: creature, categories: list<armorCategory> }
+    do:
+      - set: { creature.armorTraining: "creature.armorTraining + categories.filter(c, !(c in creature.armorTraining))" }
+
+  grantTools:
+    params: { creature: creature, tools: list<toolKind> }
+    do:
+      - set: { creature.toolTraining: "creature.toolTraining + tools.filter(t, !(t in creature.toolTraining))" }
+
+  grantLanguage:
+    params: { creature: creature, language: language }
+    do:
+      - if: "!(language in creature.languages)"
+        then:
+          - set: { creature.languages: "creature.languages + [language]" }
+
+  chooseSkills:
+    doc: Proficiency in `count` skills of `from` it lacks, chosen one at a time.
+    params: { creature: creature, from: list<skill>, count: int }
+    do:
+      - each: pick
+        in: range(count)
+        do:
+          - let: { open: "from.filter(s, !(s in creature.skills))" }
+          - if: "open.size() > 0"
+            then:
+              - observe: { to: creature, report: skillPick, key: "'skill'", with: { from: open } }
+              - prompt: { agent: creature, offer: [pickSkill] }
+              - withdraw: { to: creature, report: skillPick, key: "'skill'" }
+
+  chooseExpertise:
+    doc: Expertise in `count` skills of `from` it is proficient in and has no Expertise in, chosen one at a time.
+    params: { creature: creature, from: list<skill>, count: int }
+    do:
+      - each: pick
+        in: range(count)
+        do:
+          - let: { open: "from.filter(s, s in creature.skills && !(s in creature.expertise))" }
+          - if: "open.size() > 0"
+            then:
+              - observe: { to: creature, report: expertisePick, key: "'expertise'", with: { from: open } }
+              - prompt: { agent: creature, offer: [pickExpertise] }
+              - withdraw: { to: creature, report: expertisePick, key: "'expertise'" }
+
+  chooseLanguages:
+    doc: "`count` standard languages it lacks, chosen one at a time. A rare one comes only from a feature that grants it."
+    params: { creature: creature, count: int }
+    do:
+      - each: pick
+        in: range(count)
+        do:
+          - let: { open: "tables.standardLanguages['all'].filter(l, !(string(l) in creature.languages.map(k, string(k))))" }
+          - if: "open.size() > 0"
+            then:
+              - observe: { to: creature, report: languagePick, key: "'language'", with: { from: open } }
+              - prompt: { agent: creature, offer: [pickLanguage] }
+              - withdraw: { to: creature, report: languagePick, key: "'language'" }
+
+  learnSpell:
+    params: { creature: creature, id: string, how: spellHow }
+    do:
+      - each: spell
+        in: "all.spell.filter(s, s.id == id)"
+        do:
+          - if: "how == 'known'"
+            then:
+              - link: { rel: knows, from: creature, to: spell }
+          - if: "how == 'spellbook'"
+            then:
+              - link: { rel: learned, from: creature, to: spell }
+          - if: "how == 'always'"
+            then:
+              - link: { rel: always, from: creature, to: spell }
+
+  learnSpells:
+    params: { creature: creature, ids: list<string>, how: spellHow }
+    do:
+      - each: id
+        in: ids
+        do:
+          - call: learnSpell
+            with: { creature: creature, id: id, how: how }
+
+  chooseSpells:
+    doc: "`count` of the spells `from` that it doesn't have that way yet, chosen one at a time, such as new cantrips."
+    params: { creature: creature, from: list<string>, count: int, how: spellHow }
+    do:
+      - each: pick
+        in: range(count)
+        do:
+          - let:
+              had: >-
+                (how == 'known' ? creature.knows : how == 'spellbook' ? creature.learned : creature.always).map(s, s.id)
+          - let: { open: "from.filter(i, !(i in had) && all.spell.exists(s, s.id == i))", picked: "''" }
+          - if: "open.size() > 0"
+            then:
+              - observe: { to: creature, report: spellPick, key: "'spell'", with: { from: open } }
+              - prompt:
+                  agent: creature
+                  offer: [pickSpell]
+                  as: { chosePick: picked }
+                  default: { picked: "''" }
+              - let: { picked: chosePick }
+              - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+              - call: learnSpell
+                with: { creature: creature, id: picked, how: how }
+
+  raiseAbility:
+    doc: Raises an ability score, to no more than the creature's cap for it.
+    params: { creature: creature, ability: ability, by: int }
+    do:
+      - set: { "creature.ability[ability]": "max(creature.ability[ability], min(creature.abilityCap[ability], creature.ability[ability] + by))" }
+
+  chooseScores:
+    doc: Ability scores by the Standard Array, by 4d6 dropping the lowest six times, or bought with 27 points.
+    params: { creature: creature }
+    do:
+      - prompt:
+          agent: creature
+          offer: [scoreBy]
+          as: { choseMethod: method }
+          default: { method: "'standardArray'" }
+      - let: { method: choseMethod, scores: "[15, 14, 13, 12, 10, 8]" }
+      - if: "method == 'random'"
+        then:
+          - let: { scores: "[]" }
+          - each: set
+            in: range(6)
+            do:
+              - roll: { as: first, d: 6 }
+              - roll: { as: second, d: 6 }
+              - roll: { as: third, d: 6 }
+              - roll: { as: fourth, d: 6 }
+              - let: { scores: "scores + [first + second + third + fourth - min(min(first, second), min(third, fourth))]" }
+      - let: { open: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+      - if: "method == 'pointCost'"
+        then:
+          - let: { left: 27 }
+          - each: ability
+            in: open
+            do:
+              - observe: { to: creature, report: pointBudget, key: "'points'", with: { left: left } }
+              - prompt:
+                  agent: creature
+                  offer: [buyScore]
+                  as: { choseScore: score }
+                  default: { score: 8 }
+              - let: { bought: choseScore }
+              - set: { "creature.ability[ability]": bought }
+              - let: { left: "left - tables.pointCost[string(bought)]" }
+          - withdraw: { to: creature, report: pointBudget, key: "'points'" }
+        else:
+          - each: score
+            in: scores
+            do:
+              - observe: { to: creature, report: abilityPick, key: "'ability'", with: { from: open, score: score } }
+              - prompt:
+                  agent: creature
+                  offer: [assignScore]
+                  as: { chosePut: put }
+                  default: { put: "'str'" }
+              - let: { put: chosePut }
+              - set: { "creature.ability[put]": score }
+              - let: { open: "open.filter(a, a != put)" }
+          - withdraw: { to: creature, report: abilityPick, key: "'ability'" }
+
+  takeWeapon:
+    doc: One weapon more. It goes into an empty hand's place when the creature holds none, and is stowed otherwise.
+    params: { creature: creature, weapon: weapon }
+    do:
+      - if: "weapon in creature.wields"
+        then:
+          - set: { creature.extra: "creature.extra + [weapon.id]" }
+        else:
+          - link: { rel: wields, from: creature, to: weapon }
+      - if: "creature.hands > 1"
+        then:
+          - set: { creature.stowed: "creature.stowed + [weapon.id]" }
+
+  takeArmor:
+    doc: A suit or a Shield it lacks, put on when it wears none of that sort.
+    params: { creature: creature, armor: armor }
+    do:
+      - if: "!(armor in creature.dons)"
+        then:
+          - let: { worn: "armor.category == 'shield' ? creature.shieldHeld : creature.suit.size() > 0" }
+          - link: { rel: dons, from: creature, to: armor }
+          - if: worn
+            then:
+              - set: { creature.doffed: "creature.doffed + [armor.id]" }
+
+  grantGear:
+    doc: Starting equipment by the ids of its weapons and armor, which a catalogue brings in, and Gold Pieces.
+    params: { creature: creature, weapons: list<string>, armor: list<string>, gold: int }
+    do:
+      - each: id
+        in: weapons
+        do:
+          - each: blade
+            in: "all.weapon.filter(w, w.id == id)"
+            do:
+              - call: takeWeapon
+                with: { creature: creature, weapon: blade }
+      - each: id
+        in: armor
+        do:
+          - each: suit
+            in: "all.armor.filter(a, a.id == id)"
+            do:
+              - call: takeArmor
+                with: { creature: creature, armor: suit }
+      - set: { "creature.purse['gp']": "creature.purse['gp'] + gold" }
+
+  shop:
+    doc: Coins gained at creation may be spent on weapons and armor at once, one at a time.
+    params: { creature: creature }
+    do:
+      - let: { more: "creature.wealth > 0" }
+      - while: more
+        do:
+          - observe:
+              to: creature
+              report: shop
+              key: "'shop'"
+              with:
+                cp: creature.wealth
+                weapons: "creature.wields.map(w, w.id)"
+                armor: "creature.dons.map(a, a.id)"
+          - prompt:
+              agent: creature
+              offer: [buyWeapon, buyArmor, doneShopping]
+              as: { chose: again }
+              default: { again: false }
+          - let: { more: chose }
+      - withdraw: { to: creature, report: shop, key: "'shop'" }
+
+  spendCoins:
+    doc: Pays `cp` Copper Pieces, and takes the change in gold, silver and copper.
+    params: { creature: creature, cp: int }
+    do:
+      - let: { left: "creature.wealth - cp" }
+      - set:
+          "creature.purse['pp']": 0
+          "creature.purse['ep']": 0
+          "creature.purse['gp']": "floorDiv(left, 100)"
+          "creature.purse['sp']": "floorDiv(left - 100 * floorDiv(left, 100), 10)"
+          "creature.purse['cp']": "left - 10 * floorDiv(left, 10)"
+
+  spendFeature:
+    doc: Spends one use of a class feature.
+    params: { creature: creature, feature: classFeature }
+    do:
+      - set:
+          "creature.usesSpent[string(feature)]": >-
+            (string(feature) in creature.usesSpent ? creature.usesSpent[string(feature)] : 0) + 1
+      - call: tellUses
+        with: { creature: creature }
+
+  tellUses:
+    params: { creature: creature }
+    do:
+      - each: feature
+        in: "creature.featureUses.filter(f, creature.featureUses[f] > 0)"
+        do:
+          - observe:
+              to: creature
+              report: featureLeft
+              key: string(feature)
+              with:
+                left: >-
+                  max(0, creature.featureUses[feature]
+                    - (string(feature) in creature.usesSpent ? creature.usesSpent[string(feature)] : 0))
+
+intents:
+  takeClass:
+    doc: Take the next level in a class.
+    actor: creature
+    params:
+      cls: { type: className, in: "reports.classOption.map(r, r.fields.cls)" }
+    effects:
+      - call: gainLevel
+        with: { creature: actor, cls: cls }
+
+  rollHitPoints:
+    doc: Roll the new Hit Die.
+    actor: creature
+    returns: { rolled: bool }
+    effects:
+      - let: { rolled: true }
+
+  fixedHitPoints:
+    doc: Take the Hit Die's fixed value.
+    actor: creature
+    returns: { rolled: bool }
+    effects:
+      - let: { rolled: false }
+
+  pickSkill:
+    actor: creature
+    params:
+      skill: { type: skill, in: "reports.skillPick[0].fields.from" }
+    effects:
+      - set: { actor.skills: "actor.skills + [skill]" }
+
+  pickExpertise:
+    actor: creature
+    params:
+      skill: { type: skill, in: "reports.expertisePick[0].fields.from" }
+    effects:
+      - set: { actor.expertise: "actor.expertise + [skill]" }
+
+  pickLanguage:
+    actor: creature
+    params:
+      language: { type: language, in: "reports.languagePick[0].fields.from" }
+    effects:
+      - set: { actor.languages: "actor.languages + [language]" }
+
+  pickSpell:
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellPick[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  scoreBy:
+    doc: How its six ability scores are made.
+    actor: creature
+    returns: { method: scoreMethod }
+    params:
+      by: { type: scoreMethod, in: "['standardArray', 'random', 'pointCost']" }
+    effects:
+      - let: { method: by }
+
+  assignScore:
+    doc: Put the score in hand in one ability.
+    actor: creature
+    returns: { put: ability }
+    params:
+      to: { type: ability, in: "reports.abilityPick[0].fields.from" }
+    effects:
+      - let: { put: to }
+
+  buyScore:
+    doc: Buy the next ability's score.
+    actor: creature
+    returns: { score: int }
+    params:
+      value:
+        type: int
+        in: "[8, 9, 10, 11, 12, 13, 14, 15].filter(s, tables.pointCost[string(s)] <= reports.pointBudget[0].fields.left)"
+    effects:
+      - let: { score: value }
+
+  buyWeapon:
+    actor: creature
+    returns: { again: bool }
+    params:
+      weapon:
+        type: weapon
+        in: >-
+          all.weapon.filter(w, w.price > 0 && !w.magical && w.price <= reports.shop[0].fields.cp)
+    effects:
+      - call: spendCoins
+        with: { creature: actor, cp: weapon.price }
+      - call: takeWeapon
+        with: { creature: actor, weapon: weapon }
+      - let: { again: "actor.wealth > 0" }
+
+  buyArmor:
+    actor: creature
+    returns: { again: bool }
+    params:
+      armor:
+        type: armor
+        in: >-
+          all.armor.filter(a, a.price > 0 && !a.barding && a.price <= reports.shop[0].fields.cp && !(a.id in reports.shop[0].fields.armor))
+    effects:
+      - call: spendCoins
+        with: { creature: actor, cp: armor.price }
+      - call: takeArmor
+        with: { creature: actor, armor: armor }
+      - let: { again: "actor.wealth > 0" }
+
+  doneShopping:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
+  awardXp:
+    doc: The GM awards Experience Points.
+    actor: creature
+    params:
+      amount: { type: int, range: { min: 0, max: 355000 } }
+    effects:
+      - set: { actor.xp: "actor.xp + amount" }

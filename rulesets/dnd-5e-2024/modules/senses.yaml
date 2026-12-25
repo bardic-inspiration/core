@@ -3,7 +3,7 @@
 # another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
 format: 4
 module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move]
 
 globals:
@@ -20,7 +20,7 @@ kinds:
   creature:
     fields:
       telepathy: { type: int, default: 0, doc: "Feet of telepathy, or 0 for none." }
-      languages: { type: "list<string>", default: [common], doc: The languages it understands. }
+      speechless: { type: bool, default: false, doc: "It understands no language, as most Beasts don't." }
     derived:
       outOfPlay: { type: bool, value: "self.plane == 'away'" }
 
@@ -178,7 +178,7 @@ intents:
     gate: "reports.me[0].fields.able"
     effects:
       - each: other
-        in: "all.creature.filter(c, c.id == target && c.id != actor.id && atFeet(actor, c, actor.telepathy) && (c.languages.size() > 0 || c.telepathy > 0) && !actor.incapacitated && !c.incapacitated)"
+        in: "all.creature.filter(c, c.id == target && c.id != actor.id && atFeet(actor, c, actor.telepathy) && (!c.speechless || c.telepathy > 0) && !actor.incapacitated && !c.incapacitated)"
         do:
           - call: hangUp
             with: { telepath: actor }

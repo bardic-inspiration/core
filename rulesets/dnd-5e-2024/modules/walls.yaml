@@ -4,7 +4,7 @@
 # `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it.
 format: 4
 module: { id: walls, title: Walls and barriers }
-ruleset: { id: dnd-5e-2024, version: 0.20.0 }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 enums:

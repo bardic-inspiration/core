@@ -19,7 +19,7 @@ const effects = (match: Match) => Object.values(match.state.entities).filter((e:
 
 function duel(spells: ReturnType<typeof spell>[], a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table = {}): Match {
   return table([
-    { id: 'a', at: [1, 2], knows: spells.filter((s) => s.id !== 'other').map((s) => s.id), fields: { fullCasterLevels: 5 }, ...a },
+    { id: 'a', at: [1, 2], knows: spells.filter((s) => s.id !== 'other').map((s) => s.id), fields: { castsAs: 5 }, ...a },
     { id: 'b', at: [2, 2], ...b },
   ], { ...more, entities: [...spells, ...(more.entities ?? [])] });
 }
@@ -39,7 +39,7 @@ describe('a spell that offers a choice', () => {
   it('takes the effect of the option its caster picks', () => {
     const forms = [spell('fire', { form: 'save', dice: 1, die: 6, damageType: 'fire' }), spell('cold', { form: 'save', dice: 1, die: 4, damageType: 'cold' })];
     const orb = spell('orb', { form: 'save', options: ['fire', 'cold'] });
-    const match = duel([orb, ...forms], { knows: ['orb'], fields: { fullCasterLevels: 5 } }, {}, { rolls: [4, 1] });
+    const match = duel([orb, ...forms], { knows: ['orb'], fields: { castsAs: 5 } }, {}, { rolls: [4, 1] });
     act(match, 'a', 'cast', { spell: 'orb' });
     act(match, 'a', 'pickOption', { choice: 'cold' });
     expect(lost(match, 'b')).toBe(4);
@@ -91,7 +91,7 @@ describe('a marked creature', () => {
 
   it('can have its mark moved once it drops', () => {
     const match = table([
-      { id: 'a', at: [1, 2], knows: ['mark'], wields: ['club'], fields: { fullCasterLevels: 5 } },
+      { id: 'a', at: [1, 2], knows: ['mark'], wields: ['club'], fields: { castsAs: 5 } },
       { id: 'b', at: [2, 2], fields: { hp: 1 } },
       { id: 'c', at: [2, 3], side: 'b' },
     ], { entities: [mark], rolls: [15, 3, 5] });

@@ -47,8 +47,8 @@ describe('what an item grants', () => {
   });
 
   it('adds to the spell attack rolls of its bearer', () => {
-    const base = bearer([], [], { fields: { fullCasterLevels: 3 } });
-    const wand = bearer([item('wand-item', { spellBonus: 1 })], [], { fields: { fullCasterLevels: 3 } });
+    const base = bearer([], [], { fields: { castsAs: 3 } });
+    const wand = bearer([item('wand-item', { spellBonus: 1 })], [], { fields: { castsAs: 3 } });
     base.advance();
     wand.advance();
     expect(value(wand, 'a', 'spellAttack')).toBe((value(base, 'a', 'spellAttack') as number) + 1);

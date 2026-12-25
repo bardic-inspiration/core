@@ -1,0 +1,60 @@
+# The Adept's spells, and the catalogue that brings them into a match.
+format: 4
+content: { id: test-adept, version: 0.21.0, title: Test Adept spells }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+extensions: []
+entries:
+  adept-spark: { kind: spell, fields: { classes: [adept], name: Spark, level: 0, form: attack, range: 60, die: 8, dice: 1, damageType: fire } }
+  adept-glow: { kind: spell, fields: { classes: [adept], name: Glow, level: 0, form: save, range: 60, save: dex, die: 6, dice: 1, damageType: radiant } }
+  adept-chill: { kind: spell, fields: { classes: [adept], name: Chill, level: 0, form: attack, range: 60, die: 6, dice: 1, damageType: cold } }
+  adept-hum: { kind: spell, fields: { classes: [adept], name: Hum, level: 0, form: attack, range: 30, die: 4, dice: 1, damageType: thunder } }
+  adept-sight: { kind: spell, fields: { name: Second Sight, level: 2, form: temporary, reach: self, die: 4, dice: 1 } }
+  adept-1a: { kind: spell, fields: { classes: [adept], name: Test 1a, level: 1, form: heal, reach: touch, die: 8, dice: 1 } }
+  adept-1b: { kind: spell, fields: { classes: [adept], name: Test 1b, level: 1, form: heal, reach: touch, die: 8, dice: 1 } }
+  adept-2a: { kind: spell, fields: { classes: [adept], name: Test 2a, level: 2, form: heal, reach: touch, die: 8, dice: 2 } }
+  adept-2b: { kind: spell, fields: { classes: [adept], name: Test 2b, level: 2, form: heal, reach: touch, die: 8, dice: 2 } }
+  adept-3a: { kind: spell, fields: { classes: [adept], name: Test 3a, level: 3, form: heal, reach: touch, die: 8, dice: 3 } }
+  adept-3b: { kind: spell, fields: { classes: [adept], name: Test 3b, level: 3, form: heal, reach: touch, die: 8, dice: 3 } }
+  adept-4a: { kind: spell, fields: { classes: [adept], name: Test 4a, level: 4, form: heal, reach: touch, die: 8, dice: 4 } }
+  adept-4b: { kind: spell, fields: { classes: [adept], name: Test 4b, level: 4, form: heal, reach: touch, die: 8, dice: 4 } }
+  adept-5a: { kind: spell, fields: { classes: [adept], name: Test 5a, level: 5, form: heal, reach: touch, die: 8, dice: 5 } }
+  adept-5b: { kind: spell, fields: { classes: [adept], name: Test 5b, level: 5, form: heal, reach: touch, die: 8, dice: 5 } }
+  adept-6a: { kind: spell, fields: { classes: [adept], name: Test 6a, level: 6, form: heal, reach: touch, die: 8, dice: 6 } }
+  adept-6b: { kind: spell, fields: { classes: [adept], name: Test 6b, level: 6, form: heal, reach: touch, die: 8, dice: 6 } }
+  adept-7a: { kind: spell, fields: { classes: [adept], name: Test 7a, level: 7, form: heal, reach: touch, die: 8, dice: 7 } }
+  adept-7b: { kind: spell, fields: { classes: [adept], name: Test 7b, level: 7, form: heal, reach: touch, die: 8, dice: 7 } }
+  adept-8a: { kind: spell, fields: { classes: [adept], name: Test 8a, level: 8, form: heal, reach: touch, die: 8, dice: 8 } }
+  adept-8b: { kind: spell, fields: { classes: [adept], name: Test 8b, level: 8, form: heal, reach: touch, die: 8, dice: 8 } }
+  adept-9a: { kind: spell, fields: { classes: [adept], name: Test 9a, level: 9, form: heal, reach: touch, die: 8, dice: 9 } }
+  adept-9b: { kind: spell, fields: { classes: [adept], name: Test 9b, level: 9, form: heal, reach: touch, die: 8, dice: 9 } }
+  adept-1c: { kind: spell, fields: { classes: [adept], name: Test 1c, level: 1, form: heal, reach: touch, die: 8, dice: 1 } }
+  adept-1d: { kind: spell, fields: { classes: [adept], name: Test 1d, level: 1, form: heal, reach: touch, die: 8, dice: 1 } }
+  spellbook:
+    kind: catalogue
+    fields: { name: Spellbook }
+    links:
+      - { rel: offersSpells, to: adept-spark }
+      - { rel: offersSpells, to: adept-glow }
+      - { rel: offersSpells, to: adept-chill }
+      - { rel: offersSpells, to: adept-hum }
+      - { rel: offersSpells, to: adept-sight }
+      - { rel: offersSpells, to: adept-1a }
+      - { rel: offersSpells, to: adept-1b }
+      - { rel: offersSpells, to: adept-2a }
+      - { rel: offersSpells, to: adept-2b }
+      - { rel: offersSpells, to: adept-3a }
+      - { rel: offersSpells, to: adept-3b }
+      - { rel: offersSpells, to: adept-4a }
+      - { rel: offersSpells, to: adept-4b }
+      - { rel: offersSpells, to: adept-5a }
+      - { rel: offersSpells, to: adept-5b }
+      - { rel: offersSpells, to: adept-6a }
+      - { rel: offersSpells, to: adept-6b }
+      - { rel: offersSpells, to: adept-7a }
+      - { rel: offersSpells, to: adept-7b }
+      - { rel: offersSpells, to: adept-8a }
+      - { rel: offersSpells, to: adept-8b }
+      - { rel: offersSpells, to: adept-9a }
+      - { rel: offersSpells, to: adept-9b }
+      - { rel: offersSpells, to: adept-1c }
+      - { rel: offersSpells, to: adept-1d }

@@ -1,0 +1,44 @@
+# A test class: Pact Magic, a d8 Hit Die, and uses that all return on a Short Rest.
+format: 4
+module: { id: binder, title: Binder }
+ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [binder]
+  classFeature: [binderWhisper]
+
+kinds:
+  creature:
+    fields:
+      binderLevel: { type: int, default: 0 }
+    derived:
+      classLevels: { sources: { binder: "c == 'binder' ? self.binderLevel : 0" } }
+      classHitDie: { sources: { binder: "c == 'binder' ? 8 : 0" } }
+      classPrimary: { sources: { binder: "c == 'binder' && self.ability['cha'] >= 13" } }
+      pactLevel: { sources: { binder: self.binderLevel } }
+      featureUses: { sources: { binder: "f == 'binderWhisper' && self.binderLevel > 0 ? 2 : 0" } }
+      shortRestUses: { sources: { binder: "f == 'binderWhisper' && self.binderLevel > 0 ? 2 : 0" } }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'binder'"
+    do:
+      - set: { creature.binderLevel: level }
+      - if: "level == 1 && first"
+        then:
+          - set: { creature.castingAbility: "'cha'" }
+          - call: grantSaves
+            with: { creature: creature, saves: "['wis', 'cha']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - call: chooseSkills
+            with: { creature: creature, from: "['arcana', 'deception', 'history']", count: 2 }
+      - if: "level == 1"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light']" }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, boon: "level == 19" }
