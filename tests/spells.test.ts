@@ -23,6 +23,8 @@ const near = close();
 const fields = (match: Match, id: string) => match.state.entities[id].fields as Record<string, any>;
 const read = (match: Match, scenario: typeof far, id: string, member: string) =>
   readState(registry, scenario, match.state, `all.creature.filter(c, c.id == '${id}').first().${member}`);
+/** Spellcasting slots left at levels 1 to 3. */
+const slots = (match: Match, id: string) => (read(match, near, id, 'slotsLeft') as number[]).slice(1, 4);
 const signals = (match: Match, name: string, from = 0) =>
   match.log.filter((event): event is Extract<GameEvent, { t: 'signal' }> => event.t === 'signal' && event.name === name && event.seq >= from);
 const lost = (match: Match, id: string, from = 0) =>
@@ -50,14 +52,14 @@ describe('slots', () => {
     expect(levels('counterspell')).toEqual([]);
   });
 
-  it('aims a burst at any square in range that would catch someone', () => {
+  it('aims a burst at one point for each different set of creatures it would catch', () => {
     const match = new Match(registry, near, 1);
     until(match, 'ember', 'castAt');
-    const points = match.advance()!.options.filter((option) => option.intent === 'castAt').map((option) => option.params.at as { x: number; y: number });
+    const offered = match.advance()!.options.filter((option) => option.intent === 'castAt');
+    // Rime alone, Ember alone, and both, from between them: they stand 40 feet apart and the radius is 20.
     const reach = (a: { x: number; y: number }, b: number[]) => Math.max(Math.abs(a.x - b[0]), Math.abs(a.y - b[1])) * 5;
-    expect(points.length).toBeGreaterThan(50);
-    for (const point of points) expect(Math.min(reach(point, [10, 6]), reach(point, [18, 6]))).toBeLessThanOrEqual(20);
-    expect(points).toContainEqual({ x: 18, y: 6, z: 0 });
+    const sets = offered.map((option) => [[10, 6], [18, 6]].map((place) => reach(option.params.at as { x: number; y: number }, place) <= 20).join());
+    expect(sets.sort()).toEqual(['false,true', 'true,false', 'true,true']);
   });
 
   it('spends the slot, and allows only one slot a turn', () => {
@@ -67,7 +69,8 @@ describe('slots', () => {
     choose(match, 'rime', 'holdReaction');
     const next = match.advance()!;
     expect(next.seat).toBe('ember');
-    expect(fields(match, 'ember')).toMatchObject({ pos: { x: 10, y: 5, z: 0 }, bonus: 0, slotSpent: true, slots: { 1: 4, 2: 2, 3: 2 } });
+    expect(fields(match, 'ember')).toMatchObject({ pos: { x: 10, y: 5, z: 0 }, bonus: 0, slotSpent: true });
+    expect(slots(match, 'ember')).toEqual([4, 2, 2]);
     // Only cantrips are left this turn.
     expect(next.options.filter((option) => option.intent === 'cast').map((option) => option.params.slot)).toEqual([0]);
     expect(next.options.some((option) => option.intent === 'castAt')).toBe(false);
@@ -95,8 +98,10 @@ describe('counterspell', () => {
     const match = countered(false);
     expect(signals(match, 'spell.countered')).toHaveLength(1);
     expect(lost(match, 'rime')).toBe(0);
-    expect(fields(match, 'ember')).toMatchObject({ action: 0, slotSpent: false, slots: { 1: 4, 2: 3, 3: 2 } });
-    expect(fields(match, 'rime')).toMatchObject({ reaction: 0, slots: { 1: 4, 2: 3, 3: 1 } });
+    expect(fields(match, 'ember')).toMatchObject({ action: 0, slotSpent: false });
+    expect(slots(match, 'ember')).toEqual([4, 3, 2]);
+    expect(fields(match, 'rime')).toMatchObject({ reaction: 0 });
+    expect(slots(match, 'rime')).toEqual([4, 3, 1]);
     // Nothing is left in flight.
     expect(Object.values(match.state.entities).some((entity) => entity.kind === 'casting' || entity.kind === 'wound')).toBe(false);
   });
@@ -105,8 +110,8 @@ describe('counterspell', () => {
     const match = countered(true);
     expect(signals(match, 'spell.countered')).toHaveLength(0);
     expect(lost(match, 'rime')).toBeGreaterThan(0);
-    expect(fields(match, 'ember').slots).toEqual({ 1: 4, 2: 3, 3: 1 });
-    expect(fields(match, 'rime').slots).toEqual({ 1: 4, 2: 3, 3: 1 });
+    expect(slots(match, 'ember')).toEqual([4, 3, 1]);
+    expect(slots(match, 'rime')).toEqual([4, 3, 1]);
   });
 
   it('is not on offer from more than 60 feet', () => {
@@ -150,7 +155,8 @@ describe('shield', () => {
     rollSaves(match);
     expect(lost(match, 'ember')).toBe(0);
     expect(read(match, near, 'ember', 'armorClass')).toBe(20);
-    expect(fields(match, 'ember')).toMatchObject({ reaction: 0, slots: { 1: 3, 2: 3, 3: 2 } });
+    expect(fields(match, 'ember')).toMatchObject({ reaction: 0 });
+    expect(slots(match, 'ember')).toEqual([3, 3, 2]);
     until(match, 'ember', 'endTurn');
     expect(read(match, near, 'ember', 'armorClass')).toBe(15);
     expect(Object.values(match.state.entities).some((entity) => entity.kind === 'effect')).toBe(false);
@@ -161,7 +167,7 @@ describe('shield', () => {
     choose(match, 'ember', 'holdReaction');
     rollSaves(match);
     expect(lost(match, 'ember')).toBeGreaterThan(0);
-    expect(fields(match, 'ember').slots).toEqual({ 1: 4, 2: 3, 3: 2 });
+    expect(slots(match, 'ember')).toEqual([4, 3, 2]);
   });
 
   it('stops magic missile, which otherwise cannot miss', () => {
@@ -170,6 +176,8 @@ describe('shield', () => {
       until(match, 'rime', 'cast');
       choose(match, 'rime', 'cast', { spell: 'magic-missile', slot: 1 });
       choose(match, 'ember', 'holdReaction'); // no counterspell
+      choose(match, 'rime', 'aim');
+      choose(match, 'rime', 'aim');
       rollSaves(match);
       // Nothing rolled to hit it: the warding spell is told a total of nothing.
       expect(match.experience('ember').reports.incoming[0].fields.total).toBe(0);
@@ -179,7 +187,7 @@ describe('shield', () => {
     choose(warded, 'ember', 'castWard');
     rollSaves(warded);
     expect(lost(warded, 'ember')).toBe(0);
-    expect(fields(warded, 'rime').slots).toEqual({ 1: 3, 2: 3, 3: 2 });
+    expect(slots(warded, 'rime')).toEqual([3, 3, 2]);
 
     const open = cast();
     const from = open.log.length;
@@ -226,7 +234,10 @@ describe('lasting effects', () => {
     // 3d4 magic missile damage [1, 1, 1], then Rime's CON concentration save = 1 (fails).
     const match = held([1, 1, 1, 1]);
     // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
-    match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', slot: 1, target: 'rime' });
+    match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', slot: 1, pool: 'slot', target: 'rime' });
+    match.advance();
+    choose(match, 'ember', 'aim');
+    choose(match, 'ember', 'aim');
     rollSaves(match);
     const save = signals(match, 'save.rolled').find((event) => event.args.creature === 'rime' && event.args.ability === 'con');
     expect(save?.args.saved).toBe(false);
@@ -274,7 +285,9 @@ describe('damage', () => {
     const adjacent = close([11, 6]);
     const match = new Match(registry, adjacent, 1);
     until(match, 'ember', 'castAt');
-    choose(match, 'ember', 'castAt', { at: { x: 10, y: 6, z: 0 } });
+    const both = match.advance()!.options.find((option) => option.intent === 'castAt' && option.params.mark === 'ember'
+      && [10, 11].every((x) => Math.abs((option.params.at as { x: number }).x - x) <= 4 && Math.abs((option.params.at as { y: number }).y - 6) <= 4))!;
+    choose(match, 'ember', 'castAt', { mark: 'ember', at: both.params.at });
     choose(match, 'rime', 'holdReaction');
     rollSaves(match);
     expect(lost(match, 'ember')).toBeGreaterThan(0);

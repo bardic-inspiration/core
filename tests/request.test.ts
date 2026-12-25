@@ -507,7 +507,7 @@ describe('an engine with its own geometry', () => {
 
   /** How many decisions the bundled strategy took an option the engine scores below its best. */
   const misjudged = (seats: Record<string, Seat>): number => {
-    const match = new Match(registry, scenario, 'x');
+    const match = new Match(registry, scenario, 'y'); // A match in which the two geometries part company.
     let count = 0;
     for (let at = 0; at < 200; at++) {
       const decision = match.advance();

@@ -44,7 +44,7 @@ const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'we
 const ITEMS = [
   weapon('club', {}),
   weapon('bow', { ranged: true, range: 150, longRange: 600 }),
-  { id: 'blast', kind: 'spell', fields: { name: 'blast', level: 3, form: 'burst', range: 150, radius: 20, save: 'dex', dice: 8, die: 6, damageType: 'fire' } },
+  { id: 'blast', kind: 'spell', fields: { name: 'blast', level: 3, form: 'area', shape: 'sphere', size: 20, range: 150, save: 'dex', dice: 8, die: 6, damageType: 'fire' } },
   { id: 'hold', kind: 'spell', fields: { name: 'hold', level: 2, form: 'save', range: 60, save: 'wis', applies: 'paralyzed', concentration: true } },
   { id: 'bolt', kind: 'spell', fields: { name: 'bolt', level: 0, form: 'attack', range: 120, die: 10, dice: 1 } },
 ];

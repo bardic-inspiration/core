@@ -211,7 +211,7 @@ describe('crafting', () => {
 describe('Spell Scrolls', () => {
   const quill = { id: 'quill', kind: 'item', fields: { name: 'quill', tool: 'calligraphers' } };
   const jewel = { id: 'jewel', kind: 'item', fields: { name: 'jewel', componentFor: 'ward' } };
-  const ward = { id: 'ward', kind: 'spell', fields: { name: 'ward', level: 2, form: 'ward', component: true, consumesComponent: true } };
+  const ward = { id: 'ward', kind: 'spell', fields: { name: 'ward', level: 2, form: 'ward', material: true, component: true, consumesComponent: true } };
   const scribe = (a: Record<string, unknown>, held: string[], spell = 'bolt') =>
     table([{ id: 'a', fields: { purse: purse(200), castingAbility: 'int', ...a }, knows: ['bolt'] }, { id: 'b' }], { entities: [quill, jewel, ward], links: [...holds('a', ...held), { rel: 'knows', from: 'a', to: 'ward' }] });
   const scrolls = (match: Match) => value(match, 'a', "holds.filter(i, i.category == 'scroll')") as { id: string }[];

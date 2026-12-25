@@ -65,7 +65,7 @@ describe('damage', () => {
       { id: 'b', at: [10, 2], fields: { hitDice: 20 } },
       { id: 'c', at: [11, 2], side: 'b', fields: { hitDice: 20 } },
     ], { rolls: [3, 3, 3, 3, 3, 3, 3, 3, 1, 1] });
-    choose(match, 'a', 'castAt', { spell: 'blast', slot: 3, at: { x: 10, y: 2, z: 0 } });
+    choose(match, 'a', 'castAt', { spell: 'blast', slot: 3, at: { x: 10, y: 1, z: 0 } });
     rollSaves(match);
     expect([110 - fields(match, 'b').hp, 110 - fields(match, 'c').hp]).toEqual([24, 24]);
   });

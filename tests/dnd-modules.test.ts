@@ -24,7 +24,7 @@ describe('the modules of dnd-5e-2024', () => {
   it('each require what the spec says', () => {
     expect(Object.fromEntries(Object.entries(modules).map(([id, doc]) => [id, doc.requires ?? []]))).toEqual({
       core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'], gear: ['core', 'equipment', 'combat', 'magic'],
-      trade: ['core', 'equipment', 'combat', 'magic', 'gear'],
+      trade: ['core', 'equipment', 'combat', 'magic', 'gear'], 'ice-knife': ['core', 'equipment', 'combat', 'magic'],
     });
   });
 

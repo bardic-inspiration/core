@@ -509,8 +509,10 @@ describe('cover', () => {
 
   it('adds to a Dexterity saving throw', () => {
     const saved = (space: Record<string, unknown>) => {
-      const match = play([{ id: 'a', at: [0, 0, 0], knows: ['blast'], fields: { slots: { 3: 1 } } }, { id: 'b', at: [8, 0, 0] }], { space, rolls: [1, 1, 1, 1, 1, 1, 1, 1, 6] });
-      choose(match, 'a', 'castAt', { spell: 'blast', slot: 3, at: at(6) });
+      // A burst with a range of 30 feet, so that the point that catches `b` alone is short of it.
+      const short = { id: 'short', kind: 'spell', fields: { name: 'short', level: 3, form: 'area', shape: 'sphere', size: 20, range: 30, dice: 8, damageType: 'fire' } };
+      const match = play([{ id: 'a', at: [0, 0, 0], knows: ['short'], fields: { slots: { 3: 1 } } }, { id: 'b', at: [8, 0, 0] }], { space, entities: [short], rolls: [1, 1, 1, 1, 1, 1, 1, 1, 6] });
+      choose(match, 'a', 'castAt', { spell: 'short', mark: 'b', at: at(6) });
       rollSaves(match);
       return signals(match, 'save.rolled')[0].saved;
     };

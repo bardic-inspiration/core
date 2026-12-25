@@ -178,12 +178,12 @@ describe('behaviors', () => {
     // A creature scores on what it has been told, so the ally is bloodied from the start.
     const hurt = new Match(registry, arranged({}, (doc) => { doc.entities.find((entity: any) => entity.id === 'tough').fields.hp = 5; }), 1);
     turnOf(hurt, 'acolyte');
-    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', slot: 1, target: 'tough' } });
+    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', slot: 1, pool: 'slot', target: 'tough' } });
     take(hurt, 'cast', { spell: 'healing-word', target: 'tough' });
     hurt.advance();
     // 2d4 + 2, as a Bonus Action: the action is still there for Sacred Flame.
     expect(hurt.state.entities.tough.fields.hp).toBeGreaterThanOrEqual(9);
-    expect(hurt.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, slots: { 1: 1 } });
+    expect(hurt.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, slotsSpent: { 1: 1 } });
   });
 
   it('has the defender advance, but not far from the ally it guards', () => {

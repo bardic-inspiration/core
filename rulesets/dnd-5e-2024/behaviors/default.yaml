@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+ruleset: { id: dnd-5e-2024, version: 0.16.0 }
 
 behaviors:
   hunter:
@@ -532,7 +532,8 @@ behaviors:
       cast: &spellValue >-
         cel.bind(me, reports.me[0].fields, cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
           cel.bind(extra, max(0, slot - spell.level),
-            cel.bind(each, (spell.dice + spell.dicePerLevel * extra) * (spell.die + 1) * 5 + spell.flat * 10,
+            cel.bind(each, (spell.level == 0 && !spell.beams ? spell.dice * reports.magicState[0].fields.tier : spell.dice + spell.dicePerLevel * extra)
+              * (spell.die + 1) * 5 + spell.flat * 10,
               cel.bind(shots, spell.count + spell.countPerLevel * extra,
                 cel.bind(weak, reports.resist.exists(r, r.key == target + '/' + string(spell.damageType)) ? 2 : 1,
                   spell.form == 'heal' ? (t.hp * 2 <= t.hpMax ? 600 : -10)
@@ -541,11 +542,20 @@ behaviors:
                   : 200 - slot * 10 + floorDiv(each, weak)
                     + (spell.applies != 'paralyzed' ? 0 : t.paralyzed || reports.magicState[0].fields.concentrating ? -500 : 250)))))))
       castAt: &burstValue >-
-        cel.bind(kn, reports.known[0].fields,
-          cel.bind(each, (spell.dice + spell.dicePerLevel * max(0, slot - spell.level)) * (spell.die + 1) * 5,
-            200 - slot * 10 + reports.contact.filter(c, feetBetween(at, 1, c.fields.pos, c.fields.takes) <= spell.radius)
-              .map(c, (c.fields.side == kn.side ? -2 : 1)
-                * floorDiv(each, reports.resist.exists(r, r.key == c.key + '/' + string(spell.damageType)) ? 2 : 1)).sum()))
+        cel.bind(kn, reports.known[0].fields, cel.bind(me, reports.me[0].fields,
+          cel.bind(extra, max(0, slot - spell.level),
+            cel.bind(size, spell.size + spell.sizePerLevel * extra,
+              cel.bind(across, spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : me.takes),
+                cel.bind(each, (spell.dice + spell.dicePerLevel * extra) * (spell.die + 1) * 5,
+                  200 - slot * 10 + recall.contact.filter(c, catches(spell.shape, me.pos, at, size, across, c.fields.pos, c.fields.takes))
+                    .map(c, (c.fields.side == kn.side ? -2 : 1)
+                      * floorDiv(each, reports.resist.exists(r, r.key == c.key + '/' + string(spell.damageType)) ? 2 : 1)).sum()))))))
+      # A further ray, dart or target goes to the enemy, or for healing the ally, with the fewest Hit Points left.
+      aim: &aimValue >-
+        cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, 200 - floorDiv(100 * t.hp, max(1, t.hpMax)))
+      stopAiming: &noMore -1
+      include: &sparing >-
+        take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
       castStep: &escapeValue >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           me.threatened && reports.contact.filter(c, c.fields.side != kn.side)
@@ -640,6 +650,9 @@ behaviors:
               : foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() > 90 && foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min() <= 60 ? 430 : -1)))
       castWard: *wardValue
       counterspell: *counterValue
+      aim: *aimValue
+      stopAiming: *noMore
+      include: *sparing
       attack: *bladeValue
       useAttack: *bladeValue
       opportunityAttack: 60
