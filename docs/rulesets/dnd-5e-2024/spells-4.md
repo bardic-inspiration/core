@@ -1,3 +1,45 @@
 # Spells, Mending to Shillelagh
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #328 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). Their entries are in
+[`content/spells-4.yaml`](../../../rulesets/dnd-5e-2024/content/spells-4.yaml), and Polymorph, Scorching Ray and Shield in
+`content/spells.yaml`. The ledger says of each rule whether it is modelled or the GM's.
+
+| Module | Requires | Holds |
+|---|---|---|
+| [`spells-4`](../../../rulesets/dnd-5e-2024/modules/spells-4.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `spell-rules`, `spellcraft`, `senses`, `revival` | Spells that matter in a fight |
+| [`spells-4-places`](../../../rulesets/dnd-5e-2024/modules/spells-4-places.yaml) | those and `walls`, `spell-move`, `spells-4` | Ground, walls, planes, sensors and illusions |
+| [`spells-4-beings`](../../../rulesets/dnd-5e-2024/modules/spells-4-beings.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `spell-rules`, `spell-move`, `summons`, `revival`, `gear`, `toolbox`, `characters`, `origins`, `spells-4` | Creatures brought, bound, raised and changed, and what they carry or send |
+
+## Casting
+
+A spell of `form: own` is offered by no shared part. It has an intent of its own.
+
+| Intent | Spell | The caster names |
+|---|---|---|
+| `castSwarm` | Meteor Swarm | A creature it knows of, then up to three more. The Spheres are centred on their spaces. |
+| `castPasswall` | Passwall | A direction. The passage opens in the first rock that way, 20 feet deep and 10 high. |
+| `castMoveEarth`, then `shapeEarth` | Move Earth | A creature to centre an area 40 feet across on, and whether to raise or lower it. It changes 10 minutes later. |
+| `shiftPlanes` | Plane Shift | Nothing: up to eight of its side beside it go with it, out of the fight. |
+
+## What the GM rules
+
+The GM casts these, naming what the rules can't: `scry` and `scryPlace` (how well the caster knows the target, and what
+it holds of it), `hideChest`, `purify`, `send` and `prestidigitate`. The GM also says when something has happened:
+`setOffIllusion` for a Programmed Illusion's trigger, `strikeCopy` for damage to Project Image's copy, and `breakLayer`
+for what destroys the outermost layer of a Prismatic Wall.
+
+## Where a spell is simpler than at a table
+
+- Sanctuary's failed attacker loses the attack or spell, and is not offered another target.
+- Project Image appears at a point `castAt` offers, which is one near a creature the caster knows of.
+- Shillelagh's damage is always Force.
+- Rope Trick's space is on the Ethereal Plane, so Truesight sees into it.
+- A wall of Prismatic Wall sheds its light on the ground within 40 squares of its middle.
+- Phantom Steed's saddle and bridle are not items.
+
+## Otherworldly Steed
+
+Find Steed calls one of `steed-celestial-stats`, `steed-fey-stats` and `steed-fiend-stats`, as a level 2 slot makes it.
+A creature with one of these stat blocks has its Hit Points, and the Bonus Action of its type: `healingTouch`,
+`feyStep` or `fellGlare`, once between Long Rests. It flies when the slot that called it was level 4 or higher, and heals
+with its rider. Its rider is whoever shares its seat.

@@ -12,13 +12,15 @@ kinds:
       sneakSpent: { type: bool, default: false, carry: true }
       brutalOn: { type: string, default: "", carry: true, doc: Whom it gave its Advantage up against. }
       caught: { type: string, default: "", carry: true, doc: The damage type of the attack it is deflecting. }
+      returned: { type: int, default: 0, carry: true, doc: Times its spear has come back to it. }
+      drained: { type: int, default: 0, carry: true }
       overs: { type: "list<string>", default: [], carry: true }
       dice: { type: int, default: 0, carry: true, doc: Dice of inspiration it holds. }
     derived:
       # Rogue
       addsToHits: { sources: { gifts: "['sneak', 'brutal'].exists(g, g in self.gifts)" } }
       foilsAdvantage: { sources: { elusive: "'elusive' in self.gifts && !self.incapacitated" } }
-      followsAttacks: { sources: { withdraw: "'withdraw' in self.gifts" } }
+      followsAttacks: { sources: { own: "['withdraw', 'spear'].exists(g, g in self.gifts)" } }
       # Rogue, Monk, and a Bard near whoever is hit
       bracesHits:
         sources:
@@ -70,7 +72,7 @@ intents:
                 as: { opened: opened, held: held, before: before }
               - call: tallyHit
                 with:
-                  { attacker: actor, target: victim, form: "'spell'", weapon: "''", ability: "'int'", ranged: false, critical: critical,
+                  { attacker: actor, target: victim, form: "'spell'", using: "''", ability: "'int'", ranged: false, critical: critical,
                     edge: edge, opportunity: false, damageType: "'lightning'", amount: rolled, more: 0, moreType: "'lightning'" }
                 as: { amount: total }
               - call: harm
@@ -98,7 +100,7 @@ reactions:
           - set: { one.sneakSpent: false }
   - on: blow.dealing
     when: >-
-      'sneak' in attacker.gifts && !attacker.sneakSpent && all.weapon.exists(w, w.id == weapon && (w.ranged || 'finesse' in w.properties))
+      'sneak' in attacker.gifts && !attacker.sneakSpent && all.weapon.exists(w, w.id == using && (w.ranged || 'finesse' in w.properties))
         && (edge > 0 || (edge == 0 && all.creature.exists(c, c.id != attacker.id && allied(c, attacker) && c.able && atFeet(c, target, 5))))
     do:
       - set: { attacker.sneakSpent: true }
@@ -227,6 +229,19 @@ reactions:
       - set: { roller.dice: "roller.dice - 1" }
       - roll: { as: inspired, d: 6 }
       - let: { bonus: "bonus + inspired" }
+
+  # What one attack of a stat block does: a bite that poisons and drains what it dealt of its second type, and a spear that
+  # comes back "Hit or Miss" after a ranged attack.
+  - on: blow.landed
+    when: "form == 'statBlock' && using == 'venom'"
+    do:
+      - call: impose
+        with: { target: target, condition: "'poisoned'", source: attacker, ends: "'sourceTurnStart'", lasts: 0, knockedOut: false, asleep: false }
+      - set: { attacker.drained: "attacker.drained + dealtMore", target.drained: "target.drained + dealt" }
+  - on: attack.over
+    when: "using == 'spear' && ranged"
+    do:
+      - set: { attacker.returned: "attacker.returned + 1" }
 
   # Parry, a stat block's: 2 more Armor Class against a melee attack roll.
   - on: attack.landing

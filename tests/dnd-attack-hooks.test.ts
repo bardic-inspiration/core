@@ -171,7 +171,7 @@ describe('what an attack that hits deals', () => {
     const start = (a: Partial<Who>, rolls: number[], more: Table = {}) => pair({ ...a, fields: { ...a.fields, ...both } }, { fields: { ...gifts('dodge'), hitDice: 9 } }, rolls, more);
     const told = (match: Match) => {
       act(match, 'b', 'useGift');
-      return [signals(match, 'blow.dealing'), signals(match, 'blow.bracing')].map((all) => all.map((args) => [args.form, args.weapon]))
+      return [signals(match, 'blow.dealing'), signals(match, 'blow.bracing')].map((all) => all.map((args) => [args.form, args.using]))
         .concat([[signals(match, 'blow.braced').length], fields(match, 'a').overs]);
     };
     const swung = start({}, [15, 2]);
@@ -182,10 +182,10 @@ describe('what an attack that hits deals', () => {
     expect(told(punched)).toEqual([[['unarmed', '']], [['unarmed', '']], [1], ['unarmed hit']]);
     const bitten = start({ wields: [], fields: { statBlock: ['hound'] } }, [15, 2], { blocks: HOUND, links: BITES });
     act(bitten, 'a', 'useAttack', { attack: 'bite', target: 'b' });
-    expect(told(bitten)).toEqual([[['statBlock', '']], [['statBlock', '']], [1], ['statBlock hit']]);
+    expect(told(bitten)).toEqual([[['statBlock', 'bite']], [['statBlock', 'bite']], [1], ['statBlock hit']]);
     const shot = start({ knows: ['bolt'], fields: { castsAs: 5 } }, [15, 15, 2, 2]);
     act(shot, 'a', 'cast', { spell: 'bolt', target: 'b' });
-    expect(told(shot)).toEqual([[['spell', '']], [['spell', '']], [1], ['spell hit']]);
+    expect(told(shot)).toEqual([[['spell', 'bolt']], [['spell', 'bolt']], [1], ['spell hit']]);
     const clubbed = start({ wields: ['bow'] }, [15, 2]);
     clubbed.adjudicate('referee', 'a', 'improvise', { weapon: 'bow', target: 'b' });
     clubbed.advance();
@@ -214,7 +214,7 @@ describe('what can change an attack roll', () => {
     act(match, 'b', 'opportunityAttack', { target: 'a', weapon: 'club' });
     expect(signals(match, 'attack.rolled').at(-1)!.edge).toBe(-1);
     const [prepared] = signals(match, 'attack.prepare');
-    expect([prepared.opportunity, prepared.form, prepared.weapon, prepared.ability]).toEqual([true, 'weapon', 'club', 'str']);
+    expect([prepared.opportunity, prepared.form, prepared.using, prepared.ability]).toEqual([true, 'weapon', 'club', 'str']);
     // The same creature on its own turn attacks as ever.
     act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 2, z: 0 } });
     act(match, 'a', 'endTurn');
@@ -292,6 +292,87 @@ describe('what an attack is made with', () => {
     const unskilled = pair({ wields: ['axe'], fields: gifts('tactical') }, {}, [15, 2]);
     swing(unskilled, 'axe');
     expect(offers(unskilled)).not.toContain('pickMastery');
+  });
+});
+
+describe('an attack of a stat block', () => {
+  /** `a`, a hound with one attack, beside `b`. */
+  const beast = (attack: Record<string, unknown>, b: Partial<Who>, rolls: number[], ...names: string[]) =>
+    pair({ wields: [], fields: { statBlock: ['hound'], ...gifts(...names) } }, b, rolls, {
+      blocks: [HOUND[0], { id: 'bite', kind: 'attack', fields: { name: 'bite', dice: 1, die: 6, damageType: 'piercing' } },
+        { id: attack.id as string, kind: 'attack', fields: { name: 'it', dice: 1, die: 6, damageType: 'piercing', ...(attack.fields as object) } }],
+      links: [...BITES, { rel: 'strikes', from: 'hound', to: attack.id as string }],
+    });
+  const use = (match: Match, attack: string) => act(match, 'a', 'useAttack', { attack, target: 'b' });
+  const venom = (more: Record<string, unknown> = {}) => ({ id: 'venom', fields: { moreDice: 1, moreDie: 8, moreFlat: 1, moreType: 'necrotic', ...more } });
+  const spear = { id: 'spear', fields: { thrown: true, range: 20, longRange: 60 } };
+
+  it('says which it was, so that a rule of one is not the other’s', () => {
+    const match = beast(venom(), {}, [15, 2, 4]);
+    use(match, 'venom');
+    expect(value(match, 'b', 'poisoned')).toBe(true);
+    const other = beast(venom(), {}, [15, 2]);
+    use(other, 'bite');
+    expect(value(other, 'b', 'poisoned')).toBe(false);
+  });
+
+  it('deals a second type of damage, and says what the target took of each', () => {
+    const match = beast(venom(), { fields: { resists: ['necrotic'] } }, [15, 2, 5]);
+    use(match, 'venom');
+    // 2 + 3 piercing, and half of 5 + 1 necrotic.
+    expect([lost(match), fields(match, 'b').drained, fields(match, 'a').drained]).toEqual([8, 8, 3]);
+    expect(signals(match, 'wound.taken').map((args) => [args.damageType, args.amount])).toEqual([['piercing', 5], ['necrotic', 3]]);
+    // Twice the dice of both on a Critical Hit, and the second type is part of what is halved.
+    const critical = beast(venom(), { fields: { ...gifts('dodge'), hitDice: 9 } }, [20, 2, 2, 5, 5]);
+    use(critical, 'venom');
+    act(critical, 'b', 'useGift');
+    expect(lost(critical)).toBe(Math.floor((2 + 2 + 3 + 5 + 5 + 1) / 2));
+  });
+
+  it('is one blow, so a second type fails no second Death Saving Throw', () => {
+    const match = beast(venom(), { has: 'unconscious', fields: { hp: 0 } }, [15, 15, 2, 2, 4, 4]);
+    use(match, 'venom');
+    expect(signals(match, 'wound.taken')).toHaveLength(2);
+    expect(fields(match, 'b').failures).toBe(2);
+  });
+
+  it('knocks Prone what is no larger than it says', () => {
+    const felled = (proneUpTo: string | undefined, size: string) => {
+      const match = beast({ id: 'slam', fields: { knocksProne: true, ...(proneUpTo ? { proneUpTo } : {}) } }, { at: [2, 2], fields: { size, hitDice: 9 } }, [15, 2]);
+      use(match, 'slam');
+      return value(match, 'b', 'prone');
+    };
+    expect([felled('medium', 'medium'), felled('medium', 'large'), felled(undefined, 'large'), felled(undefined, 'huge'), felled('huge', 'huge')])
+      .toEqual([true, false, true, false, true]);
+  });
+
+  it('that is melee or ranged is a melee attack within its reach and a ranged one past it', () => {
+    const near = beast(spear, {}, [15, 2]);
+    use(near, 'spear');
+    const far = beast(spear, { at: [4, 2] }, [15, 2]);
+    use(far, 'spear');
+    const long = beast(spear, { at: [8, 2] }, [15, 15, 2]);
+    use(long, 'spear');
+    expect([near, far, long].map((match) => [signals(match, 'blow.landed')[0].ranged, signals(match, 'attack.rolled')[0].edge])).toEqual([[false, 0], [true, 0], [true, -1]]);
+    expect(offers(beast(spear, { at: [14, 2] }, []))).not.toContain('useAttack');
+  });
+
+  it('can do something whether it hits or misses, as a spear that comes back does', () => {
+    const missed = beast(spear, { at: [4, 2] }, [2], 'spear');
+    use(missed, 'spear');
+    const hit = beast(spear, { at: [4, 2] }, [15, 2], 'spear');
+    use(hit, 'spear');
+    const near = beast(spear, {}, [15, 2], 'spear');
+    use(near, 'spear');
+    expect([missed, hit, near].map((match) => fields(match, 'a').returned)).toEqual([1, 1, 0]);
+    expect([signals(missed, 'attack.over')[0].dealt, signals(hit, 'attack.over')[0].dealt]).toEqual([0, 5]);
+  });
+
+  it('may be used as an Opportunity Attack where it is melee or ranged', () => {
+    const match = beast(spear, { at: [2, 2] }, []);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 3, y: 2, z: 0 } });
+    expect(match.request().options.filter((o) => o.intent === 'opportunityStrike').map((o) => o.params.attack).sort()).toEqual(['bite', 'spear']);
   });
 });
 

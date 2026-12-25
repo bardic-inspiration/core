@@ -345,7 +345,7 @@ kinds:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded && !self.muted
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.formMute && !self.shielded && !self.muted
             && (self.itemWard || (self.prepared.size() > 0 && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
               && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)))
     checks:
@@ -789,7 +789,7 @@ reactions:
       - each: foe
         in: >-
           all.creature.filter(c, shown && c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && (c.prepared.size() > 0 || c.itemCounter)
-            && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
+            && !c.blinded && !c.formMute && (!caster.invisible || c.seesInvisible)
             && clearLine(c.pos, c.takes, caster.pos, caster.takes)
             && (c.itemCounter || c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0)))
@@ -1064,7 +1064,9 @@ procedures:
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
     params: { caster: creature, spell: spell, target: creature, amount: int, more: int, damageType: damageType }
+    returns: { dealt: int, dealtMore: int }
     do:
+      - let: { dealt: 0, dealtMore: 0 }
       # One blow, so its second type is not taken for a second one.
       - let: { crit: game.critical, first: "spell.dice > 0 || spell.flat > 0" }
       - if: first
@@ -1072,11 +1074,14 @@ procedures:
           - set: { game.anotherType: "spell.moreDice > 0" }
           - call: harm
             with: { by: caster, target: target, amount: amount, damageType: damageType }
+            as: { dealt: dealt }
       - if: "spell.moreDice > 0 && !target.defeated"
         then:
           - set: { game.critical: crit, game.sameHit: first }
           - call: harm
             with: { by: caster, target: target, amount: more, damageType: spell.moreType }
+            as: { dealtMore: dealt }
+          - let: { dealt: "dealt + dealtMore" }
 
   strikeAttack:
     doc: The attack part. One spell attack roll, its damage and its effect.
@@ -1086,10 +1091,10 @@ procedures:
       - let: { ranged: "spell.reach == 'feet' && spell.range > 5" }
       - call: rollAttack
         with:
-          { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+          { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
             ranged: ranged, normalRange: "max(5, spell.range)", unwieldy: false, opportunity: false }
         as: { landed: hit, critical: critical, edge: edge, natural: natural }
-      - let: { hit: landed }
+      - let: { hit: landed, dealt: 0, dealtMore: 0 }
       - if: hit
         then:
           - call: rollDamage
@@ -1100,25 +1105,28 @@ procedures:
             as: { opened: opened, held: held, before: before }
           - call: tallyHit
             with:
-              { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, ranged: ranged,
+              { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged,
                 critical: critical, edge: edge, opportunity: false, damageType: damageType,
                 amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, moreType: spell.moreType }
             as: { amount: total }
           - set: { game.critical: critical }
           - call: wound
             with: { caster: caster, spell: spell, target: target, amount: amount, more: more, damageType: damageType }
+            as: { dealt: dealt, dealtMore: dealtMore }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
-                with: { attacker: caster, target: target, ranged: ranged, critical: critical, weapon: false }
+                with:
+                  { attacker: caster, target: target, form: "'spell'", using: spell.id, ranged: ranged, critical: critical, edge: edge,
+                    weapon: false, dealt: dealt, dealtMore: dealtMore }
           - call: closeBlow
             with: { by: caster, target: target, opened: opened, held: held, before: before }
       - if: caster.followsAttacks
         then:
           - emit: attack.over
-            with: { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, opportunity: false }
+            with: { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: dealtMore, opportunity: false }
 
   strikeSave:
     doc: >-
@@ -1545,7 +1553,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && me.action > 0
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.formMute && me.action > 0
               && (s.castSeconds > 0 || s.ritual) && !(s.id in reports.magicState[0].fields.ready)))
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       rite:
@@ -1630,7 +1638,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary', 'bestow'] && (s.reach != 'feet' || !me.blinded)))))
       via:
         type: string
@@ -1699,7 +1707,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && s.form == 'area'))
       via:
         type: string
@@ -1774,7 +1782,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'ground'))
       via:
         type: string
         in: >-
@@ -1830,7 +1838,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'step'))
       via:
         type: string
         in: >-
@@ -1892,7 +1900,7 @@ intents:
       `incoming` report. It takes the lowest slot that will do.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.shaped && s.form == 'ward')" }
+      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.formMute && s.form == 'ward')" }
       via:
         type: string
         in: >-
