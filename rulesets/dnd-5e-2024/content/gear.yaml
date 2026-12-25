@@ -176,3 +176,11 @@ entries:
   holy-symbol-amulet:
     kind: item
     fields: { name: Amulet (Holy Symbol), focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }
+  # What the background packages hold besides.
+  calligraphers-supplies: { kind: item, fields: { name: "Calligrapher's Supplies", tool: calligraphers, weight: 5, price: 1000 } }
+  parchment: { kind: item, fields: { name: Parchment, price: 10 } }
+  robe: { kind: item, fields: { name: Robe, weight: 4, price: 100 } }
+  travelers-clothes: { kind: item, fields: { name: "Traveler's Clothes", weight: 4, price: 200 } }
+  pouch: { kind: item, fields: { name: Pouch, weight: 1, price: 50 } }
+  pouch-2: { kind: item, fields: { name: Pouch, weight: 1, price: 50 } }
+  quiver: { kind: item, fields: { name: Quiver, weight: 1, price: 100 } }

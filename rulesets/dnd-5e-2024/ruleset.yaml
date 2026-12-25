@@ -36,6 +36,8 @@ modules:
   - wards
   - spellcraft
   - senses
+  - feats
+  - origins
 
   - spells-1
 

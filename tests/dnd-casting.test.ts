@@ -195,10 +195,16 @@ const reg = classRegistry([...CLASSES, 'scribe'], [gift]);
 const classes = (...names: string[]): Pick[] => names.map((cls) => ['takeClass', { cls }]);
 const scores = (...to: string[]): Pick[] => to.map((ability) => ['assignScore', { to: ability }]);
 const spells = (...ids: string[]): Pick[] => ids.map((id) => ['pickSpell', { spell: id }]);
-/** Int 17 (+3), Str 14, Wis 13 (+1), Dex 12, Con 10, Cha 8 (-1): enough for the Adept and the Scribe. */
-const LEARNED: Pick[] = [...scores('int', 'str', 'wis', 'dex', 'con', 'cha'), ['testBackground', { ability: 'int' }]];
-/** Str 15, Dex 14, Wis 13, Cha 14, Con 10, Int 8: enough for the others. */
-const ABLE: Pick[] = [...scores('str', 'dex', 'wis', 'cha', 'con', 'int'), ['testBackground', { ability: 'cha' }]];
+/** A background that raises one score by 2 and another by 1. */
+const raised = (background: string, two: string, one: string, ...more: Pick[]): Pick[] => [
+  ['chooseBackground', { background }], ...more, ['chooseSpread', { spread: 'twoAndOne' }], ['raiseScore', { of: two }], ['raiseScore', { of: one }],
+];
+/** Int 17 (+3), Str 14, Wis 13 (+1), Dex 12, Con 11, Cha 8 (-1): enough for the Adept and the Scribe. */
+const LEARNED: Pick[] = [...scores('int', 'str', 'wis', 'dex', 'con', 'cha'), ...raised('criminal', 'int', 'con')];
+/** Str 15, Dex 14, Wis 13, Cha 16, Con 10, Int 9: enough for the others. A background of its own, with no spells. */
+const ABLE: Pick[] = [...scores('str', 'dex', 'wis', 'cha', 'con', 'int'),
+  ...raised('custom', 'cha', 'int', ['raiseScore', { of: 'cha' }], ['raiseScore', { of: 'int' }], ['raiseScore', { of: 'wis' }]),
+  ['pickFeat', { feat: 'savageAttacker' }]];
 
 const made = (names: string[], picks: Pick[] = [], start = 1): Match =>
   build(new Match(reg, load(creation({ startLevel: names.length }, reg), undefined, reg), start), [...classes(...names), ...picks]);

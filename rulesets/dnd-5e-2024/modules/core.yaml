@@ -255,8 +255,12 @@ kinds:
       curSize:
         type: size
         value: >-
-          cel.bind(s, self.shaped ? self.wears[0].form.size : self.ownSize, self.sizeShift == 0 ? s
+          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.ownSize), self.sizeShift == 0 ? s
             : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
+      enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
+      sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
+      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "It can drop to 1 Hit Point in place of 0. A module adds a source, and hears `drop.warded`." }
+      overcomes: { type: bool, combine: any, sources: { none: "false" }, doc: "The Bludgeoning, Piercing and Slashing damage it deals ignores Resistance." }
       naturalAbility:
         type: "map<ability,int>"
         each: a
@@ -583,6 +587,7 @@ signals:
     returns: { warded: bool }
     doc: A creature with Hit Points left is about to be killed without damage. A reaction may stop it.
   creature.died: { params: { creature: creature } }
+  drop.warded: { params: { target: creature }, doc: A creature has dropped to 1 Hit Point in place of 0. }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
     params: { creature: creature, form: statBlock }
@@ -871,7 +876,7 @@ procedures:
         as: { adjusted: amount }
       - let: { dealt: "target.immuneTo[damageType] || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && (target.petrified || target.resisting[damageType])" }
-      - if: halved
+      - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
           - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
@@ -885,7 +890,9 @@ procedures:
       - if: "absorbed > 0"
         then:
           - set: { target.tempHp: "target.tempHp - absorbed" }
-      - if: "close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
+      # One that would drop it, and doesn't kill it outright, may leave it at 1 Hit Point.
+      - let: { warded: "target.hp > 0 && dealt - absorbed >= target.hp && target.dropWard && dealt - absorbed - target.hp < target.hpMax" }
+      - if: "!warded && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
         then:
           - prompt:
               agent: by
@@ -893,7 +900,7 @@ procedures:
               as: { chose: spare }
               default: { spare: false }
           - let: { spare: chose }
-      - let: { loses: "spare ? target.hp - 1 : dealt - absorbed", kept: 0 }
+      - let: { loses: "spare || warded ? target.hp - 1 : dealt - absorbed", kept: 0 }
       - if: "target.effects.size() > 0 && target.hp > 0 && loses >= target.hp"
         then:
           - emit: hp.dropping
@@ -904,6 +911,10 @@ procedures:
               - let: { loses: "max(0, target.hp - left)", kept: left }
       - emit: hp.lose
         with: { target: target, amount: loses }
+      - if: warded
+        then:
+          - emit: drop.warded
+            with: { target: target }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
       # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
@@ -921,7 +932,7 @@ procedures:
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
       # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare"
+      - if: "target.character && !target.dead && dealt > 0 && !spare && !warded"
         then:
           - if: "was == 0"
             then:
@@ -1095,8 +1106,8 @@ procedures:
     do:
       - if: "creature.hp >= 1 && creature.resting == 'none' && (kind == 'short' || (kind == 'long' && creature.longRestWait == 0))"
         then:
-          - set: { creature.resting: kind, creature.restLeft: "kind == 'long' ? 28800 : 3600", creature.restDone: 0 }
-          - if: "kind == 'long'"
+          - set: { creature.resting: kind, creature.restLeft: "kind == 'long' ? (creature.sleepless ? 14400 : 28800) : 3600", creature.restDone: 0 }
+          - if: "kind == 'long' && !creature.sleepless"
             then:
               - call: impose
                 with: { target: creature, condition: "'unconscious'", source: creature, ends: "'never'", lasts: 0, knockedOut: false, asleep: true }
