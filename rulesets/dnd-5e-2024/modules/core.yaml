@@ -28,7 +28,7 @@ enums:
   material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
   restKind: [none, short, long]
   hitDie: [d4, d6, d8, d10, d12, d20]
-  shapeKind: [wildShape, polymorph]
+  shapeKind: [wildShape, polymorph, shapechange]
   sense: [none, sight, hearing]
   # When a lasting effect ends by itself.
   expiry: [never, sourceTurnStart, saveAtTurnEnd]
@@ -245,6 +245,7 @@ kinds:
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
       # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
       shaped: { type: bool, value: "self.wears.size() > 0" }
+      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange'", doc: A new form that cannot cast spells. }
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
@@ -475,6 +476,7 @@ kinds:
       condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }
+      saveEdge: { type: int, default: 0, carry: true, doc: "Advantage (above 0) or Disadvantage on the saves that end it." }
       source: creature
       ends: { type: expiry, default: never }
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
@@ -1064,7 +1066,7 @@ procedures:
       - each: old
         in: creature.wears
         do:
-          - if: "old.keeps == 'polymorph'"
+          - if: "old.keeps in ['polymorph', 'shapechange']"
             then:
               - set: { creature.tempHp: 0 }
           - destroy: old

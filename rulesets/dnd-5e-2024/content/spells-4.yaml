@@ -1,5 +1,224 @@
-# Empty: #328 fills it.
+# Spells from Mending to Shillelagh with rules of their own (SRD 5.2). The rules are in the modules `spells-4`,
+# `spells-4-places` and `spells-4-beings`.
 format: 4
 content: { id: spells-4, version: 0.1.0, title: "Spells, Mending to Shillelagh" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  # Cantrips.
+  resistance:
+    kind: spell
+    fields: { classes: [cleric, druid], name: Resistance, level: 0, school: abjuration, form: special, reach: touch, friendly: true, concentration: true, lasts: 60 }
+  shillelagh:
+    kind: spell
+    fields: { classes: [druid], name: Shillelagh, level: 0, school: transmutation, form: special, time: bonus, reach: self, friendly: true, material: true, lasts: 60, endsOnRecast: true }
+  # Level 1.
+  protection-from-evil-and-good:
+    kind: spell
+    fields: { classes: [cleric, druid, paladin, warlock, wizard], name: Protection from Evil and Good, level: 1, school: abjuration, form: special, reach: touch, friendly: true, material: true,
+      component: true, consumesComponent: true, concentration: true, lasts: 600 }
+  ray-of-sickness:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Ray of Sickness, level: 1, school: necromancy, form: attack, range: 60, dice: 2, die: 8, dicePerLevel: 1, damageType: poison, applies: poisoned }
+  sanctuary:
+    kind: spell
+    fields: { classes: [cleric], name: Sanctuary, level: 1, school: abjuration, form: special, time: bonus, range: 30, friendly: true, material: true, save: wis, lasts: 60, endsOn: [offensiveAct] }
+  searing-smite:
+    kind: spell
+    fields: { classes: [paladin], name: Searing Smite, level: 1, school: evocation, form: rider, time: bonus, reach: self, somatic: false, dice: 1, die: 6, dicePerLevel: 1, damageType: fire,
+      save: con, lasts: 60 }
+  # Level 2.
+  mind-spike:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Mind Spike, level: 2, school: divination, form: save, range: 120, verbal: false, save: wis, dice: 3, die: 8, dicePerLevel: 1, half: true,
+      damageType: psychic, concentration: true, lasts: 3600 }
+  mirror-image:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Mirror Image, level: 2, school: illusion, form: special, reach: self, friendly: true, lasts: 60 }
+  phantasmal-force:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Phantasmal Force, level: 2, school: illusion, form: save, range: 60, material: true, save: int, dice: 0, die: 8, damageType: psychic,
+      concentration: true, lasts: 60 }
+  ray-of-enfeeblement:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: save, range: 60, save: con, disadvantageOn: [check, save, attack], abilities: [str],
+      ends: saveAtTurnEnd, concentration: true, lasts: 60 }
+  ray-of-enfeeblement-weak:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: special, disadvantageOn: [attack], once: true, ends: sourceTurnStart, lasts: 60 }
+  # Level 4 and up.
+  phantasmal-killer:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Phantasmal Killer, level: 4, school: illusion, form: save, range: 120, save: wis, dice: 4, die: 10, dicePerLevel: 1, half: true, damageType: psychic,
+      disadvantageOn: [check, attack], concentration: true, lasts: 60 }
+  modify-memory:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Modify Memory, level: 5, school: enchantment, form: save, range: 30, save: wis, advantageInFight: true, applies: charmed, endsOn: [anyDamage],
+      concentration: true, lasts: 60 }
+  prismatic-spray:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Prismatic Spray, level: 7, school: evocation, form: area, shape: cone, size: 60, reach: self, save: dex }
+  mind-blank:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Mind Blank, level: 8, school: abjuration, form: special, reach: touch, friendly: true, immune: [psychic], proof: [charmed], lasts: 86400 }
+  power-word-stun:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Stun, level: 8, school: enchantment, form: special, range: 60, somatic: false, save: con }
+  meteor-swarm:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Meteor Swarm, level: 9, school: evocation, form: own, range: 5280, shape: sphere, size: 40, save: dex, dice: 20, die: 6, damageType: fire,
+      moreDice: 20, moreDie: 6, moreType: bludgeoning, half: true, harmsObjects: true, ignites: true }
+  power-word-heal:
+    kind: spell
+    fields: { classes: [bard, cleric], name: Power Word Heal, level: 9, school: enchantment, form: special, range: 60, somatic: false, friendly: true,
+      removes: [charmed, frightened, paralyzed, poisoned, stunned] }
+  power-word-kill:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Kill, level: 9, school: enchantment, form: special, range: 60, somatic: false }
+  regenerate:
+    kind: spell
+    fields: { classes: [bard, cleric, druid], name: Regenerate, level: 7, school: transmutation, form: heal, reach: touch, material: true, dice: 4, die: 8, flat: 15, friendly: true, lasts: 3600 }
+  remove-curse:
+    kind: spell
+    fields: { classes: [cleric, paladin, warlock, wizard], name: Remove Curse, level: 3, school: abjuration, form: special, reach: touch, friendly: true, removesCurse: true }
+  see-invisibility:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: See Invisibility, level: 2, school: divination, form: special, reach: self, friendly: true, material: true, grantsSeeInvisible: true, grantsSeeEthereal: true, lasts: 3600 }
+  # Places, planes and illusions.
+  minor-illusion:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Minor Illusion, level: 0, school: illusion, form: area, shape: cube, size: 5, range: 30, verbal: false, material: true,
+      illusory: true, onAppear: false, endsOnRecast: true, lasts: 60 }
+  moonbeam:
+    kind: spell
+    fields: { classes: [druid], name: Moonbeam, level: 2, school: evocation, form: area, shape: cylinder, size: 5, height: 40, range: 120, material: true, save: con, dice: 2, die: 10, dicePerLevel: 1,
+      half: true, damageType: radiant, moveFeet: 60, moveTime: action, triggers: [enter, endTurn, moved], whileInside: true, concentration: true, lasts: 60 }
+  rope-trick:
+    kind: spell
+    fields: { classes: [wizard], name: Rope Trick, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, lasts: 3600 }
+  plant-growth:
+    kind: spell
+    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, drag: 3, lasts: 31536000 }
+  private-sanctum:
+    kind: spell
+    fields: { classes: [wizard], name: Private Sanctum, level: 4, school: abjuration, form: area, shape: cube, size: 100, sizePerLevel: 100, range: 120, material: true, onAppear: false, seals: true,
+      castSeconds: 600, lasts: 86400 }
+  mislead:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Mislead, level: 5, school: illusion, form: special, reach: self, friendly: true, verbal: false, applies: invisible, endsOn: [offensiveAct],
+      concentration: true, lasts: 3600 }
+  passwall:
+    kind: spell
+    fields: { classes: [wizard], name: Passwall, level: 5, school: transmutation, form: own, range: 30, material: true, lasts: 3600 }
+  scrying:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Scrying, level: 5, school: divination, form: own, reach: self, material: true, save: wis, castSeconds: 600,
+      concentration: true, lasts: 600 }
+  secret-chest:
+    kind: spell
+    fields: { classes: [wizard], name: Secret Chest, level: 4, school: conjuration, form: own, reach: touch, material: true, lasts: 31536000 }
+  move-earth:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Move Earth, level: 6, school: transmutation, form: own, range: 120, material: true, concentration: true, lasts: 7200 }
+  programmed-illusion:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Programmed Illusion, level: 6, school: illusion, form: area, shape: cube, size: 30, range: 120, material: true, onAppear: false, lasts: 31536000 }
+  mirage-arcane:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, castSeconds: 600, lasts: 864000,
+      options: [mirage-arcane-hinder, mirage-arcane-smooth] }
+  mirage-arcane-hinder:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, leaves: difficult, lasts: 864000 }
+  mirage-arcane-smooth:
+    kind: spell
+    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, lasts: 864000 }
+  plane-shift:
+    kind: spell
+    fields: { classes: [cleric, druid, sorcerer, warlock, wizard], name: Plane Shift, level: 7, school: conjuration, form: own, reach: touch, material: true }
+  project-image:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Project Image, level: 7, school: illusion, form: area, shape: cube, size: 5, range: 2640000, material: true, illusory: true, sensor: true,
+      onAppear: false, moveFeet: 60, moveTime: action, concentration: true, lasts: 86400 }
+  reverse-gravity:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Reverse Gravity, level: 7, school: transmutation, form: area, shape: cylinder, size: 50, height: 100, range: 100, material: true, save: dex,
+      concentration: true, lasts: 60 }
+  prismatic-wall:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 6, chooses: true, shroud: heavy, undispellable: true,
+      triggers: [enter], onAppear: false, save: dex, lasts: 600 }
+  # Creatures, and what is done for and to them.
+  mending:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, sorcerer, wizard], name: Mending, level: 0, school: transmutation, form: special, reach: touch, material: true, castSeconds: 60 }
+  message:
+    kind: spell
+    fields: { classes: [bard, druid, sorcerer, wizard], name: Message, level: 0, school: transmutation, form: special, range: 120, verbal: false, material: true }
+  prestidigitation:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Prestidigitation, level: 0, school: transmutation, form: own, range: 10 }
+  purify-food-and-drink:
+    kind: spell
+    fields: { classes: [cleric, druid, paladin], name: Purify Food and Drink, level: 1, school: transmutation, form: own, range: 10, ritual: true }
+  pass-without-trace:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: self, friendly: true, material: true, checkBonus: 10, skills: [stealth],
+      concentration: true, lasts: 3600 }
+  prayer-of-healing:
+    kind: spell
+    fields: { classes: [cleric, paladin], name: Prayer of Healing, level: 2, school: abjuration, form: special, range: 30, targets: 5, somatic: false, friendly: true, dice: 2, die: 8, dicePerLevel: 1,
+      castSeconds: 600 }
+  phantom-steed:
+    kind: spell
+    fields: { classes: [wizard], name: Phantom Steed, level: 3, school: illusion, form: summon, range: 30, variants: [phantom-steed-stats], outlives: true, castSeconds: 60, ritual: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: phantom-steed-stats }
+  sending:
+    kind: spell
+    fields: { classes: [bard, cleric, wizard], name: Sending, level: 3, school: divination, form: own, material: true }
+  resilient-sphere:
+    kind: spell
+    fields: { classes: [wizard], name: Resilient Sphere, level: 4, school: abjuration, form: special, range: 30, material: true, save: dex, unwillingSave: true, concentration: true, lasts: 60 }
+  planar-ally:
+    kind: spell
+    fields: { classes: [cleric], name: Planar Ally, level: 6, school: conjuration, form: special, range: 60, castSeconds: 600 }
+  planar-binding:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Planar Binding, level: 5, school: abjuration, form: special, range: 60, material: true, component: true,
+      consumesComponent: true, save: cha, unwillingSave: true, types: [celestial, elemental, fey, fiend], castSeconds: 3600, lasts: 86400,
+      lastsBySlot: { "6": 864000, "7": 2592000, "8": 15552000, "9": 31622400 } }
+  reincarnate:
+    kind: spell
+    fields: { classes: [druid], name: Reincarnate, level: 5, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
+      longCast: true, deadWithin: 864000, needsBody: false, restoresParts: true }
+  seeming:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, lasts: 28800 }
+  resurrection:
+    kind: spell
+    fields: { classes: [bard, cleric], name: Resurrection, level: 7, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
+      longCast: true, deadWithin: 3153600000, restoresParts: true, neutralizesPoison: true, ordeal: 4 }
+  sequester:
+    kind: spell
+    fields: { classes: [wizard], name: Sequester, level: 7, school: transmutation, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true,
+      applies: invisible, endsOn: [anyDamage], lasts: 3153600000 }
+  shapechange:
+    kind: spell
+    fields: { classes: [druid, wizard], name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, material: true, component: true, variants: [wolf-stats], crLimit: true,
+      shapeKeeps: shapechange, concentration: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+  # What Phantom Steed calls: a Riding Horse with a Speed of 100 feet.
+  phantom-steed-stats:
+    kind: statBlock
+    fields: { name: Phantom Steed, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
+  # The Otherworldly Steed that Find Steed calls, as a level 2 slot makes it: one for each creature type.
+  steed-celestial-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Celestial)", creatureType: celestial, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+  steed-fey-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Fey)", creatureType: fey, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+  steed-fiend-stats:
+    kind: statBlock
+    fields: { name: "Otherworldly Steed (Fiend)", creatureType: fiend, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
