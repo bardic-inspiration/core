@@ -166,6 +166,30 @@ describe('an export', () => {
     expect(() => exportEntities(chosen, ['mira'])).toThrow(/overridden/);
   });
 
+  it('refuses a build in which a referee changed something, on export and on import (INV-2)', () => {
+    const refereed = scenarioDoc({ ...creation(), seats: { me: {}, dm: { referee: true } } });
+    const honest = plain(exportEntities(play(refereed, [[]]), ['mira']));
+    const rulings: ((match: Match) => void)[] = [
+      (match) => match.author('dm', [{ set: { id: 'mira', field: 'level', value: 20 } }]),
+      (match) => match.adjudicate('dm', 'mira', 'train', {}),
+    ];
+    for (const rule of rulings) {
+      const match = new Match(registry, load(refereed), 1);
+      match.advance();
+      rule(match);
+      choose(match, 'me', 'stop');
+      expect(match.advance()).toBeNull();
+      expect(() => exportEntities(match, ['mira'])).toThrow(/a referee/);
+      const forged = changed(honest, (doc) => {
+        doc.entities[0].fields.level = match.state.entities.mira.fields.level;
+        doc.build.steps[0].log = plain(match.log);
+      });
+      expect(issuesOf(() => load(quest(), { hero1: forged }))).toEqual([expect.objectContaining({
+        code: 'invalid', path: 'scenario.slots.hero1.build.steps.0', message: expect.stringContaining('a referee'),
+      })]);
+    }
+  });
+
   it('shares nothing with the match', () => {
     const doc = exportEntities(built, ['mira']);
     doc.entities[0].fields.level = 9;
@@ -384,6 +408,17 @@ describe('the links of an import', () => {
     expect(found(() => load(quest(), { hero1: both }, options, on))).toEqual([]);
     both.links = [];
     expect(found(() => load(quest(), { hero1: both }, options, on))).toEqual(['invalid scenario.slots.hero1.links']);
+  });
+});
+
+describe('a link of an export', () => {
+  it('is refused when given twice, whether or not its relation carries (INV-2)', () => {
+    // One that doesn't carry is refused first as one more than the steps left.
+    for (const [rel, code] of [['carries', 'duplicate'], ['knows', 'invalid']]) {
+      const at = mira.links.findIndex((link) => link.rel === rel);
+      const twice = changed(mira, (doc) => { doc.links.push(doc.links[at]); });
+      expect(imports(twice)).toEqual([`${code} scenario.slots.hero1.links.${mira.links.length}`]);
+    }
   });
 });
 
@@ -680,6 +715,29 @@ describe('a project', () => {
     expect(Object.keys(doc.slots!)).toEqual(['hero1']);
     expect(fill({ hero1: exportEntities(match, ['mira']) }).setup).toHaveLength(1);
     expect(found(() => fill({}))).toEqual(['invalid scenario.slots.hero1']);
+  });
+
+  it('refuses one with a fault that no character would mend (INV-2)', () => {
+    const refused = (extra: Record<string, unknown>) => {
+      put('scenarios/quest.yaml', quest(extra));
+      return found(() => loadProject(dir));
+    };
+    expect(refused({ slots: { hero1: null }, entities: [{ id: 'x', kind: 'dragon' }] })).toEqual(['schema scenario.slots.hero1']);
+    const bob = (fields: Record<string, unknown>) => ({ id: 'bob', kind: 'hero', fields: { seat: 'party', pos: [1, 1], ...fields } });
+    expect(refused({ entities: [bob({ hp: 999 })] })).toEqual(['invalid scenario.entities.bob']);
+    expect(refused({ entities: [bob({})], links: [{ rel: 'carries', from: 'bob', to: 'bob' }] })).toEqual(['type scenario.links.0.to']);
+    // No character can be a shared entity, so a missing one is missing.
+    expect(refused({ entities: [bob({})], links: [{ rel: 'knows', from: 'bob', to: 'nothing' }] })).toEqual(['unknown scenario.links.0.to']);
+  });
+
+  it('leaves a link that may name what a character brings until it is given one', () => {
+    const bob = { id: 'bob', kind: 'hero', fields: { seat: 'party', pos: [1, 1] } };
+    put('scenarios/quest.yaml', quest({ entities: [bob], links: [{ rel: 'rival', from: 'bob', to: 'mira' }, { rel: 'carries', from: 'mira', to: 'gear#9' }] }));
+    const { load: fill } = loadProject(dir).slotted.quest;
+    expect(found(() => fill({}))).toEqual(['invalid scenario.slots.hero1']);
+    // Given its character, a link that names nothing is refused.
+    const doc = exportEntities(play(scenarioDoc({ scenario: { id: 'creation' }, build: true, entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }] }), [[]]), ['mira']);
+    expect(found(() => fill({ hero1: doc }))).toEqual(['unknown scenario.links.1.to']);
   });
 
   it('refuses one with anything else wrong, and a second of the same id', () => {

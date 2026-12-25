@@ -407,3 +407,21 @@ describe('the schema of a module document', () => {
     expect(validators.module({ ...core(), module: {} })).toBe(false);
   });
 });
+
+describe('the paths a module declares', () => {
+  const calls = [
+    "size(reachable('walk', cell(0, 0), 5)) > 0",
+    "pathCost('walk', cell(0, 0), cell(1, 0)) > 0",
+    "size(pathCells('walk', cell(0, 0), cell(1, 0))) > 0",
+  ];
+  const ground = mod('ground', [], { space: { grid: 'square', width: 4, height: 4, paths: { walk: { cost: '1' } } } });
+  const peer = (requires: string[], value: string) => () => build(
+    manifest(['ground', 'peer']),
+    [ground, mod('peer', requires, { functions: { near: { type: 'bool', value } } })],
+  );
+
+  it.each(calls)('are reached only by a module that requires it: %s (INV-2)', (value) => {
+    expect(refusal(peer(['ground'], value))).toBe('');
+    expect(refusal(peer([], value))).toMatch(/module "peer" reaches path "walk", which module "ground" declares/);
+  });
+});

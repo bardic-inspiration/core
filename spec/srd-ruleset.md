@@ -422,7 +422,9 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 - **Paths.** The same functions are the `step`, `passable`, and `cost` of a
   [path](../docs/format.md#paths), `way`, that takes the mover and the mode,
   so a way costs what its steps cost. No rule asks `reachable` for a flyer: the
-  search would pass the [node limit](../docs/format.md#paths).
+  search would pass the [node limit](../docs/format.md#paths). `pathCost` and
+  `pathCells` for a flyer are for near targets, with a farthest cost: a far
+  target passes the limit too.
 - **Stairs.** From a space with a lowest cell in `stairs`, a creature may walk
   to the level above, over any side or corner, when it fits there and, with the
   same squares on a side, directly above where it stands. It walks back down the

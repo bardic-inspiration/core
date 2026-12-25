@@ -166,10 +166,12 @@ function mergeExtension(
         define(target, key, structuredClone(value));
         wrote(at);
       } else refuse('adds this');
-    } else if (/^functions\.[^.]+\.params$/.test(at) && !equal(existing, value) && isOpen(open, at, 'replace')) {
+    } else if (/^functions\.[^.]+\.params$/.test(at) && !equal(existing, value)) {
       // A call gives arguments by position, so a function's params are one list, and merging two would reorder it.
-      define(target, key, structuredClone(value));
-      wrote(at);
+      if (isOpen(open, at, 'replace')) {
+        define(target, key, structuredClone(value));
+        wrote(at);
+      } else refuse('replaces this');
     } else if (isObject(existing) && isObject(value)) {
       const added = isComposed(existing, at) ? onlyAdded(existing, value, at, prefix, issues) : value;
       mergeExtension(existing, added, open, at, prefix, issues, wrote);

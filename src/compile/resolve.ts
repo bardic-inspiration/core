@@ -163,7 +163,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (why) report('closed', path, why);
   };
   const refuseShared = (path: string, kind: string) => {
-    if (kinds.get(kind)?.shared) issue('invalid', path, `"${kind}" is a shared kind: nothing writes its fields or destroys it`);
+    if (kinds.get(kind)?.shared) issue('invalid', path, `"${kind}" is a shared kind: nothing creates or destroys one, writes its fields, or links from it`);
   };
   const reachName = (path: string, noun: string, name: string) => reach(path, `${noun} ${name}`, `${noun} "${name}"`);
   const reachMember = (path: string, kind: string, member: string, report?: Parameters<typeof reach>[3]) =>
@@ -796,6 +796,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       if (node.op === 'call') {
         const [called, given] = node.args as [string, Node[]];
         if (functions.has(called)) reach(path, `function ${called}`, `function "${called}"`, report);
+        // A path function names its path as a literal: any other argument is refused where the call is checked.
+        if ((PATH_FUNCTIONS as readonly string[]).includes(called) && typeof given[0]?.args === 'string') reach(path, `path ${given[0].args}`, `path "${given[0].args}"`, report);
         const kind = called === 'aware' && given.length === 2 ? kindOf(typeOf(given[0])) : undefined;
         if (kind !== undefined && typeof given[1].args === 'string') reachMember(path, kind, given[1].args, report);
       }
@@ -1569,6 +1571,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           return;
         }
         reachName(`${path}.create.kind`, 'kind', kind.name);
+        refuseShared(`${path}.create.kind`, kind.name);
         const given = (fx.create.fields ?? {}) as Record<string, Expr>;
         for (const name of Object.keys(given)) reachMember(`${path}.create.fields.${name}`, kind.name, name);
         const fields: Binding[] = [];
@@ -1598,6 +1601,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           issue('unknown', `${path}.${op}.rel`, `unknown relation "${spec.rel}"`);
           return;
         }
+        refuseShared(`${path}.${op}.from`, relation.from);
         out.push({
           op, rel: spec.rel,
           from: expr(spec.from, here(), `${path}.${op}.from`, [`kind.${relation.from}`]),

@@ -301,7 +301,7 @@ const SEAT: ValueType = { k: 'seat' };
 
 function refuseShared(registry: Registry, id: string, entity: { kind: string }): void {
   if (registry.kinds.get(entity.kind)!.shared) {
-    throw new RuleError('not-allowed', `"${id}" is of the shared kind ${entity.kind}: nothing writes or destroys it`);
+    throw new RuleError('not-allowed', `"${id}" is of the shared kind ${entity.kind}: nothing writes it, destroys it, or links from it`);
   }
 }
 const MAX_STEPS = 1_000_000;
@@ -851,6 +851,9 @@ export class Match {
     };
     for (const change of changes) {
       if ('create' in change) {
+        if (registry.kinds.get(change.create.kind)?.shared) {
+          throw new RuleError('not-allowed', `${change.create.kind} is a shared kind: play creates none`);
+        }
         const id = change.create.id ?? newEntityId(registry, scratch, change.create.kind);
         stage({ t: 'create', id, kind: change.create.kind, fields: instantiate(registry, world, scratch, change.create.kind, id, change.create.fields ?? {}) });
       } else if ('set' in change) {
@@ -887,6 +890,7 @@ export class Match {
         if (scratch.entities[link.from]?.kind !== relation.from || scratch.entities[link.to]?.kind !== relation.to) {
           throw new RuleError('invalid-value', `${link.rel} joins a ${relation.from} to a ${relation.to}`);
         }
+        refuseShared(registry, link.from, scratch.entities[link.from]);
         stage({ t: op, ...link });
       }
     }

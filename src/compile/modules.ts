@@ -201,6 +201,7 @@ export function mergeModules(
         if (!declare(section, `"${section}"`, section)) continue;
         authors.set(section, id);
         for (const layer of Object.keys(value.layers ?? {})) owners.set(`layer ${layer}`, id);
+        for (const path of Object.keys(value.paths ?? {})) owners.set(`path ${path}`, id);
         merged[section] = structuredClone(value);
       } else if (section === 'reactions') {
         for (const reaction of value) append((merged.reactions ??= []), reaction, 'reactions');

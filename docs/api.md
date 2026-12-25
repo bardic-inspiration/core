@@ -463,7 +463,11 @@ by `src/index.ts` or `src/kit.ts`):
   - a scenario with [character slots](format.md#character-slots) is in `slotted`
     and not in `scenarios`, as `{ doc, load(characters) }`. `load` gives the
     `Scenario`, with the project's maps, content and host. Anything wrong with it
-    beside its empty slots refuses the project.
+    beside its empty slots refuses the project. A scenario link that may name
+    what a character brings, and the checks of the entities it joins, wait for
+    `load`. Every other check of the scenario's own entities is made as the
+    scenario stands, so one that reads what a character brings some other way
+    (through `all`, say) refuses the project.
 - `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
   plays the same matrix as `simulate` across Node worker threads:
   - `setup` is a module URL or file path whose default export (`WorkerSetup`)
