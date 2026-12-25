@@ -284,7 +284,7 @@ describe('Dragon’s Breath', () => {
 describe('Dream', () => {
   it('leaves its messenger in a trance, Incapacitated with Speed 0', () => {
     const match = duel(['dream'], {}, {}, { entities: [], rolls: [] });
-    rule(match, 'a', 'beginCast', { spell: 'dream', rite: false, slot: 5, pool: 'slot' });
+    rule(match, 'a', 'beginCast', { spell: 'dream', via: '', rite: false, slot: 5, pool: 'slot' });
     expect(ongoing(match)[0].casting).toBe(true);
   });
   it('can terrify a sleeper, which takes 3d6 Psychic damage', () => {
