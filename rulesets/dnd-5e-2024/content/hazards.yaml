@@ -1,0 +1,131 @@
+# The Gameplay Toolbox's poisons, contagions and traps (SRD 5.2.1, pages 194 to 201), at levels 1 to 4. A scenario
+# places a trap and gives it its cells; its dice and DC at higher levels are fields it may give in their place.
+format: 4
+content: { id: hazards, version: 0.1.0, title: Hazards }
+ruleset: { id: dnd-5e-2024, version: 0.15.0 }
+entries:
+  assassins-blood:
+    kind: poison
+    fields: { name: "Assassin's Blood", form: ingested, price: 15000, dc: 10, dice: 1, die: 12, half: true, poisons: true, lasts: 86400 }
+  burnt-othur-fumes:
+    kind: poison
+    fields: { name: Burnt Othur Fumes, form: inhaled, price: 50000, dc: 13, dice: 3, repeatAt: start, repeatDice: 1, successes: 3 }
+  crawler-mucus:
+    kind: poison
+    fields: { name: Crawler Mucus, form: contact, price: 20000, dc: 13, poisons: true, linked: paralyzed, lasts: 60, endsAtTurnEnd: true }
+  essence-of-ether:
+    kind: poison
+    fields: { name: Essence of Ether, form: inhaled, price: 30000, dc: 15, poisons: true, linked: unconscious, lasts: 28800, wakes: true, shaken: true }
+  malice:
+    kind: poison
+    fields: { name: Malice, form: inhaled, price: 25000, dc: 15, poisons: true, linked: blinded, lasts: 3600 }
+  midnight-tears:
+    kind: poison
+    fields: { name: Midnight Tears, form: ingested, price: 150000, dc: 17, dice: 9, half: true, midnight: true }
+  oil-of-taggit:
+    kind: poison
+    fields: { name: Oil of Taggit, form: contact, price: 40000, dc: 13, poisons: true, linked: unconscious, lasts: 86400, wakes: true }
+  pale-tincture:
+    kind: poison
+    fields: { name: Pale Tincture, form: ingested, price: 25000, dc: 16, dice: 1, poisons: true, repeatAt: daily, repeatDice: 1, successes: 7, noHealing: true }
+  purple-worm-poison:
+    kind: poison
+    fields: { name: Purple Worm Poison, form: injury, price: 200000, dc: 21, dice: 10, half: true }
+  serpent-venom:
+    kind: poison
+    fields: { name: Serpent Venom, form: injury, price: 20000, dc: 11, dice: 3, half: true }
+  spiders-sting:
+    kind: poison
+    fields: { name: "Spider's Sting", form: injury, price: 20000, dc: 13, poisons: true, worse: unconscious, lasts: 3600, wakes: true, shaken: true }
+  torpor:
+    kind: poison
+    fields: { name: Torpor, form: ingested, price: 60000, dc: 15, poisons: true, lastsDice: 4, slows: true }
+  truth-serum:
+    kind: poison
+    fields: { name: Truth Serum, form: ingested, price: 15000, dc: 11, poisons: true, lasts: 3600, honest: true }
+  wyvern-poison:
+    kind: poison
+    fields: { name: Wyvern Poison, form: injury, price: 120000, dc: 14, dice: 7, half: true }
+
+  # A dose of each, as a vial or a meal holds it.
+  assassins-blood-dose:
+    kind: item
+    fields: { name: "Assassin's Blood", consumable: true, toxin: [assassins-blood], price: 15000 }
+  burnt-othur-fumes-dose:
+    kind: item
+    fields: { name: Burnt Othur Fumes, consumable: true, toxin: [burnt-othur-fumes], price: 50000 }
+  crawler-mucus-dose:
+    kind: item
+    fields: { name: Crawler Mucus, consumable: true, toxin: [crawler-mucus], price: 20000 }
+  essence-of-ether-dose:
+    kind: item
+    fields: { name: Essence of Ether, consumable: true, toxin: [essence-of-ether], price: 30000 }
+  malice-dose:
+    kind: item
+    fields: { name: Malice, consumable: true, toxin: [malice], price: 25000 }
+  midnight-tears-dose:
+    kind: item
+    fields: { name: Midnight Tears, consumable: true, toxin: [midnight-tears], price: 150000 }
+  oil-of-taggit-dose:
+    kind: item
+    fields: { name: Oil of Taggit, consumable: true, toxin: [oil-of-taggit], price: 40000 }
+  pale-tincture-dose:
+    kind: item
+    fields: { name: Pale Tincture, consumable: true, toxin: [pale-tincture], price: 25000 }
+  purple-worm-poison-dose:
+    kind: item
+    fields: { name: Purple Worm Poison, consumable: true, toxin: [purple-worm-poison], price: 200000 }
+  serpent-venom-dose:
+    kind: item
+    fields: { name: Serpent Venom, consumable: true, toxin: [serpent-venom], price: 20000 }
+  spiders-sting-dose:
+    kind: item
+    fields: { name: "Spider's Sting", consumable: true, toxin: [spiders-sting], price: 20000 }
+  torpor-dose:
+    kind: item
+    fields: { name: Torpor, consumable: true, toxin: [torpor], price: 60000 }
+  truth-serum-dose:
+    kind: item
+    fields: { name: Truth Serum, consumable: true, toxin: [truth-serum], price: 15000 }
+  wyvern-poison-dose:
+    kind: item
+    fields: { name: Wyvern Poison, consumable: true, toxin: [wyvern-poison], price: 120000 }
+
+  cackle-fever:
+    kind: contagion
+    fields: { name: Cackle Fever, hosts: [humanoid], immuneTags: [gnome], dc: 10, incubationDie: 4, fatigue: true, laughter: true, cureDc: 13, cureSaves: 3, immunity: 31536000, spreadFeet: 10, spreadDc: 10 }
+  sewer-plague:
+    kind: contagion
+    fields: { name: Sewer Plague, hosts: [humanoid], dc: 11, incubationDie: 4, fatigue: true, daily: true, cureDc: 11, weakness: true, restless: true }
+  sight-rot:
+    kind: contagion
+    fields: { name: Sight Rot, hosts: [beast, humanoid], dc: 15, blinds: true, touchDc: 15, magicEnds: true, ointmentCures: 259200 }
+
+  collapsing-roof:
+    kind: trap
+    fields: { name: Collapsing Roof, form: area, trigger: wire, dc: 13, dice: 2, die: 10, damageType: bludgeoning, rubble: true, findDc: 11 }
+  falling-net:
+    kind: trap
+    fields: { name: Falling Net, form: net, trigger: wire, dc: 10, escapeDc: 10, netAc: 10, netHp: 5, findDc: 11 }
+  fire-casting-statue:
+    kind: trap
+    fields: { name: Fire-Casting Statue, form: area, trigger: plate, dc: 15, dice: 2, die: 10, damageType: fire, resets: true, magical: true, findDc: 15, glyphDc: 10, meaningDc: 15 }
+  hidden-pit:
+    kind: trap
+    fields: { name: Hidden Pit, form: pit, trigger: lid, findDc: 15, findSkill: investigation }
+  spiked-pit:
+    kind: trap
+    fields: { name: Spiked Pit, form: pit, trigger: lid, findDc: 15, findSkill: investigation, spikeDice: 2, spikeDie: 8 }
+  poisoned-darts:
+    kind: trap
+    fields: { name: Poisoned Darts, form: darts, trigger: plate, dc: 13, dice: 1, die: 6, damageType: poison, resets: true, most: 3, findDc: 15, holesDc: 15 }
+  poisoned-needle:
+    kind: trap
+    fields: { name: Poisoned Needle, form: needle, trigger: lock, saveAbility: con, dc: 11, dice: 1, die: 10, damageType: poison, poisonLasts: 3600, findDc: 15, pickDc: 15 }
+  rolling-stone:
+    kind: trap
+    fields: { name: Rolling Stone, form: stone, trigger: plate, dc: 15, dice: 10, die: 10, damageType: bludgeoning, speed: 60, initiativeBonus: 8, findDc: 15, findSkill: investigation }
+  # The stone itself, which a scenario places beside its trap and names in the trap's `body`.
+  stone-orb:
+    kind: thing
+    fields: { name: Stone, material: stone, size: large, toughness: 100, threshold: 10 }
