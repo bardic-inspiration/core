@@ -12,7 +12,7 @@
 # live hands to every player until the pot is paid. A folded hand is never shown.
 # Every hand's reports are withdrawn, and forgotten, when the hand is over.
 format: 4
-ruleset: { id: holdem, version: 0.5.2, title: Texas Hold 'Em (no-limit) }
+ruleset: { id: holdem, version: 0.5.3, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 # A map of it has a place for the board and the pot, for whoever draws it.
@@ -25,14 +25,13 @@ uses:
   - { pattern: deck }
   # No limit: the least raise is the size of the last one, and the most is all in.
   - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
+  # The best five of the two hole cards and the board.
+  - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
+  # An odd chip goes to the first of the tied hands left of the button.
+  - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
 
 enums:
   street: [preflop, flop, turn, river, showdown, done]
-
-tables:
-  # Place values that pack a hand's five tie-breakers into one number, base 15.
-  place: [50625, 3375, 225, 15, 1]
-  category: [high card, pair, two pair, three of a kind, straight, flush, full house, four of a kind, straight flush]
 
 globals:
   smallBlind: int
@@ -56,62 +55,6 @@ kinds:
         # What an engine's view of a seat shows. No offer or score can read it.
         visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
     derived:
-      cards: { type: list<int>, value: "self.hole + game.board" }
-      counts:
-        type: list<int>
-        doc: How many cards of each rank are held, indexed by rank (2 to 14).
-        value: "range(15).map(r, self.cards.filter(c, c / 4 + 2 == r).size())"
-      groups:
-        type: list<int>
-        doc: The ranks held, the most copies first and then the highest, padded with zeros.
-        value: >-
-          cel.bind(held, range(15).filter(r, self.counts[r] > 0),
-            sortBy(held, held.map(r, -(self.counts[r] * 100 + r))) + [0, 0, 0, 0, 0])
-      flush:
-        type: list<int>
-        doc: The ranks in a suit that holds five or more cards, highest first. Empty without a flush.
-        value: >-
-          cel.bind(ranks, self.cards.filter(c, self.cards.filter(d, d % 4 == c % 4).size() >= 5).map(c, c / 4 + 2),
-            sortBy(ranks, ranks.map(r, -r)))
-      straight:
-        type: int
-        doc: The top rank of the best straight, or 0. The ace also plays low.
-        value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, self.counts[h - k == 1 ? 14 : h - k] > 0))).max()"
-      straightFlush:
-        type: int
-        value: "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, (h - k == 1 ? 14 : h - k) in self.flush))).max()"
-      category:
-        type: int
-        doc: The kind of hand, as an index into tables.category.
-        value: >-
-          cel.bind(most, self.counts[self.groups[0]], cel.bind(next, self.counts[self.groups[1]],
-            self.straightFlush > 0 ? 8
-            : most == 4 ? 7
-            : most == 3 && next >= 2 ? 6
-            : self.flush.size() > 0 ? 5
-            : self.straight > 0 ? 4
-            : most == 3 ? 3
-            : most == 2 && next == 2 ? 2
-            : most == 2 ? 1
-            : 0))
-      kickers:
-        type: list<int>
-        doc: The five numbers that break a tie between two hands of the same category, most important first.
-        value: >-
-          cel.bind(g, self.groups,
-            self.category == 8 ? [self.straightFlush, 0, 0, 0, 0]
-            : self.category == 7 ? [g[0], ([0] + range(15).filter(r, self.counts[r] > 0 && r != g[0])).max(), 0, 0, 0]
-            : self.category == 6 ? [g[0], g[1], 0, 0, 0]
-            : self.category == 5 ? range(5).map(i, self.flush[i])
-            : self.category == 4 ? [self.straight, 0, 0, 0, 0]
-            : self.category == 3 ? [g[0], g[1], g[2], 0, 0]
-            : self.category == 2 ? [g[0], g[1], ([0] + range(15).filter(r, self.counts[r] > 0 && r != g[0] && r != g[1])).max(), 0, 0]
-            : self.category == 1 ? [g[0], g[1], g[2], g[3], 0]
-            : [g[0], g[1], g[2], g[3], g[4]])
-      hand:
-        type: int
-        doc: The best five-card hand as one number. A higher number beats a lower one; equal numbers split.
-        value: "self.category * 759375 + range(5).map(i, self.kickers[i] * tables.place[i]).sum()"
       strength:
         type: int
         doc: A rough 0 to 100 reading of the hand so far, for behaviors to weigh. It reads the hole cards, so the rules report it to its owner alone, in the `strength` report.
@@ -144,9 +87,6 @@ reports:
   hands:
     # One live hand shown at a contested showdown, told to every player. Keyed by the player, it is withdrawn and forgotten once the pot is paid.
     fields: { player: string, cards: "list<int>" }
-
-signals:
-  pot.win: { params: { player: player, amount: int }, doc: "A pot or a side pot goes to a player." }
 
 procedures:
   dealHand:
@@ -216,12 +156,9 @@ procedures:
 
   showdown:
     doc: >-
-      Awards the pot. Chips are paid out a layer at a time, from the smallest
-      amount any remaining player put in: each layer is a main or side pot,
-      and goes to the best hand among those who paid into it. A player left
-      alone in a layer takes it without showing.
+      Shows the live hands when more than one is left, pays the pot, and takes
+      back everything the hand told.
     do:
-      - let: { n: "all.player.size()" }
       # A contested showdown turns the live hands face up for every player, and a folded hand stays face down.
       - if: "all.player.filter(p, !p.folded).size() > 1"
         then:
@@ -233,31 +170,7 @@ procedures:
                 in: "all.player.filter(p, !p.folded)"
                 do:
                   - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.hole } }
-      - while: "all.player.exists(p, !p.folded && p.committed > 0)"
-        do:
-          - let: { live: "all.player.filter(p, !p.folded && p.committed > 0)" }
-          - let: { level: "live.map(p, p.committed).min()" }
-          - let:
-              share: "all.player.map(p, min(p.committed, level)).sum()"
-              best: "live.size() == 1 ? 0 : live.map(p, p.hand).max()"
-          # Tied hands split; an odd chip goes to the first of them left of the button.
-          - let:
-              winners: >-
-                live.size() == 1 ? live
-                  : cel.bind(tied, live.filter(p, p.hand == best), sortBy(tied, tied.map(p, (p.chair - game.button - 1 + n) % n)))
-          - each: player
-            in: all.player
-            do:
-              - set: { player.committed: "max(0, player.committed - level)" }
-          - each: i
-            in: "range(winners.size())"
-            do:
-              - let:
-                  winner: "winners[i]"
-                  amount: "floorDiv(share, winners.size()) + (i < share % winners.size() ? 1 : 0)"
-              - set: { winner.chips: "winner.chips + amount" }
-              - emit: pot.win
-                with: { player: winner, amount: amount }
+      - call: awardPots
       # The pot is paid: every report of the hand is taken back before anything else happens.
       - each: watcher
         in: all.player

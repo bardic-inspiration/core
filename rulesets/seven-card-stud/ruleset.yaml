@@ -1,0 +1,267 @@
+# Seven-card stud, fixed-limit. Each player antes and is dealt two cards face
+# down and one face up. The lowest card showing must bring it in, and on every
+# later street the best hand showing acts first. Three more cards come face up
+# and the last face down, with a round of betting after each. Cards are the
+# integers 0 to 51: rank is `c / 4 + 2` (2 up to the ace at 14) and suit is
+# `c % 4`, clubs, diamonds, hearts, spades, which is also the order that breaks
+# a tie for the bring-in.
+#
+# Who knows what. A player's up cards are a public field, so everyone at the
+# table reads them, and the hand they show is derived from them. The down cards
+# are private, told to their owner alone. A hand that folds turns its up cards
+# over: the field is emptied, and what the others saw of it is left in their
+# recall (`dead`), never in what they are told now. What the table knows about
+# the betting (the street's limit, the raises made) is in public globals.
+format: 4
+ruleset: { id: seven-card-stud, version: 0.1.0, title: Seven-card stud (fixed-limit) }
+
+uses:
+  - { pattern: deck }
+  # The hand a player holds, and the hand a player shows.
+  - { pattern: pokerHand, with: { kind: player, cards: "self.down + self.up + game.board" } }
+  - { pattern: pokerHand, with: { kind: player, cards: "self.up", of: Up } }
+  - pattern: bettingRound
+    with:
+      kind: player
+      # A bet below the street's limit, such as the bring-in, is completed to the limit. A raise is at least the last one.
+      min: "reports.bets[0].fields.bet < game.limit ? game.limit : reports.bets[0].fields.bet + max(reports.bets[0].fields.minRaise, game.limit)"
+      # `top` is above `limit` only on fourth street with a pair showing.
+      max: "reports.bets[0].fields.bet == 0 ? game.top : reports.bets[0].fields.bet < game.limit ? game.limit : reports.bets[0].fields.bet + game.top"
+      step: game.small
+      canRaise: "game.raises < game.cap"
+  # An odd chip goes to the tied hand that holds the highest card, by rank and then by suit.
+  - { pattern: pots, with: { kind: player, score: "p.hand", odd: "-(p.down + p.up).max()" } }
+
+enums:
+  street: [third, fourth, fifth, sixth, seventh, showdown, done]
+
+globals:
+  ante: int
+  bringIn: int
+  small: { type: int, public: true, doc: The bet on third and fourth street. }
+  big: { type: int, public: true, doc: The bet from fifth street on. }
+  cap: { type: int, default: 4, public: true, doc: "The bets and raises allowed on one street: a bet and three raises." }
+  hand: { type: int, default: 0, doc: Hands dealt so far. }
+  street: { type: street, default: done }
+  # The kit's count of the street's bets and raises, made public so that the cap can be read.
+  raises: { type: int, public: true }
+  limit: { type: int, default: 0, public: true, doc: The size of a bet on this street. }
+  top: { type: int, default: 0, public: true, doc: The largest bet or raise allowed on this street. }
+  board: { type: list<int>, default: [], public: true, doc: "A last card dealt face up for everyone, when the deck cannot give each player one." }
+
+kinds:
+  player:
+    public: true
+    agent:
+      seat: seat
+    fields:
+      seat: { type: seat, public: true }
+      up: { type: list<int>, default: [], public: true, doc: The cards a player shows. Emptied when the hand folds. }
+      down:
+        type: list<int>
+        default: []
+        doc: "The cards a player holds face down. Private: only the `down` report tells them, to their owner, and a contested showdown shows the live ones."
+        visible: "viewer == self || (game.street == 'showdown' && !self.folded)"
+    derived:
+      strength:
+        type: int
+        doc: A rough 0 to 100 reading of the hand so far. It reads the down cards, so the rules report it to its owner alone.
+        value: >-
+          cel.bind(n, self.cards.size(), cel.bind(top, self.groups[0],
+            cel.bind(suited, range(4).map(s, self.cards.filter(c, c % 4 == s).size()).max(),
+              self.category >= 4 ? 88 + self.category
+              : self.category == 3 ? 84
+              : self.category == 2 ? 58 + top
+              : self.category == 1 ? (n <= 4 ? 38 : 26) + top * 2
+              : (suited + 7 - n >= 5 && suited >= (n == 3 ? 3 : 4) ? 30 : 5) + top)))
+    checks:
+      - { that: "self.down.size() <= 3 && self.up.size() <= 4", message: a player holds at most three cards down and four up }
+      - { that: "all.player.size() <= 8", message: at most eight players sit at a table }
+
+reports:
+  down:
+    # A player's own down cards, told to that player alone, when they are dealt.
+    fields: { cards: "list<int>" }
+  strength:
+    # The player's own reading of their hand, told to that player alone and renewed on every street.
+    recall: false
+    fields: { value: int, hand: int }
+  hands:
+    # The down cards of one live hand at a contested showdown, told to every player. Keyed by the player.
+    fields: { player: string, cards: "list<int>" }
+  dead:
+    # The up cards a folded hand showed. Keyed by the player, told to each other player and withdrawn at once: it is recalled, and not current.
+    fields: { cards: "list<int>" }
+
+procedures:
+  ante:
+    doc: Moves a player's ante into the pot. It is no part of the stake.
+    params: { player: player, amount: int }
+    do:
+      - set: { player.chips: "player.chips - amount", player.committed: "player.committed + amount" }
+
+  tellHand:
+    doc: Tells a player their own down cards and what the hand is worth.
+    params: { player: player }
+    do:
+      - observe: { to: player, report: down, key: "'down'", with: { cards: player.down } }
+      - observe: { to: player, report: strength, key: "'strength'", with: { value: player.strength, hand: player.hand } }
+
+  dealHand:
+    doc: Takes the antes, deals two cards down and one up, and asks the lowest card showing to bring it in.
+    do:
+      - set: { game.street: "'third'", game.hand: "game.hand + 1" }
+      - call: shuffle
+      - set: { game.board: "[]", game.limit: game.small, game.top: game.small }
+      - each: player
+        in: all.player
+        do:
+          # A player with no chips sits the hand out.
+          - set: { player.down: "[]", player.up: "[]", player.committed: 0, player.folded: "player.chips == 0" }
+      - let: { n: "all.player.size()" }
+      - let: { order: "cel.bind(seated, all.player.filter(p, !p.folded), sortBy(seated, seated.map(p, p.chair)))" }
+      - each: player
+        in: order
+        do:
+          - call: ante
+            with: { player: player, amount: "min(player.chips, game.ante)" }
+      - each: round
+        in: range(3)
+        do:
+          - each: player
+            in: order
+            do:
+              - call: draw
+                as: { card: card }
+              - if: "round < 2"
+                then:
+                  - set: { player.down: "player.down + [card]" }
+                else:
+                  - set: { player.up: "player.up + [card]" }
+      - each: player
+        in: order
+        do:
+          - call: tellHand
+            with: { player: player }
+      # Completing the bring-in to the small bet is a full raise, so it reopens the betting.
+      - call: newRound
+        with: { minRaise: "game.small - game.bringIn", last: 0 }
+      # The lowest card showing brings it in: the suit breaks a tie, so it is the lowest number. A player who is
+      # all in for the ante cannot, and the forced bet passes to the left.
+      - if: "order.filter(p, p.canAct).size() > 1"
+        then:
+          - let: { low: "sortBy(order, order.map(p, p.up[0])).first()" }
+          - let: { forced: "cel.bind(able, order.filter(p, p.canAct), sortBy(able, able.map(p, (p.chair - low.chair + n) % n)).first())" }
+          - observe: { to: forced, report: bets, key: "'bets'", with: { bet: game.bet, minRaise: game.minRaise } }
+          - prompt: { agent: forced, offer: [bringIn, raise] }
+          - set: { game.last: forced.chair }
+
+  nextStreet:
+    doc: Deals the street's card to every live hand, and opens the betting with the best hand showing.
+    params: { street: street }
+    do:
+      - set: { game.street: street }
+      - let: { n: "all.player.size()" }
+      - let: { live: "cel.bind(l, all.player.filter(p, !p.folded), sortBy(l, l.map(p, p.chair)))" }
+      - if: "game.deck.size() < live.size()"
+        then:
+          # Too few cards for one each: one is dealt face up, and it is everyone's.
+          - call: draw
+            as: { card: card }
+          - set: { game.board: "[card]" }
+        else:
+          - each: player
+            in: live
+            do:
+              - call: draw
+                as: { card: card }
+              - if: "street == 'seventh'"
+                then:
+                  - set: { player.down: "player.down + [card]" }
+                else:
+                  - set: { player.up: "player.up + [card]" }
+      - each: player
+        in: live
+        do:
+          - call: tellHand
+            with: { player: player }
+      # On fourth street a pair showing lets anyone bet the big bet.
+      - let: { paired: "street == 'fourth' && live.exists(p, p.categoryUp > 0)" }
+      - set:
+          game.limit: "street == 'fourth' ? game.small : game.big"
+          game.top: "street == 'fourth' && !paired ? game.small : game.big"
+      # The best hand showing acts first, and the nearest to the dealer's left of two that tie.
+      - let: { first: "sortBy(live, live.map(p, p.chair - p.handUp * n)).first()" }
+      - call: newRound
+        with: { minRaise: game.limit, last: "(first.chair - 1 + n) % n" }
+
+  turnDown:
+    doc: >-
+      Turns over the cards showing in the hands that folded in the round just ended. Each other player recalls them
+      (`dead`), and no longer sees them.
+    do:
+      - each: folded
+        in: "all.player.filter(p, p.folded && p.up.size() > 0)"
+        do:
+          - each: watcher
+            in: "all.player.filter(p, p.id != folded.id)"
+            do:
+              - observe: { to: watcher, report: dead, key: folded.id, with: { cards: folded.up } }
+              - withdraw: { to: watcher, report: dead, key: folded.id }
+          - set: { folded.up: "[]" }
+
+  showdown:
+    doc: Shows the live hands when more than one is left, pays the pot, and takes back everything the hand told.
+    do:
+      - if: "all.player.filter(p, !p.folded).size() > 1"
+        then:
+          - set: { game.street: "'showdown'" }
+          - each: watcher
+            in: all.player
+            do:
+              - each: shown
+                in: "all.player.filter(p, !p.folded)"
+                do:
+                  - observe: { to: watcher, report: hands, key: shown.id, with: { player: shown.id, cards: shown.down } }
+      - call: awardPots
+      - set: { game.board: "[]" }
+      - each: watcher
+        in: all.player
+        do:
+          - withdraw: { to: watcher, report: hands }
+          - forget: { to: watcher, report: hands }
+          - withdraw: { to: watcher, report: down }
+          - forget: { to: watcher, report: down }
+          - withdraw: { to: watcher, report: strength }
+          - withdraw: { to: watcher, report: bets }
+          - forget: { to: watcher, report: dead }
+
+intents:
+  bringIn:
+    doc: The forced bet of the lowest card showing. It may `raise` to the full bet instead.
+    actor: player
+    effects:
+      - call: pay
+        with: { player: actor, amount: "min(actor.chips, game.bringIn)" }
+      - set: { game.bet: game.bringIn, actor.acted: true }
+
+flow:
+  # The scenario says when the match ends; the ruleset only knows how to play a hand.
+  - while: true
+    do:
+      - call: dealHand
+      - call: bettingRound
+      - call: turnDown
+      - each: street
+        in: "['fourth', 'fifth', 'sixth', 'seventh']"
+        do:
+          - if: "all.player.filter(p, !p.folded).size() > 1"
+            then:
+              - call: nextStreet
+                with: { street: street }
+              - call: bettingRound
+              - call: turnDown
+      - call: showdown
+      - set: { game.street: "'done'" }
+      - validate: true
+      - evaluateEnd: hand
