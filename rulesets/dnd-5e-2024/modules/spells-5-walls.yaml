@@ -60,7 +60,7 @@ reactions:
         do:
           - set: { work.hit: "work.hit + [creature.id]" }
           - call: savingThrow
-            with: { creature: creature, ability: "'con'", dc: work.caster.spellDc }
+            with: { creature: creature, ability: "'con'", dc: work.spellDc }
             as: { saved: saved }
           - roll: { as: cold, n: "work.spell.chills + max(0, work.level - work.spell.level)", d: 6 }
           - call: harm

@@ -375,6 +375,14 @@ describe('Warding Bond', () => {
     expect([lost(match, 'b'), lost(match, 'a')]).toEqual([4, 4]);
   });
 
+  it("deals the caster its share as the same type, which its own Resistance halves", () => {
+    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] }, { fields: { castsAs: 5, resists: ['fire'] } });
+    cast(match, 'warding-bond');
+    rule(match, 'b', 'hurt', { amount: 8, damageType: 'fire' });
+    rollSaves(match);
+    expect([lost(match, 'b'), lost(match, 'a')]).toEqual([4, 2]);
+  });
+
   it('ends when its caster drops to 0 Hit Points or they part by more than 60 feet', () => {
     const match = bonded();
     rule(match, 'a', 'hurt', { amount: 100, damageType: 'fire' });

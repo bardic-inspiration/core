@@ -397,15 +397,21 @@ reactions:
           - call: takeNumbers
             with: { caster: actor, from: before, numbers: numbers }
   - on: creature.stepping
-    doc: One caught in the water moves only by swimming, and by strength.
+    doc: One caught in the water moves only by swimming, and by strength against each wave it is in.
     when: "mover.inWave"
     do:
-      - call: abilityTest
-        with: { creature: mover, ability: "'str'", skills: "['athletics']", dc: "all.ongoing.filter(w, w.heading.size() > 0)[0].caster.spellDc", advantage: false, disadvantage: false }
-        as: { swam: success }
-      - if: "!swam"
-        then:
-          - let: { barred: true }
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.heading.size() > 0 && w.surge > 0 && inWall(mover.pos, w.origin, w.heading, w.front, w.surge))
+        do:
+          - if: "!barred"
+            then:
+              - call: abilityTest
+                with: { creature: mover, ability: "'str'", skills: "['athletics']", dc: work.spellDc, advantage: false, disadvantage: false }
+                as: { swam: success }
+              - if: "!swam"
+                then:
+                  - let: { barred: true }
   - on: creature.entered
     when: "creature.inWave"
     do:
@@ -548,7 +554,6 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - let: { m: "1" }
       - each: casting
         in: "all.ongoing.filter(w, w.caster == actor && w.casting && w.pending == 0 && w.spell.id == 'tsunami')"
         do:

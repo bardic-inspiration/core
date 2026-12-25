@@ -51,6 +51,8 @@ kinds:
       fleeting: { type: bool, default: false, doc: It ends with the turn. }
       dipped: { type: bool, default: false, carry: true, doc: "Its creature has gone through a liquid's surface." }
       honest: { type: bool, default: false, doc: Its creature can't deliberately lie. }
+      owed: { type: list<int>, default: [], carry: true, doc: What the other end of a bond has yet to take of the blow in hand. }
+      owedTypes: { type: list<damageType>, default: [], carry: true, doc: And the type of each part. }
 
   creature:
     fields:
@@ -315,14 +317,29 @@ reactions:
         do:
           - call: endSpell
             with: { work: old }
-  - on: damage.landed
-    when: "target.effects.size() > 0"
+  - on: wound.taken
+    doc: The caster's share is noted by type as the bonded creature takes it.
+    when: "target.effects.size() > 0 && amount > 0"
     do:
       - each: link
         in: "target.effects.filter(e, e.gives.exists(s, s.bond) && e.source != target)"
         do:
-          - call: harm
-            with: { by: target, target: link.source, amount: amount, damageType: "'force'" }
+          - set: { link.owed: "link.owed + [amount]", link.owedTypes: "link.owedTypes + [damageType]" }
+  - on: damage.landed
+    doc: And is taken as one blow, of the same amounts and types.
+    when: "target.effects.size() > 0"
+    do:
+      - each: link
+        in: "target.effects.filter(e, e.owed.size() > 0)"
+        do:
+          - let: { owed: link.owed, types: link.owedTypes, payer: link.source }
+          - set: { link.owed: "[]", link.owedTypes: "[]" }
+          - each: i
+            in: "range(owed.size())"
+            do:
+              - set: { game.anotherType: "i < owed.size() - 1", game.sameHit: "i > 0" }
+              - call: harm
+                with: { by: target, target: payer, amount: "owed[i]", damageType: "types[i]" }
   - on: hp.empty
     when: "game.ongoings > 0"
     do:
@@ -486,7 +503,7 @@ reactions:
     when: "work.spell.truth"
     do:
       - call: savingThrow
-        with: { creature: target, ability: work.spell.save, dc: work.caster.spellDc }
+        with: { creature: target, ability: work.spell.save, dc: work.spellDc }
         as: { saved: saved }
       - observe: { to: work.caster, report: veracity, key: target.id, with: { who: target.id, saved: saved } }
       - if: "!saved && !target.effects.exists(e, e.upheldBy.exists(u, u.id == work.id))"
