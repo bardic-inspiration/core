@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-spells-5: [core, equipment, combat, magic]
+spells-5: [core, equipment, combat, magic, lasting, zones, walls, spell-move, spell-rules, spellcraft, wards, revival, item-powers]

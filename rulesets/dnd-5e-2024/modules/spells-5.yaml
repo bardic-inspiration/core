@@ -1,5 +1,720 @@
-# Empty: #329 fills it.
+# The rules of one spell, or of a few alike, for the spells from Shocking Grasp to Zone of Truth: the small ones. Each
+# hangs on a signal and on a field of its own, so a match that casts none of them pays only for the guard. The larger
+# ones have modules of their own.
 format: 4
 module: { id: spells-5, title: "Spells, Shocking Grasp to Zone of Truth" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, lasting, zones, walls, spell-move, spell-rules, spellcraft, wards, revival, item-powers]
+
+globals:
+  drainFrom: { type: int, default: 0, doc: "The Hit Points a draining spell's target had before its damage." }
+  hushes: { type: int, default: 0, doc: How many areas of silence are on the map. }
+
+kinds:
+  spell:
+    fields:
+      noOpportunity: { type: bool, default: false, public: true, doc: What it hits can't make Opportunity Attacks until its next turn. }
+      hush: { type: bool, default: false, public: true, doc: "No sound is made in its area, and what is wholly inside is Deafened." }
+      drowses: { type: bool, default: false, public: true, doc: "It Incapacitates, and a second failed save makes the sleep real." }
+      stays: { type: bool, default: false, public: true, doc: The condition it leaves outlives the spell. }
+      holdsFor: { type: int, default: 0, public: true, doc: "Seconds its effect lasts, whatever becomes of the casting, or 0." }
+      breaksFocus: { type: bool, default: false, public: true, doc: A failed save also breaks Concentration. }
+      fleeting: { type: bool, default: false, public: true, doc: Its effect ends with the turn it is given in. }
+      saveBonus: { type: int, default: 0, public: true, doc: Added to the saving throws in `saveBonusTo` while it lasts. }
+      saveBonusTo: { type: list<ability>, default: [], public: true, doc: "The saving throws `saveBonus` changes, or all when empty." }
+      oneOf: { type: bool, default: false, public: true, doc: "On its turns the creature has an action or a Bonus Action, not both." }
+      oneAttack: { type: bool, default: false, public: true, doc: Its Attack action gives one attack. }
+      somaticFails: { type: int, default: 0, public: true, doc: The percent chance that a spell with a Somatic component fails. }
+      resaveEnd: { type: bool, default: false, public: true, doc: "What it affects saves at the end of each of its turns, and a success ends all of it." }
+      resaveDice: { type: int, default: 0, public: true, doc: Damage dice a failed `resaveEnd` save deals. }
+      stabilizes: { type: bool, default: false, public: true }
+      explodes: { type: bool, default: false, public: true, doc: "Each die that rolls its highest adds another, up to the spellcasting modifier." }
+      stepDice: { type: int, default: 0, public: true, doc: Damage dice a creature takes for each 5 feet it moves into or within its area. }
+      dispelsGloom: { type: bool, default: false, public: true, doc: It ends the Darkness of spells in its area. }
+      shovesObjects: { type: int, default: 0, public: true, doc: Feet it pushes the objects wholly in its area. }
+      atOnce: { type: int, default: 0, public: true, doc: "How many castings of it may be active at once, or 0 for any number." }
+      strikesWith: { type: bool, default: false, public: true, doc: Its caster makes one attack with a weapon using its spellcasting ability. }
+      drains: { type: bool, default: false, public: true, doc: Its caster regains half the damage it deals. }
+      bond: { type: bool, default: false, public: true, doc: Its caster takes what the creature takes. }
+      breathesWater: { type: bool, default: false, public: true }
+      walksWater: { type: bool, default: false, public: true }
+      truth: { type: bool, default: false, public: true, doc: One who fails its save in the area can't deliberately lie. }
+      speaksBeasts: { type: bool, default: false, public: true }
+      burns: { type: bool, default: false, public: true, doc: Fire burns its area away in a round. }
+      unanchored: { type: bool, default: false, public: true, doc: It collapses unless it lies on a floor or against something solid. }
+
+  effect:
+    fields:
+      hobbled: { type: bool, default: false, doc: "It stops Opportunity Attacks until its creature's next turn." }
+      drowsy: { type: bool, default: false, carry: true, doc: A second failed save puts its creature to sleep. }
+      fleeting: { type: bool, default: false, doc: It ends with the turn. }
+      dipped: { type: bool, default: false, carry: true, doc: "Its creature has gone through a liquid's surface." }
+      honest: { type: bool, default: false, doc: Its creature can't deliberately lie. }
+
+  creature:
+    fields:
+      questionedWait: { type: int, default: 0, carry: true, doc: "Seconds before Speak with Dead can question its corpse again." }
+    derived:
+      noOpportunity: { sources: { struck: "self.effects.size() > 0 && self.effects.exists(e, e.hobbled)" } }
+      beastSpeech: { sources: { spells: "self.boons.exists(b, b.speaksBeasts)" } }
+      breathesWater: { sources: { spells: "self.boons.exists(b, b.breathesWater)" } }
+      surfaceWalker: { sources: { spells: "self.effects.size() > 0 && !self.effects.exists(e, e.dipped) && self.boons.exists(b, b.walksWater)" } }
+      curSwim: { sources: { walking: "self.surfaceWalker ? self.curSpeed : 0" } }
+
+  ongoing:
+    fields:
+      cleared: { type: list<cell>, default: [], doc: Plant growth it has turned to open ground. }
+      grown: { type: list<cell>, default: [], doc: Open ground it has turned to growth. }
+      sagging: { type: bool, default: false, carry: true, doc: It collapses as its caster's next turn starts. }
+      ablaze: { type: list<cell>, default: [], carry: true, doc: The cells of its area that are burning away. }
+
+reports:
+  # That a creature can pass through a liquid's surface.
+  wading:
+    recall: false
+    fields: { dipped: bool }
+  # What a Zone of Truth tells its caster of one who saved or failed, keyed by the creature's id.
+  veracity:
+    fields: { who: string, saved: bool }
+  # That a creature is bound to the truth.
+  oathBound:
+    recall: false
+    fields: { bound: bool }
+  # That a corpse answers, and how many questions.
+  corpse:
+    fields: { who: string, questions: int }
+
+procedures:
+  turnOneOf:
+    doc: One under a spell that leaves it an action or a Bonus Action, and has spent one, loses the other.
+    params: { who: creature }
+    do:
+      - if: "who.boons.exists(b, b.oneOf) && (who.action < 1 || who.bonus < 1)"
+        then:
+          - set: { who.action: 0, who.bonus: 0 }
+      - if: "who.attacksLeft > 0 && who.boons.exists(b, b.oneAttack)"
+        then:
+          - set: { who.attacksLeft: 0 }
+
+  hushAll:
+    doc: >-
+      Gives Deafened and silence to those wholly inside an area of silence, and takes it from those no longer. `gone` is
+      the id of an area that is ending.
+    params: { gone: string }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.hush)"
+        do:
+          - let: { inside: "all.creature.filter(c, work.id != gone && spaceAt(c.pos, c.takes).all(p, zoneHolds(work, work.origin, work.aim, p, 1)))" }
+          - each: old
+            in: "work.upholds.filter(e, work.id != gone && !inside.exists(c, c.effects.exists(x, x == e)))"
+            do:
+              - destroy: old
+          - each: who
+            in: "inside.filter(c, !c.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)))"
+            do:
+              - create:
+                  kind: effect
+                  as: quiet
+                  fields: { condition: "'deafened'", also: "'silenced'", source: work.caster }
+              - link: { rel: gives, from: quiet, to: work.spell }
+              - link: { rel: upholds, from: work, to: quiet }
+              - link: { rel: affects, from: quiet, to: who }
+              - emit: condition.gained
+                with: { target: who, condition: "'deafened'" }
+
+reactions:
+  # ---- Shocking Grasp ----
+  - on: spell.aimed
+    when: "hit && spell.noOpportunity && !target.defeated"
+    do:
+      - create: { kind: effect, as: jolt, fields: { source: caster, hobbled: "true" } }
+      - link: { rel: affects, from: jolt, to: target }
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - each: over
+        in: "actor.effects.filter(e, e.hobbled)"
+        do:
+          - destroy: over
+
+  # ---- Silence ----
+  - on: spell.placed
+    when: "spell.hush"
+    do:
+      - set: { game.hushes: "game.hushes + 1" }
+      - call: hushAll
+        with: { gone: "''" }
+  - on: creature.entered
+    when: "game.hushes > 0"
+    do:
+      - call: hushAll
+        with: { gone: "''" }
+  - on: spell.ended
+    when: "spell.hush && work.placed"
+    do:
+      - set: { game.hushes: "max(0, game.hushes - 1)" }
+  - on: wound.incoming
+    when: "damageType == 'thunder' && game.hushes > 0 && target.effects.exists(e, e.gives.exists(s, s.hush))"
+    do:
+      - let: { amount: 0 }
+
+  # ---- Sleep, Sleet Storm, Stinking Cloud, Symbol's timed effects ----
+  - on: spell.aimed
+    doc: One that sleeps lightly or can't be put to sleep shrugs it off, and another is set to drowse.
+    when: "hit && spell.drowses && !target.defeated"
+    do:
+      - each: dose
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - if: "target.immuneToCondition['exhaustion'] || 'elf' in target.ownTags"
+            then:
+              - destroy: dose
+            else:
+              - set: { dose.drowsy: "true" }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: dose
+        in: "actor.effects.filter(e, e.drowsy)"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: dose.save, dc: dose.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: dose
+            else:
+              - set: { dose.drowsy: "false", dose.condition: "'unconscious'" }
+              - emit: condition.gained
+                with: { target: actor, condition: "'unconscious'" }
+      - each: spent
+        in: "actor.effects.filter(e, e.fleeting)"
+        do:
+          - destroy: spent
+  - on: spell.aimed
+    when: "hit && (spell.fleeting || spell.stays || spell.holdsFor > 0) && !target.defeated"
+    do:
+      - each: given
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - if: spell.fleeting
+            then:
+              - set: { given.fleeting: "true" }
+          - if: "spell.holdsFor > 0"
+            then:
+              - set: { given.timeLeft: spell.holdsFor }
+          - if: "spell.stays || spell.holdsFor > 0"
+            then:
+              - each: work
+                in: given.upheldBy
+                do:
+                  - unlink: { rel: upholds, from: work, to: given }
+              - if: spell.stays
+                then:
+                  - unlink: { rel: gives, from: given, to: spell }
+  - on: spell.aimed
+    when: "hit && spell.breaksFocus"
+    do:
+      - call: breakConcentration
+        with: { who: target }
+
+  # ---- Slow, Weird, Warding Bond ----
+  - on: d20.prepare
+    when: "test == 'save' && roller.effects.size() > 0"
+    do:
+      - each: boon
+        in: "roller.boons.filter(b, b.saveBonus != 0 && (b.saveBonusTo.size() == 0 || ability in b.saveBonusTo))"
+        do:
+          - let: { bonus: "bonus + boon.saveBonus" }
+  - on: creature.told
+    when: "who.effects.size() > 0 && who.acting"
+    do:
+      - call: turnOneOf
+        with: { who: who }
+  - on: spell.cast
+    doc: A gesture made too slowly loses the spell, and the slot with it.
+    when: "spell.somatic && caster.effects.size() > 0"
+    do:
+      - each: boon
+        in: "caster.boons.filter(b, b.somaticFails > 0)"
+        do:
+          - roll: { as: luck, d: 100 }
+          - if: "luck <= boon.somaticFails && !countered"
+            then:
+              - let: { countered: true }
+              - if: "level > 0"
+                then:
+                  - if: "caster.slotsLeft[level] > 0"
+                    then:
+                      - set: { "caster.slotsSpent[string(level)]": "1 + (string(level) in caster.slotsSpent ? caster.slotsSpent[string(level)] : 0)" }
+                    else:
+                      - set: { caster.pactSpent: "caster.pactSpent + 1" }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: boon
+        in: "actor.boons.filter(b, b.resaveEnd)"
+        do:
+          - let: { held: "actor.effects.filter(e, e.gives.exists(s, s.id == boon.id))" }
+          - let: { dc: "held[0].dc", source: "held[0].source" }
+          - call: savingThrow
+            with: { creature: actor, ability: boon.save, dc: dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - each: done
+                in: held
+                do:
+                  - destroy: done
+            else:
+              - if: "boon.resaveDice > 0"
+                then:
+                  - roll: { as: hurtBy, n: boon.resaveDice, d: boon.die }
+                  - call: harm
+                    with: { by: source, target: actor, amount: hurtBy, damageType: boon.damageType }
+
+  # ---- Spare the Dying, Sorcerous Burst, Vampiric Touch ----
+  - on: spell.aimed
+    when: "spell.stabilizes && target.hp == 0 && !target.dead"
+    do:
+      - call: stabilize
+        with: { target: target }
+  - on: spell.rolling
+    when: "spell.explodes"
+    do:
+      - let: { left: dice, more: "max(0, caster.castingModifier)" }
+      - while: "left > 0"
+        do:
+          - roll: { as: face, d: spell.die }
+          - let: { total: "total + face", left: "left - 1" }
+          - if: "face == spell.die && more > 0"
+            then:
+              - let: { left: "left + 1", more: "more - 1" }
+  - on: spell.wounding
+    when: "spell.drains"
+    do:
+      - set: { game.drainFrom: "target.hp + target.tempHp" }
+  - on: spell.wounded
+    when: "spell.drains"
+    do:
+      - call: heal
+        with: { target: caster, amount: "floorDiv(max(0, game.drainFrom - target.hp - target.tempHp), 2)" }
+
+  # ---- Warding Bond ----
+  - on: spell.aimed
+    doc: Casting it again on either of two bonded creatures ends the earlier bond.
+    when: "hit && spell.bond"
+    do:
+      - if: "target.id == caster.id"
+        then:
+          - each: own
+            in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+            do:
+              - destroy: own
+      - let: { mine: "all.ongoing.filter(w, w.spell.bond && w.caster == caster)" }
+      - each: old
+        in: >-
+          all.ongoing.filter(w, w.spell.bond && (mine.size() == 0 || w.id != mine[mine.size() - 1].id)
+            && (w.caster == caster || w.caster == target
+              || w.upholds.exists(e, e.affects.exists(c, c.id == caster.id || c.id == target.id))))
+        do:
+          - call: endSpell
+            with: { work: old }
+  - on: damage.landed
+    when: "target.effects.size() > 0"
+    do:
+      - each: link
+        in: "target.effects.filter(e, e.gives.exists(s, s.bond) && e.source != target)"
+        do:
+          - call: harm
+            with: { by: target, target: link.source, amount: amount, damageType: "'force'" }
+  - on: hp.empty
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.bond && w.caster == target)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Spike Growth ----
+  - on: creature.entered
+    doc: A step into or within thorns hurts. One carried in by teleport has moved no distance through them.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
+            && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))
+        do:
+          - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
+          - call: harm
+            with: { by: work.caster, target: creature, amount: thorns, damageType: work.spell.damageType }
+
+  # ---- Spirit Guardians ----
+  - on: spell.choosing
+    doc: An evil caster's guardians are fiendish, and deal Necrotic damage.
+    when: "spell.id == 'spirit-guardians' && caster.morals == 'evil'"
+    do:
+      - each: form
+        in: "all.spell.filter(s, s.id == 'spirit-guardians-fiend')"
+        do:
+          - let: { chosen: form }
+
+  # ---- Sunburst, Thunderwave ----
+  - on: spell.swept
+    when: "spell.dispelsGloom"
+    do:
+      - each: dark
+        in: >-
+          all.ongoing.filter(w, w.placed && (w.spell.gloom || w.spell.darkens)
+            && zoneCells(w).exists(p, catches(spell.shape, origin, aim, size, extra, p, 1)))
+        do:
+          - call: dispelWork
+            with: { work: dark }
+  - on: spell.swept
+    when: "spell.shovesObjects > 0"
+    do:
+      - each: loose
+        in: "all.thing.filter(t, !t.held && t.wallOf == '' && t.lies.size() > 0 && t.lies.all(p, catches(spell.shape, origin, aim, size, extra, p, 1)))"
+        do:
+          - let:
+              dx: "sign(loose.lies[0].x - caster.pos.x)"
+              dy: "sign(loose.lies[0].y - caster.pos.y)"
+              far: "floorDiv(spell.shovesObjects, 5)"
+          - set: { loose.lies: "loose.lies.map(p, p.offset(dx * far, dy * far, 0)).map(p, inBounds(p) && !solid(p) ? p : loose.lies[0])" }
+
+  # ---- Thaumaturgy ----
+  - on: spell.aimed
+    when: "spell.atOnce > 0"
+    do:
+      - let: { mine: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)" }
+      - if: "mine.size() > spell.atOnce"
+        then:
+          - call: endSpell
+            with: { work: "mine[0]" }
+
+  # ---- True Strike ----
+  - on: spell.aimed
+    doc: It is cast as one attack with a weapon in hand.
+    when: "spell.strikesWith && caster.wields.size() > 0"
+    do:
+      - call: refresh
+        with: { who: caster }
+      - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "['']", distinct: false } }
+      - prompt:
+          agent: caster
+          offer: [guidedStrike, stopAiming]
+      - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+  - on: weapon.striking
+    when: "attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
+    do:
+      - let: { ability: attacker.ownCastingAbility }
+      - each: guide
+        in: "attacker.effects.filter(e, e.gives.exists(s, s.strikesWith) && e.dipped)"
+        do:
+          - let: { damageType: "'radiant'" }
+  - on: blow.landed
+    when: "weapon && attacker.effects.size() > 0 && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
+    do:
+      - if: "attacker.cantripTier > 1 && !target.defeated"
+        then:
+          - roll: { as: bright, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", d: 6 }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: bright, damageType: "'radiant'" }
+          - set: { game.sameHit: "false" }
+
+  # ---- Water Walk ----
+  - on: creature.falling
+    doc: One that falls onto a liquid goes through its surface.
+    when: "who.surfaceWalker && range(floorDiv(feet, 5) + 2).exists(k, waterUnder(who.pos.offset(0, 0, -k), who.takes))"
+    do:
+      - each: held
+        in: "who.effects.filter(e, e.gives.exists(s, s.walksWater))"
+        do:
+          - set: { held.dipped: "true" }
+
+  # ---- Web ----
+  - on: spell.placed
+    when: "spell.unanchored"
+    do:
+      - set:
+          work.sagging: "!zoneCells(work).exists(p, p.z == 0 || cellsWithin(p, 5).exists(n, inBounds(n) && solid(n)))"
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.sagging && w.caster == actor)"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.ablaze.size() > 0)"
+        do:
+          - if: "work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
+            then:
+              - roll: { as: flames, n: 2, d: 4 }
+              - call: harm
+                with: { by: work.caster, target: actor, amount: flames, damageType: "'fire'" }
+          - if: "work.caster == actor"
+            then:
+              - let: { rest: "zoneCells(work).filter(p, !(p in work.ablaze))" }
+              - call: liftArea
+                with: { work: work }
+              - set: { work.cells: rest, work.ablaze: "[]" }
+              - if: "rest.size() > 0"
+                then:
+                  - call: layArea
+                    with: { work: work }
+                else:
+                  - call: endSpell
+                    with: { work: work }
+  - on: spell.swept
+    when: "damageType == 'fire' && game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.burns)"
+        do:
+          - let: { caught: "zoneCells(work).filter(p, catches(spell.shape, origin, aim, size, extra, p, 1) && !(p in work.ablaze))" }
+          - set: { work.ablaze: "work.ablaze + caught" }
+  - on: wound.incoming
+    when: "damageType == 'fire' && game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.burns && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))"
+        do:
+          - set: { work.ablaze: "work.ablaze + [target.pos].filter(p, !(p in work.ablaze))" }
+
+  # ---- Zone of Truth ----
+  - on: spell.area
+    when: "work.spell.truth"
+    do:
+      - call: savingThrow
+        with: { creature: target, ability: work.spell.save, dc: work.caster.spellDc }
+        as: { saved: saved }
+      - observe: { to: work.caster, report: veracity, key: target.id, with: { who: target.id, saved: saved } }
+      - if: "!saved && !target.effects.exists(e, e.upheldBy.exists(u, u.id == work.id))"
+        then:
+          - create: { kind: effect, as: oath, fields: { source: work.caster, honest: "true" } }
+          - link: { rel: gives, from: oath, to: work.spell }
+          - link: { rel: upholds, from: work, to: oath }
+          - link: { rel: affects, from: oath, to: target }
+  - on: creature.told
+    when: "who.effects.size() > 0"
+    do:
+      - each: held
+        in: "who.effects.filter(e, e.gives.exists(s, s.walksWater))"
+        do:
+          - observe: { to: who, report: wading, key: "'wading'", with: { dipped: held.dipped } }
+      - if: "who.effects.exists(e, e.honest)"
+        then:
+          - observe: { to: who, report: oathBound, key: "'bound'", with: { bound: true } }
+        else:
+          - withdraw: { to: who, report: oathBound, key: "'bound'" }
+
+  # ---- Speak with Dead, Speak with Plants ----
+  - on: time.passed
+    do:
+      - each: dead
+        in: "all.creature.filter(c, c.questionedWait > 0)"
+        do:
+          - set: { dead.questionedWait: "max(0, dead.questionedWait - seconds)" }
+  - on: spell.ended
+    when: "work.cleared.size() + work.grown.size() > 0"
+    do:
+      - each: square
+        in: work.cleared
+        do:
+          - at: square
+            set: { terrain: "'difficult'" }
+      - each: square
+        in: work.grown
+        do:
+          - at: square
+            set: { terrain: "'open'" }
+
+intents:
+  guidedStrike:
+    doc: The one attack of True Strike, with a weapon it holds, for its usual damage type or Radiant.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons)" }
+      radiant: { type: bool, in: "[true, false]" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)
+            && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
+              <= (weapon.ranged ? weapon.longRange : weapon.meleeReach)).map(c, c.key)
+    effects:
+      - each: guide
+        in: "actor.effects.filter(e, e.gives.exists(s, s.strikesWith))"
+        do:
+          - set: { guide.dipped: radiant }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+      - each: guide
+        in: "actor.effects.filter(e, e.gives.exists(s, s.strikesWith))"
+        do:
+          - destroy: guide
+
+  waterDip:
+    doc: Take a Bonus Action to pass through a liquid's surface, down or back up.
+    actor: creature
+    params:
+      down: { type: bool, in: "[true, false]" }
+    gate: "reports.wading.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
+    effects:
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.walksWater) && e.dipped != down && submerged(actor.pos, actor.takes))"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", held.dipped: down }
+      - call: refresh
+        with: { who: actor }
+
+  questionCorpse:
+    doc: >-
+      Cast Speak with Dead on a corpse the GM names, which needs a mouth. It fails on one that was Undead, or that was
+      questioned in the past 10 days.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'speak-with-dead' && s.id in reports.spellbook[0].fields.spells)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      body: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: dead
+            in: "all.creature.filter(c, c.id == body && c.dead && atFeet(actor, c, spell.range))"
+            do:
+              - if: "dead.creatureType != 'undead' && dead.questionedWait == 0"
+                then:
+                  - set: { dead.questionedWait: 864000 }
+                  - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }
+                else:
+                  - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id } }
+      - call: refresh
+        with: { who: actor }
+
+  tendPlants:
+    doc: >-
+      While Speak with Plants lasts, turn plant growth within 30 feet into open ground, or open ground where plants are
+      into Difficult Terrain.
+    actor: creature
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
+      grow: { type: bool, in: "[true, false]" }
+    gate: "reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'speak-with-plants')"
+        do:
+          - if: "onMap(at) && cellAt(at).terrain == (grow ? 'open' : 'difficult')"
+            then:
+              - at: at
+                set: { terrain: "grow ? 'difficult' : 'open'" }
+              - if: grow
+                then:
+                  - set: { work.grown: "work.grown + [at]" }
+                else:
+                  - set: { work.cleared: "work.cleared + [at]" }
+
+  shapeStone:
+    doc: >-
+      Cast Stone Shape on 5 feet of stone it touches, to make a passage through it or to seal an opening beside it with
+      stone.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'stone-shape' && s.id in reports.spellbook[0].fields.spells)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      dx: { type: int, in: "[-1, 0, 1]" }
+      dy: { type: int, in: "[-1, 0, 1]" }
+      dz: { type: int, in: "[-1, 0, 1]" }
+      seal: { type: bool, in: "[true, false]" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - let: { at: "actor.pos.offset(dx, dy, dz)" }
+      - if: >-
+          works && onMap(at) && cellAt(at).terrain == (seal ? 'open' : 'rock')
+            && (!seal || !all.creature.exists(c, !c.defeated && overlaps(at, 1, c.pos, c.takes)))
+        then:
+          - at: at
+            set: { terrain: "seal ? 'rock' : 'open'" }
+          - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  newBody:
+    doc: >-
+      Ruled by the GM. True Resurrection gives a new body to one whose own no longer exists, at a space within 10 feet of
+      the caster, who speaks its name.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-resurrection' && s.id in reports.spellbook[0].fields.spells)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      name: { type: string, in: "['']" }
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 10).filter(p, onMap(p) && !solid(p))" }
+    effects:
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: dead
+            in: "all.creature.filter(c, c.id == name && c.dead && !c.diedOfAge && c.deadFor <= spell.deadWithin)"
+            do:
+              - set: { dead.missingParts: false, dead.missingVital: false, dead.plane: actor.plane }
+              - call: raiseUp
+                with: { creature: dead, hitPoints: dead.hpMax }
+              - call: arrive
+                with: { who: dead, to: to }
+              - emit: spell.aimed
+                with: { caster: actor, spell: spell, level: slot, target: dead, hit: true }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [waterDip, tendPlants, shapeStone]

@@ -1,5 +1,90 @@
-# Empty: #329 fills it.
+# Spells from Shocking Grasp to Zone of Truth that have rules of their own (SRD 5.2.1).
 format: 4
 content: { id: spells-5, version: 0.1.0, title: "Spells, Shocking Grasp to Zone of Truth" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  shocking-grasp:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Shocking Grasp, level: 0, school: evocation, form: attack, reach: touch, range: 5, dice: 1, die: 8, damageType: lightning, noOpportunity: true }
+  silence:
+    kind: spell
+    fields: { classes: [bard, cleric, ranger], name: Silence, level: 2, school: illusion, form: area, shape: sphere, size: 20, range: 120, hush: true, onAppear: false, ritual: true, concentration: true, lasts: 600 }
+  sleep:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Sleep, level: 1, school: enchantment, form: area, shape: sphere, size: 5, range: 60, material: true, chooses: true, save: wis, applies: incapacitated, drowses: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+  sleet-storm:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Sleet Storm, level: 3, school: conjuration, form: area, shape: cylinder, size: 20, height: 40, range: 150, material: true, shroud: heavy, leaves: difficult, douses: true, onAppear: false, triggers: [enter, startTurn], save: dex, applies: prone, stays: true, breaksFocus: true, concentration: true, lasts: 60 }
+  slow:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Slow, level: 3, school: transmutation, form: save, range: 120, material: true, targets: 6, save: wis, halvesSpeed: true, acBonus: -2, saveBonus: -2, saveBonusTo: [dex], noReactions: true, oneOf: true, oneAttack: true, somaticFails: 25, resaveEnd: true, concentration: true, lasts: 60 }
+  sorcerous-burst:
+    kind: spell
+    fields: { classes: [sorcerer], name: Sorcerous Burst, level: 0, school: evocation, form: attack, range: 120, dice: 1, die: 8, damageType: fire, damageTypes: [acid, cold, fire, lightning, poison, psychic, thunder], ownDice: true, explodes: true }
+  spare-the-dying:
+    kind: spell
+    fields: { classes: [cleric, druid], name: Spare the Dying, level: 0, school: necromancy, form: special, range: 15, friendly: true, stabilizes: true, rangeByTier: true }
+  speak-with-animals:
+    kind: spell
+    fields: { classes: [bard, druid, ranger, warlock], name: Speak with Animals, level: 1, school: divination, form: special, reach: self, ritual: true, speaksBeasts: true, lasts: 600 }
+  speak-with-dead:
+    kind: spell
+    fields: { classes: [bard, cleric, wizard], name: Speak with Dead, level: 3, school: necromancy, form: special, range: 10, material: true }
+  speak-with-plants:
+    kind: spell
+    fields: { classes: [bard, druid, ranger], name: Speak with Plants, level: 3, school: transmutation, form: special, reach: self, lasts: 600 }
+  spider-climb:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Spider Climb, level: 2, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsSpiderClimb: true, concentration: true, lasts: 3600 }
+  spike-growth:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Spike Growth, level: 2, school: transmutation, form: area, shape: sphere, size: 20, range: 150, material: true, leaves: difficult, onAppear: false, hidden: true, stepDice: 2, die: 4, damageType: piercing, concentration: true, lasts: 600 }
+  # An evil caster's guardians, which `modules/spells-5.yaml` takes in place of `spirit-guardians`.
+  spirit-guardians-fiend:
+    kind: spell
+    fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
+  stone-shape:
+    kind: spell
+    fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: special, reach: touch, material: true }
+  stinking-cloud:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Stinking Cloud, level: 3, school: conjuration, form: area, shape: sphere, size: 20, range: 90, material: true, shroud: heavy, disperses: true, onAppear: false, triggers: [startTurn], save: con, applies: poisoned, noActions: true, noBonus: true, fleeting: true, concentration: true, lasts: 60 }
+  sunburst:
+    kind: spell
+    fields: { classes: [cleric, druid, sorcerer, wizard], name: Sunburst, level: 8, school: evocation, form: area, shape: sphere, size: 60, range: 150, material: true, save: con, dice: 12, die: 6, damageType: radiant, half: true, applies: blinded, ends: saveAtTurnEnd, dispelsGloom: true, lasts: 60 }
+  thaumaturgy:
+    kind: spell
+    fields: { classes: [cleric], name: Thaumaturgy, level: 0, school: transmutation, form: special, range: 30, reach: self, somatic: false, options: [thaumaturgy-voice], lasts: 60 }
+  thaumaturgy-voice:
+    kind: spell
+    fields: { name: Booming Voice, level: 0, school: transmutation, form: special, reach: self, somatic: false, advantageOn: [check], skills: [intimidation], atOnce: 3, lasts: 60 }
+  thunderwave:
+    kind: spell
+    fields: { classes: [bard, druid, sorcerer, wizard], name: Thunderwave, level: 1, school: evocation, form: area, shape: block, size: 15, reach: self, save: con, dice: 2, die: 8, dicePerLevel: 1, damageType: thunder, half: true, push: 10, shovesObjects: 10 }
+  true-resurrection:
+    kind: spell
+    fields: { classes: [cleric, druid], name: True Resurrection, level: 9, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, longCast: true, deadWithin: 6311520000, raisesUndead: true, needsBody: false, restoresParts: true, neutralizesPoison: true, curesContagion: true, removesCurse: true }
+  true-strike:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: True Strike, level: 0, school: divination, form: special, reach: self, verbal: false, strikesWith: true, lasts: 6 }
+  vampiric-touch:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Vampiric Touch, level: 3, school: necromancy, form: attack, reach: touch, range: 5, dice: 3, die: 6, dicePerLevel: 1, damageType: necrotic, again: action, watched: true, drains: true, concentration: true, lasts: 60 }
+  warding-bond:
+    kind: spell
+    fields: { classes: [cleric, paladin], name: Warding Bond, level: 2, school: abjuration, form: bestow, reach: touch, material: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }
+  water-breathing:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Water Breathing, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, breathesWater: true, ritual: true, lasts: 86400 }
+  water-walk:
+    kind: spell
+    fields: { classes: [cleric, druid, ranger, sorcerer], name: Water Walk, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, walksWater: true, ritual: true, lasts: 3600 }
+  web:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Web, level: 2, school: conjuration, form: area, shape: cube, size: 20, range: 60, material: true, leaves: difficult, shroud: light, onAppear: false, triggers: [enter, startTurn], save: dex, applies: restrained, escapes: true, escapeSkill: athletics, whileInside: true, burns: true, unanchored: true, concentration: true, lasts: 3600 }
+  weird:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Weird, level: 9, school: illusion, form: area, shape: sphere, size: 30, range: 120, chooses: true, save: wis, dice: 10, die: 10, damageType: psychic, half: true, applies: frightened, resaveEnd: true, resaveDice: 5, concentration: true, lasts: 60 }
+  zone-of-truth:
+    kind: spell
+    fields: { classes: [bard, cleric, paladin], name: Zone of Truth, level: 2, school: enchantment, form: area, shape: sphere, size: 15, range: 60, onAppear: false, triggers: [enter, startTurn], save: cha, truth: true, whileInside: true, lasts: 600 }
