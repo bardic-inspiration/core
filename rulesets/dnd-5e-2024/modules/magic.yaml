@@ -1083,11 +1083,12 @@ procedures:
     params: { caster: creature, spell: spell, level: int, target: creature, damageType: damageType }
     returns: { hit: bool }
     do:
-      - set: { game.spellRoll: "true" }
-      - call: attackRoll
-        with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.reach == 'feet' && spell.range > 5", normalRange: "max(5, spell.range)", unwieldy: false }
-        as: { landed: hit, critical: critical, natural: natural }
-      - set: { game.spellRoll: "false" }
+      - let: { ranged: "spell.reach == 'feet' && spell.range > 5" }
+      - call: rollAttack
+        with:
+          { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+            ranged: ranged, normalRange: "max(5, spell.range)", unwieldy: false, opportunity: false }
+        as: { landed: hit, critical: critical, edge: edge, natural: natural }
       - let: { hit: landed }
       - if: hit
         then:
@@ -1097,17 +1098,27 @@ procedures:
           - call: openBlow
             with: { target: target }
             as: { opened: opened, held: held, before: before }
+          - call: tallyHit
+            with:
+              { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, ranged: ranged,
+                critical: critical, edge: edge, opportunity: false, damageType: damageType,
+                amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, moreType: spell.moreType }
+            as: { amount: total }
           - set: { game.critical: critical }
           - call: wound
-            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, damageType: damageType }
+            with: { caster: caster, spell: spell, target: target, amount: amount, more: more, damageType: damageType }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
-                with: { attacker: caster, target: target, ranged: "spell.reach == 'feet' && spell.range > 5", critical: critical, weapon: false }
+                with: { attacker: caster, target: target, ranged: ranged, critical: critical, weapon: false }
           - call: closeBlow
             with: { by: caster, target: target, opened: opened, held: held, before: before }
+      - if: caster.followsAttacks
+        then:
+          - emit: attack.over
+            with: { attacker: caster, target: target, form: "'spell'", weapon: "''", ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, opportunity: false }
 
   strikeSave:
     doc: >-
