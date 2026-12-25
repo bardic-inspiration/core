@@ -2,15 +2,16 @@
 // Each test names the rule units it covers in the ledger by its title.
 
 import { describe, expect, it } from 'vitest';
-import { choose, read as readState } from './helpers.ts';
-import { rule, table, value, type Who } from './dnd-table.ts';
+import { choose, read as readState, rollSaves } from './helpers.ts';
+import { registry, rule, table, value, withModule, type Who } from './dnd-table.ts';
 
 const power = (id: string, fields: Record<string, unknown>) =>
   ({ id, kind: 'spell', fields: { name: id, level: 0, form: 'special', ...fields } });
 const item = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'item', fields: { name: id, ...fields } });
 
-function bearer(items: ReturnType<typeof item>[], powers: ReturnType<typeof power>[], who: Partial<Who> = {}) {
+function bearer(items: ReturnType<typeof item>[], powers: ReturnType<typeof power>[], who: Partial<Who> = {}, reg = registry) {
   return table([{ id: 'a', side: 'red', at: [1, 2], ...who }, { id: 'b', side: 'blue' }], {
+    reg, initiative: [20, 1],
     entities: [...powers, ...items],
     links: items.map((one) => ({ rel: 'holds', from: 'a', to: one.id })),
   });
@@ -113,5 +114,64 @@ describe('what an item does that no one casts', () => {
       return value(match, 'a', 'concentrating');
     };
     expect([run([]), run(['veil'])]).toEqual([true, false]);
+  });
+});
+
+describe('what an item gives and takes back', () => {
+  it('leaves one it held aloft to fall', () => {
+    const reg = withModule({
+      intents: { strip: { actor: 'creature', effects: [{ each: 'it', in: 'actor.holds', do: [{ unlink: { rel: 'holds', from: 'actor', to: 'it' } }] }] } },
+      requires: ['core', 'equipment'],
+    });
+    const wings = [power('wings', { grantsFly: 60 })];
+    const match = bearer([item('wings-item', { grants: ['wings'] })], wings, { at: [1, 2, 3], fields: { hold: 'flying' } }, reg);
+    match.advance();
+    expect(value(match, 'a', 'pos.z')).toBe(3);
+    rule(match, 'a', 'strip', {});
+    choose(match, 'a', 'endTurn');
+    choose(match, 'b', 'endTurn');
+    match.advance();
+    expect(value(match, 'a', 'pos.z')).toBe(0);
+  });
+});
+
+describe('an item whose effect is no one’s spell', () => {
+  const held = (one: ReturnType<typeof power>, rolls: number[] = []) => table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue', at: [6, 2] }], {
+    initiative: [20, 1], rolls, entities: [one, item('it-item', { spells: [one.id] })], links: [{ rel: 'holds', from: 'a', to: 'it-item' }],
+  });
+  const at = (match: ReturnType<typeof held>, intent: string, params: Record<string, unknown>) => {
+    match.advance();
+    choose(match, 'a', intent, { via: 'it-item', ...params });
+    match.advance();
+    rollSaves(match);
+  };
+
+  it('fills an area with a cloud that a strong wind disperses', () => {
+    const match = held(power('smoke', { form: 'area', shape: 'sphere', size: 10, range: 60, shroud: 'heavy', disperses: true, lasts: 600, onAppear: false }));
+    at(match, 'castAt', { mark: 'b' });
+    expect(readState(match.registry, match.scenario, match.state, 'cellAt(cell(6, 2, 0)).obscure')).toBe('heavy');
+    rule(match, 'a', 'blowAway', { at: { x: 6, y: 2, z: 0 } });
+    expect(readState(match.registry, match.scenario, match.state, 'cellAt(cell(6, 2, 0)).obscure')).toBe('none');
+  });
+
+  it('makes creatures in a shape save, or one target, for damage or a condition', () => {
+    const blast = held(power('blast-power', { form: 'area', shape: 'sphere', size: 10, range: 60, save: 'dex', dice: 1, die: 8 }), [8, 1]);
+    at(blast, 'castAt', { mark: 'b' });
+    expect(value(blast, 'b', 'hp')).toBe(14);
+    const gaze = held(power('gaze', { form: 'save', range: 60, save: 'wis', applies: 'frightened' }), [1]);
+    at(gaze, 'cast', { target: 'b' });
+    expect(value(gaze, 'b', 'conditions')).toContain('frightened');
+  });
+
+  it('ends its invisibility when the bearer attacks', () => {
+    const match = held(power('unseen', { form: 'bestow', reach: 'self', applies: 'invisible', endsOn: ['offensiveAct'] }));
+    at(match, 'cast', { target: 'a' });
+    expect(value(match, 'a', 'conditions')).toContain('invisible');
+    choose(match, 'a', 'endTurn');
+    choose(match, 'b', 'endTurn');
+    for (let x = 2; x <= 5; x++) choose(match, 'a', 'move', { to: { x, y: 2, z: 0 }, mode: 'walk' });
+    choose(match, 'a', 'punch', { target: 'b' });
+    match.advance();
+    expect(value(match, 'a', 'conditions')).not.toContain('invisible');
   });
 });

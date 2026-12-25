@@ -96,3 +96,64 @@ describe('sensors', () => {
     expect(read(match, "all.creature.filter(c, c.id == 'a')[0].sensors.size()")).toBe(1);
   });
 });
+
+describe('what Truesight discerns', () => {
+  it('succeeds on a save against an illusion, and knows a changed creature for what it is', () => {
+    const phantasm = spell('phantasm', { form: 'save', save: 'wis', school: 'illusion', applies: 'frightened' });
+    const match = duel([phantasm], { fields: { truesight: 60 } }, [1]);
+    act(match, 'a', 'cast', { spell: 'phantasm', target: 'b' });
+    expect(value(match, 'b', 'conditions')).not.toContain('frightened');
+  });
+});
+
+describe('telepathic contact', () => {
+  it('needs a creature that understands a language, and only its starter ends it', () => {
+    const mute = duel([], { fields: { languages: [] } }, [], { fields: { telepathy: 60 } });
+    rule(mute, 'a', 'contactMind', { target: 'b' });
+    expect(read(mute, "all.creature.filter(c, c.id == 'a')[0].contacts.size()")).toBe(0);
+    const match = duel([], {}, [], { fields: { telepathy: 60 } });
+    rule(match, 'a', 'contactMind', { target: 'b' });
+    rule(match, 'b', 'endContact', {});
+    expect(read(match, "all.creature.filter(c, c.id == 'a')[0].contacts.size()")).toBe(1);
+    rule(match, 'a', 'endContact', {});
+    expect(read(match, "all.creature.filter(c, c.id == 'a')[0].contacts.size()")).toBe(0);
+  });
+
+  it('carries orders to a charmed creature at no action, and spends both Reactions to have it attack', () => {
+    const thrall = spell('thrall', { form: 'save', save: 'wis', applies: 'charmed', commands: true });
+    const match = duel([thrall], { at: [2, 2] }, [1]);
+    act(match, 'a', 'cast', { spell: 'thrall', target: 'b' });
+    act(match, 'a', 'order', { target: 'b', way: 'away' });
+    expect(read(match, "all.effect.filter(e, e.compels == 'away').size()")).toBe(1);
+    act(match, 'a', 'commandReaction', { puppet: 'b', target: 'a' });
+    act(match, 'b', 'holdReaction');
+    expect(value(match, 'a', 'reaction')).toBe(0);
+  });
+});
+
+describe('what passes through', () => {
+  it('is seen for what it is by walking into it', () => {
+    const image = spell('image', { illusory: true });
+    const match = duel([image], { at: [8, 2] });
+    act(match, 'a', 'castAt', { spell: 'image', mark: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 9, y: 2, z: 0 } });
+    expect(read(match, "all.creature.filter(c, c.id == 'b')[0].seesThrough.size()")).toBeGreaterThan(0);
+  });
+
+  it('is seen from a sensor past what would block the line', () => {
+    const eye = spell('eye', { sensor: true });
+    const fog = spell('fog', { shroud: 'heavy', size: 5 });
+    const match = duel([eye, fog], { at: [11, 2] });
+    act(match, 'a', 'castAt', { spell: 'eye', mark: 'b' });
+    expect(seen(match, 'a', 'b')).toBe(true);
+    expect(read(match, "all.creature.filter(c, c.id == 'a')[0].sensors.size()")).toBe(1);
+  });
+
+  it('a wall of force stops one on the Ethereal Plane too', () => {
+    const wall = { id: 'force', kind: 'spell', fields: { name: 'force', level: 1, form: 'wall', barrier: true, length: 25, tall: 10, range: 60, lasts: 600 } };
+    const match = duel([wall as ReturnType<typeof spell>]);
+    act(match, 'a', 'castWall', { at: { x: 8, y: 2, z: 0 }, run: 'south', side: 1 });
+    expect(read(match, 'inBounds(cell(8, 2, 0))')).toBe(false);
+  });
+});
