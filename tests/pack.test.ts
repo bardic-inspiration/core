@@ -193,7 +193,7 @@ describe('behaviors', () => {
     // Next to the tough, the guard, and the acolyte, with the tough already down: the wolf sees that it is prone.
     const match = new Match(registry, arranged({ 'wolf-a': [6, 7] }, (doc) => {
       doc.entities.push({ id: 'down', kind: 'effect', fields: { condition: 'prone', source: 'wolf-a' } });
-      doc.links.push({ rel: 'affects', from: 'down', to: 'tough' });
+      doc.links = [{ rel: 'affects', from: 'down', to: 'tough' }];
     }), 1);
     turnOf(match, 'wolf-a');
     expect(best(match, 'packHunter').option).toMatchObject({ intent: 'attack', params: { target: 'tough' } });

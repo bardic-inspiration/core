@@ -9,7 +9,7 @@ import {
 import { standardKit } from '../src/kit.ts';
 import { scoreRequest } from '../src/runtime/request.ts';
 import { UtilitySeat, ManualSeat, RandomSeat } from '../src/runtime/seats.ts';
-import { loadRuleset, loadScenarioFile, readMaps } from '../src/load.ts';
+import { loadRuleset, loadScenarioFile, readContent, readMaps } from '../src/load.ts';
 import { behaviorsFor, compileWith, refusal, tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 
@@ -502,7 +502,7 @@ describe('an engine with its own geometry', () => {
   const registry = loadRuleset('dnd-5e-2024');
   const maps = readMaps('dnd-5e-2024');
   const doc = loadScenarioFile(registry, 'dnd-5e-2024', 'mage-duel').doc;
-  const scenario = loadScenario(registry, doc, { maps, host: straight });
+  const scenario = loadScenario(registry, doc, { maps, host: straight, content: readContent(registry, 'dnd-5e-2024') });
   const set = behaviorsFor(registry);
 
   /** How many decisions the bundled strategy took an option the engine scores below its best. */
@@ -530,7 +530,7 @@ describe('an engine with its own geometry', () => {
 
   it('is what a batch measures with, and is given the public map alone', () => {
     const given: SpaceMap[] = [];
-    const watched = loadScenario(registry, doc, { maps, host: (map) => { given.push(map); return straight(map); } });
+    const watched = loadScenario(registry, doc, { maps, content: readContent(registry, 'dnd-5e-2024'), host: (map) => { given.push(map); return straight(map); } });
     expect(given).toHaveLength(1);
     const behavior = Object.values(doc.seats)[0].behavior!;
     for (const _ of simulate({ registry, scenarios: [watched], drivers: { one: behavior }, behaviors: set, seeds: 1 }));

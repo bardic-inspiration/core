@@ -49,6 +49,7 @@ export const shippedJob = (ruleset: string, scenario: string, seeds: number[]): 
     behaviors: [docs.behaviors.default],
     scenario: docs.scenarios[scenario],
     maps,
+    content: Object.values(docs.content),
     seeds,
   };
 };

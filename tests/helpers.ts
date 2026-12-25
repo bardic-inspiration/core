@@ -6,7 +6,7 @@ import {
   bindSeats, compile, compileBehaviors, compileExpression, loadScenario as loadScenarioWith, Match,
   type Behaviors, type BehaviorSetDoc, type GameEvent, type Registry, type Scenario, type Seat, type State,
 } from '../src/index.ts';
-import { loadKit, readMaps, readYaml } from '../src/load.ts';
+import { loadKit, readMaps, readContent, readYaml } from '../src/load.ts';
 import { standardKit } from '../src/kit.ts';
 
 export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixtures/${name}.yaml`, import.meta.url), 'utf8'));
@@ -156,7 +156,7 @@ export function formOffers(doc: any, form: (source: any) => any): void {
 
 /** Loads a scenario with the maps that ship for its ruleset on hand, unless others are given. */
 export const loadScenario = (registry: Registry, doc: unknown, options: Parameters<typeof loadScenarioWith>[2] = {}): Scenario =>
-  loadScenarioWith(registry, doc, { maps: readMaps(registry.id), ...options });
+  loadScenarioWith(registry, doc, { maps: readMaps(registry.id), content: readContent(registry, registry.id), ...options });
 
 /** Advances to the next decision and takes the first option matching `want`; fails if none does. */
 export function choose(match: Match, seat: string, intent: string, want: Record<string, unknown> = {}): void {

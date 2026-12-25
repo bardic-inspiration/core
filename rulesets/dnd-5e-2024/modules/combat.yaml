@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.8.0 }
+ruleset: { id: dnd-5e-2024, version: 0.9.0 }
 requires: [core, equipment]
 
 uses:
@@ -18,7 +18,7 @@ uses:
     with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: speedNow, base: self.speed, source: "self.effects.map(e, e.speedBonus)", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.ownSpeed, source: "self.effects.map(e, e.speedBonus)", rule: sum }
 
 enums:
   # What fills a 5-foot square. Rock stands for anything that fills its space: a wall, a boulder, a large tree.
@@ -49,9 +49,18 @@ globals:
   round: { type: int, default: 0 }
 
 kinds:
-  creature:
+  statBlock:
     fields:
       speed: int
+      attacksPerAction: { type: int, default: 1 }
+      packTactics: { type: bool, default: false }
+      nimbleEscape: { type: bool, default: false }
+    checks:
+      - { that: "self.speed >= 0 && self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
+
+  creature:
+    fields:
+      speed: { type: int, default: -1 }
       pos: { type: cell, carry: true }
       movement: { type: int, carry: true }
       action: { type: int, carry: true }
@@ -64,12 +73,18 @@ kinds:
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
+      ownSpeed: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].speed : self.speed" }
+      ownAttacksPerAction: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].attacksPerAction : self.attacksPerAction" }
+      ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
+      ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
       threatened:
         type: bool
         doc: An able enemy is within 5 feet.
         value: "all.creature.exists(c, c.side != self.side && c.able && distance(c.pos, self.pos) <= 5)"
     checks:
-      - { that: "self.speed >= 0 && self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
+      - that: "self.statBlock.size() == 0 || (self.speed == -1 && self.attacksPerAction == 1 && !self.packTactics && !self.nimbleEscape)"
+        message: a creature with a stat block gives none of the numbers the stat block gives
+      - { that: "self.ownSpeed >= 0 && self.ownSpeed % 5 == 0", message: speed must be a multiple of 5 feet }
 
   effect:
     fields:
@@ -163,8 +178,8 @@ procedures:
     do:
       - let: { weapons: "who.wields.map(w, w.id)" }
       - if: >-
-          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.speed && k.fields.hpMax == who.hpMax
-            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.nimbleEscape && k.fields.weapons == weapons)
+          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.ownSpeed && k.fields.hpMax == who.hpMax
+            && k.fields.reach == who.reach && k.fields.nimbleEscape == who.ownNimbleEscape && k.fields.weapons == weapons)
         then:
           - observe:
               to: who
@@ -173,10 +188,10 @@ procedures:
               with:
                 self: who.id
                 side: who.side
-                speed: who.speed
+                speed: who.ownSpeed
                 hpMax: who.hpMax
                 reach: who.reach
-                nimbleEscape: who.nimbleEscape
+                nimbleEscape: who.ownNimbleEscape
                 weapons: weapons
 
   refresh:
@@ -256,7 +271,7 @@ procedures:
       - let:
           advantage: >-
             target.exposures.size() > 0 || target.incapacitated || (target.prone && span <= 5)
-              || (attacker.packTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
+              || (attacker.ownPackTactics && all.creature.exists(c, c.id != attacker.id && c.side == attacker.side
                 && c.able && distance(c.pos, target.pos) <= 5))
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet.
           disadvantage: >-
@@ -309,7 +324,7 @@ procedures:
             then:
               - create: { kind: exposure, as: mark, fields: { source: attacker } }
               - link: { rel: exposureOn, from: mark, to: target }
-          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.size] <= tables.sizeRank['large']"
+          - if: "weapon.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.ownSize] <= tables.sizeRank['large']"
             then:
               - create: { kind: effect, as: floored, fields: { condition: "'prone'", source: attacker } }
               - link: { rel: affects, from: floored, to: target }
@@ -366,7 +381,7 @@ intents:
     effects:
       - if: "actor.attacksLeft == 0"
         then:
-          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.attacksPerAction }
+          - set: { actor.action: "actor.action - 1", actor.attacksLeft: actor.ownAttacksPerAction }
       - set: { actor.attacksLeft: "actor.attacksLeft - 1" }
       - each: victim
         in: "targets(target)"
@@ -412,7 +427,7 @@ intents:
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.speed, 2)" }
+      - set: { actor.movement: "actor.movement - ceilDiv(actor.ownSpeed, 2)" }
       - call: refresh
         with: { who: actor }
 
@@ -461,7 +476,7 @@ flow:
       # The scenario may call time at the top of a round, before anyone acts in it.
       - evaluateEnd: round
       - each: actor
-        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ability['dex'])))"
+        in: "sortBy(all.creature, all.creature.map(c, -(c.initiative * 100 + c.ownAbility['dex'])))"
         do:
           - if: "!actor.defeated"
             then:
