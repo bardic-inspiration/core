@@ -2,7 +2,7 @@
 // change to state is one of them, appended to the log, and `fold` rebuilds
 // the state from the log alone (state is the log replayed).
 
-import { produce } from 'immer';
+import { freeze, produce } from 'immer';
 import { RuleError } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { cellKey } from '../lib/functions.ts';
@@ -160,8 +160,64 @@ export const emptyState = (): State => ({
   experience: {},
 });
 
+/** The ids of each kind's live entities, in creation order, by the `entities` they are listed from. */
+const idsByKind = new WeakMap<State['entities'], Map<string, readonly string[]>>();
+const NONE: readonly string[] = [];
+
+/**
+ * The ids of a kind's live entities, in creation order. A match holds hundreds of entities and most rules ask for a few,
+ * so they are listed once. A state a caller made by hand could still change, so nothing is kept of one.
+ */
+export function idsOf({ entities }: State, kind: string): readonly string[] {
+  let known = idsByKind.get(entities);
+  if (!known) {
+    const lists = new Map<string, string[]>();
+    for (const id of Object.keys(entities)) {
+      const list = lists.get(entities[id].kind);
+      if (list) list.push(id);
+      else lists.set(entities[id].kind, [id]);
+    }
+    known = lists;
+    if (Object.isFrozen(entities)) idsByKind.set(entities, lists);
+  }
+  return known.get(kind) ?? NONE;
+}
+
+/** `map` with one own key set, frozen. The key keeps its place, and the other entries are shared. */
+const withKey = <T>(map: Record<string, T>, key: string, value: T): Record<string, T> => Object.freeze({ ...map, [key]: value });
+/** Whether `map` holds `value` at `key` already, so that writing it changes nothing. */
+const holds = (map: Record<string, unknown>, key: string, value: unknown): boolean => Object.hasOwn(map, key) && Object.is(map[key], value);
+
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
+  // The writes that make up most of a log copy what they change by hand: a draft of the whole state costs more than the write.
+  switch (event.t) {
+    case 'signal':
+      return state;
+    case 'intent':
+      return event.rng === undefined || holds(state.streams, event.seat, event.rng) ? state
+        : Object.freeze({ ...state, streams: withKey(state.streams, event.seat, event.rng) });
+    case 'roll':
+      return Object.freeze({ ...state, rng: event.rng });
+    case 'set': {
+      const entity = own(state.entities, event.id);
+      if (!entity) throw new Error(`set on missing entity "${event.id}"`);
+      const value = event.key === undefined ? event.value : put(entity.fields[event.field] as Record<string, Value>, event.key, event.value);
+      if (holds(entity.fields, event.field, value)) return state;
+      const next = Object.freeze({ ...entity, fields: withKey(entity.fields, event.field, freeze(value, true)) });
+      const entities = withKey(state.entities, event.id, next);
+      // No entity came or went, so what is listed by kind still stands.
+      const known = idsByKind.get(state.entities);
+      if (known) idsByKind.set(entities, known);
+      return Object.freeze({ ...state, entities });
+    }
+    default:
+      return draft(state, event);
+  }
+}
+
+/** Applies an event of any other kind, through a draft of the state. */
+function draft(state: State, event: Write | Marker): State {
   // Immer's Draft type cannot follow the recursive Value type, so the recipe is typed by hand.
   // Map keys and report keys are any string, so these cases rebuild the map with `put` rather than write a key through the draft.
   const recipe = (draft: State): void => {
@@ -178,13 +234,6 @@ export function apply(state: State, event: Write | Marker): State {
         draft.nextId += 1;
         draft.kindIds[event.kind] = (draft.kindIds[event.kind] ?? 0) + 1;
         break;
-      case 'set': {
-        const entity = draft.entities[event.id];
-        if (!entity) throw new Error(`set on missing entity "${event.id}"`);
-        if (event.key === undefined) entity.fields[event.field] = event.value;
-        else entity.fields[event.field] = put(state.entities[event.id].fields[event.field] as Record<string, Value>, event.key, event.value);
-        break;
-      }
       case 'destroy':
         delete draft.entities[event.id];
         if (Object.hasOwn(state.experience, event.id)) draft.experience = put(state.experience, event.id, undefined);
@@ -200,9 +249,6 @@ export function apply(state: State, event: Write | Marker): State {
         break;
       case 'unlink':
         draft.links[event.rel] = (draft.links[event.rel] ?? []).filter(([from, to]) => from !== event.from || to !== event.to);
-        break;
-      case 'roll':
-        draft.rng = event.rng;
         break;
       case 'observe': {
         const held = heldOf(state, event.agent, event.report);
@@ -241,11 +287,6 @@ export function apply(state: State, event: Write | Marker): State {
       }
       case 'end':
         draft.ended = event.outcome;
-        break;
-      case 'intent':
-        if (event.rng !== undefined) draft.streams[event.seat] = event.rng;
-        break;
-      case 'signal':
         break;
       default:
         // An entry of a kind this format has none of: perception and checkpoints went with format 3.

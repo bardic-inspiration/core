@@ -4,10 +4,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CompileError, createGridHost, RandomSeat, simulate, type SpaceMap, compile } from '../src/index.ts';
+import { CompileError, createGridHost, RandomSeat, simulate, type DriverSpec, type SpaceMap, compile } from '../src/index.ts';
 import { loadProject, readProject, readYaml, simulateInWorkers } from '../src/node.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 import { unplaced } from './dnd-places.ts';
@@ -155,7 +156,11 @@ describe('readYaml, readProject, and loadProject', () => {
 });
 
 describe('simulateInWorkers', () => {
-  it('yields the exact same SimResult sequence as serial simulate across multiple workers', async () => {
+  // Two cases, so that neither is long. The first crosses scenarios, drivers and seeds.
+  it.each([
+    ['of a scenario\'s own drivers and random ones', ['default', 'random']],
+    ['of drivers a function makes for each match', ['custom']],
+  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, names) => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
     const indexEntry = pathToFileURL(join(repoRoot, 'src', 'index.ts')).href;
@@ -168,43 +173,54 @@ describe('simulateInWorkers', () => {
 
       export default async function setup() {
         const project = loadProject(${JSON.stringify(dndPath)});
+        const drivers = {
+          default: {},
+          random: 'random',
+          custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
+        };
         return {
           registry: project.registry,
           behaviors: project.behaviors,
           scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
-          drivers: {
-            default: {},
-            random: 'random',
-            custom: {
-              adventurers: new RandomSeat(),
-              monsters: new RandomSeat(),
-            },
-          },
+          drivers: Object.fromEntries(${JSON.stringify(names)}.map((name) => [name, drivers[name]])),
           keepMatch: true,
         };
       }
-    `.replace('custom: {\n              adventurers: new RandomSeat(),\n              monsters: new RandomSeat(),\n            },', `custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),`), 'utf8');
+    `, 'utf8');
 
-    // Run serial reference (without keepMatch, since worker results omit `match`).
+    const collect = async () => {
+      const results: unknown[] = [];
+      for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds: 3, workers: 3 })) {
+        expect('match' in result).toBe(false);
+        results.push(result);
+      }
+      return results;
+    };
+    const collected = collect();
+    // A failure is thrown where the results are awaited, after the serial run.
+    collected.catch(() => {});
+
+    // Run serial reference (without keepMatch, since worker results omit `match`), letting the workers' messages in after each match.
     const project = loadProject(dndPath);
-    const serial = [...simulate({
+    const drivers: Record<string, DriverSpec> = {
+      default: {},
+      random: 'random',
+      custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
+    };
+    const serial: unknown[] = [];
+    for (const result of simulate({
       registry: project.registry,
       behaviors: project.behaviors,
       scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
-      drivers: {
-        default: {},
-        random: 'random',
-        custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
-      },
+      drivers: Object.fromEntries(names.map((name) => [name, drivers[name]])),
       seeds: 3,
-    })];
-
-    const parallel: unknown[] = [];
-    for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds: 3, workers: 3 })) {
-      expect('match' in result).toBe(false);
-      parallel.push(result);
+    })) {
+      serial.push(result);
+      await setImmediate();
     }
+    const parallel = await collected;
 
+    expect(serial).toHaveLength(2 * names.length * 3);
     expect(parallel).toEqual(serial);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(serial));
   });
