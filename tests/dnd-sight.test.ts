@@ -2,9 +2,10 @@
 // time (rulesets/dnd-5e-2024/ledger.yaml).
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import { compileBehaviors, UtilitySeat, type Match } from '../src/index.ts';
+import { readYaml } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offers, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const LEGEND = {
   '.': {}, '#': { terrain: 'rock' }, d: { light: 'dark' }, m: { light: 'dim' }, f: { obscure: 'heavy' }, g: { obscure: 'light' }, W: { low: 4 },
@@ -41,6 +42,18 @@ describe('light and obscurement', () => {
   it('make Dim Light lightly obscure, which hampers Perception and not attacks', () => {
     const match = two('.m....', {}, {}, { rolls: [2] });
     expect([sees(match, 'a', 'b'), hit(match)]).toEqual([true, 3]);
+  });
+
+  it('give a Perception check into Light Obscurement Disadvantage', () => {
+    for (const cells of ['fm....', 'fg....']) {
+      // a hides in fog and steps out into it. b rolls two dice and keeps the 2.
+      const match = two(cells, {}, { at: [4, 0, 0] }, { rolls: [13, 18, 2] });
+      act(match, 'a', 'hide');
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 0, z: 0 } });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'seek');
+      expect([cells, d20s(match), conditions(match, 'a').includes('invisible')]).toEqual([cells, 5, true]);
+    }
   });
 
   it('blind one looking into or through Heavy Obscurement', () => {
@@ -234,5 +247,46 @@ describe('hiding', () => {
     act(match, 'a', 'endTurn');
     act(match, 'b', 'attackSpot', { weapon: 'bow', at: { x: 0, y: 1, z: 0 } });
     expect([fields(match, 'b').action, fields(match, 'b').ammo.arrow ?? fields(match, 'a').hp, fields(match, 'a').hp]).toEqual([0, expect.any(Number), 22]);
+  });
+});
+
+describe('what each creature is reported', () => {
+  const behaviors = compileBehaviors(registry, [readYaml('rulesets/dnd-5e-2024/behaviors/default.yaml') as never]);
+  const behavior = behaviors.byName.get('packHunter')!;
+
+  it('gives two creatures on one seat, with different lines of sight, different offers and scores', () => {
+    // A wall stands between b and the foe. a, a row down, has it in plain view. One seat plays both.
+    const match = table([
+      { id: 'a', at: [3, 1, 0], side: 'x', wields: ['club'], fields: { seat: 'p' } },
+      { id: 'b', at: [1, 0, 0], side: 'x', wields: ['club'], fields: { seat: 'p' } },
+      { id: 'z', at: [4, 0, 0], side: 'y' },
+    ], { space: { legend: LEGEND, rows: [['..#..', '.....']], levels: 3 } });
+    const asked = () => {
+      const decision = match.advance()!;
+      const scores = match.scores(behavior, decision.seat, decision.options, decision.agent);
+      const toward = decision.options.findIndex((o) => o.intent === 'move' && o.params.mode === 'walk' && JSON.stringify(o.params.to) === JSON.stringify({ x: decision.agent === 'a' ? 4 : 1, y: 1, z: 0 }));
+      return { agent: decision.agent, foe: match.request().reports.contact.some((r) => r.key === 'z'), attacks: decision.options.some((o) => o.intent === 'attack'), score: scores[toward] };
+    };
+    const first = asked();
+    choose(match, 'p', 'endTurn');
+    const second = asked();
+    expect([first.agent, first.foe, first.attacks]).toEqual(['a', true, true]);
+    expect([second.agent, second.foe, second.attacks]).toEqual(['b', false, false]);
+    expect(first.score).not.toBe(second.score);
+  });
+
+  it('gives one attempt chosen by a script and by a behavior the same effects with the same dice', () => {
+    const play = () => two('.d....', {}, {}, { rolls: [18, 17, 4] });
+    const driven = play();
+    const request = driven.request();
+    const chosen = new UtilitySeat(behavior).choose(request) as number;
+    const { intent, params } = request.options[chosen];
+    expect(intent).toBe('attack');
+    driven.submit(chosen);
+    driven.advance();
+    const scripted = play();
+    choose(scripted, 'a', intent, params);
+    scripted.advance();
+    expect(scripted.log).toEqual(driven.log);
   });
 });

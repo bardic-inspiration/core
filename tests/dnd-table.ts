@@ -69,7 +69,7 @@ export interface Table {
 export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [], space = { width: 16, height: 5, levels: 4 } }: Table = {}): Match {
   const scenario = loadScenario(reg, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
-    seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
+    seats: { ...Object.fromEntries(who.map((one) => [(one.fields?.seat as string) ?? one.id, {}])), referee: { referee: true } },
     ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
       ...blocks,
