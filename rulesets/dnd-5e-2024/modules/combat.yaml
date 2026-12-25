@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment]
 
 uses:
@@ -229,7 +229,7 @@ signals:
     params: { creature: creature, from: cell }
     doc: A creature has moved, or been moved, into another cell.
   attack.aimed:
-    params: { attacker: creature, target: creature, ranged: bool }
+    params: { attacker: creature, target: creature, ranged: bool, ammunition: ammunition }
     returns: { redirected: string }
     doc: An attack is about to be rolled. A reaction may name another creature that becomes its target.
   attack.dealt:
@@ -594,7 +594,7 @@ procedures:
             then:
               - set: { attacker.lightThrown: true }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, redirected: "''" }
+        with: { attacker: attacker, target: target, ranged: ranged, ammunition: weapon.ammunition, redirected: "''" }
         as: { other: redirected }
       - let: { victim: target }
       - each: taker
@@ -703,7 +703,7 @@ procedures:
     do:
       - let: { modifier: "attacker.mod[attack.ability]" }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: attack.ranged, redirected: "''" }
+        with: { attacker: attacker, target: target, ranged: attack.ranged, ammunition: "'none'", redirected: "''" }
         as: { other: redirected }
       - let: { victim: target }
       - each: taker

@@ -2,7 +2,7 @@
 # What a creature wears, wields and carries is `equipment`.
 format: 4
 module: { id: gear, title: Using equipment }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment, combat, magic]
 
 enums:
@@ -137,11 +137,34 @@ kinds:
       usesOil: { type: bool, default: false }
       lit: { type: bool, default: false, carry: true }
       lightsFire: { type: bool, default: false, doc: A tinderbox. }
+      focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
+      air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
+      airMax: { type: int, default: -1 }
       fuel: { type: bool, default: false, doc: A flask of it fuels a lamp. }
       coats: { type: bool, default: false, doc: A vial that coats a weapon or ammunition. }
       coatDie: { type: int, default: 4 }
       coatShots: { type: int, default: 3 }
       coatLasts: { type: int, default: 60 }
+      apart: { type: int, default: 0, carry: true, doc: Seconds it has been more than 100 feet from whoever is attuned to it. }
+      away: { type: bool, default: false, carry: true, doc: The GM has it more than 100 feet off. }
+      curseDisadvantage: { type: list<d20Kind>, default: [], doc: "Tests a cursed one hampers for as long as its bearer is attuned, on or off." }
+      language: { type: string, default: "", doc: A language it lets its bearer know. }
+      catches: { type: bool, default: false, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
+      ammunitionKind: { type: ammunition, default: none, doc: "Magic ammunition of this kind, or none." }
+      ammunitionBonus: { type: int, default: 0 }
+      pieces: { type: int, default: 0, carry: true, doc: Pieces of the magic ammunition that still are magic. }
+      studyAbility: { type: ability, default: int }
+      studyGain: { type: int, default: 0, doc: "The increase a book gives, or 0." }
+      studyHours: { type: int, default: 0, carry: true }
+      studyStarted: { type: int, default: 0, carry: true }
+      dormantUntil: { type: int, default: 0, carry: true }
+      selfRepairs: { type: bool, default: false, doc: "Damaged, it regains 1 Hit Point every 5 minutes while it has at least 1." }
+      mendClock: { type: int, default: 0, carry: true }
+      sentient: { type: bool, default: false }
+      mind: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: "A sentient item's Intelligence, Wisdom and Charisma." }
+      senses: { type: int, default: 0, carry: true, doc: Feet a sentient item perceives to. }
+      darkvision: { type: bool, default: false, carry: true }
+      seizedSince: { type: bool, default: false, carry: true, doc: It has tried to take control since the last dawn. }
       aidSkills: { type: list<skill>, default: [] }
       aidAbilities: { type: list<ability>, default: [] }
       aidBonus: { type: int, default: 0 }
@@ -160,6 +183,7 @@ kinds:
             && self.readyAt <= game.time && (self.durationMax == 0 || self.durationLeft > 0)
     checks:
       - { that: "self.charges >= 0 && self.charges <= self.chargesMax", message: an item's charges run from none to all }
+      - { that: "!(self.sentient && (self.consumable || self.category in ['potion', 'scroll']))", message: a single-use item is never sentient }
 
   effect:
     fields:
@@ -168,6 +192,9 @@ kinds:
       onIncapacity: { type: bool, default: false }
       saveAdvantage: { type: list<condition>, default: [] }
       perfumed: { type: bool, default: false }
+      immuneFrom: { type: string, default: "", doc: The id of a weapon whose save it has made and is immune to. }
+      seized: { type: bool, default: false, doc: "A sentient item's control, which damage may break." }
+      saveDc: { type: int, default: 0 }
       oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
       bond: { type: bool, default: false, doc: Something binds it. }
       escapeSkill: { type: skill, default: athletics }
@@ -182,7 +209,17 @@ kinds:
       shots: { type: int, default: 0 }
 
   creature:
+    derived:
+      abilityScore:
+        sources:
+          study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
+      languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
+      identified: { type: "list<string>", default: [], carry: true, doc: Ids of the items whose properties it has learned. }
+      learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
+      studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
+      nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
+      nockBonus: { type: int, default: 0, carry: true, doc: The bonus of the piece in the air. }
       hazarded: { type: "list<string>", default: [], carry: true, doc: What spread on the ground has already worked on it this turn. }
 
   patch:
@@ -206,8 +243,14 @@ kinds:
 
 relations:
   lays: { from: patch, to: item, inverse: layers, carry: true }
+  # Who is shut inside a closed space, such as an extradimensional container.
+  shuts: { from: item, to: creature, inverse: shutIn, carry: true }
 
 reports:
+  # Whom a ranged attack is aimed at, told to one who may take it instead.
+  intercept:
+    recall: false
+    fields: { who: string }
   # An item the creature holds, keyed by the item's id.
   gear:
     recall: false
@@ -237,6 +280,7 @@ reports:
     fields: { burstable: bool, lockable: bool, others: bool }
 
 signals:
+  item.demands: { params: { creature: creature, item: string } }
   task.done: { params: { creature: creature, task: toolTask, success: bool } }
   sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
   item.used: { params: { creature: creature, item: string } }
@@ -370,6 +414,147 @@ reactions:
           - call: spring
             with: { creature: actor, patch: spot }
 
+  - on: d20.prepare
+    doc: A cursed item hampers its attuned bearer, on or off, and magic ammunition adds its bonus.
+    do:
+      - if: "all.item.exists(i, i.cursed && i.id in roller.attuned && test in i.curseDisadvantage)"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'attack' && roller.nockBonus > 0"
+        then:
+          - let: { bonus: "bonus + roller.nockBonus" }
+          - set: { roller.nockBonus: "0" }
+
+  - on: attack.aimed
+    doc: Magic ammunition is in the air, and a shield may draw the shot.
+    do:
+      - if: ranged
+        then:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == ammunition && ammunition != 'none' && i.pieces > 0)"
+            do:
+              - set: { attacker.nockBonus: quiver.ammunitionBonus }
+          - each: bearer
+            in: >-
+              all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
+                && c.activeItems.exists(i, i.catches) && distance(c.pos, target.pos) <= 5)
+            do:
+              - if: "redirected == ''"
+                then:
+                  - observe: { to: bearer, report: intercept, key: "'intercept'", with: { who: target.id } }
+                  - prompt:
+                      agent: bearer
+                      offer: [intercepting]
+                      as: { chose: take }
+                      default: { take: false }
+                  - withdraw: { to: bearer, report: intercept, key: "'intercept'" }
+                  - if: chose
+                    then:
+                      - set: { bearer.reaction: "bearer.reaction - 1" }
+                      - let: { redirected: bearer.id }
+
+  - on: attack.dealt
+    doc: What a magic weapon does on a hit, and magic ammunition that has taken effect is spent.
+    do:
+      - if: "ranged && weapon.ammunition != 'none'"
+        then:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == weapon.ammunition && i.pieces > 0)"
+            do:
+              - if: "quiver.ammunitionBonus > 0 && !target.defeated"
+                then:
+                  - call: harm
+                    with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
+              - set: { quiver.pieces: "quiver.pieces - 1" }
+              - if: "quiver.pieces == 0"
+                then:
+                  - call: discard
+                    with: { item: quiver }
+      - if: "natural == 20 && !target.defeated"
+        then:
+          - let: { more: weapon.naturalFlat }
+          - if: "weapon.naturalDice > 0"
+            then:
+              - roll: { as: rolled, n: weapon.naturalDice, d: weapon.naturalDie }
+              - let: { more: "more + rolled" }
+          - if: "more > 0"
+            then:
+              - call: harm
+                with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
+          - if: "weapon.naturalExhaustion > 0"
+            then:
+              - call: exhaust
+                with: { creature: target, levels: weapon.naturalExhaustion }
+      - if: "weapon.onHitDc > 0 && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
+        then:
+          - set: { game.saveAgainst: weapon.onHitCondition }
+          - call: savingThrow
+            with: { creature: target, ability: weapon.onHitSave, dc: weapon.onHitDc }
+            as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
+          - if: saved
+            then:
+              - if: weapon.immuneAfterSave
+                then:
+                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, expiresAt: "game.time + 86400" } }
+                  - link: { rel: affects, from: proof, to: target }
+            else:
+              - if: "weapon.onHitDice > 0"
+                then:
+                  - roll: { as: worse, n: weapon.onHitDice, d: weapon.onHitDie }
+                  - call: harm
+                    with: { by: attacker, target: target, amount: worse, damageType: weapon.onHitType }
+              - if: "weapon.onHitCondition != 'none' && !target.defeated"
+                then:
+                  - call: impose
+                    with: { target: target, condition: weapon.onHitCondition, source: attacker, ends: "'never'", lasts: weapon.onHitLasts, knockedOut: false, asleep: false }
+      - if: "weapon.destroysAtHp > 0 && !target.defeated && target.hp <= weapon.destroysAtHp"
+        then:
+          - emit: hp.lose
+            with: { target: target, amount: target.hp }
+
+  - on: wound.taken
+    doc: A creature a sentient item controls saves again when it takes damage.
+    when: "amount > 0 && !target.defeated"
+    do:
+      - each: hold
+        in: "target.effects.filter(e, e.seized)"
+        do:
+          - set: { game.saveAgainst: "'charmed'" }
+          - call: savingThrow
+            with: { creature: target, ability: "'cha'", dc: hold.saveDc }
+            as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
+          - if: saved
+            then:
+              - destroy: hold
+
+  - on: time.passed
+    doc: >-
+      Attunement ends when its prerequisites are no longer met, or the item has been more than 100 feet away for 24
+      hours.
+    do:
+      - each: owner
+        in: "all.creature.filter(c, c.attuned.size() > 0)"
+        do:
+          - each: it
+            in: "all.item.filter(i, i.id in owner.attuned)"
+            do:
+              - let: { far: "!owner.holds.exists(h, h.id == it.id) && !owner.holds.exists(h, h.contains.exists(j, j.id == it.id)) && (it.away || all.creature.exists(c, c.holds.exists(h, h.id == it.id) && distance(c.pos, owner.pos) > 100))" }
+              - set: { it.apart: "far ? it.apart + seconds : 0" }
+              - if: "it.apart >= 86400 || !meetsAttunement(owner, it)"
+                then:
+                  - set: { owner.attuned: "owner.attuned.filter(i, i != it.id)", it.apart: "0" }
+
+  - on: rest.finished
+    doc: A Short Rest spent on an item's properties teaches them, but never its curse.
+    when: "!long && creature.learning != ''"
+    do:
+      - set: { creature.identified: "creature.identified + [creature.learning]", creature.learning: "''" }
+  - on: rest.interrupted
+    do:
+      - set: { creature.learning: "''" }
+
   - on: rest.finished
     doc: A property that comes back on a rest.
     do:
@@ -398,6 +583,23 @@ reactions:
               - if: flame.consumable
                 then:
                   - destroy: flame
+      - each: hurt
+        in: "all.item.filter(i, i.selfRepairs && i.hp > 0 && i.hp < i.hpMax)"
+        do:
+          - set: { hurt.mendClock: "hurt.mendClock + seconds" }
+          - while: "hurt.mendClock >= 300 && hurt.hp < hurt.hpMax"
+            do:
+              - set: { hurt.mendClock: "hurt.mendClock - 300", hurt.hp: "hurt.hp + 1" }
+      - each: vault
+        in: "all.item.filter(i, i.air > 0 && i.shuts.size() > 0)"
+        do:
+          - set: { vault.air: "max(0, vault.air - seconds * vault.shuts.size())" }
+          - if: "vault.air == 0"
+            then:
+              - each: inside
+                in: vault.shuts
+                do:
+                  - set: { inside.breathLeft: "0", inside.choking: true }
       - each: over
         in: "all.patch.filter(p, p.expiresAt > 0 && p.expiresAt <= game.time)"
         do:
@@ -426,7 +628,7 @@ procedures:
   tellGear:
     params: { who: creature, item: item, contained: bool }
     do:
-      - let: { knows: "item.id in who.attuned" }
+      - let: { knows: "item.id in who.attuned || item.id in who.identified" }
       - observe:
           to: who
           report: gear
@@ -742,6 +944,232 @@ procedures:
       - destroy: bond
 
 intents:
+  takeShot:
+    doc: Become the target of the ranged attack in its place.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: true }
+
+  letShot:
+    doc: Let the attack go where it was aimed.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  identify:
+    doc: A Short Rest in contact with an item, to learn its properties. It is not the rest that attunes.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.id == item)"
+        then:
+          - let: { idle: "actor.resting == 'none'" }
+          - call: beginRest
+            with: { creature: actor, kind: "'short'" }
+          - if: "idle && actor.resting == 'short'"
+            then:
+              - set: { actor.learning: item }
+
+  taste:
+    doc: A little taste tells what a Potion does.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.id == item && i.category == 'potion') && !(item in actor.identified)"
+        then:
+          - set: { actor.identified: "actor.identified + [item]" }
+
+  farOff:
+    doc: The item is more than 100 feet off, or back within it.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      away: { type: bool, in: "[false, true]" }
+    effects:
+      - each: it
+        in: "all.item.filter(i, i.id == item)"
+        do:
+          - set: { it.away: away }
+
+  nock:
+    doc: Fire a magic piece of ammunition it holds, or none.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - set: { actor.nocked: item }
+
+  studyBook:
+    doc: >-
+      Hours spent studying a book. 48 of them within 6 days give its increase, once, and its magic sleeps for a century.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      hours: { type: int, range: { min: 1, max: 16 } }
+    effects:
+      - each: book
+        in: "actor.holds.filter(i, i.id == item && i.studyGain > 0 && i.dormantUntil <= game.time)"
+        do:
+          - if: "book.studyHours == 0 || game.time - book.studyStarted > 518400"
+            then:
+              - set: { book.studyHours: "0", book.studyStarted: game.time }
+          - call: passTime
+            with: { seconds: "hours * 3600" }
+          - set: { book.studyHours: "book.studyHours + hours" }
+          - if: "book.studyHours >= 48"
+            then:
+              - set: { "actor.studied[book.studyAbility]": "actor.studied[book.studyAbility] + book.studyGain" }
+              - set: { book.studyHours: "0", book.dormantUntil: "game.time + 3153600000" }
+
+  awaken:
+    doc: Rolls a sentient item's Intelligence, Wisdom and Charisma, 4d6 dropping the lowest, and its senses.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.item.filter(i, i.id == item && i.sentient)"
+        do:
+          - each: trait
+            in: "['int', 'wis', 'cha']"
+            do:
+              - let: { total: 0, least: 7 }
+              - each: die
+                in: "range(4)"
+                do:
+                  - roll: { as: face, d: 6 }
+                  - let: { total: "total + face", least: "min(least, face)" }
+              - set: { "it.mind[trait]": "total - least" }
+          - roll: { as: sight, d: 4 }
+          - set: { it.senses: "sight == 1 ? 30 : sight == 2 ? 60 : 120", it.darkvision: "sight == 4" }
+
+  conflict:
+    doc: >-
+      The bearer has crossed a sentient item: a Charisma save against 12 plus its Charisma modifier, or it makes its
+      demands. What they are is the GM's.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "actor.holds.filter(i, i.id == item && i.sentient)"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - emit: item.demands
+                with: { creature: actor, item: it.id }
+
+  seize:
+    doc: >-
+      A defied sentient item tries to take control: a Charisma save, or Charmed for 1d12 hours and bound to obey. It
+      can't try again before the next dawn.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "actor.holds.filter(i, i.id == item && i.sentient && !i.seizedSince)"
+        do:
+          - set: { it.seizedSince: true }
+          - set: { game.saveAgainst: "'charmed'" }
+          - call: savingThrow
+            with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
+            as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
+          - if: "!saved && !actor.immuneToCondition['charmed']"
+            then:
+              - roll: { as: span, d: 12 }
+              - create:
+                  kind: effect
+                  as: grip
+                  fields:
+                    condition: "'charmed'"
+                    source: actor
+                    item: it.id
+                    seized: true
+                    saveDc: "12 + floorDiv(it.mind['cha'] - 10, 2)"
+                    expiresAt: "game.time + span * 3600"
+              - link: { rel: affects, from: grip, to: actor }
+              - emit: condition.gained
+                with: { target: actor, condition: "'charmed'" }
+
+  strikeThing:
+    doc: An attack with a weapon on an object, whose damage one that maximizes its dice against objects does in full.
+    actor: creature
+    params:
+      weapon: { type: string, in: "['']" }
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: blade
+        in: "actor.wields.filter(w, w.id == weapon)"
+        do:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              - call: d20Test
+                with:
+                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + blade.bonus",
+                    advantage: false, disadvantage: false, dc: it.armorClass }
+                as: { natural: natural, success: success }
+              - if: "natural != 1 && (natural == 20 || success)"
+                then:
+                  - let: { damage: "blade.flat + actor.mod['str'] + blade.bonus" }
+                  - if: "blade.dice > 0"
+                    then:
+                      - let: { rolled: "blade.dice * blade.die" }
+                      - if: "!blade.maximizesVsObjects"
+                        then:
+                          - roll: { as: dealt, n: blade.dice, d: blade.die }
+                          - let: { rolled: dealt }
+                      - let: { damage: "damage + rolled" }
+                  - call: harmThing
+                    with: { thing: it, amount: damage, damageType: blade.damageType }
+
+  improvise:
+    doc: >-
+      Attack with a weapon against its design, or an object: 1d4 plus the ability modifier, with no Proficiency Bonus. A
+      ranged weapon swung in melee is one, and a weapon not made to be thrown, thrown to 20 or 60 feet.
+    actor: creature
+    params:
+      weapon: { type: string, in: "['']" }
+      target: { type: string, in: "['']" }
+    effects:
+      - each: blade
+        in: "actor.held.filter(w, w.id == weapon)"
+        do:
+          - each: victim
+            in: "all.creature.filter(c, c.id == target)"
+            do:
+              - let: { thrown: "distance(actor.pos, victim.pos) > 5" }
+              - if: "(thrown ? !blade.thrown && !blade.ranged : blade.ranged) && distance(actor.pos, victim.pos) <= 60"
+                then:
+                  - call: attackSpend
+                    with: { who: actor }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - if: thrown
+                        then:
+                          - call: letGo
+                            with: { from: actor, weapon: blade, at: victim.pos }
+                      - call: attackRoll
+                        with:
+                          { attacker: actor, target: victim, ability: "thrown ? 'dex' : 'str'", bonus: "actor.mod[thrown ? 'dex' : 'str']",
+                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false }
+                        as: { hit: hit, critical: critical }
+                      - if: hit
+                        then:
+                          - roll: { as: rolled, n: "critical ? 2 : 1", d: 4 }
+                          - call: harm
+                            with: { by: actor, target: victim, amount: "rolled + actor.mod[thrown ? 'dex' : 'str']", damageType: blade.damageType }
+
   use:
     doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
     actor: creature
@@ -1214,6 +1642,30 @@ intents:
         with: { who: actor }
 
   # What the GM, or a rule with no action of its own, does with equipment. Nothing schedules them.
+  shutIn:
+    doc: The creature is shut inside a closed space, whose air those in it share.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: vault
+        in: "all.item.filter(i, i.id == item && i.airMax >= 0 && !i.shuts.exists(c, c.id == actor.id))"
+        do:
+          - link: { rel: shuts, from: vault, to: actor }
+
+  letOut:
+    doc: The creature gets out, and breathes. An emptied space fills with fresh air.
+    actor: creature
+    effects:
+      - each: vault
+        in: "all.item.filter(i, i.shuts.exists(c, c.id == actor.id))"
+        do:
+          - unlink: { rel: shuts, from: vault, to: actor }
+          - if: "vault.shuts.size() == 0"
+            then:
+              - set: { vault.air: vault.airMax }
+      - set: { actor.choking: false, actor.breathLeft: "-1" }
+
   wearItem:
     doc: Put an item on as it is meant to be worn.
     actor: creature
@@ -1248,6 +1700,7 @@ intents:
       - each: it
         in: all.item
         do:
+          - set: { it.seizedSince: false }
           - if: "it.recharge == 'dawn'"
             then:
               - set: { it.used: false }
@@ -1268,7 +1721,7 @@ intents:
     params:
       seconds: { type: int, range: { min: 60, max: 300, step: 240 } }
     effects:
-      - if: "seconds == 300 || actor.holds.exists(i, i.lightsFire)"
+      - if: "seconds == 300 ? actor.holds.exists(i, i.focusesSunlight) : actor.holds.exists(i, i.lightsFire)"
         then:
           - call: passTime
             with: { seconds: seconds }
@@ -1363,3 +1816,6 @@ intents:
             then:
               - call: exhaust
                 with: { creature: actor, levels: 1 }
+
+menus:
+  intercepting: [takeShot, letShot]

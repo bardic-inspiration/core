@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -24,6 +24,7 @@ kinds:
       slots: { type: "map<string,int>", default: {}, carry: true, doc: "Spell slots left, by slot level ('1', '2', ...)." }
       slotSpent: { type: bool, default: false, carry: true, doc: Has cast a spell with a slot this turn. Only one is allowed per turn. }
     derived:
+      spellcaster: { sources: { spells: "self.knows.size() > 0" } }
       ownCastingAbility: { type: ability, value: "self.statBlock.size() > 0 ? self.statBlock[0].castingAbility : self.castingAbility" }
       spellAttack: { type: int, value: "self.pb + self.mod[self.ownCastingAbility]" }
       spellDc: { type: int, value: "8 + self.pb + self.mod[self.ownCastingAbility]" }

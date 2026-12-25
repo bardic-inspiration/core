@@ -2,7 +2,7 @@
 # properties and masteries, the reach weapons give, what it can carry, and what it is attuned to.
 format: 4
 module: { id: equipment, title: Equipment }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core]
 
 uses:
@@ -20,6 +20,7 @@ enums:
   itemCategory: [none, armor, potion, ring, rod, scroll, staff, wand, weapon, wondrous]
   rarity: [mundane, common, uncommon, rare, veryRare, legendary, artifact]
   # Where a worn item goes. One of each may be worn, rings apart.
+  className: [barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard]
   slot: [none, ring, footwear, gloves, bracers, armor, headwear, cloak]
   # Every tool, each variant its own proficiency, and the gear whose use is listed as one.
   toolKind:
@@ -47,6 +48,13 @@ relations:
   contains: { from: item, to: item, inverse: containers, carry: true }
   # The weapons a thing also is, as a staff is a Quarterstaff.
   doubles: { from: item, to: weapon, inverse: doubledBy, carry: true }
+
+functions:
+  meetsAttunement:
+    doc: Whether a creature satisfies an item's prerequisites.
+    params: { who: creature, it: item }
+    type: bool
+    value: "(it.classes.size() == 0 || it.classes.exists(c, who.classed[c])) && (!it.spellcasters || who.spellcaster)"
 
 kinds:
   statBlock:
@@ -172,6 +180,13 @@ kinds:
         doc: "The most it can drag, lift or push: twice its capacity, and a hoist such as a Block and Tackle multiplies it."
         value: "max(self.carryCapacity * 2, self.carryCapacity * ([0] + self.holds.map(i, i.hoists)).max())"
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
+      classed:
+        type: "map<className,bool>"
+        each: c
+        combine: any
+        doc: The classes it is a member of. Each class module adds a source.
+        sources: { none: "false" }
+      spellcaster: { type: bool, combine: any, sources: { none: "false" }, doc: "It casts at least one spell by its traits or features." }
       activeItems:
         type: list<item>
         doc: The items that work for it. One that needs Attunement works only once attuned, and a form merges them all.
@@ -307,6 +322,8 @@ kinds:
     fields:
       name: string
       cursed: { type: bool, default: false, doc: Its Attunement can't be ended by choice. }
+      classes: { type: list<className>, default: [], doc: "Only a member of one of these may attune to it, or anyone when empty." }
+      spellcasters: { type: bool, default: false, doc: Only a spellcaster may attune to it. }
       attunement: { type: bool, default: false, doc: It works only for a creature attuned to it. }
       acBonus: { type: int, default: 0 }
       saveBonus: { type: int, default: 0 }
@@ -404,7 +421,7 @@ reactions:
                   - set: { creature.attuned: "creature.attuned.filter(i, i != thing.id)" }
             else:
               # A fourth item, or a second copy of one, fails.
-              - if: "creature.attuned.size() < 3 && !creature.holds.exists(i, i.id in creature.attuned && i.name == thing.name)"
+              - if: "meetsAttunement(creature, thing) && creature.attuned.size() < 3 && !creature.holds.exists(i, i.id in creature.attuned && i.name == thing.name)"
                 then:
                   - each: other
                     in: "all.creature.filter(c, thing.id in c.attuned)"

@@ -83,6 +83,25 @@ describe('using an item', () => {
     expect(value(match, 'a', 'canSpeak')).toBe(false);
   });
 
+  it('comes back after its hours have passed', () => {
+    const horn = { id: 'horn', kind: 'item', fields: { name: 'horn', useCost: 'magic', recharge: 'cooldown', cooldown: 7200, tempFlat: 3 } };
+    const match = table([{ id: 'a' }, { id: 'b' }], { entities: [horn], links: holds('a', 'horn') });
+    act(match, 'a', 'use', { item: 'horn', target: 'a' });
+    expect([fields(match, 'a').action, item(match, 'horn')!.readyAt]).toEqual([0, 7200]);
+    rule(match, 'a', 'advanceTime', { seconds: 7199 });
+    expect(value(match, 'a', 'holds[0].ready')).toBe(false);
+    rule(match, 'a', 'advanceTime', { seconds: 1 });
+    expect(value(match, 'a', 'holds[0].ready')).toBe(true);
+  });
+
+  it('gives Advantage on saves against a stated condition', () => {
+    const periapt = { id: 'charm', kind: 'item', fields: { name: 'charm', saveAdvantage: ['restrained'] } };
+    const match = kit(['net'], {}, {}, { entities: [periapt], links: holds('b', 'charm'), rolls: [2, 15] });
+    const before = d20s(match);
+    act(match, 'a', 'throwItem', { item: 'net', target: 'b' });
+    expect([d20s(match) - before, conditions(match, 'b')]).toEqual([2, []]);
+  });
+
   it('brings a property used once back on a rest', () => {
     const match = kit(['staff-of-rest'], { fields: { exhaustion: 2 } });
     inflict(match, 'a', 'poisoned');
@@ -417,7 +436,7 @@ describe('light sources', () => {
   });
 
   it('take 1 minute to light other fire, or 5 with a magnifying glass, and a lamp burns a flask of Oil 6 hours', () => {
-    const match = kit(['tinderbox', 'lamp', 'oil']);
+    const match = kit(['tinderbox', 'magnifying-glass', 'lamp', 'oil']);
     rule(match, 'a', 'kindle', { seconds: 60 });
     rule(match, 'a', 'kindle', { seconds: 300 });
     rule(match, 'a', 'refuel', { lamp: 'lamp', oil: 'oil' });

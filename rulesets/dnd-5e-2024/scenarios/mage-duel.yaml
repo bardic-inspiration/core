@@ -4,7 +4,7 @@
 # be countered, a hit warded off, and concentration broken.
 format: 4
 scenario: { id: mage-duel, title: Mage duel }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 
 seats:
   ember: { behavior: artillery }

@@ -343,6 +343,20 @@ describe('containers', () => {
     expect([has(match), fields(match, 'a').action]).toEqual([['bag', 'one'], 0]);
   });
 
+  it('hold the air a closed space has, divided among those breathing it', () => {
+    const closed = { ...bag, fields: { ...bag.fields, air: 600, airMax: 600 } };
+    const match = pack([closed]);
+    rule(match, 'a', 'shutIn', { item: 'bag' });
+    rule(match, 'b', 'shutIn', { item: 'bag' });
+    rule(match, 'a', 'advanceTime', { seconds: 299 });
+    expect(fields(match, 'a').choking).toBe(false);
+    rule(match, 'a', 'advanceTime', { seconds: 1 });
+    expect([fields(match, 'a').choking, fields(match, 'b').choking]).toEqual([true, true]);
+    rule(match, 'a', 'letOut');
+    rule(match, 'b', 'letOut');
+    expect([made(match, 'bag')!.air, fields(match, 'a').choking]).toEqual([600, false]);
+  });
+
   it('are destroyed when an extradimensional one is overloaded or pierced, and what was in them is lost', () => {
     const over = pack([bag, rock('one', 400), rock('two', 200)]);
     stash(over, 'one', 'bag');

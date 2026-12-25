@@ -2,7 +2,7 @@
 # creature do each.
 format: 4
 module: { id: trade, title: "Coins, crafting and vehicles" }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:
@@ -165,7 +165,7 @@ procedures:
           - if: "work.makes == 'item'"
             then:
               - each: made
-                in: "all.item.filter(i, i.id == work.product)"
+                in: "all.item.filter(i, i.id == work.product && i.holders.size() == 0)"
                 do:
                   - link: { rel: holds, from: maker, to: made }
           - if: "work.makes == 'weapon'"

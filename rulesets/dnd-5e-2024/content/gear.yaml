@@ -1,7 +1,7 @@
 # Adventuring gear, tools and a few magic items, each priced in Copper Pieces. A scenario places one to a copy.
 format: 4
 content: { id: gear, version: 0.1.0, title: Gear }
-ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+ruleset: { id: dnd-5e-2024, version: 0.13.0 }
 entries:
   potion-of-healing:
     kind: item
@@ -74,7 +74,7 @@ entries:
     fields: { name: Map, aidSkills: [survival], aidBonus: 5, price: 100, craftTool: cartographers }
   magnifying-glass:
     kind: item
-    fields: { name: Magnifying Glass, aidSkills: [investigation], aidAdvantage: true, price: 10000, craftTool: glassblowers }
+    fields: { name: Magnifying Glass, aidSkills: [investigation], aidAdvantage: true, focusesSunlight: true, price: 10000, craftTool: glassblowers }
   portable-ram:
     kind: item
     fields: { name: Portable Ram, aidAbilities: [str], aidBonus: 4, helperAdvantage: true, weight: 35, price: 400, craftTool: carpenters }
