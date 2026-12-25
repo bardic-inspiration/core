@@ -510,6 +510,9 @@ kinds:
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
       arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds it shut. }
+      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
+      password: { type: string, default: "", carry: true, doc: The words that unlock it for a time. }
+      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
       lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
       held: { type: bool, default: false, carry: true, doc: Worn or carried. }
       flammable: { type: bool, default: false }

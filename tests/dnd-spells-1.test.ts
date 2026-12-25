@@ -316,6 +316,13 @@ describe('minds', () => {
     expect([has(match, 'b'), fields(match, 'b').attitude]).toEqual([['charmed'], 'friendly']);
   });
 
+  it('the end of Charm Monster gives back the attitude from before it', () => {
+    const match = cast('charm-monster', { b: { fields: { attitude: 'hostile' } }, rolls: [1] });
+    act(match, 'a', 'cast', { spell: 'charm-monster', slot: 4, target: 'b' });
+    pass(match, 3600);
+    expect(fields(match, 'b').attitude).toBe('hostile');
+  });
+
   it('it knows it was charmed when the spell ends', () => {
     const match = cast('charm-monster', { rolls: [1] });
     act(match, 'a', 'cast', { spell: 'charm-monster', slot: 4, target: 'b' });
@@ -802,6 +809,50 @@ describe('conjured things', () => {
     expect((match.log.find((e: any) => e.t === 'signal' && e.name === 'attack.rolled') as any).args.hit).toBe(false);
   });
 
+  // A creature stands between the caster and the target, and not between the hand and the target.
+  const between = { id: 'c', side: 'blue', at: [3, 2] as [number, number] };
+
+  it('the Arcane Hand’s attack measures cover from the hand', () => {
+    const match = cast('arcane-hand', { others: [between], rolls: [9, 2, 2, 2, 2, 2] });
+    act(match, 'a', 'cast', { spell: 'arcane-hand', slot: 5, target: 'a' });
+    // 9 + 2 hits Armor Class 10, and not the 12 of Half Cover.
+    expect(value(match, 'a', 'spellAttack')).toBe(2);
+    act(match, 'a', 'handBegin', { to: cell(5, 1), deed: 'fist', target: 'b' });
+    expect(lost(match, 'b')).toBe(10);
+  });
+
+  it('and has the Advantage of being beside a Prone target', () => {
+    const match = cast('arcane-hand', { rolls: [1, 15, 2, 2, 2, 2, 2] });
+    act(match, 'a', 'cast', { spell: 'arcane-hand', slot: 5, target: 'a' });
+    inflict(match, 'b', 'prone');
+    act(match, 'a', 'handBegin', { to: cell(5, 1), deed: 'fist', target: 'b' });
+    expect(lost(match, 'b')).toBe(10);
+  });
+
+  it('the Fey spirit’s attack measures reach and cover from the spirit', () => {
+    const match = conjured('conjure-fey', 6, { rolls: [1, 15, 2, 2, 2] });
+    inflict(match, 'b', 'prone');
+    act(match, 'a', 'feyStrike', { target: 'b' });
+    expect(lost(match, 'b')).toBeGreaterThan(0);
+  });
+
+  it('a creature a spell brought winks out in an Antimagic Field, and comes back when the field is gone', () => {
+    const match = cast(['animate-objects', 'antimagic-field'], {
+      entities: [crate('small', 'small', 9)],
+      others: [{ id: 'c', side: 'red', at: [10, 1], knows: ['antimagic-field'], fields: { castsAs: 17, noMaterial: true } }],
+      items: [{ id: 'c-component', fields: { componentFor: 'antimagic-field' }, by: 'c' }],
+      a: { fields: { ability: { str: 10, dex: 10, con: 10, int: 16, wis: 10, cha: 10 }, castingAbility: 'int' } },
+    });
+    act(match, 'a', 'cast', { spell: 'animate-objects', slot: 5, target: 'a' });
+    act(match, 'a', 'pickThing', { thing: 'small' });
+    const beast = Object.keys(match.state.entities).find((id) => (match.state.entities[id].fields as any).animatedFrom === 'small')!;
+    end(match, 'a', 'a', 'b');
+    act(match, 'c', 'cast', { spell: 'antimagic-field', slot: 8, target: 'c' });
+    expect([fields(match, beast).plane, value(match, beast, 'able')]).toEqual(['away', false]);
+    act(match, 'c', 'dismiss');
+    expect([fields(match, beast).plane, value(match, beast, 'able')]).toEqual(['material', true]);
+  });
+
   it('the hand’s space is Difficult Terrain for the caster’s enemies', () => {
     const match = handed('interposing', [], { b: { at: [5, 2] } }, cell(4, 2));
     end(match, 'a');
@@ -898,7 +949,7 @@ describe('away from a fight', () => {
 
   it('Blight withers a nonmagical plant that is not a creature', () => {
     const match = cast('blight', { reg: referee, entities: [thing('shrub', [3, 2, 0], { plant: true }), thing('crate', [3, 3, 0])] });
-    rule(match, 'a', 'witherPlant', { spell: 'blight', slot: 4, pool: 'slot', thing: 'shrub' });
+    rule(match, 'a', 'witherPlant', { spell: 'blight', via: '', slot: 4, pool: 'slot', thing: 'shrub' });
     expect(read(match, 'all.thing.map(t, t.id)')).toContain('crate');
     expect(read(match, 'all.thing.map(t, t.id)')).not.toContain('shrub');
   });
@@ -918,6 +969,30 @@ describe('away from a fight', () => {
     act(match, 'a', 'cast', { spell: 'arcane-lock', slot: 2, target: 'a' });
     act(match, 'a', 'pickThing', { thing: 'door' });
     expect(read(match, "all.thing.filter(t, t.arcaneLocked).map(t, t.opensFor)")).toEqual([['a']]);
+  });
+
+  const chest = (by: string, more: Record<string, unknown> = {}) => ({ id: 'chest', fields: { category: 'wondrous', rarity: 'common', holdsWeight: 30, ...more }, by });
+  const coin = { id: 'coin', fields: { category: 'wondrous', rarity: 'common' }, by: 'a' };
+  const inside = (match: Match) => read(match, "all.item.filter(i, i.id == 'chest').first().contains.map(i, i.id)");
+
+  it('Arcane Lock locks a container its caster holds', () => {
+    const match = cast('arcane-lock', { reg: referee, items: [chest('a')] });
+    act(match, 'a', 'cast', { spell: 'arcane-lock', slot: 2, target: 'a' });
+    act(match, 'a', 'pickThing', { thing: 'chest' });
+    expect(read(match, "all.item.filter(i, i.arcaneLocked).map(i, i.opensFor)")).toEqual([['a']]);
+  });
+
+  it('nothing goes into or out of a locked container for one it does not let through', () => {
+    const through = (opensFor: string[]) => {
+      const match = cast('arcane-lock', { reg: referee, items: [chest('a', { arcaneLocked: true, opensFor }), coin] });
+      rule(match, 'a', 'stash', { item: 'coin', container: 'chest' });
+      return { match, holds: inside(match) };
+    };
+    expect(through(['b']).holds).toEqual([]);
+    const { match, holds } = through(['a']);
+    expect(holds).toEqual(['coin']);
+    rule(match, 'a', 'retrieve', { item: 'coin' });
+    expect(inside(match)).toEqual([]);
   });
 
   it('a password spoken within 5 feet unlocks it for a minute', () => {

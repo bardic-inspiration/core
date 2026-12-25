@@ -363,6 +363,10 @@ kinds:
       tool: { type: toolKind, default: none, doc: "The tool or listed gear it is, whose tasks it does." }
       hoists: { type: int, default: 0, doc: "Times what its user can lift that it hoists, or 0." }
       holdsWeight: { type: int, default: 0, doc: "Pounds it holds, or 0 when it is no container." }
+      arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds a container shut. }
+      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
+      password: { type: string, default: "", carry: true, doc: The words that unlock it for a time. }
+      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
       holdsVolume: { type: int, default: 0, doc: Cubic inches it holds. }
       volume: { type: int, default: 0, doc: Cubic inches it takes up. }
       extradimensional: { type: bool, default: false, doc: Its own weight is all it weighs whatever is in it. }

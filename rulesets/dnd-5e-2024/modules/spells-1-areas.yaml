@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-1-areas, title: "Spells to Create Food and Water, auras and wards" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, senses, spell-move, spellcraft, spells-1]
+requires: [core, equipment, combat, magic, lasting, zones, walls, senses, spell-move, spellcraft, summons, spells-1]
 
 globals:
   nulls: { type: int, default: 0, doc: How many Antimagic Fields are up. }
@@ -80,6 +80,10 @@ reactions:
     do:
       - call: hush
   - on: spell.aimed
+    when: "game.nulls > 0"
+    do:
+      - call: hush
+  - on: creature.summoned
     when: "game.nulls > 0"
     do:
       - call: hush
@@ -163,7 +167,7 @@ reactions:
       - each: work
         in: >-
           all.ongoing.filter(w, w.placed && w.spell.wallCover > cover
-            && lineCells(attacker.pos, target.pos).exists(p, p != attacker.pos && p != target.pos && p in w.cells))
+            && lineCells(from, target.pos).exists(p, p != from && p != target.pos && p in w.cells))
         do:
           - let: { cover: work.spell.wallCover }
   - on: cover.sheltering
@@ -338,8 +342,27 @@ reactions:
 
 procedures:
   hush:
-    doc: Suppresses what lasting spells have left on a creature an Antimagic Field takes in, and gives it back outside.
+    doc: >-
+      Suppresses what lasting spells have left on a creature an Antimagic Field takes in, and winks out one a spell
+      brought, and gives both back outside.
     do:
+      - each: gone
+        in: "all.creature.filter(c, c.raisedBy.size() > 0 && !c.defeated && c.plane != 'away' && c.inNull)"
+        do:
+          - create:
+              kind: effect
+              as: winked
+              fields: { condition: "'incapacitated'", source: gone, stops: "true", s1Tag: "'winked'", s1Text: string(gone.plane) }
+          - link: { rel: affects, from: winked, to: gone }
+          - set: { gone.plane: "'away'" }
+      - each: back
+        in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.s1Tag == 'winked') && !c.inNull)"
+        do:
+          - each: winked
+            in: "back.effects.filter(e, e.s1Tag == 'winked')"
+            do:
+              - set: { back.plane: "winked.s1Text == 'ethereal' ? 'ethereal' : 'material'" }
+              - destroy: winked
       - each: held
         in: "all.effect.filter(e, e.upheldBy.size() > 0 && !e.upheldBy[0].spell.nullifies && e.affects.size() > 0 && e.affects[0].inNull && !e.s1Hushed)"
         do:
@@ -468,17 +491,23 @@ intents:
         in: "all.spell.filter(s, s.id == actor.contingent)"
         do:
           - let: { level: actor.contingentLevel }
+          # It takes the numbers of what its caster has the stored spell from.
+          - call: source
+            with: { caster: actor, via: "''", spell: kept }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
           - if: "kept.lasts > 0"
             then:
               - create:
                   kind: ongoing
                   as: work
-                  fields: { spell: kept, caster: actor, level: level, left: "spanOf(kept, level)", concentration: "false" }
+                  fields: { spell: kept, caster: actor, level: level, left: "spanOf(kept, level)", concentration: "false", castFrom: actor.castFrom }
               - set: { game.ongoings: "game.ongoings + 1" }
               - emit: spell.lasting
                 with: { work: work, caster: actor, spell: kept, level: level }
           - call: resolveSpell
             with: { caster: actor, spell: kept, level: level, target: actor }
+          - call: finish
+            with: { caster: actor, via: "''", was: was, had: had }
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'contingency')"
         do:

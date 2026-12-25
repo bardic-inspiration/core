@@ -664,6 +664,7 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
   spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
@@ -1002,7 +1003,7 @@ reports:
 
 signals:
   attack.prepare:
-    params: { attacker: creature, target: creature, ranged: bool, magical: bool }
+    params: { attacker: creature, target: creature, ranged: bool, magical: bool, from: cell }
     returns: { advantage: bool, disadvantage: bool, cover: int, lost: bool }
     doc: >-
       An attack roll is about to be made. A reaction may give it Advantage or Disadvantage, raise the target's cover
@@ -1854,14 +1855,22 @@ procedures:
     params: { attacker: creature, target: creature, ability: ability, bonus: int, ranged: bool, normalRange: int, unwieldy: bool }
     returns: { hit: bool, critical: bool, advantage: bool, natural: int }
     do:
+      # What attacks from somewhere else, as a spirit does, has range and cover measured from there.
       - let:
-          span: "feetBetween(attacker.pos, attacker.takes, target.pos, target.takes)"
+          apart: "game.attackFrom.size() > 0"
+          from: "game.attackFrom.size() > 0 ? game.attackFrom[0] : attacker.pos"
+          side: "game.attackFrom.size() > 0 ? 1 : attacker.takes"
+      - if: apart
+        then:
+          - set: { game.attackFrom: "[]" }
+      - let:
+          span: "feetBetween(from, side, target.pos, target.takes)"
           screens: >-
-            all.creature.filter(c, c.id != attacker.id && c.id != target.id && !c.defeated && !yoked(attacker, c)
+            all.creature.filter(c, (apart || c.id != attacker.id) && c.id != target.id && !c.defeated && (apart || !yoked(attacker, c))
               && !yoked(target, c))
       - let:
           cover: >-
-            coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
+            coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
       - let:
           advantage: >-
@@ -1886,6 +1895,7 @@ procedures:
               target: target
               ranged: ranged
               magical: game.spellRoll
+              from: from
               advantage: advantage
               disadvantage: disadvantage
               cover: cover

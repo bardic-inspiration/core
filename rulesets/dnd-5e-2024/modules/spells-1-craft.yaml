@@ -45,9 +45,6 @@ kinds:
   thing:
     fields:
       plant: { type: bool, default: false, doc: "A nonmagical plant that isn't a creature." }
-      password: { type: string, default: "", carry: true }
-      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
-      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
       flame: { type: bool, default: false, carry: true, doc: A flame that gives no heat burns on it. }
       food: { type: int, default: 0, carry: true, doc: Ounces of food. }
       drink: { type: int, default: 0, carry: true, doc: Quarts of water. }
@@ -173,12 +170,31 @@ reactions:
     when: "spell.id == 'arcane-lock' && hit"
     do:
       - call: askThing
-        with: { caster: caster, spell: spell, ids: "all.thing.filter(t, t.lies.size() > 0 && !t.arcaneLocked && distance(caster.pos, t.lies[0]) <= 5).map(t, t.id)" }
+        with:
+          caster: caster
+          spell: spell
+          ids: >-
+            all.thing.filter(t, t.lies.size() > 0 && !t.arcaneLocked && distance(caster.pos, t.lies[0]) <= 5).map(t, t.id)
+              + caster.holds.filter(i, i.holdsWeight > 0 && !i.arcaneLocked).map(i, i.id)
         as: { id: picked }
       - each: it
         in: "all.thing.filter(t, t.id == id)"
         do:
           - set: { it.arcaneLocked: "true", it.opensFor: "[caster.id]" }
+      - each: box
+        in: "caster.holds.filter(i, i.id == id)"
+        do:
+          - set: { box.arcaneLocked: "true", box.opensFor: "[caster.id]" }
+  - on: time.passed
+    when: "all.item.exists(i, i.unlockedFor > 0)"
+    do:
+      - each: box
+        in: "all.item.filter(i, i.unlockedFor > 0)"
+        do:
+          - set: { box.unlockedFor: "max(0, box.unlockedFor - seconds)" }
+          - if: "box.unlockedFor == 0"
+            then:
+              - set: { box.arcaneLocked: "true" }
   - on: time.passed
     when: "all.thing.exists(t, t.unlockedFor > 0)"
     do:
@@ -570,7 +586,7 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - call: savingThrow
-        with: { creature: target, ability: "'str'", dc: work.caster.spellDc }
+        with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
       - roll: { as: hurtBy, n: 2, d: 8 }
       - call: harm
@@ -619,22 +635,27 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.id == 'blight' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && reports.me[0].fields.action > 0)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       thing: { type: string, in: "['']" }
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
         with: { caster: actor, time: spell.time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
         as: { works: works }
       - if: works
         then:
@@ -642,6 +663,8 @@ intents:
             in: "all.thing.filter(t, t.id == thing && t.plant && !t.magical && t.lies.size() > 0 && distance(actor.pos, t.lies[0]) <= spell.range)"
             do:
               - destroy: it
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -709,6 +732,10 @@ intents:
         in: "all.thing.filter(t, t.id == thing && actor.id in t.opensFor)"
         do:
           - set: { it.password: word }
+      - each: box
+        in: "actor.holds.filter(i, i.id == thing && actor.id in i.opensFor)"
+        do:
+          - set: { box.password: word }
 
   speakPassword:
     doc: Speak a password within 5 feet of a locked object, which unlocks it for a minute.
@@ -721,6 +748,12 @@ intents:
         in: "all.thing.filter(t, t.id == thing && t.password != '' && t.password == word && t.lies.size() > 0 && distance(actor.pos, t.lies[0]) <= 5 && !('silenced' in actor.conditions))"
         do:
           - set: { it.arcaneLocked: "false", it.unlockedFor: "60" }
+      - each: box
+        in: >-
+          all.item.filter(i, i.id == thing && i.password != '' && i.password == word && !('silenced' in actor.conditions)
+            && all.creature.exists(c, c.holds.exists(h, h.id == i.id) && atFeet(actor, c, 5)))
+        do:
+          - set: { box.arcaneLocked: "false", box.unlockedFor: "60" }
 
   openLocked:
     doc: "Ruled by the GM. Open a locked object: one the spell lets open it, or anyone once it is unlocked."
@@ -729,7 +762,10 @@ intents:
     params:
       thing: { type: string, in: "['']" }
     effects:
-      - let: { opened: "all.thing.exists(t, t.id == thing && (!t.arcaneLocked || actor.id in t.opensFor))" }
+      - let:
+          opened: >-
+            all.thing.exists(t, t.id == thing && (!t.arcaneLocked || actor.id in t.opensFor))
+              || all.item.exists(i, i.id == thing && (!i.arcaneLocked || actor.id in i.opensFor))
 
   coverFlame:
     doc: Cover or uncover a flame, which nothing quenches.
@@ -792,7 +828,7 @@ intents:
         in: "all.ongoing.filter(w, w.id == which)"
         do:
           - call: abilityTest
-            with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
             as: { free: success }
           - if: free
             then:

@@ -4,7 +4,7 @@
 format: 4
 module: { id: item-spells, title: Spells from items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, gear, trade]
+requires: [core, equipment, combat, magic, characters, gear, trade]
 
 tables:
   # A Spell Scroll's saving throw DC and attack bonus, by the level of its spell.
@@ -20,11 +20,15 @@ functions:
     type: list<int>
     value: "base == 0 ? (max == 0 || cost <= charges ? [0] : []) : range(10).filter(l, l >= base && l <= base + more && (max == 0 || cost + l - base <= charges))"
 
-kinds:
-  spell:
-    fields:
-      classes: { type: list<className>, default: [], public: true, doc: The classes whose spell list it is on. }
+  copies:
+    doc: "Whether a creature may copy a spell into the spellbook of a source: one of its class it lacks, of a level it can prepare."
+    params: { who: creature, source: string, spell: spell }
+    type: bool
+    value: >-
+      who.keepsBook[source] && spell.level > 0 && spell.level <= who.prepareLevel[source]
+        && spell.classes.exists(c, string(c) == classOf(who, source)) && !(spell.id in idsOf(who.learnedBy, source))
 
+kinds:
   item:
     fields:
       spellCost: { type: "map<string,int>", default: {}, doc: "Charges each takes, 1 where not said. 0 casts it freely." }
@@ -42,7 +46,7 @@ kinds:
 
   creature:
     fields:
-      moreCasting: { type: list<ability>, default: [], doc: "Its other spellcasting abilities, as a multiclass character has." }
+      moreCasting: { type: list<ability>, default: [], doc: "Its other spellcasting abilities, for one written without the sources of its spells." }
       spellLists: { type: list<className>, default: [], doc: "The class spell lists it casts from, for one written without class modules." }
       listed: { type: list<string>, default: [], doc: Spells a feature has added to its spell list. }
       illiterate: { type: bool, default: false, doc: It understands no written language. }
@@ -176,11 +180,81 @@ reactions:
     do:
       - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0", game.unheld: "false" }
 
+  - on: downtime.due
+    doc: >-
+      One that keeps a spellbook may copy into it what the Spell Scrolls it holds have on them: a spell of its class, of a
+      level it can prepare. It costs 50 GP a level.
+    when: "creature.castingAs.exists(k, creature.keepsBook[k]) && creature.holds.exists(i, i.scrollSpell != '')"
+    do:
+      - let: { more: true }
+      - while: more
+        do:
+          - let:
+              open: >-
+                creature.holds.filter(i, all.spell.exists(s, s.id == i.scrollSpell && creature.wealth >= 5000 * s.level
+                  && creature.castingAs.exists(k, copies(creature, k, s)))).map(i, i.id)
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: pages, key: "'pages'", with: { items: open } }
+              - prompt:
+                  agent: creature
+                  offer: [doneCopying, copyPage]
+                  as: { chose: again }
+                  default: { again: false }
+              - let: { more: chose }
+      - withdraw: { to: creature, report: pages, key: "'pages'" }
+
+reports:
+  # The Spell Scrolls it holds that it may copy into its spellbook.
+  pages:
+    recall: false
+    fields: { items: "list<string>" }
+
 intents:
+  copyPage:
+    doc: >-
+      Copy the spell on a Spell Scroll into its spellbook, with an Arcana check, DC 10 plus its level. The cost is paid and
+      the scroll destroyed either way.
+    actor: creature
+    returns: { again: bool }
+    params:
+      item: { type: string, in: "reports.pages[0].fields.items" }
+    effects:
+      - let: { again: true }
+      - each: thing
+        in: "actor.holds.filter(i, i.id == item)"
+        do:
+          - each: written
+            in: "all.spell.filter(s, s.id == thing.scrollSpell)"
+            do:
+              - call: pay
+                with: { who: actor, cp: "5000 * written.level" }
+                as: { paid: paid }
+              - call: abilityTest
+                with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: "10 + written.level", advantage: false, disadvantage: false }
+                as: { copied: success }
+              - if: "paid && copied"
+                then:
+                  - each: book
+                    in: "actor.keepsBook.filter(k, string(k) in actor.castingAs && copies(actor, string(k), written))"
+                    do:
+                      - call: learnSpell
+                        with: { creature: actor, source: book, id: written.id, how: "'spellbook'" }
+              - call: discard
+                with: { item: thing }
+
+  doneCopying:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
   copyScroll:
     doc: >-
       A Wizard copies the Wizard spell on a Spell Scroll into its spellbook with an Arcana check, DC 10 plus its level.
-      The scroll is destroyed either way.
+      The scroll is destroyed either way. A character with class levels does it with `copyPage` between adventures, where a
+      build proves it, and for one of those this does nothing.
     actor: creature
     params:
       item: { type: string, contact: gear, in: "reports.itemSpell.map(r, r.fields.item)" }
@@ -192,7 +266,7 @@ intents:
           - each: written
             in: "all.spell.filter(s, s.id == thing.scrollSpell && s.level > 0 && 'wizard' in s.classes)"
             do:
-              - if: "'wizard' in actor.spellLists || actor.classed['wizard']"
+              - if: "'wizard' in actor.spellLists && !actor.leveled"
                 then:
                   - call: abilityTest
                     with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: "10 + written.level", advantage: false, disadvantage: false }

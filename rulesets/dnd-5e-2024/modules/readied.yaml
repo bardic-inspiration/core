@@ -38,19 +38,23 @@ intents:
           cel.bind(me, reports.me[0].fields,
             all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped
               && s.time == 'action' && s.castSeconds == 0 && s.form in ['attack', 'save', 'darts', 'area', 'heal', 'temporary', 'bestow']))
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
       trigger: { type: string, in: "['approach', 'appear']" }
     gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0 && reports.me[0].fields.reaction > 0"
     effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.action: "actor.action - 1", game.inert: "true" }
       - call: declare
         with:
@@ -58,7 +62,7 @@ intents:
           spell: spell
           level: slot
           pool: pool
-          via: "''"
+          via: via
           heard: spell.verbal
           shown: "spell.verbal || spell.somatic || spell.material"
         as: { works: works }
@@ -70,10 +74,12 @@ intents:
           - create:
               kind: ongoing
               as: work
-              fields: { spell: spell, caster: actor, level: slot, pool: pool, left: 60, concentration: "true", held: "true" }
+              fields: { spell: spell, caster: actor, level: slot, pool: pool, castFrom: actor.castFrom, left: 60, concentration: "true", held: "true" }
           - set: { game.ongoings: "game.ongoings + 1" }
           - set: { actor.readyOn: trigger, actor.readyDo: "'spell'" }
           - observe: { to: actor, report: holding, key: "'holding'", with: { spell: spell.id, range: spell.range } }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -93,6 +99,9 @@ intents:
         in: "all.ongoing.filter(w, w.held && w.caster == actor)"
         do:
           - let: { spell: work.spell, level: work.level }
+          - call: takeNumbers
+            with: { caster: actor, from: work.castFrom, numbers: "[0, 0, -99, 0]" }
+            as: { was: was, had: had }
           - call: endSpell
             with: { work: work }
           - call: declare
@@ -120,3 +129,5 @@ intents:
                       - call: resolveSpell
                         with: { caster: actor, spell: spell, level: level, target: victim }
               - call: lapse
+          - call: takeNumbers
+            with: { caster: actor, from: was, numbers: had }

@@ -550,7 +550,7 @@ export class Match {
           this.coverage?.reactionTriggered(top.signal, index);
           if (reaction.when && this.sessionNow().eval(reaction.when, this.hydrated(top.args)) !== true) break;
           this.coverage?.reactionMatched(top.signal, index);
-          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: structuredClone(top.args), boundary: true, cause: top.seq, fromReaction: true });
+          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: { ...top.args }, boundary: true, cause: top.seq, fromReaction: true });
           break;
         }
         case 'prompt': {
@@ -720,7 +720,7 @@ export class Match {
       ...(kind.public ? { actor: decision.agent } : {}),
       ...(game ? { game } : {}),
       ...(map ? { map: publicMapOf(this.registry, map) } : {}),
-      options: structuredClone(decision.options),
+      options: decision.options,
       pick: (count: number) => {
         if (this.pending !== decision) throw new RuleError('no-decision', 'this request is stale: its decision has been taken');
         return this.pick(count);

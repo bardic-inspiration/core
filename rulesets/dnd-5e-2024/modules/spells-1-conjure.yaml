@@ -174,7 +174,7 @@ reactions:
     do:
       - if: >-
           all.thing.exists(t, t.deed == 'interposing' && all.ongoing.exists(w, w.id == t.handOf && w.caster == target)
-            && lineCells(attacker.pos, target.pos).exists(p, p != target.pos && p == t.lies[0]))
+            && lineCells(from, target.pos).exists(p, p != from && p != target.pos && p == t.lies[0]))
         then:
           - let: { cover: 1 }
   - on: cover.sheltering
@@ -249,10 +249,15 @@ reactions:
       - each: work
         in: attacker.raisedBy
         do:
+          - call: takeNumbers
+            with: { caster: work.caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
           - let:
               up: "max(0, work.level - work.spell.level) * (critical ? 2 : 1)"
               sides: "attacker.curSize == 'huge' ? 12 : (attacker.curSize == 'large' ? 6 : 4)"
               extra: "attacker.curSize == 'medium' ? 0 : max(0, work.caster.castingModifier)"
+          - call: takeNumbers
+            with: { caster: work.caster, from: was, numbers: had }
           - if: "up > 0"
             then:
               - roll: { as: more, n: up, d: sides }
@@ -365,75 +370,89 @@ procedures:
     doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
     params: { work: ongoing, target: creature }
     do:
-      - let: { caster: work.caster }
-      - set: { game.spellRoll: "true" }
-      - call: attackRoll
-        with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-        as: { landed: hit, crit: critical }
-      - set: { game.spellRoll: "false" }
-      - if: landed
+      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, work.aim, 1)))"
         then:
-          - roll: { as: hurtBy, n: "(3 + max(0, work.level - work.spell.level)) * (crit ? 2 : 1)", d: 12 }
-          - set: { game.critical: crit }
-          - call: harm
-            with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
-          - if: "!target.defeated"
+          - let: { caster: work.caster }
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
+          - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
+          - call: attackRoll
+            with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
+            as: { landed: hit, crit: critical }
+          - set: { game.spellRoll: "false" }
+          - if: landed
             then:
-              - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
-              - link: { rel: affects, from: scared, to: target }
-              - emit: condition.gained
-                with: { target: target, condition: "'frightened'" }
+              - roll: { as: hurtBy, n: "(3 + max(0, work.level - work.spell.level)) * (crit ? 2 : 1)", d: 12 }
+              - set: { game.critical: crit }
+              - call: harm
+                with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
+              - if: "!target.defeated"
+                then:
+                  - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
+                  - link: { rel: affects, from: scared, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'frightened'" }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
 
   handDoes:
     doc: Moves a caster's hand and has it do one deed.
     params: { work: ongoing, to: cell, deed: handDeed, target: creature }
     do:
-      - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
-      - each: hand
-        in: "all.thing.filter(t, t.handOf == work.id)"
-        do:
-          - set: { hand.lies: "[to]", hand.deed: string(deed) }
-          - if: "deed == 'fist'"
-            then:
-              - set: { game.spellRoll: "true" }
-              - call: attackRoll
-                with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-                as: { landed: hit, crit: critical }
-              - set: { game.spellRoll: "false" }
-              - if: landed
+      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, to, 1)))"
+        then:
+          - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
+          - each: hand
+            in: "all.thing.filter(t, t.handOf == work.id)"
+            do:
+              - set: { hand.lies: "[to]", hand.deed: string(deed) }
+              - if: "deed == 'fist'"
                 then:
-                  - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
-                  - set: { game.critical: crit }
+                  - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
+                  - call: attackRoll
+                    with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
+                    as: { landed: hit, crit: critical }
+                  - set: { game.spellRoll: "false" }
+                  - if: landed
+                    then:
+                      - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
+                      - set: { game.critical: crit }
+                      - call: harm
+                        with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
+              - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+                then:
+                  - call: savingThrow
+                    with: { creature: target, ability: "'str'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - if: "!saved"
+                    then:
+                      - call: thrust
+                        with: { by: caster, target: target, feet: "5 + 5 * max(0, caster.castingModifier)" }
+                      - set: { hand.lies: "[target.pos]" }
+              - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+                then:
+                  - call: savingThrow
+                    with: { creature: target, ability: "'dex'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - if: "!saved && !target.immuneToCondition['grappled']"
+                    then:
+                      - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
+                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }
+                      - link: { rel: affects, from: held, to: target }
+                      - link: { rel: upholds, from: work, to: held }
+                      - emit: condition.gained
+                        with: { target: target, condition: "'grappled'" }
+              - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
+                then:
+                  - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
                   - call: harm
-                    with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
-          - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
-            then:
-              - call: savingThrow
-                with: { creature: target, ability: "'str'", dc: caster.spellDc }
-                as: { saved: saved }
-              - if: "!saved"
-                then:
-                  - call: thrust
-                    with: { by: caster, target: target, feet: "5 + 5 * max(0, caster.castingModifier)" }
-                  - set: { hand.lies: "[target.pos]" }
-          - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
-            then:
-              - call: savingThrow
-                with: { creature: target, ability: "'dex'", dc: caster.spellDc }
-                as: { saved: saved }
-              - if: "!saved && !target.immuneToCondition['grappled']"
-                then:
-                  - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
-                  - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }
-                  - link: { rel: affects, from: held, to: target }
-                  - link: { rel: upholds, from: work, to: held }
-                  - emit: condition.gained
-                    with: { target: target, condition: "'grappled'" }
-          - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
-            then:
-              - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
-              - call: harm
-                with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
+                    with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
 
 intents:
   pickThing:

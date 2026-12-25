@@ -23,6 +23,7 @@ kinds:
   creature:
     fields:
       calmedFrom: { type: string, default: "", carry: true, doc: The attitude it had before it was made indifferent. }
+      charmedFrom: { type: string, default: "", carry: true, doc: The attitude it had before it was charmed into being Friendly. }
     derived:
       acFloor: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.acFloor > 0) ? self.boons.map(b, b.acFloor).max() : 0" } }
       healsMax: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.healsMax)" } }
@@ -258,8 +259,9 @@ reactions:
     when: "weapon == '' && attacker.boons.exists(b, b.naturalType.size() > 0)"
     do:
       - let: { grown: "attacker.boons.filter(b, b.naturalType.size() > 0)[0]" }
+      - let: { from: "attacker.effects.filter(e, e.gives.exists(s, s.naturalType.size() > 0) && e.upheldBy.size() > 0).map(e, e.upheldBy[0].castFrom)" }
       - let:
-          ability: attacker.ownCastingAbility
+          ability: "from.size() > 0 && from[0] in attacker.castingAs ? attacker.castingAs[from[0]] : attacker.ownCastingAbility"
           toHit: "0"
           damageBonus: "0"
           dice: "1"
@@ -408,6 +410,9 @@ reactions:
   - on: spell.aimed
     when: "spell.charms && hit && !target.defeated"
     do:
+      - if: "target.charmedFrom == ''"
+        then:
+          - set: { target.charmedFrom: "string(target.attitude)" }
       - set: { target.attitude: "'friendly'" }
       - each: work
         in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
@@ -419,7 +424,10 @@ reactions:
       - each: freed
         in: "all.creature.filter(c, c.id in work.s1Ids)"
         do:
-          - set: { freed.attitude: "'indifferent'" }
+          # Another charm still on it keeps it Friendly.
+          - if: "!all.ongoing.exists(w, w.id != work.id && w.spell.charms && freed.id in w.s1Ids)"
+            then:
+              - set: { freed.attitude: "freed.charmedFrom == 'hostile' ? 'hostile' : (freed.charmedFrom == 'friendly' ? 'friendly' : 'indifferent')", freed.charmedFrom: "''" }
           - observe: { to: freed, report: charmedBy, key: caster.id, with: { by: caster.id } }
 
   # Call Lightning takes over a storm.
@@ -667,8 +675,13 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
+              - call: takeNumbers
+                with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                as: { was: was, had: had }
               - call: spellArea
                 with: { caster: actor, spell: work.spell, level: work.level, from: victim.pos, aim: victim.pos, damageType: "'lightning'" }
+              - call: takeNumbers
+                with: { caster: actor, from: was, numbers: had }
       - call: refresh
         with: { who: actor }
 
