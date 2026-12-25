@@ -730,7 +730,7 @@ describe('a project', () => {
     expect(refused({ entities: [bob({})], links: [{ rel: 'knows', from: 'bob', to: 'nothing' }] })).toEqual(['unknown scenario.links.0.to']);
   });
 
-  it('leaves a link that may name what a character brings until it is given one', () => {
+  it('leaves a link that may name what a character brings until it is given one (INV-2)', () => {
     const bob = { id: 'bob', kind: 'hero', fields: { seat: 'party', pos: [1, 1] } };
     put('scenarios/quest.yaml', quest({ entities: [bob], links: [{ rel: 'rival', from: 'bob', to: 'mira' }, { rel: 'carries', from: 'mira', to: 'gear#9' }] }));
     const { load: fill } = loadProject(dir).slotted.quest;
