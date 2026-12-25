@@ -64,7 +64,7 @@ reactions:
         do:
           - set: { waiting.due: "true" }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: held
         in: "actor.effects.filter(e, e.due)"

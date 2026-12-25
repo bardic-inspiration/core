@@ -1243,7 +1243,7 @@ reactions:
               - destroy: vex
   - on: turn.end
     doc: Out of breath or choking, it gains a level of Exhaustion at the end of each of its turns.
-    when: "actor.choking"
+    when: "actor.choking && !actor.defeated"
     do:
       - call: exhaust
         with: { creature: actor, levels: 1 }
@@ -1261,7 +1261,7 @@ reactions:
     doc: An effect that a save ends is saved against at the end of each of the creature's turns.
     do:
       - each: lasting
-        in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
+        in: "actor.effects.filter(e, !actor.defeated && e.ends == 'saveAtTurnEnd')"
         do:
           - call: savingThrow
             with: { creature: actor, ability: lasting.save, dc: lasting.dc }
@@ -1359,7 +1359,7 @@ procedures:
     do:
       - if: >-
           !who.defeated && who.curSize != 'tiny' && !who.prone && all.creature.exists(c, c.id != who.id && !c.defeated
-            && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes)
+            && c.plane == who.plane && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes)
             && tables.sizeRank[who.curSize] <= tables.sizeRank[c.curSize])
         then:
           - call: impose
@@ -1520,7 +1520,7 @@ procedures:
             then:
               - roll: { as: dealt, n: "n * (critical ? 2 : 1)", d: die }
               - let: { rolled: dealt }
-          - set: { game.melee: true }
+          - set: { game.melee: true, game.critical: critical }
           - call: harm
             with: { by: attacker, target: target, amount: "max(0, rolled + attacker.mod[ability] + boost) + (natural == 20 ? attacker.overwhelm : 0)", damageType: kind }
           - if: "!target.defeated"
@@ -1781,7 +1781,7 @@ procedures:
             steering: who.steering
             crowded: >-
               !who.defeated && !who.halted && who.movement >= 10 && !who.riding && all.creature.exists(c, c.id != who.id
-                && !c.defeated && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes))
+                && !c.defeated && c.plane == who.plane && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes))
             holding: who.grapplees
             grapplers: "who.effects.filter(e, e.condition == 'grappled' && e.source != who).map(e, e.source.id)"
       - each: c
@@ -2933,7 +2933,7 @@ intents:
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim, bare: actor.bareOffHand }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: "true" }
 
   holdCleave:
     actor: creature
@@ -3559,15 +3559,14 @@ flow:
                             agent: actor
                             offer: [turn]
                             repeat: true
-                    - if: "!actor.defeated"
-                      then:
+                    # A turn ends even for one that died on it, so what follows another's turn isn't lost.
+                    - emit: turn.end
+                      with: { actor: actor }
+                    - each: beast
+                      in: "actor.steering ? actor.rides : []"
+                      do:
                         - emit: turn.end
-                          with: { actor: actor }
-                        - each: beast
-                          in: "actor.steering ? actor.rides : []"
-                          do:
-                            - emit: turn.end
-                              with: { actor: beast }
+                          with: { actor: beast }
             # A round is 6 seconds.
             - call: passTime
               with: { seconds: 6 }

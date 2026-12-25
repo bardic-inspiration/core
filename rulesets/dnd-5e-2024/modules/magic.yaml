@@ -954,6 +954,9 @@ procedures:
             all.ongoing.filter(w, (via == '' || via in caster.castingAs) && w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id)
       - if: "done.size() > 0"
         then:
+          # Released, it is no longer a spell kept up.
+          - withdraw: { to: caster, report: sustained, key: "done[0].id" }
+          - set: { game.ongoings: "max(0, game.ongoings - 1)" }
           - destroy: done[0]
         else:
           - call: spend
