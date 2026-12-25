@@ -3,7 +3,7 @@
 # middle, and a wall 15 feet high closes part of the north side. 18 by 10 squares of 5 feet.
 format: 4
 map: { id: gatehouse, title: Gatehouse yard }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 levels: 7
 legend:
   ' ': {}                                  # nothing: in the yard, a pit 10 feet deep

@@ -283,7 +283,7 @@ describe('books and languages', () => {
   it("raises a score after 48 hours of study within 6 days, and the book sleeps for a century", () => {
     const match = bearer([thing('tome', { studyAbility: 'str', studyGain: 2 })]);
     for (let day = 0; day < 3; day++) rule(match, 'a', 'studyBook', { item: 'tome', hours: 16 });
-    expect([value(match, 'a', "curAbility['str']"), item(match, 'tome')!.dormantUntil]).toEqual([18, time(match) + 3153600000]);
+    expect([value(match, 'a', "curAbility['str']"), item(match, 'tome')!.dormantFor]).toEqual([18, 3153600000]);
     rule(match, 'a', 'studyBook', { item: 'tome', hours: 16 });
     expect(item(match, 'tome')!.studyHours).toBe(0);
     const slow = bearer([thing('tome', { studyAbility: 'str', studyGain: 2 })]);

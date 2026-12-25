@@ -1,7 +1,7 @@
 # Items a creature holds, each an example of what an item can give. An item that needs Attunement says so.
 format: 4
 content: { id: items, version: 0.1.0, title: Items }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   ring-of-protection:
     kind: item

@@ -1,0 +1,236 @@
+# Walls and barriers (SRD 5.2 "Wall of" spells, Forcecage, Globe of Invulnerability). A wall is a lasting area whose
+# cells are chosen one by one, so `zones` writes it to the ground, affects who comes into it and takes it up. It is a
+# cell thick. A solid one is `leaves: rock`, one of force `barrier`, an opaque one `shroud: heavy`, and one of thorns
+# `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it.
+format: 4
+module: { id: walls, title: Walls and barriers }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones]
+
+enums:
+  # Where a wall runs from its middle cell: along x, along y, either diagonal, or as a ring around it.
+  wallRun: [east, south, northeast, southeast, ring]
+
+kinds:
+  spell:
+    fields:
+      length: { type: int, default: 0, public: true, doc: "The longest a wall may be, in feet." }
+      ring: { type: int, default: 0, public: true, doc: "The widest ring a wall may make, in feet across, or 0 for none." }
+      tall: { type: int, default: 5, public: true, doc: "How high a wall is, in feet." }
+      wallAc: { type: int, default: 0, public: true }
+      wallHp: { type: int, default: 0, public: true, doc: "The Hit Points of each 10 feet of it, or 0 for one that can't be damaged." }
+      wallMaterial: { type: material, default: stone, public: true }
+
+  ongoing:
+    fields:
+      facing: { type: int, default: 1, carry: true, doc: "The side of a wall its caster chose, 1 or -1." }
+
+  thing:
+    fields:
+      wallOf: { type: string, default: "", carry: true, doc: The id of the casting whose wall it is a part of. }
+      span: { type: list<cell>, default: [], doc: The cells of that wall it is. }
+
+functions:
+  wallLine:
+    doc: The cells of a wall at its middle cell's level, in order along it.
+    params: { spell: spell, at: cell, run: wallRun }
+    type: list<cell>
+    value: >-
+      run == 'ring'
+        ? cel.bind(r, max(1, floorDiv(spell.ring, 10)),
+            cellsWithin(at, 5 * r).filter(p, p.z == at.z && max(abs(p.x - at.x), abs(p.y - at.y)) == r))
+        : cel.bind(n, max(1, floorDiv(spell.length, 5)),
+            range(n).map(i, cel.bind(k, i - floorDiv(n - 1, 2),
+              at.offset(run == 'south' ? 0 : k, run == 'east' ? 0 : (run == 'northeast' ? -k : k), 0))))
+  wallSide:
+    doc: "Which side of a wall a cell is on: 1, -1, or 0 for in line with it. A ring's 1 is outside."
+    params: { at: cell, run: wallRun, width: int, p: cell }
+    type: int
+    value: >-
+      cel.bind(d, run == 'ring' ? max(abs(p.x - at.x), abs(p.y - at.y)) - max(1, floorDiv(width, 10))
+          : run == 'east' ? p.y - at.y : run == 'south' ? p.x - at.x
+          : run == 'northeast' ? (p.x - at.x) + (p.y - at.y) : (p.y - at.y) - (p.x - at.x),
+        d > 0 ? 1 : (d < 0 ? -1 : 0))
+
+reports:
+  raising:
+    recall: false
+    fields: { ring: bool, sides: bool }
+
+reactions:
+  - on: thing.destroyed
+    doc: A broken part of a wall leaves a gap, and what stood on it falls.
+    when: "thing.wallOf != ''"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == thing.wallOf)"
+        do:
+          - call: liftArea
+            with: { work: work }
+          - set: { work.cells: "work.cells.filter(p, !(p in thing.span))" }
+          - if: "work.cells.size() > 0"
+            then:
+              - call: layArea
+                with: { work: work }
+            else:
+              - call: endSpell
+                with: { work: work }
+  - on: spell.ended
+    when: "spell.wallHp > 0"
+    do:
+      - each: part
+        in: "all.thing.filter(t, t.wallOf == work.id)"
+        do:
+          - destroy: part
+  - on: spell.touching
+    doc: An area that screens out spells stops one cast from outside it at what is inside.
+    do:
+      - if: >-
+          !blocked && all.ongoing.exists(w, w.placed && w.spell.screens >= level
+            && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) && !zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+        then:
+          - let: { blocked: true }
+
+intents:
+  runWall:
+    doc: Say which way a wall being cast runs, and to which side it pushes.
+    actor: creature
+    returns: { way: wallRun, flank: int }
+    params:
+      run: { type: wallRun, in: "reports.raising[0].fields.ring ? ['east', 'south', 'northeast', 'southeast', 'ring'] : ['east', 'south', 'northeast', 'southeast']" }
+      side: { type: int, in: "reports.raising[0].fields.sides ? [1, -1] : [1]" }
+    effects:
+      - let: { way: run, flank: side }
+
+  castWall:
+    doc: >-
+      Cast a wall, aimed at its middle, or a ring's centre: a cell in range that the ground holds up, and `up`, the feet
+      above it. The caster is then asked which way it runs, and to which side a creature that a solid or force wall cuts
+      through is pushed.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+              && !me.blinded && s.form == 'wall'))
+      via:
+        type: string
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            (spell.id in reports.spellbook[0].fields.spells && (spell.id in reports.magicState[0].fields.ready
+              || (spell.castSeconds == 0 && hasTime(spell.time, me.action, me.bonus))) ? [''] : [])
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            via == '' ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            via == '' ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot)) : ['item'])
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cellsWithin(me.pos, spell.range).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(me.pos, q)))
+      up: { type: int, range: { min: 0, max: 100, step: 5 } }
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          # Which way it runs, and to which side it pushes, is asked once the casting stands.
+          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier" } }
+          - prompt:
+              agent: actor
+              offer: [runWall]
+              as: { run: way, side: flank }
+              default: { way: "'south'", flank: "1" }
+          - withdraw: { to: actor, report: raising, key: "'raising'" }
+          - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == actor && w.spell.id == spell.id)" }
+          - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
+          - if: "mine.size() > 0 && inBounds(middle)"
+            then:
+              - call: raiseWall
+                with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
+      - call: refresh
+        with: { who: actor }
+
+procedures:
+  raiseWall:
+    params: { work: ongoing, at: cell, run: wallRun, side: int }
+    do:
+      - let: { spell: work.spell }
+      - let: { line: "wallLine(spell, at, run).filter(p, inBounds(p))" }
+      - let:
+          cells: >-
+            range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
+              .filter(p, inBounds(p))
+      - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.damageType: spell.damageType }
+      - if: "spell.leaves == 'rock' || spell.barrier"
+        then:
+          - each: whom
+            in: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells))"
+            do:
+              - call: pushAside
+                with: { who: whom, cells: cells, at: at, run: run, width: spell.ring, side: side }
+      - emit: spell.placed
+        with: { work: work, caster: work.caster, spell: spell, level: work.level }
+      - if: "spell.wallHp > 0"
+        then:
+          - each: i
+            in: "range(floorDiv(line.size() + 1, 2))"
+            do:
+              - let: { part: "cells.filter(p, range(line.size()).exists(j, floorDiv(j, 2) == i && line[j].x == p.x && line[j].y == p.y))" }
+              - create:
+                  kind: thing
+                  as: panel
+                  fields:
+                    name: spell.name
+                    material: spell.wallMaterial
+                    size: "'large'"
+                    magical: "true"
+                    toughness: spell.wallHp
+                    statedAc: spell.wallAc
+                    wallOf: work.id
+                    span: part
+                    lies: "[part[0]]"
+      - if: spell.onAppear
+        then:
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells))"
+            do:
+              - call: affectArea
+                with: { work: work, target: caught, when: "'appear'" }
+
+  pushAside:
+    doc: Moves a creature a wall cuts through to the nearest space clear of it on the side chosen. It is not moving, so nothing is provoked.
+    params: { who: creature, cells: list<cell>, at: cell, run: wallRun, width: int, side: int }
+    do:
+      - let:
+          free: >-
+            cellsWithin(who.pos, 30).filter(p, p.z == who.pos.z && fits(p, who.takes, who.digs) && !spaceAt(p, who.takes).exists(q, q in cells)
+              && wallSide(at, run, width, p) == side
+              && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
+      - if: "free.size() > 0"
+        then:
+          - let: { from: who.pos }
+          - set: { who.pos: "sortBy(free, free.map(p, distance(from, p))).first()" }
+          - emit: creature.entered
+            with: { creature: who, from: from }

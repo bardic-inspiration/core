@@ -1,7 +1,7 @@
 # A test class: a half caster with two primary abilities, a d10 Hit Die and Extra Attack.
 format: 4
 module: { id: sentry, title: Sentry }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

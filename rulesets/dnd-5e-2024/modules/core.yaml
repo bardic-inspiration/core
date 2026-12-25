@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.21.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: []
 
 uses:
@@ -24,6 +24,7 @@ enums:
   hazard: [none, burning]
   creatureType:
     [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead]
+  plane: [material, ethereal, away]
   material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
   restKind: [none, short, long]
   hitDie: [d4, d6, d8, d10, d12, d20]
@@ -174,6 +175,7 @@ kinds:
       ability: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }
       hp: { type: int, carry: true }
       defeated: { type: bool, default: false, carry: true }
+      plane: { type: plane, default: material, carry: true, doc: "The plane it is on. `away` is another plane or a demiplane, out of play." }
       saves: { type: list<ability>, default: [], doc: Saving throws it is proficient in. }
       skills: { type: list<skill>, default: [], doc: Skills it is proficient in. }
       expertise: { type: list<skill>, default: [], doc: "Skills it has Expertise in, each also in `skills`." }
@@ -196,7 +198,7 @@ kinds:
       hitDiceSpent: { type: int, default: 0, carry: true }
       hitDiceSpentBy: { type: "map<string,int>", default: {}, carry: true, doc: "How many of its spent Hit Point Dice are of each size." }
       building: { type: bool, default: false, carry: true, doc: "Is being made or levelled up, in a scenario that builds, in place of a fight." }
-      diedAt: { type: int, default: 0, carry: true, doc: "The `game.time` it died at." }
+      deadFor: { type: int, default: 0, carry: true, doc: Seconds since it died. }
       dead: { type: bool, default: false, carry: true }
       fallsAtZero:
         type: bool
@@ -205,7 +207,7 @@ kinds:
       successes: { type: int, default: 0, carry: true, doc: Death Saving Throws succeeded since it was last on its feet. }
       failures: { type: int, default: 0, carry: true, doc: Death Saving Throws failed since it was last on its feet. }
       stable: { type: bool, default: false, carry: true, doc: "At 0 Hit Points and making no Death Saving Throws." }
-      recoverAt: { type: int, default: 0, carry: true, doc: The `game.time` a Stable creature regains 1 Hit Point at. }
+      recoverIn: { type: int, default: 0, carry: true, doc: Seconds until a Stable creature regains 1 Hit Point. }
       exhaustion: { type: int, default: 0, carry: true, doc: Exhaustion levels. }
       thirst: { type: int, default: 0, carry: true, doc: "Levels from dehydration, which stay until a full day's water." }
       hunger: { type: int, default: 0, carry: true, doc: "Levels from malnutrition, which stay until a full day's food." }
@@ -509,17 +511,19 @@ kinds:
       size: { type: size, default: medium }
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
+      arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds it shut. }
       lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
       held: { type: bool, default: false, carry: true, doc: Worn or carried. }
       flammable: { type: bool, default: false }
       burning: { type: bool, default: false, carry: true }
       hp: { type: int, init: self.hpMax }
       toughness: { type: int, default: 0, doc: "Its Hit Points, where its stat block states them, or 0 for its size's." }
+      statedAc: { type: int, default: 0, doc: "Its Armor Class where stated, or 0 for its material's." }
       threshold: { type: int, default: 0 }
       resists: { type: list<damageType>, default: [] }
       vulnerable: { type: list<damageType>, default: [] }
     derived:
-      armorClass: { type: int, value: "tables.materialAc[self.material]" }
+      armorClass: { type: int, value: "self.statedAc > 0 ? self.statedAc : tables.materialAc[self.material]" }
       hpMax: { type: int, value: "self.toughness > 0 ? self.toughness : self.fragile ? tables.fragileHp[self.size] : tables.resilientHp[self.size]" }
     checks:
       - { that: "self.size in ['tiny', 'small', 'medium', 'large']", message: give each Large or smaller section of a big object its own entry }
@@ -559,6 +563,9 @@ reports:
     fields: { who: "list<string>" }
 
 signals:
+  thing.destroyed:
+    params: { thing: thing }
+    doc: An object is about to be destroyed by damage.
   creature.died: { params: { creature: creature } }
   drop.warded: { params: { target: creature }, doc: A creature has dropped to 1 Hit Point in place of 0. }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
@@ -588,7 +595,7 @@ signals:
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
   wound.incoming:
-    params: { target: creature, damageType: damageType }
+    params: { by: creature, target: creature, damageType: damageType }
     returns: { amount: int }
     doc: Damage is about to land. A reaction may change its amount.
   condition.ended: { params: { target: creature, condition: condition }, doc: A cure or the like has ended it. }
@@ -623,7 +630,7 @@ reactions:
     doc: Any Hit Point regained ends the unconsciousness of 0 Hit Points and resets the Death Saving Throws.
     when: "target.hp > 0"
     do:
-      - set: { target.successes: 0, target.failures: 0, target.stable: false, target.recoverAt: 0 }
+      - set: { target.successes: 0, target.failures: 0, target.stable: false, target.recoverIn: 0 }
       - each: out
         in: "target.effects.filter(e, e.atZero)"
         do:
@@ -736,7 +743,7 @@ procedures:
       - if: "creature.dead"
         then:
           - set: { creature.exhaustion: "max(0, creature.exhaustion - 1)", creature.dead: false, creature.defeated: false }
-          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverAt: 0 }
+          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverIn: 0 }
           - call: wake
             with: { target: creature }
 
@@ -845,9 +852,9 @@ procedures:
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0" }
       - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0 }
       - emit: wound.incoming
-        with: { target: target, damageType: damageType, amount: "max(0, amount)" }
+        with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
-      - let: { dealt: "target.immuneTo[damageType] ? 0 : max(0, adjusted)" }
+      - let: { dealt: "target.immuneTo[damageType] || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
@@ -900,7 +907,7 @@ procedures:
         then:
           - if: "was == 0"
             then:
-              - set: { target.stable: false, target.recoverAt: 0 }
+              - set: { target.stable: false, target.recoverIn: 0 }
               - if: "dealt >= target.hpMax"
                 then:
                   - call: die
@@ -944,6 +951,8 @@ procedures:
           - set: { thing.hp: "max(0, thing.hp - dealt)" }
       - if: "thing.hp == 0"
         then:
+          - emit: thing.destroyed
+            with: { thing: thing }
           - destroy: thing
 
   heal:
@@ -1178,7 +1187,7 @@ procedures:
         then:
           - call: endShape
             with: { creature: creature }
-          - set: { creature.diedAt: game.time, creature.dead: true, creature.defeated: true, creature.stable: false }
+          - set: { creature.deadFor: "0", creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
             in: "all.effect.filter(e, e.source == creature && e.ends == 'sourceTurnStart')"
             do:
@@ -1232,7 +1241,7 @@ procedures:
       - if: "target.dying"
         then:
           - roll: { as: hours, d: 4 }
-          - set: { target.stable: true, target.successes: 0, target.failures: 0, target.recoverAt: "game.time + hours * 3600" }
+          - set: { target.stable: true, target.successes: 0, target.failures: 0, target.recoverIn: "hours * 3600" }
 
   passTime:
     doc: >-
@@ -1244,10 +1253,19 @@ procedures:
       - emit: time.passed
         with: { seconds: seconds }
       - each: waking
-        in: "all.creature.filter(c, c.stable && !c.dead && c.hp == 0 && c.recoverAt <= game.time)"
+        in: "all.creature.filter(c, c.stable && !c.dead && c.hp == 0)"
         do:
-          - call: heal
-            with: { target: waking, amount: "1" }
+          - if: "waking.recoverIn <= seconds"
+            then:
+              - set: { waking.recoverIn: "0" }
+              - call: heal
+                with: { target: waking, amount: "1" }
+            else:
+              - set: { waking.recoverIn: "waking.recoverIn - seconds" }
+      - each: gone
+        in: "all.creature.filter(c, c.dead)"
+        do:
+          - set: { gone.deadFor: "gone.deadFor + seconds" }
       - each: fading
         in: "all.effect.filter(e, e.timeLeft > 0)"
         do:

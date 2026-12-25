@@ -129,16 +129,7 @@ contagions, curses and environmental effects): see [the ruleset's page](../docs/
 
 Requires `[core, equipment, combat]`. Owns:
 
-It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting). Left are what lasting spells still
-lack:
-
-- **Walls and barriers:** shape, pushing creatures aside, an object's Armor Class and Hit Points, what they block, and
-  what an opaque cover blocks of a light cast on an object.
-- **Illusions, sensors and triggers:** studying and touching an illusion, seeing and hearing from elsewhere, and a
-  stored spell its condition releases.
-- **Readied spells:** cast at once, held with Concentration and released on the trigger.
-- **Between castings:** which of two equally potent castings applies, and an effect Dispel Magic can't end.
-- **Telepathy**, Truesight against illusions and shapes, and curses.
+It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting).
 
 ### The `characters` module
 
@@ -185,10 +176,9 @@ a lasting one is offered as one that is over at once is.
 
 **Shape.**
 
-- **A summoned creature, a teleport and a wall** are offered each cell in range that the ground holds up, with a
-  [ranged](../docs/format.md#intents) `up`: the feet above that cell, in steps of 5. A wall is aimed at its middle, and a
-  prompt then asks which of four ways it runs. A summoned creature is offered only the cells beside a creature its
-  caster knows of.
+- **A summoned creature and a teleport** are offered each cell in range that the ground holds up, with a
+  [ranged](../docs/format.md#intents) `up`: the feet above that cell, in steps of 5. A summoned creature is offered only
+  the cells beside a creature its caster knows of.
 
 **Not changing.** What a ranged param is, and that a gate can't read one.
 
