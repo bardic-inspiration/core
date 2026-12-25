@@ -218,7 +218,7 @@ describe('the pots pattern', () => {
 describe('hold \'em on the card patterns', () => {
   it('uses them and declares nothing they emit', () => {
     const holdem = parse(readFileSync(new URL('../rulesets/holdem/ruleset.yaml', import.meta.url), 'utf8'));
-    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'chairs', 'bettingRound', 'pokerHand', 'pots', 'showdown']);
+    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'chairs', 'witness', 'bettingRound', 'pokerHand', 'pots', 'showdown']);
     for (const name of ['deck', 'chairs', 'bettingRound', 'pots'] as const) {
       const emits = standardKit.patterns![name].emits as any;
       for (const layer of ['globals', 'reports', 'signals', 'procedures', 'intents'] as const) {
@@ -232,6 +232,6 @@ describe('hold \'em on the card patterns', () => {
     }
     const ranked = (standardKit.patterns!.pokerHand.emits as any).kinds['${kind}'].derived;
     const derived = Object.keys(ranked).map((key) => key.replace('${of}', ''));
-    expect(Object.keys(holdem.kinds.player.derived).filter((key) => derived.includes(key))).toEqual([]);
+    expect(Object.keys(holdem.kinds.player.derived ?? {}).filter((key) => derived.includes(key))).toEqual([]);
   });
 });

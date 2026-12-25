@@ -171,10 +171,10 @@ describe('hidden cards', () => {
 
   it('will not compile a behavior that reads another player\'s cards', () => {
     const cheat = {
-      format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.5.0' },
-      behaviors: { cheat: { scores: { call: 'all.player.map(p, p.strength).max()' } } },
+      format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.6.0' },
+      behaviors: { cheat: { scores: { call: 'all.player.map(p, p.hole.size()).max()' } } },
     };
-    expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat])).toThrow(/outside the agent's evidence/);
+    expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat])).toThrow(/player\.hole is private/);
     expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml')])).not.toThrow();
   });
 });

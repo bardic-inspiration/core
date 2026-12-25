@@ -146,18 +146,13 @@ const ALL = [...OTHERS, 'p-west'];
 describe('INV-6: what the cards reach', () => {
   const t = table();
 
-  it('hands each player their own cards and their own reading of them, and no one else\'s', () => {
+  it('hands each player their own cards, and no one else\'s', () => {
     const { match, seen, seats } = run(t, { ...HANDS, 3: 'Qs Qh' }, BOARD, CONTESTED);
     const first = (seat: string): CapturedDecision => seen[seats.indexOf(seat)];
     const reports = (seat: string) => first(seat).request.reports as Record<string, { key: string; fields: Record<string, unknown> }[]>;
     expect(reports('west').hole).toEqual([{ key: 'hole', fields: { cards: cards('Qs Qh') } }]);
     expect(reports('north').hole).toEqual([{ key: 'hole', fields: { cards: cards('As Ah') } }]);
     expect(reports('east').hole).toEqual([{ key: 'hole', fields: { cards: cards('Kc Kd') } }]);
-    // A pair of aces is 50 + 14 * 3, of queens 50 + 12 * 3, of kings 50 + 13 * 3, and the seven-deuce 7 * 3 + 2 * 2 - 8.
-    expect(reports('north').strength).toEqual([{ key: 'strength', fields: { value: 92 } }]);
-    expect(reports('west').strength).toEqual([{ key: 'strength', fields: { value: 86 } }]);
-    expect(reports('east').strength).toEqual([{ key: 'strength', fields: { value: 89 } }]);
-    expect(reports('south').strength).toEqual([{ key: 'strength', fields: { value: 17 } }]);
     expect(match.advance()).toBeNull();
     expect(match.state.ended).toMatchObject({ result: 'time' });
   });
@@ -168,7 +163,9 @@ describe('INV-6: what the cards reach', () => {
       const entities = request.entities as { player: { id: string; fields: Record<string, unknown> }[] };
       expect(entities.player.map((entry) => entry.id)).toEqual(ALL.map((id) => id));
       for (const entry of entities.player) expect(Object.keys(entry.fields).sort()).toEqual(['acted', 'chair', 'chips', 'committed', 'folded', 'seat', 'staked']);
-      expect(Object.keys(request).sort()).toEqual(['actor', 'entities', 'map', 'options', 'recall', 'reports']);
+      expect(Object.keys(request).sort()).toEqual(['actor', 'entities', 'game', 'map', 'options', 'recall', 'reports']);
+      // The one global everyone knows is the clock.
+      expect(Object.keys(request.game as object)).toEqual(['hand']);
       // The table is a plane: its size, and nothing on it.
       expect(request.map).toEqual({ grid: 'none', unit: 1, width: 12, height: 8 });
       expect(JSON.stringify(request)).not.toContain('deck');
@@ -251,7 +248,7 @@ describe('INV-6: what the cards reach', () => {
     // Afterwards no player holds or recalls any of it.
     for (const id of ALL) {
       const { reports, recall } = match.experience(id);
-      for (const name of ['hole', 'strength', 'board', 'bets', 'hands']) expect(reports[name]).toEqual([]);
+      for (const name of ['hole', 'board', 'bets', 'hands']) expect(reports[name]).toEqual([]);
       for (const name of ['hole', 'board', 'hands']) expect(recall[name]).toEqual([]);
     }
   });
@@ -282,7 +279,7 @@ describe('INV-6: what the cards reach', () => {
     expect(match.state.game.street).toBe('done');
     for (const id of ['p-north', 'p-east']) {
       const { reports, recall } = match.experience(id);
-      for (const name of ['hole', 'strength', 'board', 'bets', 'hands']) expect(reports[name]).toEqual([]);
+      for (const name of ['hole', 'board', 'bets', 'hands']) expect(reports[name]).toEqual([]);
       for (const name of ['hole', 'board', 'hands']) expect(recall[name]).toEqual([]);
     }
   });
@@ -315,15 +312,15 @@ describe('INV-6: a report that does reveal it (the controls)', () => {
     expect(evidenceOf(left.match.log, ['p-west'])).not.toEqual(evidenceOf(right.match.log, ['p-west']));
   });
 
-  it('tells a player another\'s reading of their hand, and the pair catches it in the request and the score', () => {
-    // The first seat to be dealt a card is told every player\'s reading in turn, so it ends holding the last one\'s.
-    const leaky = table((text) => text.replace('observe: { to: player, report: strength, key: "\'strength\'", with: { value: player.strength } }\n', 'observe: { to: "order[0]", report: strength, key: "\'strength\'", with: { value: player.strength } }\n'));
+  it('tells a player another\'s cards, and the pair catches it in the request and the score', () => {
+    // The first seat to be dealt a card is told every player\'s cards in turn, so it ends holding the last one\'s.
+    const leaky = table((text) => text.replace('observe: { to: player, report: hole,', 'observe: { to: "order[0]", report: hole,'));
     const script: Script = [['west', 'fold'], ['north', ['raise', 60]], ['east', 'fold'], ['south', 'fold']];
     const left = run(leaky, { ...HANDS, 0: 'As Ah', 3: '9c 4s' }, BOARD, script, undefined, (seat) => seat === 'east');
     const right = run(leaky, { ...HANDS, 0: '8c 3d', 3: '9c 4s' }, BOARD, script, undefined, (seat) => seat === 'east');
     const found = firstDifference(left.seen, right.seen);
     expect(found?.index).toBe(0);
-    expect(found?.path.slice(0, 4)).toEqual(['request', 'reports', 'strength', 0]);
+    expect(found?.path.slice(0, 4)).toEqual(['request', 'recall', 'hole', 0]);
   });
 
   it('keeps what was shown in memory when it is not forgotten, and the next hand\'s request shows it', () => {
