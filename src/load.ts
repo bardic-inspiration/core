@@ -8,7 +8,7 @@ import { listedModules } from './compile/modules.ts';
 import { compile, loadScenario, type Registry, type Scenario } from './index.ts';
 import { standardKit } from './kit.ts';
 import { readProject, readYaml as readYamlFile } from './node.ts';
-import { extensionsLoaded, loadContent } from './runtime/content.ts';
+import { extensionsLoaded, loadContent, type ContentLibrary } from './runtime/content.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const rulesetDir = (name: string): string => join(root, 'rulesets', name);
@@ -39,8 +39,14 @@ export function readMaps(name: string): Record<string, unknown> {
   );
 }
 
+/** The content under `rulesets/<name>/content/` that the registry's layers can hold, loaded. */
+export function readContent(registry: Registry, name: string): ContentLibrary {
+  const dir = rulesetDir(name);
+  const docs = existsSync(join(dir, 'ruleset.yaml')) ? Object.values(readProject(dir).content) : [];
+  return loadContent(registry, docs.filter((raw) => extensionsLoaded(registry, raw)));
+}
+
 export const loadScenarioFile = (registry: Registry, name: string, scenario: string): Scenario => {
   const docs = readProject(rulesetDir(name));
-  const content = loadContent(registry, Object.values(docs.content).filter((raw) => extensionsLoaded(registry, raw)));
-  return loadScenario(registry, docs.scenarios[scenario], { maps: readMaps(name), content });
+  return loadScenario(registry, docs.scenarios[scenario], { maps: readMaps(name), content: readContent(registry, name) });
 };

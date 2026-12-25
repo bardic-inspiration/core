@@ -6,7 +6,7 @@
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bindSeats, compile, compileBehaviors, loadScenario, Match } from '../src/index.ts';
+import { bindSeats, compile, compileBehaviors, loadContent, loadScenario, Match } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { listedModules } from '../src/compile/modules.ts';
 import { readProject } from '../src/node.ts';
@@ -49,8 +49,10 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
       Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
     );
 
+    const content = loadContent(registry, Object.values(docs.content));
+
     for (const [scenarioName, scenarioDoc] of Object.entries(docs.scenarios).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const scenario = loadScenario(registry, scenarioDoc, { maps });
+      const scenario = loadScenario(registry, scenarioDoc, { maps, content });
       const decisionMs: number[] = [];
       let peakHeapBytes = 0;
 

@@ -16,8 +16,8 @@ scenario: worg-vs-scout
 seeds: 100
 variants:
   control: {}
-  tougher: { worg: { hitDice: 5 } }
-  slower: { worg: { speed: 30 } }
+  wounded: { worg: { hp: 13 } }
+  closer: { worg: { pos: [12, 6, 0] } }
 measures:
   scoutHp: "all.creature.filter(c, c.name == 'Scout').map(c, c.hp).sum()"
 ```
