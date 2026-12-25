@@ -409,7 +409,7 @@ functions:
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
               && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
-                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
+                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes) && (!(e in watcher.duskSensors) || distance(e, target.pos) <= 30 || lightOn(target.pos) > 0)))))))
   grounded:
     params: { who: creature }
     type: bool
@@ -705,6 +705,7 @@ kinds:
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
+      duskSensors: { type: list<cell>, default: [], doc: "Those of them that make out nothing in Darkness past 30 feet." }
       seesThrough: { type: list<cell>, default: [], doc: The cells of illusions it has seen for what they are. }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }

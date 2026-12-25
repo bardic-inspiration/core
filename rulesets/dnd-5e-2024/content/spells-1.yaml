@@ -1,5 +1,283 @@
-# Empty: #325 fills it.
+# The spells from Acid Arrow to Create Food and Water, and what they bring. Alarm, Animate Dead and Arcane Eye are in
+# spells.yaml.
 format: 4
 content: { id: spells-1, version: 0.1.0, title: "Spells, Acid Arrow to Create Food and Water" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  acid-arrow:
+    kind: spell
+    fields: {classes: [wizard], name: Acid Arrow, level: 2, school: evocation, form: attack, range: 90, material: true, dice: 4, die: 4, dicePerLevel: 1, damageType: acid}
+  alter-self:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Alter Self, level: 2, school: transmutation, form: bestow, options: [alter-self-aquatic, alter-self-appearance, alter-self-claws, alter-self-fangs, alter-self-hooves], reach: self, concentration: true, lasts: 3600}
+  alter-self-aquatic:
+    kind: spell
+    fields: {name: 'Alter Self: Aquatic Adaptation', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, gills: true}
+  alter-self-appearance:
+    kind: spell
+    fields: {name: 'Alter Self: Change Appearance', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600}
+  alter-self-claws:
+    kind: spell
+    fields: {name: 'Alter Self: Claws', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [slashing]}
+  alter-self-fangs:
+    kind: spell
+    fields: {name: 'Alter Self: Fangs or Horns', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [piercing]}
+  alter-self-hooves:
+    kind: spell
+    fields: {name: 'Alter Self: Hooves', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [bludgeoning]}
+  animal-messenger:
+    kind: spell
+    fields: {classes: [bard, druid, ranger], name: Animal Messenger, level: 2, school: enchantment, form: special, range: 30, material: true, ritual: true, types: [beast], unwillingSave: true, save: cha, lasts: 86400, lastsBySlot: {'3': 259200, '4': 432000, '5': 604800, '6': 777600, '7': 950400, '8': 1123200, '9': 1296000}}
+  animate-objects:
+    kind: spell
+    fields: {classes: [bard, sorcerer, wizard], name: Animate Objects, level: 5, school: transmutation, form: special, reach: self, range: 120, commandCosts: true, casterAttack: true, concentration: true, lasts: 60, variants: [animated-object-medium, animated-object-large, animated-object-huge]}
+    links:
+      - { rel: calls, to: animated-object-medium }
+      - { rel: calls, to: animated-object-large }
+      - { rel: calls, to: animated-object-huge }
+  antilife-shell:
+    kind: spell
+    fields: {classes: [druid], name: Antilife Shell, level: 5, school: abjuration, form: special, size: 10, barsLiving: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
+  antimagic-field:
+    kind: spell
+    fields: {classes: [cleric, wizard], name: Antimagic Field, level: 8, school: abjuration, form: special, size: 10, material: true, nullifies: true, screens: 9, undispellable: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
+  antipathy-sympathy:
+    kind: spell
+    fields: {classes: [bard, druid, wizard], name: Antipathy/Sympathy, level: 8, school: enchantment, form: special, options: [antipathy, sympathy], range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
+  antipathy:
+    kind: spell
+    fields: {name: Antipathy, level: 8, school: enchantment, form: special, range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
+  sympathy:
+    kind: spell
+    fields: {name: Sympathy, level: 8, school: enchantment, form: special, range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
+  arcane-hand:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Arcane Hand, level: 5, school: evocation, form: special, reach: self, range: 120, material: true, concentration: true, lasts: 60}
+  arcane-lock:
+    kind: spell
+    fields: {classes: [wizard], name: Arcane Lock, level: 2, school: abjuration, form: special, reach: self, material: true, component: true, consumesComponent: true}
+  arcanists-magic-aura:
+    kind: spell
+    fields: {classes: [wizard], name: Arcanist's Magic Aura, level: 2, school: illusion, form: bestow, reach: touch, material: true, posesAs: true, lasts: 86400}
+  astral-projection:
+    kind: spell
+    fields: {classes: [cleric, warlock, wizard], name: Astral Projection, level: 9, school: necromancy, form: special, range: 10, targets: 9, friendly: true, material: true, component: true, consumesComponent: true, castSeconds: 3600, projects: true, lasts: 1000000000}
+  aura-of-life:
+    kind: spell
+    fields: {classes: [cleric, paladin], name: Aura of Life, level: 4, school: abjuration, form: special, size: 30, somatic: false, lifeAura: true, lasts: 600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
+  awaken:
+    kind: spell
+    fields: {classes: [bard, druid], name: Awaken, level: 5, school: transmutation, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, castSeconds: 28800, wakes: true, endsOn: [allyDamage]}
+  banishment:
+    kind: spell
+    fields: {classes: [cleric, paladin, sorcerer, warlock, wizard], name: Banishment, level: 4, school: abjuration, form: save, range: 30, material: true, save: cha, targetsPerLevel: 1, toPlane: away, noReturn: [aberration, celestial, elemental, fey, fiend], concentration: true, lasts: 60}
+  barkskin:
+    kind: spell
+    fields: {classes: [druid, ranger], name: Barkskin, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, acFloor: 17, lasts: 3600}
+  beacon-of-hope:
+    kind: spell
+    fields: {classes: [cleric], name: Beacon of Hope, level: 3, school: abjuration, form: bestow, range: 30, targets: 20, advantageOn: [save], abilities: [wis], deathEdge: true, healsMax: true, concentration: true, lasts: 60}
+  befuddlement:
+    kind: spell
+    fields: {classes: [bard, druid, warlock, wizard], name: Befuddlement, level: 8, school: enchantment, form: save, range: 150, material: true, save: int, dice: 10, die: 12, damageType: psychic, half: true, mutes: true, monthly: true, lasts: 1000000000}
+  bestow-curse:
+    kind: spell
+    fields: {classes: [bard, cleric, wizard], name: Bestow Curse, level: 3, school: necromancy, form: save, options: [bestow-curse-str, bestow-curse-dex, bestow-curse-con, bestow-curse-int, bestow-curse-wis, bestow-curse-cha, bestow-curse-attacks, bestow-curse-dodge, bestow-curse-damage], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-str:
+    kind: spell
+    fields: {name: 'Bestow Curse: Strength', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [str], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-dex:
+    kind: spell
+    fields: {name: 'Bestow Curse: Dexterity', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [dex], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-con:
+    kind: spell
+    fields: {name: 'Bestow Curse: Constitution', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [con], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-int:
+    kind: spell
+    fields: {name: 'Bestow Curse: Intelligence', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [int], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-wis:
+    kind: spell
+    fields: {name: 'Bestow Curse: Wisdom', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [wis], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-cha:
+    kind: spell
+    fields: {name: 'Bestow Curse: Charisma', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [cha], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-attacks:
+    kind: spell
+    fields: {name: 'Bestow Curse: attacks against the caster', level: 3, school: necromancy, form: save, curse: attacks, reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-dodge:
+    kind: spell
+    fields: {name: 'Bestow Curse: Dodge', level: 3, school: necromancy, form: save, curse: dodge, reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  bestow-curse-damage:
+    kind: spell
+    fields: {name: 'Bestow Curse: extra damage', level: 3, school: necromancy, form: save, curse: damage, reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+  blade-barrier:
+    kind: spell
+    fields: {classes: [cleric], name: Blade Barrier, level: 6, school: evocation, form: wall, range: 90, length: 100, ring: 60, tall: 20, leaves: difficult, save: dex, dice: 6, die: 10, damageType: force, half: true, triggers: [enter, endTurn], wallCover: 2, concentration: true, lasts: 600}
+  blight:
+    kind: spell
+    fields: {classes: [druid, sorcerer, warlock, wizard], name: Blight, level: 4, school: necromancy, form: save, range: 30, save: con, dice: 8, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, autoFails: [plant]}
+  blink:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Blink, level: 3, school: transmutation, form: bestow, reach: self, blinks: true, lasts: 60}
+  blur:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Blur, level: 2, school: illusion, form: bestow, reach: self, somatic: false, blurs: true, concentration: true, lasts: 60}
+  call-lightning:
+    kind: spell
+    fields: {classes: [druid], name: Call Lightning, level: 3, school: conjuration, form: area, dice: 3, stormDice: call-lightning-storm, shape: sphere, size: 5, range: 120, save: dex, die: 10, dicePerLevel: 1, damageType: lightning, half: true, concentration: true, lasts: 600}
+  call-lightning-storm:
+    kind: spell
+    fields: {name: Call Lightning (storm), level: 3, school: conjuration, form: area, dice: 4, shape: sphere, size: 5, range: 120, save: dex, die: 10, dicePerLevel: 1, damageType: lightning, half: true, concentration: true, lasts: 600}
+  calm-emotions:
+    kind: spell
+    fields: {classes: [bard, cleric], name: Calm Emotions, level: 2, school: enchantment, form: area, shape: sphere, size: 20, range: 60, save: cha, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, monstrosity, ooze, plant, undead], proof: [charmed, frightened], calms: true, concentration: true, lasts: 60}
+  chain-lightning:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Chain Lightning, level: 6, school: evocation, form: special, range: 150, material: true, save: dex, dice: 10, die: 8, damageType: lightning, half: true}
+  charm-monster:
+    kind: spell
+    fields: {classes: [bard, druid, sorcerer, warlock, wizard], name: Charm Monster, level: 4, school: enchantment, form: save, range: 30, save: wis, advantageInFight: true, applies: charmed, endsOn: [allyDamage], targetsPerLevel: 1, charms: true, lasts: 3600}
+  chill-touch:
+    kind: spell
+    fields: {classes: [sorcerer, warlock, wizard], name: Chill Touch, level: 0, school: necromancy, form: attack, reach: touch, dice: 1, die: 10, damageType: necrotic}
+  chromatic-orb:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Chromatic Orb, level: 1, school: evocation, form: special, range: 90, material: true, component: true, dice: 3, die: 8, dicePerLevel: 1}
+  clairvoyance:
+    kind: spell
+    fields: {classes: [bard, cleric, sorcerer, wizard], name: Clairvoyance, level: 3, school: divination, form: area, shape: sphere, size: 5, range: 5280, material: true, component: true, sensor: true, clairvoyant: true, onAppear: false, castSeconds: 600, concentration: true, lasts: 600}
+  clone:
+    kind: spell
+    fields: {classes: [wizard], name: Clone, level: 8, school: necromancy, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, castSeconds: 3600}
+  command:
+    kind: spell
+    fields: {classes: [bard, cleric, paladin], name: Command, level: 1, school: enchantment, form: save, options: [command-approach, command-drop, command-flee, command-grovel, command-halt], range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  command-approach:
+    kind: spell
+    fields: {name: 'Command: Approach', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  command-drop:
+    kind: spell
+    fields: {name: 'Command: Drop', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  command-flee:
+    kind: spell
+    fields: {name: 'Command: Flee', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  command-grovel:
+    kind: spell
+    fields: {name: 'Command: Grovel', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  command-halt:
+    kind: spell
+    fields: {name: 'Command: Halt', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+  commune-with-nature:
+    kind: spell
+    fields: {classes: [druid, ranger], name: Commune with Nature, level: 5, school: divination, form: special, reach: self, ritual: true, castSeconds: 60}
+  comprehend-languages:
+    kind: spell
+    fields: {classes: [bard, sorcerer, warlock, wizard], name: Comprehend Languages, level: 1, school: divination, form: special, reach: self, material: true, ritual: true, lasts: 3600}
+  compulsion:
+    kind: spell
+    fields: {classes: [bard], name: Compulsion, level: 4, school: enchantment, form: save, range: 30, save: wis, targets: 20, applies: charmed, concentration: true, lasts: 60}
+  confusion:
+    kind: spell
+    fields: {classes: [bard, druid, sorcerer, wizard], name: Confusion, level: 4, school: enchantment, form: area, shape: sphere, size: 10, sizePerLevel: 5, range: 90, material: true, save: wis, noBonus: true, noReactions: true, ends: saveAtTurnEnd, concentration: true, lasts: 60}
+  conjure-animals:
+    kind: spell
+    fields: {classes: [druid, ranger], name: Conjure Animals, level: 3, school: conjuration, form: area, shape: sphere, size: 15, save: dex, dice: 3, die: 10, dicePerLevel: 1, damageType: slashing, chooses: true, onAppear: false, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, range: 60, concentration: true, lasts: 600}
+  conjure-celestial:
+    kind: spell
+    fields: {classes: [cleric], name: Conjure Celestial, level: 7, school: conjuration, form: area, shape: cylinder, size: 10, height: 40, range: 90, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], illumines: true, lights: true, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, concentration: true, lasts: 600}
+  conjure-celestial-light:
+    kind: spell
+    fields: {name: 'Conjure Celestial: Searing Light', level: 7, school: conjuration, form: area, shape: sphere, size: 10, save: dex, dice: 6, die: 12, dicePerLevel: 1, damageType: radiant, half: true}
+  conjure-elemental:
+    kind: spell
+    fields: {classes: [druid, wizard], name: Conjure Elemental, level: 5, school: conjuration, form: area, shape: sphere, size: 10, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], holds: true, triggers: [enter, startTurn], damageTypes: [lightning, thunder, fire, cold], range: 60, concentration: true, lasts: 600}
+  conjure-fey:
+    kind: spell
+    fields: {classes: [druid], name: Conjure Fey, level: 6, school: conjuration, form: area, shape: sphere, size: 5, spirit: true, onAppear: false, range: 60, concentration: true, lasts: 600}
+  conjure-woodland-beings:
+    kind: spell
+    fields: {classes: [druid, ranger], name: Conjure Woodland Beings, level: 4, school: conjuration, form: special, size: 10, save: wis, dice: 5, die: 8, dicePerLevel: 1, damageType: force, half: true, chooses: true, shape: emanation, reach: self, follows: true, triggers: [moved, enter, endTurn], onAppear: false, concentration: true, lasts: 600, selfArea: true}
+  contact-other-plane:
+    kind: spell
+    fields: {classes: [warlock, wizard], name: Contact Other Plane, level: 5, school: divination, form: special, reach: self, somatic: false, ritual: true, castSeconds: 60}
+  contagion:
+    kind: spell
+    fields: {classes: [cleric, druid], name: Contagion, level: 5, school: necromancy, form: save, options: [contagion-str, contagion-dex, contagion-con, contagion-int, contagion-wis, contagion-cha], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-str:
+    kind: spell
+    fields: {name: 'Contagion: Strength', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [str], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-dex:
+    kind: spell
+    fields: {name: 'Contagion: Dexterity', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [dex], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-con:
+    kind: spell
+    fields: {name: 'Contagion: Constitution', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [con], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-int:
+    kind: spell
+    fields: {name: 'Contagion: Intelligence', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [int], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-wis:
+    kind: spell
+    fields: {name: 'Contagion: Wisdom', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [wis], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contagion-cha:
+    kind: spell
+    fields: {name: 'Contagion: Charisma', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [cha], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+  contingency:
+    kind: spell
+    fields: {classes: [wizard], name: Contingency, level: 6, school: abjuration, form: special, reach: self, material: true, component: true, castSeconds: 600, endsOnRecast: true, lasts: 864000}
+  continual-flame:
+    kind: spell
+    fields: {classes: [cleric, druid, wizard], name: Continual Flame, level: 2, school: evocation, form: special, reach: self, material: true, component: true, consumesComponent: true}
+  control-water:
+    kind: spell
+    fields: {classes: [cleric, druid, wizard], name: Control Water, level: 4, school: transmutation, form: area, size: 100, options: [control-water-flood, control-water-part, control-water-redirect, control-water-whirlpool], shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+  control-water-flood:
+    kind: spell
+    fields: {name: 'Control Water: Flood', level: 4, school: transmutation, form: area, size: 100, water: flood, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+  control-water-part:
+    kind: spell
+    fields: {name: 'Control Water: Part Water', level: 4, school: transmutation, form: area, size: 100, water: part, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+  control-water-redirect:
+    kind: spell
+    fields: {name: 'Control Water: Redirect Flow', level: 4, school: transmutation, form: area, size: 100, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+  control-water-whirlpool:
+    kind: spell
+    fields: {name: 'Control Water: Whirlpool', level: 4, school: transmutation, form: area, size: 50, water: whirlpool, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+  control-weather:
+    kind: spell
+    fields: {classes: [cleric, druid, wizard], name: Control Weather, level: 8, school: transmutation, form: special, reach: self, material: true, castSeconds: 600, concentration: true, lasts: 28800}
+  create-food-and-water:
+    kind: spell
+    fields: {classes: [cleric, paladin], name: Create Food and Water, level: 3, school: conjuration, form: special, reach: self, range: 30}
+  animated-slam-medium:
+    kind: attack
+    fields: {name: Slam, ability: str, dice: 1, die: 4, damageType: force}
+  animated-slam-large:
+    kind: attack
+    fields: {name: Slam, ability: str, dice: 2, die: 6, damageType: force}
+  animated-slam-huge:
+    kind: attack
+    fields: {name: Slam, ability: str, dice: 2, die: 12, damageType: force}
+  animated-object-medium:
+    kind: statBlock
+    fields: {name: Animated Object, creatureType: construct, size: medium, cr: '0', hitDice: 2, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    links:
+      - { rel: strikes, to: animated-slam-medium }
+  animated-object-large:
+    kind: statBlock
+    fields: {name: Animated Object, creatureType: construct, size: large, cr: '0', hitDice: 4, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    links:
+      - { rel: strikes, to: animated-slam-large }
+  animated-object-huge:
+    kind: statBlock
+    fields: {name: Animated Object, creatureType: construct, size: huge, cr: '0', hitDice: 6, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    links:
+      - { rel: strikes, to: animated-slam-huge }
+  # The corpse Animate Dead raises.
+  raised-zombie-slam:
+    kind: attack
+    fields: {name: Slam, ability: str, dice: 1, die: 8, damageType: bludgeoning}
+  raised-zombie-stats:
+    kind: statBlock
+    fields: {name: Zombie, creatureType: undead, size: medium, cr: 1/4, hitDice: 2, ac: 8, speed: 20, darkvision: 60, ability: {str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5}, immune: [poison], conditionImmunities: [poisoned]}
+    links:
+      - { rel: strikes, to: raised-zombie-slam }

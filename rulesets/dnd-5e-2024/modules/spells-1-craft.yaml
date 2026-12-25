@@ -1,0 +1,817 @@
+# The spells from Acid Arrow to Create Food and Water that are cast away from a fight, or change the world more than a
+# creature: alarms, sensors, locks, flames, water and weather, and bodies that are made, left or grown.
+format: 4
+module: { id: spells-1-craft, title: "Spells to Create Food and Water, away from a fight" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, senses, wards, revival, toolbox, item-powers, spells-1, spells-1-areas, spells-1-conjure]
+
+enums:
+  natureSetting: [outdoors, underground, construction]
+
+globals:
+  flooded: { type: bool, default: false, doc: A trench left by Part Water is still refilling. }
+  eyes: { type: int, default: 0, doc: How many sensors of their own this module keeps. }
+
+kinds:
+  effect:
+    fields:
+      cells: { type: list<cell>, default: [], carry: true, doc: The water a parted trench is to take back. }
+
+  spell:
+    fields:
+      alarmWay: { type: string, default: "", public: true, doc: "How an alarm tells its caster: `audible` or `mental`." }
+      eye: { type: bool, default: false, public: true, doc: A sensor its caster moves in any direction through openings. }
+      clairvoyant: { type: bool, default: false, public: true, doc: A sensor that sees or hears. }
+      posesAs: { type: bool, default: false, public: true, doc: Magic takes what it is on for a creature type its caster names. }
+      wakes: { type: bool, default: false, public: true, doc: It gives a Beast or Plant of Intelligence 3 or less a mind. }
+      projects: { type: bool, default: false, public: true, doc: "It sends those it affects to the Astral Plane, leaving their bodies behind." }
+      water: { type: string, default: "", public: true, doc: "What it does to water: `flood`, `part` or `whirlpool`." }
+
+  creature:
+    fields:
+      awakened: { type: bool, default: false, carry: true }
+      cloneReady: { type: int, default: -1, carry: true, doc: "Seconds before its clone has grown, or -1 for none." }
+      cloneAt: { type: list<cell>, default: [], carry: true }
+      bodyOf: { type: string, default: "", carry: true, doc: The id of the creature whose body this is. }
+      bodyHp: { type: int, default: 0, carry: true, doc: The Hit Point maximum of a body left behind. }
+      messageMiles: { type: int, default: 0, carry: true, doc: Miles a messenger has yet to travel. }
+      messageFrom: { type: string, default: "", carry: true }
+      messageAt: { type: int, default: 0, carry: true, doc: The time the messenger set out. }
+    derived:
+      abilityScore: { sources: { awakened: "self.awakened && a == 'int' ? 10 : 0" } }
+      breathesWater: { sources: { gills: "self.effects.size() > 0 && self.boons.exists(b, b.gills)" } }
+      hpBoost: { sources: { body: "self.bodyHp > 0 ? self.bodyHp - self.hpFromDice : 0" } }
+
+  thing:
+    fields:
+      plant: { type: bool, default: false, doc: "A nonmagical plant that isn't a creature." }
+      password: { type: string, default: "", carry: true }
+      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
+      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
+      flame: { type: bool, default: false, carry: true, doc: A flame that gives no heat burns on it. }
+      food: { type: int, default: 0, carry: true, doc: Ounces of food. }
+      drink: { type: int, default: 0, carry: true, doc: Quarts of water. }
+      rots: { type: int, default: 0, carry: true, doc: "The time its food spoils, or 0 for never." }
+
+  ongoing:
+    fields:
+      hears: { type: bool, default: false, carry: true, doc: Its sensor hears rather than sees. }
+      wet: { type: list<cell>, default: [], carry: true, doc: The cells whose water it changed. }
+      weatherIn: { type: int, default: 0, carry: true, doc: Seconds before the weather it calls takes effect. }
+      weatherTo: { type: string, default: "", carry: true }
+
+reports:
+  # An alarm has gone off.
+  alerted:
+    fields: { at: cell, way: string }
+  # A message has arrived, or has been lost.
+  s1Message:
+    fields: { from: string, delivered: bool }
+  # What Commune with Nature reaches.
+  natureReach:
+    fields: { feet: int }
+  # A luminous orb that a creature which sees the invisible finds.
+  sensorOrb:
+    fields: { at: cell }
+  weatherChanged:
+    fields: { to: string }
+  # Whether a wave has turned a vehicle over.
+  capsized:
+    fields: { over: bool }
+  # A whirlpool the creature is in, keyed by the casting's id.
+  whirled:
+    recall: false
+    fields: { at: cell }
+
+reactions:
+  # ---- Alarm ----------------------------------------------------------------------------------------------------------
+  - on: spell.area
+    when: "work.spell.alarmWay != ''"
+    do:
+      - let: { c: work.caster }
+      - if: "work.spell.alarmWay == 'audible'"
+        then:
+          - each: listener
+            in: "all.creature.filter(x, !x.defeated && !x.deafened && distance(x.pos, work.aim) <= 60 + zoneSize(work))"
+            do:
+              - observe: { to: listener, report: alerted, key: work.id, with: { at: work.aim, way: "'audible'" } }
+              - call: rouseOne
+                with: { who: listener }
+        else:
+          - if: "distance(c.pos, work.aim) <= 5280"
+            then:
+              - observe: { to: c, report: alerted, key: work.id, with: { at: work.aim, way: "'mental'" } }
+              - call: rouseOne
+                with: { who: c }
+
+  # ---- Animal Messenger -----------------------------------------------------------------------------------------------
+  - on: spell.reaching
+    doc: A Beast that is not Tiny, or of a Challenge Rating above 0, succeeds on its save.
+    when: "spell.id == 'animal-messenger'"
+    do:
+      - if: "target.curSize != 'tiny' || target.ownCr != '0'"
+        then:
+          - let: { stopped: true }
+  - on: spell.aimed
+    when: "spell.id == 'animal-messenger' && hit"
+    do:
+      - set: { target.messageFrom: caster.id }
+  - on: time.passed
+    doc: A messenger makes 25 miles a day, 50 if it flies.
+    when: "game.ongoings > 0"
+    do:
+      - each: bird
+        in: "all.creature.filter(c, c.messageMiles > 0 && (game.time - c.messageAt) * (c.curFly > 0 ? 50 : 25) >= c.messageMiles * 86400)"
+        do:
+          - call: deliver
+            with: { bird: bird, delivered: "true" }
+  - on: spell.ended
+    doc: "The spell's last moments count: a message not there when it ends is lost."
+    when: "spell.id == 'animal-messenger'"
+    do:
+      - each: bird
+        in: "all.creature.filter(c, c.messageFrom == caster.id)"
+        do:
+          - call: deliver
+            with: { bird: bird, delivered: "bird.messageMiles > 0 && (game.time - bird.messageAt) * (bird.curFly > 0 ? 50 : 25) >= bird.messageMiles * 86400" }
+
+  # ---- Arcane Eye and Clairvoyance ------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.eye || spell.clairvoyant"
+    do:
+      - set: { game.eyes: "game.eyes + 1" }
+  - on: spell.placed
+    when: "spell.eye"
+    do:
+      - set: { caster.duskSensors: "caster.duskSensors + [work.aim]" }
+  - on: spell.ended
+    when: "spell.eye && work.placed"
+    do:
+      - set: { caster.duskSensors: "caster.duskSensors.filter(p, p != work.aim)" }
+  - on: spell.ended
+    when: "(spell.eye || spell.clairvoyant) && work.placed"
+    do:
+      - set: { game.eyes: "game.eyes - 1" }
+  - on: creature.told
+    doc: One that sees the invisible sees the sensor as a luminous orb.
+    when: "game.eyes > 0 && (who.seesInvisible || who.curTruesight > 0)"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && (w.spell.eye || w.spell.clairvoyant) && w.caster != who && lineOfSight(who.pos, w.aim))"
+        do:
+          - observe: { to: who, report: sensorOrb, key: work.id, with: { at: work.aim } }
+  - on: creature.told
+    when: "game.eyes > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.eye && w.caster == who)"
+        do:
+          - observe: { to: who, report: s1Spirit, key: work.id, with: { at: work.aim, spell: work.spell.id, reach: 30 } }
+
+  # ---- Arcane Lock ----------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'arcane-lock' && hit"
+    do:
+      - call: askThing
+        with: { caster: caster, spell: spell, ids: "all.thing.filter(t, t.lies.size() > 0 && !t.arcaneLocked && distance(caster.pos, t.lies[0]) <= 5).map(t, t.id)" }
+        as: { id: picked }
+      - each: it
+        in: "all.thing.filter(t, t.id == id)"
+        do:
+          - set: { it.arcaneLocked: "true", it.opensFor: "[caster.id]" }
+  - on: time.passed
+    when: "all.thing.exists(t, t.unlockedFor > 0)"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.unlockedFor > 0)"
+        do:
+          - set: { it.unlockedFor: "max(0, it.unlockedFor - seconds)" }
+          - if: "it.unlockedFor == 0"
+            then:
+              - set: { it.arcaneLocked: "true" }
+
+  # ---- Arcanist's Magic Aura ------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.posesAs && hit"
+    do:
+      - observe:
+          to: caster
+          report: s1Ask
+          key: "'ask'"
+          with:
+            spell: spell.id
+            target: target.id
+            ids: >-
+              ['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead']
+                .filter(k, k != string(target.ownCreatureType))
+      - prompt:
+          agent: caster
+          offer: [maskAs]
+          as: { kind: one }
+          default: { one: "'humanoid'" }
+      - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+      - each: held
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { held.poses: "[kind]" }
+
+  # ---- Astral Projection ----------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: "The body stays where it was, Unconscious, while the creature goes on in astral form."
+    when: "spell.projects && hit && !target.defeated && target.plane == 'material'"
+    do:
+      - create:
+          kind: creature
+          as: body
+          fields:
+            name: "target.name + ' (body)'"
+            seat: target.seat
+            side: target.side
+            size: target.ownSize
+            cr: "'0'"
+            hitDice: "max(1, target.ownHitDice)"
+            ability: target.ownAbility
+            creatureType: target.ownCreatureType
+            pos: target.pos
+            speed: "0"
+            bodyOf: target.id
+            bodyHp: target.hpMax
+            hp: "target.hp"
+            movement: "0"
+            action: "0"
+            bonus: "0"
+            reaction: "0"
+      - create: { kind: effect, as: still, fields: { condition: "'unconscious'", source: caster, s1Tag: "'body'" } }
+      - link: { rel: affects, from: still, to: body }
+      - create: { kind: effect, as: away, fields: { source: caster, s1Tag: "'astral'" } }
+      - link: { rel: affects, from: away, to: target }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: away }
+      - set: { target.plane: "'away'" }
+      - call: introduce
+        with: { who: body }
+  - on: hp.empty
+    doc: "At 0 Hit Points, in body or astral form, the spell ends for that target."
+    when: "target.bodyOf != '' || target.effects.exists(e, e.s1Tag == 'astral')"
+    do:
+      - if: "target.bodyOf != ''"
+        then:
+          - each: owner
+            in: "all.creature.filter(c, c.id == target.bodyOf)"
+            do:
+              - call: comeHome
+                with: { who: owner, fallen: "true" }
+        else:
+          - call: comeHome
+            with: { who: target, fallen: "false" }
+  - on: spell.ended
+    when: "spell.projects"
+    do:
+      - each: held
+        in: "work.upholds.filter(e, e.s1Tag == 'astral')"
+        do:
+          - each: who
+            in: held.affects
+            do:
+              - call: comeHome
+                with: { who: who, fallen: "false" }
+
+  # ---- Awaken ---------------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.wakes && hit && target.magicType in ['beast', 'plant'] && target.curAbility['int'] <= 3"
+    do:
+      - set: { target.awakened: "true", target.speechless: "false" }
+      - create: { kind: effect, as: fond, fields: { condition: "'charmed'", source: caster, timeLeft: "2592000" } }
+      - link: { rel: affects, from: fond, to: target }
+      - link: { rel: gives, from: fond, to: spell }
+      - emit: condition.gained
+        with: { target: target, condition: "'charmed'" }
+
+  # ---- Clone ----------------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'clone' && hit"
+    do:
+      - set: { target.cloneReady: "10368000", target.cloneAt: "[caster.pos]" }
+  - on: time.passed
+    when: "all.creature.exists(c, c.cloneReady > 0)"
+    do:
+      - each: c
+        in: "all.creature.filter(c, c.cloneReady > 0)"
+        do:
+          - set: { c.cloneReady: "max(0, c.cloneReady - seconds)" }
+  - on: creature.died
+    doc: A soul free and willing goes to a grown clone, without what the old body had.
+    when: "creature.cloneReady == 0"
+    do:
+      - prompt:
+          agent: creature
+          offer: [comeBack, stayDead]
+          as: { back: yes }
+          default: { yes: "false" }
+      - if: back
+        then:
+          - set: { creature.cloneReady: "-1", creature.dead: "false", creature.defeated: "false", creature.pos: "creature.cloneAt[0]" }
+          - set: { creature.hp: creature.hpMax, creature.exhaustion: "0", creature.successes: "0", creature.failures: "0" }
+          - each: thing
+            in: creature.wields
+            do:
+              - unlink: { rel: wields, from: creature, to: thing }
+          - each: thing
+            in: creature.holds
+            do:
+              - unlink: { rel: holds, from: creature, to: thing }
+          - each: thing
+            in: creature.dons
+            do:
+              - unlink: { rel: dons, from: creature, to: thing }
+          - each: old
+            in: "creature.effects.filter(e, e.atZero || e.knockedOut)"
+            do:
+              - destroy: old
+
+  # ---- Continual Flame ------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "spell.id == 'continual-flame' && hit"
+    do:
+      - call: askThing
+        with: { caster: caster, spell: spell, ids: "all.thing.filter(t, !t.flame && t.lies.size() > 0 && distance(caster.pos, t.lies[0]) <= 5).map(t, t.id)" }
+        as: { id: picked }
+      - each: it
+        in: "all.thing.filter(t, t.id == id)"
+        do:
+          - set: { it.flame: "true" }
+          - call: kindle
+            with: { it: it }
+
+  # ---- Water ----------------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.water == 'flood'"
+    do:
+      - let:
+          wet: >-
+            zoneCells(work).filter(p, cellAt(p).terrain == 'open' && [1, 2, 3, 4].exists(d, inBounds(p.offset(0, 0, -d))
+              && cellAt(p.offset(0, 0, -d)).terrain == 'water'))
+      - set: { work.wet: wet }
+      - each: p
+        in: wet
+        do:
+          - at: p
+            set: { terrain: "'water'" }
+      - call: settle
+  - on: spell.placed
+    when: "spell.water == 'part'"
+    do:
+      - let: { wet: "zoneCells(work).filter(p, cellAt(p).terrain == 'water')" }
+      - set: { work.wet: wet }
+      - each: p
+        in: wet
+        do:
+          - at: p
+            set: { terrain: "'open'" }
+      - call: settle
+  - on: spell.ended
+    when: "spell.water == 'flood'"
+    do:
+      - each: p
+        in: work.wet
+        do:
+          - at: p
+            set: { terrain: "'open'" }
+      - call: settle
+  - on: spell.ended
+    doc: The water fills the trench over the next round.
+    when: "spell.water == 'part' && work.wet.size() > 0"
+    do:
+      - create: { kind: effect, as: refill, fields: { source: caster, s1Tag: "'refill'" } }
+      - link: { rel: affects, from: refill, to: caster }
+      - set: { refill.cells: work.wet, game.flooded: "true" }
+  - on: turn.start
+    when: "game.flooded && actor.effects.exists(e, e.s1Tag == 'refill')"
+    do:
+      - each: refill
+        in: "actor.effects.filter(e, e.s1Tag == 'refill')"
+        do:
+          - each: p
+            in: refill.cells
+            do:
+              - at: p
+                set: { terrain: "'water'" }
+          - destroy: refill
+      - set: { game.flooded: "false" }
+      - call: settle
+  - on: turn.start
+    doc: A whirlpool pulls swimmers toward it, and harms those in it.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) > 25 && distance(actor.pos, w.aim) <= 50)"
+        do:
+          - call: drawnIn
+            with: { who: actor, to: work.aim }
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) <= 25)"
+        do:
+          - call: churn
+            with: { work: work, target: actor }
+  - on: creature.entered
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
+        do:
+          - call: churn
+            with: { work: work, target: creature }
+  - on: creature.stepping
+    doc: One in a whirlpool swims out only after it has pulled away.
+    when: "game.ongoings > 0"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.water == 'whirlpool' && distance(from, w.aim) <= 25
+            && distance(to, w.aim) > distance(from, w.aim)) && !mover.effects.exists(e, e.s1Tag == 'pulledAway')
+        then:
+          - let: { barred: true }
+  - on: turn.end
+    when: "actor.effects.exists(e, e.s1Tag == 'pulledAway')"
+    do:
+      - each: freed
+        in: "actor.effects.filter(e, e.s1Tag == 'pulledAway')"
+        do:
+          - destroy: freed
+
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && distance(who.pos, w.aim) <= 25)"
+        do:
+          - observe: { to: who, report: whirled, key: work.id, with: { at: work.aim } }
+
+  # ---- Weather --------------------------------------------------------------------------------------------------------
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.weatherIn > 0)"
+        do:
+          - set: { work.weatherIn: "max(0, work.weatherIn - seconds)" }
+          - if: "work.weatherIn == 0"
+            then:
+              - set: { game.storm: "work.weatherTo == 'storm'" }
+              - observe: { to: work.caster, report: weatherChanged, key: work.id, with: { to: work.weatherTo } }
+
+  # ---- Food that spoils -----------------------------------------------------------------------------------------------
+  - on: time.passed
+    when: "all.thing.exists(t, t.rots > 0)"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.rots > 0 && t.rots <= game.time && t.food > 0)"
+        do:
+          - set: { it.food: "0", it.rots: "0" }
+  - on: spell.aimed
+    when: "spell.id == 'create-food-and-water' && hit"
+    do:
+      - create:
+          kind: thing
+          as: larder
+          fields:
+            name: "'Created food and water'"
+            material: "'wood'"
+            size: "'medium'"
+            lies: "[caster.pos]"
+            food: "720"
+            drink: "120"
+            rots: "game.time + 86400"
+
+procedures:
+  rouseOne:
+    doc: A mental ping or a handbell wakes a sleeper.
+    params: { who: creature }
+    do:
+      - each: sleep
+        in: "who.effects.filter(e, e.asleep)"
+        do:
+          - destroy: sleep
+
+  askThing:
+    doc: Asks a caster which of some objects its spell is on.
+    params: { caster: creature, spell: spell, ids: "list<string>" }
+    returns: { picked: string }
+    do:
+      - let: { picked: "''" }
+      - if: "ids.size() > 0"
+        then:
+          - observe: { to: caster, report: s1Things, key: "'things'", with: { spell: spell.id, ids: ids, left: 1 } }
+          - prompt:
+              agent: caster
+              offer: [pickThing]
+              as: { one: one }
+              default: { one: "''" }
+          - withdraw: { to: caster, report: s1Things, key: "'things'" }
+          - let: { picked: "one in ids ? one : ''" }
+
+  kindle:
+    doc: A flame sheds Bright Light in a 20-foot radius and Dim Light 20 feet beyond.
+    params: { it: thing }
+    do:
+      - if: "it.lies.size() > 0"
+        then:
+          - create: { kind: glow, as: light, fields: { pos: "it.lies[0]", bright: "20", reach: "40", item: it.id } }
+
+  deliver:
+    params: { bird: creature, delivered: bool }
+    do:
+      - each: sender
+        in: "all.creature.filter(c, c.id == bird.messageFrom)"
+        do:
+          - observe: { to: sender, report: s1Message, key: bird.id, with: { from: bird.id, delivered: delivered } }
+      - set: { bird.messageFrom: "''", bird.messageMiles: "0" }
+
+  comeHome:
+    doc: "An astral form ends: its creature is in its body again, with the body's Hit Points."
+    params: { who: creature, fallen: bool }
+    do:
+      - each: body
+        in: "all.creature.filter(c, c.bodyOf == who.id)"
+        do:
+          - each: held
+            in: "who.effects.filter(e, e.s1Tag == 'astral')"
+            do:
+              - destroy: held
+          - set: { who.plane: "'material'", who.hp: "fallen ? 0 : min(who.hpMax, body.hp)", body.bodyOf: "''" }
+          - set: { body.plane: "'away'", body.defeated: "true", body.hp: "0", body.dead: "true" }
+          - set: { who.successes: "0", who.failures: "0" }
+          - if: "who.hp > 0"
+            then:
+              - call: wake
+                with: { target: who }
+            else:
+              - emit: hp.empty
+                with: { target: who }
+
+  drawnIn:
+    doc: A whirlpool pulls a swimmer 10 feet toward its middle.
+    params: { who: creature, to: cell }
+    do:
+      - each: pace
+        in: "range(2)"
+        do:
+          - let: { next: "who.pos.offset(sign(to.x - who.pos.x), sign(to.y - who.pos.y), 0)", left: who.pos }
+          - if: "next != who.pos && fits(next, who.takes, who.digs) && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(next, who.takes, c.pos, c.takes))"
+            then:
+              - set: { who.pos: next }
+              - emit: creature.entered
+                with: { creature: who, from: left }
+
+  churn:
+    doc: 2d8 Bludgeoning damage on a failed Strength save, and half on a success.
+    params: { work: ongoing, target: creature }
+    do:
+      - call: savingThrow
+        with: { creature: target, ability: "'str'", dc: work.caster.spellDc }
+        as: { saved: saved }
+      - roll: { as: hurtBy, n: 2, d: 8 }
+      - call: harm
+        with: { by: work.caster, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }
+
+intents:
+  leaveAstral:
+    doc: "Ruled by the GM. The astral form leaves the Astral Plane, and its body and possessions travel along the cord to it."
+    actor: creature
+    params:
+      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60).filter(p, inBounds(p) && !solid(p))" }
+    effects:
+      - if: "actor.effects.exists(e, e.s1Tag == 'astral')"
+        then:
+          - call: comeHome
+            with: { who: actor, fallen: "false" }
+          - set: { actor.pos: to }
+
+  endProjection:
+    doc: Take a Magic action to end Astral Projection for all.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'astral-projection').map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  maskAs:
+    doc: Name the creature type magic is to take the target for.
+    actor: creature
+    returns: { one: creatureType }
+    params:
+      kind: { type: creatureType, in: "['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead'].filter(k, k in reports.s1Ask[0].fields.ids)" }
+    effects:
+      - let: { one: kind }
+
+  witherPlant:
+    doc: "Cast Blight on a nonmagical plant that isn't a creature, which the GM names. It withers and dies."
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'blight' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && reports.me[0].fields.action > 0)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      thing: { type: string, in: "['']" }
+    effects:
+      - call: spend
+        with: { caster: actor, time: spell.time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing && t.plant && !t.magical && t.lies.size() > 0 && distance(actor.pos, t.lies[0]) <= spell.range)"
+            do:
+              - destroy: it
+      - call: refresh
+        with: { who: actor }
+
+  moveEye:
+    doc: >-
+      Take a Bonus Action to move the eye up to 30 feet in any direction. Stone, earth and barriers stop it, and it passes
+      through bars.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.s1Spirit.filter(r, all.spell.exists(s, s.id == r.fields.spell && s.eye)).map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, p != s[0].fields.at && inBounds(p)
+              && lineCells(s[0].fields.at, p).all(q, q == s[0].fields.at || !(cellAt(q).terrain in ['rock', 'earth']) && !cellAt(q).barrier)))
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { actor.sensors: "actor.sensors.filter(p, p != work.aim) + [to]", actor.duskSensors: "actor.duskSensors.filter(p, p != work.aim) + [to]" }
+          - set: { work.aim: to, work.origin: to, work.imaged: "[to]" }
+          - observe: { to: actor, report: s1Spirit, key: work.id, with: { at: to, spell: work.spell.id, reach: 30 } }
+      - call: refresh
+        with: { who: actor }
+
+  switchSense:
+    doc: Take a Bonus Action to have a clairvoyant sensor see or hear.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.clairvoyant)).map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && w.placed)"
+        do:
+          - set: { work.hears: "!work.hears" }
+          - set:
+              actor.sensors: "work.hears ? actor.sensors.filter(p, p != work.aim) : actor.sensors + [work.aim]"
+      - call: refresh
+        with: { who: actor }
+
+  dispatch:
+    doc: Ruled by the GM. How many miles off the place an animal messenger is sent to is.
+    actor: creature
+    params:
+      miles: { type: int, range: { min: 1, max: 100000 } }
+    gate: "reports.known.size() > 0"
+    effects:
+      - if: "actor.messageFrom != ''"
+        then:
+          - set: { actor.messageMiles: miles, actor.messageAt: game.time }
+
+  lockPassword:
+    doc: Set the password that unlocks an object the caster has locked.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      word: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing && actor.id in t.opensFor)"
+        do:
+          - set: { it.password: word }
+
+  speakPassword:
+    doc: Speak a password within 5 feet of a locked object, which unlocks it for a minute.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      word: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing && t.password != '' && t.password == word && t.lies.size() > 0 && distance(actor.pos, t.lies[0]) <= 5 && !('silenced' in actor.conditions))"
+        do:
+          - set: { it.arcaneLocked: "false", it.unlockedFor: "60" }
+
+  openLocked:
+    doc: "Ruled by the GM. Open a locked object: one the spell lets open it, or anyone once it is unlocked."
+    actor: creature
+    returns: { opened: bool }
+    params:
+      thing: { type: string, in: "['']" }
+    effects:
+      - let: { opened: "all.thing.exists(t, t.id == thing && (!t.arcaneLocked || actor.id in t.opensFor))" }
+
+  coverFlame:
+    doc: Cover or uncover a flame, which nothing quenches.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      shut: { type: bool, in: "[true, false]" }
+    effects:
+      - each: it
+        in: "all.thing.filter(t, t.id == thing && t.flame)"
+        do:
+          - each: light
+            in: "all.glow.filter(g, g.item == it.id)"
+            do:
+              - destroy: light
+          - if: "!shut"
+            then:
+              - call: kindle
+                with: { it: it }
+
+  clearTheAir:
+    doc: Ruled by the GM. The caster of Control Weather changes the sky, which takes 1d4 x 10 minutes.
+    actor: creature
+    params:
+      to: { type: string, in: "['clear', 'clouds', 'fog', 'rain', 'blizzard', 'heat', 'freezing', 'gale', 'storm']" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'control-weather')"
+        do:
+          - roll: { as: tens, d: 4 }
+          - set: { work.weatherIn: "tens * 600", work.weatherTo: to }
+
+  goIndoors:
+    doc: Ruled by the GM. The caster of Control Weather goes indoors, which ends the spell.
+    actor: creature
+    gate: "reports.sustained.exists(r, r.fields.spell == 'control-weather')"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'control-weather')"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  capsize:
+    doc: Ruled by the GM. A flood's wave strikes a vehicle of Huge size or smaller, which capsizes on a 1 in 4.
+    actor: creature
+    effects:
+      - roll: { as: face, d: 4 }
+      - observe: { to: actor, report: capsized, key: "'wave'", with: { over: "face == 1" } }
+
+  swimFree:
+    doc: Take an action to pull away from a whirlpool, with a Strength (Athletics) check against the caster's save DC.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    params:
+      which: { type: string, in: "reports.whirled.map(r, r.key)" }
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which)"
+        do:
+          - call: abilityTest
+            with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: work.caster.spellDc, advantage: "false", disadvantage: "false" }
+            as: { free: success }
+          - if: free
+            then:
+              - call: s1Mark
+                with: { caster: actor, target: actor, tag: "'pulledAway'", text: "''", num: "0" }
+      - call: refresh
+        with: { who: actor }
+
+  natureSpeaks:
+    doc: "Ruled by the GM. How far Commune with Nature reaches from where its caster is."
+    actor: creature
+    params:
+      setting: { type: natureSetting, in: "['outdoors', 'underground', 'construction']" }
+    effects:
+      - observe:
+          to: actor
+          report: natureReach
+          key: "'nature'"
+          with: { feet: "setting == 'outdoors' ? 15840 : (setting == 'underground' ? 300 : 0)" }
+
+menus:
+  turn: [moveEye, switchSense, swimFree, endProjection]

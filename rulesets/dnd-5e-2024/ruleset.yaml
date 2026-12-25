@@ -38,6 +38,9 @@ modules:
   - senses
 
   - spells-1
+  - spells-1-areas
+  - spells-1-conjure
+  - spells-1-craft
 
   - spells-2
 
