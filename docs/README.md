@@ -30,6 +30,7 @@ What each one models and who is told what: the worked examples of
 
 - [Battleship](rulesets/battleship.md)
 - [Checkers](rulesets/checkers.md)
+- [Chess](rulesets/chess.md)
 - [D&D 5e](rulesets/dnd-5e-2024.md)
 - [Hold 'em](rulesets/holdem.md)
 - [Junkyard](rulesets/junkyard.md)

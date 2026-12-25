@@ -36,20 +36,13 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Shape.**
 
-- Six rulesets are added: seven-card stud, Spades, gin rummy, chess,
+- Five rulesets are added: seven-card stud, Spades, gin rummy,
   international draughts, and a slice of Pathfinder 2e Remaster. Each declares
   agents from the start and ships with behavior sets, scenarios, and recorded
   matches played by `check`.
 - **Legality that depends on looking ahead is worked out from public facts, or
   by the rules before they ask.** Neither way logs anything of its own search,
-  and neither needs a [function](docs/format.md#functions):
-  - *Chess* works it out in one derived value of the public `piece` kind: the
-    squares the piece may stand on once its side has moved without its king
-    being attacked, its own square included. A move's domain reads it directly,
-    and a king is in check when its own square is not in it. Castling reads a
-    public field for whether a piece has moved, and en passant one for the pawn
-    that has just advanced two squares. A choice of promotion is a parameter
-    whose domain depends on the piece and the square.
+  and draughts needs no [function](docs/format.md#functions):
   - *Draughts* gives a quiet move, a flying king's included, as a derived value
     of the public `piece` kind. A procedure run before the prompt searches the
     captures over `let` locals, and tells the player to move one report for each
