@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
-import { choose, rollSaves } from './helpers.ts';
+import { choose, read, rollSaves } from './helpers.ts';
 import { fields, offers, rule, table, targets, value, type Table, type Who } from './dnd-table.ts';
 
 const CONTENT = (readYaml('rulesets/dnd-5e-2024/content/spells-3.yaml') as { entries: Record<string, any> }).entries;
@@ -17,8 +17,12 @@ function content(ids: string[]) {
     if (seen.has(id)) return;
     seen.add(id);
     const entry = ALL[id];
-    entities.push({ id, kind: entry.kind, fields: entry.fields });
+    if (!entry) return;
+    // A casting of minutes or hours is made at once here: beginCast and keepCasting have their own tests.
+    const { castSeconds: _long, ...fields } = entry.fields;
+    entities.push({ id, kind: entry.kind, fields: id === 'heroes-feast' ? entry.fields : fields });
     for (const option of entry.fields.options ?? []) add(option);
+    if (entry.fields.bursts) add(entry.fields.bursts);
     for (const link of entry.links ?? []) { add(link.to); links.push({ ...link, from: id }); }
   };
   ids.forEach(add);
@@ -360,5 +364,218 @@ describe('the Giant Insect', () => {
     rollSaves(match);
     act(match, 'a', 'spew', { target: 'b' });
     expect(has(match, 'b', 'poisoned')).toBe(true);
+  });
+});
+
+const work = (match: Match) => Object.keys(match.state.entities).find((k) => match.state.entities[k].kind === 'ongoing')!;
+/** The first decision after `a` answers the questions of a spell just cast. */
+const picks = (match: Match, ...options: string[]) => { for (const option of options) pick(match, option); };
+const zone = { space: { width: 30, height: 9, levels: 2 } };
+
+describe('Globe of Invulnerability', () => {
+  const run = (slot: number, level: number) => {
+    const match = duel(['globe-of-invulnerability'], {}, { at: [9, 2], knows: ['magic-missile'], fields: { castsAs: 17 } }, { ...zone, rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 'globe-of-invulnerability', slot, target: 'a' });
+    return match;
+  };
+  it('screens spells cast from outside of level 5 or lower, and a level higher for each slot level above 6', () => {
+    const screened = (slot: number, missile: number) => {
+      const match = run(slot, missile);
+      endTurn(match, 'a');
+      act(match, 'b', 'cast', { spell: 'magic-missile', target: 'a', slot: missile });
+      while (offers(match).includes('aim')) act(match, 'b', 'stopAiming');
+      return lost(match, 'a') === 0;
+    };
+    expect([screened(6, 5), screened(6, 6), screened(8, 7)]).toEqual([true, false, true]);
+  });
+});
+
+/** `a` casts an area spell at the cell of creature `mark`, answering its questions with `options`. */
+const lay = (match: Match, spell: string, option: string, mark: string, ...options: string[]) => {
+  act(match, 'a', 'cast', { spell, target: 'a' });
+  if (option) act(match, 'a', 'pickOption', { choice: option });
+  // Where it is drawn, and then its own questions.
+  if (spell === 'magic-circle') pick(match, 'here');
+  picks(match, ...options);
+};
+/** Moves creature `id` a step to `x`, on its turn. */
+const step = (match: Match, seat: string, x: number, y = 2) => act(match, seat, 'move', { mode: 'walk', to: cell(x, y) });
+const canStep = (match: Match, x: number, y = 2) => offers(match).includes('move') && match.request().options.some((o) => o.intent === 'move' && (o.params.to as any).x === x && (o.params.to as any).y === y);
+
+describe('Magic Circle', () => {
+  const circle = (option: string, b: Partial<Who>, at: [number, number] = [9, 2], rolls: number[] = []) => {
+    const match = duel(['magic-circle'], { at: [4, 2] }, { at, fields: { creatureType: 'fiend' }, wields: ['club'], ...b }, { ...zone, rolls });
+    lay(match, 'magic-circle', option, 'a', 'fiend', '');
+    return match;
+  };
+  it('keeps a warded creature from walking in', () => {
+    const match = circle('magic-circle-keeping-out', {}, [7, 2]);
+    endTurn(match, 'a');
+    step(match, 'b', 6);
+    expect(fields(match, 'b').pos).toEqual(cell(7, 2));
+  });
+  it('keeps it in and protects those outside, cast in reverse', () => {
+    const match = circle('magic-circle-keeping-in', {}, [6, 2]);
+    endTurn(match, 'a');
+    step(match, 'b', 7);
+    expect(fields(match, 'b').pos).toEqual(cell(6, 2));
+  });
+  it('keeps those inside from being Charmed or Frightened by it', () => {
+    const match = circle('magic-circle-keeping-out', {});
+    rule(match, 'a', 'inflict', { condition: 'frightened', by: 'b', lasts: 0 });
+    expect(has(match, 'a', 'frightened')).toBe(false);
+  });
+  it('lasts an hour longer for each slot level above 3', () => {
+    const match = duel(['magic-circle'], { at: [4, 2] }, { at: [9, 2] }, zone);
+    act(match, 'a', 'cast', { spell: 'magic-circle', target: 'a', slot: 5 });
+    act(match, 'a', 'pickOption', { choice: 'magic-circle-keeping-out' });
+    picks(match, 'here', 'fiend', '');
+    expect(works(match)[0].left).toBe(10800);
+  });
+});
+
+describe('Hallow', () => {
+  const hallow = (option: string, b: Partial<Who> = {}, options: string[] = [], rolls: number[] = [], others: Who[] = []) => {
+    const match = duel(['hallow'], { at: [4, 2] }, { at: [9, 2], fields: { creatureType: 'fiend' }, ...b }, {
+      space: { width: 50, height: 5, levels: 2 }, rolls,
+      // A second casting's incense.
+      entities: [{ id: 'incense', kind: 'item', fields: { name: 'incense', componentFor: 'hallow' } }],
+      links: [{ rel: 'holds', from: 'a', to: 'incense' }],
+    }, others);
+    lay(match, 'hallow', option, 'a', 'fiend', '', ...options);
+    return match;
+  };
+  it('fails where it would take in ground already hallowed', () => {
+    const match = hallow('hallow-peaceful-rest');
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    lay(match, 'hallow', 'hallow-peaceful-rest', 'a');
+    expect(works(match)).toHaveLength(1);
+  });
+  it('keeps a warded creature out, and its fear of one inside holds nothing', () => {
+    const match = hallow('hallow-peaceful-rest', { at: [20, 2] });
+    rule(match, 'a', 'inflict', { condition: 'charmed', by: 'b', lasts: 0 });
+    expect(has(match, 'a', 'charmed')).toBe(false);
+    endTurn(match, 'a');
+    // The nearest cells of the 60-foot Sphere about (4, 2) are 12 squares off.
+    for (const x of [19, 18, 17, 16]) if (canStep(match, x)) step(match, 'b', x);
+    expect(fields(match, 'b').pos.x).toBeGreaterThan(16);
+  });
+  it('lays dark over its area, which light can’t end', () => {
+    const match = hallow('hallow-darkness', { at: [9, 2] });
+    expect(value(match, 'a', 'sees').some((c: any) => c.id === 'b')).toBe(false);
+  });
+  it('fills its area with daylight that lower magical darkness can’t put out', () => {
+    const dark = { id: 'dark', kind: 'spell', fields: { name: 'dark', level: 2, form: 'area', shape: 'sphere', size: 15, range: 60, darkens: true, gloom: true, lasts: 60, onAppear: false } };
+    const match = duel(['hallow'], { at: [4, 2] }, { at: [9, 2], knows: ['dark'], fields: { castsAs: 5 } }, { space: { width: 50, height: 5, levels: 2 }, entities: [dark] });
+    lay(match, 'hallow', 'hallow-daylight', 'a', '');
+    endTurn(match, 'a');
+    act(match, 'b', 'castAt', { spell: 'dark', mark: 'a' });
+    expect(read(match.registry, match.scenario, match.state, 'cellAt(cell(4, 2, 0)).light')).toBe('bright');
+  });
+  it('keeps those buried in it from being raised as Undead', () => {
+    const match = hallow('hallow-peaceful-rest');
+    expect([value(match, 'b', 'noUndead'), value(match, 'a', 'noUndead')]).toEqual([true, true]);
+  });
+  it('frightens the chosen types inside it', () => {
+    const match = hallow('hallow-fear', {}, ['fiend', '']);
+    expect([has(match, 'b', 'frightened'), has(match, 'a', 'frightened')]).toEqual([true, false]);
+  });
+  it('lets no sound pass, so no spell with words is cast inside', () => {
+    const match = hallow('hallow-silence');
+    expect([has(match, 'a', 'silenced'), has(match, 'b', 'deafened')]).toEqual([true, true]);
+  });
+  it('makes chosen types Vulnerable to a damage type', () => {
+    const match = hallow('hallow-vulnerability', {}, ['fiend', '', 'fire']);
+    rule(match, 'b', 'hurt', { amount: 4, damageType: 'fire' });
+    expect(lost(match, 'b')).toBe(8);
+  });
+});
+
+describe('Guardian of Faith', () => {
+  const guard = (rolls: number[], at: [number, number] = [9, 2], b: Partial<Who> = {}) => {
+    const match = duel(['guardian-of-faith'], { at: [2, 2] }, { at, ...b }, { ...zone, rolls });
+    act(match, 'a', 'castAt', { spell: 'guardian-of-faith', mark: 'b' });
+    return match;
+  };
+  it('takes a free space, strikes an enemy that starts its turn near it, and no one enters its space', () => {
+    const match = guard([1]);
+    const at = works(match)[0].aim;
+    expect([at, fields(match, 'b').pos]).not.toEqual([cell(9, 2), cell(9, 2)]);
+    expect(at).not.toEqual(fields(match, 'b').pos);
+    endTurn(match, 'a');
+    expect([lost(match, 'b'), works(match)[0].dealt]).toEqual([20, 20]);
+    expect(match.request().options.filter((o) => o.intent === 'move').map((o) => o.params.to)).not.toContainEqual(at);
+  });
+  it('is gone once it has dealt 60 damage', () => {
+    const match = guard([1, 1, 1], [9, 2], { fields: { hitDice: 30 } });
+    for (const _ of [1, 2, 3]) {
+      endTurn(match, 'a');
+      if (works(match).length > 0) endTurn(match, 'b');
+    }
+    expect([lost(match, 'b'), works(match)]).toEqual([60, []]);
+  });
+});
+
+describe('Gust of Wind', () => {
+  const gust = (rolls: number[], more: Table = {}, b: Partial<Who> = {}) => {
+    const match = duel(['gust-of-wind'], {}, { at: [4, 2], ...b }, { ...zone, ...more, rolls });
+    act(match, 'a', 'castAt', { spell: 'gust-of-wind', mark: 'b' });
+    return match;
+  };
+  it('puts out an unprotected flame, and a protected one half the time', () => {
+    const lamps = {
+      entities: [
+        { id: 'torch', kind: 'item', fields: { name: 'Torch', lit: true, brightRadius: 20 } },
+        { id: 'lantern', kind: 'item', fields: { name: 'Hooded Lantern', lit: true, hoods: true, brightRadius: 30 } },
+      ],
+      links: [{ rel: 'holds', from: 'b', to: 'torch' }, { rel: 'holds', from: 'b', to: 'lantern' }],
+    };
+    const match = gust([2, 20], lamps);
+    expect([fields(match, 'torch').lit, fields(match, 'lantern').lit]).toEqual([false, true]);
+  });
+  it('can be turned with a Bonus Action on a later turn', () => {
+    const match = gust([20]);
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'turnWind', { which: work(match), to: cell(1, 4) });
+    expect([works(match)[0].aim, fields(match, 'a').bonus]).toEqual([cell(1, 4), 0]);
+  });
+});
+
+describe('Glyph of Warding', () => {
+  const draw = (option: string, knows: string[] = [], rolls: number[] = [], stored = '', level = 3) => {
+    const match = duel(['glyph-of-warding', ...knows], { at: [1, 2] }, { at: [6, 2], fields: { hitDice: 30 } }, { ...zone, rolls });
+    act(match, 'a', 'cast', { spell: 'glyph-of-warding', target: 'a', slot: level });
+    act(match, 'a', 'pickOption', { choice: option });
+    if (option === 'glyph-explosive-rune') act(match, 'a', 'pickType', { kind: 'fire' });
+    pick(match, 'here');
+    while (offers(match).includes('include')) act(match, 'a', 'include', { take: true });
+    if (stored) pick(match, stored);
+    return match;
+  };
+  const trip = (match: Match) => {
+    endTurn(match, 'a');
+    for (const x of [5, 4, 3, 2]) if (works(match).length > 0 && canStep(match, x)) step(match, 'b', x);
+  };
+  it('bursts in a 20-foot Sphere when set off, and is gone', () => {
+    const match = draw('glyph-explosive-rune', [], [1, 1, 1, 1, 1, 1]);
+    trip(match);
+    expect([lost(match, 'b'), works(match)]).toEqual([5, []]);
+  });
+  it('stores a single-target or area spell of level 3 or the slot’s level', () => {
+    const match = draw('glyph-spell', ['hideous-laughter'], [], 'hideous-laughter');
+    expect([works(match)[0].stored, fields(match, 'a').slotsSpent]).toEqual(['hideous-laughter', { 1: 1, 3: 1 }]);
+  });
+  it('casts the stored spell at the one that set it off, lasting its full duration without Concentration', () => {
+    const match = draw('glyph-spell', ['hideous-laughter'], [1], 'hideous-laughter');
+    trip(match);
+    expect([has(match, 'b', 'prone'), works(match).map((w) => [w.spell, w.concentration])]).toEqual([true, [['hideous-laughter', false]]]);
+  });
+  it('brings stored summons near the intruder, to attack it', () => {
+    const match = draw('glyph-spell', ['giant-insect'], [], 'giant-insect', 4);
+    trip(match);
+    const insect = Object.values(match.state.entities).find((e: any) => e.kind === 'creature' && e.fields.name.startsWith('Giant')) as any;
+    expect(insect.fields.side).toBe('a');
   });
 });

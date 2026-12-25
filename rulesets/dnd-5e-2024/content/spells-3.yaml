@@ -40,7 +40,7 @@ entries:
       - { rel: strikes, to: insect-poison-jab }
   greater-restoration:
     kind: spell
-    fields: &restore { classes: [bard, cleric, druid, paladin, ranger], name: Greater Restoration, level: 5, school: abjuration, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, options: [restore-exhaustion, restore-charmed, restore-petrified, restore-curse, restore-ability, restore-maximum, restore-stress] }
+    fields: { classes: [bard, cleric, druid, paladin, ranger], name: Greater Restoration, level: 5, school: abjuration, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, options: [restore-exhaustion, restore-charmed, restore-petrified, restore-curse, restore-ability, restore-maximum, restore-stress] }
   restore-exhaustion:
     kind: spell
     fields: { name: Greater Restoration (Exhaustion), level: 5, form: special, reach: touch, friendly: true, removesExhaustion: 1 }
@@ -104,3 +104,68 @@ entries:
   goodberry:
     kind: spell
     fields: { classes: [druid, ranger], name: Goodberry, level: 1, school: conjuration, form: special, reach: self, material: true, lasts: 86400, berries: 10 }
+
+  # Warding spells (modules/spells-3-wards.yaml).
+  globe-of-invulnerability:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Globe of Invulnerability, level: 6, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 10, material: true, concentration: true, lasts: 60, onAppear: false, screens: 5, screensPerLevel: 1 }
+  glyph-of-warding:
+    kind: spell
+    fields: { classes: [bard, cleric, wizard], name: Glyph of Warding, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, material: true, component: true, consumesComponent: true, castSeconds: 3600, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, options: [glyph-explosive-rune, glyph-spell] }
+  glyph-explosive-rune:
+    kind: spell
+    fields: { name: Glyph of Warding (explosive rune), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, damageTypes: [acid, cold, fire, lightning, thunder], bursts: glyph-burst }
+  glyph-burst:
+    kind: spell
+    fields: { name: Explosive rune, level: 3, form: area, shape: sphere, size: 20, save: dex, dice: 5, die: 8, dicePerLevel: 1, half: true }
+  glyph-spell:
+    kind: spell
+    fields: { name: Glyph of Warding (spell glyph), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, stores: true }
+  guardian-of-faith:
+    kind: spell
+    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, damageType: radiant, guardDamage: 20, guardPool: 60 }
+  gust-of-wind:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Gust of Wind, level: 2, school: evocation, form: area, reach: self, shape: line, size: 60, width: 10, material: true, concentration: true, lasts: 60, save: str, push: 15, triggers: [endTurn], noCover: true, gusts: true }
+  magic-circle:
+    kind: spell
+    fields: { classes: [cleric, paladin, warlock, wizard], name: Magic Circle, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, material: true, component: true, consumesComponent: true, castSeconds: 60, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, options: [magic-circle-keeping-out, magic-circle-keeping-in] }
+  magic-circle-keeping-out:
+    kind: spell
+    fields: { name: Magic Circle, level: 3, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, wardTypes: [celestial, elemental, fey, fiend, undead], wardsTeleport: true }
+  magic-circle-keeping-in:
+    kind: spell
+    fields: { name: Magic Circle (reversed), level: 3, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, wardTypes: [celestial, elemental, fey, fiend, undead], wardsTeleport: true, reversed: true }
+  hallow:
+    kind: spell
+    fields: { classes: [cleric], name: Hallow, level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, material: true, component: true, consumesComponent: true, castSeconds: 86400, lasts: 1000000000, onAppear: false, consecrates: true, options: [hallow-courage, hallow-darkness, hallow-daylight, hallow-peaceful-rest, hallow-fear, hallow-resistance, hallow-silence, hallow-vulnerability, hallow-interference, hallow-tongues] }
+  hallow-courage:
+    kind: spell
+    fields: { name: Hallow (Courage), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: courage }
+  hallow-darkness:
+    kind: spell
+    fields: { name: Hallow (Darkness), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], darkens: true, gloom: true }
+  hallow-daylight:
+    kind: spell
+    fields: { name: Hallow (Daylight), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], illumines: true, daylight: true }
+  hallow-peaceful-rest:
+    kind: spell
+    fields: { name: Hallow (Peaceful Rest), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], peaceful: true }
+  hallow-fear:
+    kind: spell
+    fields: { name: Hallow (Fear), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: fear }
+  hallow-resistance:
+    kind: spell
+    fields: { name: Hallow (Resistance), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: resistance }
+  hallow-silence:
+    kind: spell
+    fields: { name: Hallow (Silence), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: silence }
+  hallow-vulnerability:
+    kind: spell
+    fields: { name: Hallow (Vulnerability), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: vulnerability }
+  hallow-interference:
+    kind: spell
+    fields: { name: Hallow (Extradimensional Interference), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], seals: true }
+  hallow-tongues:
+    kind: spell
+    fields: { name: Hallow (Tongues), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], }
