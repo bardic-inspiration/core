@@ -192,7 +192,7 @@ describe('the 5e square grid', () => {
       if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0, 0], initiative: 1 });
     }
     const map = {
-      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.17.0' },
+      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.18.0' },
       legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [[row, '............']],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
@@ -478,7 +478,7 @@ describe('a 5e spell that changes the ground', () => {
       if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1, 0] });
     }
     const lane = {
-      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.17.0' },
+      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.18.0' },
       legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['.......#', '........', '......#.']],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });

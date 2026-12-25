@@ -2,7 +2,7 @@
 # the caster sees. What it asks of the dead and what it gives back are its own fields.
 format: 4
 module: { id: revival, title: Bringing back the dead }
-ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+ruleset: { id: dnd-5e-2024, version: 0.18.0 }
 requires: [core, equipment, combat, magic, toolbox]
 
 enums:

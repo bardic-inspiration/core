@@ -2,7 +2,7 @@
 # objects in an area, and what divination can and can't find. A spell's content sets the fields.
 format: 4
 module: { id: spell-rules, title: Shared spell rules }
-ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+ruleset: { id: dnd-5e-2024, version: 0.18.0 }
 requires: [core, equipment, combat, magic, gear, toolbox]
 
 enums:

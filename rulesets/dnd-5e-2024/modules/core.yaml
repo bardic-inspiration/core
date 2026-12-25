@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+ruleset: { id: dnd-5e-2024, version: 0.18.0 }
 requires: []
 
 uses:
