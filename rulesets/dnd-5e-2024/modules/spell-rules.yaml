@@ -12,7 +12,6 @@ kinds:
   spell:
     fields:
       randomly: { type: bool, default: false, public: true, doc: One of its options is rolled on a die rather than chosen. }
-      options: { type: list<string>, default: [], public: true, doc: "The ids of the spells whose effect its caster chooses among." }
       removes: { type: list<condition>, default: [], public: true, doc: Conditions it ends on what it affects. }
       removesExhaustion: { type: int, default: 0, public: true }
       removesCurse: { type: bool, default: false, public: true, doc: "It breaks curses, an item's among them." }

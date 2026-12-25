@@ -219,7 +219,7 @@ functions:
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
-        5 + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
+        5 + (onMap(to) ? 5 * cellAt(to).drag : 0) + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
           + ((thronged && !sure) || room < squares || !sure && spaceAt(to, room).exists(c, onMap(c)
               && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
@@ -603,6 +603,8 @@ space:
     hindering: { type: bool, default: false, mutable: true, public: true }
     barrier: { type: bool, default: false, mutable: true, public: true }
     sealed: { type: bool, default: false, mutable: true, public: true }
+    sunlit: { type: bool, default: false, mutable: true, public: true }
+    drag: { type: int, default: 0, mutable: true, public: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars' || cell.barrier"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:

@@ -1,0 +1,201 @@
+# Rules that several spells share about what a lasting spell does after it is cast: saves repeated, damage that comes
+# later, a Magic action to use it again or change its choice, what ends it, and what makes it permanent.
+format: 4
+module: { id: spellcraft, title: Spells that go on }
+ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+requires: [core, equipment, combat, magic, lasting, zones]
+
+kinds:
+  spell:
+    fields:
+      resavesOnDamage: { type: bool, default: false, public: true, doc: "One it affects repeats the save each time it takes damage, ending the effect on a success." }
+      tally: { type: bool, default: false, public: true, doc: "It saves at the end of each of its turns until three successes end it, or three failures make it stay." }
+      turnDice: { type: int, default: 0, public: true, doc: Damage dice dealt at the start of each of the affected creature's turns. }
+      laterDice: { type: int, default: 0, public: true, doc: Damage dice dealt at the end of the affected creature's next turn. }
+      again: { type: castTime, default: reaction, public: true, doc: "What using it again on a later turn takes, `action` or `bonus`, or `reaction` for never." }
+      atThing: { type: bool, default: false, public: true, doc: "What it uses again strikes from the thing it conjured, within 5 feet of it." }
+      undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
+      permanentAfter: { type: int, default: 0, public: true, doc: "Cast on the same place or creature this many days, it lasts until ended." }
+
+  creature:
+    fields:
+      laidAt: { type: "map<string,int>", default: {}, carry: true, doc: How many times a spell that becomes permanent has been laid on one place. }
+    derived:
+      inSunlight: { type: bool, value: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)" }
+
+  effect:
+    fields:
+      made: { type: int, default: 0, carry: true, doc: "Successful saves tallied against it." }
+      failed: { type: int, default: 0, carry: true }
+      due: { type: bool, default: false, carry: true, doc: Its creature has begun the turn at whose end the later damage comes. }
+
+functions:
+  atFeetOf:
+    params: { a: cell, b: cell, feet: int }
+    type: bool
+    value: "distance(a, b) <= feet"
+
+reactions:
+  - on: damage.landed
+    doc: A spell shaken off by damage is saved against again.
+    when: "target.effects.size() > 0"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.gives.exists(s, s.resavesOnDamage))"
+        do:
+          - call: savingThrow
+            with: { creature: target, ability: held.save, dc: held.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: held
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.turnDice > 0))"
+        do:
+          - let: { spell: "held.gives[0]", source: held.source }
+          - roll: { as: hurtBy, n: spell.turnDice, d: spell.die }
+          - call: harm
+            with: { by: source, target: actor, amount: hurtBy, damageType: spell.damageType }
+      - each: waiting
+        in: "actor.effects.filter(e, e.gives.exists(s, s.laterDice > 0))"
+        do:
+          - set: { waiting.due: "true" }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.due)"
+        do:
+          - let: { spell: "held.gives[0]", source: held.source }
+          - set: { held.due: "false" }
+          - roll: { as: hurtBy, n: spell.laterDice, d: spell.die }
+          - call: harm
+            with: { by: source, target: actor, amount: hurtBy, damageType: spell.damageType }
+          - destroy: held
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.tally) && e.failed < 3)"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: held.save, dc: held.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - set: { held.made: "held.made + 1" }
+              - if: "held.made >= 3"
+                then:
+                  - destroy: held
+            else:
+              - set: { held.failed: "held.failed + 1" }
+              - if: "held.failed >= 3"
+                then:
+                  - set: { held.ends: "'never'" }
+  - on: spell.aimed
+    doc: Later damage waits for a turn of the creature's to begin.
+    when: "hit && spell.laterDice > 0 && !target.defeated"
+    do:
+      - if: "spell.lasts == 0 && spell.applies == 'none'"
+        then:
+          - create:
+              kind: effect
+              as: mark
+              fields: { source: caster }
+          - link: { rel: gives, from: mark, to: spell }
+          - link: { rel: affects, from: mark, to: target }
+  - on: spell.placed
+    doc: Laying it on one place enough days makes it stay.
+    when: "spell.permanentAfter > 0"
+    do:
+      - let: { at: "spell.id + ':' + string(work.aim.x) + ',' + string(work.aim.y)" }
+      - set: { "caster.laidAt[at]": "1 + (at in caster.laidAt ? caster.laidAt[at] : 0)" }
+      - if: "caster.laidAt[at] >= spell.permanentAfter"
+        then:
+          - set: { work.left: 0 }
+
+procedures:
+  dispelWork:
+    doc: Ends a spell that is dispelled, unless it can't be.
+    params: { work: ongoing }
+    do:
+      - if: "!work.spell.undispellable"
+        then:
+          - call: endSpell
+            with: { work: work }
+
+intents:
+  useAgain:
+    doc: >-
+      Use a lasting spell again on a later turn, at a creature it can see, or for an area at the space the creature is in.
+      A spell that conjured a thing strikes from it.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.again != 'reaction')).map(r, r.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: >-
+      reports.me[0].fields.able && cel.bind(r, reports.sustained.filter(x, x.key == which)[0].fields,
+        all.spell.filter(s, s.id == r.spell)[0].again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+        && all.spell.filter(s, s.id == reports.sustained.filter(x, x.key == which)[0].fields.spell)[0].atThing
+          ? true : reports.contact.exists(c, c.key == target
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
+              <= all.spell.filter(s, s.id == reports.sustained.filter(x, x.key == which)[0].fields.spell)[0].range)
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - let: { spell: work.spell, level: work.level }
+          - each: victim
+            in: "targets(target)"
+            do:
+              - if: "!spell.atThing || atFeetOf(work.aim, victim.pos, 5)"
+                then:
+                  - if: "spell.again == 'bonus'"
+                    then:
+                      - set: { actor.bonus: "actor.bonus - 1" }
+                    else:
+                      - set: { actor.action: "actor.action - 1" }
+                  - if: "spell.form == 'area'"
+                    then:
+                      - call: spellArea
+                        with:
+                          caster: actor
+                          spell: spell
+                          level: level
+                          from: "originAt(actor.pos, victim.pos)"
+                          aim: "originAt(actor.pos, victim.pos)"
+                          damageType: work.damageType
+                    else:
+                      - call: resolveSpell
+                        with: { caster: actor, spell: spell, level: level, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  switchOption:
+    doc: Take a Magic action to swap the option a lasting spell took for another.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting).map(r, r.key)" }
+      option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && option != w.spell.id && option in w.choices)"
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - each: form
+            in: "all.spell.filter(s, s.id == option)"
+            do:
+              - let: { held: "work.upholds.map(e, e.affects[0].id)" }
+              - each: old
+                in: work.upholds
+                do:
+                  - destroy: old
+              - set: { work.spell: form }
+              - each: who
+                in: "all.creature.filter(c, c.id in held)"
+                do:
+                  - call: afflict
+                    with: { caster: actor, spell: form, target: who }
+      - call: refresh
+        with: { who: actor }

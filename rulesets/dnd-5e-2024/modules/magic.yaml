@@ -209,6 +209,7 @@ kinds:
     fields:
       name: { type: string, public: true }
       level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
+      options: { type: list<string>, default: [], public: true, doc: "The ids of the spells whose effect its caster chooses among." }
       barrier: { type: bool, default: false, public: true, doc: "A force barrier, which stops movement, attacks and effects and can be seen through." }
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
@@ -303,6 +304,7 @@ kinds:
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
       kept: { type: bool, default: false, carry: true, doc: Its caster has taken the Magic action for it this turn. }
       offered: { type: bool, default: false, carry: true, doc: Its casting was finished as its caster's turn started. }
+      choices: { type: "list<string>", default: [], doc: The other effects its spell left to the caster. }
       held: { type: bool, default: false, carry: true, doc: It was readied and waits for its trigger. }
       placed: { type: bool, default: false, doc: It has an area on the map. }
       origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
@@ -351,7 +353,7 @@ reports:
   # A spell it keeps up or is casting, keyed by that casting's id, which it may end.
   sustained:
     recall: false
-    fields: { spell: string, casting: bool }
+    fields: { spell: string, casting: bool, choices: "list<string>" }
   # A creature it can see that a warding spell is protecting, keyed by the creature's id.
   warded:
     recall: false
@@ -570,7 +572,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == who)"
         do:
-          - observe: { to: who, report: sustained, key: work.id, with: { spell: work.spell.id, casting: work.casting } }
+          - observe: { to: who, report: sustained, key: work.id, with: { spell: work.spell.id, casting: work.casting, choices: work.choices } }
       - each: c
         in: all.creature
         do:
@@ -972,6 +974,13 @@ procedures:
         with: { caster: caster, spell: spell, chosen: spell }
         as: { one: chosen }
       - let: { picked: one }
+      # The casting keeps up what was picked, and remembers what else there was to pick.
+      - if: "picked.id != spell.id"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - set: { work.choices: "spell.options", work.spell: picked }
 
   reach:
     doc: Gives a target's own magic its chance against a spell. `struck` is who it affects, the caster where it is turned back.
