@@ -1,0 +1,206 @@
+# Bringing back the dead (SRD 5.2 "Dead", and the spells that raise it). A spell of the form `revive` is cast at a body
+# the caster sees. What it asks of the dead and what it gives back are its own fields.
+format: 4
+module: { id: revival, title: Bringing back the dead }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic, toolbox]
+
+enums:
+  spellForm: [revive]
+
+kinds:
+  spell:
+    fields:
+      deadWithin: { type: int, default: 0, public: true, doc: "The most seconds it can have been dead, or 0 for any." }
+      reviveHp: { type: int, default: 0, public: true, doc: "The Hit Points it returns with, or 0 for all of them." }
+      raisesUndead: { type: bool, default: false, public: true, doc: It also works on one that was Undead. }
+      longCast: { type: bool, default: false, public: true, doc: "Casting it takes longer than a fight, so only the GM's `raiseDead` casts it." }
+      needsBody: { type: bool, default: true, public: true, doc: It fails on a body without what it needs to live. }
+      restoresParts: { type: bool, default: false, public: true, doc: It restores missing body parts. }
+      neutralizesPoison: { type: bool, default: false, public: true }
+      curesContagion: { type: bool, default: false, public: true }
+      ordeal: { type: int, default: 0, public: true, doc: "The penalty to D20 Tests the return leaves, eased by 1 each Long Rest." }
+
+  creature:
+    fields:
+      diedAt: { type: int, default: 0, carry: true }
+      diedOfAge: { type: bool, default: false, carry: true }
+      missingParts: { type: bool, default: false, carry: true, doc: It has lost a part it can live without. }
+      missingVital: { type: bool, default: false, carry: true, doc: "It has lost a part it cannot live without, such as its head." }
+      ordeal: { type: int, default: 0, carry: true, doc: The penalty coming back from the dead still leaves. }
+
+reports:
+  # A body within sight that a creature with such a spell could bring back.
+  remains:
+    subject: creature
+    fields: { pos: cell, side: string }
+
+reactions:
+  - on: creature.died
+    do:
+      - set: { creature.diedAt: game.time }
+  - on: creature.told
+    doc: One who can bring back the dead is told of the bodies it sees.
+    when: "who.prepared.exists(s, s.form == 'revive') || recallOf(who).itemSpell.size() > 0"
+    do:
+      - each: body
+        in: all.creature
+        do:
+          - if: "body.dead && body.id != who.id && feetBetween(who.pos, who.takes, body.pos, body.takes) <= 120 && clearLine(who.pos, who.takes, body.pos, body.takes)"
+            then:
+              - observe: { to: who, report: remains, key: body.id, subject: body, with: { pos: body.pos, side: body.side } }
+            else:
+              - withdraw: { to: who, report: remains, key: body.id }
+  - on: d20.prepare
+    when: "roller.ordeal > 0"
+    do:
+      - let: { bonus: "bonus - roller.ordeal" }
+  - on: rest.finished
+    when: "long && creature.ordeal > 0"
+    do:
+      - set: { creature.ordeal: "creature.ordeal - 1" }
+
+procedures:
+  returnToLife:
+    doc: What a revival spell does to the one it is cast on, who may refuse to come back.
+    params: { caster: creature, spell: spell, target: creature }
+    do:
+      # A spell that does not suit the dead fails.
+      - if: >-
+          target.dead && (spell.deadWithin == 0 || game.time - target.diedAt <= spell.deadWithin) && !target.diedOfAge
+            && (spell.raisesUndead || target.creatureType != 'undead')
+            && (!spell.needsBody || !target.missingVital || spell.restoresParts)
+        then:
+          - call: refresh
+            with: { who: target }
+          - observe: { to: target, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "['']", distinct: false } }
+          - prompt:
+              agent: target
+              offer: [comeBack, stayDead]
+              as: { chose: yes }
+              default: { yes: true }
+          - withdraw: { to: target, report: aiming, key: "'aiming'" }
+          - if: chose
+            then:
+              - if: spell.restoresParts
+                then:
+                  - set: { target.missingParts: false, target.missingVital: false }
+              - each: sickness
+                in: >-
+                  target.effects.filter(e, (spell.neutralizesPoison && (e.poisoning || e.condition == 'poisoned'))
+                    || (spell.curesContagion && e.plague.size() > 0 && !e.immunity))
+                do:
+                  - destroy: sickness
+              - call: raiseUp
+                with: { creature: target, hitPoints: "spell.reviveHp > 0 ? spell.reviveHp : target.hpMax" }
+              - if: "spell.ordeal > 0"
+                then:
+                  - set: { target.ordeal: spell.ordeal }
+              - emit: spell.aimed
+                with: { caster: caster, spell: spell, level: spell.level, target: target, hit: true }
+
+intents:
+  comeBack:
+    doc: The spirit answers the call.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+
+  stayDead:
+    doc: The spirit refuses to return.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: false }
+
+  castRevive:
+    doc: Cast a spell that brings back a dead creature whose body the caster sees and can reach.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.form == 'revive' && !s.longCast && reports.remains.size() > 0 && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped
+            && (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)))
+      via:
+        type: string
+        in: >-
+          (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, reports.me[0].fields.action, reports.me[0].fields.bonus) ? [''] : [])
+            + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, reports.me[0].fields.action, reports.me[0].fields.bonus)).map(r, r.fields.item)
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, via == '' ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level)
+                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            via == '' ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot) : ['item'])
+      body:
+        type: string
+        contact: remains
+        in: >-
+          reports.remains.filter(r, feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, r.fields.pos, 1)
+            <= (spell.reach == 'feet' ? spell.range : 5)).map(r, r.key)
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown }
+      - call: spend
+        with: { caster: actor, time: time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          - each: dead
+            in: "targets(body)"
+            do:
+              - call: returnToLife
+                with: { caster: actor, spell: spell, target: dead }
+      - if: "via != ''"
+        then:
+          - emit: spell.done
+            with: { caster: actor }
+      - call: refresh
+        with: { who: actor }
+
+  raiseDead:
+    doc: The GM rules a casting that takes longer than a fight, on a body named by the creature's id.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.form == 'revive' && s.id in reports.spellbook[0].fields.spells)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
+              levels.size() > 0 ? [levels.min()] : levels))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
+      body: { type: string, contact: remains, in: "reports.remains.map(r, r.key)" }
+    effects:
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: "''", heard: spell.verbal, shown: true }
+        as: { works: works }
+      - if: works
+        then:
+          - each: dead
+            in: "targets(body)"
+            do:
+              - call: returnToLife
+                with: { caster: actor, spell: spell, target: dead }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [castRevive]

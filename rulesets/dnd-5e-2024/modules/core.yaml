@@ -645,6 +645,19 @@ reactions:
           - let: { second: face }
 
 procedures:
+  raiseUp:
+    doc: >-
+      A dead creature returns to life with the Hit Points the magic gives, and one Exhaustion level fewer. What was on it
+      and still lasts stays.
+    params: { creature: creature, hitPoints: int }
+    do:
+      - if: "creature.dead"
+        then:
+          - set: { creature.exhaustion: "max(0, creature.exhaustion - 1)", creature.dead: false, creature.defeated: false }
+          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverAt: 0 }
+          - call: wake
+            with: { target: creature }
+
   d20Test:
     doc: >-
       The one D20 Test: an ability check, a saving throw or an attack roll. One
@@ -1380,12 +1393,8 @@ intents:
     params:
       hitPoints: { type: int, range: { min: 1, max: 1000 } }
     effects:
-      - if: "actor.dead"
-        then:
-          - set: { actor.exhaustion: "max(0, actor.exhaustion - 1)", actor.dead: false, actor.defeated: false }
-          - set: { actor.hp: "min(hitPoints, actor.hpMax)", actor.successes: 0, actor.failures: 0, actor.stable: false, actor.recoverAt: 0 }
-          - call: wake
-            with: { target: actor }
+      - call: raiseUp
+        with: { creature: actor, hitPoints: hitPoints }
 
   inflict:
     doc: A creature gains a condition. `by` names the creature it is from, itself when empty.
