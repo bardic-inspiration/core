@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-spells-4: [core, equipment, combat, magic]
+spells-4: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, senses, revival]

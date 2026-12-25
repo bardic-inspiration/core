@@ -1,5 +1,85 @@
-# Empty: #328 fills it.
+# Spells from Mending to Shillelagh with rules of their own (SRD 5.2). The rules are in the modules `spells-4`,
+# `spells-4-places` and `spells-4-beings`.
 format: 4
 content: { id: spells-4, version: 0.1.0, title: "Spells, Mending to Shillelagh" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  # Cantrips.
+  resistance:
+    kind: spell
+    fields: { classes: [cleric, druid], name: Resistance, level: 0, school: abjuration, form: special, reach: touch, friendly: true, concentration: true, lasts: 60 }
+  shillelagh:
+    kind: spell
+    fields: { classes: [druid], name: Shillelagh, level: 0, school: transmutation, form: special, time: bonus, reach: self, friendly: true, material: true, lasts: 60, endsOnRecast: true }
+  # Level 1.
+  protection-from-evil-and-good:
+    kind: spell
+    fields: { classes: [cleric, druid, paladin, warlock, wizard], name: Protection from Evil and Good, level: 1, school: abjuration, form: special, reach: touch, friendly: true, material: true,
+      component: true, consumesComponent: true, concentration: true, lasts: 600 }
+  ray-of-sickness:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Ray of Sickness, level: 1, school: necromancy, form: attack, range: 60, dice: 2, die: 8, dicePerLevel: 1, damageType: poison, applies: poisoned }
+  sanctuary:
+    kind: spell
+    fields: { classes: [cleric], name: Sanctuary, level: 1, school: abjuration, form: special, time: bonus, range: 30, friendly: true, material: true, save: wis, lasts: 60, endsOn: [offensiveAct] }
+  searing-smite:
+    kind: spell
+    fields: { classes: [paladin], name: Searing Smite, level: 1, school: evocation, form: rider, time: bonus, reach: self, somatic: false, dice: 1, die: 6, dicePerLevel: 1, damageType: fire,
+      save: con, lasts: 60 }
+  # Level 2.
+  mind-spike:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Mind Spike, level: 2, school: divination, form: save, range: 120, verbal: false, save: wis, dice: 3, die: 8, dicePerLevel: 1, half: true,
+      damageType: psychic, concentration: true, lasts: 3600 }
+  mirror-image:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Mirror Image, level: 2, school: illusion, form: special, reach: self, friendly: true, lasts: 60 }
+  phantasmal-force:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Phantasmal Force, level: 2, school: illusion, form: save, range: 60, material: true, save: int, dice: 0, die: 8, damageType: psychic,
+      concentration: true, lasts: 60 }
+  ray-of-enfeeblement:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: save, range: 60, save: con, disadvantageOn: [check, save, attack], abilities: [str],
+      ends: saveAtTurnEnd, concentration: true, lasts: 60 }
+  ray-of-enfeeblement-weak:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: special, disadvantageOn: [attack], once: true, ends: sourceTurnStart, lasts: 60 }
+  # Level 4 and up.
+  phantasmal-killer:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Phantasmal Killer, level: 4, school: illusion, form: save, range: 120, save: wis, dice: 4, die: 10, dicePerLevel: 1, half: true, damageType: psychic,
+      disadvantageOn: [check, attack], concentration: true, lasts: 60 }
+  modify-memory:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Modify Memory, level: 5, school: enchantment, form: save, range: 30, save: wis, advantageInFight: true, applies: charmed, endsOn: [anyDamage],
+      concentration: true, lasts: 60 }
+  prismatic-spray:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Prismatic Spray, level: 7, school: evocation, form: area, shape: cone, size: 60, reach: self, save: dex }
+  mind-blank:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Mind Blank, level: 8, school: abjuration, form: special, reach: touch, friendly: true, immune: [psychic], proof: [charmed], lasts: 86400 }
+  power-word-stun:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Stun, level: 8, school: enchantment, form: special, range: 60, somatic: false, save: con }
+  meteor-swarm:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Meteor Swarm, level: 9, school: evocation, form: own, range: 5280, shape: sphere, size: 40, save: dex, dice: 20, die: 6, damageType: fire,
+      moreDice: 20, moreDie: 6, moreType: bludgeoning, half: true, harmsObjects: true, ignites: true }
+  power-word-heal:
+    kind: spell
+    fields: { classes: [bard, cleric], name: Power Word Heal, level: 9, school: enchantment, form: special, range: 60, somatic: false, friendly: true,
+      removes: [charmed, frightened, paralyzed, poisoned, stunned] }
+  power-word-kill:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Kill, level: 9, school: enchantment, form: special, range: 60, somatic: false }
+  regenerate:
+    kind: spell
+    fields: { classes: [bard, cleric, druid], name: Regenerate, level: 7, school: transmutation, form: heal, reach: touch, material: true, dice: 4, die: 8, flat: 15, friendly: true, lasts: 3600 }
+  remove-curse:
+    kind: spell
+    fields: { classes: [cleric, paladin, warlock, wizard], name: Remove Curse, level: 3, school: abjuration, form: special, reach: touch, friendly: true, removesCurse: true }
+  see-invisibility:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: See Invisibility, level: 2, school: divination, form: special, reach: self, friendly: true, material: true, grantsSeeInvisible: true, lasts: 3600 }
