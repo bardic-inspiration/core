@@ -467,6 +467,10 @@ kinds:
       size: { type: size, default: medium }
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
+      lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
+      held: { type: bool, default: false, carry: true, doc: Worn or carried. }
+      flammable: { type: bool, default: false }
+      burning: { type: bool, default: false, carry: true }
       hp: { type: int, init: self.hpMax }
       toughness: { type: int, default: 0, doc: "Its Hit Points, where its stat block states them, or 0 for its size's." }
       threshold: { type: int, default: 0 }
