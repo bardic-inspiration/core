@@ -34,6 +34,7 @@ What each one models and who is told what: the worked examples of
 - [D&D 5e](rulesets/dnd-5e-2024.md)
 - [Gin rummy](rulesets/gin-rummy.md)
 - [Hold 'em](rulesets/holdem.md)
+- [International draughts](rulesets/international-draughts.md)
 - [Junkyard](rulesets/junkyard.md)
 
 ## Process
