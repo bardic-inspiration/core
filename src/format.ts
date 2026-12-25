@@ -88,6 +88,8 @@ export interface RelationDoc {
   /** Name under which the `to` side reads its `from` entities. */
   inverse?: string;
   doc?: string;
+  /** Whether play may make and break its links between builds, so that an import takes an export's as they are. Absent: the build must give them. */
+  carry?: boolean;
 }
 
 export interface RangeDoc {
@@ -480,20 +482,35 @@ export interface ContentDoc {
   entries: Record<string, { kind: string; fields?: Record<string, unknown>; links?: { rel: string; to: string }[] }>;
 }
 
-/** One match that built what an export holds: its scenario, and its whole log. */
+/** An entity that has left its match, whole. */
+export interface ExportedEntity {
+  id: string;
+  kind: string;
+  fields: Record<string, Value>;
+  /** The entity it is of those a build step left: the step by index, and the id it had there. Absent: no step built it. */
+  built?: { step: number; id: string };
+}
+
+/** What fills a slot: a character, then the entities that came with it. */
+export interface Party {
+  entities: ExportedEntity[];
+  /** Between the entities, or from one to a shared entity. */
+  links: { rel: string; from: string; to: string }[];
+}
+
+/** One match that built what an export holds: its scenario, what filled each of its slots, and its whole log. */
 export interface BuildStep {
   scenario: ScenarioDoc;
+  /** By slot name. What is in them was built by earlier steps of the same list. Absent when the scenario has no slots. */
+  characters?: Record<string, Party>;
   log: GameEvent[];
 }
 
 /** Entities that have left their match, with how they were built. Plain data, written by `exportEntities`. */
-export interface ExportDoc {
+export interface ExportDoc extends Party {
   format: number;
   /** What the match was played with: the ruleset, and the ids of the extensions. */
   export: { ruleset: { id: string; version: string }; extensions: string[] };
-  /** Whole, in the order asked for. The first is the one that fills a slot. */
-  entities: { id: string; kind: string; fields: Record<string, Value> }[];
-  links: { rel: string; from: string; to: string }[];
   build: { steps: BuildStep[] };
 }
 

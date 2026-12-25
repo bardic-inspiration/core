@@ -246,17 +246,6 @@ file.
   them must stay under ORC has not been checked against the licence's text.
   Settle it with the owner before a ruleset or a doc of the slice is merged.
 
-- **Should an import prove links?** An [import](docs/format.md#exports) takes a
-  link as exported, held to the kinds' checks alone, so a link added by hand from
-  a character to a spell it never learned is not caught. Links can't all be held
-  to the build, because play makes and breaks them too (an item picked up, a
-  weapon drawn). A relation could say `carry`, as a field does.
-
-- **How do two characters with an id in common meet?** An entity keeps its id
-  through an [import](docs/format.md#exports), so two characters that each bring a
-  `gear#5`, made by builds on the same scenario, can't enter one match. An import
-  could give new ids, if an export then said which entity of its steps each one is.
-
 - **How does an agent learn what a referee changed?** A referee's `author`
   writes facts and tells no agent, so an offer built from reports is made again
   from what the agent was told before. In the 5e slice, a creature moved at its

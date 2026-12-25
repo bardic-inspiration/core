@@ -34,7 +34,7 @@ const ruleset = (version = '1.0.0'): any => ({
   },
   relations: {
     knows: { from: 'hero', to: 'skill' },
-    carries: { from: 'hero', to: 'gear' },
+    carries: { from: 'hero', to: 'gear', carry: true },
     rival: { from: 'hero', to: 'hero' },
     needs: { from: 'skill', to: 'skill' },
   },
@@ -119,8 +119,8 @@ describe('an export', () => {
     expect(mira.format).toBe(4);
     expect(mira.export).toEqual({ ruleset: { id: 'guild', version: '1.0.0' }, extensions: [] });
     expect(mira.entities).toEqual([
-      { id: 'mira', kind: 'hero', fields: { seat: 'me', level: 2, hp: 20, pos: { x: 0, y: 0 } } },
-      { id: 'gear#5', kind: 'gear', fields: { owner: 'mira', worth: 5, wear: 0, styles: ['parry', 'stance'] } },
+      { id: 'mira', kind: 'hero', fields: { seat: 'me', level: 2, hp: 20, pos: { x: 0, y: 0 } }, built: { step: 0, id: 'mira' } },
+      { id: 'gear#5', kind: 'gear', fields: { owner: 'mira', worth: 5, wear: 0, styles: ['parry', 'stance'] }, built: { step: 0, id: 'gear#5' } },
     ]);
     expect(mira.links).toEqual([
       { rel: 'knows', from: 'mira', to: 'parry' }, { rel: 'knows', from: 'mira', to: 'stance' }, { rel: 'carries', from: 'mira', to: 'gear#5' },
@@ -263,28 +263,42 @@ describe('an import', () => {
     // A field its kind has a default for may be missing, as in an export from an earlier version.
     expect(imports(changed(picked, (doc) => { delete doc.entities[1].fields.worth; }))).toEqual([]);
     expect(imports(changed(picked, (doc) => { delete doc.entities[1].fields.owner; }))).toEqual(['invalid scenario.slots.hero1.entities.1.fields.owner']);
-    expect(imports(changed(mira, (doc) => { doc.build.steps = []; }))).toEqual(['invalid scenario.slots.hero1.entities.0']);
+    expect(imports(changed(mira, (doc) => { delete doc.entities[0].built; }))).toContain('invalid scenario.slots.hero1.entities.0');
+    expect(imports(changed(mira, (doc) => { doc.build.steps = []; }))).toEqual(['unknown scenario.slots.hero1.entities.0.built', 'unknown scenario.slots.hero1.entities.1.built']);
   });
 
-  it('refuses a dangling link or field, and one to an entity the export does not hold', () => {
-    const linked = (link: unknown) => changed(mira, (doc) => { doc.links = [link]; });
-    expect(imports(linked({ rel: 'knows', from: 'mira', to: 'nothing' }))).toEqual(['unknown scenario.slots.hero1.links.0.to']);
-    expect(imports(linked({ rel: 'loves', from: 'mira', to: 'parry' }))).toEqual(['unknown scenario.slots.hero1.links.0.rel']);
-    expect(imports(linked({ rel: 'knows', from: 'gear#5', to: 'parry' }))).toEqual(['unknown scenario.slots.hero1.links.0.from']);
+  it('refuses a dangling link or field, and one to an entity the export does not hold (INV-2)', () => {
+    const linked = (link: unknown) => changed(mira, (doc) => { doc.links.push(link); });
+    expect(imports(linked({ rel: 'knows', from: 'mira', to: 'nothing' }))).toEqual(['unknown scenario.slots.hero1.links.3.to']);
+    expect(imports(linked({ rel: 'loves', from: 'mira', to: 'parry' }))).toEqual(['unknown scenario.slots.hero1.links.3.rel']);
+    expect(imports(linked({ rel: 'knows', from: 'gear#5', to: 'parry' }))).toEqual(['unknown scenario.slots.hero1.links.3.from']);
     // The skills come from content, so a match without it has none.
     expect(imports(mira, { content: undefined })).toContain('unknown scenario.slots.hero1.build.steps.0.scenario.entities.0.from');
     const otto = exportEntities(play(creation('otto'), [[]]), ['otto']);
     const toOtto = linked({ rel: 'rival', from: 'mira', to: 'otto' });
-    expect(found(() => load(quest({ slots: { a: slot, b: slot } }), { a: toOtto, b: otto }))).toEqual(['unknown scenario.slots.a.links.0.to']);
+    expect(found(() => load(quest({ slots: { a: slot, b: slot } }), { a: toOtto, b: otto }))).toEqual(['unknown scenario.slots.a.links.3.to']);
     const picked = plain(exportEntities(play(quest(), [['forge']], { hero1: mira }), ['mira', 'gear#5', 'gear#6']));
     const owned = changed(picked, (doc) => { doc.entities[2].fields.owner = 'otto'; });
     expect(found(() => load(quest({ slots: { a: slot, b: slot } }), { a: owned, b: otto }))).toEqual(['unknown scenario.slots.a.entities.2.fields.owner']);
   });
 
-  it('refuses a character of another kind, one whose id is taken, and a shared entity', () => {
+  it('refuses an entity said to be one that no step left (INV-2)', () => {
+    const from = (built: unknown) => imports(changed(mira, (doc) => { doc.entities[1].built = built; }));
+    expect(from({ step: 0, id: 'gear#6' })).toEqual(['unknown scenario.slots.hero1.entities.1.built']);
+    expect(from({ step: 0, id: 'constructor' })).toEqual(['unknown scenario.slots.hero1.entities.1.built']);
+    expect(from({ step: 1, id: 'gear#5' })).toEqual(['unknown scenario.slots.hero1.entities.1.built']);
+    // It is held to the one it says it is: the tutor's gear is worth more.
+    expect(from({ step: 0, id: 'tutor' })).toEqual(['invalid scenario.slots.hero1.entities.1.fields.worth', 'invalid scenario.slots.hero1.entities.1.fields.styles']);
+    expect(from({ step: -1, id: 'gear#5' })).toEqual(['schema scenario.slots.hero1.entities.1.built.step']);
+  });
+
+  it('refuses a character of another kind, one entity given twice, and a shared entity (INV-2)', () => {
     const boxed = play(creation('mira', { entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }, { id: 'box', kind: 'chest' }] }), [[]]);
     expect(imports(exportEntities(boxed, ['box', 'mira']))).toContain('type scenario.slots.hero1.entities.0.kind');
-    expect(found(() => load(quest({ slots: { a: slot, b: slot } }), { a: mira, b: mira }))).toEqual(['duplicate scenario.slots.b.entities.0', 'duplicate scenario.slots.b.entities.1']);
+    // The gear of one build is one thing, whatever id its copy has.
+    const gear = (id: string) => changed(mira, (doc) => { doc.entities.push({ ...doc.entities[1], id }); });
+    expect(imports(gear('gear#5'))).toEqual(['duplicate scenario.slots.hero1.entities.2', 'duplicate scenario.slots.hero1.entities.2.built']);
+    expect(imports(gear('gear#6'))).toEqual(['duplicate scenario.slots.hero1.entities.2.built']);
     expect(imports(changed(mira, (doc) => { doc.entities.push({ id: 'mastery', kind: 'skill', fields: { power: 99 } }); }))).toEqual(['invalid scenario.slots.hero1.entities.2.kind']);
   });
 
@@ -318,6 +332,210 @@ describe('an import', () => {
     expect(doc.export.extensions).toEqual(['more']);
     expect(found(() => load(quest(), { hero1: doc }, options, more))).toEqual([]);
     expect(imports(doc)).toEqual(['version scenario.slots.hero1.export.extensions']);
+  });
+});
+
+describe('the links of an import', () => {
+  const why = (doc: ExportDoc, options: ScenarioOptions = {}) => issuesOf(() => load(quest(), { hero1: doc }, options)).map(({ path, message }) => `${path}: ${message}`);
+  const none = (link: string) => `no build step left the link ${link}, and "knows" does not say carry`;
+
+  it('refuses one added, dropped or changed on a relation that does not carry, naming it and both entities (INV-2)', () => {
+    const unread = quest({ entities: [{ from: 'unused' }] });
+    const links = (change: (all: any[]) => void) => issuesOf(() => load(unread, { hero1: changed(mira, (doc) => change(doc.links)) }))
+      .map(({ code, path, message }) => `${code} ${path}: ${message}`);
+    const lacks = 'invalid scenario.slots.hero1.links: a build step left the link "mira" knows "parry", which the export lacks, and "knows" does not say carry';
+    expect(links((all) => { all.push({ rel: 'knows', from: 'mira', to: 'unused' }); })).toEqual([`invalid scenario.slots.hero1.links.3: ${none('"mira" knows "unused"')}`]);
+    expect(links((all) => { all.shift(); })).toEqual([lacks]);
+    expect(links((all) => { all[0].to = 'unused'; })).toEqual([lacks, `invalid scenario.slots.hero1.links.0: ${none('"mira" knows "unused"')}`]);
+    // One link is one link.
+    expect(links((all) => { all.push(all[0]); })).toEqual([`invalid scenario.slots.hero1.links.3: ${none('"mira" knows "parry"')}`]);
+  });
+
+  it('refuses one that play made outside a build on a relation that does not carry (INV-2)', () => {
+    const novice = plain(exportEntities(play(creation(), [[]]), ['mira']));
+    const taught = plain(exportEntities(play(quest({ entities: [{ from: 'unused' }] }), [['learn']], { hero1: novice }), ['mira']));
+    expect(why(taught, {})).toEqual([`scenario.slots.hero1.links.0: ${none('"mira" knows "unused"')}`]);
+  });
+
+  it('refuses one to what no step built, on a relation that does not carry (INV-2)', () => {
+    const met = plain(exportEntities(play(quest({ entities: [{ id: 'foe', kind: 'hero', fields: { seat: 'party', pos: [1, 1] } }] }), [[], []], { hero1: mira }), ['mira', 'foe']));
+    expect(why(met)).toEqual([]);
+    expect(why(changed(met, (doc) => { doc.links.push({ rel: 'rival', from: 'mira', to: 'foe' }); }))).toEqual([
+      'scenario.slots.hero1.links.2: no build step left the link "mira" rival "foe", and "rival" does not say carry',
+    ]);
+  });
+
+  it('takes those that play made or broke on a relation that carries', () => {
+    const picked = plain(exportEntities(play(quest(), [['forge']], { hero1: mira }), ['mira', 'gear#5', 'gear#6']));
+    expect(new Match(registry, load(quest(), { hero1: picked }), 1).state.links.carries).toEqual([['mira', 'gear#5'], ['mira', 'gear#6']]);
+    expect(new Match(registry, load(quest(), { hero1: changed(picked, (doc) => { doc.links = doc.links.filter((link: any) => link.rel !== 'carries'); }) }), 1).state.links.carries).toBeUndefined();
+  });
+
+  it('may leave out one to an entity left behind', () => {
+    const base = ruleset();
+    delete base.relations.carries.carry;
+    const on = compile({ base });
+    const options = { content: contentOf(on) };
+    const match = new Match(on, load(creation(), undefined, options, on), 1);
+    for (const intent of ['forge', 'stop']) choose(match, match.advance()!.seat, intent);
+    match.advance();
+    const [alone, both] = [['mira'], ['mira', 'gear#5']].map((ids) => plain(exportEntities(match, ids)));
+    expect(found(() => load(quest(), { hero1: alone }, options, on))).toEqual([]);
+    expect(found(() => load(quest(), { hero1: both }, options, on))).toEqual([]);
+    both.links = [];
+    expect(found(() => load(quest(), { hero1: both }, options, on))).toEqual(['invalid scenario.slots.hero1.links']);
+  });
+});
+
+describe('characters with ids in common', () => {
+  const two = { a: slot, b: { kind: 'hero', fields: { seat: 'party', pos: [4, 4] } } };
+  const party = (extra: Record<string, unknown> = {}) => quest({ slots: two, ...extra });
+  const idsOf = (match: Match) => Object.keys(match.state.entities);
+  /** Another hero called Mira, from the same scenario, whose gear has the id of the first one's and is not the same gear. */
+  const other = plain(exportEntities(play(creation(), [['forge', 'train', 'train', 'learn', 'fight', 'forge']], undefined, {}, 7), ['mira', 'gear#5', 'gear#6']));
+
+  it('enter one match, and the links and references of each reach its own', () => {
+    const base = ruleset();
+    base.kinds.hero.fields.pack = { type: 'list<gear>', default: [], carry: true };
+    base.kinds.hero.fields.worn = { type: 'map<string,gear>', default: {}, carry: true };
+    base.intents.pack = { actor: 'hero', effects: [{ set: { 'actor.pack': 'actor.carries' } }, { each: 'g', in: 'actor.carries', do: [{ set: { 'actor.worn[g.id]': 'g' } }] }] };
+    base.flow[0].do[0].prompt.offer.push('pack');
+    const on = compile({ base });
+    const options = { content: contentOf(on) };
+    const build = (intents: string[]) => {
+      const match = new Match(on, load(creation(), undefined, options, on), 1);
+      for (const intent of [...intents, 'pack', 'stop']) choose(match, match.advance()!.seat, intent);
+      match.advance();
+      return plain(exportEntities(match, ['mira', 'gear#5']));
+    };
+    const [a, b] = [build(['learn', 'forge']), build(['forge', 'train'])];
+    const { entities, links } = new Match(on, load(party(), { a, b }, options, on), 1).state;
+    expect(Object.keys(entities)).toEqual(['parry', 'stance', 'mira', 'hero#2', 'gear#5', 'gear#6']);
+    expect(links.carries).toEqual([['mira', 'gear#5'], ['hero#2', 'gear#6']]);
+    expect(entities['gear#5'].fields.owner).toBe('mira');
+    expect(entities['gear#6'].fields.owner).toBe('hero#2');
+    expect(entities['hero#2'].fields.pack).toEqual(['gear#6']);
+    // The key is text, and stays as it is.
+    expect(entities['hero#2'].fields.worn).toEqual({ 'gear#5': 'gear#6' });
+  });
+
+  it('get the same new ids every time, whatever the order the characters are given in (INV-3)', () => {
+    const one = play(party(), [['forge'], ['fight']], { a: mira, b: other });
+    const two = play(party(), [['forge'], ['fight']], { b: plain(other), a: plain(mira) });
+    expect(two.log).toEqual(one.log);
+    // The second Mira's `gear#6` is free, so it is kept, and passed over for her `gear#5`.
+    expect(idsOf(one).slice(0, 7)).toEqual(['parry', 'stance', 'mira', 'hero#2', 'gear#5', 'gear#7', 'gear#6']);
+    expect(one.state.entities['gear#7'].fields).toEqual({ ...other.entities[1].fields, owner: 'hero#2', wear: 2 });
+  });
+
+  it('write a log that folds and replays by itself (INV-4)', () => {
+    const match = play(party(), [['forge', 'fight'], ['scrap']], { a: mira, b: other });
+    const log = plain(match.log) as GameEvent[];
+    expect(fold(log)).toEqual(match.state);
+    expect(replay(registry, load(party(), { a: mira, b: other }), log).state).toEqual(match.state);
+  });
+
+  it('give way to what the scenario and its content make, whose ids stay', () => {
+    const named = quest({ entities: [{ id: 'mira', kind: 'chest' }] });
+    const { entities, links } = new Match(registry, load(named, { hero1: mira }), 1).state;
+    expect(entities.mira.kind).toBe('chest');
+    expect(entities['hero#1'].fields.level).toBe(2);
+    expect(entities['gear#5'].fields.owner).toBe('hero#1');
+    expect(links.knows).toEqual([['hero#1', 'parry'], ['hero#1', 'stance']]);
+    // A hero named as a shared entry is a hero, and does not bring the entry along.
+    const unused = plain(exportEntities(play(creation('unused'), [['forge']]), ['unused', 'gear#5']));
+    expect(idsOf(new Match(registry, load(quest(), { hero1: unused }), 1))).toEqual(['parry', 'stance', 'unused', 'gear#5']);
+    const beside = new Match(registry, load(quest({ entities: [{ from: 'unused' }] }), { hero1: unused }), 1).state.entities;
+    expect(beside.unused.kind).toBe('skill');
+    expect(beside['gear#5'].fields.owner).toBe('hero#1');
+  });
+
+  it('play, export and import again, and the longer history still proves them', () => {
+    const lesson = party({ scenario: { id: 'lesson' }, build: true });
+    let [a, b] = [mira, other];
+    const names = (doc: ExportDoc) => doc.entities.map(({ id }) => id);
+    for (const [round, doc] of [party(), lesson, party(), lesson, party()].entries()) {
+      const match = play(doc, [['fight', 'forge'], ['fight']], { a, b }, {}, round);
+      const [heroA, heroB] = Object.entries(match.state.entities).flatMap(([id, { kind }]) => (kind === 'hero' ? [id] : []));
+      [a, b] = [heroA, heroB].map((id) => plain(exportEntities(match, [id, ...match.state.links.carries.flatMap(([from, to]) => (from === id ? [to] : []))])));
+      expect(names(b)[0]).toBe('hero#2');
+      expect([a, b].map((one) => one.entities[0].fields.level)).toEqual([2, 3]);
+      expect(imports(a)).toEqual([]);
+      expect(imports(b)).toEqual([]);
+      // What was built stays provable under its new id, and a cheat stays one.
+      expect(imports(changed(b, (copy) => { copy.entities[0].fields.level = 2; }))).toEqual(['invalid scenario.slots.hero1.entities.0.fields.level']);
+      expect(imports(changed(b, (copy) => { copy.links = copy.links.filter((link: any) => link.to !== 'parry'); }))).toEqual(['invalid scenario.slots.hero1.links']);
+      const traded = changed(b, (copy) => { [copy.entities[0].built, copy.entities[1].built] = [copy.entities[1].built, copy.entities[0].built]; });
+      expect(imports(traded)).toContain('invalid scenario.slots.hero1.entities.0.kind');
+    }
+    expect(a.build.steps.map(({ scenario }) => scenario.scenario.id)).toEqual(['creation', 'creation', 'lesson', 'lesson']);
+    expect(b.build.steps).toEqual(a.build.steps);
+    // Alone she keeps the id she has now, and meeting a first Mira again changes nothing.
+    expect(idsOf(new Match(registry, load(quest(), { hero1: b }), 1))).toContain('hero#2');
+    expect(found(() => load(party(), { a: mira, b }))).toEqual([]);
+  });
+
+  it('may be one export given twice, and each goes on as a character of its own', () => {
+    let [a, b] = [mira, mira];
+    const lesson = party({ scenario: { id: 'lesson' }, build: true });
+    for (const doc of [party(), lesson, party()]) {
+      const match = play(doc, doc === lesson ? [['train'], []] : [[], []], { a, b });
+      const [first, second] = Object.keys(match.state.entities).filter((id) => match.state.entities[id].kind === 'hero');
+      const gear = (hero: string) => Object.keys(match.state.entities).find((id) => match.state.entities[id].fields.owner === hero)!;
+      expect(second).toBe('hero#2');
+      [a, b] = [first, second].map((id) => plain(exportEntities(match, [id, gear(id)])));
+    }
+    expect([a, b].map(({ entities }) => entities[0].fields.level)).toEqual([3, 2]);
+    expect(a.build.steps.map(({ scenario }) => scenario.scenario.id)).toEqual(['creation', 'creation', 'lesson']);
+    expect(b.build.steps).toEqual(a.build.steps);
+    // Taken from two points of one life, she has one history for each.
+    expect(play(party(), [[], []], { a: mira, b: a }).scenario.history!.steps).toHaveLength(4);
+  });
+
+  it('hold a reference the export lacks to be missing, even when a new id is the same (INV-2)', () => {
+    const picked = plain(exportEntities(play(quest(), [['forge']], { hero1: other }), ['mira', 'gear#5', 'gear#6', 'gear#7']));
+    const dangling = changed(picked, (doc) => { doc.entities[3].fields.owner = 'hero#2'; });
+    expect(found(() => load(party(), { a: mira, b: dangling }))).toEqual(['unknown scenario.slots.b.entities.3.fields.owner']);
+  });
+
+  it('do not lend their build to what core gives their id later', () => {
+    // Four entities are there at the start, so what she forges once hers is scrapped is `gear#5` again.
+    const match = play(quest(), [['scrap', 'forge']], { hero1: mira });
+    const again = plain(exportEntities(match, ['mira', 'gear#5']));
+    expect(again.entities[0].built).toEqual({ step: 0, id: 'mira' });
+    expect(again.entities[1].built).toBeUndefined();
+    expect(imports(again)).toEqual([]);
+  });
+
+  it('keep an id held as text as it was, and bring nothing of what they recalled', () => {
+    const base = ruleset();
+    base.kinds.hero.fields.motto = { type: 'string', default: '', carry: true, public: true };
+    base.reports = { contact: { subject: 'gear', fields: { worth: 'int' } } };
+    base.intents.study = {
+      actor: 'hero',
+      effects: [{ each: 'g', in: 'actor.carries', do: [
+        { observe: { to: 'actor', report: 'contact', key: 'g.id', subject: 'g', with: { worth: 'g.worth' } } }, { set: { 'actor.motto': 'g.id' } },
+      ] }],
+    };
+    base.flow[0].do[0].prompt.offer.push('study');
+    const on = compile({ base });
+    const options = { content: contentOf(on) };
+    const run = (doc: unknown, intents: string[][], characters?: Record<string, ExportDoc>) => {
+      const match = new Match(on, load(doc, characters, options, on), 1);
+      for (const mine of intents) for (const intent of [...mine, 'stop']) choose(match, match.advance()!.seat, intent);
+      match.advance();
+      return match;
+    };
+    const made = run(creation(), [['forge', 'study']]);
+    expect(Object.keys(made.state.experience.mira.contact)).toEqual(['gear#5']);
+    const doc = plain(exportEntities(made, ['mira', 'gear#5']));
+    const met = run(party(), [[], ['study']], { a: doc, b: doc });
+    expect(met.scenario.setup.flatMap((write) => (write.t === 'create' && write.kind === 'hero' ? [write.fields.motto] : []))).toEqual(['gear#5', 'gear#5']);
+    // Only what she studied here, by the id it has here.
+    expect(met.state.experience.mira).toBeUndefined();
+    expect(Object.keys(met.state.experience['hero#2'].contact)).toEqual([met.state.links.carries[1][1]]);
+    expect(met.state.entities['hero#2'].fields.motto).toBe(met.state.links.carries[1][1]);
+    expect(met.state.links.carries[1][1]).not.toBe('gear#5');
   });
 });
 
@@ -384,8 +602,14 @@ describe('the steps of a build', () => {
     // The second step's own start is held to the first's end.
     const at = doc.build.steps[1].log.findIndex((entry) => entry.t === 'create' && entry.id === 'mira');
     const issue = refusal(changed(doc, (copy) => { copy.build.steps[1].log[at].fields.level = 1; }));
-    expect(issue.path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1.fields.level');
-    expect(issue.message).toMatch(new RegExp(`step 1: entry ${at}\\b`));
+    expect(issue.path).toBe('scenario.slots.hero1.build.steps.1');
+    expect(issue.message).toMatch(new RegExp(`step 1: .*entry ${at}\\b`));
+    // So is the character it was given, and what the first left can go on only once.
+    const given = (change: (party: any, copy: any) => void) => refusal(changed(doc, (copy) => { change(copy.build.steps[1].characters.hero1, copy); }));
+    expect(given((party) => { party.entities[0].fields.level = 1; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1.entities.0.fields.level');
+    expect(given((party) => { party.links = []; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1.links');
+    expect(given((_party, copy) => { delete copy.build.steps[1].characters; }).path).toBe('scenario.slots.hero1.build.steps.1.scenario.slots.hero1');
+    expect(given((_party, copy) => { copy.entities[0].built = { step: 0, id: 'mira' }; })).toMatchObject({ code: 'duplicate', path: 'scenario.slots.hero1.entities.0.built' });
     // A third step, on that.
     const third = exportEntities(play(lesson(), [['learn']], { hero1: doc }), ['mira']);
     expect(third.build.steps).toHaveLength(3);

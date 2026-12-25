@@ -219,7 +219,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   };
 
   const kinds = new Map<string, KindSpec>();
-  const relations = new Map<string, { from: string; to: string }>();
+  const relations = new Map<string, { from: string; to: string; carry: boolean }>();
   const globals = new Map<string, FieldSpec>();
   const registry = {
     doc, id: doc.ruleset.id, version: doc.ruleset.version, layers, seats: doc.seats, enums,
@@ -364,7 +364,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (!from || !to) continue;
     reachName(`${path}.from`, 'kind', from.name);
     reachName(`${path}.to`, 'kind', to.name);
-    relations.set(name, { from: relation.from, to: relation.to });
+    relations.set(name, { from: relation.from, to: relation.to, carry: relation.carry === true });
     claim(from.name, name, path);
     from.traversals.set(name, { rel: name, side: 'from', other: to.name });
     if (relation.inverse) {

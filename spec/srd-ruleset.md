@@ -692,12 +692,13 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
     side) override the exported values;
   - play state that travels without being rebuilt — hit points, temporary
     hit points, [slots spent and created](#spell-slots), spent uses, exhaustion, experience — and what a slot sets are declared
-    `carry: true` on their fields; everything else a character holds is
-    rebuilt by replay and must match;
+    `carry: true` on their fields, and so are the relations whose links play makes
+    and breaks, such as what a creature carries and wields; everything else a
+    character holds, the spells it knows among it, is rebuilt by replay and must match;
   - import works across compatible ruleset versions (`versionSatisfies`) when
     every named extension is loaded, replays the character's build steps
     (creation and each level-up) through the rules, overlays its `carry`
-    fields, and refuses any choice the rules do not allow (`INV-2`).
+    fields and links, and refuses any choice the rules do not allow (`INV-2`).
   Why: a kind's checks alone cannot tell every character the intents could not
   have built, because legality depended on the order of choices.
 

@@ -95,7 +95,7 @@ export const body = {
   space,
   globals: named(global),
   kinds,
-  relations: named(closed({ from: $name, to: $name, inverse: $name, doc: { type: 'string' } }, ['from', 'to'])),
+  relations: named(closed({ from: $name, to: $name, inverse: $name, doc: { type: 'string' }, carry: { type: 'boolean' } }, ['from', 'to'])),
   signals,
   reactions: {
     type: 'array',

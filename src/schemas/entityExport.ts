@@ -1,8 +1,17 @@
 // The JSON Schema of the `entityExport` document type.
 
-import { format, closed, $name, version, id, finish, type Schema } from './shared.ts';
+import { ENTITY_ID, format, closed, named, $name, version, id, finish, type Schema } from './shared.ts';
 
 const string = { type: 'string' };
+
+// An id is one a match gave, so it need not be one a document could.
+const party = {
+  entities: {
+    type: 'array', minItems: 1,
+    items: closed({ id: string, kind: $name, fields: { type: 'object' }, built: closed({ step: { type: 'integer', minimum: 0 }, id: string }, ['step', 'id']) }, ['id', 'kind', 'fields']),
+  },
+  links: { type: 'array', items: closed({ rel: $name, from: string, to: string }, ['rel', 'from', 'to']) },
+};
 
 const document = closed({
   format,
@@ -10,12 +19,15 @@ const document = closed({
     ruleset: closed({ id: string, version }, ['id', 'version']),
     extensions: { type: 'array', items: id, uniqueItems: true },
   }, ['ruleset', 'extensions']),
-  // An id is one a match gave, so it need not be one a document could.
-  entities: { type: 'array', minItems: 1, items: closed({ id: string, kind: $name, fields: { type: 'object' } }, ['id', 'kind', 'fields']) },
-  links: { type: 'array', items: closed({ rel: $name, from: string, to: string }, ['rel', 'from', 'to']) },
+  ...party,
   // Replaying a step checks its scenario and its log.
   build: closed({
-    steps: { type: 'array', items: closed({ scenario: { type: 'object' }, log: { type: 'array', items: { type: 'object' } } }, ['scenario', 'log']) },
+    steps: {
+      type: 'array',
+      items: closed({
+        scenario: { type: 'object' }, characters: named(closed(party, ['entities', 'links']), ENTITY_ID), log: { type: 'array', items: { type: 'object' } },
+      }, ['scenario', 'log']),
+    },
   }, ['steps']),
 }, ['format', 'export', 'entities', 'links', 'build']);
 
