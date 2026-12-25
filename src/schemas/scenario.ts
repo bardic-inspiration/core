@@ -24,6 +24,7 @@ const document = closed({
   slots: named(closed({ kind: $name, fields: { type: 'object' } }, ['kind']), ENTITY_ID),
   links: { type: 'array', items: closed({ rel: $name, from: { type: 'string' }, to: { type: 'string' } }, ['rel', 'from', 'to']) },
   end: { type: 'array', items: closed({ at: { type: 'string', minLength: 1 }, when: $expr, outcome: $exprMap }, ['when', 'outcome']) },
+  build: { type: 'boolean' },
   limits: closed({ maxDecisions: { type: 'integer', minimum: 1 } }),
 }, ['format', 'scenario', 'ruleset', 'seats']);
 

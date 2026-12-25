@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
-import { compile, CompileError, hashScenario, loadContent, loadScenario, Match, type CompileIssue, type ScenarioOptions } from '../src/index.ts';
+import { compile, CompileError, hashScenario, loadContent, loadScenario, Match, type CompileIssue, type ExportDoc, type ScenarioOptions } from '../src/index.ts';
 import { loadProject } from '../src/node.ts';
 
 const ruleset = () => ({
@@ -188,17 +188,11 @@ describe('character slots', () => {
   });
 
   it('refuses a character for a slot that is not declared', () => {
-    expect(found(() => load({}, { characters: { hero2: {} } }))).toEqual(['unknown scenario.slots.hero2']);
-  });
-
-  it('refuses a character given for a slot', () => {
-    expect(issuesOf(() => load({ slots }, { characters: { hero1: {} } }))).toEqual([
-      expect.objectContaining({ code: 'invalid', path: 'scenario.slots.hero1', message: expect.stringContaining('export') }),
-    ]);
+    expect(found(() => load({}, { characters: { hero2: {} as ExportDoc } }))).toEqual(['unknown scenario.slots.hero2']);
   });
 
   it('checks what a slot declares', () => {
-    const bad = (slot: unknown) => found(() => load({ slots: { h: slot } }, { characters: { h: {} } })).filter((line) => !line.endsWith('slots.h'));
+    const bad = (slot: unknown) => found(() => load({ slots: { h: slot } })).filter((line) => !line.endsWith('slots.h'));
     expect(bad({ kind: 'dragon' })).toEqual(['unknown scenario.slots.h.kind']);
     expect(bad({ kind: 'style' })).toEqual(['invalid scenario.slots.h.kind']);
     expect(bad({ kind: 'creature', fields: { wings: 1 } })).toEqual(['unknown scenario.slots.h.fields.wings']);

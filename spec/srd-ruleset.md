@@ -73,7 +73,7 @@ a gate-checked measure of how much of the SRD it covers.
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **What.** Six levels, in strict dependency order. A document refers only to levels above
-its own and is checked against them ([The content level](../SPEC.md#the-content-level)).
+its own and is checked against them ([Content documents](../docs/format.md#content-documents)).
 
 **Shape.**
 
@@ -107,7 +107,7 @@ its own and is checked against them ([The content level](../SPEC.md#the-content-
 
 **Not changing.** What a map or a behavior set is, and what each is checked against.
 
-**Makes false.** Nothing beyond what [The content level](../SPEC.md#the-content-level) lists.
+**Makes false.** Nothing found.
 
 ## Modules
 
@@ -576,7 +576,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 **What.** A creature's published numbers are an entity of their own, and changing form
 lays another stat block over the creature without writing to it.
 Why: a form that overwrote a statistic would make a character exported in that
-form [fail its import](../SPEC.md#entity-export-and-choice-replay-import), and
+form [fail its import](../docs/format.md#exports), and
 everything it replaced would have to be copied back.
 
 **Shape.**
@@ -683,16 +683,16 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   simulated character-building matches with random seats across all twelve
   classes.
 - **Export and import:** Characters outlive their match through core's
-  `exportEntities` and choice-replay import ([`SPEC.md`](../SPEC.md) "Entity
-  export and choice-replay import"):
+  [exports](../docs/format.md#exports), which an import proves by replaying the
+  build:
   - whoever calls `exportEntities` chooses the entities that travel; non-shared
     links to entities outside the exported set are dropped on export, and
     required `ref` fields outside it are refused;
   - a scenario declares character `slots` whose `fields` (position, seat,
     side) override the exported values;
   - play state that travels without being rebuilt — hit points, temporary
-    hit points, [slots spent and created](#spell-slots), spent uses, exhaustion, experience — is declared
-    `carry: true` on its fields; everything else a character holds is
+    hit points, [slots spent and created](#spell-slots), spent uses, exhaustion, experience — and what a slot sets are declared
+    `carry: true` on their fields; everything else a character holds is
     rebuilt by replay and must match;
   - import works across compatible ruleset versions (`versionSatisfies`) when
     every named extension is loaded, replays the character's build steps
@@ -701,7 +701,7 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   Why: a kind's checks alone cannot tell every character the intents could not
   have built, because legality depended on the order of choices.
 
-**Not changing.** What `exportEntities` and an import do, which [`SPEC.md`](../SPEC.md#entity-export-and-choice-replay-import) defines.
+**Not changing.** What `exportEntities` and an import do, which [Exports](../docs/format.md#exports) defines.
 
 **Makes false.** Nothing found.
 

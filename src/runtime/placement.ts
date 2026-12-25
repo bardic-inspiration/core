@@ -4,33 +4,36 @@
 // their entries, so that a log never depends on how an entry was reached.
 
 import type { Registry } from '../compile/program.ts';
-import type { ScenarioDoc } from '../format.ts';
+import type { ExportDoc, ScenarioDoc } from '../format.ts';
 import type { ValueType } from '../types.ts';
 import type { ContentEntry, ContentLibrary } from './content.ts';
 
 const inOrder = (content: ContentLibrary, ids: Set<string>): string[] => [...content.entries.keys()].filter((id) => ids.has(id));
 
 /** The ids a value of `type` names, however deep. A value of the wrong shape names none. */
-function refsIn(type: ValueType, value: unknown): unknown[] {
+export function refsIn(type: ValueType, value: unknown): unknown[] {
   if (type.k === 'ref') return [value];
   if (type.k === 'list') return Array.isArray(value) ? value.flatMap((item) => refsIn(type.of, item)) : [];
   if (type.k !== 'map' || typeof value !== 'object' || value === null) return [];
   return Object.entries(value).flatMap(([key, item]) => [...refsIn(type.key, key), ...refsIn(type.val, item)]);
 }
 
-/** The shared entries the placements reach: named by `from`, or through links and `ref` fields. */
-export function sharedReached(registry: Registry, content: ContentLibrary, entities: NonNullable<ScenarioDoc['entities']>): string[] {
+/** The shared entries reached by the placements, named by `from`, and by what fills the slots: through links and `ref` fields. */
+export function sharedReached(
+  registry: Registry, content: ContentLibrary, { entities = [], slots = {} }: ScenarioDoc, brought: Pick<ExportDoc, 'entities' | 'links'>,
+): string[] {
   const seen = new Set<string>();
   const shared = new Set<string>();
   const refs = (kind: string, fields: Record<string, unknown>) => {
     for (const [name, value] of Object.entries(fields)) {
-      const spec = registry.kinds.get(kind)!.fields.get(name);
-      for (const id of spec ? refsIn(spec.type, value) : []) {
-        // A `ref` may also name an entity the scenario writes out itself.
-        const entry = content.entries.get(id as string);
-        if (entry && registry.kinds.get(entry.kind)!.shared) reach(id as string);
-      }
+      const spec = registry.kinds.get(kind)?.fields.get(name);
+      for (const id of spec ? refsIn(spec.type, value) : []) reachShared(id as string);
     }
+  };
+  // What is named may also be an entity the scenario writes out itself, or one that a character brings.
+  const reachShared = (id: string) => {
+    const entry = content.entries.get(id);
+    if (entry && registry.kinds.get(entry.kind)!.shared) reach(id);
   };
   const reach = (id: string) => {
     if (seen.has(id)) return;
@@ -46,6 +49,8 @@ export function sharedReached(registry: Registry, content: ContentLibrary, entit
     reach(from!);
     refs(entry.kind, fields ?? {});
   }
+  for (const { kind, fields } of [...Object.values(slots), ...brought.entities]) refs(kind, fields ?? {});
+  for (const { to } of brought.links) reachShared(to);
   return inOrder(content, shared);
 }
 

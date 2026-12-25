@@ -41,6 +41,8 @@ export interface FieldSpec {
   visible?: VisibleSpec;
   /** Whether every agent knows the value, in a public kind. */
   public: boolean;
+  /** Whether an import takes an export's value as it is, where any other field must be as it was built. */
+  carry: boolean;
 }
 
 export interface DerivedSpec {

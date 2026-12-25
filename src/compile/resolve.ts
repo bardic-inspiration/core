@@ -205,7 +205,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const staticWorld = { host: undefined as never, space: { width: 0, height: 0, unit: 1 }, seats: doc.seats ?? [] };
   const fieldSpec = (name: string, raw: string | FieldDoc, path: string): FieldSpec => {
     const fieldDoc = typeof raw === 'string' ? { type: raw } : raw;
-    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`), public: (fieldDoc as { public?: boolean }).public === true };
+    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`), public: (fieldDoc as { public?: boolean }).public === true, carry: (fieldDoc as { carry?: boolean }).carry === true };
     if (fieldDoc.default !== undefined) {
       const value = normalize(spec.type, fieldDoc.default);
       const reason = invalid(registry, staticWorld, emptyState(), spec.type, value);

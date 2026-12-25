@@ -21,7 +21,7 @@ import { buildPackage } from './build.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TSC_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
-const DOCUMENT_TYPES = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'] as const;
+const DOCUMENT_TYPES = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content', 'entityExport'] as const;
 const PACKAGED_ENTRIES = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs'] as const;
 // Representative tracked files from every excluded top-level area, so `npm pack`
 // genuinely tests `package.json`'s `files` allowlist without copying untracked
