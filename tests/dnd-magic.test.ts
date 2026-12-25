@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { BASE, d20s, fields, offers, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 type At = [number, number] | [number, number, number];
 const cell = (x: number, y: number, z = 0) => ({ x, y, z });
@@ -187,7 +187,7 @@ describe('preparation', () => {
     // It is full, so only the cantrip can be added.
     expect(offered()).toEqual(['c']);
     act(match, 'a', 'unprepareSpell', { spell: 'x' });
-    expect(offered()).toEqual(['c', 'x', 'y', 'z']);
+    expect(offered()).toEqual(['c', 'x', 'y']);
     act(match, 'a', 'prepareSpell', { spell: 'y' });
     act(match, 'a', 'holdPrepared');
     expect((readState(match.registry, match.scenario, match.state, "all.creature.filter(c, c.id == 'a')[0].prepared.map(s, s.id)") as string[]).sort()).toEqual(['y', 'z']);
@@ -340,6 +340,78 @@ describe('areas of effect', () => {
     expect(offered.sort()).toEqual([...every].sort());
   });
 
+  /** The sets of creatures a shape from `from` catches toward any cell within its size, on open ground and in cells. */
+  const everyDirection = (shape: 'cone' | 'line', from: number[], size: number, places: number[][], levels: number) => {
+    const every = new Set<string>();
+    for (let x = -size; x <= size; x++) for (let y = -size; y <= size; y++) for (let z = -size; z <= size; z++) {
+      if (from[0] + x < 0 || from[0] + x >= 14 || from[1] + y < 0 || from[1] + y >= 12 || from[2] + z < 0 || from[2] + z >= levels) continue;
+      const v = x * x + y * y + z * z;
+      const set = places.map((p, i) => {
+        const [a, b, c] = [p[0] - from[0], p[1] - from[1], p[2] - from[2]];
+        const d = a * a + b * b + c * c;
+        const s = a * x + b * y + c * z;
+        const within = Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) <= size;
+        return within && s > 0 && (shape === 'cone' ? 4 * d * v <= 5 * s * s : 4 * (d * v - s * s) <= v) ? `${i},` : '';
+      }).join('');
+      if (set) every.add(set);
+    }
+    return every;
+  };
+
+  it.each(['cone', 'line'] as const)('offers one direction for each set of creatures that any cell within a %s’s length would catch', (shape) => {
+    const places = [[2, 2, 0], [6, 3, 0], [9, 4, 1], [10, 9, 0], [5, 9, 2], [2, 8, 0], [8, 6, 0]];
+    const size = 6;
+    const match = table(places.map((at, i) => ({ id: `c${i}`, at: at as At, knows: i === 0 ? ['s'] : [], fields: i === 0 ? { fullCasterLevels: 5 } : {} })),
+      { space: { width: 14, height: 12, levels: 3 }, entities: [spell('s', { form: 'area', shape, size: size * 5, reach: 'self' })] });
+    const from = places[0];
+    const caught = (aim: { x: number; y: number; z: number }) =>
+      (readState(match.registry, match.scenario, match.state,
+        `range(all.creature.size()).filter(i, catches('${shape}', cell(2, 2, 0), cell(${aim.x}, ${aim.y}, ${aim.z}), ${size * 5}, ${shape === 'line' ? 5 : 1}, all.creature[i].pos, 1))`) as number[])
+        .map((i) => `${i},`).join('');
+    const offered = options(match, 'castAt').filter((o) => o.slot === 1).map((o) => caught(o.at));
+    const every = everyDirection(shape, from, size, places, 3);
+    expect(offered.sort()).toEqual([...every].sort());
+  });
+
+  it.each([['east', [9, 6]], ['west', [2, 6]], ['south', [6, 9]], ['north', [6, 2]]])(
+    'starts a Line from any side of a Large caster’s space, here the %s, and leaves the caster out', (_, at) => {
+      const match = table([{ id: 'a', at: [5, 5], knows: ['s'], fields: { fullCasterLevels: 5, size: 'large' } }, { id: 'b', at: at as At }],
+        { space: { width: 14, height: 14, levels: 3 }, rolls: [1, 1, 1], entities: [spell('s', { form: 'area', shape: 'line', size: 15, reach: 'self' })] });
+      // Straight out from the far column or row, which no line from the space's first cell runs along.
+      const straight = { x: at[0] === 6 ? 6 : at[0], y: at[1] === 6 ? 6 : at[1], z: 0 };
+      expect(options(match, 'castAt').some((o) => o.slot === 1 && o.mark === 'b')).toBe(true);
+      const found = readState(match.registry, match.scenario, match.state,
+        `catches('line', beamFrom('line', cell(5, 5, 0), 2, cell(${straight.x}, ${straight.y}, 0)), cell(${straight.x}, ${straight.y}, 0), 15, 5, cell(${at[0]}, ${at[1]}, 0), 1)`);
+      expect(found).toBe(true);
+      act(match, 'a', 'castAt', options(match, 'castAt').find((o) => o.slot === 1 && o.mark === 'b')!);
+      expect(signals(match, 'save.rolled').map((s) => s.creature)).toEqual(['b']);
+    });
+
+  it('offers an area where more than 48 creatures are recalled', () => {
+    const match = table([{ id: 'a', at: [0, 0] }, { id: 'b', at: [1, 0] }]);
+    const aims = readState(match.registry, match.scenario, match.state,
+      `areaAims('sphere', cell(0, 0, 0), 1, 200, 5, 1, range(50).map(i, cell(i % 16, floorDiv(i, 16), 0)), range(50).map(i, 1), 49)`) as unknown[];
+    expect(aims.length).toBeGreaterThan(0);
+  });
+
+  it('refuses a shape from the caster on a spell that does not come from it', () => {
+    for (const shape of ['cone', 'line', 'emanation', 'block']) {
+      expect(() => duel([spell('s', { form: 'area', shape, size: 15 })]), shape).toThrow(/self/);
+    }
+  });
+
+  it('does not name to the caster a creature it does not know of, and still catches it', () => {
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 }, has: 'blinded' }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2] }], {
+      rolls: [1, 1, 1, 1],
+      entities: [spell('s', { form: 'area', shape: 'emanation', size: 10, reach: 'self', chooses: true }), { id: 'deaf', kind: 'effect', fields: { condition: 'deafened', source: 'a' } }],
+      links: [{ rel: 'affects', from: 'deaf', to: 'a' }],
+    });
+    act(match, 'a', 'castAt', { spell: 's', slot: 1 });
+    expect(value(match, 'a', 'conditions')).toEqual(['blinded', 'deafened']);
+    act(match, 'a', 'include', { take: false });
+    expect([offers(match).includes('include'), signals(match, 'save.rolled').map((one) => one.creature)]).toEqual([false, ['b']]);
+  });
+
   it('spares whom the caster chooses, where the spell lets it', () => {
     const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [2, 2] }],
       { entities: [spell('s', { form: 'area', shape: 'emanation', size: 10, reach: 'self', chooses: true })] });
@@ -414,5 +486,54 @@ describe('a casting', () => {
     const both = (slot: number) => options(match, 'castAt').some((o) => o.slot === slot && o.mark === 'b'
       && [6, 9].every((x) => Math.abs(o.at.x - x) <= slot));
     expect([both(1), both(2)]).toEqual([false, true]);
+  });
+});
+
+describe('a casting, its reactions and its targets', () => {
+  const hidden = { entities: [] as Record<string, unknown>[], links: [{ rel: 'affects', from: 'cloak', to: 'a' }] };
+  const cloak = { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', source: 'a', hiding: true, dc: 20 } };
+
+  it('gives a hidden caster away only by a Verbal component', () => {
+    const still = (verbal: boolean) => {
+      const match = duel([spell('s', { verbal })], {}, {}, { ...hidden, entities: [cloak], rolls: [1, 1, 1] });
+      act(match, 'a', 'cast', { spell: 's', slot: 1 });
+      return 'cloak' in match.state.entities;
+    };
+    expect([still(true), still(false)]).toEqual([false, true]);
+  });
+
+  it('counters with a cast a day after a slot has been spent that turn', () => {
+    const counter = spell('c', { level: 3, form: 'counter', time: 'reaction', save: 'con' });
+    const match = duel([spell('s'), counter], { fields: { fullCasterLevels: 5, perDay: { c: 1 } } }, { knows: ['c'], fields: { fullCasterLevels: 5 } }, { rolls: [1, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 's', slot: 1 });
+    act(match, 'b', 'counterspell', { spell: 'c', caster: 'a' });
+    expect(options(match, 'counterspell').map((o) => o.pool)).toEqual(['free']);
+  });
+
+  it('has the casts a day its stat block gives it', () => {
+    const block = { id: 'sb', kind: 'statBlock', fields: { name: 'sb', size: 'medium', cr: '1', hitDice: 4, ac: 10, speed: 30, ability: BASE.ability, perDay: { s: 1 } } };
+    const match = duel([spell('s')], { fields: { statBlock: ['sb'] } }, {}, { blocks: [block] });
+    expect(options(match).map((o) => o.pool)).toEqual(['free']);
+  });
+
+  it('aims a further ray by what the last one did', () => {
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [4, 2], fields: { hp: 1 } }, { id: 'c', at: [5, 2] }],
+      { entities: [spell('s', { form: 'attack', count: 2, dice: 1 })], rolls: [15, 3] });
+    act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
+    expect((match.experience('a').reports.contact as { key: string; fields: { hp: number } }[]).find((one) => one.key === 'b')!.fields.hp).toBe(0);
+  });
+
+  it('deals two damage types as one blow to a creature it drops', () => {
+    const match = duel([spell('s', { form: 'attack', moreDice: 1, moreType: 'cold' })], {}, { fields: { hp: 2 } }, { rolls: [15, 3, 3] });
+    act(match, 'a', 'cast', { spell: 's', slot: 1 });
+    expect([fields(match, 'b').hp, fields(match, 'b').failures]).toEqual([0, 0]);
+  });
+
+  it('asks for no more targets once the caster stops', () => {
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
+      { entities: [spell('s', { form: 'attack', count: 3, dice: 1 })], rolls: [15, 3, 15, 3, 15, 3] });
+    act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
+    act(match, 'a', 'stopAiming');
+    expect([offers(match).includes('aim'), lost(match, 'b')]).toEqual([false, 9]);
   });
 });

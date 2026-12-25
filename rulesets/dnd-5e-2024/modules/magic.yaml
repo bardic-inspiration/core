@@ -136,8 +136,8 @@ kinds:
         type: list<string>
         doc: The spells it has a cast a day left of, which takes no slot.
         value: >-
-          self.perDay.size() == 0 ? [] : self.prepared.map(s, s.id).filter(i, i in self.perDay
-            && self.perDay[i] > (i in self.usesSpent ? self.usesSpent[i] : 0))
+          self.ownPerDay.size() == 0 ? [] : self.prepared.map(s, s.id).filter(i, i in self.ownPerDay
+            && self.ownPerDay[i] > (i in self.usesSpent ? self.usesSpent[i] : 0))
       freeHand:
         type: bool
         doc: A hand free of weapons, Shield and Grapple.
@@ -223,6 +223,7 @@ kinds:
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
       - { that: "self.die >= 2 && self.dice >= 0 && self.count >= 1 && self.targets >= 1", message: a spell's dice must make sense }
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
+      - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
       - { that: "(self.form == 'ground') == (self.leaves != 'open')", message: a ground spell leaves a terrain behind and nothing else does }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
@@ -323,6 +324,7 @@ reactions:
           - destroy: lost
   - on: spell.cast
     doc: A spell with a Verbal component is heard, which gives away a hidden caster.
+    when: spell.verbal
     do:
       - call: reveal
         with: { who: caster }
@@ -413,11 +415,11 @@ reactions:
     do:
       - each: foe
         in: >-
-          all.creature.filter(c, c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && !c.slotSpent && c.prepared.size() > 0
+          all.creature.filter(c, c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && c.prepared.size() > 0
             && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
             && clearLine(c.pos, c.takes, caster.pos, caster.takes)
             && c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
-              && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, false, c.freeCasts, s.id, s.level).size() > 0))
+              && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0))
         do:
           - if: "!countered"
             then:
@@ -533,12 +535,15 @@ procedures:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
     params: { caster: creature, spell: spell, target: creature, amount: int, more: int, damageType: damageType }
     do:
-      - if: "spell.dice > 0 || spell.flat > 0"
+      # One blow, so its second type is not taken for a second one.
+      - let: { crit: game.critical, first: "spell.dice > 0 || spell.flat > 0" }
+      - if: first
         then:
           - call: harm
             with: { by: caster, target: target, amount: amount, damageType: damageType }
       - if: "spell.moreDice > 0 && !target.defeated"
         then:
+          - set: { game.critical: crit, game.sameHit: first }
           - call: harm
             with: { by: caster, target: target, amount: more, damageType: spell.moreType }
 
@@ -615,14 +620,16 @@ procedures:
           extra: "spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : caster.takes)"
           side: "spell.reach == 'self' ? caster.takes : 1"
           spot: "spell.reach == 'self' ? from : aim"
+          origin: "beamFrom(spell.shape, from, caster.takes, aim)"
       - call: rollDamage
         with: { caster: caster, spell: spell, level: level, times: 1 }
         as: { total: total, more: more }
       - each: caught
-        in: "all.creature.filter(c, !c.defeated && catches(spell.shape, from, aim, size, extra, c.pos, c.takes))"
+        in: "all.creature.filter(c, !c.defeated && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
         do:
           - let: { take: true }
-          - if: "spell.chooses"
+          # It is asked only about those it knows of, so the question gives no one away.
+          - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
               - prompt:
@@ -675,6 +682,9 @@ procedures:
     params: { caster: creature, spell: spell, chosen: "list<string>", distinct: bool }
     returns: { picked: string }
     do:
+      # What the last ray did is seen before the next is aimed.
+      - call: refresh
+        with: { who: caster }
       - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: chosen, distinct: distinct } }
       - prompt:
           agent: caster
@@ -703,17 +713,20 @@ procedures:
           - let: { shots: "spell.targets + spell.targetsPerLevel * extra" }
       - if: "spell.form == 'attack'"
         then:
-          - let: { last: "target.id", shot: 0 }
+          - let: { last: "target.id", shot: 0, done: false }
           - while: "shot < shots"
             do:
-              - if: "shot > 0"
+              - if: "shot > 0 && !done"
                 then:
                   - call: pickMore
                     with: { caster: caster, spell: spell, chosen: "[]", distinct: false }
                     as: { next: picked }
+                  # A caster that stops is not asked again, and the rays left go where the last one did.
                   - if: "next != ''"
                     then:
                       - let: { last: next }
+                    else:
+                      - let: { done: true }
               - let: { shot: "shot + 1" }
               - each: victim
                 in: "all.creature.filter(c, c.id == last && !c.defeated)"
@@ -734,6 +747,8 @@ procedures:
               - if: "more != ''"
                 then:
                   - let: { aimed: "aimed + [more]" }
+                else:
+                  - let: { shot: shots }
           - each: victim
             in: "all.creature.filter(c, c.id in aimed && !c.defeated)"
             do:
@@ -827,9 +842,9 @@ procedures:
               report: studying
               key: "'studying'"
               with:
-                spells: "who.learned.map(s, s.id)"
+                spells: "who.learned.filter(s, !who.always.exists(a, a.id == s.id)).map(s, s.id)"
                 held: "who.knows.map(s, s.id)"
-                room: "who.preparedMax - who.knows.filter(s, s.level > 0).size()"
+                room: "who.preparedMax - who.knows.filter(s, s.level > 0 && !who.always.exists(a, a.id == s.id)).size()"
           - prompt:
               agent: who
               offer: [prepareSpell, unprepareSpell, holdPrepared]
@@ -1055,13 +1070,13 @@ intents:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
     gate: "reports.magicState[0].fields.wardReady"
     effects:
       - set: { actor.reaction: "actor.reaction - 1" }
@@ -1087,15 +1102,15 @@ intents:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level),
+            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level),
               levels.size() > 0 ? [levels.min()] : levels))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, spell.id, spell.level, slot))
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, spell.id, spell.level, slot))
     gate:
-      - "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && !reports.magicState[0].fields.slotSpent"
+      - "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
       - "feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, reports.contact.filter(c, c.key == caster)[0].fields.pos, reports.contact.filter(c, c.key == caster)[0].fields.takes) <= spell.range"
     effects:
       - let: { countered: false }

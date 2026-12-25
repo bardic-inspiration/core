@@ -547,7 +547,7 @@ behaviors:
             cel.bind(size, spell.size + spell.sizePerLevel * extra,
               cel.bind(across, spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : me.takes),
                 cel.bind(each, (spell.dice + spell.dicePerLevel * extra) * (spell.die + 1) * 5,
-                  200 - slot * 10 + recall.contact.filter(c, catches(spell.shape, me.pos, at, size, across, c.fields.pos, c.fields.takes))
+                  200 - slot * 10 + recall.contact.filter(c, catches(spell.shape, beamFrom(spell.shape, me.pos, me.takes, at), at, size, across, c.fields.pos, c.fields.takes))
                     .map(c, (c.fields.side == kn.side ? -2 : 1)
                       * floorDiv(each, reports.resist.exists(r, r.key == c.key + '/' + string(spell.damageType)) ? 2 : 1)).sum()))))))
       # A further ray, dart or target goes to the enemy, or for healing the ally, with the fewest Hit Points left.
