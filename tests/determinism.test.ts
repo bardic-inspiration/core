@@ -9,9 +9,9 @@ import { aiSeats, behaviorsFor, play } from './helpers.ts';
 
 const games = [
   { name: 'checkers', ruleset: 'checkers', scenario: 'standard', results: ['win', 'draw'] },
-  { name: 'worg against scout (5e)', ruleset: 'dnd-5e-2024-slice', scenario: 'worg-vs-scout', results: ['win'] },
-  { name: 'pack ambush (5e, seven seats)', ruleset: 'dnd-5e-2024-slice', scenario: 'pack-ambush', results: ['win', 'draw'] },
-  { name: 'mage duel (5e, reactions)', ruleset: 'dnd-5e-2024-slice', scenario: 'mage-duel', results: ['win', 'draw'] },
+  { name: 'worg against scout (5e)', ruleset: 'dnd-5e-2024', scenario: 'worg-vs-scout', results: ['win'] },
+  { name: 'pack ambush (5e, seven seats)', ruleset: 'dnd-5e-2024', scenario: 'pack-ambush', results: ['win', 'draw'] },
+  { name: 'mage duel (5e, reactions)', ruleset: 'dnd-5e-2024', scenario: 'mage-duel', results: ['win', 'draw'] },
   { name: 'hold \'em (hidden cards)', ruleset: 'holdem', scenario: 'four-handed', results: ['win', 'time'] },
   { name: 'junkyard (ticks, no winner)', ruleset: 'junkyard', scenario: 'yard', results: ['census'] },
 ];

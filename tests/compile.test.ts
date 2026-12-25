@@ -14,12 +14,12 @@ describe('compile', () => {
   it('accepts both shipped rulesets and their scenarios', () => {
     const checkers = loadRuleset('checkers');
     expect(() => loadScenarioFile(checkers, 'checkers', 'standard')).not.toThrow();
-    const dnd = loadRuleset('dnd-5e-2024-slice');
-    expect(() => loadScenarioFile(dnd, 'dnd-5e-2024-slice', 'worg-vs-scout')).not.toThrow();
+    const dnd = loadRuleset('dnd-5e-2024');
+    expect(() => loadScenarioFile(dnd, 'dnd-5e-2024', 'worg-vs-scout')).not.toThrow();
   });
 
   it('gives every declared fact an address', () => {
-    const { addresses } = loadRuleset('dnd-5e-2024-slice');
+    const { addresses } = loadRuleset('dnd-5e-2024');
     expect(addresses.get('creature.ability.str')).toEqual({ of: 'key', type: 'int' });
     expect(addresses.get('creature.mod.dex')).toEqual({ of: 'key', type: 'int' });
     expect(addresses.get('creature.hpMax')).toEqual({ of: 'derived', type: 'int' });

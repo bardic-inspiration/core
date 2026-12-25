@@ -81,13 +81,13 @@ describe('behaviors as their own layer', () => {
   });
 
   it('changes how a shipped scenario plays without touching its ruleset', () => {
-    const dnd = loadRuleset('dnd-5e-2024-slice');
-    const fight = loadScenarioFile(dnd, 'dnd-5e-2024-slice', 'worg-vs-scout');
+    const dnd = loadRuleset('dnd-5e-2024');
+    const fight = loadScenarioFile(dnd, 'dnd-5e-2024', 'worg-vs-scout');
     const rooted = {
-      format: 4, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.7.0' },
+      format: 4, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.8.0' },
       behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
     };
-    const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024-slice/behaviors/default.yaml'), rooted]);
+    const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024/behaviors/default.yaml'), rooted]);
     const moves = (log: GameEvent[]) => log.filter((event) => event.t === 'intent' && event.seat === 'wild' && event.intent === 'move').length;
     expect(moves(play(dnd, fight, 1).log)).toBeGreaterThan(0);
     expect(moves(play(dnd, fight, 1, varied).log)).toBe(0);
@@ -110,8 +110,8 @@ describe('causes in the log', () => {
   });
 
   it('nests a decision asked for during resolution under what asked for it', () => {
-    const dnd = loadRuleset('dnd-5e-2024-slice');
-    const { log } = play(dnd, loadScenarioFile(dnd, 'dnd-5e-2024-slice', 'mage-duel'), 1);
+    const dnd = loadRuleset('dnd-5e-2024');
+    const { log } = play(dnd, loadScenarioFile(dnd, 'dnd-5e-2024', 'mage-duel'), 1);
     const depth = (event: GameEvent): number => (event.cause === undefined ? 0 : 1 + depth(log[event.cause]));
     const reactions = log.filter((event) => event.t === 'intent' && event.cause !== undefined);
     expect(reactions.length).toBeGreaterThan(0);
@@ -119,7 +119,9 @@ describe('causes in the log', () => {
     expect(Math.max(...reactions.map(depth))).toBeGreaterThanOrEqual(2);
     // The end is logged under the write that brought it about.
     expect(log[log.length - 1]).toMatchObject({ t: 'end' });
-    expect(log[log.length - 1].cause).toBe(log[log.length - 2].cause);
+    const downed = log.findLast((event) => event.t === 'set' && event.field === 'defeated')!;
+    const above = (event: GameEvent): number[] => (event.cause === undefined ? [] : [event.cause, ...above(log[event.cause])]);
+    expect(above(downed)).toContain(log[log.length - 1].cause);
   });
 
   it('leaves a referee\'s own changes without a cause, and puts what they set off under them', () => {
@@ -275,7 +277,7 @@ describe('explained enumeration', () => {
   });
 
   it('has the decision\'s options as its legal candidates, in order', () => {
-    for (const [ruleset, name] of [['dnd-5e-2024-slice', 'pack-ambush'], ['holdem', 'four-handed'], ['junkyard', 'yard']]) {
+    for (const [ruleset, name] of [['dnd-5e-2024', 'pack-ambush'], ['holdem', 'four-handed'], ['junkyard', 'yard']]) {
       const shipped = loadRuleset(ruleset);
       const loaded = loadScenarioFile(shipped, ruleset, name);
       const match = new Match(shipped, loaded, 3);

@@ -6,7 +6,7 @@
 //
 // A mechanic is one entry of: a kind, a kind's field, derived value or check, a
 // relation, a signal, a reaction, a report, a procedure, or an intent.
-//   written    = entries in ruleset.yaml itself
+//   written    = entries in ruleset.yaml and its modules themselves
 //   composed   = entries the kit's patterns add (compiled count - written count)
 //   byHand     = written entries that spell out what a pattern makes, named in
 //                BY_HAND below; they are taken out of `declared`
@@ -14,7 +14,8 @@
 // Changes to core cannot be counted from a ruleset's files; the doc lists them.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadProject, readYaml } from '../src/node.ts';
+import { listedModules } from '../src/compile/modules.ts';
+import { loadProject, readProject } from '../src/node.ts';
 
 const root = new URL('../rulesets/', import.meta.url).pathname;
 
@@ -62,10 +63,26 @@ function compiled(registry: any): Record<string, number> {
   };
 }
 
+/** A ruleset document and its modules as one document: what each adds to a kind, side by side. */
+function joined(docs: any[]): any {
+  const out: any = {};
+  const join = (into: any, from: any): any => {
+    for (const [key, value] of Object.entries(from ?? {})) {
+      if (Array.isArray(value)) into[key] = [...(into[key] ?? []), ...value];
+      else if (value && typeof value === 'object') into[key] = join(into[key] ?? {}, value);
+      else into[key] = value;
+    }
+    return into;
+  };
+  for (const doc of docs) join(out, doc);
+  return out;
+}
+
 const total = (c: Record<string, number>) => Object.values(c).reduce((a, b) => a + b, 0);
 const out: Record<string, unknown> = {};
 for (const id of readdirSync(root).sort()) {
-  const doc: any = readYaml(join(root, id, 'ruleset.yaml'));
+  const project = readProject(join(root, id));
+  const doc: any = joined([project.ruleset, ...listedModules(project.ruleset, project.modules)]);
   const w = written(doc);
   const c = compiled(loadProject(join(root, id)).registry);
   const composedBy: Record<string, number> = {};

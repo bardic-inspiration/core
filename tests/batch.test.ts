@@ -36,7 +36,7 @@ const refusal = (doc: unknown): string[] => {
   return [];
 };
 
-const slice = { ruleset: 'rulesets/dnd-5e-2024-slice', scenario: 'worg-vs-scout' };
+const slice = { ruleset: 'rulesets/dnd-5e-2024', scenario: 'worg-vs-scout' };
 
 describe('an experiment file', () => {
   it('plays the scenario as written when it names no variants or drivers', async () => {
@@ -77,7 +77,7 @@ describe('an experiment file', () => {
   });
 
   it('plays another scenario, by name or by path', async () => {
-    const own = parse(readFileSync('rulesets/dnd-5e-2024-slice/scenarios/worg-vs-scout.yaml', 'utf8'));
+    const own = parse(readFileSync('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml', 'utf8'));
     own.scenario.id = 'from-elsewhere';
     const rows = await rowsOf(write({ ...slice, seeds: 1, variants: { named: 'mage-duel', mine: write(own) } }));
     expect(rows.map((row) => row.record!.scenario)).toEqual(['mage-duel', 'from-elsewhere']);

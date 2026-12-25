@@ -78,7 +78,9 @@ const shape = (registry: Registry) => ({
 });
 
 describe('a ruleset split into modules', () => {
-  const cases = readdirSync(RULESETS).sort().flatMap((name) => {
+  // A ruleset that is written whole is split here; one already written as modules is not split again.
+  const whole = readdirSync(RULESETS).sort().filter((name) => !(readYaml(`rulesets/${name}/ruleset.yaml`) as { modules?: unknown }).modules);
+  const cases = whole.flatMap((name) => {
     const extensions = Object.keys(readProject(join(RULESETS, name)).extensions);
     return [[name, [] as string[]] as const, ...extensions.map((extension) => [name, [extension]] as const)];
   });
