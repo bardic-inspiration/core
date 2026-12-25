@@ -93,6 +93,8 @@ globals:
   near: { type: bool, default: true }
   # Which sense the check the GM calls for needs, so that a creature without it fails.
   sense: { type: sense, default: none }
+  # The condition the saving throw being made is to avoid or end, so that what helps against it can tell.
+  saveAgainst: { type: condition, default: none }
   # Seconds since the match began.
   time: { type: int, default: 0 }
   # Whether the damage being dealt is a melee attack's, which may knock out.
@@ -464,6 +466,7 @@ reports:
 signals:
   condition.gained: { params: { target: creature, condition: condition } }
   rest.finished: { params: { creature: creature, long: bool } }
+  time.passed: { params: { seconds: int } }
   rest.interrupted: { params: { creature: creature } }
   gallop.ridden: { params: { mount: creature, miles: int } }
   encounter.distance: { params: { terrain: journey, feet: int } }
@@ -947,6 +950,8 @@ procedures:
     params: { seconds: int }
     do:
       - set: { game.time: "game.time + seconds" }
+      - emit: time.passed
+        with: { seconds: seconds }
       - each: over
         in: "all.effect.filter(e, e.expiresAt > 0 && e.expiresAt <= game.time)"
         do:

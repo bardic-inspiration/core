@@ -225,6 +225,16 @@ reports:
 signals:
   turn.start: { params: { actor: creature } }
   turn.end: { params: { actor: creature } }
+  creature.entered:
+    params: { creature: creature, from: cell }
+    doc: A creature has moved, or been moved, into another cell.
+  attack.aimed:
+    params: { attacker: creature, target: creature, ranged: bool }
+    returns: { redirected: string }
+    doc: An attack is about to be rolled. A reaction may name another creature that becomes its target.
+  attack.dealt:
+    params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int }
+    doc: A weapon attack has hit, and its damage has been dealt.
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
   attack.landing:
@@ -449,7 +459,7 @@ procedures:
       Advantage or Disadvantage. A hit that is not a natural
       20 is announced by `attack.landing`, and a reaction may turn it into a miss.
     params: { attacker: creature, target: creature, ability: ability, bonus: int, ranged: bool, normalRange: int, unwieldy: bool }
-    returns: { hit: bool, critical: bool, advantage: bool }
+    returns: { hit: bool, critical: bool, advantage: bool, natural: int }
     do:
       - let: { span: "distance(attacker.pos, target.pos)" }
       - let:
@@ -576,23 +586,31 @@ procedures:
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
-      - if: "ranged && weapon.thrown"
+      - if: "ranged && weapon.thrown && !weapon.returns"
         then:
           - call: letGo
             with: { from: attacker, weapon: weapon, at: target.pos }
           - if: "weapon.id == attacker.lightWith"
             then:
               - set: { attacker.lightThrown: true }
+      - emit: attack.aimed
+        with: { attacker: attacker, target: target, ranged: ranged, redirected: "''" }
+        as: { other: redirected }
+      - let: { victim: target }
+      - each: taker
+        in: "all.creature.filter(c, c.id == other)"
+        do:
+          - let: { victim: taker }
       - call: attackRoll
         with:
           attacker: attacker
-          target: target
+          target: victim
           ability: ability
           bonus: "proficiency + modifier + weapon.bonus"
           ranged: ranged
           normalRange: "ranged ? weapon.range : weapon.meleeReach"
           unwieldy: "'heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13"
-        as: { hit: hit, critical: critical, edge: advantage }
+        as: { hit: hit, critical: critical, edge: advantage, natural: natural }
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
@@ -608,45 +626,49 @@ procedures:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
           - emit: attack.hit
-            with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
+            with: { attacker: attacker, target: victim, weapon: weapon, critical: critical }
           - set: { game.melee: "!ranged" }
-          - let: { before: "target.hp + target.tempHp", down: target.unconscious }
+          - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
-            with: { by: attacker, target: target, amount: "damage + extra + added", damageType: weapon.damageType }
+            with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }
           # Knocking it out spares it the whole hit, the extra dice among it.
-          - if: "weapon.extraDice > 0 && !target.defeated && !(target.unconscious && !down) && (weapon.extraAgainst.size() == 0 || target.ownCreatureType in weapon.extraAgainst)"
+          - if: "weapon.extraDice > 0 && !victim.defeated && !(victim.unconscious && !down) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
             then:
               - roll: { as: magic, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
               - set: { game.melee: "!ranged" }
               - call: harm
-                with: { by: attacker, target: target, amount: magic, damageType: weapon.extraType }
-          - let: { wounded: "target.hp + target.tempHp < before" }
-          - if: "unlocked && !target.defeated"
+                with: { by: attacker, target: victim, amount: magic, damageType: weapon.extraType }
+          - let: { wounded: "victim.hp + victim.tempHp < before" }
+          - emit: attack.dealt
+            with: { attacker: attacker, target: victim, weapon: weapon, ranged: ranged, natural: natural }
+          - if: "unlocked && !victim.defeated"
             then:
               - if: "weapon.mastery == 'sap'"
                 then:
                   - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'sourceTurnStart'", sapped: true } }
-                  - link: { rel: affects, from: sap, to: target }
+                  - link: { rel: affects, from: sap, to: victim }
               - if: "weapon.mastery == 'slow' && wounded"
                 then:
                   - create: { kind: effect, as: slow, fields: { source: attacker, ends: "'sourceTurnStart'", slowed: true } }
-                  - link: { rel: affects, from: slow, to: target }
+                  - link: { rel: affects, from: slow, to: victim }
               - if: "weapon.mastery == 'vex' && wounded"
                 then:
                   - create: { kind: effect, as: vex, fields: { source: attacker, vexed: "attacker.acting ? 2 : 1" } }
-                  - link: { rel: affects, from: vex, to: target }
-              - if: "weapon.mastery == 'topple' && !target.prone"
+                  - link: { rel: affects, from: vex, to: victim }
+              - if: "weapon.mastery == 'topple' && !victim.prone"
                 then:
+                  - set: { game.saveAgainst: "'prone'" }
                   - call: savingThrow
-                    with: { creature: target, ability: "'con'", dc: "8 + modifier + attacker.pb" }
+                    with: { creature: victim, ability: "'con'", dc: "8 + modifier + attacker.pb" }
                     as: { saved: saved }
+                  - set: { game.saveAgainst: "'none'" }
                   - if: "!saved"
                     then:
                       - call: impose
-                        with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
-              - if: "weapon.mastery == 'push' && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+                        with: { target: victim, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+              - if: "weapon.mastery == 'push' && tables.sizeRank[victim.curSize] <= tables.sizeRank['large']"
                 then:
-                  - observe: { to: attacker, report: pushable, key: "'push'", with: { who: target.id } }
+                  - observe: { to: attacker, report: pushable, key: "'push'", with: { who: victim.id } }
                   - prompt:
                       agent: attacker
                       offer: [pushing]
@@ -655,8 +677,8 @@ procedures:
             then:
               - let:
                   second: >-
-                    all.creature.filter(c, c.id != target.id && c.side != attacker.side && !c.defeated
-                      && distance(c.pos, target.pos) <= 5 && distance(c.pos, attacker.pos) <= weapon.meleeReach
+                    all.creature.filter(c, c.id != victim.id && c.side != attacker.side && !c.defeated
+                      && distance(c.pos, victim.pos) <= 5 && distance(c.pos, attacker.pos) <= weapon.meleeReach
                       && attacker.sees.exists(s, s.id == c.id)
                       && !attacker.effects.exists(e, e.condition == 'charmed' && 'charmed' in attacker.conditions && e.source == c)).map(c, c.id)
               - if: "second.size() > 0 && !attacker.defeated"
@@ -668,22 +690,30 @@ procedures:
                   - withdraw: { to: attacker, report: cleavable, key: "'cleave'" }
         else:
           - emit: attack.miss
-            with: { attacker: attacker, target: target, weapon: weapon }
+            with: { attacker: attacker, target: victim, weapon: weapon }
           - if: "unlocked && weapon.mastery == 'graze' && modifier > 0"
             then:
               - set: { game.melee: "!ranged" }
               - call: harm
-                with: { by: attacker, target: target, amount: modifier, damageType: weapon.damageType }
+                with: { by: attacker, target: victim, amount: modifier, damageType: weapon.damageType }
 
   maul:
     doc: One attack of a stat block, from the roll to the damage.
     params: { attacker: creature, attack: attack, target: creature }
     do:
       - let: { modifier: "attacker.mod[attack.ability]" }
+      - emit: attack.aimed
+        with: { attacker: attacker, target: target, ranged: attack.ranged, redirected: "''" }
+        as: { other: redirected }
+      - let: { victim: target }
+      - each: taker
+        in: "all.creature.filter(c, c.id == other)"
+        do:
+          - let: { victim: taker }
       - call: attackRoll
         with:
           attacker: attacker
-          target: target
+          target: victim
           ability: attack.ability
           bonus: "attacker.pb + modifier"
           ranged: attack.ranged
@@ -703,15 +733,15 @@ procedures:
               - let: { extra: more }
           - set: { game.melee: "!attack.ranged" }
           - call: harm
-            with: { by: attacker, target: target, amount: "damage + extra + added", damageType: attack.damageType }
-          - if: "attack.exposes && !target.defeated"
+            with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: attack.damageType }
+          - if: "attack.exposes && !victim.defeated"
             then:
               - create: { kind: exposure, as: mark, fields: { source: attacker } }
-              - link: { rel: exposureOn, from: mark, to: target }
-          - if: "attack.knocksProne && !target.defeated && !target.prone && tables.sizeRank[target.curSize] <= tables.sizeRank['large']"
+              - link: { rel: exposureOn, from: mark, to: victim }
+          - if: "attack.knocksProne && !victim.defeated && !victim.prone && tables.sizeRank[victim.curSize] <= tables.sizeRank['large']"
             then:
               - call: impose
-                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+                with: { target: victim, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
   shove:
     doc: Pushes a creature up to 10 feet straight away from another, as far as there is room.
@@ -726,7 +756,10 @@ procedures:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
           - if: "next in neighbors(target.pos) && !all.creature.exists(c, !c.defeated && c.pos == next)"
             then:
+              - let: { left: target.pos }
               - set: { target.pos: next }
+              - emit: creature.entered
+                with: { creature: target, from: left }
 
 intents:
   move:
@@ -767,6 +800,8 @@ intents:
       - if: "!actor.defeated && actor.pos == from"
         then:
           - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain] - (actor.prone ? 5 : 0)" }
+          - emit: creature.entered
+            with: { creature: actor, from: from }
       - call: refresh
         with: { who: actor }
 

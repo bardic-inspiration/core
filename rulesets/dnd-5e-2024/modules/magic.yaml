@@ -315,9 +315,11 @@ procedures:
                         with: { caster: caster, spell: spell, target: target }
       - if: "spell.form == 'save'"
         then:
+          - set: { game.saveAgainst: spell.applies }
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { saved: saved }
+          - set: { game.saveAgainst: "'none'" }
           - if: "spell.dice > 0"
             then:
               - roll: { as: damage, n: "spell.dice + spell.dicePerLevel * extra", d: spell.die }
@@ -429,9 +431,11 @@ intents:
           - each: caught
             in: "all.creature.filter(c, !c.defeated && distance(at, c.pos) <= spell.radius)"
             do:
+              - set: { game.saveAgainst: spell.applies }
               - call: savingThrow
                 with: { creature: caught, ability: spell.save, dc: actor.spellDc }
                 as: { saved: saved }
+              - set: { game.saveAgainst: "'none'" }
               - call: harm
                 with:
                   by: actor

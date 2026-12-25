@@ -1,0 +1,150 @@
+# Adventuring gear, tools and a few magic items, each priced in Copper Pieces. A scenario places one to a copy.
+format: 4
+content: { id: gear, version: 0.1.0, title: Gear }
+ruleset: { id: dnd-5e-2024, version: 0.12.0 }
+entries:
+  potion-of-healing:
+    kind: item
+    fields: { name: Potion of Healing, category: potion, rarity: common, consumable: true, useCost: bonus, administer: true, healDice: 2, healFlat: 2, weight: 1, price: 5000, craftTool: herbalism, craftCost: 2500, craftDays: 1 }
+  antitoxin:
+    kind: item
+    fields: { name: Antitoxin, consumable: true, useCost: bonus, saveAdvantage: [poisoned], lasts: 3600, price: 5000, craftTool: herbalism }
+  acid:
+    kind: item
+    fields: { name: Acid, consumable: true, throwRange: 20, harmDice: 2, harmType: acid, weight: 1, price: 2500, craftTool: alchemists }
+  alchemists-fire:
+    kind: item
+    fields: { name: "Alchemist's Fire", consumable: true, throwRange: 20, harmDice: 1, harmDie: 4, harmType: fire, ignites: true, weight: 1, price: 5000, craftTool: alchemists }
+  holy-water:
+    kind: item
+    fields: { name: Holy Water, consumable: true, throwRange: 20, harmDice: 2, harmDie: 8, harmType: radiant, harmsTypes: [fiend, undead], weight: 1, price: 2500 }
+  net:
+    kind: item
+    fields: { name: Net, throwRange: 15, restrains: true, escapeDc: 10, othersFree: true, ac: 10, hp: 5, hpMax: 5, immuneDamage: [bludgeoning], weight: 3, price: 100, craftTool: weavers }
+  oil:
+    kind: item
+    fields: { name: Oil, consumable: true, throwRange: 20, oils: true, fuel: true, spreadRange: 5, weight: 1, price: 10, craftTool: alchemists }
+  ball-bearings:
+    kind: item
+    fields: { name: Ball Bearings, spreadRange: 10, spreadWidth: 2, spreadDc: 10, imposes: prone, weight: 2, price: 100, craftTool: smiths }
+  caltrops:
+    kind: item
+    fields: { name: Caltrops, spreadRange: 5, spreadDc: 15, harmFlat: 1, harmType: piercing, halts: true, weight: 2, price: 100, craftTool: smiths }
+  hunting-trap:
+    kind: item
+    fields: { name: Hunting Trap, spreadRange: 5, spreadDc: 13, harmDice: 1, harmDie: 4, harmType: piercing, tethers: true, escapeDc: 13, escapeDamage: 1, weight: 25, price: 500, craftTool: tinkers }
+  chain:
+    kind: item
+    fields: { name: Chain, bindDc: 13, escapeSkill: acrobatics, escapeDc: 18, burstDc: 20, weight: 10, price: 500, craftTool: smiths }
+  rope:
+    kind: item
+    fields: { name: Rope, tool: rope, bindDc: 10, bindSkill: sleightOfHand, escapeSkill: acrobatics, escapeDc: 15, burstDc: 20, weight: 5, price: 100, craftTool: weavers }
+  manacles:
+    kind: item
+    fields: { name: Manacles, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: sleightOfHand, escapeDc: 20, burstDc: 25, lockDc: 15, shackles: true, bindsUpTo: medium, weight: 6, price: 200, craftTool: tinkers }
+  candle:
+    kind: item
+    fields: { name: Candle, consumable: true, burns: true, burnSeconds: 3600, price: 1, craftTool: herbalism }
+  torch-light:
+    kind: item
+    fields: { name: Torch, consumable: true, burns: true, burnSeconds: 3600, weight: 1, price: 1, craftTool: carpenters }
+  lamp:
+    kind: item
+    fields: { name: Lamp, burns: true, usesOil: true, weight: 1, price: 50, craftTool: potters }
+  hooded-lantern:
+    kind: item
+    fields: { name: Hooded Lantern, burns: true, usesOil: true, weight: 2, price: 500, craftTool: tinkers }
+  tinderbox:
+    kind: item
+    fields: { name: Tinderbox, lightsFire: true, weight: 1, price: 50, craftTool: tinkers }
+  basic-poison:
+    kind: item
+    fields: { name: Basic Poison, coats: true, price: 10000, craftTool: poisoners }
+  costume:
+    kind: item
+    fields: { name: Costume, aidSkills: [deception, performance], aidAdvantage: true, weight: 4, price: 500, craftTool: disguise }
+  crowbar:
+    kind: item
+    fields: { name: Crowbar, aidAbilities: [str], aidAdvantage: true, weight: 5, price: 200, craftTool: smiths }
+  book:
+    kind: item
+    fields: { name: Book, aidSkills: [arcana, history, nature, religion], aidBonus: 5, weight: 5, price: 2500 }
+  map:
+    kind: item
+    fields: { name: Map, aidSkills: [survival], aidBonus: 5, price: 100, craftTool: cartographers }
+  magnifying-glass:
+    kind: item
+    fields: { name: Magnifying Glass, aidSkills: [investigation], aidAdvantage: true, price: 10000, craftTool: glassblowers }
+  portable-ram:
+    kind: item
+    fields: { name: Portable Ram, aidAbilities: [str], aidBonus: 4, helperAdvantage: true, weight: 35, price: 400, craftTool: carpenters }
+  pole:
+    kind: item
+    fields: { name: Pole, reach: 10, aidSkills: [athletics], aidAdvantage: true, weight: 7, price: 5, craftTool: carpenters }
+  perfume:
+    kind: item
+    fields: { name: Perfume, consumable: true, useCost: free, perfumes: true, lasts: 3600, price: 500, craftTool: alchemists }
+  bedroll:
+    kind: item
+    fields: { name: Bedroll, coldImmune: true, weight: 7, price: 100, craftTool: weavers }
+  blanket:
+    kind: item
+    fields: { name: Blanket, coldAdvantage: true, weight: 3, price: 50, craftTool: weavers }
+  block-and-tackle:
+    kind: item
+    fields: { name: Block and Tackle, hoists: 4, weight: 5, price: 100, craftTool: masons }
+  grappling-hook:
+    kind: item
+    fields: { name: Grappling Hook, tool: grapplingHook, weight: 4, price: 200, craftTool: smiths }
+  string:
+    kind: item
+    fields: { name: String, tool: string, price: 10, craftTool: weavers }
+  iron-spikes:
+    kind: item
+    fields: { name: Iron Spikes, tool: spikes, weight: 5, price: 100, craftTool: smiths }
+  shovel:
+    kind: item
+    fields: { name: Shovel, tool: shovel, weight: 5, price: 200, craftTool: tinkers }
+  bell:
+    kind: item
+    fields: { name: Bell, tool: bell, soundFeet: 60, price: 100, craftTool: tinkers }
+  signal-whistle:
+    kind: item
+    fields: { name: Signal Whistle, tool: whistle, soundFeet: 600, price: 5, craftTool: tinkers }
+  thieves-tools:
+    kind: item
+    fields: { name: "Thieves' Tools", tool: thieves, weight: 1, price: 2500 }
+  cobblers-tools:
+    kind: item
+    fields: { name: "Cobbler's Tools", tool: cobblers, weight: 5, price: 500 }
+  smiths-tools:
+    kind: item
+    fields: { name: "Smith's Tools", tool: smiths, weight: 8, price: 2000 }
+  herbalism-kit:
+    kind: item
+    fields: { name: Herbalism Kit, tool: herbalism, weight: 3, price: 500 }
+  playing-cards:
+    kind: item
+    fields: { name: Playing Cards, tool: playingCards, price: 50 }
+  lute:
+    kind: item
+    fields: { name: Lute, tool: lute, weight: 2, price: 3500 }
+  # Magic items used rather than worn.
+  wand-of-winds:
+    kind: item
+    fields: { name: Wand of Winds, category: wand, rarity: uncommon, attunement: true, useCost: magic, command: true, chargesMax: 7, charges: 7, regainDice: 1, regainFlat: 1, lastCharge: destroyed, imposes: invisible, lasts: 60 }
+  horn-of-three:
+    kind: item
+    fields: { name: Horn of Three, category: wondrous, rarity: rare, useCost: magic, chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 }
+  staff-of-rest:
+    kind: item
+    fields: { name: Staff of Rest, category: staff, rarity: uncommon, useCost: bonus, recharge: shortRest, removes: [poisoned, frightened], exhaustionChange: -1 }
+  boots-of-haste:
+    kind: item
+    fields: { name: Boots of Vigor, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, imposes: invisible, endsOnRemoval: true, endsIncapacitated: true }
+  ring-of-regeneration:
+    kind: item
+    fields: { name: Ring of Regeneration, category: ring, rarity: veryRare, slot: ring, attunement: true, regenDice: 1, regenEvery: 600 }
+  oil-of-etherealness:
+    kind: item
+    fields: { name: Oil of Vanishing, category: potion, rarity: rare, consumable: true, useCost: free, applySeconds: 600, administer: true, imposes: invisible, lasts: 3600 }
