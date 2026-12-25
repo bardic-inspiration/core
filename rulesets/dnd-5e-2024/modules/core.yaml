@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+ruleset: { id: dnd-5e-2024, version: 0.18.0 }
 requires: []
 
 uses:
@@ -188,6 +188,7 @@ kinds:
       hpDrain: { type: int, default: 0, carry: true, doc: How far its Hit Point maximum is reduced. }
       abilityDrain: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true }
       hitDiceSpent: { type: int, default: 0, carry: true }
+      diedAt: { type: int, default: 0, carry: true, doc: "The `game.time` it died at." }
       dead: { type: bool, default: false, carry: true }
       fallsAtZero:
         type: bool
@@ -467,6 +468,10 @@ kinds:
       size: { type: size, default: medium }
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
+      lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
+      held: { type: bool, default: false, carry: true, doc: Worn or carried. }
+      flammable: { type: bool, default: false }
+      burning: { type: bool, default: false, carry: true }
       hp: { type: int, init: self.hpMax }
       toughness: { type: int, default: 0, doc: "Its Hit Points, where its stat block states them, or 0 for its size's." }
       threshold: { type: int, default: 0 }
@@ -645,6 +650,19 @@ reactions:
           - let: { second: face }
 
 procedures:
+  raiseUp:
+    doc: >-
+      A dead creature returns to life with the Hit Points the magic gives, and one Exhaustion level fewer. What was on it
+      and still lasts stays.
+    params: { creature: creature, hitPoints: int }
+    do:
+      - if: "creature.dead"
+        then:
+          - set: { creature.exhaustion: "max(0, creature.exhaustion - 1)", creature.dead: false, creature.defeated: false }
+          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverAt: 0 }
+          - call: wake
+            with: { target: creature }
+
   d20Test:
     doc: >-
       The one D20 Test: an ability check, a saving throw or an attack roll. One
@@ -1051,7 +1069,7 @@ procedures:
         then:
           - call: endShape
             with: { creature: creature }
-          - set: { creature.dead: true, creature.defeated: true, creature.stable: false }
+          - set: { creature.diedAt: game.time, creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
             in: "all.effect.filter(e, e.source == creature && e.ends == 'sourceTurnStart')"
             do:
@@ -1380,12 +1398,8 @@ intents:
     params:
       hitPoints: { type: int, range: { min: 1, max: 1000 } }
     effects:
-      - if: "actor.dead"
-        then:
-          - set: { actor.exhaustion: "max(0, actor.exhaustion - 1)", actor.dead: false, actor.defeated: false }
-          - set: { actor.hp: "min(hitPoints, actor.hpMax)", actor.successes: 0, actor.failures: 0, actor.stable: false, actor.recoverAt: 0 }
-          - call: wake
-            with: { target: actor }
+      - call: raiseUp
+        with: { creature: actor, hitPoints: hitPoints }
 
   inflict:
     doc: A creature gains a condition. `by` names the creature it is from, itself when empty.
