@@ -87,6 +87,7 @@ kinds:
       consumable: { type: bool, default: false, doc: Using it uses it up. }
       administer: { type: bool, default: false, doc: It may be given to another within 5 feet. }
       anchors: { type: bool, default: false, doc: "Its wearer can rope itself to where it is, as with a Climber's Kit." }
+      stabilizes: { type: bool, default: false, doc: "Used on a creature at 0 Hit Points, which becomes Stable with no check." }
       ladder: { type: bool, default: false, doc: "A ladder, which stands 10 feet tall." }
       command: { type: bool, default: false, doc: "A command word works it, so its user must be able to speak." }
       applySeconds: { type: int, default: 0, doc: "The time applying it takes, as an oil's." }
@@ -279,6 +280,7 @@ reports:
       ready: bool
       administer: bool
       anchors: bool
+      stabilizes: bool
       ladder: bool
       throwRange: int
       spreadRange: int
@@ -530,8 +532,8 @@ reactions:
                     with: { target: target, condition: weapon.onHitCondition, source: attacker, ends: "'never'", lasts: weapon.onHitLasts, knockedOut: false, asleep: false }
       - if: "weapon.destroysAtHp > 0 && !target.defeated && target.hp <= weapon.destroysAtHp"
         then:
-          - emit: hp.lose
-            with: { target: target, amount: target.hp }
+          - call: die
+            with: { creature: target }
 
   - on: wound.taken
     doc: A creature a sentient item controls saves again when it takes damage.
@@ -660,6 +662,7 @@ procedures:
             ready: "item.ready && usable(who, item)"
             administer: item.administer
             anchors: item.anchors
+            stabilizes: item.stabilizes
             ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
@@ -760,6 +763,10 @@ procedures:
             with: { seconds: item.applySeconds }
       - emit: item.used
         with: { creature: user, item: item.id }
+      - if: "item.stabilizes"
+        then:
+          - call: stabilize
+            with: { target: target }
       - if: "item.healDice > 0 || item.healFlat > 0"
         then:
           - let: { back: item.healFlat }
@@ -1224,8 +1231,9 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.key == reports.known[0].fields.self
-            || (reports.gear.exists(g, g.key == item && g.fields.administer) && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(c, c.key)
+          reports.contact.filter(c, (c.key == reports.known[0].fields.self
+              || (reports.gear.exists(g, g.key == item && g.fields.administer) && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))
+            && (!reports.gear.exists(g, g.key == item && g.fields.stabilizes) || (c.fields.hp == 0 && !c.fields.stable))).map(c, c.key)
     gate: >-
       !reports.me[0].fields.crowded &&
       cel.bind(me, reports.me[0].fields,
@@ -1238,7 +1246,7 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && atFeet(actor, whom, 5)))"
+              - if: "thing.ready && usable(actor, thing) && (!thing.command || actor.canSpeak) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying)"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }

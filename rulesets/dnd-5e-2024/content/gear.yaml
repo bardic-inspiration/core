@@ -6,6 +6,9 @@ entries:
   potion-of-healing:
     kind: item
     fields: { name: Potion of Healing, category: potion, rarity: common, consumable: true, useCost: bonus, administer: true, healDice: 2, healFlat: 2, weight: 1, price: 5000, craftTool: herbalism, craftCost: 2500, craftDays: 1 }
+  healers-kit:
+    kind: item
+    fields: { name: "Healer's Kit", useCost: utilize, administer: true, stabilizes: true, chargesMax: 10, charges: 10, chargeCost: 1, weight: 3, price: 500, craftTool: herbalism }
   antitoxin:
     kind: item
     fields: { name: Antitoxin, consumable: true, useCost: bonus, saveAdvantage: [poisoned], lasts: 3600, price: 5000, craftTool: herbalism }

@@ -310,6 +310,7 @@ procedures:
                   - if: hit
                     then:
                       - roll: { as: damage, n: "(spell.dice + spell.dicePerLevel * extra) * (critical ? 2 : 1)", d: spell.die }
+                      - set: { game.critical: critical }
                       - call: harm
                         with: { by: caster, target: target, amount: "damage + spell.flat", damageType: spell.damageType }
                       - call: afflict
