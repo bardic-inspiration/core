@@ -218,8 +218,8 @@ describe('Prayer of Healing', () => {
 });
 
 describe('bringing back the dead', () => {
-  const body = (spell: string, rolls: number[], wait: number) => {
-    const match = party([spell], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { rolls, entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: spell } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }] });
+  const body = (spell: string, rolls: number[], wait: number, fields: Record<string, unknown> = {}) => {
+    const match = party([spell], [{ id: 'c', side: 'red', at: [2, 2], fields }, foe()], { rolls, entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: spell } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }] });
     referee(match, 'c', 'hurt', { amount: 99, damageType: 'fire' });
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
@@ -232,7 +232,14 @@ describe('bringing back the dead', () => {
   it('makes a new body of a rolled species for Reincarnate, rerolling a 1', () => {
     const match = body('reincarnate', [1, 7], 0);
     expect(value(match, 'c', 'dead')).toBe(false);
-    expect(fields(match, 'c').bornAs).toBe('halfling');
+    expect(fields(match, 'c').species).toBe('halfling');
+  });
+
+  it('swaps the traits of its old species for those of the new', () => {
+    // A 3 is a Dwarf, whose Speed is 30 feet and whose Darkvision is 120.
+    const match = body('reincarnate', [3], 0, { species: 'halfling', size: 'small' });
+    expect([value(match, 'c', 'curSize'), value(match, 'c', 'curDarkvision')]).toEqual(['medium', 120]);
+    expect(value(match, 'c', 'resisting.poison')).toBe(true);
   });
 
   it('taxes the caster of Resurrection for one dead a year or more', () => {

@@ -1,4 +1,4 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
 spells-4: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, senses, revival]
 spells-4-places: [core, equipment, combat, magic, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
-spells-4-beings: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, spells-4]
+spells-4-beings: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, characters, origins, spells-4]

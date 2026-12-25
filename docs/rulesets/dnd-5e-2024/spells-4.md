@@ -8,7 +8,7 @@ Part of [D&D 5e](../dnd-5e-2024.md). Their entries are in
 |---|---|---|
 | [`spells-4`](../../../rulesets/dnd-5e-2024/modules/spells-4.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `spell-rules`, `spellcraft`, `senses`, `revival` | Spells that matter in a fight |
 | [`spells-4-places`](../../../rulesets/dnd-5e-2024/modules/spells-4-places.yaml) | those and `walls`, `spell-move`, `spells-4` | Ground, walls, planes, sensors and illusions |
-| [`spells-4-beings`](../../../rulesets/dnd-5e-2024/modules/spells-4-beings.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `spell-rules`, `spell-move`, `summons`, `revival`, `gear`, `toolbox`, `spells-4` | Creatures brought, bound, raised and changed, and what they carry or send |
+| [`spells-4-beings`](../../../rulesets/dnd-5e-2024/modules/spells-4-beings.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `spell-rules`, `spell-move`, `summons`, `revival`, `gear`, `toolbox`, `characters`, `origins`, `spells-4` | Creatures brought, bound, raised and changed, and what they carry or send |
 
 ## Casting
 

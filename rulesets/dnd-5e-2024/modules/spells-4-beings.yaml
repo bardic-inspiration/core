@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-4-beings, title: "Spells, Mending to Shillelagh: creatures" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, spells-4]
+requires: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, characters, origins, spells-4]
 
 globals:
   lifeBond: { type: bool, default: false, doc: A spell of level 1 or higher is healing. }
@@ -14,7 +14,6 @@ kinds:
       giftSpent: { type: bool, default: false, carry: true, doc: Its Otherworldly Steed gift waits for a Long Rest. }
       prayedFor: { type: bool, default: false, carry: true, doc: Prayer of Healing has helped it since its last Long Rest. }
       blockedSenders: { type: "map<string,int>", default: {}, carry: true, doc: Seconds for which it hears no Sending from each. }
-      bornAs: { type: string, default: "", carry: true, doc: The species of the body Reincarnate made. }
     derived:
       steed: { type: bool, value: "self.statBlock.size() > 0 && self.statBlock[0].id.startsWith('steed-')" }
       hpBoost: { sources: { steed: "self.steed ? 10 : 0" } }
@@ -192,7 +191,7 @@ reactions:
         with: { target: target, amount: healed }
       - set: { game.lifeBond: false }
 
-  # Reincarnate makes a new body of a species rolled on a d10, rerolling a 1.
+  # Reincarnate makes a new body of a species rolled on a d10, rerolling a 1, with that species' traits.
   - on: spell.aimed
     when: "spell.id == 'reincarnate' && hit"
     do:
@@ -201,8 +200,21 @@ reactions:
         do:
           - roll: { as: next, d: 10 }
           - let: { face: next }
-      - set:
-          target.bornAs: "['dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'human', 'orc', 'tiefling'][face - 2]"
+      - let:
+          born: "['dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'human', 'orc', 'tiefling'][face - 2]"
+      # The spells its old species gave go with it. The rest it can do, it keeps.
+      - if: "target.species != 'none' && string(target.species) in target.alwaysBy"
+        then:
+          - each: had
+            in: "target.alwaysBy[string(target.species)]"
+            do:
+              - call: forgetSpell
+                with: { creature: target, source: "target.species", id: had }
+      - call: takeSpecies
+        with: { creature: target, species: born, size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]" }
+      - if: "target.hp > target.hpMax"
+        then:
+          - set: { target.hp: target.hpMax }
 
   # Resurrection of one long dead taxes its caster.
   - on: spell.aimed

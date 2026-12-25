@@ -134,8 +134,7 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasti
 ### The `characters` module
 
 Requires `[core, equipment, combat, magic]`. Creation and levels are [built](../docs/rulesets/dnd-5e-2024.md#characters).
-Left are species traits, backgrounds, feats, ability score improvements, and spell-preparation and class-configuration
-presets.
+Left are spell-preparation and class-configuration presets, which each class module adds.
 
 ### Class modules
 
@@ -245,8 +244,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Shape.**
 
-- **Presets.** The ruleset offers preset intents for configuring a class and for preparing spells, that make standard
-  sets of choices at once, beside the choices [made one at a time](../docs/decisions.md#ask).
+- **Presets.** Each class offers [preset intents](../docs/rulesets/dnd-5e-2024.md#presets) for configuring it and for
+  preparing spells, that make standard sets of choices at once, beside the choices [made one at a time](../docs/decisions.md#ask).
 - **All twelve classes** build characters that pass `kind.checks`, verified by simulated character-building matches with
   random seats.
 
