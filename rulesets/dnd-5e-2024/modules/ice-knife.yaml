@@ -3,7 +3,7 @@
 # knows, so that the `area` part reads them as it reads any spell's.
 format: 4
 module: { id: ice-knife, title: Ice Knife }
-ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: [core, equipment, combat, magic]
 
 reactions:
