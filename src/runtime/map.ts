@@ -246,6 +246,37 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
 }
 
 /**
+ * The cells a picture's symbols fill, from the lowest level up. In a vertical space an entry's `levels` says how many
+ * levels its symbol fills, so a cell holds what the highest symbol that reaches it says. A `levels` that the ruleset
+ * declares as a layer is that layer.
+ */
+function fillColumns(
+  registry: Registry, drawn: readonly (Point & { symbol: string; entry: Record<string, unknown>; row: string })[], top: number | undefined, issue: Report,
+): GivenCell[] {
+  const cells = new Map<string, GivenCell>();
+  const refused = new Set<string>();
+  for (const { x, y, z, symbol, entry, row } of drawn) {
+    const path = `legend.${symbol}`;
+    if (z === undefined || registry.cellLayers.has('levels') || !Object.hasOwn(entry, 'levels')) {
+      cells.set(key({ x, y, z }), { x, y, ...(z === undefined ? {} : { z }), values: entry, path });
+      continue;
+    }
+    if (refused.has(symbol)) continue;
+    const { levels, ...values } = entry;
+    const whole = Number.isInteger(levels) && (levels as number) >= 1;
+    if (!whole || Object.keys(values).length === 0) {
+      refused.add(symbol);
+      issue('invalid', `${path}.levels`, whole ? 'names no layer, so there is nothing for its levels to hold' : `${JSON.stringify(levels)} is not a whole number of 1 or more`);
+    } else if (z + (levels as number) > top!) {
+      issue('invalid', row, `"${symbol}" at column ${x} fills ${levels} levels from level ${z}, above the top of the map, which has ${top}`);
+    } else {
+      for (let at = z; at < z + (levels as number); at++) cells.set(key({ x, y, z: at }), { x, y, z: at, values, path });
+    }
+  }
+  return [...cells.values()];
+}
+
+/**
  * Loads a map document against a compiled ruleset: the map as the plain data
  * a host is given, or a `CompileError` with every reason it was refused.
  */
@@ -261,7 +292,7 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
 
   // The picture: one string per row, top row first, one symbol per cell. A vertical map's is a list of levels, lowest first, each such a picture.
   const vertical = isVertical(registry);
-  const given: GivenCell[] = [];
+  const drawn: (Point & { symbol: string; entry: Record<string, unknown>; row: string })[] = [];
   if (registry.hasSpace && registry.space.grid === 'none') {
     for (const part of ['rows', 'legend', 'cells'] as const) {
       if (doc[part]) issue('invalid', part, 'the ruleset has no grid, so its maps have no cells: give a width, a height, and places');
@@ -284,10 +315,10 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
       const symbols = [...row];
       if (symbols.length !== [...first[0] ?? ''].length) issue('invalid', at(y), `is ${symbols.length} cells wide, but the first row is ${[...first[0] ?? ''].length}`);
       symbols.forEach((symbol, x) => {
-        const values = doc.legend?.[symbol];
-        if (!values) {
+        const entry = doc.legend?.[symbol];
+        if (!entry) {
           if (doc.legend) issue('unknown', at(y), `"${symbol}" at column ${x} is not in the legend`);
-        } else if (Object.keys(values).length > 0) given.push({ x, y, ...(vertical ? { z } : {}), values, path: `legend.${symbol}` });
+        } else if (Object.keys(entry).length > 0) drawn.push({ x, y, ...(vertical ? { z } : {}), symbol, entry, row: at(y) });
       });
     });
   });
@@ -296,9 +327,10 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
   const width = doc.width ?? (pictured ? [...first[0]].length : undefined);
   const height = doc.height ?? (pictured ? first.length : undefined);
   const levels = vertical ? (doc.levels ?? (pictured ? levelRows.length : undefined)) : undefined;
+  const given = pictured && !(vertical && levels! < levelRows.length) ? fillColumns(registry, drawn, levels, issue) : [];
   if (width === undefined || height === undefined || (vertical && levels === undefined)) {
     if (issues.length === 0) issue('invalid', 'rows', vertical ? 'a map gives rows, or a width, a height, and levels' : 'a map gives rows, or a width and a height');
-  } else if (pictured && (width !== [...first[0]].length || height !== first.length || (vertical && levels !== levelRows.length))) {
+  } else if (pictured && (width !== [...first[0]].length || height !== first.length || (vertical && levels! < levelRows.length))) {
     issue('invalid', 'rows', `the rows are ${[...first[0]].length} by ${first.length}${vertical ? ` by ${levelRows.length}` : ''}, but width and height${vertical ? ', and levels,' : ''} say ${width} by ${height}${vertical ? ` by ${levels}` : ''}`);
   } else if (fitsRuleset(registry, width, height, issue, 'ruleset', levels) && issues.length === 0) {
     // A symbol used many times is one mistake, not many: report each legend entry once.

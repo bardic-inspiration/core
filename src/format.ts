@@ -450,9 +450,9 @@ export interface MapDoc {
   /** The size in cells. Needed without `rows`; with them, it must agree. */
   width?: number;
   height?: number;
-  /** Vertical only: the size in levels. */
+  /** Vertical only: the size in levels, which may be more than `rows` draws. */
   levels?: number;
-  /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. */
+  /** What each symbol in `rows` holds: any of the ruleset's layers, the rest keeping their defaults. In a vertical space, `levels` is how many levels it fills. */
   legend?: Record<string, Record<string, unknown>>;
   /** One string per row, the row at `y = 0` first, one symbol per cell from `x = 0`. In a vertical space, a list of levels, lowest first, each a list of rows. */
   rows?: string[] | string[][];
