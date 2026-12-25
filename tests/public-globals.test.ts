@@ -115,7 +115,7 @@ describe('what an offer reads of the globals', () => {
       .toMatch(/prompt\.with\.n: the global "quiet" is private/);
   });
 
-  it('names a private one where the ruleset declares no public one', () => {
+  it('refuses a private one, naming it, where the ruleset declares no public one (INV-2)', () => {
     expect(refusal(() => compile((d) => {
       for (const spec of Object.values<any>(d.globals)) if (typeof spec !== 'string') delete spec.public;
       d.intents = { peek: { actor: 'player', gate: 'game.quiet > 0', effects: [] } };
@@ -130,7 +130,7 @@ describe('what an offer reads of the globals', () => {
     }
   });
 
-  it('refuses a derived value that reads a private one', () => {
+  it('refuses a derived value that reads a private one (INV-2)', () => {
     expect(refused('all.piece.exists(p, p.stacked)')).toMatch(/the derived value piece\.stacked cannot be read: the global "deck" is private/);
   });
 

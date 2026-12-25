@@ -174,7 +174,7 @@ describe('a vertical map', () => {
     expect(issues(() => loadMap(tower, heights([['###']], { '#': 0 }))).match(/whole number/g)).toHaveLength(1);
   });
 
-  it('leaves `levels` a layer where the ruleset declares one, and an undeclared one in a flat space', () => {
+  it('leaves `levels` a layer where the ruleset declares one, and an undeclared one in a flat space (INV-2)', () => {
     const layered = compileTower((d: any) => { d.space.layers.levels = { type: 'int', default: 0 }; });
     const map = loadMap(layered, heights([['#'], ['.']], { '#': 7 }));
     expect(map.cells).toEqual([{ x: 0, y: 0, z: 0, values: { solid: true, worn: 0, levels: 7 } }]);

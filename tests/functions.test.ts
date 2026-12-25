@@ -193,7 +193,7 @@ describe('where a function may be called', () => {
     expect(through(gate, 'heard()')).toMatch(/kinds\.flag\.derived\.further\.value: the function "three" cannot be called here: the function "heard" cannot be called here: it reads "recall"/);
   });
 
-  it('reads a derived value that calls a function in evidence scope exactly when the function can be called there', () => {
+  it('reads a derived value that calls a function in evidence scope exactly when the function can be called there (INV-2)', () => {
     const reading = (body: string) => refusalInEveryForm((form) => compile((d) => {
       d.kinds.flag.derived.seen = { type: 'bool', value: body };
       d.intents.wait.gate = 'all.flag.exists(f, f.seen)';
@@ -203,7 +203,19 @@ describe('where a function may be called', () => {
     expect(reading('all.archer.exists(a, tired(a))')).toMatch(/the derived value flag\.seen cannot be read: the function "tired" cannot be called here: the field archer\.shots is private/);
   });
 
-  it('gives an entity a function returns the same verdict as any other', () => {
+  it('reads the public map in evidence scope, and no private layer of it, directly or through a rule of the space (INV-2)', () => {
+    const asking = (body: string) => refused((d) => {
+      d.space.layers.trap = { type: 'int', default: 0 };
+      d.space.blocksSight = 'cell.trap > 0';
+      d.functions.ask = { params: { c: 'cell' }, type: 'bool', value: body };
+      d.intents.wait.gate = 'ask(reports.me[0].fields.at)';
+    });
+    expect(asking('cellAt(c).height == 0 && inBounds(c) && neighbors(c).size() > 0')).toBe('');
+    expect(asking('cellAt(c).trap == 0')).toMatch(/the function "ask" cannot be called here: the layer "trap" is private/);
+    expect(asking('lineOfSight(c, c)')).toMatch(/the function "ask" cannot be called here: lineOfSight follows blocksSight, which reads the private layer "trap"/);
+  });
+
+  it('gives an entity a function returns the same verdict as any other (INV-2)', () => {
     const with_ = (gate: string) => refused((d) => {
       d.functions.lead = { type: 'archer', value: 'all.archer[0]' };
       d.functions.spook = { type: 'ghost', value: 'all.ghost[0]' };
@@ -449,7 +461,7 @@ describe('the documents a function comes from', () => {
     extensions: [{ format, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'fn', version: '1.0.0' }, functions, ...more }],
   });
 
-  it('adds one from an extension where the base opens functions.+', () => {
+  it('adds one from an extension where the base opens functions.+, and nowhere else (INV-2)', () => {
     const registry = extended(['functions.+'], { third: { type: 'int', value: 'flags() + 1' } });
     expect(value('third()', play(registry).state, registry)).toBe(3);
     expect(refusal(() => extended([], { third: { type: 'int', value: '1' } }))).toMatch(/does not mark "functions\.third" open/);

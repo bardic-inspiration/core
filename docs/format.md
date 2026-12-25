@@ -1059,8 +1059,8 @@ grid a place is given in whole cells. For a ruleset with no grid, a map is
 `loadMap(registry, doc)` checks a map against a compiled ruleset and returns
 it as the plain data a host is given ([`host.md`](host.md#the-map)). Refused:
 rows of different widths, a symbol not in the legend, a size that disagrees
-with the picture or with what the ruleset allows, a cell off the map or
-given twice, an undeclared layer, a value of the wrong type, a cell that
+with the picture (a [vertical](#vertical-space) map's `levels` may be more) or
+with what the ruleset allows, a cell off the map or given twice, an undeclared layer, a value of the wrong type, a cell that
 fails a check, a place off the map, and a missing place the ruleset needs.
 
 What a cell's values mean is the ruleset's. The 5e slice gives each square a
