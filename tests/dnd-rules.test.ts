@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
-import { loadRuleset } from '../src/load.ts';
+import { loadRuleset, loadScenarioFile } from '../src/load.ts';
 import { choose, loadScenario, read as readState, until } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024');
@@ -35,7 +35,7 @@ const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: 
 /** A match on 12 by 5 squares of open ground, where the first creature listed takes its turn first if the dice say so. */
 function table(who: Who[], rolls: number[]): Match {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'rules' }, ruleset: { id: 'dnd-5e-2024', version: '0.8.0' },
+    format: 4, scenario: { id: 'rules' }, ruleset: { id: registry.id, version: registry.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 12, height: 5, levels: 1 },
     entities: [
@@ -326,5 +326,30 @@ describe('a turn', () => {
     choose(match, 'b', 'move', { to: square(3, 2) });
     expect(match.advance()!.agent).toBe('b');
     expect(value(match, 'a', 'able')).toBe(false);
+  });
+});
+
+describe('a stat block', () => {
+  const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'pack-ambush');
+  const match = new Match(registry, scenario, 1);
+  const of = (name: string, path: string) =>
+    readState(registry, scenario, match.state, `all.creature.filter(c, c.statBlock.exists(s, s.name == '${name}')).first().${path}`);
+
+  it('gives the Armor Class as its number, with no Dexterity modifier added', () => {
+    // The Guard has 16, and Dexterity 12.
+    expect(of('Guard', 'armorClass')).toBe(16);
+  });
+
+  it('gives the spellcasting ability its attack bonus and save DC come from', () => {
+    // The Priest Acolyte casts with Wisdom 14, at Challenge Rating 1/4.
+    expect(of('Priest Acolyte', 'spellAttack')).toBe(4);
+    expect(of('Priest Acolyte', 'spellDc')).toBe(12);
+  });
+
+  it('takes the Proficiency Bonus from the Challenge Rating', () => {
+    for (const [cr, bonus] of [['1/4', 2], ['4', 2], ['5', 3], ['30', 9]] as const) {
+      const one = table([{ id: 'a', at: [1, 1], fields: { cr } }, { id: 'b', at: [9, 4] }], [20, 1]);
+      expect(value(one, 'a', 'pb')).toBe(bonus);
+    }
   });
 });
