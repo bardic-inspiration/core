@@ -216,16 +216,30 @@ Nothing they work out reaches a driver.
   - `flipRate`: the fraction where leaving out the term, and its weight,
     changes which options score highest. Ties count, so making or breaking
     one is a change.
-  - `varianceShare`: the variance of the term's contribution across the
-    decision's options, over the variance of their scores, averaged over the
-    decisions whose scores differ. An option of another intent has a
-    contribution of 0. It is 0 when no decision's scores differ. It is not a
-    fraction of 1: terms that offset each other can each exceed it, and under
-    `product` a contribution is a logarithm while the score is not.
+  - `varianceShare`: how much of what moves the intent's score is this term,
+    from 0 to 1. The shares of an intent's terms add up to 1, or are all 0 when
+    none of them ever varies.
+    1. For each option of the intent, take the change in its score, active goals
+       included, when the term's part is replaced by its mean over all the
+       decisions. The part is `weight * value` under `sum`, and
+       `pow(value, weight / total)`, the factor it gives, under `product`.
+    2. Add up the squares of those changes. Each decision counts once, shared
+       equally by its options of the intent. A decision with a score that is not
+       a finite number is left out.
+    3. Divide by the same sum over all the intent's terms.
+
+    Under `sum`, with no goals, step 2 gives the variance of what the term adds.
+    Where a decision offers no other intent, the mean is that decision's own,
+    since only differences between its options can decide it. Two options that
+    score almost alike don't raise a share, because nothing is divided by the
+    variance of one decision's scores. Under `product` a veto counts for the
+    score it takes away. A term that never varies has a share of exactly 0,
+    whatever its weight. Only an intent with two or more terms can say whether
+    one dominates: a lone term that varies always has a share of 1.
 - **`ignored`** lists the terms with a `flipRate` of 0 and a `varianceShare`
   under 0.01. A term of an intent never offered is in neither list. A term
-  that is the same for every option can still matter, by deciding between its
-  intent and another.
+  that never varies can still matter, by deciding between its intent and
+  another, which its `flipRate` shows.
 - **`optionEntropy`** is the mean, over the decisions, of the Shannon entropy,
   in nats, of the draw [`select`](format.md#selection) makes: 0 where `best`
   has one top option.
