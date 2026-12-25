@@ -408,6 +408,15 @@ describe('Attunement', () => {
     expect(attuned(match)).toEqual([]);
   });
 
+  it('takes a whole Short Rest, not the end of one already under way', () => {
+    const match = bearer(['one', 'two']);
+    rule(match, 'a', 'attune', { item: 'one' });
+    rule(match, 'a', 'advanceTime', { seconds: 3540 });
+    rule(match, 'a', 'attune', { item: 'two' });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(attuned(match)).toEqual(['one']);
+  });
+
   it('is to three items at most', () => {
     const match = bearer(['one', 'two', 'three', 'four']);
     for (const id of ['one', 'two', 'three', 'four']) attune(match, id);
@@ -679,6 +688,11 @@ describe('what an item gives', () => {
     expect(signals(match, 'check.rolled').at(-1)!.total).toBe(14);
   });
 
+  it('adds its bonus to every ability check, Initiative among them, when it names none', () => {
+    const initiative = (items: string[]) => fields(bears(items), 'a').initiative;
+    expect(initiative(['stone-of-good-luck']) - initiative([])).toBe(1);
+  });
+
   it('gives Advantage on the checks it names', () => {
     expect(value(bears(['cloak-of-elvenkind']), 'a', "checkAdvantage['stealth']")).toBe(true);
   });
@@ -712,7 +726,7 @@ describe('what an item gives', () => {
     expect([value(trained, 'a', "armorTrained['heavy']"), value(trained, 'a', "weaponTrained['martial']")]).toEqual([true, true]);
   });
 
-  it('gives ranged attacks against its bearer Disadvantage', () => {
+  it('gives attacks against its bearer Disadvantage', () => {
     const match = bears(['cloak-of-displacement'], { b: { at: [8, 2], wields: ['bow'] }, rolls: [15, 1] });
     act(match, 'a', 'endTurn', {});
     const before = d20s(match);
@@ -757,5 +771,52 @@ describe('magic weapons and armor', () => {
     expect(value(match, 'a', 'armorClass')).toBe(17);
     rule(match, 'a', 'doffArmor');
     expect(value(match, 'a', 'armorClass')).toBe(12);
+  });
+});
+
+describe('what reaches no further than the rules let it', () => {
+  it('rolls no extra dice on one the hit knocks out', () => {
+    const match = duel({ wields: ['flame-tongue'] }, { fields: { hp: 1 } }, { rolls: [15, 3], entities: from('flame-tongue') });
+    attack(match, 'flame-tongue');
+    act(match, 'a', 'knockOutBlow', {});
+    expect([fields(match, 'b').hp, value(match, 'b', 'unconscious'), signals(match, 'wound.incoming').length]).toEqual([1, true, 1]);
+  });
+
+  it('leaves one a Push moves where the Push put it, not where it was stepping', () => {
+    const match = duel({ at: [4, 2] }, { ...master('warhammer'), at: [3, 2] }, { rolls: [10, 1] });
+    act(match, 'a', 'move', { to: { x: 5, y: 2, z: 0 } });
+    act(match, 'b', 'opportunityAttack', { weapon: 'warhammer', target: 'a' });
+    act(match, 'b', 'pushTarget', { target: 'a' });
+    expect([fields(match, 'a').pos, fields(match, 'a').movement]).toEqual([{ x: 6, y: 2, z: 0 }, 30]);
+  });
+
+  it('gives a Cleave no one who charmed the attacker', () => {
+    const match = table([
+      { id: 'a', ...master('greataxe') },
+      { id: 'b', at: [2, 2], fields: { hitDice: 20 } },
+      { id: 'c', at: [2, 3], side: 'b', fields: { hitDice: 20 } },
+    ], { entities: from('greataxe'), rolls: [10, 6] });
+    inflict(match, 'a', 'charmed', 'c');
+    attack(match, 'greataxe');
+    expect(offers(match)).not.toContain('cleaveAttack');
+  });
+
+  it('offers no ranged attack of a stat block as an Opportunity Attack', () => {
+    const spit = { id: 'spit', kind: 'attack', fields: { name: 'Spit', die: 6, damageType: 'acid', ranged: true, range: 30, longRange: 60 } };
+    const match = table([{ id: 'a' }, { id: 'b', fields: { statBlock: ['hound'] } }], { blocks: [spit, ...BITE], links: [...FANGS, { rel: 'strikes', from: 'hound', to: 'spit' }] });
+    act(match, 'a', 'move', { to: { x: 0, y: 2, z: 0 } });
+    expect(match.request().options.filter((o) => o.intent === 'opportunityStrike').map((o) => o.params.attack)).toEqual(['fang']);
+  });
+
+  it('makes the Light extra attack with a second of a kind only once it is in hand', () => {
+    const match = duel({ wields: ['dagger'], fields: { extra: ['dagger'], stowed: ['dagger'] } }, {}, { rolls: [10, 1] });
+    attack(match, 'dagger');
+    expect(offers(match)).not.toContain('offHandAttack');
+    act(match, 'a', 'draw', { weapon: 'dagger' });
+    expect(offers(match)).toContain('offHandAttack');
+  });
+
+  it('refuses a second copy of a weapon it does not carry', () => {
+    expect(() => duel({ wields: ['club'], fields: { extra: ['mace'] } })).toThrow(/a second copy is of a weapon it carries/);
   });
 });

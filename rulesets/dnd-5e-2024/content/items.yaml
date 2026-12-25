@@ -23,7 +23,7 @@ entries:
     fields: { name: Cloak of Elvenkind, attunement: true, checkAdvantage: [stealth] }
   stone-of-good-luck:
     kind: item
-    fields: { name: Stone of Good Luck, attunement: true, saveBonus: 1, checkBonus: 1, checkBonusSkills: [acrobatics, animalHandling, arcana, athletics, deception, history, insight, intimidation, investigation, medicine, nature, perception, performance, persuasion, religion, sleightOfHand, stealth, survival] }
+    fields: { name: Stone of Good Luck, attunement: true, saveBonus: 1, checkBonus: 1 }
   gloves-of-thievery:
     kind: item
     fields: { name: Gloves of Thievery, grantsSkills: [sleightOfHand] }
@@ -32,7 +32,7 @@ entries:
     fields: { name: Soldier's Sigil, attunement: true, grantsArmor: [heavy], grantsWeapons: [martial] }
   cloak-of-displacement:
     kind: item
-    fields: { name: Cloak of Displacement, attunement: true, hampersRanged: true }
+    fields: { name: Cloak of Displacement, attunement: true, hampersAttacks: true }
   adamant-bracer:
     kind: item
     fields: { name: Bracer of Turning, reducesTypes: [bludgeoning, piercing, slashing], reducesDie: 4 }

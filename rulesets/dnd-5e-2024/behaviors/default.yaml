@@ -41,6 +41,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
 
@@ -80,6 +85,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -125,6 +135,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -176,6 +191,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
 
@@ -205,6 +225,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
     goals:
@@ -250,6 +275,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
 
@@ -307,6 +337,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
 
@@ -350,6 +385,11 @@ behaviors:
       pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
       draw: -1
       stow: -1
+      offHandAttack: 90
+      cleaveAttack: 100
+      pushTarget: 1
+      donShield: -1
+      doffShield: -1
       extinguish: 120
       firstAid: 90
     goals:

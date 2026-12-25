@@ -176,7 +176,7 @@ reports:
       fired: "list<string>"
       lightWith: string
       lightThrown: bool
-      extra: "list<string>"
+      pairs: "list<string>"
       grabs: int
       offHanded: bool
       mounted: bool
@@ -326,7 +326,7 @@ procedures:
           - each: own
             in: who.attacks
             do:
-              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: own.reach, maxRange: "own.ranged ? own.longRange : own.reach" } }
+              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: "own.ranged ? 0 : own.reach", maxRange: "own.ranged ? own.longRange : own.reach" } }
           - observe:
               to: who
               report: known
@@ -376,7 +376,7 @@ procedures:
             fired: who.fired
             lightWith: who.lightWith
             lightThrown: who.lightThrown
-            extra: who.extra
+            pairs: "who.held.filter(w, 1 + who.extra.filter(i, i == w.id).size() - who.stowed.filter(i, i == w.id).size() >= 2).map(w, w.id)"
             grabs: who.grabs
             offHanded: who.offHanded
             mounted: who.mounted
@@ -462,7 +462,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            unwieldy || (ranged && target.activeItems.exists(i, i.hampersRanged)) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || (target.invisible && !attacker.seesInvisible)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
@@ -610,12 +610,14 @@ procedures:
           - emit: attack.hit
             with: { attacker: attacker, target: target, weapon: weapon, critical: critical }
           - set: { game.melee: "!ranged" }
-          - let: { before: "target.hp + target.tempHp" }
+          - let: { before: "target.hp + target.tempHp", down: target.unconscious }
           - call: harm
             with: { by: attacker, target: target, amount: "damage + extra + added", damageType: weapon.damageType }
-          - if: "weapon.extraDice > 0 && !target.defeated && (weapon.extraAgainst.size() == 0 || target.ownCreatureType in weapon.extraAgainst)"
+          # Knocking it out spares it the whole hit, the extra dice among it.
+          - if: "weapon.extraDice > 0 && !target.defeated && !(target.unconscious && !down) && (weapon.extraAgainst.size() == 0 || target.ownCreatureType in weapon.extraAgainst)"
             then:
               - roll: { as: magic, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
+              - set: { game.melee: "!ranged" }
               - call: harm
                 with: { by: attacker, target: target, amount: magic, damageType: weapon.extraType }
           - let: { wounded: "target.hp + target.tempHp < before" }
@@ -655,7 +657,8 @@ procedures:
                   second: >-
                     all.creature.filter(c, c.id != target.id && c.side != attacker.side && !c.defeated
                       && distance(c.pos, target.pos) <= 5 && distance(c.pos, attacker.pos) <= weapon.meleeReach
-                      && attacker.sees.exists(s, s.id == c.id)).map(c, c.id)
+                      && attacker.sees.exists(s, s.id == c.id)
+                      && !attacker.effects.exists(e, e.condition == 'charmed' && 'charmed' in attacker.conditions && e.source == c)).map(c, c.id)
               - if: "second.size() > 0 && !attacker.defeated"
                 then:
                   - observe: { to: attacker, report: cleavable, key: "'cleave'", with: { who: second, weapon: weapon.id } }
@@ -743,6 +746,7 @@ intents:
         !reports.contact.exists(c, c.key in reports.me[0].fields.fears
           && distance(to, c.fields.pos) < distance(reports.me[0].fields.pos, c.fields.pos))
     effects:
+      - let: { from: actor.pos }
       - each: foe
         in: >-
           all.creature.filter(c, !actor.disengaged && c.side != actor.side && c.able && c.reaction > 0 && c.reach > 0
@@ -759,7 +763,8 @@ intents:
                   agent: foe
                   offer: [reaction]
               - withdraw: { to: foe, report: leaving, key: "'leaving'" }
-      - if: "!actor.defeated"
+      # One moved by the attack, as by a Push, is no longer where the step began.
+      - if: "!actor.defeated && actor.pos == from"
         then:
           - set: { actor.pos: to, actor.movement: "actor.movement - tables.squareCost[cellAt(to).terrain] - (actor.prone ? 5 : 0)" }
       - call: refresh
@@ -844,7 +849,7 @@ intents:
         in: >-
           all.weapon.filter(w, reports.me[0].fields.able && w.id in reports.known[0].fields.weapons && 'light' in w.properties
             && reports.me[0].fields.lightWith != ''
-            && (w.id != reports.me[0].fields.lightWith || reports.me[0].fields.lightThrown || w.id in reports.me[0].fields.extra))
+            && (w.id != reports.me[0].fields.lightWith || reports.me[0].fields.lightThrown || w.id in reports.me[0].fields.pairs))
       target:
         type: string
         contact: contact

@@ -70,6 +70,7 @@ kinds:
       - { that: "self.ac >= 1", message: a creature has an Armor Class }
       - { that: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed)).size() <= 1", message: a creature wears at most one suit of armor }
       - { that: "self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed)).size() <= 1", message: a creature wields at most one Shield }
+      - { that: "self.extra.all(i, self.wields.exists(w, w.id == i))", message: a second copy is of a weapon it carries }
       - { that: "self.stowed.all(i, self.wields.exists(w, w.id == i) && self.stowed.filter(j, j == i).size() <= 1 + self.extra.filter(j, j == i).size())", message: a creature stows only what it carries }
       - { that: "self.hands + (self.shieldHeld ? 1 : 0) <= 2", message: "two hands hold at most two things, a Shield among them" }
       - { that: "self.attuned.size() <= 3", message: a creature is attuned to at most three items }
@@ -245,7 +246,7 @@ kinds:
       acBonus: { type: int, default: 0 }
       saveBonus: { type: int, default: 0 }
       checkBonus: { type: int, default: 0 }
-      checkBonusSkills: { type: list<skill>, default: [] }
+      checkBonusSkills: { type: list<skill>, default: [], doc: "The skills whose checks `checkBonus` adds to, or every ability check when empty." }
       checkAdvantage: { type: list<skill>, default: [] }
       resists: { type: list<damageType>, default: [] }
       immune: { type: list<damageType>, default: [] }
@@ -260,7 +261,7 @@ kinds:
       raisesTo: { type: int, default: 20 }
       reducesTypes: { type: list<damageType>, default: [], doc: Damage types it takes some of away from. }
       reducesDie: { type: int, default: 0, doc: "The die rolled for how much, or 0 for none." }
-      hampersRanged: { type: bool, default: false, doc: Ranged attack rolls against its bearer have Disadvantage. }
+      hampersAttacks: { type: bool, default: false, doc: Attack rolls against its bearer have Disadvantage. }
 
   effect:
     fields:
@@ -277,7 +278,7 @@ reactions:
       - let:
           bonus: >-
             bonus + ([0] + roller.activeItems.map(i,
-              test == 'save' ? i.saveBonus : i.checkBonusSkills.exists(s, s in skills) ? i.checkBonus : 0)).sum()
+              test == 'save' ? i.saveBonus : (i.checkBonusSkills.size() == 0 || i.checkBonusSkills.exists(s, s in skills)) ? i.checkBonus : 0)).sum()
   - on: wound.incoming
     doc: An item that takes some of a hit away.
     do:
@@ -393,8 +394,10 @@ intents:
     effects:
       - if: "actor.holds.exists(i, i.id == item)"
         then:
+          # A rest already under way can't be spent on it.
+          - let: { idle: "actor.resting == 'none'" }
           - call: beginRest
             with: { creature: actor, kind: "'short'" }
-          - if: "actor.resting == 'short'"
+          - if: "idle && actor.resting == 'short'"
             then:
               - set: { actor.focus: item }
