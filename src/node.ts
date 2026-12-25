@@ -18,7 +18,7 @@ import type { SpaceMap } from './lib/functions.ts';
 import { extensionsLoaded, loadContent, type ContentLibrary } from './runtime/content.ts';
 import { loadMap } from './runtime/map.ts';
 import { loadScenario } from './runtime/export.ts';
-import { waitsForCharacter, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
+import { waitsForEntrant, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
 import type { MainToWorkerMessage, WorkerInitData, WorkerToMainMessage } from './worker.ts';
 
@@ -49,11 +49,11 @@ export interface LoadProjectOptions {
   host?: ScenarioOptions['host'];
 }
 
-/** A scenario with character slots, which loads once it is given what fills them. */
+/** A scenario with slots, which loads once it is given what fills them. */
 export interface SlottedScenario {
   doc: ScenarioDoc;
   /** Loads it with the project's maps, content and host, and an export for each slot, by name. */
-  load(characters: Record<string, ExportDoc>): Scenario;
+  load(entrants: Record<string, ExportDoc>): Scenario;
 }
 
 /** A compiled ruleset directory: registry, behaviors, content, maps by id, and scenarios by id. */
@@ -62,7 +62,7 @@ export interface Project {
   behaviors: Behaviors;
   maps: Record<string, SpaceMap>;
   scenarios: Record<string, Scenario>;
-  /** The scenarios with character slots, by id. */
+  /** The scenarios with slots, by id. */
   slotted: Record<string, SlottedScenario>;
   content: ContentLibrary;
 }
@@ -163,15 +163,15 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   const scenarios: Record<string, Scenario> = {};
   const slotted: Record<string, SlottedScenario> = {};
   for (const rawScenario of Object.values(docs.scenarios)) {
-    const load = (characters?: Record<string, ExportDoc>) =>
-      loadScenario(registry, rawScenario, { maps: rawMapsById, content, host: options.host, ...(characters ? { characters } : {}) });
+    const load = (entrants?: Record<string, ExportDoc>) =>
+      loadScenario(registry, rawScenario, { maps: rawMapsById, content, host: options.host, ...(entrants ? { entrants } : {}) });
     let scenario: Scenario | undefined;
     try {
       scenario = load();
     } catch (error) {
       if (!(error instanceof CompileError)) throw error;
-      // Empty slots are all that may be wrong with a scenario that waits for its characters.
-      const issues = error.issues.filter((issue) => !waitsForCharacter(issue));
+      // Empty slots are all that may be wrong with a scenario that waits for its entrants.
+      const issues = error.issues.filter((issue) => !waitsForEntrant(issue));
       if (issues.length > 0) throw new CompileError(issues);
     }
     const doc = rawScenario as ScenarioDoc;

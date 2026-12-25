@@ -491,8 +491,8 @@ export interface ExportedEntity {
   built?: { step: number; id: string };
 }
 
-/** What fills a slot: a character, then the entities that came with it. */
-export interface Party {
+/** What fills a slot: an entrant, then the entities that came with it. */
+export interface Entrant {
   entities: ExportedEntity[];
   /** Between the entities, or from one to a shared entity. */
   links: { rel: string; from: string; to: string }[];
@@ -502,12 +502,12 @@ export interface Party {
 export interface BuildStep {
   scenario: ScenarioDoc;
   /** By slot name. What is in them was built by earlier steps of the same list. Absent when the scenario has no slots. */
-  characters?: Record<string, Party>;
+  entrants?: Record<string, Entrant>;
   log: GameEvent[];
 }
 
 /** Entities that have left their match, with how they were built. Plain data, written by `exportEntities`. */
-export interface ExportDoc extends Party {
+export interface ExportDoc extends Entrant {
   format: number;
   /** What the match was played with: the ruleset, and the ids of the extensions. */
   export: { ruleset: { id: string; version: string }; extensions: string[] };
@@ -526,7 +526,7 @@ export interface ScenarioDoc {
   game?: Record<string, unknown>;
   /** Each gives its own `kind`, or is placed `from` a content entry, whose fields its own are laid over. */
   entities?: { id?: string; kind?: string; from?: string; fields?: Record<string, unknown> }[];
-  /** The places that characters fill, by name. */
+  /** The places that entrants fill, by name. */
   slots?: Record<string, { kind: string; fields?: Record<string, unknown> }>;
   links?: { rel: string; from: string; to: string }[];
   /** End conditions belong to the scenario. The first that holds ends the match. */

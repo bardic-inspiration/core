@@ -38,7 +38,7 @@ export function instantiate(
 
 /**
  * The id core gives a new entity of `kind`. A public kind's counts its own kind alone, so a creation nobody can
- * see never moves the id of one everybody can. Any other kind, count every creation. A character brings the ids
+ * see never moves the id of one everybody can. Any other kind, count every creation. An entrant brings the ids
  * another match gave, so a number already taken is passed over, as is one in `kept`.
  */
 export function newEntityId(registry: Registry, state: State, kind: string, kept?: ReadonlySet<string>): string {
