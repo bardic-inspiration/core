@@ -2,7 +2,7 @@
 # along on a teleport. Each acts on `spell.aimed`, so a spell's content says what it does and no part changes.
 format: 4
 module: { id: spell-move, title: Spells and movement }
-ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: [core, equipment, combat, magic, gear]
 
 enums:

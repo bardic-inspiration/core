@@ -13,13 +13,23 @@ const content = readContent(registry, 'dnd-5e-2024');
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', ...more } });
+/** Stands in for a Paladin and a Warlock, whose classes add their levels to the composed values these do. */
+const classed = withModule({
+  requires: ['core', 'magic'],
+  kinds: {
+    creature: {
+      fields: { halfLevels: { type: 'int', default: 0 }, pactLevels: { type: 'int', default: 0 } },
+      derived: { halfCasterLevel: { sources: { test: 'self.halfLevels' } }, pactLevel: { sources: { test: 'self.pactLevels' } } },
+    },
+  },
+});
 const item = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: 'item', fields: { name: id, ...more } });
 const holds = (from: string, to: string) => ({ rel: 'holds', from, to });
 
 /** `a`, who knows `spells`, and `b` four squares off. `a` goes first and `rolls` follow Initiative. */
 function duel(spells: Record<string, unknown>[], a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table & { rolls?: number[] } = {}): Match {
   return table([
-    { id: 'a', at: [1, 2], knows: spells.map((one) => one.id as string), fields: { fullCasterLevels: 5 }, ...a },
+    { id: 'a', at: [1, 2], knows: spells.map((one) => one.id as string), fields: { castsAs: 5 }, ...a },
     { id: 'b', at: [5, 2], ...b },
   ], { ...more, entities: [...spells, ...(more.entities ?? [])] });
 }
@@ -57,7 +67,7 @@ describe('components', () => {
     expect(casts(material)).toBe(false);
     expect(carrying(item('p', { pouch: true }))).toBe(true);
     expect(carrying(item('p', { pouch: true }), { wields: ['club', 'bow'] })).toBe(false);
-    expect(casts(material, { fields: { fullCasterLevels: 5, noMaterial: true } })).toBe(true);
+    expect(casts(material, { fields: { castsAs: 5, noMaterial: true } })).toBe(true);
     expect(carrying(item('own', { componentFor: 's' }))).toBe(true);
   });
 
@@ -65,7 +75,7 @@ describe('components', () => {
     // A class module adds the source; this one takes the class from a tag.
     const reg = withModule({ requires: ['core', 'equipment'], kinds: { creature: { derived: { classed: { sources: { tagged: 'c in self.tags' } } } } } });
     const focus = item('f', { focusFor: ['wizard'] });
-    const as = (tag: string) => casts({ material: true }, { fields: { fullCasterLevels: 5, tags: [tag] } }, { reg, entities: [focus], links: [holds('a', 'f')] });
+    const as = (tag: string) => casts({ material: true }, { fields: { castsAs: 5, tags: [tag] } }, { reg, entities: [focus], links: [holds('a', 'f')] });
     expect([as('wizard'), as('cleric')]).toEqual([true, false]);
   });
 
@@ -121,22 +131,22 @@ describe('range and targets', () => {
 describe('spell slots', () => {
   it('come from the Multiclass Spellcaster table by caster level', () => {
     const at = (more: Record<string, unknown>) => left(table([{ id: 'a', fields: more }, { id: 'b' }]));
-    expect(at({ fullCasterLevels: 1 })).toEqual([2, 0, 0, 0, 0]);
-    expect(at({ fullCasterLevels: 9 })).toEqual([4, 3, 3, 3, 1]);
+    expect(at({ castsAs: 1 })).toEqual([2, 0, 0, 0, 0]);
+    expect(at({ castsAs: 9 })).toEqual([4, 3, 3, 3, 1]);
   });
 
   it('count half of the Paladin and Ranger levels together, rounded up', () => {
-    const level = (full: number, half: number) => value(table([{ id: 'a', fields: { fullCasterLevels: full, halfCasterLevels: half } }, { id: 'b' }]), 'a', 'casterLevel');
+    const level = (full: number, half: number) => value(table([{ id: 'a', fields: { castsAs: full, halfLevels: half } }, { id: 'b' }], { reg: classed }), 'a', 'casterLevel');
     expect([level(0, 2), level(3, 4), level(0, 1)]).toEqual([1, 5, 1]);
   });
 
   it('are offered from Pact Magic and from Spellcasting at the same level', () => {
-    const match = duel([spell('s')], { fields: { fullCasterLevels: 3, warlockLevels: 3 } });
+    const match = duel([spell('s')], { fields: { castsAs: 3, pactLevels: 3 } }, {}, { reg: classed });
     expect(options(match).map((o) => `${o.slot}/${o.pool}`)).toEqual(['1/slot', '2/slot', '2/pact']);
   });
 
   it('give back Pact Magic slots on a Short Rest, and every slot on a Long one', () => {
-    const match = duel([spell('s')], { fields: { fullCasterLevels: 1, warlockLevels: 2, slotsSpent: { 1: 2 }, pactSpent: 2 } });
+    const match = duel([spell('s')], { fields: { castsAs: 1, pactLevels: 2, slotsSpent: { 1: 2 }, pactSpent: 2 } }, {}, { reg: classed });
     rule(match, 'a', 'shortRest');
     expect([left(match)[0], value(match, 'a', 'pactLeft')]).toEqual([0, 2]);
     rule(match, 'a', 'longRest');
@@ -161,7 +171,7 @@ describe('spell slots', () => {
 
   it('are not spent by a cantrip, whose damage grows at levels 5, 11 and 17', () => {
     const dice = (level: number) => {
-      const match = duel([spell('s', { level: 0, dice: 1 })], { fields: { fullCasterLevels: level } }, {}, { rolls: [1, 1, 1, 1, 1] });
+      const match = duel([spell('s', { level: 0, dice: 1 })], { fields: { castsAs: level } }, {}, { rolls: [1, 1, 1, 1, 1] });
       act(match, 'a', 'cast', { spell: 's', slot: 0 });
       return lost(match, 'b');
     };
@@ -171,7 +181,7 @@ describe('spell slots', () => {
 
 describe('preparation', () => {
   const known = () => [spell('x'), spell('y'), spell('z'), spell('c', { level: 0 })];
-  const caster = () => table([{ id: 'a', knows: ['x'], fields: { fullCasterLevels: 1, preparedMax: 1 } }, { id: 'b', at: [3, 2] }], {
+  const caster = () => table([{ id: 'a', knows: ['x'], fields: { castsAs: 1, preparedMax: 1 } }, { id: 'b', at: [3, 2] }], {
     entities: known(),
     links: [...['x', 'y', 'z', 'c'].map((to) => ({ rel: 'learned', from: 'a', to })), { rel: 'always', from: 'a', to: 'z' }],
   });
@@ -196,7 +206,7 @@ describe('preparation', () => {
 
 describe('the parts of a spell', () => {
   it('asks where each further ray goes, one at a time', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 3 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
       { entities: [spell('s', { form: 'attack', count: 2, dice: 1 })], rolls: [15, 3, 15, 4] });
     act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
     act(match, 'a', 'aim', { target: 'c' });
@@ -204,7 +214,7 @@ describe('the parts of a spell', () => {
   });
 
   it('strikes together the darts sent at one creature', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 1 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
       { entities: [spell('s', { form: 'darts', count: 3, dice: 1, die: 4, flat: 1 })], rolls: [1, 1, 4] });
     act(match, 'a', 'cast', { spell: 's', target: 'b' });
     act(match, 'a', 'aim', { target: 'c' });
@@ -331,7 +341,7 @@ describe('areas of effect', () => {
   /** Who of `places` each offered point catches, for a Sphere of 10 feet, on open ground. */
   it('offers one point for each set of creatures that any point in range would catch', () => {
     const places: [number, number][] = [[1, 1], [6, 2], [8, 3], [9, 7], [6, 6], [3, 8]];
-    const match = table(places.map((at, i) => ({ id: `c${i}`, at, knows: i === 0 ? ['s'] : [], fields: i === 0 ? { fullCasterLevels: 5 } : {} })),
+    const match = table(places.map((at, i) => ({ id: `c${i}`, at, knows: i === 0 ? ['s'] : [], fields: i === 0 ? { castsAs: 5 } : {} })),
       { space: { width: 12, height: 10, levels: 1 }, entities: [spell('s', { form: 'area', shape: 'sphere', size: 10, range: 40 })] });
     const caught = (x: number, y: number) => places.map((p, i) => (Math.max(Math.abs(p[0] - x), Math.abs(p[1] - y)) <= 2 ? i : '')).join('');
     const every = new Set<string>();
@@ -361,7 +371,7 @@ describe('areas of effect', () => {
   it.each(['cone', 'line'] as const)('offers one direction for each set of creatures that any cell within a %s’s length would catch', (shape) => {
     const places = [[2, 2, 0], [6, 3, 0], [9, 4, 1], [10, 9, 0], [5, 9, 2], [2, 8, 0], [8, 6, 0]];
     const size = 6;
-    const match = table(places.map((at, i) => ({ id: `c${i}`, at: at as At, knows: i === 0 ? ['s'] : [], fields: i === 0 ? { fullCasterLevels: 5 } : {} })),
+    const match = table(places.map((at, i) => ({ id: `c${i}`, at: at as At, knows: i === 0 ? ['s'] : [], fields: i === 0 ? { castsAs: 5 } : {} })),
       { space: { width: 14, height: 12, levels: 3 }, entities: [spell('s', { form: 'area', shape, size: size * 5, reach: 'self' })] });
     const from = places[0];
     const caught = (aim: { x: number; y: number; z: number }) =>
@@ -375,7 +385,7 @@ describe('areas of effect', () => {
 
   it.each([['east', [9, 6]], ['west', [2, 6]], ['south', [6, 9]], ['north', [6, 2]]])(
     'starts a Line from any side of a Large caster’s space, here the %s, and leaves the caster out', (_, at) => {
-      const match = table([{ id: 'a', at: [5, 5], knows: ['s'], fields: { fullCasterLevels: 5, size: 'large' } }, { id: 'b', at: at as At }],
+      const match = table([{ id: 'a', at: [5, 5], knows: ['s'], fields: { castsAs: 5, size: 'large' } }, { id: 'b', at: at as At }],
         { space: { width: 14, height: 14, levels: 3 }, rolls: [1, 1, 1], entities: [spell('s', { form: 'area', shape: 'line', size: 15, reach: 'self' })] });
       // Straight out from the far column or row, which no line from the space's first cell runs along.
       const straight = { x: at[0] === 6 ? 6 : at[0], y: at[1] === 6 ? 6 : at[1], z: 0 };
@@ -401,7 +411,7 @@ describe('areas of effect', () => {
   });
 
   it('does not name to the caster a creature it does not know of, and still catches it', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 }, has: 'blinded' }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2] }], {
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 1 }, has: 'blinded' }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2] }], {
       rolls: [1, 1, 1, 1],
       entities: [spell('s', { form: 'area', shape: 'emanation', size: 10, reach: 'self', chooses: true }), { id: 'deaf', kind: 'effect', fields: { condition: 'deafened', source: 'a' } }],
       links: [{ rel: 'affects', from: 'deaf', to: 'a' }],
@@ -413,7 +423,7 @@ describe('areas of effect', () => {
   });
 
   it('spares whom the caster chooses, where the spell lets it', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [2, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 1 } }, { id: 'b', at: [2, 2] }],
       { entities: [spell('s', { form: 'area', shape: 'emanation', size: 10, reach: 'self', chooses: true })] });
     act(match, 'a', 'castAt', { spell: 's' });
     act(match, 'a', 'include', { take: false });
@@ -426,14 +436,14 @@ describe('teleporting', () => {
 
   it('puts a creature in the nearest free space when another it could not see is there', () => {
     const space = { legend: { '.': { terrain: 'open' }, f: { obscure: 'heavy' } }, rows: [['.....f..']] };
-    const match = table([{ id: 'a', at: [0, 0], knows: ['s'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [5, 0], has: 'invisible' }],
+    const match = table([{ id: 'a', at: [0, 0], knows: ['s'], fields: { castsAs: 1 } }, { id: 'b', at: [5, 0], has: 'invisible' }],
       { space, entities: [step, { id: 'deaf', kind: 'effect', fields: { condition: 'deafened', source: 'a' } }], links: [{ rel: 'affects', from: 'deaf', to: 'a' }] });
     act(match, 'a', 'castStep', { to: cell(5, 0) });
     expect([4, 6]).toContain(fields(match, 'a').pos.x);
   });
 
   it('leaves a grapple behind and takes what the creature carries', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 1 }, wields: ['club'] }, { id: 'b', at: [2, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 1 }, wields: ['club'] }, { id: 'b', at: [2, 2] }],
       { entities: [step, { id: 'grip', kind: 'effect', fields: { condition: 'grappled', source: 'b', dc: 13 } }], links: [{ rel: 'affects', from: 'grip', to: 'a' }] });
     act(match, 'a', 'castStep', { to: cell(6, 2) });
     expect([condition(match, 'a', 'grappled'), (value(match, 'a', 'wields') as unknown[]).length]).toEqual([false, 1]);
@@ -445,7 +455,7 @@ describe('a spell with a rule of its own', () => {
 
   it('builds on the parts in a module of its own: Ice Knife bursts whether it hits or not', () => {
     for (const [attack, piercing] of [[15, 5], [2, 0]]) {
-      const match = table([{ id: 'a', at: [1, 2], knows: ['ice-knife'], fields: { fullCasterLevels: 3, noMaterial: true } }, { id: 'b', at: [5, 2] }, { id: 'c', at: [6, 2] }],
+      const match = table([{ id: 'a', at: [1, 2], knows: ['ice-knife'], fields: { castsAs: 3, noMaterial: true } }, { id: 'b', at: [5, 2] }, { id: 'c', at: [6, 2] }],
         { entities: knife, rolls: attack > 10 ? [attack, piercing, 1, 1, 1, 1, 1] : [attack, 1, 1, 1, 1, 1] });
       act(match, 'a', 'cast', { spell: 'ice-knife', slot: 2, target: 'b' });
       expect([lost(match, 'b'), lost(match, 'c')]).toEqual([piercing + 3, 3]);
@@ -481,7 +491,7 @@ describe('a casting', () => {
   });
 
   it('enlarges its area with a higher slot where it says so', () => {
-    const match = table([{ id: 'a', at: [0, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [6, 2] }, { id: 'c', at: [9, 2] }],
+    const match = table([{ id: 'a', at: [0, 2], knows: ['s'], fields: { castsAs: 3 } }, { id: 'b', at: [6, 2] }, { id: 'c', at: [9, 2] }],
       { entities: [spell('s', { form: 'area', shape: 'sphere', size: 5, sizePerLevel: 5, range: 60 })] });
     const both = (slot: number) => options(match, 'castAt').some((o) => o.slot === slot && o.mark === 'b'
       && [6, 9].every((x) => Math.abs(o.at.x - x) <= slot));
@@ -504,7 +514,7 @@ describe('a casting, its reactions and its targets', () => {
 
   it('counters with a cast a day after a slot has been spent that turn', () => {
     const counter = spell('c', { level: 3, form: 'counter', time: 'reaction', save: 'con' });
-    const match = duel([spell('s'), counter], { fields: { fullCasterLevels: 5, perDay: { c: 1 } } }, { knows: ['c'], fields: { fullCasterLevels: 5 } }, { rolls: [1, 1, 1, 1, 1] });
+    const match = duel([spell('s'), counter], { fields: { castsAs: 5, perDay: { c: 1 } } }, { knows: ['c'], fields: { castsAs: 5 } }, { rolls: [1, 1, 1, 1, 1] });
     act(match, 'a', 'cast', { spell: 's', slot: 1 });
     act(match, 'b', 'counterspell', { spell: 'c', caster: 'a' });
     expect(options(match, 'counterspell').map((o) => o.pool)).toEqual(['free']);
@@ -517,7 +527,7 @@ describe('a casting, its reactions and its targets', () => {
   });
 
   it('aims a further ray by what the last one did', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [4, 2], fields: { hp: 1 } }, { id: 'c', at: [5, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 3 } }, { id: 'b', at: [4, 2], fields: { hp: 1 } }, { id: 'c', at: [5, 2] }],
       { entities: [spell('s', { form: 'attack', count: 2, dice: 1 })], rolls: [15, 3] });
     act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
     expect((match.experience('a').reports.contact as { key: string; fields: { hp: number } }[]).find((one) => one.key === 'b')!.fields.hp).toBe(0);
@@ -530,7 +540,7 @@ describe('a casting, its reactions and its targets', () => {
   });
 
   it('asks for no more targets once the caster stops', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 3 } }, { id: 'b', at: [4, 2] }, { id: 'c', at: [5, 2] }],
       { entities: [spell('s', { form: 'attack', count: 3, dice: 1 })], rolls: [15, 3, 15, 3, 15, 3] });
     act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
     act(match, 'a', 'stopAiming');

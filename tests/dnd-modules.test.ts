@@ -23,7 +23,7 @@ const upTo = (listed: string[]) => {
 describe('the modules of dnd-5e-2024', () => {
   it('each require what the spec says', () => {
     expect(Object.fromEntries(Object.entries(modules).map(([id, doc]) => [id, doc.requires ?? []]))).toEqual({
-      core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'], lasting: ['core', 'equipment', 'combat', 'magic'], zones: ['core', 'equipment', 'combat', 'magic', 'lasting'], summons: ['core', 'equipment', 'combat', 'magic', 'lasting'], gear: ['core', 'equipment', 'combat', 'magic'],
+      core: [], equipment: ['core'], combat: ['core', 'equipment'], magic: ['core', 'equipment', 'combat'], characters: ['core', 'equipment', 'combat', 'magic'], lasting: ['core', 'equipment', 'combat', 'magic'], zones: ['core', 'equipment', 'combat', 'magic', 'lasting'], summons: ['core', 'equipment', 'combat', 'magic', 'lasting'], gear: ['core', 'equipment', 'combat', 'magic'],
       trade: ['core', 'equipment', 'combat', 'magic', 'gear'], toolbox: ['core', 'equipment', 'combat', 'magic', 'gear'],
       'ice-knife': ['core', 'equipment', 'combat', 'magic'],
       'item-spells': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade'], 'spell-move': ['core', 'equipment', 'combat', 'magic', 'gear'], revival: ['core', 'equipment', 'combat', 'magic', 'toolbox'],

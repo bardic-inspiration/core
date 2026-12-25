@@ -3,7 +3,7 @@
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: dnd-5e-2024, version: 0.19.0 }
+ruleset: { id: dnd-5e-2024, version: 0.20.0 }
 requires: []
 
 uses:
@@ -11,10 +11,7 @@ uses:
     with:
       kind: creature
       name: hp
-      # Average hit points: Hit Dice at their average, rounded down, plus Constitution.
-      max: >-
-        max(0, max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.ownConMod)
-          - self.hpDrain) + self.hpBoost
+      max: "max(0, self.hpFromDice - self.hpDrain) + self.hpBoost"
 
 enums:
   ability: [str, dex, con, int, wis, cha]
@@ -29,6 +26,7 @@ enums:
     [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead]
   material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
   restKind: [none, short, long]
+  hitDie: [d4, d6, d8, d10, d12, d20]
   shapeKind: [wildShape, polymorph]
   sense: [none, sight, hearing]
   # When a lasting effect ends by itself.
@@ -43,6 +41,8 @@ enums:
 tables:
   # Hit Die by creature size.
   hitDie: { tiny: 4, small: 6, medium: 8, large: 10, huge: 12, gargantuan: 20 }
+  dieSides: { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20 }
+  dieOfSize: { tiny: d4, small: d6, medium: d8, large: d10, huge: d12, gargantuan: d20 }
   sizeRank: { tiny: 0, small: 1, medium: 2, large: 3, huge: 4, gargantuan: 5 }
   # Proficiency Bonus by Challenge Rating.
   proficiencyByCr:
@@ -194,6 +194,8 @@ kinds:
       hpDrain: { type: int, default: 0, carry: true, doc: How far its Hit Point maximum is reduced. }
       abilityDrain: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true }
       hitDiceSpent: { type: int, default: 0, carry: true }
+      hitDiceSpentBy: { type: "map<string,int>", default: {}, carry: true, doc: "How many of its spent Hit Point Dice are of each size." }
+      building: { type: bool, default: false, carry: true, doc: "Is being made or levelled up, in a scenario that builds, in place of a fight." }
       diedAt: { type: int, default: 0, carry: true, doc: "The `game.time` it died at." }
       dead: { type: bool, default: false, carry: true }
       fallsAtZero:
@@ -416,6 +418,28 @@ kinds:
       noRestRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: A Long Rest restores no Hit Points or Exhaustion. }
       travelHourCost: { type: int, combine: sum, sources: { hour: "1" }, doc: How many hours each hour of travel counts as. }
       hitDiceLeft: { type: int, value: "self.ownHitDice - self.hitDiceSpent" }
+      leveled: { type: bool, combine: any, sources: { none: "false" }, doc: "Has its Hit Dice from class levels, as a module that gives them says." }
+      hpFromDice:
+        type: int
+        combine: sum
+        doc: >-
+          What its Hit Dice and Constitution make its Hit Point maximum: a monster's at their average, rounded down. A
+          character's come from its levels, which a module above adds.
+        sources:
+          monster: >-
+            self.leveled ? 0
+              : max(1, floorDiv(self.ownHitDice * (tables.hitDie[self.ownSize] + 1), 2) + self.ownHitDice * self.ownConMod)
+      hitDicePool:
+        type: "map<hitDie,int>"
+        each: d
+        combine: sum
+        doc: Its Hit Point Dice of each size.
+        sources:
+          size: "!self.leveled && tables.dieOfSize[self.ownSize] == d ? self.ownHitDice : 0"
+      hitDiceLeftBy:
+        type: "map<hitDie,int>"
+        each: d
+        value: "self.hitDicePool[d] - (string(d) in self.hitDiceSpentBy ? self.hitDiceSpentBy[string(d)] : 0)"
       breathSeconds: { type: int, value: "max(30, (1 + self.mod['con']) * 60)" }
       hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
@@ -517,6 +541,10 @@ reports:
   dice:
     recall: false
     fields: { first: int, second: int, total: int }
+  # A size of Hit Point Die a creature has one left of, told before it is asked to spend one. Keyed by the size.
+  hitDie:
+    recall: false
+    fields: { die: hitDie }
   # What a creature may offer to help with, told when the GM calls on it.
   sheet:
     recall: false
@@ -528,6 +556,7 @@ reports:
 
 signals:
   creature.died: { params: { creature: creature } }
+  build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
     params: { creature: creature, form: statBlock }
     returns: { refused: bool }
@@ -1076,6 +1105,14 @@ procedures:
       - let: { more: true }
       - while: "more && creature.hitDiceLeft > 0 && creature.hp < creature.hpMax && !creature.dead"
         do:
+          - each: size
+            in: "['d4', 'd6', 'd8', 'd10', 'd12', 'd20']"
+            do:
+              - if: "creature.hitDiceLeftBy[size] > 0"
+                then:
+                  - observe: { to: creature, report: hitDie, key: string(size), with: { die: size } }
+                else:
+                  - withdraw: { to: creature, report: hitDie, key: string(size) }
           - prompt:
               agent: creature
               offer: [hitDice]
@@ -1103,6 +1140,10 @@ procedures:
           creature.travelHours: 0
           creature.winded: false
           creature.longRestWait: 57600
+      - each: size
+        in: creature.hitDiceSpentBy.map(k, k)
+        do:
+          - set: { "creature.hitDiceSpentBy[size]": 0 }
       - if: "creature.exhaustion > creature.thirst + creature.hunger + creature.choked + creature.lingering && !creature.noRestRecovery"
         then:
           - set: { creature.exhaustion: "creature.exhaustion - 1" }
@@ -1399,11 +1440,15 @@ intents:
     doc: Spend a Hit Point Die to regain its roll plus Constitution, 1 at least.
     actor: creature
     returns: { more: bool }
+    params:
+      die: { type: hitDie, in: "reports.hitDie.map(r, r.fields.die)" }
     effects:
-      - set: { actor.hitDiceSpent: "actor.hitDiceSpent + 1" }
-      - roll: { as: die, d: "tables.hitDie[actor.ownSize]" }
+      - set:
+          actor.hitDiceSpent: "actor.hitDiceSpent + 1"
+          "actor.hitDiceSpentBy[string(die)]": "(string(die) in actor.hitDiceSpentBy ? actor.hitDiceSpentBy[string(die)] : 0) + 1"
+      - roll: { as: face, d: "tables.dieSides[die]" }
       - call: heal
-        with: { target: actor, amount: "actor.poorRecovery ? floorDiv(max(1, die + actor.mod['con']), 2) : max(1, die + actor.mod['con'])" }
+        with: { target: actor, amount: "actor.poorRecovery ? floorDiv(max(1, face + actor.mod['con']), 2) : max(1, face + actor.mod['con'])" }
       - let: { more: true }
 
   keepHitDice:

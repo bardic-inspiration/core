@@ -40,7 +40,7 @@ a gate-checked measure of how much of the SRD it covers.
   modelled rule unit and part; full catalogs follow v2.1.0.
 - **All twelve classes are in**, levels 1 to 20, each with its SRD 5.2
   subclass, along with SRD feats and species traits, and a character is built
-  by play ([Characters](#characters)).
+  by play ([the ruleset's page](../docs/rulesets/dnd-5e-2024.md#characters)).
   Why: a class feature changes how something resolves, so it is a rule, and
   the classes are the largest part of the SRD's rules.
 - **Classes are modelled for combat first.** A noncombat feature that the
@@ -142,9 +142,9 @@ lack:
 
 ### The `characters` module
 
-Requires `[core, equipment, combat, magic]`. Owns:
-
-Play-based character creation and level-up intents (levels 1–20), species traits, backgrounds, feats, ability score improvements, spell-preparation and class-configuration presets.
+Requires `[core, equipment, combat, magic]`. Creation and levels are [built](../docs/rulesets/dnd-5e-2024.md#characters).
+Left are species traits, backgrounds, feats, ability score improvements, and spell-preparation and class-configuration
+presets.
 
 ### Class modules
 
@@ -251,39 +251,16 @@ everything it replaced would have to be copied back.
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
-**What.** A character is made and levelled up in play, and travels between matches as an export.
+**What.** What is left of [making and levelling a character](../docs/rulesets/dnd-5e-2024.md#characters).
 
 **Shape.**
 
-- **Building a character is play.** Creating one and levelling it up from 1 to
-  20 are gated intents in character-building scenarios, which declare
-  `build: true`, so a legal character is one the rules allowed to be built.
-- **A choice of several is made one at a time**
-  through a [prompt](../docs/decisions.md#ask). The ruleset also offers
-  preset intents for configuring a class and for
-  preparing spells, that make standard sets of choices at once.
-- **Every character built by play passes `kind.checks`**, verified by
-  simulated character-building matches with random seats across all twelve
-  classes.
-- **Export and import:** Characters outlive their match through core's
-  [exports](../docs/format.md#exports), which an import proves by replaying the
-  build:
-  - whoever calls `exportEntities` chooses the entities that travel; non-shared
-    links to entities outside the exported set are dropped on export, and
-    required `ref` fields outside it are refused;
-  - a scenario declares character `slots` whose `fields` (position, seat,
-    side) override the exported values;
-  - play state that travels without being rebuilt — hit points, temporary
-    hit points, [slots spent and created](../docs/rulesets/dnd-5e-2024.md#spellcasting), spent uses, exhaustion, experience — and what a slot sets are declared
-    `carry: true` on their fields, and so are the relations whose links play makes
-    and breaks, such as what a creature carries and wields; everything else a
-    character holds, the spells it knows among it, is rebuilt by replay and must match;
-  - import works across compatible ruleset versions (`versionSatisfies`) when
-    every named extension is loaded, replays the character's build steps
-    (creation and each level-up) through the rules, overlays its `carry`
-    fields and links, and refuses any choice the rules do not allow (`INV-2`).
-  Why: a kind's checks alone cannot tell every character the intents could not
-  have built, because legality depended on the order of choices.
+- **Presets.** The ruleset offers preset intents for configuring a class and for preparing spells, that make standard
+  sets of choices at once, beside the choices [made one at a time](../docs/decisions.md#ask).
+- **Spells for each class.** Each prepared spell belongs to one class: it is cast with that class's ability, and counts
+  against that class's number of prepared spells, also when a Long Rest changes them.
+- **All twelve classes** build characters that pass `kind.checks`, verified by simulated character-building matches with
+  random seats.
 
 **Not changing.** What `exportEntities` and an import do, which [Exports](../docs/format.md#exports) defines.
 

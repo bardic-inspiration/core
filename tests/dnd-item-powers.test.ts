@@ -20,7 +20,7 @@ const has = (match: Match, id: string, condition: string) => (value(match, id, '
 
 /** `a`, a caster, and `b` four squares off with `things`. */
 function against(things: ReturnType<typeof item>[], rolls: number[], more: Record<string, unknown> = {}, b: Partial<Who> = {}, a: Partial<Who> = {}): Match {
-  return table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 5 }, ...a }, { id: 'b', at: [5, 2], ...b }],
+  return table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 5 }, ...a }, { id: 'b', at: [5, 2], ...b }],
     { entities: [spell('s', more), ...things], links: things.map((t) => holds('b', t.id)), rolls });
 }
 
@@ -81,7 +81,7 @@ describe('potions mixed', () => {
 describe('a stored spell', () => {
   it('is cast into an item with the caster’s slot, and out of it with the caster’s numbers', () => {
     const ring = item('ring', { stores: 5 });
-    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 5 } }, { id: 'b', at: [5, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2] }],
       { entities: [spell('s'), ring], links: [holds('a', 'ring')], rolls: [3, 3, 1] });
     act(match, 'a', 'storeSpell', { spell: 's', item: 'ring' });
     expect([fields(match, 'a').slotsSpent, lost(match, 'b')]).toEqual([{ 1: 1 }, 0]);
@@ -187,7 +187,7 @@ describe('what the rules of items add to other rules', () => {
   it('makes a Rod, Staff or Wand an Arcane Focus, and a talisman a Holy Symbol', () => {
     const casts = (focus: Record<string, unknown>, lists: string) => {
       const reg = withModule({ requires: ['core', 'equipment'], kinds: { creature: { derived: { classed: { sources: { tagged: 'c in self.tags' } } } } } });
-      const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { fullCasterLevels: 3, tags: [lists] } }, { id: 'b', at: [5, 2] }],
+      const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 3, tags: [lists] } }, { id: 'b', at: [5, 2] }],
         { reg, entities: [spell('s', { material: true, somatic: false }), item('f', focus)], links: [holds('a', 'f')] });
       return offers(match).includes('cast');
     };
@@ -221,7 +221,7 @@ describe('what the rules of items add to other rules', () => {
   });
 
   it('breaks the curse on an item with magic that removes curses', () => {
-    const match = table([{ id: 'a', at: [1, 2], knows: ['r'], fields: { fullCasterLevels: 1 } }, { id: 'b', at: [2, 2], side: 'a', fields: { attuned: ['idol'] } }, { id: 'c', at: [9, 2] }],
+    const match = table([{ id: 'a', at: [1, 2], knows: ['r'], fields: { castsAs: 1 } }, { id: 'b', at: [2, 2], side: 'a', fields: { attuned: ['idol'] } }, { id: 'c', at: [9, 2] }],
       { entities: [spell('r', { form: 'special', friendly: true, removesCurse: true }), item('idol', { cursed: true, attunement: true })], links: [holds('b', 'idol')] });
     act(match, 'a', 'cast', { spell: 'r', target: 'b' });
     expect(fields(match, 'b').attuned).toEqual([]);
@@ -231,7 +231,7 @@ describe('what the rules of items add to other rules', () => {
 describe('crafting what casts', () => {
   const day = (match: Match, product: string) => rule(match, 'a', 'workDay', { product, helper: '', more: 0 });
   const scribe = (knows: string[], level: number, extra: Record<string, unknown> = {}) =>
-    table([{ id: 'a', knows, fields: { fullCasterLevels: 17, skills: ['arcana'], purse: { cp: 0, sp: 0, ep: 0, gp: 100000, pp: 0 }, ...extra } }, { id: 'b' }],
+    table([{ id: 'a', knows, fields: { castsAs: 17, skills: ['arcana'], purse: { cp: 0, sp: 0, ep: 0, gp: 100000, pp: 0 }, ...extra } }, { id: 'b' }],
       { entities: [spell('s', { level })] });
 
   it('gives a scroll the scribe’s DC, attack bonus and cantrip level', () => {

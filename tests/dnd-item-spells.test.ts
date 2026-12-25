@@ -63,13 +63,13 @@ describe('a spell cast from an item', () => {
     expect(dc({ itemDc: 17 })).toBe(17);
     // 8 + Proficiency 2 + nothing.
     expect(dc({})).toBe(10);
-    expect(dc({}, { knows: ['s'], fields: { fullCasterLevels: 3, castingAbility: 'str' } })).toBe(13);
+    expect(dc({}, { knows: ['s'], fields: { castsAs: 3, castingAbility: 'str' } })).toBe(13);
     // It picks the best of its abilities.
-    expect(dc({}, { fields: { fullCasterLevels: 3, castingAbility: 'int', moreCasting: ['str'] } })).toBe(13);
+    expect(dc({}, { fields: { castsAs: 3, castingAbility: 'int', moreCasting: ['str'] } })).toBe(13);
   });
 
   it('casts a damage cantrip at the lowest caster level', () => {
-    const match = armed([wand()], [spell('s', { level: 0, dice: 1 })], { fields: { fullCasterLevels: 17 } }, {}, { rolls: [4, 1] });
+    const match = armed([wand()], [spell('s', { level: 0, dice: 1 })], { fields: { castsAs: 17 } }, {}, { rolls: [4, 1] });
     act(match, 'a', 'cast', { spell: 's', via: 'wand' });
     expect(lost(match, 'b')).toBe(4);
   });
@@ -83,13 +83,13 @@ describe('a spell cast from an item', () => {
 
   it('is cast through a wand that serves as an Arcane Focus', () => {
     const casts = (lists: string[]) => options(armed([wand({ spells: [] })], [spell('m', { material: true, somatic: false })],
-      { knows: ['m'], fields: { fullCasterLevels: 3, tags: lists } }, {}, { reg: undefined })).length > 0;
+      { knows: ['m'], fields: { castsAs: 3, tags: lists } }, {}, { reg: undefined })).length > 0;
     expect(casts([])).toBe(false);
   });
 });
 
 describe('a Spell Scroll', () => {
-  const reader = { fields: { fullCasterLevels: 5, spellLists: ['wizard'] } };
+  const reader = { fields: { castsAs: 5, spellLists: ['wizard'] } };
 
   it('casts its spell with the DC of its level, and crumbles, without a Material component', () => {
     const match = armed([scroll('page', 's')], [spell('s', { material: true })], reader, {}, { rolls: [3, 3, 10] });
@@ -101,7 +101,7 @@ describe('a Spell Scroll', () => {
 
   it('takes its DC and attack bonus from the table by level, or from its scribe', () => {
     const dc = (level: number, more: Record<string, unknown> = {}) => {
-      const match = armed([scroll('page', 's', more)], [spell('s', { level })], { fields: { fullCasterLevels: 17, spellLists: ['wizard'] } }, {}, { rolls: [3, 3, 10] });
+      const match = armed([scroll('page', 's', more)], [spell('s', { level })], { fields: { castsAs: 17, spellLists: ['wizard'] } }, {}, { rolls: [3, 3, 10] });
       act(match, 'a', 'cast', { spell: 's' });
       return match.log.filter((e: any) => e.t === 'signal' && e.name === 'd20.prepare').map((e: any) => e.args.dc).at(-1);
     };
@@ -120,7 +120,7 @@ describe('a Spell Scroll', () => {
 
   it('takes a check for a spell of a level its reader cannot cast, and is lost on a failure', () => {
     const run = (roll: number) => {
-      const match = armed([scroll('page', 's')], [spell('s', { level: 3 })], { fields: { fullCasterLevels: 1, spellLists: ['wizard'], castingAbility: 'int' } }, {}, { rolls: [roll, 1, 1, 1] });
+      const match = armed([scroll('page', 's')], [spell('s', { level: 3 })], { fields: { castsAs: 1, spellLists: ['wizard'], castingAbility: 'int' } }, {}, { rolls: [roll, 1, 1, 1] });
       act(match, 'a', 'cast', { spell: 's' });
       return ['page' in match.state.entities, lost(match, 'b') > 0];
     };
@@ -131,7 +131,7 @@ describe('a Spell Scroll', () => {
 
   it('is kept when its casting is interrupted', () => {
     const counter = spell('c', { level: 3, form: 'counter', time: 'reaction', range: 60, save: 'con' });
-    const match = table([{ id: 'a', at: [1, 2], fields: { spellLists: ['wizard'] } }, { id: 'b', at: [5, 2], knows: ['c'], fields: { fullCasterLevels: 5 } }], {
+    const match = table([{ id: 'a', at: [1, 2], fields: { spellLists: ['wizard'] } }, { id: 'b', at: [5, 2], knows: ['c'], fields: { castsAs: 5 } }], {
       entities: [spell('s'), counter, scroll('page', 's')], links: [{ rel: 'holds', from: 'a', to: 'page' }], rolls: [1],
     });
     act(match, 'a', 'cast', { spell: 's' });
