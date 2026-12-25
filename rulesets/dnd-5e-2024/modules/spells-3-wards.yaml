@@ -266,7 +266,7 @@ reactions:
             then:
               - set: { game.saveMagic: true }
               - call: savingThrow
-                with: { creature: who, ability: "'cha'", dc: work.caster.spellDc }
+                with: { creature: who, ability: "'cha'", dc: work.spellDc }
                 as: { saved: saved }
               - set: { game.saveMagic: false }
               - let: { stopped: "!saved" }
@@ -373,7 +373,7 @@ reactions:
   - on: spell.area
     when: "work.spell.guardDamage > 0 || work.spell.gusts || work.spell.bursts != '' || work.spell.stores"
     do:
-      - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel }
+      - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
       - if: "used.guardDamage > 0 || used.gusts"
         then:
           - set: { game.saveMagic: true }
@@ -413,6 +413,9 @@ reactions:
           - each: spell
             in: "all.spell.filter(s, s.id == held)"
             do:
+              - call: takeNumbers
+                with: { caster: caster, from: from, numbers: numbers }
+                as: { was: was, had: had }
               - set: { game.unheld: true }
               - call: declare
                 with: { caster: caster, spell: spell, level: at, pool: "'none'", via: "''", heard: false, shown: false }
@@ -434,6 +437,8 @@ reactions:
                           - call: resolveSpell
                             with: { caster: caster, spell: spell, level: at, target: target }
               - set: { game.unheld: false }
+              - call: takeNumbers
+                with: { caster: caster, from: was, numbers: had }
 
   # A ward or a mark drawn where its caster stands, or beside them.
   - on: spell.aimed

@@ -159,7 +159,11 @@ reactions:
         in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
         do:
           - call: grantTemp
-            with: { creature: actor, amount: "max(0, brave.source.castingModifier)" }
+            with:
+              creature: actor
+              amount: >-
+                cel.bind(w, brave.upheldBy[0], max(0, w.castMod > -99 ? w.castMod
+                  : w.caster.mod[w.castFrom in w.caster.castingAs ? w.caster.castingAs[w.castFrom] : w.caster.ownCastingAbility]))
   - on: turn.end
     when: "actor.effects.size() > 0"
     do:
@@ -427,7 +431,7 @@ reactions:
             do:
               - set: { game.saveMagic: true }
               - call: savingThrow
-                with: { creature: attacker, ability: "'con'", dc: work.caster.spellDc }
+                with: { creature: attacker, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
               - set: { game.saveMagic: false }
               - if: "!saved && !attacker.immuneToCondition['blinded']"
@@ -674,7 +678,7 @@ intents:
         in: "targets(target)"
         do:
           - call: savingThrow
-            with: { creature: foe, ability: "'con'", dc: "actor.raisedBy[0].caster.spellDc" }
+            with: { creature: foe, ability: "'con'", dc: "actor.raisedBy[0].spellDc" }
             as: { saved: saved }
           - if: "!saved && !foe.immuneToCondition['poisoned']"
             then:
