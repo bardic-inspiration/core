@@ -11,7 +11,7 @@
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+ruleset: { id: dnd-5e-2024, version: 0.10.0 }
 
 behaviors:
   hunter:
@@ -33,6 +33,7 @@ behaviors:
       disengage: -1
       endTurn: 0
       holdReaction: 0
+      rollSave: 1
 
   skirmisher:
     doc: Keeps its distance and shoots; fights hand to hand once bloodied.
@@ -62,6 +63,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
     goals:
       - name: stand and fight
         when: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
@@ -95,6 +97,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
     goals:
       - name: break off
         when: >-
@@ -136,6 +139,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
 
   defender:
     doc: Holds the line. Fights whoever is closest, and will not stray far from the weakest ally it can see.
@@ -155,6 +159,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
     goals:
       - name: stay by the weakest ally
         when: >-
@@ -190,6 +195,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
 
   # Both spellcasters value a spell the same way: by the damage it should do,
   # in tenths of a hit point, less what the slot is worth. Resistance halves
@@ -237,6 +243,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
 
   controller:
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
@@ -270,6 +277,7 @@ behaviors:
       disengage: -1
       endTurn: 1
       holdReaction: 0
+      rollSave: 1
     goals:
       - name: pin them down first
         when: >-

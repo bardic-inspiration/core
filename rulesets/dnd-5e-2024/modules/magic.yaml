@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 4
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.9.0 }
+ruleset: { id: dnd-5e-2024, version: 0.10.0 }
 requires: [core, equipment, combat]
 
 enums:
@@ -287,7 +287,7 @@ procedures:
               - if: "!target.defeated"
                 then:
                   - call: attackRoll
-                    with: { attacker: caster, target: target, bonus: caster.spellAttack, ranged: "spell.range > 5", normalRange: spell.range }
+                    with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.range > 5", normalRange: spell.range }
                     as: { hit: hit, critical: critical }
                   - if: hit
                     then:
