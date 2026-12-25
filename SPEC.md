@@ -36,8 +36,8 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
 
 **Shape.**
 
-- Four rulesets are added: Spades, gin rummy, international draughts, and a
-  slice of Pathfinder 2e Remaster. Each declares
+- Three rulesets are added: Spades, international draughts, and a slice of
+  Pathfinder 2e Remaster. Each declares
   agents from the start and ships with behavior sets, scenarios, and recorded
   matches played by `check`.
 - **Legality that depends on looking ahead is worked out from public facts, or
