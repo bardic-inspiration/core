@@ -114,7 +114,7 @@ describe('Concentration', () => {
     act(match, 'a', 'cast', { spell: 'veil', target: 'c' });
     until(match, 'b');
     act(match, 'b', 'cast', { spell: 'twin', slot: 1, target: 'a' });
-    const saves = match.log.filter((event) => event.t === 'signal' && event.name === 'save.rolled') as { args: { dc: number } }[];
+    const saves = match.log.filter((event) => event.t === 'signal' && event.name === 'save.rolled') as unknown as { args: { dc: number } }[];
     expect(saves.map((event) => event.args.dc)).toEqual([12]);
   });
 
@@ -472,6 +472,14 @@ describe('areas that last', () => {
     expect(has(match, 'b', 'deafened')).toBe(false);
   });
 
+  it('puts out the flames on what it takes in, where it says so', () => {
+    const match = party([cloud({ douses: true, dice: 0 })]);
+    rule(match, 'b', 'ignite');
+    expect(value(match, 'b', 'burning')).toBe(true);
+    act(match, 'a', 'castAt', { spell: 's', mark: 'b' });
+    expect(value(match, 'b', 'burning')).toBe(false);
+  });
+
   it('is ended by a strong wind, where it says so', () => {
     const match = cast({ disperses: true, dice: 0, shroud: 'heavy' }, []);
     rule(match, 'a', 'blowAway', { at: cell(6, 2) });
@@ -506,6 +514,22 @@ describe('summoning', () => {
     const next = rollSaves(match)!;
     expect([next.seat, next.options.some((o) => o.intent === 'move')]).toEqual(['a', true]);
     expect(value(match, summoned(match), 'movement')).toBe(40);
+  });
+
+  it('lets its caster choose which of the spell’s creatures comes', () => {
+    const rat = { id: 'rat-stats', kind: 'statBlock', fields: { ...HOUND.fields, name: 'Rat', size: 'tiny' } };
+    const more = called('s');
+    const match = party([spell('s', { form: 'summon', variants: ['hound-stats', 'rat-stats'] })], { b: { at: [8, 2] } },
+      { entities: [...more.entities, rat], links: [...more.links, { rel: 'calls', from: 's', to: 'rat-stats' }] });
+    act(match, 'a', 'castSummon', { spell: 's', variant: 'rat-stats', to: cell(2, 1) });
+    expect(Object.values(match.state.entities).filter((e) => e.kind === 'creature').map((e) => (e.fields as any).name)).toContain('Rat');
+  });
+
+  it('has it Dodge when its summoner can give it no command', () => {
+    const match = pack({ concentration: false });
+    rule(match, 'a', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
+    until(match, 'c');
+    expect(value(match, summoned(match), 'dodging')).toBe(true);
   });
 
   it('has it Dodge when a command costs a Bonus Action and none is given', () => {

@@ -5,7 +5,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+ruleset: { id: dnd-5e-2024, version: 0.18.0 }
 requires: [core, equipment]
 
 uses:
