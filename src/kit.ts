@@ -467,6 +467,92 @@ export const standardKit: KitDoc = {
         }
       }
     },
+    "pokerHand": {
+      "doc": "The best poker hand in a list of cards, as one number: a higher number beats a lower one and equal numbers tie. Cards are numbered as `deck` numbers them: rank `c / 4 + 2` and suit `c % 4`. Any number of cards may be given; fewer than five make no straight and no flush. Emits derived values of the kind, the best of them `hand${of}` and its kind of hand `category${of}`, and the tables `place` and `category`. `of` is a suffix, so one kind can rank two lists.",
+      "params": {
+        "kind": {
+          "doc": "The kind that holds the cards."
+        },
+        "cards": {
+          "doc": "Expression over `self` for the cards."
+        },
+        "of": {
+          "doc": "Suffix of every derived value emitted.",
+          "default": ""
+        }
+      },
+      "emits": {
+        "tables": {
+          "place": [
+            50625,
+            3375,
+            225,
+            15,
+            1
+          ],
+          "category": [
+            "high card",
+            "pair",
+            "two pair",
+            "three of a kind",
+            "straight",
+            "flush",
+            "full house",
+            "four of a kind",
+            "straight flush"
+          ]
+        },
+        "kinds": {
+          "${kind}": {
+            "derived": {
+              "cards${of}": {
+                "type": "list<int>",
+                "value": "${cards}"
+              },
+              "counts${of}": {
+                "type": "list<int>",
+                "doc": "How many cards of each rank are held, indexed by rank (2 to 14).",
+                "value": "range(15).map(r, self.cards${of}.filter(c, c / 4 + 2 == r).size())"
+              },
+              "groups${of}": {
+                "type": "list<int>",
+                "doc": "The ranks held, the most copies first and then the highest, padded with zeros.",
+                "value": "cel.bind(held, range(15).filter(r, self.counts${of}[r] > 0),\n  sortBy(held, held.map(r, -(self.counts${of}[r] * 100 + r))) + [0, 0, 0, 0, 0])"
+              },
+              "flush${of}": {
+                "type": "list<int>",
+                "doc": "The ranks in a suit that holds five or more cards, highest first. Empty without a flush.",
+                "value": "cel.bind(ranks, self.cards${of}.filter(c, self.cards${of}.filter(d, d % 4 == c % 4).size() >= 5).map(c, c / 4 + 2),\n  sortBy(ranks, ranks.map(r, -r)))"
+              },
+              "straight${of}": {
+                "type": "int",
+                "doc": "The top rank of the best straight, or 0. The ace also plays low.",
+                "value": "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, self.counts${of}[h - k == 1 ? 14 : h - k] > 0))).max()"
+              },
+              "straightFlush${of}": {
+                "type": "int",
+                "value": "([0] + range(10).map(i, i + 5).filter(h, range(5).all(k, (h - k == 1 ? 14 : h - k) in self.flush${of}))).max()"
+              },
+              "category${of}": {
+                "type": "int",
+                "doc": "The kind of hand, as an index into tables.category.",
+                "value": "cel.bind(most, self.counts${of}[self.groups${of}[0]], cel.bind(next, self.counts${of}[self.groups${of}[1]],\n  self.straightFlush${of} > 0 ? 8\n  : most == 4 ? 7\n  : most == 3 && next >= 2 ? 6\n  : self.flush${of}.size() > 0 ? 5\n  : self.straight${of} > 0 ? 4\n  : most == 3 ? 3\n  : most == 2 && next == 2 ? 2\n  : most == 2 ? 1\n  : 0))"
+              },
+              "kickers${of}": {
+                "type": "list<int>",
+                "doc": "The five numbers that break a tie between two hands of the same category, most important first.",
+                "value": "cel.bind(g, self.groups${of},\n  self.category${of} == 8 ? [self.straightFlush${of}, 0, 0, 0, 0]\n  : self.category${of} == 7 ? [g[0], ([0] + range(15).filter(r, self.counts${of}[r] > 0 && r != g[0])).max(), 0, 0, 0]\n  : self.category${of} == 6 ? [g[0], g[1], 0, 0, 0]\n  : self.category${of} == 5 ? range(5).map(i, self.flush${of}[i])\n  : self.category${of} == 4 ? [self.straight${of}, 0, 0, 0, 0]\n  : self.category${of} == 3 ? [g[0], g[1], g[2], 0, 0]\n  : self.category${of} == 2 ? [g[0], g[1], ([0] + range(15).filter(r, self.counts${of}[r] > 0 && r != g[0] && r != g[1])).max(), 0, 0]\n  : self.category${of} == 1 ? [g[0], g[1], g[2], g[3], 0]\n  : [g[0], g[1], g[2], g[3], g[4]])"
+              },
+              "hand${of}": {
+                "type": "int",
+                "doc": "The best five-card hand as one number. A higher number beats a lower one; equal numbers split.",
+                "value": "self.category${of} * 759375 + range(5).map(i, self.kickers${of}[i] * tables.place[i]).sum()"
+              }
+            }
+          }
+        }
+      }
+    },
     "bettingRound": {
       "doc": "A round of betting. Play passes clockwise by `chair` from the chair after `game.last`, until everyone still in has matched `game.bet` and has acted since the last full raise. A player who is all in is skipped. Emits the players' chips and stakes, the `bets` report told to the player about to act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the procedures `pay`, `newRound` and `bettingRound`. What a raise may be is `min`, `max`, `step` and `canRaise`: expressions an offer reads, so over `actor`, `reports.bets` and public facts. A raise by `game.minRaise` or more reopens the betting, so `min` is never below the bet plus that.",
       "params": {
@@ -505,6 +591,11 @@ export const standardKit: KitDoc = {
             "type": "int",
             "default": 0,
             "doc": "The chair that acted last; play passes to its left."
+          },
+          "raises": {
+            "type": "int",
+            "default": 0,
+            "doc": "The bets and raises made with `raise` this round. A ruleset with a cap makes it public."
           }
         },
         "kinds": {
@@ -602,6 +693,7 @@ export const standardKit: KitDoc = {
                 "set": {
                   "game.bet": 0,
                   "game.minRaise": "minRaise",
+                  "game.raises": 0,
                   "game.last": "last"
                 }
               },
@@ -762,6 +854,7 @@ export const standardKit: KitDoc = {
               {
                 "set": {
                   "game.bet": "to",
+                  "game.raises": "game.raises + 1",
                   "actor.acted": true
                 }
               }
@@ -795,6 +888,103 @@ export const standardKit: KitDoc = {
                   "game.bet": "to",
                   "actor.acted": true
                 }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "pots": {
+      "doc": "Pays out what the players have committed, a layer at a time from the smallest amount any remaining player put in: each layer is a main or a side pot and goes to the best score among those who paid into it. A player left alone in a layer takes it. Tied scores split, and an odd chip goes to the lowest `odd` first. Emits the signal `pot.win` and the procedure `awardPots`. It reads the `committed`, `folded` and `chips` that `bettingRound` gives the kind.",
+      "params": {
+        "kind": {
+          "doc": "The agent kind that bets."
+        },
+        "score": {
+          "doc": "Expression over `p` for what wins: the higher number."
+        },
+        "odd": {
+          "doc": "Expression over `p`, and `n` the number of players, that orders tied winners for the odd chips."
+        }
+      },
+      "emits": {
+        "signals": {
+          "pot.win": {
+            "params": {
+              "player": "${kind}",
+              "amount": "int"
+            },
+            "doc": "A pot or a side pot goes to a player."
+          }
+        },
+        "procedures": {
+          "awardPots": {
+            "do": [
+              {
+                "let": {
+                  "n": "all.${kind}.size()"
+                }
+              },
+              {
+                "while": "all.${kind}.exists(p, !p.folded && p.committed > 0)",
+                "do": [
+                  {
+                    "let": {
+                      "live": "all.${kind}.filter(p, !p.folded && p.committed > 0)"
+                    }
+                  },
+                  {
+                    "let": {
+                      "level": "live.map(p, p.committed).min()"
+                    }
+                  },
+                  {
+                    "let": {
+                      "share": "all.${kind}.map(p, min(p.committed, level)).sum()",
+                      "best": "live.size() == 1 ? 0 : live.map(p, ${score}).max()"
+                    }
+                  },
+                  {
+                    "let": {
+                      "winners": "live.size() == 1 ? live\n  : cel.bind(tied, live.filter(p, (${score}) == best), sortBy(tied, tied.map(p, ${odd})))"
+                    }
+                  },
+                  {
+                    "each": "player",
+                    "in": "all.${kind}",
+                    "do": [
+                      {
+                        "set": {
+                          "player.committed": "max(0, player.committed - level)"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "each": "i",
+                    "in": "range(winners.size())",
+                    "do": [
+                      {
+                        "let": {
+                          "winner": "winners[i]",
+                          "amount": "floorDiv(share, winners.size()) + (i < share % winners.size() ? 1 : 0)"
+                        }
+                      },
+                      {
+                        "set": {
+                          "winner.chips": "winner.chips + amount"
+                        }
+                      },
+                      {
+                        "emit": "pot.win",
+                        "with": {
+                          "player": "winner",
+                          "amount": "amount"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }

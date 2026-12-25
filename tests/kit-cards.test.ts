@@ -1,4 +1,5 @@
-// The kit's card patterns, each in a tiny game that uses it alone (kit/patterns.yaml: `deck`, `bettingRound`).
+// The kit's card patterns, each in a tiny game that uses it alone (kit/patterns.yaml: `deck`,
+// `bettingRound`, `pokerHand`, `pots`).
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -151,15 +152,75 @@ describe('the betting round pattern', () => {
   });
 });
 
+// ---- The poker hand ------------------------------------------------------------------------------------------
+
+/** One player holding `cards`, ranked twice over: the whole list, and its first two cards under a suffix. */
+const ranking = (): any => ({
+  format: 4,
+  ruleset: { id: 'cards', version: '1.0.0' },
+  uses: [
+    { pattern: 'pokerHand', with: { kind: 'player', cards: 'self.held' } },
+    { pattern: 'pokerHand', with: { kind: 'player', cards: 'self.two', of: 'Two' } },
+  ],
+  globals: { seen: { type: 'list<int>', default: [] } },
+  kinds: { player: { ...player, fields: { ...player.fields, held: { type: 'list<int>', default: [] }, two: { type: 'list<int>', default: [] } } } },
+  intents: { stop: { actor: 'player', effects: [] } },
+  flow: [
+    { set: { 'game.seen': '[all.player[0].category, all.player[0].hand, all.player[0].categoryTwo]' } },
+    { prompt: { agent: 'all.player[0]', offer: ['stop'] } },
+  ],
+});
+
+describe('the poker hand pattern', () => {
+  const read = (held: number[], two: number[]) => {
+    const registry = compileWith(ranking());
+    const match = new Match(registry, load(registry, [{ held, two }]), 'seed');
+    match.advance();
+    return match.state.game.seen as number[];
+  };
+
+  it('ranks the best five of the cards, under each suffix', () => {
+    const [flush, high] = read([0, 4, 8, 12, 20], [0, 1]); // five clubs
+    expect(flush).toBe(5);
+    const [pair, low, two] = read([48, 49, 4, 9, 14], [48, 49]); // two aces
+    expect([pair, two]).toEqual([1, 1]);
+    expect(high).toBeGreaterThan(low);
+  });
+});
+
+// ---- The pots ------------------------------------------------------------------------------------------------
+
+describe('the pots pattern', () => {
+  it('pays a side pot apart, and gives the odd chip to the first of a tie', () => {
+    const doc = betting({}, {
+      uses: [
+        { pattern: 'bettingRound', with: { kind: 'player', min: 'reports.bets[0].fields.bet + reports.bets[0].fields.minRaise' } },
+        { pattern: 'pots', with: { kind: 'player', score: 'p.chair == 0 ? 2 : 1', odd: '-p.chair' } },
+      ],
+      flow: [{ call: 'awardPots' }, { prompt: { agent: 'all.player[0]', offer: ['stop'] } }],
+    });
+    const registry = compileWith(doc);
+    const players = [5, 8, 8].map((committed, chair) => ({ chair, chips: 0, committed }));
+    const match = new Match(registry, load(registry, players), 'seed');
+    match.advance();
+    // 15 to chair 0; the 6 left are tied between chairs 1 and 2.
+    expect(['p0', 'p1', 'p2'].map((id) => fields(match, id).chips)).toEqual([15, 3, 3]);
+    const odd = load(registry, players.map((held, chair) => ({ ...held, committed: chair === 0 ? 3 : 8 })));
+    const other = new Match(registry, odd, 'seed');
+    other.advance();
+    expect(['p0', 'p1', 'p2'].map((id) => fields(other, id).chips)).toEqual([9, 5, 5]);
+  });
+});
+
 // ---- The shipped ruleset -------------------------------------------------------------------------------------
 
 describe('hold \'em on the card patterns', () => {
-  it('uses both and declares nothing they emit', () => {
+  it('uses them and declares nothing they emit', () => {
     const holdem = parse(readFileSync(new URL('../rulesets/holdem/ruleset.yaml', import.meta.url), 'utf8'));
-    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'bettingRound']);
-    for (const name of ['deck', 'bettingRound'] as const) {
+    expect(holdem.uses.map((use: { pattern: string }) => use.pattern)).toEqual(['deck', 'bettingRound', 'pokerHand', 'pots']);
+    for (const name of ['deck', 'bettingRound', 'pots'] as const) {
       const emits = standardKit.patterns![name].emits as any;
-      for (const layer of ['globals', 'reports', 'procedures', 'intents'] as const) {
+      for (const layer of ['globals', 'reports', 'signals', 'procedures', 'intents'] as const) {
         for (const key of Object.keys(emits[layer] ?? {})) {
           const emitted = key.replace('${name}', 'deck').replace('${fill}', 'shuffle').replace('${draw}', 'draw');
           expect(Object.keys(holdem[layer] ?? {}), `${layer}.${emitted}`).not.toContain(emitted);
@@ -168,5 +229,8 @@ describe('hold \'em on the card patterns', () => {
       const fields = Object.keys(emits.kinds?.['${kind}'].fields ?? {});
       expect(Object.keys(holdem.kinds.player.fields).filter((field) => fields.includes(field))).toEqual([]);
     }
+    const ranked = (standardKit.patterns!.pokerHand.emits as any).kinds['${kind}'].derived;
+    const derived = Object.keys(ranked).map((key) => key.replace('${of}', ''));
+    expect(Object.keys(holdem.kinds.player.derived).filter((key) => derived.includes(key))).toEqual([]);
   });
 });

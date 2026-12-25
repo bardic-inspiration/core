@@ -34,6 +34,7 @@ What each one models and who is told what: the worked examples of
 - [The 5e slice](rulesets/dnd-5e-2024-slice.md)
 - [Hold 'em](rulesets/holdem.md)
 - [Junkyard](rulesets/junkyard.md)
+- [Seven-card stud](rulesets/seven-card-stud.md)
 
 ## Process
 
