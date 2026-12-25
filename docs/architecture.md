@@ -82,8 +82,8 @@ green.
 ## Concepts
 
 The nouns that span documents. What a ruleset declares — kinds, relations,
-globals, enums, tables, intents, menus, signals, reactions, procedures, the
-flow, the space — is defined in [`format.md`](format.md) "The model".
+globals, enums, tables, functions, intents, menus, signals, reactions,
+procedures, the flow, the space — is defined in [`format.md`](format.md) "The model".
 
 | Term | Meaning |
 |---|---|
@@ -102,7 +102,7 @@ flow, the space — is defined in [`format.md`](format.md) "The model".
 | Scenario | Who is seated, which entities are in play and where they stand, on which map, and when the match ends. |
 | Agent | An instance of an agent kind. It has a perspective and a field naming its seat. |
 | Report | A record the rules give an agent, with a key and fields, that it holds, recalls or loses ([`format.md`](format.md#reports)). |
-| Evidence | What a driver's request carries: the agent's reports, what it recalls, and the public kinds and map. |
+| Evidence | What a driver's request carries: the agent's reports, what it recalls, and the public kinds, globals and map. |
 | Seat | A named place in the scenario that routes decisions for its agents. A referee seat can also author changes and make rulings. |
 | Driver | A person or program choosing for a seat. The [driver API](api.md#drivers) calls a software driver a `Seat`. |
 | Behavior, behavior set | A utility driver's scoring and parameter choices, and the document that defines them against a registry. |

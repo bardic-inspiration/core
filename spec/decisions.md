@@ -9,7 +9,7 @@ expression a behavior set writes is an [evidence
 expression](../docs/format.md#evidence-scope): it reads the deciding
 agent's `reports` and `recall`, the option's public parameters, public
 constants, [public kinds](../docs/format.md#public-kinds) and
-[globals](../SPEC.md#public-globals), and the
+[globals](../docs/format.md#public-globals), and the
 [public map](../docs/format.md#the-public-map), and nothing else of the state.
 
 Wherever this spec writes `exp`, `ln` or `pow`, it means

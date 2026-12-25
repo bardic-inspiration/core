@@ -69,7 +69,7 @@ private. Each branch replays without the driver that chose it.
   | Field | Holds |
   |---|---|
   | `reports`, `recall` | The deciding agent's reports now held, and what it recalls. |
-  | `entities`, `actor`, `map` | The public kinds' live entities with their public fields, the deciding agent's id when its kind is public, and the public map. |
+  | `entities`, `actor`, `game`, `map` | The public kinds' live entities with their public fields, the deciding agent's id when its kind is public, the public globals, and the public map. |
   | `options` | The decision's options. |
   | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
 
@@ -120,7 +120,7 @@ private. Each branch replays without the driver that chose it.
 ## Evidence
 
 An agent decides on what it was told: the reports it holds, what it recalls
-(a report it still holds is in both), and the public kinds and map
+(a report it still holds is in both), and the public kinds, globals and map
 ([`format.md`](format.md) "Visibility"). One request serves legality
 (domains and gates) and scoring alike, and is built for the deciding agent,
 even when another agent shares its seat. If only a familiar is told of a

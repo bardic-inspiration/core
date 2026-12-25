@@ -73,9 +73,9 @@ contract and a worked example.
 
 ## Hidden information
 
-- The rules see everything. An agent is told what [reports](format.md#reports)
-  and public kinds give it, and its options and a behavior's scores are worked
-  out from that evidence alone ([Visibility](format.md#visibility)).
+- The rules see everything. An agent is told what [reports](format.md#reports),
+  public kinds and public globals give it, and its options and a behavior's
+  scores are worked out from that evidence alone ([Visibility](format.md#visibility)).
 - A kind, field, or global may declare `visible` to say which agents see it,
   for an engine that inspects a match through `match.agentView(agent)` and
   `match.view(seat)`.

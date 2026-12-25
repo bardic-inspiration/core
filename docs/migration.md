@@ -46,7 +46,7 @@ Everything below is in [`format.md`](format.md).
 choice is informed.
 
 - A choice is made on **evidence**: the reports the agent holds, what it recalls
-  (a report it still holds is in both), and the public kinds and map. An offer, a gate and
+  (a report it still holds is in both), and the public kinds, globals and map. An offer, a gate and
   a score read that and nothing else, and one that would read a hidden value is
   refused when the ruleset compiles ([What an agent is told](format.md#what-an-agent-is-told)).
 - **Porting an offer or a gate.** Most of a v1.1.1 ruleset's `params` domains
@@ -54,8 +54,9 @@ choice is informed.
   The acting agent is `actor`, which an offer or a gate reads only when its kind
   is public, and then only its public fields, such as `actor.owner` for its
   seat. Otherwise tell the agent what its offer needs as a report.
-  `game.<global>` is not in scope: have the rule `observe` the value to the
-  agent as a report, or keep it in a public field of a public kind. A kind whose
+  `game.<global>` is in scope only when the global says `public: true`, for a
+  value everyone knows: have the rule `observe` any other to the agent as a
+  report. A kind whose
   entities an offer lists, such as `all.piece`, is `public: true`, with
   `public: true` on each field the offer reads. What v1.1.1 hid with `visible`
   is private by saying nothing, and no offer can read it. Keep its `visible` if

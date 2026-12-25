@@ -35,6 +35,7 @@ and which agents can see them. The runtime starts at `flow`.
 | Relation | `relations` | A link between two kinds. Composition is entities joined by links. |
 | Global | `globals` | A fact about the match itself, read as `game.<name>`. |
 | Enum, table | `enums`, `tables` | Closed vocabularies and constant lookup data. |
+| Function | `functions` | A named expression with parameters, which other expressions call ([Functions](#functions)). |
 | Intent | `intents` | An action an agent of one kind can attempt, with parameters, gates and effects. |
 | Menu | `menus` | A named list of intents a prompt can offer. |
 | Signal, reaction | `signals`, `reactions` | A named moment, and effects that run when it is emitted. |
@@ -113,9 +114,91 @@ truncates toward zero, so a rule that rounds down says `floorDiv(a, b)`.
 | Space (host) | `inBounds(cell)` `distance(a, b)` `neighbors(cell)` `cellsWithin(cell, range)` `lineOfSight(a, b)` `cellAt(cell)` |
 | [Paths](#paths) | `pathCost(path, from, to, ...)` `pathCells(path, from, to, ...)` `reachable(path, from, budget, ...)` |
 
+A ruleset adds its own under [`functions`](#functions).
+
 The host functions are answered by the engine. `distance` and `range` are in
 the ruleset's units (`space.unit` per cell). What each must answer, exactly,
 is in [`host.md`](host.md).
+
+### Functions
+
+A ruleset may name an expression, give it typed parameters, and call it from
+any expression in which its body would compile.
+Why: a derived value takes no argument, so a rule that depends on two things at
+once, such as the range between two cells, would have to be written out in each
+gate, effect, and score that asks it.
+
+```yaml
+functions:
+  feetBetween:
+    doc: A range on the grid, with every second diagonal counted twice.
+    params: { a: cell, b: cell }
+    type: int
+    value: >-
+      cel.bind(dx, abs(a.x - b.x), cel.bind(dy, abs(a.y - b.y),
+        5 * (max(dx, dy) + min(dx, dy) / 2)))
+
+intents:
+  shoot:
+    actor: archer
+    params:
+      target: { type: string, contact: contact }
+    gate: >-
+      feetBetween(reports.me[0].fields.pos,
+        reports.contact.filter(c, c.key == target)[0].fields.pos) <= 60
+```
+
+- `functions` is a section of a ruleset, a module, an extension, and what a
+  pattern `emits`. A function declares a `type`, a `value`, and optionally
+  `params` (name to type, in the order a call gives them) and `doc`. A call is
+  `name(a, b)` and gives every argument.
+- A param and the `type` may be any [type](#types), a kind included. Arguments
+  and the value are type-checked as every expression is.
+- The value sees its params and the names always in scope where it is called.
+  It sees nothing else of the caller's: `self`, `actor`, `seat`, `viewer`,
+  `cell`, and a local reach it only as arguments.
+- **A call gives what its body would give written in its place**, with each
+  argument worked out once, in order, before the body. So it reads the state as
+  it stands, is hidden in a view when anything it reads is, shows its host calls
+  in [`match.explain()`](api.md#explaining-a-decision), and writes no log
+  entry. An error in the body names `functions.<name>.value`.
+- **A call compiles where its body would**, through any number of functions and
+  derived values:
+
+  | The body reads, beside its params | It may be called from |
+  |---|---|
+  | Tables, or nothing | Every expression, the space's rules and checks included |
+  | What every agent knows: `space`, [public kinds](#public-kinds), [public globals](#public-globals), the [public map](#the-public-map) | The rules, and [evidence scope](#evidence-scope) |
+  | Anything else of the state | The rules: effects, reactions, derived values, checks, `visible`, a scenario's `end`, and [`compileExpression`](api.md#expressions-of-your-own) |
+  | `reports` or `recall` | Evidence scope, where they are the deciding agent's |
+
+  A call from anywhere else is refused at the calling expression, naming the
+  function and what it reads that the caller may not. A derived value that calls
+  a function can be read in evidence scope when the function can be called there.
+  A space's rule or check may not call a function that asks the
+  [host](host.md) anything, `distance` included: they are worked out before
+  there is a map to ask about.
+- A [behavior set](#behaviors)'s expressions, its helpers included, may call
+  every function that evidence scope may. A function can't call a helper, and a
+  helper that takes a function's name is refused.
+- Refused at compile time (`INV-2`):
+  - a `value` that compiles neither in the rules nor in evidence scope, whether
+    or not anything calls the function. The reasons given are evidence scope's
+    when it reads `reports` or `recall`, and the rules' otherwise;
+  - functions that call one another in a circle, or one that calls itself
+    (`cycle`, naming the path);
+  - a name that expressions can already call, `targets`, `predict` and
+    `predictTop` included;
+  - a name or a param that CEL reserves, and a param with a name a
+    [helper's](#considerations) param may not have;
+  - `targets(...)` in a `value`, which has no contact parameter to name.
+- A circle of derived values that passes through a function is stopped in play
+  by the cycle guard, as one that passes through another entity is.
+- An extension adds a function where the base [opens](#layers) `functions.+`,
+  and replaces one where it opens that function. The `params` it gives replace
+  the base's whole, since a call gives arguments by position. A function belongs
+  to the [module](#modules) that declares it: another module calls it only when
+  it `requires` that module, and can't declare it again.
 
 ## Kinds
 
@@ -314,8 +397,8 @@ what it `returns` to the prompt that offered it ([Returned values](#returned-val
 
 Offers, gates, domains and ranges are written over the acting agent's
 evidence ([Evidence scope](#evidence-scope)), so they read reports, recall,
-public kinds, the public map, tables and the size of the space, and nothing
-else.
+public kinds and globals, the public map, tables and the size of the space, and
+nothing else.
 
 **Where to put a condition.** A gate decides whether to offer the action.
 An effect decides what the action does once chosen. For a shot that can
@@ -397,13 +480,15 @@ have to beat.
 
 ### Static checks
 
-In addition to schema, name, and type checking, the compiler runs three
+In addition to schema, name, and type checking, the compiler runs four
 syntactic static checks on a ruleset:
 
 - **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
   reads on the same kind is refused with `CompileError` (`cycle`) naming the
-  cycle path. Cross-entity derived recursion is still caught at runtime by the
-  cycle guard.
+  cycle path. Derived recursion across entities, or through a function, is
+  still caught at runtime by the cycle guard.
+- **Function cycles.** Any cycle of [functions](#functions) that call one
+  another is refused with `CompileError` (`cycle`) naming the cycle path.
 - **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
   directly in `flow`, in `reactions`, in an intent never offered by any
   `repeat: true` prompt, and in a procedure reachable from `flow`, a reaction,
@@ -516,9 +601,10 @@ behaviors:
 in the order a call gives them. Its value is in [evidence
 scope](#evidence-scope) and sees its params and no others: `actor` is one only
 when a param is named so. Scores, weights, inputs, `chooseParam`, goals and
-other helpers call it; the ruleset cannot. A helper may not call itself,
-directly or through others, and may not take the name of a function
-expressions already have. A param or a `type` names no private kind, and a
+other helpers call it; the ruleset cannot. Each of these may also call the
+ruleset's [functions](#functions) that evidence scope may. A helper may not call
+itself, directly or through others, and may not take the name of a function
+expressions already have, the ruleset's included. A param or a `type` names no private kind, and a
 param is not named `reports`, `recall`, `space`, `tables`, `all`, `game`,
 `seats`, `seat`, `self`, `viewer` or `cel`.
 
@@ -624,7 +710,7 @@ precedents:                       # one precedent for each item of `in`
   in: recall.acted
   actor: r.fields.who
   intent: r.fields.did
-  age: "reports.clock[0].fields.round - r.fields.at"
+  age: "reports.clock[0].fields.round - r.fields.at"      # or a public global: "game.hand - r.fields.at"
 actors:                           # the agents this one can tell apart
   - { each: c, in: recall.contact, key: c.key, archetype: c.fields.looks, kind: "'creature'" }
 ```
@@ -648,7 +734,8 @@ for the agent and not for an intent, so `actor` is not in scope.
   the order `in` gives them. The last is the most recent. Recall is in key
   order, so actions told with one time are not in the order they were taken. A
   ruleset that wants the exact order tells a finer time.
-- Age is in the units of a clock the agent can read, such as a reported time.
+- Age is in the units of a clock the agent can read, such as a reported time or
+  a [public global](#public-globals).
   Core supplies none, so time an agent was not told of never ages a precedent.
   An age that is not a finite number is a `RuleError`.
 - With `in: recall.<name>`, the effects that [edit recall](#recall) change
@@ -953,7 +1040,8 @@ cells:
 first row is `y = 0` and the first symbol of a row is `x = 0`, so the picture
 reads as the grid is addressed. `legend` says what each symbol holds: any of
 the ruleset's layers, the rest keeping their defaults. A symbol is one
-character. `cells` lists single cells, as `{ at: [x, y], <layer>: <value> }`,
+character. In a vertical space an entry may also say [how many levels its
+symbol fills](#heights-in-a-legend). `cells` lists single cells, as `{ at: [x, y], <layer>: <value> }`,
 and wins over the picture. A map without a picture gives `width`, `height`,
 and `cells`.
 
@@ -1101,8 +1189,8 @@ signal ([Signal returns](#signal-returns)).
 - reactions to a signal.
 
 It may declare nothing that another has declared: a field, a derived value, a
-procedure, an intent, a report, a signal, a relation, a global or a table has
-one declaration, even where a second would say the same. `seats`, `space` and
+procedure, an intent, a report, a signal, a relation, a global, a table or a
+function has one declaration, even where a second would say the same. `seats`, `space` and
 `flow` are each declared by one document. What a kind itself says (`agent`,
 `public`, `visible`, `doc`) is said by one document: the ruleset document, or
 else the first module in module order to name the kind.
@@ -1349,8 +1437,8 @@ what each brought, then their links.
 ## What an agent is told
 
 A ruleset decides who knows what, and says so in `reports`. This part of the
-format is how: reports and what an agent recalls of them, which kinds, fields
-and layers every agent knows, what an offer or a score may read, what a driver
+format is how: reports and what an agent recalls of them, which kinds, fields,
+globals and layers every agent knows, what an offer or a score may read, what a driver
 is given, and when the rules settle.
 
 A signal triggers reactions in the world, and a report tells one observer
@@ -1553,12 +1641,13 @@ sees:
 |---|---|
 | `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
 | `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. |
+| `game.<name>` | Only a [public global](#public-globals). |
 | `actor` | The acting agent, when its kind is public. |
 | `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
 | `tables`, enum values, `space` | Immutable public constants, and the space's `width`, `height`, `unit` and `levels`. |
 | The public map | [Below](#the-public-map). |
 | Earlier parameters | Those of the same intent that the expression comes after. |
-| Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. No [path](#paths) function: a path reads the whole state. |
+| Pure operations | Arithmetic, comparison, the function library that reads no state, `distance`, and the ruleset's own [functions](#functions) whose bodies compile here. No [path](#paths) function: a path reads the whole state. |
 
 Both lists are in UTF-16 key order, never by entity id, and are empty when the
 agent holds nothing of that type. Each is built once, however many expressions
@@ -1569,10 +1658,9 @@ These compile in evidence scope: `prompt.with`, a parameter's `in` and
 consideration inputs, scores, weights, `chooseParam`, goals, `precedents`,
 `actors` and `memory`. A behavior set's own functions, its helpers and
 [`predict` and `predictTop`](#prediction), are in none of the ruleset's.
-`game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
-private layers and random streams are not in the scope, and `all` and an entity
-are in it only as [public kinds](#public-kinds) allow. A
-read of one, directly or through a value built from it, fails compilation at
+`self`, `seat`, `viewer`, `memory`, effect locals, other observers, private
+globals, private layers and random streams are not in the scope, and `all` and
+an entity are in it only as [public kinds](#public-kinds) allow. A read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
 So does an expression with a part whose type the compiler cannot determine: it
 cannot say what that part reads.
@@ -1782,6 +1870,41 @@ A creature that can hide, or pass for another, belongs to a private kind. One
 kind cannot be public for some of its entities.
 Why: an entity missing from a public list would be news in itself.
 
+### Public globals
+
+A global that says `public: true` is known to every agent at every moment, and
+an offer or a score may read it. One that says `public: false`, or nothing, is
+private. The compiled global says which it is (`public`).
+Why: a fact of the match that everyone at the table knows otherwise needs a
+report to each agent at each change, or a public kind with one entity.
+
+```yaml
+globals:
+  led: { type: int, default: -1, public: true }             # the suit led, -1 before a lead
+  deck: { type: list<int>, default: [], visible: false }    # private
+
+intents:
+  lead:
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards" }
+    gate: "game.led < 0"
+```
+
+- In [evidence scope](#evidence-scope), `prompt.with` included, `game.<name>`
+  is allowed when that global is public, and has its declared type. A derived
+  value that reads one can be read there when all else it reads can. Refused at
+  the expression: a private global, naming it; a global that is computed, not
+  named (`game[name]`); and `game` held where its type is lost (`dyn(game)`).
+- Refused at compile time (`INV-2`): `public: true` on a global that also says
+  `visible`, and on one whose type names a private kind, at any depth.
+- Writing a public global is a disclosure to every agent at that write, whether
+  or not it saw the cause. The write's own `global` entry is the record, and no
+  `observe` is added: the next offer differs for every agent, live and replayed.
+  A write to a private global changes no agent's evidence.
+- The value a scenario gives under `game` is known from the start, so a gate or
+  a score may read a house rule that a scenario sets.
+
 ### The public map
 
 Every agent knows the value of a [public layer](#public-layers) in every cell,
@@ -1850,6 +1973,7 @@ type SeatRequest = {
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
   readonly actor?: string                  // the deciding agent, when its kind is public
+  readonly game?: Readonly<Record<string, Value>>    // public globals only
   readonly map?: PublicMap                 // absent when the ruleset declares no space
   readonly options: readonly Option[]
   pick(count: number): number
@@ -1877,9 +2001,13 @@ type SeatRequest = {
   names an entry of `entities`, and is absent when the kind is private. A score
   may read `actor` for a public kind, and a driver that has the request alone
   must be able to work out the same score.
+- **`game`** holds every [public global](#public-globals) as it stands, in the
+  order declared, with an entity of a public kind given as its id. A private
+  global is not mentioned, and the key is absent when the ruleset declares no
+  public global.
 - **Nothing else.** The request has no state, seat, log, diagnostic, private
   metadata or query, and no agent or subject id except the ids of public
-  entities in `entities`, `actor` and `options`. Its lists and their nested
+  entities in `entities`, `actor`, `game` and `options`. Its lists and their nested
   values are immutable. It has no `scores` or `chooseParams`.
 - **`pick`** draws from the deciding seat's own stream and reveals only the
   bounded draw it is asked for. A request is stale once its decision has been
@@ -1890,7 +2018,7 @@ A manual, a random and a utility driver play from this same request, and none
 keeps evidence between requests. A random driver needs only `options` and
 `pick`. The utility driver (`UtilitySeat`) works a behavior's scores
 and parameter values out from the request alone: it rebuilds the public
-entities, the evidence and the public ground the request shows, and scores on
+entities and globals, the evidence and the public ground the request shows, and scores on
 them as the engine does on the pending evidence. It measures with the engine's
 own [host](host.md) when it is given one, built from the map the request shows.
 `Match.step(seats)` hands each seat's driver its request and takes the
@@ -1953,9 +2081,10 @@ places:
 - `space.levels` fixes the count as `space.width` and `space.height` fix
   theirs, and `size` bounds it with a third number: `min` and `max` are
   `[width, height, levels]`.
-- A map gives `rows` as a list of levels, lowest first, each a picture as a
-  flat map's `rows` is, all of one size. A map without a picture gives
-  `width`, `height`, and `levels`. A scenario's inline `space` does the same.
+- A map gives `rows` as a list of levels, lowest first and none skipped, each a
+  picture as a flat map's `rows` is, all of one size. Its `levels` may be more
+  than the pictures it draws, and is their number when left out. A map without a
+  picture gives `width`, `height`, and `levels`. A scenario's inline `space` does the same.
 - A cell in plain data (state, the log, a report, a host call) is
   `{ x, y, z }`. Where a document writes a cell as a list, it is `[x, y, z]`:
   a map's `cells`, a place's `at`, and a `cell` field in a scenario. A `ground`
@@ -1986,6 +2115,53 @@ is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
 `adjacent` and `cellsInRange`. The order reaches the log through a seat's
 options. A write to one cell recomputes that cell alone, as on a flat map.
 How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
+
+#### Heights in a legend
+
+In a vertical space, a legend entry may say how many levels its symbol fills.
+Why: a wall, a ledge, or a pit is the same from its foot to its top, so one
+picture says it for every level.
+
+```yaml
+format: 4
+map: { id: keep }
+ruleset: { id: siege, version: 0.1.0 }
+levels: 6
+legend:
+  ".": {}
+  "#": { solid: true, levels: 4 }     # a wall, on levels 0 to 3
+  "=": { solid: true }                # a floor, on its own level
+  "o": { solid: false }               # an opening
+rows:
+  - ["####", "#..#", "####"]          # level 0
+  - ["....", "o...", "...."]          # level 1: a window in the wall
+  - ["....", ".==.", "...."]          # level 2: a floor between the walls
+```
+
+- `levels` in a legend entry is a whole number, 1 or more, and 1 when left out.
+  A symbol drawn on level `z` reaches the levels `z` to `z + levels - 1` of its
+  column, the cells with its `x` and `y`.
+- **A cell holds what the highest symbol that reaches it says.** Of the symbols
+  drawn in its column, on its own level or below, that reach it, the one drawn
+  highest gives all its layers, those the entry doesn't name at their defaults.
+  So the window above is open on level 1, and the wall goes on above it.
+- **An empty entry, `{}`, says nothing**, so a cell drawn with it holds what
+  reaches it from below. To open a cell that a lower symbol reaches, an entry
+  names a layer, as `o` does.
+- A cell that nothing reaches holds every layer's default, on a level that is
+  drawn or above the pictures.
+- `cells` wins over the pictures and over what reaches a cell from below, in that
+  one cell. An entry of `cells` is one cell high.
+- A map loads as the same data as the map that draws every level, so its hash,
+  its log, what a host is given, and what a driver sees are the same.
+- Refused by `loadMap` (`INV-2`): a symbol whose levels reach above the top of
+  the map, naming the row, whatever a higher symbol or `cells` says; a `levels`
+  that is not a whole number of 1 or more, and one in an entry that names no
+  layer, naming the entry; and a map's `levels` that is fewer than its pictures.
+  As with an entry's layers, an entry that no picture draws is not checked.
+- Where the ruleset declares a [layer](#space) named `levels`, the key is that
+  layer, and a symbol fills one cell. In a flat space, `levels` in an entry is an
+  undeclared layer.
 
 ### Tests of a whole project
 
