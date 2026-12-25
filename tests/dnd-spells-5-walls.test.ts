@@ -23,11 +23,12 @@ describe('Wall of Fire', () => {
     return match;
   };
   it('burns those who end a turn within 10 feet of the side chosen, and none on the other', () => {
-    const near = fire(1, [3, 3, 3, 3, 3, 1]);
-    passTurn(near, 'b');
-    const far = fire(-1);
-    passTurn(far, 'b');
-    expect([lost(near, 'b') > 0 || lost(far, 'b') > 0, lost(near, 'b') > 0 && lost(far, 'b') > 0]).toEqual([true, false]);
+    // The wall runs south at x 8, and b stands 10 feet to its east.
+    const east = fire(1, [3, 3, 3, 3, 3, 1]);
+    passTurn(east, 'b');
+    const west = fire(-1, [3, 3, 3, 3, 3, 1]);
+    passTurn(west, 'b');
+    expect([lost(east, 'b'), lost(west, 'b')]).toEqual([15, 0]);
   });
 
   it('is opaque', () => {

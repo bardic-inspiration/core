@@ -224,6 +224,13 @@ reactions:
       - if: "attacker.raisedBy[0].spell.servant"
         then:
           - let: { lost: true }
+  - on: turn.start
+    doc: One given no command stays where it is.
+    when: "actor.raisedBy.size() > 0"
+    do:
+      - if: "actor.raisedBy[0].spell.servant && !actor.raisedBy[0].kept"
+        then:
+          - set: { actor.movement: 0 }
   - on: hp.empty
     doc: The servant's spell ends with it.
     when: "target.raisedBy.size() > 0"

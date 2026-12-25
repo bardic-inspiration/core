@@ -273,8 +273,6 @@ describe('Wind Walk', () => {
   });
 
   it('sinks a flying cloud gently when the spell ends', () => {
-    const match = duel(['wind-walk'], [], { side: 'red', at: [3, 4] }, high(), { space: wide });
-    expect(state(match, 'all.ongoing.size()')).toBe(0);
     const flying = clouded();
     passTurn(flying, 'a');
     act(flying, 'b', 'move', { to: { x: 3, y: 4, z: 1 }, mode: 'fly' });

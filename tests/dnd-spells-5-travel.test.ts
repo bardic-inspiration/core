@@ -141,9 +141,14 @@ describe('Tree Stride', () => {
   });
 
   it('leaves its caster outside a tree at the end of each turn', () => {
-    const match = striding();
-    rule(match, 'a', 'stride', { to: { x: 12, y: 4, z: 0 } });
-    expect(value(match, 'a', 'able')).toBe(true);
+    // It steps from beside one tree to beside another: a tree's own space, which is solid, is never where it ends.
+    const match = table([{ id: 'a', side: 'red', at: [0, 0], knows: ['tree-stride'], fields: { castsAs: 9, noMaterial: true } }],
+      { initiative: [20], entities: spellEntities(['tree-stride']), space: { legend: { '.': {}, T: { terrain: 'rock' } }, rows: [['...T.']] } });
+    act(match, 'a', 'cast', { spell: 'tree-stride', target: 'a' });
+    rule(match, 'a', 'stride', { to: { x: 3, y: 0, z: 0 } });
+    expect(fields(match, 'a').pos.x).toBe(0);
+    rule(match, 'a', 'stride', { to: { x: 4, y: 0, z: 0 } });
+    expect(fields(match, 'a').pos.x).toBe(4);
   });
 });
 
@@ -236,9 +241,12 @@ describe('Unseen Servant', () => {
   });
 
   it('moves and works when its caster takes a Bonus Action to command it', () => {
-    const { match, id } = servant();
-    act(match, 'a', 'command', { which: state(match, 'all.ongoing[0].id') });
-    passTurn(match, 'a');
-    expect([fields(match, 'a').bonus, value(match, id, 'able')]).toEqual([0, true]);
+    const commanded = servant();
+    act(commanded.match, 'a', 'command', { which: state(commanded.match, 'all.ongoing[0].id') });
+    passTurn(commanded.match, 'a');
+    expect([fields(commanded.match, 'a').bonus, fields(commanded.match, commanded.id).movement]).toEqual([0, 15]);
+    const left = servant();
+    passTurn(left.match, 'a');
+    expect(fields(left.match, left.id).movement).toBe(0);
   });
 });

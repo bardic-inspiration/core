@@ -3,9 +3,18 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
-import { read, rollSaves } from './helpers.ts';
+import { choose, read, rollSaves } from './helpers.ts';
 import { act, BLUE, cast, duel, effects, fields, has, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
 import { offers, rule, table, targets } from './dnd-table.ts';
+
+/** The referee calls on `a`, who urges `b` with the skill. */
+const influence = (match: Match, skill: string) => {
+  match.adjudicate('referee', 'a', 'callFor', { dc: 10, other: 'b', near: true });
+  choose(match, 'a', 'influence', { skill });
+  match.advance();
+};
+/** The dice rolled since the two for Initiative. */
+const dice = (match: Match) => match.log.filter((event: any) => event.t === 'roll').map((event: any) => event.values[0]).slice(2);
 
 describe('the spells-5 module', () => {
   it('is listed by the ruleset', () => {
@@ -180,10 +189,13 @@ describe('Spare the Dying', () => {
 
 describe('Speak with Animals', () => {
   it('lets its caster use any Influence skill with a Beast', () => {
-    const match = duel(['speak-with-animals'], [], { fields: { ...BLUE, creatureType: 'beast' } });
-    expect(value(match, 'a', 'beastSpeech')).toBe(false);
+    const match = duel(['speak-with-animals'], [15, 15], { fields: { ...BLUE, creatureType: 'beast' } });
+    // A Beast understands no words, so persuading one rolls nothing.
+    influence(match, 'persuasion');
+    expect(dice(match)).toEqual([]);
     cast(match, 'speak-with-animals', 'a');
-    expect(value(match, 'a', 'beastSpeech')).toBe(true);
+    influence(match, 'persuasion');
+    expect(dice(match)).toEqual([15]);
   });
 });
 
@@ -231,7 +243,10 @@ describe('Spike Growth', () => {
   });
 
   it('is noticed by one who did not see it cast only on a search', () => {
-    expect(spellEntities(['spike-growth'])[0].fields.hidden).toBe(true);
+    const match = duel(['spike-growth'], [20], { at: [9, 2] });
+    act(match, 'a', 'castAt', { spell: 'spike-growth', mark: 'b' });
+    rule(match, 'b', 'searchGlyph', { at: { x: 9, y: 2, z: 0 } });
+    expect(read(match.registry, match.scenario, match.state, "recallOf(all.creature.filter(c, c.id == 'b')[0]).glyphs.size()")).toBe(1);
   });
 });
 
@@ -281,10 +296,15 @@ describe('Sunburst', () => {
 
 describe('Thaumaturgy', () => {
   it('gives Advantage on Intimidation checks with a booming voice', () => {
-    const match = duel(['thaumaturgy', 'thaumaturgy-voice']);
+    // Two dice, and the check takes the higher.
+    const match = duel(['thaumaturgy', 'thaumaturgy-voice'], [2, 18], { fields: { ...BLUE, statBlock: ['guard-stats'] } }, {},
+      { blocks: spellEntities(['guard-stats']) });
     cast(match, 'thaumaturgy', 'a');
     act(match, 'a', 'pickOption', { choice: 'thaumaturgy-voice' });
-    expect(effects(match).length).toBe(1);
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    influence(match, 'intimidation');
+    expect(dice(match)).toEqual([2, 18]);
   });
 
   it('keeps no more than three of its effects active at once', () => {
@@ -384,9 +404,15 @@ describe('Warding Bond', () => {
   });
 
   it('ends when its caster drops to 0 Hit Points or they part by more than 60 feet', () => {
-    const match = bonded();
-    rule(match, 'a', 'hurt', { amount: 100, damageType: 'fire' });
-    expect(value(match, 'b', "resisting['fire']")).toBe(false);
+    const down = bonded();
+    rule(down, 'a', 'hurt', { amount: 100, damageType: 'fire' });
+    expect(value(down, 'b', "resisting['fire']")).toBe(false);
+    // b starts 5 feet from a and walks to 65 feet off.
+    const parted = duel(['warding-bond'], [], { side: 'red', at: [2, 2], fields: { speed: 70 } });
+    cast(parted, 'warding-bond');
+    passTurn(parted, 'a');
+    for (let x = 3; x <= 14; x++) act(parted, 'b', 'move', { to: { x, y: 2, z: 0 }, mode: 'walk' });
+    expect(value(parted, 'b', "resisting['fire']")).toBe(false);
   });
 });
 
