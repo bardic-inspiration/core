@@ -62,7 +62,7 @@ procedures:
     do:
       - let: { told: "['']" }
       - each: thing
-        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyAt <= game.time && usable(who, i))"
+        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
         do:
           - each: one
             in: "all.spell.filter(s, s.id in thing.casts)"
@@ -158,7 +158,7 @@ reactions:
             else:
               - if: "thing.recharge != 'none'"
                 then:
-                  - set: { thing.used: "thing.recharge != 'cooldown'", thing.readyAt: "thing.recharge == 'cooldown' ? game.time + thing.cooldown : 0" }
+                  - set: { thing.used: "thing.recharge != 'cooldown'", thing.readyIn: "thing.recharge == 'cooldown' ? thing.cooldown : 0" }
               - if: "thing.chargesMax > 0"
                 then:
                   - call: spendCharges

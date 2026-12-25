@@ -117,7 +117,7 @@ kinds:
       recharge: { type: recharge, default: none, doc: When a property that is used once comes back. }
       used: { type: bool, default: false, carry: true }
       cooldown: { type: int, default: 0 }
-      readyAt: { type: int, default: 0, carry: true }
+      readyIn: { type: int, default: 0, carry: true, doc: Seconds until it may be used again. }
       durationMax: { type: int, default: 0, doc: Seconds it can be active in all. }
       durationLeft: { type: int, default: 0, carry: true }
       active: { type: bool, default: false, carry: true }
@@ -180,8 +180,8 @@ kinds:
       studyAbility: { type: ability, default: int }
       studyGain: { type: int, default: 0, doc: "The increase a book gives, or 0." }
       studyHours: { type: int, default: 0, carry: true }
-      studyStarted: { type: int, default: 0, carry: true }
-      dormantUntil: { type: int, default: 0, carry: true }
+      studiedFor: { type: int, default: 0, carry: true, doc: Seconds since its study was begun. }
+      dormantFor: { type: int, default: 0, carry: true, doc: Seconds it stays dormant. }
       selfRepairs: { type: bool, default: false, doc: "Damaged, it regains 1 Hit Point every 5 minutes while it has at least 1." }
       mendClock: { type: int, default: 0, carry: true }
       sentient: { type: bool, default: false }
@@ -204,7 +204,7 @@ kinds:
         doc: It can be used now.
         value: >-
           !self.mundane && self.useCost != 'none' && (self.chargesMax == 0 || self.charges >= self.chargeCost) && !self.used
-            && self.readyAt <= game.time && (self.durationMax == 0 || self.durationLeft > 0)
+            && self.readyIn == 0 && (self.durationMax == 0 || self.durationLeft > 0)
     checks:
       - { that: "self.charges >= 0 && self.charges <= self.chargesMax", message: an item's charges run from none to all }
       - { that: "!(self.sentient && (self.consumable || self.category in ['potion', 'scroll']))", message: a single-use item is never sentient }
@@ -601,6 +601,17 @@ reactions:
           - set: { back.used: false }
 
   - on: time.passed
+    doc: What waits on an item counts down, or up.
+    do:
+      - each: slow
+        in: "all.item.filter(i, i.readyIn > 0 || i.dormantFor > 0 || i.studyHours > 0)"
+        do:
+          - set:
+              slow.readyIn: "max(0, slow.readyIn - seconds)"
+              slow.dormantFor: "max(0, slow.dormantFor - seconds)"
+              slow.studiedFor: "slow.studyHours > 0 ? slow.studiedFor + seconds : slow.studiedFor"
+
+  - on: time.passed
     doc: Active items run down, lights burn, spread oil burns out, and an item restores Hit Points.
     do:
       - each: running
@@ -903,7 +914,7 @@ procedures:
           - set: { item.active: true }
       - if: "item.recharge != 'none'"
         then:
-          - set: { item.used: "item.recharge != 'cooldown'", item.readyAt: "item.recharge == 'cooldown' ? game.time + item.cooldown : 0" }
+          - set: { item.used: "item.recharge != 'cooldown'", item.readyIn: "item.recharge == 'cooldown' ? item.cooldown : 0" }
       - if: "item.chargesMax > 0"
         then:
           - call: spendCharges
@@ -1164,18 +1175,18 @@ intents:
       hours: { type: int, range: { min: 1, max: 16 } }
     effects:
       - each: book
-        in: "actor.holds.filter(i, i.id == item && i.studyGain > 0 && i.dormantUntil <= game.time)"
+        in: "actor.holds.filter(i, i.id == item && i.studyGain > 0 && i.dormantFor == 0)"
         do:
-          - if: "book.studyHours == 0 || game.time - book.studyStarted > 518400"
+          - if: "book.studyHours == 0 || book.studiedFor > 518400"
             then:
-              - set: { book.studyHours: "0", book.studyStarted: game.time }
+              - set: { book.studyHours: "0", book.studiedFor: "0" }
           - call: passTime
             with: { seconds: "hours * 3600" }
           - set: { book.studyHours: "book.studyHours + hours" }
           - if: "book.studyHours >= 48"
             then:
               - set: { "actor.studied[book.studyAbility]": "actor.studied[book.studyAbility] + book.studyGain" }
-              - set: { book.studyHours: "0", book.dormantUntil: "game.time + 3153600000" }
+              - set: { book.studyHours: "0", book.dormantFor: "3153600000" }
 
   awaken:
     doc: Rolls a sentient item's Intelligence, Wisdom and Charisma, 4d6 dropping the lowest, and its senses.

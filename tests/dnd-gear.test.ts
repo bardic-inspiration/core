@@ -102,7 +102,7 @@ describe('using an item', () => {
     const horn = { id: 'horn', kind: 'item', fields: { name: 'horn', useCost: 'magic', recharge: 'cooldown', cooldown: 7200, tempFlat: 3 } };
     const match = table([{ id: 'a' }, { id: 'b' }], { entities: [horn], links: holds('a', 'horn') });
     act(match, 'a', 'use', { item: 'horn', target: 'a' });
-    expect([fields(match, 'a').action, item(match, 'horn')!.readyAt]).toEqual([0, 7200]);
+    expect([fields(match, 'a').action, item(match, 'horn')!.readyIn]).toEqual([0, 7200]);
     rule(match, 'a', 'advanceTime', { seconds: 7199 });
     expect(value(match, 'a', 'holds[0].ready')).toBe(false);
     rule(match, 'a', 'advanceTime', { seconds: 1 });

@@ -184,3 +184,14 @@ describe('areas that are moved, slowed and drawn on things', () => {
     }
   });
 });
+
+describe('stored times', () => {
+  it('count what is left or gone by, so that they mean the same in another match', () => {
+    const match = table([{ id: 'a', side: 'red', at: [1, 2] }, { id: 'b', side: 'blue' }], {});
+    rule(match, 'a', 'advanceTime', { seconds: 100 });
+    rule(match, 'b', 'hurt', { amount: 100, damageType: 'fire' });
+    rollSaves(match);
+    rule(match, 'a', 'advanceTime', { seconds: 30 });
+    expect(value(match, 'b', 'deadFor')).toBe(30);
+  });
+});

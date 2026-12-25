@@ -196,7 +196,7 @@ kinds:
       hpDrain: { type: int, default: 0, carry: true, doc: How far its Hit Point maximum is reduced. }
       abilityDrain: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true }
       hitDiceSpent: { type: int, default: 0, carry: true }
-      diedAt: { type: int, default: 0, carry: true, doc: "The `game.time` it died at." }
+      deadFor: { type: int, default: 0, carry: true, doc: Seconds since it died. }
       dead: { type: bool, default: false, carry: true }
       fallsAtZero:
         type: bool
@@ -205,7 +205,7 @@ kinds:
       successes: { type: int, default: 0, carry: true, doc: Death Saving Throws succeeded since it was last on its feet. }
       failures: { type: int, default: 0, carry: true, doc: Death Saving Throws failed since it was last on its feet. }
       stable: { type: bool, default: false, carry: true, doc: "At 0 Hit Points and making no Death Saving Throws." }
-      recoverAt: { type: int, default: 0, carry: true, doc: The `game.time` a Stable creature regains 1 Hit Point at. }
+      recoverIn: { type: int, default: 0, carry: true, doc: Seconds until a Stable creature regains 1 Hit Point. }
       exhaustion: { type: int, default: 0, carry: true, doc: Exhaustion levels. }
       thirst: { type: int, default: 0, carry: true, doc: "Levels from dehydration, which stay until a full day's water." }
       hunger: { type: int, default: 0, carry: true, doc: "Levels from malnutrition, which stay until a full day's food." }
@@ -595,7 +595,7 @@ reactions:
     doc: Any Hit Point regained ends the unconsciousness of 0 Hit Points and resets the Death Saving Throws.
     when: "target.hp > 0"
     do:
-      - set: { target.successes: 0, target.failures: 0, target.stable: false, target.recoverAt: 0 }
+      - set: { target.successes: 0, target.failures: 0, target.stable: false, target.recoverIn: 0 }
       - each: out
         in: "target.effects.filter(e, e.atZero)"
         do:
@@ -708,7 +708,7 @@ procedures:
       - if: "creature.dead"
         then:
           - set: { creature.exhaustion: "max(0, creature.exhaustion - 1)", creature.dead: false, creature.defeated: false }
-          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverAt: 0 }
+          - set: { creature.hp: "min(hitPoints, creature.hpMax)", creature.successes: 0, creature.failures: 0, creature.stable: false, creature.recoverIn: 0 }
           - call: wake
             with: { target: creature }
 
@@ -866,7 +866,7 @@ procedures:
         then:
           - if: "was == 0"
             then:
-              - set: { target.stable: false, target.recoverAt: 0 }
+              - set: { target.stable: false, target.recoverIn: 0 }
               - if: "dealt >= target.hpMax"
                 then:
                   - call: die
@@ -1134,7 +1134,7 @@ procedures:
         then:
           - call: endShape
             with: { creature: creature }
-          - set: { creature.diedAt: game.time, creature.dead: true, creature.defeated: true, creature.stable: false }
+          - set: { creature.deadFor: "0", creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
             in: "all.effect.filter(e, e.source == creature && e.ends == 'sourceTurnStart')"
             do:
@@ -1188,7 +1188,7 @@ procedures:
       - if: "target.dying"
         then:
           - roll: { as: hours, d: 4 }
-          - set: { target.stable: true, target.successes: 0, target.failures: 0, target.recoverAt: "game.time + hours * 3600" }
+          - set: { target.stable: true, target.successes: 0, target.failures: 0, target.recoverIn: "hours * 3600" }
 
   passTime:
     doc: >-
@@ -1200,10 +1200,19 @@ procedures:
       - emit: time.passed
         with: { seconds: seconds }
       - each: waking
-        in: "all.creature.filter(c, c.stable && !c.dead && c.hp == 0 && c.recoverAt <= game.time)"
+        in: "all.creature.filter(c, c.stable && !c.dead && c.hp == 0)"
         do:
-          - call: heal
-            with: { target: waking, amount: "1" }
+          - if: "waking.recoverIn <= seconds"
+            then:
+              - set: { waking.recoverIn: "0" }
+              - call: heal
+                with: { target: waking, amount: "1" }
+            else:
+              - set: { waking.recoverIn: "waking.recoverIn - seconds" }
+      - each: gone
+        in: "all.creature.filter(c, c.dead)"
+        do:
+          - set: { gone.deadFor: "gone.deadFor + seconds" }
       - each: fading
         in: "all.effect.filter(e, e.timeLeft > 0)"
         do:
