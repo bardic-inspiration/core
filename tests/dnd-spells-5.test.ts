@@ -82,11 +82,15 @@ describe('Sleep', () => {
 
 describe('Sleet Storm', () => {
   it('breaks the Concentration of one who fails, and leaves it Prone when the storm is gone', () => {
-    const match = duel(['sleet-storm'], [1], { at: [8, 2], fields: { ...BLUE, castsAs: 3 } });
+    const veil = { id: 'veil', kind: 'spell', fields: { name: 'veil', level: 0, form: 'bestow', reach: 'self', concentration: true, lasts: 60 } };
+    const match = duel(['sleet-storm'], [1], { at: [8, 2], knows: ['veil'], fields: { ...BLUE, castsAs: 3 } }, {}, { initiative: [1, 20], entities: [veil] });
+    act(match, 'b', 'cast', { spell: 'veil', target: 'b' });
+    expect(value(match, 'b', 'concentrating')).toBe(true);
+    passTurn(match, 'b');
     act(match, 'a', 'castAt', { spell: 'sleet-storm', mark: 'b' });
     passTurn(match, 'a');
-    expect(has(match, 'b', 'prone')).toBe(true);
-    act(match, 'b', 'endTurn');
+    expect([has(match, 'b', 'prone'), value(match, 'b', 'concentrating')]).toEqual([true, false]);
+    passTurn(match, 'b');
     act(match, 'a', 'dismiss');
     expect(has(match, 'b', 'prone')).toBe(true);
   });
@@ -204,8 +208,13 @@ describe('Speak with Dead', () => {
     duel(['speak-with-dead'], [], { at: [2, 2], fields: { ...BLUE, hp: 0, dead: true, defeated: true, ...more } });
   it('answers five questions, and not again for 10 days', () => {
     const match = corpse();
-    rule(match, 'a', 'questionCorpse', { via: '', spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
-    expect(fields(match, 'b').questionedWait).toBe(864000);
+    const ask = () => rule(match, 'a', 'questionCorpse', { via: '', spell: 'speak-with-dead', slot: 3, pool: 'slot', body: 'b' });
+    const answers = () => match.log.filter((event: any) => event.t === 'observe' && event.report === 'corpse').map((event: any) => event.fields.questions);
+    ask();
+    expect([answers(), fields(match, 'b').questionedWait]).toEqual([[5], 864000]);
+    passTurn(match, 'a');
+    ask();
+    expect(answers()).toEqual([5]);
   });
 
   it('fails on one that was Undead', () => {
@@ -386,6 +395,7 @@ describe('Warding Bond', () => {
   it('gives the bonded creature 1 more on its saves and Armor Class, and Resistance to all damage', () => {
     const match = bonded();
     expect([value(match, 'b', 'armorClass'), value(match, 'b', "resisting['fire']")]).toEqual([11, true]);
+    expect(read(match.registry, match.scenario, match.state, "all.creature.filter(c, c.id == 'b').first().boons.map(b, b.saveBonus)")).toEqual([1]);
   });
 
   it('deals its caster the same damage the creature takes', () => {
@@ -401,6 +411,18 @@ describe('Warding Bond', () => {
     rule(match, 'b', 'hurt', { amount: 8, damageType: 'fire' });
     rollSaves(match);
     expect([lost(match, 'b'), lost(match, 'a')]).toEqual([4, 2]);
+  });
+
+  it('ends the earlier bond when cast again on either of the two', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['warding-bond'], fields: { castsAs: 5, noMaterial: true } },
+      { id: 'b', side: 'red', at: [2, 2] },
+      { id: 'c', side: 'red', at: [1, 3] },
+    ], { initiative: [20, 1, 1], entities: spellEntities(['warding-bond']) });
+    act(match, 'a', 'cast', { spell: 'warding-bond', target: 'b' });
+    ['a', 'b', 'c'].forEach((seat) => passTurn(match, seat));
+    act(match, 'a', 'cast', { spell: 'warding-bond', target: 'c' });
+    expect([value(match, 'b', "resisting['fire']"), value(match, 'c', "resisting['fire']")]).toEqual([false, true]);
   });
 
   it('ends when its caster drops to 0 Hit Points or they part by more than 60 feet', () => {

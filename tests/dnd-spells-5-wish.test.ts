@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
-import { act, duel, fields, lost, spellEntities, value } from './dnd-spells-5.ts';
+import { act, duel, fields, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
 import { rule } from './dnd-table.ts';
 
 const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
@@ -68,10 +68,14 @@ describe('Wish', () => {
   });
 
   it('costs 1d10 Necrotic damage for each level of each spell cast after a use that copies nothing', () => {
-    const bless = { id: 'ward', kind: 'spell', fields: { name: 'ward', level: 2, form: 'special', reach: 'self' } };
-    const match = duel(['wish', 'ward'].slice(0, 1), [...STRESS, 4, 5], { side: 'red', at: [3, 2] }, high(), { entities: [bless] });
+    const hold = { id: 'guise', kind: 'spell', fields: { name: 'guise', level: 2, form: 'bestow', reach: 'self' } };
+    const match = duel(['wish'], [...STRESS, 4, 5], { side: 'red', at: [3, 2] }, { ...high(), knows: ['wish', 'guise'] }, { entities: [hold] });
     act9(match, 'wishResist', { harm: 'fire' });
-    expect(fields(match, 'a').stressed).toBe(true);
+    expect(lost(match, 'a')).toBe(0);
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'guise', target: 'a', slot: 2 });
+    expect(lost(match, 'a')).toBe(9);
   });
 
   it('leaves its caster with Strength 3 for 2d4 days, which resting halves', () => {

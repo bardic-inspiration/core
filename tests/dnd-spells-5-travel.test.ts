@@ -189,6 +189,24 @@ describe('Tiny Hut', () => {
     act(match, 'a', 'raiseHut', { spell: 'tiny-hut' });
     return match;
   };
+  it('fails where its Emanation cannot enclose one inside it', () => {
+    // A Large creature with only part of its space within 10 feet.
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 4], knows: ['tiny-hut'], fields: { castsAs: 5, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [3, 4], fields: { size: 'large' } },
+    ], { initiative: [20, 1], entities: spellEntities(['tiny-hut']), space: wide });
+    act(match, 'a', 'beginCast', { spell: 'tiny-hut', rite: false });
+    for (let i = 0; i < 9; i++) {
+      passTurn(match, 'a');
+      passTurn(match, 'b');
+      act(match, 'a', 'keepCasting', {});
+    }
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    act(match, 'a', 'raiseHut', { spell: 'tiny-hut' });
+    expect(state(match, 'all.ongoing.size()')).toBe(0);
+  });
+
   it('may be raised around its caster alone', () => {
     expect(state(hut([9, 1]), "all.ongoing.filter(w, w.spell.id == 'tiny-hut' && w.placed).size()")).toBe(1);
   });
