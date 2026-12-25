@@ -234,7 +234,7 @@ describe('lasting effects', () => {
     // 3d4 magic missile damage [1, 1, 1], then Rime's CON concentration save = 1 (fails).
     const match = held([1, 1, 1, 1]);
     // The referee rules that Ember's familiar sets off a wand: magic missile, out of turn.
-    match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', slot: 1, pool: 'slot', target: 'rime' });
+    match.adjudicate('referee', 'ember', 'cast', { spell: 'magic-missile', via: '', slot: 1, pool: 'slot', target: 'rime' });
     match.advance();
     choose(match, 'ember', 'aim');
     choose(match, 'ember', 'aim');

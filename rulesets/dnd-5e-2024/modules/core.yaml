@@ -188,6 +188,7 @@ kinds:
       hpDrain: { type: int, default: 0, carry: true, doc: How far its Hit Point maximum is reduced. }
       abilityDrain: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true }
       hitDiceSpent: { type: int, default: 0, carry: true }
+      diedAt: { type: int, default: 0, carry: true, doc: "The `game.time` it died at." }
       dead: { type: bool, default: false, carry: true }
       fallsAtZero:
         type: bool
@@ -1068,7 +1069,7 @@ procedures:
         then:
           - call: endShape
             with: { creature: creature }
-          - set: { creature.dead: true, creature.defeated: true, creature.stable: false }
+          - set: { creature.diedAt: game.time, creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
             in: "all.effect.filter(e, e.source == creature && e.ends == 'sourceTurnStart')"
             do:

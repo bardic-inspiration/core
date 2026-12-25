@@ -178,7 +178,7 @@ describe('behaviors', () => {
     // A creature scores on what it has been told, so the ally is bloodied from the start.
     const hurt = new Match(registry, arranged({}, (doc) => { doc.entities.find((entity: any) => entity.id === 'tough').fields.hp = 5; }), 1);
     turnOf(hurt, 'acolyte');
-    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', slot: 1, pool: 'slot', target: 'tough' } });
+    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', via: '', slot: 1, pool: 'slot', target: 'tough' } });
     take(hurt, 'cast', { spell: 'healing-word', target: 'tough' });
     hurt.advance();
     // 2d4 + 2, as a Bonus Action: the action is still there for Sacred Flame.

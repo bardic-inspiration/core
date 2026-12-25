@@ -23,7 +23,6 @@ kinds:
 
   creature:
     fields:
-      diedAt: { type: int, default: 0, carry: true }
       diedOfAge: { type: bool, default: false, carry: true }
       missingParts: { type: bool, default: false, carry: true, doc: It has lost a part it can live without. }
       missingVital: { type: bool, default: false, carry: true, doc: "It has lost a part it cannot live without, such as its head." }
@@ -36,9 +35,6 @@ reports:
     fields: { pos: cell, side: string }
 
 reactions:
-  - on: creature.died
-    do:
-      - set: { creature.diedAt: game.time }
   - on: creature.told
     doc: One who can bring back the dead is told of the bodies it sees.
     when: "who.prepared.exists(s, s.form == 'revive') || recallOf(who).itemSpell.size() > 0"
