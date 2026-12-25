@@ -530,7 +530,7 @@ reactions:
             then:
               - if: weapon.immuneAfterSave
                 then:
-                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, expiresAt: "game.time + 86400" } }
+                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, timeLeft: 86400 } }
                   - link: { rel: affects, from: proof, to: target }
             else:
               - if: "weapon.onHitDice > 0"
@@ -760,7 +760,7 @@ procedures:
                 onIncapacity: item.endsIncapacitated
                 saveAdvantage: item.saveAdvantage
                 perfumed: item.perfumes
-                expiresAt: "item.lasts > 0 ? game.time + item.lasts : 0"
+                timeLeft: item.lasts
           - link: { rel: affects, from: left, to: to }
           - if: "item.imposes != 'none'"
             then:
@@ -1161,7 +1161,7 @@ intents:
                     item: it.id
                     seized: true
                     saveDc: "12 + floorDiv(it.mind['cha'] - 10, 2)"
-                    expiresAt: "game.time + span * 3600"
+                    timeLeft: "span * 3600"
               - link: { rel: affects, from: grip, to: actor }
               - emit: condition.gained
                 with: { target: actor, condition: "'charmed'" }
@@ -1364,7 +1364,7 @@ intents:
                               - link: { rel: affects, from: flame, to: victim }
                           - if: thing.oils
                             then:
-                              - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, expiresAt: "game.time + 60" } }
+                              - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
                       # A net stays on what it holds, and what is caught by none of it lies spent.
                       - if: "thing.restrains && !saved"
@@ -1749,7 +1749,7 @@ intents:
                     coats: on
                     poisonDie: vial.coatDie
                     shots: "on in ['arrow', 'bolt', 'bullet', 'needle'] ? vial.coatShots : 1"
-                    expiresAt: "game.time + vial.coatLasts"
+                    timeLeft: vial.coatLasts
               - link: { rel: affects, from: venom, to: actor }
               - call: discard
                 with: { item: vial }

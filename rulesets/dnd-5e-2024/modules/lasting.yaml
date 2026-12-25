@@ -1,0 +1,261 @@
+# What a lasting spell does to a creature, and what ends it early. A spell entry says both as fields, so most spells
+# that only change numbers are content alone. An effect of a spell links to it (`gives`), and everything here reads the
+# spell through that link: two castings of one spell count once, whoever cast them.
+format: 4
+module: { id: lasting, title: Lasting spells }
+ruleset: { id: dnd-5e-2024, version: 0.17.0 }
+requires: [core, equipment, combat, magic]
+
+enums:
+  attackEdge: [none, advantage, disadvantage]
+  # What ends a spell's effect on one creature early: damage from the caster's side, any damage, its own attack, damage or
+  # casting, another shaking it, or itself throwing it off.
+  spellEnd: [allyDamage, anyDamage, offensiveAct, shaken, thrownOff]
+
+kinds:
+  spell:
+    fields:
+      acBonus: { type: int, default: 0, public: true }
+      speed: { type: int, default: 0, public: true, doc: "Feet added to Speed, or taken from it when below 0." }
+      bonusDie: { type: int, default: 0, public: true, doc: "The sides of a die added to the D20 Tests in `bonusOn`, or taken from them when below 0." }
+      bonusOn: { type: list<d20Kind>, default: [], public: true }
+      advantageOn: { type: list<d20Kind>, default: [], public: true }
+      disadvantageOn: { type: list<d20Kind>, default: [], public: true }
+      abilities: { type: list<ability>, default: [], public: true, doc: "The abilities whose tests `bonusDie`, `advantageOn` and `disadvantageOn` change, or all when empty." }
+      skills: { type: list<skill>, default: [], public: true, doc: "The skills whose checks they and `checkBonus` change, or all when empty." }
+      checkBonus: { type: int, default: 0, public: true, doc: "A flat bonus or penalty to checks with `skills`, passive scores among them." }
+      attackers: { type: attackEdge, default: none, public: true, doc: What attack rolls against the creature have. }
+      once: { type: bool, default: false, public: true, doc: "It changes one attack roll, by the creature or against it, and is then gone." }
+      resist: { type: list<damageType>, default: [], public: true }
+      immune: { type: list<damageType>, default: [], public: true }
+      proof: { type: list<condition>, default: [], public: true, doc: Conditions the creature is Immune to. }
+      unveils: { type: bool, default: false, public: true, doc: The creature gets nothing from being Invisible. }
+      noReactions: { type: bool, default: false, public: true }
+      noActions: { type: bool, default: false, public: true }
+      noBonus: { type: bool, default: false, public: true }
+      mutes: { type: bool, default: false, public: true, doc: The creature can't cast spells. }
+      hpBoost: { type: int, default: 0, public: true, doc: Added to the Hit Point maximum and Hit Points. }
+      hpBoostPerLevel: { type: int, default: 0, public: true }
+      grantsDarkvision: { type: int, default: 0, public: true }
+      grantsBlindsight: { type: int, default: 0, public: true }
+      grantsTruesight: { type: int, default: 0, public: true }
+      grantsSeeInvisible: { type: bool, default: false, public: true }
+      grantsFly: { type: int, default: 0, public: true }
+      grantsClimb: { type: int, default: 0, public: true }
+      grantsSwim: { type: int, default: 0, public: true }
+      grantsHover: { type: bool, default: false, public: true }
+      grantsSpiderClimb: { type: bool, default: false, public: true }
+      endsOn: { type: list<spellEnd>, default: [], public: true }
+      throwOffTime: { type: castTime, default: action, public: true, doc: What throwing it off takes. }
+      tether: { type: int, default: 0, public: true, doc: "The spell ends when its caster and a creature it keeps get farther apart than this, or never when 0." }
+      cures: { type: "list<string>", default: [], public: true, doc: Ids of spells whose lasting effects it ends on its target. }
+    checks:
+      - { that: "self.bonusDie == 0 || self.bonusOn.size() > 0", message: a die needs the tests it changes }
+
+  creature:
+    derived:
+      boons:
+        type: list<spell>
+        doc: The spells whose lasting effects are on it, each once.
+        value: >-
+          self.effects.size() == 0 ? []
+            : cel.bind(all_of, self.effects.filter(e, e.suppressedFor == 0 && e.gives.size() > 0).map(e, e.gives[0]),
+              range(all_of.size()).filter(i, !range(i).exists(j, all_of[j].id == all_of[i].id)).map(i, all_of[i]))
+      resisting: { sources: { spells: "self.boons.exists(b, t in b.resist)" } }
+      immuneTo: { sources: { spells: "self.boons.exists(b, t in b.immune)" } }
+      immuneToCondition: { sources: { spells: "self.boons.exists(b, c in b.proof)" } }
+      unveiled: { sources: { spells: "self.boons.exists(b, b.unveils)" } }
+      muted: { sources: { spells: "self.boons.exists(b, b.mutes)" } }
+      attackedWithAdvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'advantage')" } }
+      attackedWithDisadvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'disadvantage')" } }
+      seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
+      curDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
+      curBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
+      curTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }
+      curFly: { sources: { spells: "([0] + self.boons.map(b, b.grantsFly)).max()" } }
+      curClimb: { sources: { spells: "([0] + self.boons.map(b, b.grantsClimb)).max()" } }
+      curSwim: { sources: { spells: "([0] + self.boons.map(b, b.grantsSwim)).max()" } }
+      canHover: { sources: { spells: "self.boons.exists(b, b.grantsHover)" } }
+      spider: { sources: { spells: "self.boons.exists(b, b.grantsSpiderClimb)" } }
+      acExtra: { sources: { spells: "([0] + self.boons.map(b, b.acBonus)).sum()" } }
+      speedExtra: { sources: { spells: "([0] + self.boons.map(b, b.speed)).sum()" } }
+      skillExtra: { sources: { spells: "([0] + self.boons.filter(b, b.skills.size() == 0 || s in b.skills).map(b, b.checkBonus)).sum()" } }
+      # Each spell counts once, at the most any casting of it gives.
+      hpBoost:
+        sources:
+          spells: >-
+            ([0] + self.boons.filter(b, b.hpBoost > 0).map(b, self.effects.filter(e, e.gives.exists(s, s.id == b.id))
+              .map(e, b.hpBoost + b.hpBoostPerLevel * (e.upheldBy.size() > 0 ? max(0, e.upheldBy[0].level - b.level) : 0)).max())).sum()
+
+reports:
+  # What a creature can throw off itself, told while there is any.
+  afflicted:
+    recall: false
+    fields: { spells: "list<string>" }
+
+reactions:
+  - on: d20.prepare
+    doc: A lasting spell changes a D20 Test.
+    when: "roller.effects.size() > 0"
+    do:
+      - each: boon
+        in: >-
+          roller.boons.filter(b, (b.abilities.size() == 0 || ability in b.abilities)
+            && (b.skills.size() == 0 || skills.exists(s, s in b.skills)))
+        do:
+          - if: "test in boon.advantageOn"
+            then:
+              - let: { advantage: true }
+          - if: "test in boon.disadvantageOn"
+            then:
+              - let: { disadvantage: true }
+          - if: "boon.bonusDie != 0 && test in boon.bonusOn"
+            then:
+              - roll: { as: extra, d: "boon.bonusDie > 0 ? boon.bonusDie : -boon.bonusDie" }
+              - let: { bonus: "boon.bonusDie > 0 ? bonus + extra : bonus - extra" }
+
+  - on: attack.rolled
+    doc: A spell that changes one attack roll is used up, and an attack ends what an offensive act ends.
+    do:
+      - each: spent
+        in: "target.effects.filter(e, e.gives.exists(s, s.once && s.attackers != 'none'))"
+        do:
+          - destroy: spent
+      - each: spent
+        in: >-
+          attacker.effects.filter(e, e.gives.exists(s, (s.once && ('attack' in s.advantageOn || 'attack' in s.disadvantageOn
+            || 'attack' in s.bonusOn)) || 'offensiveAct' in s.endsOn))
+        do:
+          - destroy: spent
+
+  - on: spell.cast
+    doc: Casting a spell is an offensive act.
+    when: "caster.effects.size() > 0"
+    do:
+      - each: spent
+        in: "caster.effects.filter(e, e.gives.exists(s, s.id != spell.id && 'offensiveAct' in s.endsOn))"
+        do:
+          - destroy: spent
+
+  - on: blow.landed
+    doc: "Damage ends what it ends: any, the caster's side's, or what the one who dealt it may not have done."
+    do:
+      - each: broken
+        in: >-
+          target.effects.filter(e, e.gives.exists(s, 'anyDamage' in s.endsOn
+            || ('allyDamage' in s.endsOn && (e.source == by || allied(by, e.source)))))
+        do:
+          - destroy: broken
+      - if: "by.id != target.id"
+        then:
+          - each: spent
+            in: "by.effects.filter(e, e.gives.exists(s, 'offensiveAct' in s.endsOn))"
+            do:
+              - destroy: spent
+
+  - on: spell.aimed
+    doc: A raised Hit Point maximum raises Hit Points with it, a cure ends what it names, and a budget taken away goes at once.
+    when: hit
+    do:
+      - if: "spell.cures.size() > 0"
+        then:
+          - each: cured
+            in: "target.effects.filter(e, e.gives.exists(s, s.id in spell.cures))"
+            do:
+              - destroy: cured
+      - if: "spell.hpBoost > 0 && !target.dead"
+        then:
+          - set: { target.hp: "min(target.hpMax, target.hp + spell.hpBoost + spell.hpBoostPerLevel * max(0, level - spell.level))" }
+          - call: wake
+            with: { target: target }
+      - if: spell.noReactions
+        then:
+          - set: { target.reaction: 0 }
+      - if: spell.noActions
+        then:
+          - set: { target.action: 0 }
+      - if: spell.noBonus
+        then:
+          - set: { target.bonus: 0 }
+
+  - on: turn.start
+    doc: What takes an action, a Bonus Action or a Reaction takes it as each is given back.
+    when: "actor.effects.size() > 0"
+    do:
+      - if: "actor.boons.exists(b, b.noReactions)"
+        then:
+          - set: { actor.reaction: 0 }
+      - if: "actor.boons.exists(b, b.noActions)"
+        then:
+          - set: { actor.action: 0 }
+      - if: "actor.boons.exists(b, b.noBonus)"
+        then:
+          - set: { actor.bonus: 0 }
+
+  - on: creature.entered
+    doc: A tethered spell ends when its caster and a creature it keeps get too far apart.
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.spell.tether > 0 && !w.casting
+            && all.creature.exists(c, c.id != w.caster.id && (w.caster == creature || c == creature)
+              && c.effects.exists(e, e.upheldBy.exists(u, u.id == w.id))
+              && !atFeet(w.caster, c, w.spell.tether)))
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  - on: creature.told
+    do:
+      - let: { mine: "who.effects.size() == 0 ? [] : who.boons.filter(b, 'thrownOff' in b.endsOn).map(b, b.id)" }
+      - if: "mine.size() > 0"
+        then:
+          - observe: { to: who, report: afflicted, key: "'afflicted'", with: { spells: mine } }
+        else:
+          - withdraw: { to: who, report: afflicted, key: "'afflicted'" }
+
+intents:
+  shake:
+    doc: Take an action to shake an ally, who can do nothing, free of a spell that shaking ends.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self
+            && !c.fields.able && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: sleeper
+        in: "targets(target)"
+        do:
+          - each: broken
+            in: "sleeper.effects.filter(e, e.gives.exists(s, 'shaken' in s.endsOn))"
+            do:
+              - destroy: broken
+      - call: lapse
+      - call: refresh
+        with: { who: actor }
+
+  throwOff:
+    doc: End a spell's effect on itself, where the spell lets it.
+    actor: creature
+    params:
+      spell: { type: spell, in: "reports.afflicted.size() == 0 ? [] : all.spell.filter(s, s.id in reports.afflicted[0].fields.spells)" }
+    gate: >-
+      reports.me[0].fields.able && (spell.throwOffTime == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+    effects:
+      - if: "spell.throwOffTime == 'bonus'"
+        then:
+          - set: { actor.bonus: "actor.bonus - 1" }
+        else:
+          - set: { actor.action: "actor.action - 1" }
+      - each: own
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - destroy: own
+      - call: lapse
+      - call: refresh
+        with: { who: actor }

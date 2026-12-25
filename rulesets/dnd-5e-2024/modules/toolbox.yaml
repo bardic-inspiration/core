@@ -909,7 +909,7 @@ reactions:
                   - create:
                       kind: effect
                       as: fit
-                      fields: { condition: "'incapacitated'", source: target, ends: "'saveAtTurnEnd'", save: "'con'", dc: 13, expiresAt: "game.time + 60" }
+                      fields: { condition: "'incapacitated'", source: target, ends: "'saveAtTurnEnd'", save: "'con'", dc: 13, timeLeft: 60 }
                   - link: { rel: affects, from: fit, to: target }
                   - emit: condition.gained
                     with: { target: target, condition: "'incapacitated'" }

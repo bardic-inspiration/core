@@ -19,7 +19,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.speedExtra]", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -699,12 +699,13 @@ kinds:
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, value: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)" }
-      curSwim: { type: int, value: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)" }
-      curFly: { type: int, value: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)" }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)" } }
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, value: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)" }
-      spider: { type: bool, value: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)" } }
+      spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
+      speedExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to or taken from Speed by what a module above keeps." }
       digs: { type: bool, value: "self.curBurrow > 0" }
       resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
       veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
@@ -946,6 +947,9 @@ signals:
     doc: A weapon attack has hit, and its damage has been dealt.
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool } }
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon } }
+  attack.rolled:
+    params: { attacker: creature, target: creature, hit: bool }
+    doc: Any attack roll against a creature, a weapon's or not, is over.
   attack.landing:
     params: { target: creature, total: int }
     returns: { hit: bool }
@@ -1737,7 +1741,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && sees(target, attacker)) || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - each: used
@@ -1778,6 +1782,8 @@ procedures:
           # A 20 is a Critical Hit, and so is any hit on a Paralyzed or Unconscious creature from within 5 feet.
           critical: "hit && (natural == 20 || ((target.paralyzed || target.unconscious) && span <= 5))"
           advantage: "advantage && !disadvantage"
+      - emit: attack.rolled
+        with: { attacker: attacker, target: target, hit: hit }
 
   reveal:
     doc: Ends a creature's hiding.
@@ -1934,7 +1940,10 @@ procedures:
               - let: { extra: more }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical }
-          - set: { game.melee: "!ranged", game.critical: critical }
+          - set:
+              game.melee: "!ranged"
+              game.critical: critical
+              game.anotherType: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)"
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: "damage + extra + added", damageType: weapon.damageType }

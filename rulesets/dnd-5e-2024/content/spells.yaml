@@ -38,7 +38,7 @@ entries:
   hold-person:
     kind: spell
     fields:
-      { name: Hold Person, level: 2, form: save, range: 60, material: true, targetsPerLevel: 1, types: [humanoid], save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true }
+      { name: Hold Person, level: 2, form: save, range: 60, material: true, targetsPerLevel: 1, types: [humanoid], save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60 }
   misty-step:
     kind: spell
     fields: { name: Misty Step, level: 2, form: step, time: bonus, somatic: false, range: 30 }
