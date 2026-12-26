@@ -283,6 +283,21 @@ describe('what a player is told (INV-6)', () => {
     expect(difference?.index).toBe(2);
   });
 
+  it('hides a player\'s own cards from its view until it has looked, or bid nil blind', () => {
+    for (const intent of ['look', 'blindNil']) {
+      const match = dealt(SUITED, oneHand({ ew: { score: 100 } }));
+      choose(match, 'east', 'bid', { tricks: 0 });
+      expect(match.advance()!.options.map((o) => o.intent)).toContain(intent);
+      const own = () => (match.view('south').entities['p-south'] as any).fields.cards;
+      expect(own()).toBeUndefined();
+      expect((match.agentView('p-south').entities['p-south'] as any).fields.cards).toBeUndefined();
+      choose(match, 'south', intent);
+      match.advance();
+      expect(own()).toHaveLength(13);
+      expect((match.view('west').entities['p-south'] as any).fields.cards).toBeUndefined();
+    }
+  });
+
   it('gives a player their own cards, the public bids and tricks, and never the deck', () => {
     const match = dealt(MIXED);
     match.advance();
