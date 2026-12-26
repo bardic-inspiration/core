@@ -6,10 +6,10 @@ entries:
   # Harm, help and healing (modules/spells-3.yaml).
   giant-insect:
     kind: spell
-    fields: { classes: [druid], name: Giant Insect, level: 4, school: conjuration, form: summon, range: 60, concentration: true, lasts: 600, variants: [giant-centipede, giant-spider, giant-wasp], hpPerLevel: 10, acPerSlot: 1, casterAttack: true, halfAttacks: true }
+    fields: { classes: [druid], name: Giant Insect, level: 4, school: conjuration, form: summon, range: 60, concentration: true, lasts: 600, variants: [giant-centipede, insect-spider, giant-wasp], hpPerLevel: 10, acPerSlot: 1, casterAttack: true, halfAttacks: true }
     links:
       - { rel: calls, to: giant-centipede }
-      - { rel: calls, to: giant-spider }
+      - { rel: calls, to: insect-spider }
       - { rel: calls, to: giant-wasp }
   # The Giant Insect stat block: AC 11 plus the spell's level, 30 Hit Points at level 4 and 10 more a level above.
   insect-poison-jab:
@@ -27,7 +27,7 @@ entries:
     links:
       - { rel: strikes, to: insect-poison-jab }
       - { rel: strikes, to: insect-venomous-spew }
-  giant-spider:
+  insect-spider:
     kind: statBlock
     fields: { name: Giant Spider, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
     links:

@@ -475,7 +475,7 @@ describe('the Giant Insect', () => {
 
   it('webs what its Web Bolt hits, so it can’t move until the insect’s next turn', () => {
     // Attack roll, 1d10.
-    const { match, id } = insect('giant-spider', [15, 1]);
+    const { match, id } = insect('insect-spider', [15, 1]);
     endTurn(match, 'a');
     rollSaves(match);
     match.submit(match.request().options.findIndex((o) => o.intent === 'useAttack' && o.params.attack === 'insect-web-bolt' && o.params.target === 'b'));
