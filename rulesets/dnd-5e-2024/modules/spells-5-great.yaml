@@ -198,9 +198,14 @@ procedures:
           - let: { to: "who.pos.offset(way[0] * 10, way[1] * 10, 0)", before: who.pos }
           - if: "fits(to, who.takes, who.digs) && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(to, who.takes, c.pos, c.takes))"
             then:
-              - set: { who.pos: to }
-              - emit: creature.entered
-                with: { creature: who, from: before }
+              - call: crossing
+                with: { mover: who, from: before, to: to, was: who.takes, side: who.takes, own: false }
+                as: { no: stopped }
+              - if: "!no"
+                then:
+                  - set: { who.pos: to }
+                  - emit: creature.entered
+                    with: { creature: who, from: before }
       - each: who
         in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
@@ -413,7 +418,7 @@ reactions:
             with: { caster: actor, from: before, numbers: numbers }
   - on: creature.stepping
     doc: One caught in the water moves only by swimming, and by strength against each wave it is in.
-    when: "mover.inWave"
+    when: "own && mover.inWave"
     do:
       - each: work
         in: >-

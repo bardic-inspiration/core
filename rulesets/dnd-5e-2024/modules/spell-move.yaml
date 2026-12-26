@@ -71,11 +71,16 @@ procedures:
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
+              - call: crossing
+                with: { mover: target, from: target.pos, to: next, was: side, side: side, own: false }
+                as: { no: stopped }
+              - if: "!no"
+                then:
+                  - let: { left: target.pos }
+                  - set: { target.pos: next }
+                  - emit: creature.entered
+                    with: { creature: target, from: left }
+                  - let: { moved: true }
       - if: moved
         then:
           - call: carry
