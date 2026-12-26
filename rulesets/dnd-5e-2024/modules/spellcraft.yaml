@@ -222,7 +222,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.switches)).map(r, r.key)" }
-      option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices" }
+      option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices.filter(o, o != reports.sustained.filter(r, r.key == which)[0].fields.spell)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: work

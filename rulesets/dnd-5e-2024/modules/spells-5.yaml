@@ -670,7 +670,7 @@ intents:
     params:
       grow: { type: bool, in: "[true, false]" }
     gate: >-
-      reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')
+      reports.me[0].fields.able && reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')
     effects:
       - call: askPlace
         with: { who: actor, what: "'tendPlants'", from: actor.pos, feet: 30, needs: "[]" }

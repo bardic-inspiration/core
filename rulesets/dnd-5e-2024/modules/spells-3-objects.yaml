@@ -4,7 +4,7 @@
 format: 4
 module: { id: spells-3-objects, title: "Objects and finding, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards]
+requires: [core, equipment, combat, magic, lasting, zones, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards, trade]
 
 globals:
   reposed: { type: int, default: 0, doc: How many remains are kept from decay. }
@@ -133,15 +133,18 @@ procedures:
       - let:
           found: >-
             work.screened ? [] : (spell.findsObjects
-              ? all.creature.filter(c, !c.defeated && c.holds.exists(i, i.id == name || i.name == name)
+              ? all.creature.filter(c, !c.defeated && (c.holds.exists(i, i.id == name || i.name == name)
+                  || c.wields.exists(w, w.id == name) || c.dons.exists(a, a.id == name))
                   && !c.hiddenFromDivination)
               : all.creature.filter(c, !c.defeated && c.id != caster.id && !c.hiddenFromDivination && !c.shaped
                   && (c.id == name || string(c.magicType) == name)))
           lying: "spell.findsObjects && !work.screened ? all.thing.filter(t, !t.held && t.lies.size() > 0 && (t.id == name || t.name == name)) : []"
+          dropped: "spell.findsObjects && !work.screened ? all.loose.filter(l, l.weapon.exists(w, w.id == name) || l.item.exists(i, i.id == name)) : []"
       - let:
           places: >-
             found.filter(c, feetBetween(caster.pos, caster.takes, c.pos, c.takes) <= spell.range).map(c, c.pos)
               + lying.filter(t, feetBetween(caster.pos, caster.takes, t.lies[0], 1) <= spell.range).map(t, t.lies[0])
+              + dropped.filter(l, feetBetween(caster.pos, caster.takes, l.pos, 1) <= spell.range).map(l, l.pos)
       - if: "places.size() > 0"
         then:
           - let: { near: "sortBy(places, places.map(p, distance(caster.pos, p))).first()" }
@@ -456,7 +459,10 @@ reactions:
                 with: { who: who, to: work.aim }
 
   - on: creature.told
-    doc: A caster that knows a Locate spell remembers what it has seen up close.
+    doc: >-
+      A caster that knows a Locate spell remembers what it has seen up close: creatures, things that lie about, what it has
+      held, and an ordinary weapon in a hand or armor that is worn. Of anything else that another has on it, it knows what it
+      has identified, was shown or saw used.
     when: "who.knows.size() > 0"
     do:
       - if: "who.knows.exists(s, s.does == 'locate')"
@@ -466,8 +472,13 @@ reactions:
                 all.creature.filter(c, c.id != who.id && atFeet(who, c, 30) && who.sees.exists(s, s.id == c.id))
           - let:
               names: >-
-                near.map(c, c.id) + near.map(c, c.holds.map(i, i.id)).filter(l, l.size() > 0).map(l, l[0])
-                  + who.holds.map(i, i.id)
+                near.map(c, c.id) + who.holds.map(i, i.id) + who.wields.map(w, w.id) + who.dons.map(a, a.id)
+                  + all.item.filter(i, near.exists(c, c.holds.exists(h, h == i))
+                    && (i.id in who.identified || i.id in who.shown || (thingName(who, i) != '' && near.exists(c, i in c.holds && lootable(c) && atFeet(who, c, 5))))).map(i, i.id)
+                  + all.weapon.filter(w, near.exists(c, w in c.held) && (w.rarity == 'mundane' || recallOf(who).used.exists(u, u.fields.what == 'weapon' && u.fields.id == w.id))).map(w, w.id)
+                  + all.armor.filter(a, a.rarity == 'mundane' && near.exists(c, !c.shaped && a in c.dons)).map(a, a.id)
+                  + all.loose.filter(l, spots(who, l.pos) && feetBetween(who.pos, who.takes, l.pos, 1) <= 30).map(l, l.weapon.size() > 0
+                    ? l.weapon[0].id : thingName(who, l.item[0]) != '' ? l.item[0].id : '').filter(n, n != '')
                   + all.thing.filter(t, t.lies.size() > 0 && feetBetween(who.pos, who.takes, t.lies[0], 1) <= 30).map(t, t.id)
           - if: "names.exists(n, !(n in who.seenClose))"
             then:

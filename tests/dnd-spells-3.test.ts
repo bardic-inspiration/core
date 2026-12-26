@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { bindSeats, type Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
+import { captureDecision, firstDifference } from './experience.ts';
 import { behaviorsFor, choose, read, rollSaves } from './helpers.ts';
 import { d20s, fields, offers, registry, rule, signals, table, targets, value, withModule, type Table, type Who } from './dnd-table.ts';
 
@@ -1327,14 +1328,71 @@ describe('Locate Creature and Object', () => {
     cast_(match, 'locate-creature');
     expect(match.request().options.filter((o) => o.intent === 'choosePart')).toEqual([]);
   });
+  const known = { fields: { identified: ['ring'] } };
+  /** `a` casts Locate Object, with `b` as said 15 feet away, and what it may name. */
+  const names = (b: Partial<Who>, more: Table = {}, a: Partial<Who> = {}) => {
+    const match = duel(['locate-object'], a, { at: [4, 2], ...b }, { ...open, ...more });
+    cast_(match, 'locate-object');
+    const its = [...MATERIALS.map(({ id }) => id), 'pouch'];
+    return match.request().options.filter((o) => o.intent === 'choosePart').map((o) => o.params.choice as string).filter((id) => !its.includes(id));
+  };
+  const lute = (fields: Record<string, unknown> = {}) => item('ring', fields, 'b');
   it('can’t find an object through lead', () => {
-    const match = seek('locate-object', 'ring', {}, item('ring', {}, 'b'));
+    const match = duel(['locate-object'], known, { at: [4, 2] }, { ...open, ...lute() });
+    cast_(match, 'locate-object');
+    pick(match, 'ring');
     rule(match, 'a', 'leadBetween', { there: true });
     expect(bearing(match)).toBeUndefined();
   });
-  it('finds an object another holds', () => {
-    const match = seek('locate-object', 'ring', {}, item('ring', {}, 'b'));
+  it('finds an object another holds that it knows', () => {
+    const match = duel(['locate-object'], known, { at: [4, 2] }, { ...open, ...lute({ rarity: 'rare' }) });
+    cast_(match, 'locate-object');
+    pick(match, 'ring');
     expect(bearing(match)).toMatchObject({ of: 'ring', feet: 15 });
+  });
+  it('names nothing that another carries and nothing has shown (INV-6)', () => {
+    expect([names({}, lute()), names({}, lute({ rarity: 'rare' })), names({}, lute({ rarity: 'rare' }), known)]).toEqual([[], [], ['ring']]);
+  });
+  it('names an ordinary weapon in a hand and armor that is worn, and no magic one until it has been used', () => {
+    const sword = [{ from: 'flame-tongue' }, { from: 'chain-mail' }, { from: 'chain-mail-plus-1' }];
+    const dons = (to: string) => ({ entities: sword, links: [{ rel: 'dons', from: 'b', to }] });
+    expect(names({ wields: ['club'] }, dons('chain-mail'))).toEqual(['club', 'chain-mail']);
+    expect(names({ wields: ['club'], fields: { stowed: ['club'] } })).toEqual([]);
+    expect(names({ wields: ['flame-tongue'] }, dons('chain-mail-plus-1'))).toEqual([]);
+    const match = duel(['locate-object'], { fields: { hitDice: 20 } }, { wields: ['flame-tongue'] }, { ...open, entities: sword });
+    endTurn(match, 'a');
+    act(match, 'b', 'attack', { weapon: 'flame-tongue', target: 'a' });
+    until(match, 'a');
+    cast_(match, 'locate-object');
+    pick(match, 'flame-tongue');
+    expect(bearing(match)).toMatchObject({ of: 'flame-tongue', feet: 5 });
+  });
+  it('names what was held out to it, and what lies on a body beside it', () => {
+    const match = duel(['locate-object'], {}, { side: 'a' }, { ...open, ...lute() });
+    endTurn(match, 'a');
+    act(match, 'b', 'giveItem', { item: 'ring', target: 'a' });
+    act(match, 'a', 'declineItem');
+    until(match, 'a');
+    cast_(match, 'locate-object');
+    pick(match, 'ring');
+    expect(bearing(match)).toMatchObject({ of: 'ring', feet: 5 });
+    expect(names({ at: [2, 2], has: 'unconscious' }, { ...lute(), initiative: [20, 1, 1] })).toEqual(['ring']);
+    expect(names({ at: [2, 2], has: 'unconscious' }, { ...lute({ rarity: 'rare' }), initiative: [20, 1, 1] })).toEqual([]);
+  });
+  it('gives its caster the same requests whatever magic item an enemy carries, through the choice and after it (INV-6)', () => {
+    const told = (more: Table) => {
+      const match = duel(['locate-object'], { wields: ['club'] }, { at: [4, 2] }, { ...open, ...more });
+      const seen = [captureDecision(match)];
+      cast_(match, 'locate-object');
+      seen.push(captureDecision(match));
+      pick(match, 'club');
+      seen.push(captureDecision(match));
+      return seen;
+    };
+    const bracers = (from: string) => ({ entities: [{ id: 'bracers', from: 'bracers-of-defense' }], links: [{ rel: 'holds', from, to: 'bracers' }] });
+    expect(firstDifference(told({}), told(bracers('b')))).toBeNull();
+    // The control: what it holds itself is another matter.
+    expect(firstDifference(told({}), told(bracers('a')))).not.toBeNull();
   });
 });
 

@@ -387,6 +387,13 @@ reactions:
           - withdraw: { to: who, report: rope, key: work.id }
 
 functions:
+  rockToward:
+    doc: Whether there is a wall within 30 feet of a cell that way.
+    params: { from: cell, way: string }
+    type: bool
+    value: >-
+      range(6).exists(i, terrainIs(from.offset((i + 1) * (way == 'east' ? 1 : way == 'west' ? -1 : 0), (i + 1) * (way == 'south' ? 1 : way == 'north' ? -1 : 0),
+        way == 'down' ? -i - 1 : 0), 'rock'))
   holdNear:
     doc: Whether there is something fixed beside a creature that it could catch hold of.
     params: { who: creature }
@@ -729,7 +736,7 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot: { type: int, in: "castLevels(spell, via)" }
       pool: { type: slotPool, in: "castPools(spell, via, slot)" }
-      way: { type: string, in: "['east', 'west', 'north', 'south', 'down']" }
+      way: { type: string, in: "['east', 'west', 'north', 'south', 'down'].filter(w, rockToward(reports.me[0].fields.pos, w))" }
     effects:
       - let:
           dx: "way == 'east' ? 1 : (way == 'west' ? -1 : 0)"
@@ -774,7 +781,7 @@ intents:
     doc: Climb the rope into the space, which holds eight Medium or smaller creatures.
     actor: creature
     params:
-      which: { type: string, in: "reports.rope.filter(r, !r.fields.inside).map(r, r.key)" }
+      which: { type: string, in: "reports.rope.filter(r, !r.fields.inside && reports.known[0].fields.rank <= 2 && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, r.fields.at, 1) <= 5).map(r, r.key)" }
     gate: "reports.me[0].fields.able"
     effects:
       - each: work

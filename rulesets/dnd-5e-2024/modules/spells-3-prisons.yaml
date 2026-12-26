@@ -40,6 +40,10 @@ kinds:
       heldUp: { sources: { levitated: "self.effects.size() > 0 && self.effects.exists(e, e.prison == 'levitate')" } }
 
 reports:
+  # What a Levitate of its own holds up, by the spell's key: itself (`own`), or something else.
+  lifted:
+    recall: false
+    fields: { own: bool }
   # What holds a creature that may get out of it.
   lost:
     recall: false
@@ -164,6 +168,21 @@ procedures:
                     with: { creature: body }
 
 reactions:
+  - on: creature.told
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.caster == who && w.spell.lifts > 0)"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == who && w.spell.lifts > 0 && !w.casting)"
+        do:
+          - if: "work.thing != '' || work.upholds.exists(e, e.prison == 'levitate')"
+            then:
+              - observe: { to: who, report: lifted, key: work.id, with: { own: "work.upholds.exists(e, e.affects.exists(c, c == who))" } }
+            else:
+              - withdraw: { to: who, report: lifted, key: work.id }
+  - on: spell.ended
+    when: "spell.lifts > 0"
+    do:
+      - withdraw: { to: caster, report: lifted, key: work.id }
   - on: spell.aimed
     doc: One that saves against a prison that says so is immune to the spell for a day.
     when: "spell.immunizes != '' && !hit && !target.defeated"
@@ -565,9 +584,10 @@ intents:
       action for another, which stays within the spell's range.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.lifts > 0)).map(r, r.key)" }
+      which: { type: string, in: "reports.lifted.map(r, r.key)" }
       by: { type: int, in: "[20, 10, -10, -20]" }
-    gate: "reports.me[0].fields.able"
+    gate: "cel.bind(me, reports.me[0].fields, me.able && (reports.lifted.exists(r, r.key == which && r.fields.own) ? !me.halted && me.movement >= abs(by)
+        && cel.bind(next, me.pos.offset(0, 0, by > 0 ? 1 : -1), inBounds(next) && fits(next, me.takes, false)) : me.action > 0 && me.magic))"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"

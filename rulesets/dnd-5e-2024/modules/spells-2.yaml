@@ -1478,11 +1478,19 @@ reactions:
             in: "near.filter(c, !c.speechless || c.telepathy > 0)"
             do:
               - observe: { to: who, report: sensed, key: c.id, with: { what: "'thoughts'" } }
+  - on: spell.ended
+    doc: Nobody is probed any more.
+    when: "spell.id == 'detect-thoughts'"
+    do:
+      - each: mind
+        in: all.creature
+        do:
+          - withdraw: { to: mind, report: probed, key: caster.id }
   - on: creature.told
-    when: "who.effects.size() > 0"
+    doc: What a spell on it lets it do. One with nothing on it any more is told that too.
     do:
       - let:
-          stowed: "who.effects.exists(e, e.stowed) ? ['blade-stowed'] : []"
+          stowed: "who.effects.size() > 0 && who.effects.exists(e, e.stowed) ? ['blade-stowed'] : []"
           mine: >-
             who.effects.filter(e, e.gives.size() > 0).map(e, e.gives[0].id).filter(i, i.startsWith('dragons-breath-')
               || i in ['detect-magic', 'detect-thoughts', 'dispel-evil-and-good', 'expeditious-retreat', 'flame-blade', 'gaseous-form', 'find-familiar', 'freedom-of-movement', 'summon-dragon'])
@@ -2200,7 +2208,7 @@ intents:
   retreatDash:
     doc: While Expeditious Retreat lasts, Dash as a Bonus Action.
     actor: creature
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
     effects:
       - call: takeBonus
         with: { who: actor }
@@ -2829,7 +2837,7 @@ intents:
   slipFree:
     doc: With Freedom of Movement, 5 feet of movement ends a grapple or a restraint that no magic made.
     actor: creature
-    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what) && (reports.me[0].fields.heldAtStart || reports.me[0].fields.movement >= 5)"
+    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what) && reports.me[0].fields.conditions.exists(c, c in ['grappled', 'restrained']) && (reports.me[0].fields.heldAtStart || reports.me[0].fields.movement >= 5)"
     effects:
       - if: "granting(actor, ['freedom-of-movement'])"
         then:

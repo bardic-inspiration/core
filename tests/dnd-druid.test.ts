@@ -285,6 +285,12 @@ describe('Rests', () => {
     expect([fields(match, 'a').druidLand, prepared(match)]).toEqual(['arid', ['blur', 'fire-bolt', 'fireball']]);
   });
 
+  it('learns a circle spell that no catalogue had where the Druid was built', () => {
+    const match = circle(5, { learnedBy: { druidLand: landSpells.filter((id) => id !== 'fireball') } });
+    rest(match, 'longRest', [['druidPickLand', { which: 'arid' }]]);
+    expect([prepared(match), fields(match, 'a').learnedBy.druidLand.length]).toEqual([['blur', 'fire-bolt', 'fireball'], 5]);
+  });
+
   it('lets one known form be replaced after a Long Rest', () => {
     const match = duel(5);
     rest(match, 'longRest', [['druidPickLand', { which: 'temperate' }], ['druidForgetForm', { form: 'familiar-rat' }], ['druidLearnForm', { form: 'riding-horse-stats' }]]);

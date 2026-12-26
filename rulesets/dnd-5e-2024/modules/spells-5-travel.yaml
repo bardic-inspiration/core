@@ -556,8 +556,8 @@ intents:
     doc: Command the light inside its Tiny Hut, at no action.
     actor: creature
     params:
-      light: { type: light, in: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut') ? ['bright', 'dim', 'dark'] : []" }
-    gate: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut')"
+      light: { type: light, in: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut' && !r.fields.casting) ? ['bright', 'dim', 'dark'] : []" }
+    gate: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut' && !r.fields.casting)"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.placed && w.spell.hut)"

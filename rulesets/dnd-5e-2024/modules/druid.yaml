@@ -572,7 +572,9 @@ procedures:
         with: { creature: creature }
 
   druidTend:
-    doc: Prepares the circle spells of its land and level, and gives up the rest.
+    doc: >-
+      Prepares the circle spells of its land and level, and gives up the rest. One that no catalogue had where the Druid was
+      built is learned here.
     params: { creature: creature }
     do:
       - if: "creature.druidPath == 'land'"
@@ -583,6 +585,8 @@ procedures:
             do:
               - call: unprepare
                 with: { who: creature, source: "'druidLand'", spell: spell }
+          - call: learnSpells
+            with: { creature: creature, source: "'druidLand'", ids: has, how: "'spellbook'" }
           - each: spell
             in: "all.spell.filter(s, s.id in has)"
             do:
@@ -990,8 +994,8 @@ intents:
       mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
     gate: >-
       cel.bind(me, reports.me[0].fields, me.able && me.bonus > 0 && reports.druidState.exists(r, r.fields.standing.size() > 0
-        && (mark == reports.known[0].fields.self ? distance(r.fields.standing[0], me.pos) <= 60
-          : reports.contact.exists(c, c.key == mark && distance(r.fields.standing[0], c.fields.pos) <= 60
+        && (mark == reports.known[0].fields.self ? r.fields.standing[0] != me.pos && distance(r.fields.standing[0], me.pos) <= 60
+          : reports.contact.exists(c, c.key == mark && c.fields.pos != r.fields.standing[0] && distance(r.fields.standing[0], c.fields.pos) <= 60
               && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 120))))
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }

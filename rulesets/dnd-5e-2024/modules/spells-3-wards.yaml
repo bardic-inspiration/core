@@ -348,7 +348,8 @@ reactions:
           - let: { amount: "amount * 2" }
   # Globe of Invulnerability: an immobile Emanation, with what stands at its origin inside it.
   - on: spell.placed
-    when: "spell.screens >= 0 && spell.shape == 'emanation'"
+    # One whose caster falls as a field goes up may have lost it by now.
+    when: "spell.screens >= 0 && spell.shape == 'emanation' && all.ongoing.exists(w, w.id == work.id)"
     do:
       - set:
           work.cells: >-

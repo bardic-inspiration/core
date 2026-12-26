@@ -52,6 +52,10 @@ relations:
   contacts: { from: creature, to: creature, inverse: contactedBy, carry: true }
 
 reports:
+  # The creatures it can give telepathic orders to, by their ids. Told while a spell of its own lets it give them.
+  swayed:
+    recall: false
+    fields: { who: "list<string>" }
   # A telepathic link, told to both ends and keyed by the other's id.
   mindlink:
     fields: { with: string, starter: bool }
@@ -133,6 +137,19 @@ reactions:
       - if: "who.beholds != (shown.size() + known.size() > 0)"
         then:
           - set: { who.beholds: "shown.size() + known.size() > 0" }
+  - on: creature.told
+    doc: Whom its orders reach, whose minds it is linked to.
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.spell.commands && w.caster == who)"
+    do:
+      - observe:
+          to: who
+          report: swayed
+          key: "'swayed'"
+          with: { who: "all.creature.filter(c, c.plane == who.plane && c.inForce.exists(e, e.source == who && e.gives.exists(s, s.commands))).map(c, c.id)" }
+  - on: spell.ended
+    when: "spell.commands && !all.ongoing.exists(w, w.id != work.id && w.spell.commands && w.caster == caster)"
+    do:
+      - withdraw: { to: caster, report: swayed, key: "'swayed'" }
   - on: spell.placed
     when: "spell.sensor"
     do:
@@ -322,15 +339,15 @@ intents:
     doc: Give a charmed creature it commands a telepathic order, at no action, which it obeys with its movement.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.swayed.exists(r, true) ? reports.contact.filter(c, c.key in reports.swayed[0].fields.who).map(c, c.key) : []" }
       way: { type: string, in: "['away', 'toward', 'halt']" }
-    gate: "reports.me[0].fields.able && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
+    gate: "reports.me[0].fields.able"
     effects:
       - each: whom
         in: "targets(target)"
         do:
           - each: held
-            in: "whom.effects.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
+            in: "whom.inForce.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
             do:
               - set: { held.compels: "way == 'halt' ? 'none' : way", held.stops: "way == 'halt'" }
 
@@ -338,9 +355,9 @@ intents:
     doc: Spend its own Reaction to have the creature it commands spend its Reaction attacking the target.
     actor: creature
     params:
-      puppet: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
-      target: { type: string, contact: contact, in: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands)) ? reports.contact.map(c, c.key) : []" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.commands))"
+      puppet: { type: string, contact: contact, in: "reports.swayed.exists(r, true) ? reports.contact.filter(c, c.key in reports.swayed[0].fields.who).map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != puppet).map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
     effects:
       - each: whom
         in: "targets(puppet)"

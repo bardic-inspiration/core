@@ -1428,6 +1428,8 @@ reports:
       movement: int
       pace: int
       rises: bool
+      # Whether nothing makes it Prone, itself included.
+      steady: bool
       halted: bool
       heldAtStart: bool
       blinded: bool
@@ -1809,8 +1811,14 @@ reactions:
     do:
       - call: refresh
         with: { who: creature }
+  - on: creature.died
+    doc: Nor can one that died on its own turn do anything more.
+    when: creature.acting
+    do:
+      - call: refresh
+        with: { who: creature }
   - on: guise.taking
-    doc: So does one that takes a form of its own.
+    doc: One that takes a form of its own moves to where it fits, too.
     when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
     do:
       - call: makeRoom
@@ -3364,6 +3372,7 @@ procedures:
             # One held during its turn keeps what it had left, and has none to use until it is free.
             movement: "who.halted ? 0 : max(0, who.movement)"
             pace: who.pace
+            steady: "who.immuneToCondition['prone']"
             rises: "who.pace > 0 && !who.halted && !who.pinnedDown"
             halted: who.halted
             heldAtStart: who.heldAtStart
@@ -3377,8 +3386,8 @@ procedures:
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
-            commandable: "who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
-            lit: "who.itemsNulled ? [] : who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
+            commandable: "who.itemsNulled || who.shaped ? [] : who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
+            lit: "who.itemsNulled || who.shaped ? [] : who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
             spread: who.sunSpread
             room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
@@ -4487,7 +4496,7 @@ intents:
     actor: creature
     gate: >-
       !reports.me[0].fields.defeated && !reports.me[0].fields.prone && !reports.me[0].fields.halted && reports.me[0].fields.riding == ''
-        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded
+        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && !reports.me[0].fields.steady
     effects:
       - call: impose
         with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
@@ -4954,7 +4963,7 @@ intents:
   dash:
     doc: Spend the action for extra movement equal to Speed.
     actor: creature
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'dash' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'dash' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'dash'" }

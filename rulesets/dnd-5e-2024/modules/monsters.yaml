@@ -637,7 +637,7 @@ intents:
         type: string
         contact: contact
         in: "reports.contact.filter(c, c.fields.seen && c.fields.side != reports.known[0].fields.side).map(c, c.key)"
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0 && reports.deeds.exists(d, d.key == 'charger')"
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0 && reports.deeds.exists(d, d.key == 'charger')"
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: moveUpTo
@@ -708,7 +708,8 @@ intents:
     actor: creature
     params:
       deed: { type: quickDeed, in: "['dash', 'disengage', 'hide'].filter(q, reports.deeds.exists(d, d.key == 'quick/' + q))" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0
+        && (deed != 'dash' || (!reports.me[0].fields.halted && reports.me[0].fields.pace > 0))"
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - if: "deed == 'dash'"
