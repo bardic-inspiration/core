@@ -608,6 +608,15 @@ describe('drawing and stowing', () => {
     expect((match.log as any[]).filter((e) => e.t === 'roll').map((e) => e.d)).toContain(8);
   });
 
+  it('keeps to the smaller die while the other hand holds a grapple', () => {
+    for (const [held, die] of [[false, 10], [true, 8]] as const) {
+      const match = duel({ wields: ['longsword'] }, {}, { rolls: [10, 8] });
+      if (held) inflict(match, 'b', 'grappled', 'a');
+      attack(match, 'longsword');
+      expect((match.log as any[]).filter((e) => e.t === 'roll').map((e) => e.d).at(-1)).toBe(die);
+    }
+  });
+
   it('drops only what is in hand', () => {
     const match = three();
     inflict(match, 'a', 'unconscious');

@@ -1,7 +1,6 @@
 # Monsters
 
 Part of [D&D 5e](../dnd-5e-2024.md).
-
 [`content/monsters.yaml`](../../../rulesets/dnd-5e-2024/content/monsters.yaml) holds each monster as a `statBlock` of
 its published numbers, its attacks and a creature that uses it.
 [`modules/monsters.yaml`](../../../rulesets/dnd-5e-2024/modules/monsters.yaml) holds what recurs among monsters, and
@@ -13,7 +12,7 @@ that no part gives.
 
 | Field | What it does |
 |---|---|
-| `traits` | `magicResistance`, `invisible` (it has the Invisible condition for good), `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm` (shares spaces and squeezes at no cost), `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), `waterBreathing`, `siege` (double damage to objects), `abductor` (dragging costs no more), `corrodesWeapons`, `corrodesAmmunition`, and `amphibious` (it breathes water, as `waterBreathing` does) |
+| `traits` | `magicResistance`, `invisible` (it has the Invisible condition for good), `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm` (shares spaces and squeezes at no cost), `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `devilsSight` (its Darkvision sees through magical Darkness), `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), `waterBreathing`, `siege` (double damage to objects), `abductor` (dragging costs no more), `corrodesWeapons`, `corrodesAmmunition`, and `amphibious` (it breathes water, as `waterBreathing` does) |
 | `initiative` | Its Initiative modifier, where that is not its Dexterity modifier alone |
 | `regenerates`, `regenerationStops` | Hit Points it regains as its turn starts, and the damage types that stop the next one |
 | `auras` | [Auras and bursts](#auras-and-bursts) and [actions](#actions-that-call-for-a-save) |
@@ -38,12 +37,14 @@ that no part gives.
 | `lairUses`, `lairResistance` | Legendary Action and Legendary Resistance uses more, while the creature's `inLair` is set |
 | `swallowsQuick`, `swallowDc`, `digestsAtStart`, `regurgitates`, `regurgitateAt` | [Swallow](#swallow) |
 
-Everything else a stat block says is [`statBlock`'s](../../format.md): speeds, `spiderClimb`, `multiattack`,
+Everything else a stat block says is [`statBlock`'s](../dnd-5e-2024.md#content): speeds, `spiderClimb`, `multiattack`,
 `packTactics`, `nimbleEscape`, saves, skills and damage types.
 
 ## What a hit does
 
-An `attack` says what a hit does beside its damage. `upTo`, `spares` and `sparesTags` limit the first four.
+An `attack` says what a hit does beside its damage. `upTo`, `spares` and `sparesTags` limit by size, creature type and
+tag which targets it inflicts on, grapples, moves, saps, attaches to or leaves an affliction on. `upTo` limits a
+charge too.
 
 | Field | On a hit |
 |---|---|
@@ -87,9 +88,11 @@ whether one within 5 feet of the holder can pull it out with an Athletics check 
 
 ## Attached
 
-A hit with `attaches` puts the monster in the target's space, with Speed 0, and it moves with the target. It comes off
-on its turn (`monsterDetach`), or by an Athletics check of the target or one beside it (`monsterPry`). `covers` blinds
-and chokes the target where the hit had Advantage, and `onlyAttached` lets it attack that creature alone, with Advantage.
+A hit with `attaches` puts the monster in the target's space, with Speed 0, and it moves with the target.
+`attachedDice` of `attachedDie` damage the target as each of the monster's turns starts, and the monster can't make
+that attack meanwhile, unless `onlyAttached`. It comes off on its turn (`monsterDetach`), or by an Athletics check of
+the target or one beside it (`monsterPry`). `covers` blinds and chokes the target where the hit had Advantage, and
+`onlyAttached` lets it attack that creature alone, with Advantage.
 
 ## Corrosion
 
@@ -104,20 +107,20 @@ listed, where `true` is its own.
 
 ## Auras and bursts
 
-A `monsterAura` reaches the creatures within `radius` feet: as one of them starts its turn (`at: turnStart`), the first
-time each turn the monster enters its space (`enter`), as the
-monster's turn ends (`turnEnd`) or as it dies (`death`). It may call for a save, deal damage, inflict a condition,
-set them burning, and make one that saved immune to that monster's (`immunizes`). A monster that can't act has none.
+A `monsterAura` reaches the creatures within `radius` feet: as one of them starts its turn (`at: turnStart`), the
+first time each turn the monster enters its space (`enter`), as the monster's turn ends (`turnEnd`) or as it dies
+(`death`). It may call for a save, deal damage, inflict a condition, set them burning, and make one that saved immune
+to that monster's (`immunizes`). A monster that can't act has none, but for the one as it dies.
 
 ## Actions that call for a save
 
 A `monsterAura` with `at: action` is an action of the stat block, or a Bonus Action with `bonus`. It takes in one
-creature within `range` feet that the monster sees, a `cone` or a `line`, or else the Emanation of `radius`. `only` and
-`spares` limit it by creature type, and `sight`, `foes`, `needs` and `fresh` to those who see the monster, other sides,
-those with a condition, and those not still under it. A failure takes damage, `inflicts`, `leaves`
+creature within `range` feet that the monster sees, a `cone` or a `line`, or else the Emanation of `radius`. `only`
+and `spares` limit it by creature type, and `sight`, `foes`, `needs` and `fresh` to those who see the monster, other
+sides, those with a condition, and those not still under it. A failure takes damage, `inflicts`, `leaves`
 [afflictions](#afflictions), gains Exhaustion, is pulled, or drops to 0 with `fallsAt` Hit Points or fewer. With
-`multiattack` it costs the Magic action no second time: the action gives those attacks beside it. `recharge` and `daily`
-of the stat block spend it by its id.
+`multiattack` it is part of the monster's Multiattack: one action pays for it and for the attacks listed. `recharge`
+and `daily` of the stat block spend it by its id.
 
 A failure may also take a second type of damage (`moreDice`), which with `feeds` lowers the maximum and heals the
 monster by as much; be Grappled (`grapples`, `holds`); or be sent away until the monster's next turn (`banishes`).
@@ -142,21 +145,23 @@ creature, at no other cost, and the action is offered no other way.
 
 ## Swallow
 
-A monster with `swallowDice` may, as an action, swallow a creature it grapples that is no larger than `swallows`, one at a
-time. The swallowed creature is no longer Grappled, is Blinded and Restrained, moves with the monster, and takes nothing
-from attacks or damage that isn't the monster's. It takes the damage as each of the monster's turns ends; with
-`disgorges`, once, at the end of the monster's next turn, and comes out Prone beside it. If the monster dies it is freed,
-Prone. The monster can't use `swallowBars` meanwhile.
+A monster with `swallowDice` may, as an action or with `swallowsQuick` a Bonus Action, swallow a creature it grapples
+that is no larger than `swallows`, one at a time. With `swallowDc` the creature may avoid it by a Dexterity save. The
+swallowed creature is no longer Grappled, is Blinded and Restrained, moves with the monster, and takes nothing from
+attacks or damage that isn't the monster's. It takes the damage as each of the monster's turns ends, or starts with
+`digestsAtStart`; with `disgorges`, once, at the end of the monster's next turn, and comes out Prone beside it. If the
+monster dies it is freed, Prone. With `regurgitates`, a monster that takes `regurgitateAt` damage from inside in one
+turn makes a Constitution save against that DC as the turn ends, or it is freed too. The monster can't use
+`swallowBars` meanwhile.
 
 ## Also
 
 A turn that an `incorporeal` creature ends inside an object costs it 1d10 Force damage.
 
-## Left out
+## What is left out
 
 The ledger's `stubbed` and `excluded` monster units, each with its reason. Beside them:
 
-- No block has Frightful Presence, and the legendary creatures beside the Black Dragon have no Spellcasting beyond what
-  a part uses.
+- No legendary creature has Frightful Presence, or Spellcasting beyond what one of its other parts uses.
 - A Giant Spider's Web can be escaped but not destroyed.
 - A Gold Dragon's Guiding Light leaves out Guiding Bolt's Advantage on the next attack.

@@ -294,7 +294,6 @@ kinds:
             || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
-      rifles: { type: "list<string>", default: [], carry: true, doc: "The keys of what it is told lies open to its hand on a body." }
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
       studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
       nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
@@ -418,31 +417,24 @@ reactions:
 
   - on: creature.told
     doc: What lies open to its hand on a body beside it.
-    when: "who.rifles.size() > 0 || all.creature.exists(c, lootable(c) && c.id != who.id && atFeet(c, who, 5))"
     do:
+      # Told afresh each time, since what lay open before may be gone, or out of reach.
+      - withdraw: { to: who, report: spoils }
       - let:
           bodies: >-
             who.defeated ? [] : all.creature.filter(c, lootable(c) && c.id != who.id && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos)
               && c.wields.size() + c.holds.size() > 0)
-          open: "who.rifles.filter(k, false)"
       - each: body
         in: bodies
         do:
           - each: blade
             in: "body.wields.filter(w, !body.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
             do:
-              - let: { open: "open + [body.id + '/' + blade.id]" }
               - observe: { to: who, report: spoils, key: "body.id + '/' + blade.id", with: { of: body.id, thing: blade.id, name: blade.name, category: "'weapon'", weight: blade.weight } }
           - each: thing
             in: body.holds
             do:
-              - let: { open: "open + [body.id + '/' + thing.id]" }
               - observe: { to: who, report: spoils, key: "body.id + '/' + thing.id", with: { of: body.id, thing: thing.id, name: "thingName(who, thing)", category: thing.category, weight: thing.heft } }
-      - each: gone
-        in: "who.rifles.filter(k, !(k in open))"
-        do:
-          - withdraw: { to: who, report: spoils, key: gone }
-      - set: { who.rifles: open }
   - on: item.parted
     doc: What an item was doing for its bearer ends, and the bearer is told no more of it.
     do:

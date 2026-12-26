@@ -1,4 +1,4 @@
-# Empty: #238 fills it.
+# The Monk has no entries of its own: its rules are in modules/monk.yaml, and a Monk of level 5 in heroes.yaml.
 format: 4
 content: { id: monk, version: 0.1.0, title: Monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }

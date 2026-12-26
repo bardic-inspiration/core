@@ -1,4 +1,4 @@
-# Empty: #242 fills it.
+# The Sorcerer has no entries of its own: its rules are in modules/sorcerer.yaml, and a Sorcerer of level 5 in heroes.yaml.
 format: 4
 content: { id: sorcerer, version: 0.1.0, title: Sorcerer }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }

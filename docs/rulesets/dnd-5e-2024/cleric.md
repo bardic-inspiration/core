@@ -1,9 +1,10 @@
 # Cleric
 
-Part of [D&D 5e](../dnd-5e-2024.md). [`cleric.yaml`](../../../rulesets/dnd-5e-2024/modules/cleric.yaml) is the
-Cleric, levels 1 to 20, with the Life Domain, and
-[`behaviors/cleric.yaml`](../../../rulesets/dnd-5e-2024/behaviors/cleric.yaml) scores its intents for AI seats.
-Each of its rule units in the [ledger](../dnd-5e-2024.md#coverage-ledger) names its test.
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/cleric.yaml`](../../../rulesets/dnd-5e-2024/modules/cleric.yaml) is the
+Cleric, levels 1 to 20, with the Life Domain.
+[`behaviors/cleric.yaml`](../../../rulesets/dnd-5e-2024/behaviors/cleric.yaml) scores its intents for AI seats, and
+the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickCleric` is its
+[preset](../dnd-5e-2024.md#presets).
 
 ## Creation and levels
 
@@ -11,7 +12,7 @@ Each of its rule units in the [ledger](../dnd-5e-2024.md#coverage-ledger) names 
   Protector, Guidance, Sacred Flame and Thaumaturgy, and Bless, Cure Wounds, Guiding Bolt and Shield of Faith, where
   the match offers them.
 - The equipment package gives the Holy Symbol (an amulet) and the Blanket, Holy Water, Lamp and Robe of a Priest's
-  Pack, where the scenario places those items. The rest of the pack is in no catalogue.
+  Pack, where the scenario places those items. The rest of the pack is not given.
 - Level 3 gives the Life Domain's features with no question, as it is the one subclass.
 - The Life Domain's spells are learned where the match holds them.
 
@@ -44,7 +45,6 @@ who has been given some.
 - Neither Divine Spark nor Turn Undead asks that the Holy Symbol be in hand.
 - With Supreme Healing a healing spell's dice are rolled and then counted at their most.
 
-## Not covered
+## What is left out
 
 - A passive Arcana or Religion score doesn't include the Thaumaturge's bonus.
-- AI seats never turn Undead, as a creature is not told what type another is.
