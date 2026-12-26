@@ -440,6 +440,12 @@ kinds:
       classes: { type: list<className>, default: [], public: true, doc: The classes whose spell list it is on. }
       onAppear: { type: bool, default: true, public: true, doc: "Those in a lasting area when it appears are affected then." }
       endsOnRecast: { type: bool, default: false, public: true, doc: Casting it again ends the earlier casting. }
+    derived:
+      placeable:
+        type: bool
+        combine: any
+        doc: Its area does something with nobody in it, so it may be put where no creature is. A module with more such parts adds a source.
+        sources: { ground: "self.leaves != 'open' || self.barrier || self.seals" }
     checks:
       - { that: "!self.concentration || self.lasts > 0", message: a Concentration spell has a duration }
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
@@ -1151,6 +1157,9 @@ procedures:
             all.ongoing.filter(w, (via == '' || via in caster.castingAs) && w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id)
       - if: "done.size() > 0"
         then:
+          # Released, it is no longer a spell kept up.
+          - withdraw: { to: caster, report: sustained, key: "done[0].id" }
+          - set: { game.ongoings: "max(0, game.ongoings - 1)" }
           - destroy: done[0]
         else:
           - call: spend
@@ -2001,20 +2010,20 @@ intents:
           cel.bind(me, reports.me[0].fields,
             all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && s.form == 'area'))
-      via:
+      via: &areaVia
         type: string
         in: >-
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
               + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
-      slot:
+      slot: &areaSlot
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
             (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
               : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
-      pool:
+      pool: &areaPool
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
@@ -2033,7 +2042,7 @@ intents:
                   spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : me.takes),
                   places, seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0]))))
     gate: "!reports.me[0].fields.crowded"
-    effects:
+    effects: &areaCast
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
@@ -2062,6 +2071,33 @@ intents:
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
+
+  castAtPoint:
+    doc: >-
+      Cast an area spell that does something with nobody in it (`placeable`) on a point chosen for where it is rather
+      than whom it catches: the caster's own cell, or half way to an enemy the caster recalls. `castAt` offers the
+      points that catch each different set of creatures.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+              && s.form == 'area' && s.placeable && s.reach != 'self'))
+      via: *areaVia
+      slot: *areaSlot
+      pool: *areaPool
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cel.bind(points, [me.pos] + recall.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c,
+                cell(floorDiv(me.pos.x + c.fields.pos.x, 2), floorDiv(me.pos.y + c.fields.pos.y, 2), floorDiv(me.pos.z + c.fields.pos.z, 2))),
+              range(points.size()).filter(i, !range(i).exists(j, points[j] == points[i])).map(i, points[i])
+                .filter(p, inBounds(p) && distance(me.pos, p) <= spell.range && lineOfSight(me.pos, p))))
+    gate: "!reports.me[0].fields.crowded"
+    effects: *areaCast
 
   castGround:
     doc: >-

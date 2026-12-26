@@ -34,6 +34,7 @@ kinds:
                 - (self.effects.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-reduce')) ? 1 : 0)
       pacifist: { sources: { spells2: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id in ['gaseous-form', 'find-familiar']))" } }
       flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
+      sharesSpace: { sources: { mist: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
       curSwim: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'freedom-of-movement')) ? self.curSpeed : 0" } }
       resisting: { sources: { spirit: "self.effects.size() > 0 && self.effects.exists(e, e.shared == string(t))" } }
       hpBoost:
