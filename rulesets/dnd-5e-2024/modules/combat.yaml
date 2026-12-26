@@ -1358,8 +1358,8 @@ reports:
       action: int
       disengaged: bool
       dodging: bool
-      modes: "list<string>"
-      special: "list<string>"
+      modes: "list<moveMode>"
+      special: "list<moveMode>"
       left: "list<int>"
       through: "list<cell>"
       snags: "list<cell>"
@@ -1825,11 +1825,11 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
+      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", mastered: "who.masteries.filter(id, who.wields.exists(w, w.id == id))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
-            && k.fields.mastered == who.masteries && k.fields.attacks == attacks && k.fields.allies == who.allies
+            && k.fields.mastered == mastered && k.fields.attacks == attacks && k.fields.allies == who.allies
             && k.fields.str == who.curAbility['str'] && k.fields.strMod == who.mod['str'] && k.fields.rank == rank)
         then:
           - each: other
@@ -1852,7 +1852,7 @@ procedures:
                 reach: who.carriedReach
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
-                mastered: who.masteries
+                mastered: mastered
                 attacks: attacks
                 allies: who.allies
                 str: who.curAbility['str']

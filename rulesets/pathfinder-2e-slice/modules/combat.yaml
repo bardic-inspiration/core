@@ -60,6 +60,7 @@ kinds:
 
   weapon:
     public: true
+    content: shared
     fields:
       name: { type: string, public: true }
       dice: { type: int, default: 1, public: true }
