@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, duel, fields, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
-import { rule } from './dnd-table.ts';
+import { inflict, offers, rule } from './dnd-table.ts';
 
 const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
 const high = (more: Record<string, unknown> = {}) => ({ at: [1, 2] as [number, number], fields: { castsAs: 17, ...more } });
@@ -49,6 +49,100 @@ describe('Wish', () => {
     const match = wisher(['unseen-servant'], [], {}, {}, { blocks: spellEntities(['unseen-servant-stats']), links: [{ rel: 'calls', from: 'unseen-servant', to: 'unseen-servant-stats' }] });
     act9(match, 'wishPlace', { spell: 'unseen-servant', at: { x: 2, y: 3, z: 0 }, up: 0, variant: 'unseen-servant-stats' });
     expect(state(match, "all.ongoing.exists(w, w.spell.id == 'unseen-servant' && w.raises.size() == 1)")).toBe(true);
+  });
+
+  describe('duplicates a spell cast by an intent of its own', () => {
+    /** Wishes for a spell and casts it with its own intent, if it has one to ask for. The caster knows Wish alone. */
+    const copy = (spell: string, how: [string, Record<string, unknown>] | null, rolls: number[] = [], b: Record<string, unknown> = {}, a: Record<string, unknown> = {}, more: Record<string, any> = {}, before = (_: Match) => {}) => {
+      const match = wisher([], rolls, b, a, { ...more, entities: [...spellEntities([spell, ...(more.also ?? [])]), ...(more.entities ?? [])] });
+      before(match);
+      act9(match, 'wishCasting', { spell });
+      if (how) act(match, 'a', how[0], how[1]);
+      return match;
+    };
+    /** The slots spent, whether an action is left, and whether anything is still lent. */
+    const paid = (match: Match) => [fields(match, 'a').slotsSpent, fields(match, 'a').action, fields(match, 'a').wishCopy];
+    const WISH = [{ 9: 1 }, 0, ''];
+
+    it('Dimension Door, for the slot and action of the Wish alone', () => {
+      const match = copy('dimension-door', ['castDoor', { to: { x: 12, y: 2, z: 0 } }]);
+      expect([fields(match, 'a').pos, ...paid(match)]).toEqual([{ x: 12, y: 2, z: 0 }, ...WISH]);
+    });
+
+    it('Dispel Magic, on what lasts on a creature', () => {
+      const veil = { id: 'veil', kind: 'spell', fields: { name: 'veil', level: 2, form: 'bestow', reach: 'self', acBonus: 2, lasts: 600 } };
+      const match = copy('dispel-magic', ['castDispel', { target: 'a' }], [], {}, {}, { entities: [veil] }, (before) => {
+        act9(before, 'wishSpell', { spell: 'veil', target: 'a' });
+        expect(state(before, "all.ongoing.exists(w, w.spell.id == 'veil')")).toBe(true);
+        rule(before, 'a', 'longRest');
+        passTurn(before, 'a');
+        passTurn(before, 'b');
+      });
+      expect(state(match, "all.ongoing.exists(w, w.spell.id == 'veil')")).toBe(false);
+    });
+
+    it('Shield, on the caster until its next turn', () => {
+      const match = copy('shield', null);
+      expect([value(match, 'a', 'armorClass'), ...paid(match)]).toEqual([15, ...WISH]);
+    });
+
+    it('Feather Fall, which slows whoever falls near the caster while it lasts', () => {
+      const match = copy('feather-fall', null, [], { at: [6, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+      inflict(match, 'b', 'incapacitated');
+      expect([fields(match, 'b').pos.z, lost(match, 'b'), ...paid(match)]).toEqual([0, 0, ...WISH]);
+    });
+
+    it('Revivify and Raise Dead, on a body the caster can touch', () => {
+      for (const spell of ['revivify', 'raise-dead']) {
+        const match = copy(spell, ['castRevive', { body: 'b' }], [], { at: [2, 2], side: 'red', fields: { hp: 0, dead: true, defeated: true } });
+        act(match, 'b', 'comeBack');
+        expect([fields(match, 'b').dead, fields(match, 'b').hp, ...paid(match)]).toEqual([false, 1, ...WISH]);
+      }
+    });
+
+    it('Enlarge/Reduce, whose way is asked for as it is cast', () => {
+      const match = copy('enlarge-reduce', ['castResize', { target: 'a', option: 'enlarge-reduce-enlarge' }], [], {}, {}, { also: ['enlarge-reduce-enlarge', 'enlarge-reduce-reduce'] });
+      expect([value(match, 'a', 'curSize'), value(match, 'a', 'concentrating'), ...paid(match)]).toEqual(['large', true, ...WISH]);
+    });
+
+    it('Tiny Hut and Tsunami, with none of their casting time', () => {
+      const hut = copy('tiny-hut', ['raiseHut', {}]);
+      expect([state(hut, "all.ongoing.exists(w, w.spell.id == 'tiny-hut' && !w.casting && w.placed)"), ...paid(hut)]).toEqual([true, ...WISH]);
+      const wave = copy('tsunami', ['raiseTsunami', { way: 'east', cells: 5 }]);
+      expect([state(wave, "all.ongoing.exists(w, w.spell.id == 'tsunami' && !w.casting && w.surge > 0)"), ...paid(wave)]).toEqual([true, ...WISH]);
+    });
+
+    it('what the GM rules, such as Teleport and Sending, before the turn ends', () => {
+      const gone = copy('teleport', ['holdCasting', {}], [50], { side: 'blue', at: [9, 2] });
+      expect(fields(gone, 'a').wishCopy).toBe('teleport');
+      rule(gone, 'a', 'teleport', { via: 'wish', spell: 'teleport', slot: 7, pool: 'item', known: 'permanentCircle' });
+      act(gone, 'a', 'stopAiming');
+      expect([fields(gone, 'a').plane, ...paid(gone)]).toEqual(['away', ...WISH]);
+      const sent = copy('sending', ['holdCasting', {}]);
+      rule(sent, 'a', 'send', { via: 'wish', target: 'b' });
+      expect(paid(sent)).toEqual(WISH);
+    });
+
+    it('which may be held until the turn ends, and no longer', () => {
+      const match = copy('dimension-door', ['holdCasting', {}]);
+      expect(offers(match)).toContain('castDoor');
+      passTurn(match, 'a');
+      expect(fields(match, 'a').wishCopy).toBe('');
+      passTurn(match, 'b');
+      expect(offers(match)).not.toContain('castDoor');
+    });
+
+    it('but not a Counterspell or a smite, which have nothing to answer', () => {
+      const match = wisher([], [], {}, {}, { entities: spellEntities(['counterspell', 'divine-smite', 'dimension-door', 'meteor-swarm']) });
+      act(match, 'a', 'castWish', { slot: 9, pool: 'slot' });
+      expect(match.request().options.filter((o) => ['wishSpell', 'wishPlace', 'wishCasting'].includes(o.intent)).map((o) => o.params.spell)).toEqual(expect.not.arrayContaining(['counterspell', 'divine-smite', 'meteor-swarm']));
+      expect(match.request().options.filter((o) => o.intent === 'wishCasting').map((o) => o.params.spell)).toEqual(['dimension-door']);
+    });
+
+    it('at no cost to a caster worn by the stress of an earlier Wish', () => {
+      const match = copy('dimension-door', ['castDoor', { to: { x: 12, y: 2, z: 0 } }], [], {}, { stressed: true });
+      expect(lost(match, 'a')).toBe(0);
+    });
   });
 
   it('restores all Hit Points to those it is wished on, and ends what Greater Restoration ends', () => {

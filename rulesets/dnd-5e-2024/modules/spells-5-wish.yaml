@@ -5,7 +5,7 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
 
 enums:
-  wishUse: [none, spell, place, health, resistance, immunity]
+  wishUse: [none, spell, place, casting, health, resistance, immunity]
 
 kinds:
   creature:
@@ -15,9 +15,13 @@ kinds:
       wished: { type: list<damageType>, default: [], carry: true, doc: Damage types a Wish gave it Resistance to for good. }
       wishWard: { type: list<string>, default: [], carry: true, doc: Ids of spells a Wish has made it immune to. }
       wishWardLeft: { type: int, default: 0, carry: true, doc: Seconds that immunity has left. }
+      wishCopy: { type: string, default: "", carry: true, doc: "The id of the spell a Wish has given it to cast before its turn ends, or ''." }
+      wishFrom: { type: string, default: "", carry: true, doc: "The source it cast that Wish from, whose numbers the copy has." }
+      wishCopying: { type: bool, default: false, carry: true, doc: It is casting what a Wish copies. }
       doubleOf: { type: string, default: "", carry: true, doc: The id of the creature whose Simulacrum it is made from. }
       madeBy: { type: string, default: "", carry: true, doc: "The id of the creature that made it, where a Simulacrum." }
     derived:
+      isLent: { sources: { wish: "self.wishCopy != ''" } }
       resisting: { sources: { wished: "t in self.wished" } }
       noRestRecovery: { sources: { snow: "self.madeOfSnow" } }
       muted: { sources: { snow: "self.madeOfSnow" } }
@@ -155,6 +159,27 @@ procedures:
             with: { who: caster, to: at }
       - call: lapse
 
+  wishToCast:
+    doc: >-
+      The effect of a spell a Wish duplicates that is cast by an intent of its own. A Shield and a Feather Fall take
+      effect at once. Any other is lent to the caster, to cast there and then with nothing it takes. One the caster holds,
+      or that the GM is to rule, may still be cast until its turn ends.
+    params: { caster: creature, spell: spell }
+    do:
+      - if: "spell.form in ['ward', 'feather']"
+        then:
+          - call: wishFor
+            with: { caster: caster, spell: spell }
+      - if: "spell.form == 'ward'"
+        then:
+          - call: wardSelf
+            with: { caster: caster }
+      - if: "!(spell.form in ['ward', 'feather'])"
+        then:
+          - set: { caster.wishCopy: spell.id, caster.wishFrom: caster.castFrom }
+          - call: castNow
+            with: { who: caster, via: "'wish'" }
+
   wishForHealth:
     doc: >-
       The caster and up to twenty creatures it can see regain all their Hit Points, and what Greater Restoration ends is
@@ -218,9 +243,30 @@ procedures:
         with: { caster: caster }
 
 reactions:
+  - on: spell.lending
+    when: "who.wishCopy != ''"
+    do:
+      - each: copied
+        in: "all.spell.filter(s, s.id == who.wishCopy)"
+        do:
+          - call: offerSpell
+            with: { who: who, via: "'wish'", from: who.wishFrom, spell: copied, levels: "[copied.level]", time: "'free'", alone: false, needs: "'none'", told: told }
+            as: { told: keys }
+  - on: spell.sourced
+    when: "via == 'wish'"
+    do:
+      - set: { caster.wishCopy: "''", caster.wishCopying: true }
+  - on: spell.done
+    when: caster.wishCopying
+    do:
+      - set: { caster.wishCopying: false }
+  - on: turn.end
+    when: "actor.wishCopy != ''"
+    do:
+      - set: { actor.wishCopy: "''" }
   - on: spell.cast
     doc: Each spell cast under the stress costs 1d10 Necrotic damage a level, which nothing lessens.
-    when: "caster.stressed && level > 0 && spell.id != 'wish'"
+    when: "caster.stressed && level > 0 && spell.id != 'wish' && !caster.wishCopying"
     do:
       - roll: { as: toll, n: level, d: 10 }
       - emit: hp.lose
@@ -331,6 +377,10 @@ intents:
             then:
               - call: wishAtPlace
                 with: { caster: actor, spell: copied, variant: form, at: at }
+          - if: "works && use == 'casting'"
+            then:
+              - call: wishToCast
+                with: { caster: actor, spell: copied }
           - if: "works && use == 'health'"
             then:
               - call: wishForHealth
@@ -394,6 +444,21 @@ intents:
     effects:
       - let: { use: "'place'", copied: spell, form: variant }
 
+  wishCasting:
+    doc: >-
+      Wish's basic use for a spell that is cast by an intent of its own, such as Dimension Door, Dispel Magic or Revivify.
+      It is cast next, by that intent. A Counterspell needs a spell to answer and a smite a hit, so neither is copied.
+    actor: creature
+    returns: { use: wishUse, copied: spell }
+    params:
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+            && !(s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape', 'summon', 'wall', 'step', 'counter', 'rider']))
+    effects:
+      - let: { use: "'casting'", copied: spell }
+
   wishHealth:
     doc: >-
       Wish for Instant Health: the caster and up to twenty creatures it can see regain all their Hit Points, and what
@@ -435,8 +500,8 @@ intents:
       Any the caster made before is destroyed.
     actor: creature
     params:
-      spell: { type: spell, in: "reports.spellbook.exists(b, 'simulacrum' in b.fields.spells) ? all.spell.filter(s, s.id == 'simulacrum') : []" }
-      via: { type: string, in: "ownWays(spell)" }
+      spell: { type: spell, in: "!hasSpell('simulacrum') ? [] : all.spell.filter(s, s.id == 'simulacrum')" }
+      via: { type: string, in: "ownWays(spell) + reports.itemSpell.filter(r, r.fields.spell == spell.id).map(r, r.fields.item)" }
       slot:
         type: int
         in: "castLevels(spell, via)"
@@ -514,4 +579,4 @@ menus:
   turn: [castWish]
   casting: [castWish]
   # What a Wish is for.
-  wishes: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]
+  wishes: [wishSpell, wishPlace, wishCasting, wishHealth, wishResist, wishImmunity]

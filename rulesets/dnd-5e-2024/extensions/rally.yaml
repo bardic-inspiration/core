@@ -4,7 +4,7 @@
 # and after it uses one, as it is told everything else about itself. The scores that make the AI seats use it are a
 # behavior set of their own (behaviors/rally.yaml).
 format: 4
-extension: { id: rally, version: 0.1.0, title: A rallying shout for everyone }
+extension: { id: rally, version: 0.1.1, title: A rallying shout for everyone }
 extends: { id: dnd-5e-2024, version: 0.22.0 }
 
 kinds:
@@ -36,7 +36,7 @@ intents:
       - roll: { as: heart, d: 6 }
       - set: { actor.action: "actor.action - 1", actor.rallies: "actor.rallies - 1" }
       - each: friend
-        in: "all.creature.filter(c, c.side == actor.side && !c.defeated && within(c.pos, actor.pos, 2))"
+        in: "all.creature.filter(c, c.side == actor.side && !c.defeated && atFeet(c, actor, 10))"
         do:
           - call: grantTemp
             with: { creature: friend, amount: "heart + 2" }

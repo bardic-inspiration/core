@@ -65,6 +65,11 @@ file, the list to `1` through its length, and `gate` to these results.
 1. **Run on every PR and every push to `main`**, plus on manual dispatch.
 2. **Run `check`, and nothing the local `check` doesn't.** No CI-only checks
    on code — the PR check is about metadata and paths, not code.
+   One test plays matches in [headless Chromium](#headless-chromium). Nothing
+   more in `check` may need a browser: one that has to be set up fails for
+   reasons unrelated to the change. Core's own
+   [math](architecture.md#deterministic-math) is what makes the logs the same
+   in every engine.
 3. **Be the merge gate.** `gate` and `kit / pr` are required status checks;
    red is never merged, and no test is skipped, disabled, or marked
    `continue-on-error` to get green.

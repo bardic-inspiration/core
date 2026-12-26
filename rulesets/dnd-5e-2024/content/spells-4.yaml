@@ -217,13 +217,3 @@ entries:
   phantom-steed-stats:
     kind: statBlock
     fields: { name: Phantom Steed, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
-  # The Otherworldly Steed that Find Steed calls, as a level 2 slot makes it: one for each creature type.
-  steed-celestial-stats:
-    kind: statBlock
-    fields: { name: "Otherworldly Steed (Celestial)", creatureType: celestial, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
-  steed-fey-stats:
-    kind: statBlock
-    fields: { name: "Otherworldly Steed (Fey)", creatureType: fey, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
-  steed-fiend-stats:
-    kind: statBlock
-    fields: { name: "Otherworldly Steed (Fiend)", creatureType: fiend, size: large, cr: "0", hitDice: 2, ac: 12, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }

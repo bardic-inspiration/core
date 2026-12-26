@@ -620,6 +620,17 @@ describe('every way to cast', () => {
     expect([reach(beast, 'castSummon', false), reach(beast, 'castSummon', true)]).toEqual([1, 10]);
   });
 
+  it('reaches farther for a spell that takes its caster through a door, from the space it is cast from', () => {
+    const door = spell('door', { form: 'door', dice: 0, range: 30, companions: 0 });
+    const reach = (primed: boolean) => {
+      const match = duel('sorcerer', [door], { far: 9, space: { width: 30, height: 1, levels: 4 }, a: { at: [0, 0] }, b: { at: [9, 0] } });
+      if (primed) act(match, 'a', 'prime', { option: 'distant' });
+      act(match, 'a', 'castDoor');
+      return Math.max(...offered(match, undefined, 'placeAt').map((o) => (o.at as { x: number }).x));
+    };
+    expect([reach(false), reach(true)]).toEqual([6, 12]);
+  });
+
   it('is doubled by Distant Spell on top of a cantrip’s own growth', () => {
     const spare = spell('spare', { level: 0, form: 'special', range: 15, rangeByTier: true });
     const at = (far: number, option?: string) => {
