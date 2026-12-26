@@ -4,7 +4,7 @@
 
 import { RuleError, type Registry } from '../compile/program.ts';
 import { Session, dehydrate, invalid, normalize, type World } from './session.ts';
-import { apply, type State, type Value } from './state.ts';
+import { apply, own, type State, type Value } from './state.ts';
 
 /** The complete, validated fields of a new `kind` instance, or a RuleError saying why it cannot exist. */
 export function instantiate(
@@ -37,12 +37,13 @@ export function instantiate(
 }
 
 /**
- * The id core gives a new entity of `kind`. A public kind's counts its own kind alone, so a creation nobody can
- * see never moves the id of one everybody can. Any other kind, count every creation. An entrant brings the ids
- * another match gave, so a number already taken is passed over, as is one in `kept`.
+ * The id core gives a new entity of `kind`. A public kind's counts the entities of its kind, which everyone sees.
+ * Any other kind's counts the ids core gave to that kind, so neither what a scenario names nor what is of another
+ * kind moves it: a rule may tell an agent such an id, and what an unseen enemy carries would show in it. An entrant
+ * brings the ids another match gave, so a number already taken is passed over, as is one in `kept`.
  */
 export function newEntityId(registry: Registry, state: State, kind: string, kept?: ReadonlySet<string>): string {
-  let count = registry.kinds.get(kind)?.public ? (state.kindIds[kind] ?? 0) + 1 : state.nextId;
+  let count = registry.kinds.get(kind)?.public ? (own(state.kindIds, kind) ?? 0) + 1 : (own(state.givenIds, kind) ?? 0) + 1;
   while (state.entities[`${kind}#${count}`] || kept?.has(`${kind}#${count}`)) count++;
   return `${kind}#${count}`;
 }

@@ -95,7 +95,7 @@ contract and a worked example.
 - The full log contains setup and hidden writes.
 
 **What an engine can share.** A view filters declared game data. It still
-carries runtime details such as `rng`, `streams`, and `nextId`. Entity
+carries runtime details such as `rng`, `streams`, and `givenIds`. Entity
 references use match ids. A view leaves out what a `visible` hides and the
 reports of agents other than the viewer's own, not what is merely private. When a ruleset says `visible` nowhere, the view is the
 state itself but for those catalogue entries, every agent's reports included. Treat these as engine interfaces. A client

@@ -208,6 +208,21 @@ describe('what tells an agent of an entry', () => {
   });
 });
 
+describe('an id that core gives a private entity', () => {
+  it('is the same whatever an unseen enemy carries, and is told as a report\'s key', () => {
+    const marking = compile((d) => {
+      d.kinds.mark = { fields: { by: 'string' } };
+      d.intents.bow.effects = [{ create: { kind: 'mark', as: 'mark', fields: { by: 'actor.id' } } }, { observe: { to: 'actor', report: 'heard', key: 'mark.id', with: { of: '[]' } } }];
+    });
+    const [bare, armed] = [[], ['wolf', 'cane']].map((theirs) => {
+      const played = does(does(does(start(marking, ['knife'], theirs), 'bow'), 'wait'), 'bow');
+      return does(played, 'wait');
+    });
+    expect(armed.request().reports.heard.map(({ key }) => key)).toEqual(['mark#1', 'mark#2']);
+    expect(firstDifference([captureDecision(armed)], [captureDecision(bare)])).toBeNull();
+  });
+});
+
 describe('an explanation', () => {
   it('leaves out what was not offered of an entry the agent was not told of', () => {
     const gated = compile((d) => {

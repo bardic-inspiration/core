@@ -187,7 +187,7 @@ describe('entities and links', () => {
       model.links.push(`e${i} e${i >> 1}`);
       if (i % 40 === 0) check();
     }
-    expect([state.nextId, state.kindIds]).toEqual([201, { token: 100, other: 100 }]);
+    expect([state.givenIds, state.kindIds]).toEqual([{}, { token: 100, other: 100 }]);
     for (let i = 0; i < 200; i += 3) {
       const before = state;
       write({ t: 'destroy', id: `e${i}` });
@@ -200,7 +200,8 @@ describe('entities and links', () => {
     // An id that was used can be again, and it comes last.
     write({ t: 'create', id: 'e0', kind: 'token', fields: {} });
     expect(Object.keys(state.entities).at(-1)).toBe('e0');
-    expect(state.nextId).toBe(202);
+    for (const id of ['token#2', 'token#1', 'token#x', 'other#7']) write({ t: 'create', id, kind: 'token', fields: {} });
+    expect(state.givenIds).toEqual({ token: 2 });
   });
 
   it('take what an entity that is destroyed held of evidence with it', () => {

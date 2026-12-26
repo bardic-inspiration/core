@@ -696,5 +696,16 @@ describe('what an unseen enemy carries', () => {
     for (const a of [{ knows: ['bolt'] }, { knows: ['blast', 'hold'] }, { wields: ['bow'] }]) {
       expect(firstDifference([driver(armed(a))], [driver(bare)]), JSON.stringify(a)).toBeNull();
     }
+    // What it casts is told under an id that core gives, which doesn't count what the enemy carries.
+    const held = (a: Partial<Who>, more: Table = {}) => {
+      const match = table([
+        { id: 'b', side: 'blue', at: [9, 2], knows: ['hold'], fields: { castsAs: 9 } }, { id: 'a', side: 'red', at: [1, 2], ...a },
+      ], { initiative: [20, 1], ...more });
+      act(match, 'b', 'cast', { spell: 'hold', target: 'a' });
+      return driver(match);
+    };
+    const pack = { entities: [{ id: 'pack', kind: 'item', fields: { name: 'pack' } }] };
+    expect(firstDifference([held({ knows: ['blast'] }, pack)], [held({})])).toBeNull();
+    expect((held({}).request.reports as Record<string, { key: string }[]>).sustained).toMatchObject([{ key: 'ongoing#1' }]);
   });
 });

@@ -2190,8 +2190,13 @@ stays reserved, and is not in scope in `prompt.with`.
   between them, and never reused after a destruction. A count shared with
   private kinds would show that something hidden had been created. An id that
   an author or a referee writes is theirs to choose, and discloses what it
-  says. Every other kind counts every creation. The
-  state keeps the count of each kind (`kindIds`).
+  says. The state keeps the count of each kind (`kindIds`).
+- An id that core assigns to any other entity counts the ids core assigned to
+  its kind: `loose#1`, `loose#2`, whatever a scenario names itself and whatever
+  is of another kind, and never reused (`givenIds`). A rule may give an agent
+  such an id, as a report's key, and what an unseen enemy carries doesn't show
+  in it. That something of the same kind was created unseen does, so a rule that
+  must hide that gives a key of its own.
 
 A creature that can hide, or pass for another, belongs to a private kind. One
 kind cannot be public for some of its entities.
