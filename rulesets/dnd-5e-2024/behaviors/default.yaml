@@ -84,7 +84,7 @@ helpers:
   awaits:
     doc: >-
       Whether somebody is likely to come to it: an enemy within 60 feet who doesn't shoot, in the first two rounds, when all are
-      still closing in, or one that a move would bring to it later on.
+      still closing in, and after that for as long as a friend is Bloodied and may be what the enemy comes for.
     type: bool
     value: >-
       seen().exists(f, gap(reports.me[0].fields.pos, f) <= 60 && !shoots(f)) && (game.round <= 2 || mates().exists(m, bloodied(m)))
