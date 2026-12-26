@@ -35,3 +35,7 @@ deer: { hp: 4, ac: 13, pb: 2, saves: [0, 3, 0, -4, 2, -3], passive: 14, initiati
 noble: { hp: 9, ac: 15, pb: 2, saves: [0, 1, 0, 1, 2, 3], passive: 12, initiative: 1, hits: { rapier: 3 } }
 imp: { hp: 21, ac: 13, pb: 2, saves: [-2, 3, 1, 0, 1, 2], passive: 11, initiative: 3, hits: { imp-sting: 5 } }
 werewolf: { hp: 71, ac: 15, pb: 2, saves: [3, 2, 2, 0, 0, 0], passive: 14, initiative: 4, hits: { werewolf-scratch: 5, werewolf-bite: 5, werewolf-longbow: 4 } }
+mummy: { hp: 58, ac: 11, pb: 2, saves: [3, -1, 2, -2, 3, 1], passive: 11, initiative: -1, hits: { mummy-fist: 5 }, dcs: { mummy-glare: 11 } }
+brass-dragon-wyrmling: { hp: 22, ac: 15, pb: 2, saves: [2, 2, 1, 0, 2, 1], passive: 14, initiative: 2, hits: { brass-rend: 4 }, dcs: { brass-fire-breath: 11, brass-sleep-breath: 11 } }
+copper-dragon-wyrmling: { hp: 22, ac: 16, pb: 2, saves: [2, 3, 1, 2, 2, 1], passive: 14, initiative: 3, hits: { copper-rend: 4 }, dcs: { copper-slowing-breath: 11 } }
+gold-dragon-wyrmling: { hp: 60, ac: 17, pb: 2, saves: [4, 4, 3, 2, 2, 3], passive: 14, initiative: 4, hits: { gold-rend: 6 }, dcs: { gold-fire-breath: 13, gold-weakening-breath: 13 } }

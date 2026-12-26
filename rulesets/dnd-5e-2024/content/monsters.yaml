@@ -627,3 +627,88 @@ entries:
   werewolf:
     kind: creature
     fields: { name: Werewolf, statBlock: [werewolf-stats] }
+  mummy-glare:
+    kind: monsterAura
+    fields: { name: Dreadful Glare, at: action, radius: 0, range: 60, save: wis, dc: 11, inflicts: frightened, ends: sourceTurnEnd, immunizes: true, multiattack: [mummy-fist, mummy-fist] }
+  mummy-fist:
+    kind: attack
+    fields: { name: Rotting Fist, die: 10, damageType: bludgeoning, moreDice: 3, moreDie: 6, moreType: necrotic }
+  mummy-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, name: Mummy, creatureType: undead, size: medium, cr: "3", hitDice: 9, ac: 11, speed: 20, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 },
+        saves: [wis], vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], auras: [mummy-glare] }
+    links:
+      - { rel: strikes, to: mummy-fist }
+  mummy:
+    kind: creature
+    fields: { name: Mummy, statBlock: [mummy-stats] }
+  brass-asleep:
+    kind: monsterAffliction
+    fields: { name: Sleep Breath, also: unconscious, lasts: 60, shaken: true, endsOnDamage: true }
+  brass-sleeping:
+    kind: monsterAffliction
+    fields: { name: Sleep Breath, condition: incapacitated, repeats: true, worse: [brass-asleep] }
+  brass-sleep-breath:
+    kind: monsterAura
+    fields: { name: Sleep Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, fresh: true, leaves: [brass-sleeping], multiattack: [brass-rend] }
+  brass-fire-breath:
+    kind: monsterAura
+    fields: { name: Fire Breath, at: action, radius: 0, line: 20, save: dex, dc: 11, dice: 4, die: 6, damageType: fire, half: true }
+  brass-rend:
+    kind: attack
+    fields: { name: Rend, die: 10, damageType: slashing }
+  brass-dragon-wyrmling-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, blindsight: 10, name: Brass Dragon Wyrmling, creatureType: dragon, size: medium, cr: "1", hitDice: 4, ac: 15, speed: 30, burrow: 15, fly: 60,
+        ability: { str: 15, dex: 10, con: 13, int: 10, wis: 11, cha: 13 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 2,
+        auras: [brass-fire-breath, brass-sleep-breath], recharge: { brass-fire-breath: 5 } }
+    links:
+      - { rel: strikes, to: brass-rend }
+  brass-dragon-wyrmling:
+    kind: creature
+    fields: { name: Brass Dragon Wyrmling, statBlock: [brass-dragon-wyrmling-stats] }
+  copper-slowed:
+    kind: monsterAffliction
+    fields: { name: Slowing Breath, noReactions: true, halvesSpeed: true, eitherAct: true, ends: targetTurnEnd }
+  copper-slowing-breath:
+    kind: monsterAura
+    fields: { name: Slowing Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, leaves: [copper-slowed] }
+  copper-rend:
+    kind: attack
+    fields: { name: Rend, die: 10, damageType: slashing }
+  copper-dragon-wyrmling-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, blindsight: 10, name: Copper Dragon Wyrmling, creatureType: dragon, size: medium, cr: "1", hitDice: 4, ac: 16, speed: 30, climb: 30, fly: 60,
+        ability: { str: 15, dex: 12, con: 13, int: 14, wis: 11, cha: 13 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [acid], initiative: 3,
+        auras: [copper-slowing-breath] }
+    links:
+      - { rel: strikes, to: copper-rend }
+  copper-dragon-wyrmling:
+    kind: creature
+    fields: { name: Copper Dragon Wyrmling, statBlock: [copper-dragon-wyrmling-stats] }
+  gold-weakened:
+    kind: monsterAffliction
+    fields: { name: Weakening Breath, strengthSapped: true, damageLess: 4, repeats: true, lasts: 60 }
+  gold-weakening-breath:
+    kind: monsterAura
+    fields: { name: Weakening Breath, at: action, radius: 0, cone: 15, save: str, dc: 13, fresh: true, leaves: [gold-weakened] }
+  gold-fire-breath:
+    kind: monsterAura
+    fields: { name: Fire Breath, at: action, radius: 0, cone: 15, save: dex, dc: 13, dice: 4, die: 10, damageType: fire, half: true }
+  gold-rend:
+    kind: attack
+    fields: { name: Rend, die: 10, damageType: slashing }
+  gold-dragon-wyrmling-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, blindsight: 10, name: Gold Dragon Wyrmling, creatureType: dragon, size: medium, cr: "3", hitDice: 8, ac: 17, speed: 30, fly: 60, swim: 30,
+        ability: { str: 19, dex: 14, con: 17, int: 14, wis: 11, cha: 16 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 4,
+        traits: [amphibious], multiattack: [[[gold-rend], [gold-rend]]], auras: [gold-fire-breath, gold-weakening-breath], recharge: { gold-fire-breath: 5 } }
+    links:
+      - { rel: strikes, to: gold-rend }
+  gold-dragon-wyrmling:
+    kind: creature
+    fields: { name: Gold Dragon Wyrmling, statBlock: [gold-dragon-wyrmling-stats] }

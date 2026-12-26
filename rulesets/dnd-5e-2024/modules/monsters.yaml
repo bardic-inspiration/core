@@ -19,10 +19,11 @@ enums:
     - diesOnlyUnregenerated
     - flyby
     - agile
-  auraTime: [turnStart, turnEnd, death]
+  auraTime: [turnStart, turnEnd, death, action]
 
 kinds:
-  # What a monster does to the creatures around it: as one of them starts its turn, as its own turn ends, or as it dies.
+  # What a monster does to the creatures around it: as one of them starts its turn, as its own turn ends, as it dies, or
+  # as an action or a Bonus Action of its own.
   monsterAura:
     doc: An effect on the creatures within `radius` feet of a monster.
     content: shared
@@ -40,6 +41,24 @@ kinds:
       ends: { type: expiry, default: targetTurnStart }
       immunizes: { type: bool, default: false, doc: A success makes the creature immune to this monster's for 24 hours. }
       ignites: { type: bool, default: false }
+      range: { type: int, default: 0, doc: "An action on one creature within this many feet, or 0 for every creature of its area." }
+      cone: { type: int, default: 0, doc: "An action on a Cone this long, or 0." }
+      line: { type: int, default: 0, doc: "An action on a Line this long and 5 feet wide, or 0." }
+      bonus: { type: bool, default: false, doc: "It takes a Bonus Action, not an action." }
+      multiattack: { type: list<string>, default: [], doc: "The attacks its Multiattack makes beside this use, which then costs no action of its own." }
+      only: { type: list<creatureType>, default: [], doc: "The only types it affects, or none for all." }
+      spares: { type: list<creatureType>, default: [] }
+      failing: { type: list<creatureType>, default: [], doc: Types that fail the save without a roll. }
+      sight: { type: bool, default: false, doc: It affects only a creature that sees the monster. }
+      foes: { type: bool, default: false, doc: It affects only creatures of other sides. }
+      needs: { type: list<condition>, default: [], doc: "It affects only a creature with one of these, or any where it is empty." }
+      fresh: { type: bool, default: false, doc: It passes over a creature still under an effect of this one. }
+      fallsAt: { type: int, default: 0, doc: "A failed target with no more than this many Hit Points drops to 0." }
+      pulls: { type: int, default: 0, doc: Feet a failed target is pulled straight toward the monster. }
+      exhausts: { type: int, default: 0, doc: Exhaustion levels a failure gives. }
+      leaves: { type: list<monsterAffliction>, default: [], doc: What a failure leaves. }
+      always: { type: list<monsterAffliction>, default: [], doc: What a failure or a success leaves. }
+      badly: { type: list<monsterAffliction>, default: [], doc: What a failure by 5 or more leaves beside `leaves`. }
 
   # What a hit leaves on its target until something ends it.
   monsterAffliction:
@@ -58,6 +77,18 @@ kinds:
       woundDice: { type: int, default: 0, doc: "Dice of Hit Points it loses as each of its turns starts. It takes no second wound." }
       woundDie: { type: int, default: 6 }
       stanchDc: { type: int, default: 0, doc: "The DC of the Medicine check that closes the wound." }
+      also: { type: condition, default: none, doc: A second condition it gives. }
+      halvesSpeed: { type: bool, default: false }
+      stops: { type: bool, default: false, doc: "Speed 0." }
+      eitherAct: { type: bool, default: false, doc: "It takes an action or a Bonus Action on its turn, not both." }
+      acCut: { type: int, default: 0, doc: Taken off its AC. }
+      strengthSapped: { type: bool, default: false, doc: Disadvantage on Strength-based D20 Tests. }
+      damageLess: { type: int, default: 0, doc: "The sides of a die taken off its damage rolls, or 0." }
+      testsLess: { type: int, default: 0, doc: "The sides of a die taken off its ability checks and attack rolls, or 0." }
+      shaken: { type: bool, default: false, doc: A creature within 5 feet can take an action to end it. }
+      endsOnDamage: { type: bool, default: false }
+      repeats: { type: bool, default: false, doc: "It saves again at the end of each of its turns, against what gave it." }
+      worse: { type: list<monsterAffliction>, default: [], doc: "The affliction, at most one, that takes its place when that save fails." }
 
   effect:
     fields:
@@ -67,6 +98,13 @@ kinds:
       woundDice: { type: int, default: 0, carry: true }
       woundDie: { type: int, default: 6, carry: true }
       stanchDc: { type: int, default: 0, carry: true }
+      strengthSapped: { type: bool, default: false, carry: true }
+      damageLess: { type: int, default: 0, carry: true }
+      testsLess: { type: int, default: 0, carry: true }
+      shaken: { type: bool, default: false, carry: true }
+      endsOnDamage: { type: bool, default: false, carry: true }
+      worse: { type: list<monsterAffliction>, default: [], carry: true }
+      fromDeed: { type: string, default: "", carry: true, doc: "The id of the monster's action that left it." }
 
   # A Legendary Action: move, then one attack or one casting.
   legendaryAction:
@@ -147,6 +185,7 @@ kinds:
       swallowedBy: { type: string, default: "", carry: true, doc: The id of the creature that has swallowed it. }
       swallowFresh: { type: bool, default: false, carry: true, doc: It was swallowed in the turn that is under way. }
       reactionHeld: { type: int, default: -1, carry: true, doc: "The Reaction an affliction took from it, to give back, or -1." }
+      deedsDone: { type: "list<string>", default: [], carry: true, doc: The actions of its Multiattack it has taken this turn. }
     derived:
       monster:
         type: list<statBlock>
@@ -171,7 +210,7 @@ kinds:
       shineReach: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
       swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits" } }
       swaysSaves: { sources: { monsterResists: "self.monster.size() > 0 && self.monster[0].legendaryResistance > 0" } }
-      addsToHits: { sources: { monsters: "self.charges || (self.monster.size() > 0 && self.bloodied && all.attack.exists(a, a.bloodiedDice > 0 && a in self.monster[0].strikes))" } }
+      addsToHits: { sources: { monsterSapped: "self.effects.exists(e, e.damageLess > 0)", monsters: "self.charges || (self.monster.size() > 0 && self.bloodied && all.attack.exists(a, a.bloodiedDice > 0 && a in self.monster[0].strikes))" } }
       isLent: { sources: { monsters: "self.lendsNow.size() > 0 || (self.monster.size() > 0 && self.monster[0].lendsKnown.size() > 0)" } }
       inSun:
         type: bool
@@ -189,6 +228,13 @@ reports:
     fields: { open: "list<string>" }
   # A creature it sees with a wound to stanch, told to it as its turn starts.
   wounded:
+    fields: { yes: bool }
+  # The actions of its stat block it may take, told as its turn starts and after each. `reach` is the feet to the one it
+  # picks, or 0, `cone` the length of its Cone, or 0, and `multi` whether it is made with the Multiattack.
+  acts:
+    fields: { id: string, reach: int, cone: int, line: int, quick: bool, multi: bool }
+  # A creature it sees beside it that an action would rouse, told to it as its turn starts.
+  dozing:
     fields: { yes: bool }
   # What a monster may do with its turn, told as it starts: `charger`, `teleport`, or a creature it may swallow.
   deeds:
@@ -220,6 +266,125 @@ intents:
               - if: success
                 then:
                   - destroy: wound
+      - call: refresh
+        with: { who: actor }
+
+  monsterRouse:
+    doc: Takes the action to end what a creature within 5 feet lies under, as by shaking it awake.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.dozing.map(w, w.key)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.legends.size() == 0"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'utilize'" }
+      - each: sleeper
+        in: "all.creature.filter(c, c.id == target && atFeet(actor, c, 5))"
+        do:
+          - withdraw: { to: actor, report: dozing, key: sleeper.id }
+          - each: sleep
+            in: "sleeper.effects.filter(e, e.shaken)"
+            do:
+              - destroy: sleep
+      - call: refresh
+        with: { who: actor }
+
+  # An action of its stat block on one creature.
+  monsterTarget:
+    actor: creature
+    params:
+      deed: { type: string, in: "reports.acts.filter(d, d.fields.reach > 0).map(d, d.key)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.seen && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes,
+            c.fields.pos, c.fields.takes) <= reports.acts.filter(d, d.key == deed)[0].fields.reach).map(c, c.key)
+    gate: >-
+      reports.me[0].fields.able && reports.legends.size() == 0
+        && (reports.acts.filter(d, d.key == deed)[0].fields.quick ? reports.me[0].fields.bonus > 0
+          : reports.me[0].fields.action > 0 || (reports.acts.filter(d, d.key == deed)[0].fields.multi && reports.me[0].fields.attacksLeft > 0))
+    effects:
+      - each: act
+        in: "all.monsterAura.filter(a, a.id == deed)"
+        do:
+          - call: spendDeed
+            with: { who: actor, deed: act }
+          - each: caught
+            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, act.range))"
+            do:
+              - if: "monsterReaches(actor, caught, act)"
+                then:
+                  - call: auraStrikes
+                    with: { owner: actor, target: caught, aura: act }
+      - call: refresh
+        with: { who: actor }
+
+  # An action of its stat block on an Emanation around it.
+  monsterBurst:
+    actor: creature
+    params:
+      deed: { type: string, in: "reports.acts.filter(d, d.fields.reach == 0 && d.fields.cone + d.fields.line == 0).map(d, d.key)" }
+    gate: >-
+      reports.me[0].fields.able && reports.legends.size() == 0
+        && (reports.acts.filter(d, d.key == deed)[0].fields.quick ? reports.me[0].fields.bonus > 0
+          : reports.me[0].fields.action > 0 || (reports.acts.filter(d, d.key == deed)[0].fields.multi && reports.me[0].fields.attacksLeft > 0))
+    effects:
+      - each: act
+        in: "all.monsterAura.filter(a, a.id == deed)"
+        do:
+          - call: spendDeed
+            with: { who: actor, deed: act }
+          - each: caught
+            in: "all.creature.filter(c, atFeet(actor, c, act.radius))"
+            do:
+              - if: "monsterReaches(actor, caught, act)"
+                then:
+                  - call: auraStrikes
+                    with: { owner: actor, target: caught, aura: act }
+      - call: refresh
+        with: { who: actor }
+
+  # An action of its stat block on a Cone or a Line.
+  monsterBreathe:
+    actor: creature
+    params:
+      deed: { type: string, in: "reports.acts.filter(d, d.fields.cone + d.fields.line > 0).map(d, d.key)" }
+      mark: { type: string, contact: contact, in: "recall.contact.map(c, c.key)" }
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cel.bind(seen, recall.contact,
+              cel.bind(act, reports.acts.filter(d, d.key == deed)[0].fields,
+                areaAims(act.line > 0 ? 'line' : 'cone', me.pos, me.takes, act.cone + act.line, act.cone + act.line,
+                  act.line > 0 ? 5 : me.takes, seen.map(c, c.fields.pos), seen.map(c, c.fields.takes),
+                  range(seen.size()).filter(i, seen[i].key == mark)[0]))))
+    gate: >-
+      reports.me[0].fields.able && reports.legends.size() == 0
+        && (reports.acts.filter(d, d.key == deed)[0].fields.quick ? reports.me[0].fields.bonus > 0
+          : reports.me[0].fields.action > 0 || (reports.acts.filter(d, d.key == deed)[0].fields.multi && reports.me[0].fields.attacksLeft > 0))
+    effects:
+      - each: act
+        in: "all.monsterAura.filter(a, a.id == deed)"
+        do:
+          - let:
+              shape: "act.line > 0 ? 'line' : 'cone'"
+              long: "act.cone + act.line"
+              wide: "act.line > 0 ? 5 : actor.takes"
+          - let: { origin: "beamFrom(shape, actor.pos, actor.takes, at)" }
+          - call: spendDeed
+            with: { who: actor, deed: act }
+          - each: caught
+            in: "all.creature.filter(c, catches(shape, origin, at, long, wide, c.pos, c.takes))"
+            do:
+              - if: "monsterReaches(actor, caught, act)"
+                then:
+                  - call: auraStrikes
+                    with: { owner: actor, target: caught, aura: act }
       - call: refresh
         with: { who: actor }
 
@@ -368,7 +533,7 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [monsterCharge, monsterTeleport, monsterSwallow, monsterStanch, monsterShift, monsterRevert]
+  turn: [monsterCharge, monsterTeleport, monsterSwallow, monsterStanch, monsterShift, monsterRevert, monsterRouse, monsterTarget, monsterBurst, monsterBreathe]
   legendary: [legendaryAct, holdReaction]
   legendaryStrike: [useAttack, holdReaction]
   resistance: [keepSave, holdReaction]
@@ -481,6 +646,13 @@ reactions:
     when: "actor.monster.size() > 0 && actor.monster[0].forms.size() > 0"
     do:
       - call: tellForms
+        with: { who: actor }
+  # The actions its stat block has beside its attacks and castings.
+  - on: turn.start
+    when: "actor.monster.size() > 0 && actor.monster[0].auras.exists(a, a.at == 'action')"
+    do:
+      - set: { actor.deedsDone: "[]" }
+      - call: tellDeeds
         with: { who: actor }
   # A form bars what only others can do.
   - on: creature.told
@@ -678,7 +850,7 @@ reactions:
                     in: "hit.leaves"
                     do:
                       - call: leaveAffliction
-                        with: { target: target, by: attacker, mark: mark }
+                        with: { target: target, by: attacker, mark: mark, save: hit.save, dc: hit.saveDc, from: "''" }
               - if: hit.saps
                 then:
                   - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'targetTurnEnd'", sapped: true } }
@@ -722,6 +894,50 @@ reactions:
   - on: turn.end
     do:
       - call: releaseReactions
+  - on: d20.prepare
+    when: "ability == 'str' && test != 'death' && roller.effects.exists(e, e.strengthSapped)"
+    do:
+      - let: { disadvantage: true }
+  - on: d20.prepare
+    when: "test in ['attack', 'check'] && roller.effects.exists(e, e.testsLess > 0)"
+    do:
+      - roll: { as: less, d: "roller.effects.filter(e, e.testsLess > 0)[0].testsLess" }
+      - let: { bonus: "bonus - less" }
+  - on: blow.dealing
+    when: "attacker.effects.exists(e, e.damageLess > 0)"
+    do:
+      - roll: { as: less, d: "attacker.effects.filter(e, e.damageLess > 0)[0].damageLess" }
+      - let: { amount: "max(0, amount - less)" }
+  - on: wound.taken
+    when: "target.effects.exists(e, e.endsOnDamage)"
+    do:
+      - each: broken
+        in: "target.effects.filter(e, e.endsOnDamage)"
+        do:
+          - destroy: broken
+  # A failed repeat of the save leaves the worse affliction in its place.
+  - on: save.rolled
+    when: "!saved && creature.effects.size() > 0 && creature.effects.exists(e, e.worse.size() > 0)"
+    do:
+      - each: first
+        in: "creature.effects.filter(e, e.worse.size() > 0 && e.dc == dc && e.save == ability && e.source.id == by)"
+        do:
+          - each: mark
+            in: first.worse
+            do:
+              - call: leaveAffliction
+                with: { target: creature, by: first.source, mark: mark, save: first.save, dc: first.dc, from: first.fromDeed }
+          - destroy: first
+  - on: turn.start
+    when: "all.creature.exists(c, c.effects.exists(e, e.shaken))"
+    do:
+      - each: other
+        in: all.creature
+        do:
+          - withdraw: { to: actor, report: dozing, key: other.id }
+          - if: "other.id != actor.id && other.effects.exists(e, e.shaken) && atFeet(actor, other, 5) && sees(actor, other)"
+            then:
+              - observe: { to: actor, report: dozing, key: other.id, with: { yes: true } }
   # Who it sees with a wound.
   - on: turn.start
     when: "game.wounds > 0"
@@ -810,6 +1026,18 @@ reactions:
               - call: auraStrikes
                 with: { owner: creature, target: near, aura: aura }
 
+functions:
+  monsterReaches:
+    doc: Whether an action of a stat block affects a creature its area or its pick takes in.
+    params: { owner: creature, target: creature, deed: monsterAura }
+    type: bool
+    value: >-
+      target.id != owner.id && !target.defeated && (deed.only.size() == 0 || target.ownCreatureType in deed.only)
+        && !(target.ownCreatureType in deed.spares) && (!deed.sight || sees(target, owner))
+        && (!deed.foes || target.side != owner.side) && (deed.needs.size() == 0 || deed.needs.exists(n, n in target.conditions))
+        && !(deed.fresh && target.effects.exists(e, e.fromDeed == deed.id && e.source == owner))
+        && !(owner.id + '/' + deed.id in target.immuneToAuras)
+
 procedures:
   tellForms:
     doc: Tells a shape-shifter what it may turn into.
@@ -828,6 +1056,53 @@ procedures:
       - if: "who.guise.size() > 0"
         then:
           - observe: { to: who, report: deeds, key: "'shifted'", with: { yes: true, feet: 0 } }
+
+  tellDeeds:
+    doc: Tells a monster which of its actions it may take.
+    params: { who: creature }
+    do:
+      - each: deed
+        in: "all.monsterAura.filter(a, a in who.monster[0].auras && a.at == 'action')"
+        do:
+          - withdraw: { to: who, report: acts, key: deed.id }
+          - if: >-
+              !(deed.id in who.spentParts) && !(deed.id in who.deedsDone)
+                && (!(deed.id in who.monster[0].daily) || !(deed.id in who.usesSpent) || who.usesSpent[deed.id] < who.monster[0].daily[deed.id])
+            then:
+              - observe:
+                  to: who
+                  report: acts
+                  key: deed.id
+                  with: { id: deed.id, reach: deed.range, cone: deed.cone, line: deed.line, quick: deed.bonus, multi: "deed.multiattack.size() > 0" }
+
+  spendDeed:
+    doc: What a monster pays for one of its actions.
+    params: { who: creature, deed: monsterAura }
+    do:
+      - if: deed.bonus
+        then:
+          - set: { who.bonus: "who.bonus - 1" }
+        else:
+          - if: "deed.multiattack.size() == 0"
+            then:
+              - call: takeAction
+                with: { who: who, kind: "'other'" }
+            else:
+              - set: { who.deedsDone: "who.deedsDone + [deed.id]" }
+              - if: "who.attacksLeft == 0 && who.action > 0"
+                then:
+                  - call: takeAction
+                    with: { who: who, kind: "'other'" }
+                  - call: grantAttacks
+                    with: { who: who, count: "deed.multiattack.size()", parts: deed.multiattack, by: "'multiattack'" }
+      - if: "deed.id in who.monster[0].recharge"
+        then:
+          - set: { who.spentParts: "who.spentParts + [deed.id]" }
+      - if: "deed.id in who.monster[0].daily"
+        then:
+          - set: { "who.usesSpent[deed.id]": "(deed.id in who.usesSpent ? who.usesSpent[deed.id] : 0) + 1" }
+      - call: tellDeeds
+        with: { who: who }
 
   spendShift:
     params: { who: creature }
@@ -848,7 +1123,7 @@ procedures:
 
   leaveAffliction:
     doc: Leaves on a creature what a monster's hit leaves.
-    params: { target: creature, by: creature, mark: monsterAffliction }
+    params: { target: creature, by: creature, mark: monsterAffliction, save: ability, dc: int, from: string }
     do:
       - if: >-
           (mark.condition == 'none' || !target.immuneToCondition[mark.condition])
@@ -860,8 +1135,22 @@ procedures:
               fields:
                 condition: mark.condition
                 source: by
-                ends: mark.ends
+                also: mark.also
+                ends: "mark.repeats ? 'saveAtTurnEnd' : mark.ends"
+                save: save
+                dc: dc
                 timeLeft: mark.lasts
+                halvesSpeed: mark.halvesSpeed
+                stops: mark.stops
+                eitherAct: mark.eitherAct
+                acBonus: "-mark.acCut"
+                strengthSapped: mark.strengthSapped
+                damageLess: mark.damageLess
+                testsLess: mark.testsLess
+                shaken: mark.shaken
+                endsOnDamage: mark.endsOnDamage
+                worse: mark.worse
+                fromDeed: from
                 noHealing: mark.noHealing
                 noReactions: mark.noReactions
                 noBonus: mark.noBonus
@@ -878,6 +1167,10 @@ procedures:
           - if: "mark.noReactions"
             then:
               - set: { target.reactionHeld: target.reaction, target.reaction: 0 }
+          - if: "mark.also != 'none'"
+            then:
+              - emit: condition.gained
+                with: { target: target, condition: mark.also }
           - if: "mark.woundDice > 0"
             then:
               - set: { game.wounds: "game.wounds + 1" }
@@ -895,17 +1188,17 @@ procedures:
         with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
   auraStrikes:
-    doc: One creature caught by an aura or a burst.
+    doc: One creature caught by an aura, a burst or an action.
     params: { owner: creature, target: creature, aura: monsterAura }
     do:
-      - let: { passed: false }
-      - if: "aura.dc > 0"
+      - let: { passed: false, short: 0 }
+      - if: "aura.dc > 0 && !(target.ownCreatureType in aura.failing)"
         then:
           - set: { game.saveAgainst: aura.inflicts, game.saveBy: owner.id }
           - call: savingThrow
             with: { creature: target, ability: aura.save, dc: aura.dc }
-            as: { held: saved }
-          - let: { passed: held }
+            as: { held: saved, by: margin }
+          - let: { passed: held, short: "-by" }
       - if: "passed && aura.immunizes"
         then:
           - set: { target.immuneToAuras: "target.immuneToAuras + [owner.id + '/' + aura.id]" }
@@ -922,3 +1215,50 @@ procedures:
         then:
           - create: { kind: effect, as: flame, fields: { source: owner, hazard: "'burning'" } }
           - link: { rel: affects, from: flame, to: target }
+      - if: "!target.defeated"
+        then:
+          - each: mark
+            in: "passed ? aura.always : aura.always + aura.leaves + (short >= 5 ? aura.badly : [])"
+            do:
+              - call: leaveAffliction
+                with: { target: target, by: owner, mark: mark, save: aura.save, dc: aura.dc, from: aura.id }
+          - if: "!passed && aura.exhausts > 0"
+            then:
+              - call: exhaust
+                with: { creature: target, levels: aura.exhausts }
+          - if: "!passed && aura.pulls > 0"
+            then:
+              - call: pullToward
+                with: { by: owner, target: target, feet: aura.pulls }
+          - if: "!passed && aura.fallsAt > 0 && target.hp <= aura.fallsAt"
+            then:
+              - emit: hp.lose
+                with: { target: target, amount: target.hp }
+
+  pullToward:
+    doc: >-
+      Pulls a creature straight toward another, along the level, up to `feet`, stopping where the next space is taken or
+      doesn't fit it.
+    params: { by: creature, target: creature, feet: int }
+    do:
+      - let: { moved: false }
+      - each: pace
+        in: "range(floorDiv(feet, 5))"
+        do:
+          - let:
+              next: >-
+                target.pos.offset(sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes)),
+                  sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes)), 0)
+          - if: >-
+              !atFeet(by, target, 5) && fits(next, target.takes, target.digs) && next != target.pos
+                && !walledStep(target.pos, next, target.takes)
+                && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(next, target.takes, c.pos, c.takes))
+            then:
+              - let: { left: target.pos }
+              - set: { target.pos: next }
+              - emit: creature.entered
+                with: { creature: target, from: left }
+              - let: { moved: true }
+      - if: moved
+        then:
+          - call: settle

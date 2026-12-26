@@ -691,3 +691,85 @@ describe('Shape-Shift', () => {
     expect([shape(match, 'curSize'), value(match, 'a', 'holds.map(i, i.id)')]).toEqual(['large', ['coin']]);
   });
 });
+
+describe('the actions a stat block has beside its attacks', () => {
+  const breathe = (match: Match, deed: string) => {
+    const option = (rollSaves(match), match.request().options.find((o) => o.intent === 'monsterBreathe' && o.params.deed === deed && o.params.mark === 'b'))!;
+    act(match, 'a', 'monsterBreathe', option.params as Record<string, unknown>);
+  };
+  const glare = (rolls: number[]) => {
+    const match = pair('mummy', 'guard', rolls);
+    act(match, 'a', 'monsterTarget', { deed: 'mummy-glare', target: 'b' });
+    return match;
+  };
+
+  it("frightens with a Mummy's Dreadful Glare, which its Multiattack makes beside two Rotting Fists", () => {
+    const match = glare([1]);
+    expect(has(match, 'b')).toContain('frightened');
+    expect([offered(match, 'monsterTarget'), offered(match, 'useAttack') > 0]).toEqual([0, true]);
+  });
+
+  it('spares for a day who saves against the Glare', () => {
+    const match = glare([20]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterTarget', { deed: 'mummy-glare', target: 'b' });
+    expect([has(match, 'b').includes('frightened'), d20Saves(match)]).toEqual([false, 1]);
+  });
+
+  it("puts a creature to sleep with a Brass Dragon's Sleep Breath on the second failed save", () => {
+    const match = pair('brass-dragon-wyrmling', 'guard', [1, 1]);
+    breathe(match, 'brass-sleep-breath');
+    expect([has(match, 'b').includes('incapacitated'), has(match, 'b').includes('unconscious')]).toEqual([true, false]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(has(match, 'b')).toContain('unconscious');
+    hurt(match, 'b', 1);
+    expect(has(match, 'b')).not.toContain('unconscious');
+  });
+
+  it('ends the Incapacitated condition of the Sleep Breath on a repeated save', () => {
+    const match = pair('brass-dragon-wyrmling', 'guard', [1, 20]);
+    breathe(match, 'brass-sleep-breath');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect([has(match, 'b').includes('incapacitated'), has(match, 'b').includes('unconscious')]).toEqual([false, false]);
+  });
+
+  it('lets a creature beside the sleeper wake it with an action', () => {
+    const match = battle([{ id: 'a', from: 'brass-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }, { id: 'c', from: 'guard', side: 'b', at: [4, 5] }], { rolls: [1, 1] });
+    breathe(match, 'brass-sleep-breath');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'c', 'monsterRouse', { target: 'b' });
+    expect(has(match, 'b')).not.toContain('unconscious');
+  });
+
+  it("slows with a Copper Dragon's Slowing Breath until the target's next turn ends", () => {
+    const match = pair('copper-dragon-wyrmling', 'guard', [1]);
+    breathe(match, 'copper-slowing-breath');
+    expect([value(match, 'b', 'speedNow'), fields(match, 'b').reaction]).toEqual([15, 0]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect([value(match, 'b', 'speedNow'), fields(match, 'b').reaction]).toEqual([30, 1]);
+  });
+
+  it("saps Strength and damage with a Gold Dragon's Weakening Breath, once on a creature at a time", () => {
+    const match = pair('gold-dragon-wyrmling', 'guard', [1, 15, 15, 2, 3]);
+    breathe(match, 'gold-weakening-breath');
+    expect(value(match, 'b', 'effects.filter(e, e.strengthSapped).size()')).toBe(1);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'attack', { weapon: 'spear', target: 'a' });
+    expect(match.log.filter((e) => e.t === 'roll' && (e as { d: number }).d === 4).length).toBe(1);
+  });
+
+  it("burns a Cone with a Gold Dragon's Fire Breath, half on a success, and spends it until it recharges", () => {
+    const match = pair('gold-dragon-wyrmling', 'guard', [20, 1, 1, 1, 1, 1]);
+    breathe(match, 'gold-fire-breath');
+    expect(full(match, 'b') - hp(match, 'b')).toBe(2);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    const deeds = (rollSaves(match), match.request().options.filter((o) => o.intent === 'monsterBreathe').map((o) => o.params.deed));
+    expect([...new Set(deeds)]).toEqual(['gold-weakening-breath']);
+  });
+});

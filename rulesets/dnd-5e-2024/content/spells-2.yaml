@@ -422,9 +422,6 @@ entries:
       { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned], multiattack: [[[wight-sword], [wight-sword]]] }
     links:
       - { rel: strikes, to: wight-sword }
-  mummy-fist:
-    kind: attack
-    fields: { name: Rotting Fist, ability: str, die: 10, damageType: bludgeoning }
   raised-mummy:
     kind: statBlock
     fields:
