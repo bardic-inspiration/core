@@ -11,7 +11,7 @@ Ice Knife in `content/spells.yaml`. The ledger says of each rule whether it is m
 | [`spells-3-prisons`](../../../rulesets/dnd-5e-2024/modules/spells-3-prisons.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `senses`, `item-powers`, `spell-rules`, `spellcraft`, `spells-3`, `spells-3-wards`, `spells-3-objects` | Gate, Imprisonment, Levitate, Magic Jar, Maze and Meld into Stone |
 | [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `revival`, `spells-3`, `spells-3-wards` | Objects, remains, doors and finding |
 
-The `spells-3` behavior set, laid over the default, scores the intents these modules add.
+The behavior set [`spells`](../../../rulesets/dnd-5e-2024/behaviors/spells.yaml) scores the intents these modules add.
 
 ## Casting
 

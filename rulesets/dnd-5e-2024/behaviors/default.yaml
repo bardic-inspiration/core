@@ -488,7 +488,7 @@ considerations:
     doc: The same for an attack of its own body.
     params: { attack: string, target: string }
     input: "edge(target, reports.blow.filter(b, b.key == attack).map(b, b.fields.maxRange > max(10, b.fields.reach) ? 0 : max(5, b.fields.reach)).sum(), 999)"
-    curve: { kind: linear, slope: 0.25, offset: 0.5 }
+    curve: { kind: linear, slope: 0.15, offset: 0.5 }
   wounded:
     doc: One that is Bloodied is nearer to falling.
     params: { target: string }
@@ -832,6 +832,9 @@ behaviors:
             // Whoever is Bloodied is seen to before it goes anywhere.
             : min(keepOff(mode, to, 20, min(60, span())), mates().exists(m, bloodied(m)) && reports.me[0].fields.action + reports.me[0].fields.bonus > 0 ? 29 : 2000)))
       dash: -1
+      # Any blow will do for it, at whoever is nearest to hand.
+      attack: "60 + floorDiv(blow(weapon), 10)"
+      useAttack: 80
       cast: >-
         cel.bind(value, worth(spell, slot, target), value > 0 && spell.form == 'heal' && bloodied(target) && !down(target) ? 400 + min(value, 299) : value)
       stow: &freeHand >-
