@@ -41,5 +41,7 @@ describe('benchmark runner', () => {
       expect(row.peakHeapMB, row.scenario).toBeGreaterThan(0);
       expect(row.peakHeapMB, row.scenario).toBeLessThan(row.scenario.startsWith('dnd-5e-2024/') ? 200 : 50);
     }
-  });
+    // Every scenario is played twice, once for the clock and once for the heap: about 50 s on four cloud cores with
+    // nothing else running. The limit guards against a hang, and no time is gated.
+  }, 180_000);
 });
