@@ -58,7 +58,7 @@ kinds:
       # Aura of Courage and Aura of Devotion, which also leave a condition already there without effect.
       immuneToCondition:
         sources:
-          paladin: "game.paladinAuras && (c == 'frightened' || c == 'charmed') && sheltered(self, c)"
+          paladin: "game.paladinAuras && (c == 'frightened' || c == 'charmed') && auraShelters(self, c)"
       # Sacred Weapon is offered as the Attack action is taken.
       variesAttacks:
         sources:
@@ -118,7 +118,7 @@ functions:
         all_in.size() == 0 ? all_in
           : all_in.exists(p, p.id == who.auraChoice) ? all_in.filter(p, p.id == who.auraChoice)
           : cel.bind(best, all_in.map(p, auraWeight(p)).max(), all_in.filter(p, auraWeight(p) == best)))
-  sheltered:
+  auraShelters:
     doc: Whether the aura a creature benefits from keeps a condition off it.
     params: { who: creature, c: condition }
     type: bool
