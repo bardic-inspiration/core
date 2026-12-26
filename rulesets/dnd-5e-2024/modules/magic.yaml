@@ -115,8 +115,8 @@ functions:
     doc: >-
       Whether an effect on a creature is all that counts of a spell that another effect on it comes from too, by another
       casting. The effects of one spell cast several times don't combine: the one of the higher level applies, and the
-      later of two alike.
-    params: { who: creature, other: effect, one: effect }
+      one cast later of two alike, whichever reached the creature first.
+    params: { other: effect, one: effect }
     type: bool
     value: >-
       other.id != one.id && other.suppressedFor == 0 && other.gives.size() > 0
@@ -124,7 +124,9 @@ functions:
           || (other.upheldBy.size() > 0 && one.upheldBy.size() > 0 && other.upheldBy[0].id != one.upheldBy[0].id))
         && sameSpell(other.gives[0], one.gives[0])
         && cel.bind(more, (other.upheldBy.size() > 0 ? other.upheldBy[0].level : 0) - (one.upheldBy.size() > 0 ? one.upheldBy[0].level : 0),
-          more > 0 || (more == 0 && who.effects.filter(e, e.id == one.id || e.id == other.id)[0].id == one.id))
+          more > 0 || (more == 0 && (other.upheldBy.size() > 0 && one.upheldBy.size() > 0
+            ? all.ongoing.filter(w, w.id == one.upheldBy[0].id || w.id == other.upheldBy[0].id)[0].id == one.upheldBy[0].id
+            : all.effect.filter(e, e.id == one.id || e.id == other.id)[0].id == one.id)))
   holdsTo:
     doc: Whether the casting a creature is making takes its Concentration, which an item or a feature may spare it.
     params: { caster: creature, spell: spell, level: int }
@@ -805,7 +807,7 @@ kinds:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
-      outdone: { sources: { spell: "self.gives.size() > 0 && self.affects.exists(c, c.effects.size() > 1 && c.effects.exists(e, outdoes(c, e, self)))" } }
+      outdone: { sources: { spell: "self.gives.size() > 0 && self.affects.exists(c, c.effects.size() > 1 && c.effects.exists(e, outdoes(e, self)))" } }
       suppressible: { sources: { spell: "self.upheldBy.exists(w, !w.spell.instant && !w.spell.defiesNull)" } }
 
   item:
