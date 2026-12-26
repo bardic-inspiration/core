@@ -666,7 +666,7 @@ intents:
     doc: Step of the Wind with no Focus Point, which is a Dash.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.pace > 0 && reports.monkState.size() > 0 && reports.monkState[0].fields.level >= 2
+      reports.me[0].fields.able && reports.monkState.size() > 0 && reports.monkState[0].fields.level >= 2
         && (reports.me[0].fields.bonus > 0 || reports.monkState[0].fields.fleet)
     effects:
       - call: stepOfWind

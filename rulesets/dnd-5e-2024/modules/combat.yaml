@@ -4963,7 +4963,7 @@ intents:
   dash:
     doc: Spend the action for extra movement equal to Speed.
     actor: creature
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'dash' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'dash' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'dash'" }

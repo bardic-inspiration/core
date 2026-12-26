@@ -2208,7 +2208,7 @@ intents:
   retreatDash:
     doc: While Expeditious Retreat lasts, Dash as a Bonus Action.
     actor: creature
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.halted && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
     effects:
       - call: takeBonus
         with: { who: actor }
