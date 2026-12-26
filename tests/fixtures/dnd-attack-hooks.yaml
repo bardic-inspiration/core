@@ -81,7 +81,7 @@ intents:
                 with: { by: actor, target: victim, amount: amount, damageType: "'lightning'" }
               - call: closeBlow
                 with: { by: actor, target: victim, opened: opened, held: held, before: before }
-  pickMastery:
+  chooseTactic:
     actor: creature
     params: { property: { type: mastery, in: "['push', 'sap', 'slow']" } }
     returns: { picked: mastery }
@@ -90,7 +90,7 @@ intents:
 
 menus:
   gift: [useGift, holdReaction]
-  tactics: [pickMastery, holdReaction]
+  tactics: [chooseTactic, holdReaction]
 
 reactions:
   # Sneak Attack: once a turn, with a Finesse or Ranged weapon, on Advantage, or with an ally by and no Disadvantage.
@@ -210,7 +210,7 @@ reactions:
           - let: { damageType: "'force'" }
   # Tactical Master.
   - on: weapon.striking
-    when: "'tactical' in attacker.gifts && weapon in attacker.mastered"
+    when: "'tactical' in attacker.gifts && weapon in attacker.masteries"
     do:
       - prompt: { agent: attacker, offer: [tactics], as: { chose: picked }, default: { picked: mastery } }
       - let: { mastery: chose }

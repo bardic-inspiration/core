@@ -410,7 +410,9 @@ describe('a changed form', () => {
     assume(match, 'wildShape');
     expect(read(match)).toEqual({
       size: 'large', mod: { str: 5, dex: -1, con: 4, int: 0, wis: 1, cha: -1 }, speed: 40, ac: 17, attacks: 2, traits: [true, true],
-      damage: [['cold'], ['fire'], ['poison'], ['charmed']], wis: 1, int: 2, stealth: 2, perception: 3, hpMax: own.hpMax,
+      damage: [['cold'], ['fire'], ['poison'], ['charmed']],
+      // The form is proficient in Wisdom saves and Stealth, which the creature then adds its own Proficiency Bonus to.
+      wis: 3, int: 2, stealth: 2, perception: 3, hpMax: own.hpMax,
     });
     rule(match, 'a', 'revertShape');
     expect(read(match)).toEqual(own);
