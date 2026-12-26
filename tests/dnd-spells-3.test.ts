@@ -551,11 +551,11 @@ describe('Magic Circle', () => {
     lay(match, 'magic-circle', option, 'a', 'fiend', '');
     return match;
   };
-  it('keeps a warded creature from walking in', () => {
+  it('keeps a warded creature from walking in, at 5 feet of movement', () => {
     const match = circle('magic-circle-keeping-out', {}, [7, 2]);
     endTurn(match, 'a');
     step(match, 'b', 6);
-    expect(fields(match, 'b').pos).toEqual(cell(7, 2));
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([cell(7, 2), 25]);
   });
   it('keeps it in and protects those outside, cast in reverse', () => {
     const match = circle('magic-circle-keeping-in', {}, [6, 2]);
@@ -663,6 +663,18 @@ describe('Guardian of Faith', () => {
     endTurn(match, 'a');
     expect([lost(match, 'b'), works(match)[0].dealt]).toEqual([20, 20]);
     expect(match.request().options.filter((o) => o.intent === 'move').map((o) => o.params.to)).not.toContainEqual(at);
+  });
+  it('takes 5 feet of movement from one that steps at its space', () => {
+    const match = guard([1]);
+    const at = works(match)[0].aim;
+    endTurn(match, 'a');
+    const beside = fields(match, 'b').pos as { x: number; y: number };
+    // The nearest square of the guardian's space, which is two squares a side.
+    const near = (from: number, low: number) => Math.min(Math.max(from, low), low + 1);
+    const into = cell(near(beside.x, at.x), near(beside.y, at.y));
+    expect(Math.max(Math.abs(into.x - beside.x), Math.abs(into.y - beside.y))).toBe(1);
+    act(match, 'b', 'move', { mode: 'walk', to: into });
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([beside, 25]);
   });
   it('deals half on a successful save', () => {
     const match = guard([20]);
@@ -884,6 +896,12 @@ describe('Levitate', () => {
     expect(fields(lift(), who).pos).toEqual(cell(4, 2, 4));
     expect(fields(lift('levitate', {}, [20]), who).pos).toEqual(cell(4, 2, 0));
     expect(fields(lift('levitate-willing'), 'a').pos).toEqual(cell(1, 2, 4));
+  });
+  it('takes 5 feet of movement for a step it tries through the air', () => {
+    const match = lift();
+    endTurn(match, 'a');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(5, 2, 4) });
+    expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([cell(4, 2, 4), 25]);
   });
   it('lets it move only by pushing off a surface within reach', () => {
     const match = lift();

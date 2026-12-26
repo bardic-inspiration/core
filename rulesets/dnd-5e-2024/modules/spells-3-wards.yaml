@@ -261,7 +261,7 @@ reactions:
     do:
       - if: "all.ongoing.exists(w, w.placed && w.warded.size() > 0 && crosses(w, mover, from, to))"
         then:
-          - let: { barred: true, spent: 0 }
+          - let: { barred: true }
   - on: creature.shoved
     doc: >-
       A reversed Magic Circle keeps its kinds from leaving by any push, and no push moves a creature into a Guardian's
@@ -338,7 +338,7 @@ reactions:
     do:
       - if: "all.ongoing.exists(w, w.placed && w.spell.guardDamage > 0 && overlaps(to, mover.takes, w.aim, 2))"
         then:
-          - let: { barred: true, spent: 0 }
+          - let: { barred: true }
 
   # Gust of Wind.
   - on: spell.placed
