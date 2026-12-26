@@ -2211,7 +2211,9 @@ procedures:
             as: { opened: opened, held: held, before: before }
           - if: "n > 0"
             then:
-              - roll: { as: thrown, n: "n * (critical ? 2 : 1)", d: die }
+              - call: weaponDice
+                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0 }
+                as: { thrown: total }
               - let: { rolled: thrown }
           - call: tallyHit
             with:
@@ -2995,13 +2997,18 @@ procedures:
     returns: { total: int }
     do:
       - let: { total: 0 }
-      - if: "floor > 0"
+      - if: "floor > 0 || attacker.inspiration"
         then:
+          - let: { faces: "range(0)" }
           - each: i
             in: range(dice)
             do:
               - roll: { as: face, d: die }
-              - let: { total: "total + max(face, floor)" }
+              - let: { faces: "faces + [face]" }
+          - call: inspireDice
+            with: { who: attacker, faces: faces, die: die }
+            as: { kept: made }
+          - let: { total: "kept.map(f, max(f, floor)).sum()" }
         else:
           - roll: { as: sum, n: dice, d: die }
           - let: { total: sum }

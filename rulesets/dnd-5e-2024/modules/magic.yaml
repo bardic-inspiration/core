@@ -1647,16 +1647,16 @@ procedures:
             with: { caster: caster, spell: spell, dice: "n * times", faces: "range(0)" }
             as: { made: faces }
           - let: { own: made, total: "made.sum()" }
-      - if: "n > 0 && !spell.ownDice && !caster.shapesSpells"
+      - if: "n > 0 && !spell.ownDice && !caster.shapesSpells && !caster.inspiration"
         then:
           - roll: { as: first, n: "n * times", d: spell.die }
           - let: { total: first }
-      - if: "spell.moreDice > 0 && !caster.shapesSpells"
+      - if: "spell.moreDice > 0 && !caster.shapesSpells && !caster.inspiration"
         then:
           - roll: { as: second, n: "spell.moreDice * times", d: spell.moreDie }
           - let: { more: second }
       # One whose features may change the roll has each die apart.
-      - if: "caster.shapesSpells && (n > 0 || spell.moreDice > 0)"
+      - if: "(caster.shapesSpells || caster.inspiration) && (n > 0 || spell.moreDice > 0)"
         then:
           - let: { faces: own, others: "range(0)" }
           - each: i
@@ -1669,6 +1669,15 @@ procedures:
             do:
               - roll: { as: face, d: spell.moreDie }
               - let: { others: "others + [face]" }
+          - call: inspireDice
+            with: { who: caster, faces: faces, die: spell.die }
+            as: { inspired: made }
+          - let: { faces: inspired }
+          # Inspiration left goes to the other dice.
+          - call: inspireDice
+            with: { who: caster, faces: others, die: spell.moreDie }
+            as: { further: made }
+          - let: { others: further }
           - emit: spell.rolled
             with:
               caster: caster

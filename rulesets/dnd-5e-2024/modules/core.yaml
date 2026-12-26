@@ -647,6 +647,10 @@ reports:
   dice:
     recall: false
     fields: { first: int, second: int, total: int }
+  # Damage or healing dice a creature with Heroic Inspiration just rolled.
+  sumDice:
+    recall: false
+    fields: { faces: "list<int>", die: int }
   # A size of Hit Point Die a creature has one left of, told before it is asked to spend one. Keyed by the size.
   hitDie:
     recall: false
@@ -844,6 +848,26 @@ reactions:
           - let: { second: face }
 
 procedures:
+  inspireDice:
+    doc: Offers one with Heroic Inspiration a reroll of one of the damage or healing dice it rolled, all of one size.
+    params: { who: creature, faces: "list<int>", die: int }
+    returns: { made: "list<int>" }
+    do:
+      - let: { made: faces }
+      - if: "who.inspiration && !who.defeated && faces.size() > 0"
+        then:
+          - observe: { to: who, report: sumDice, key: "'sum'", with: { faces: faces, die: die } }
+          - prompt:
+              agent: who
+              offer: [keepSummed, rerollSummed]
+              as: { at: at }
+              default: { at: "-1" }
+          - withdraw: { to: who, report: sumDice, key: "'sum'" }
+          - if: "at >= 0"
+            then:
+              - roll: { as: again, d: die }
+              - let: { made: "range(faces.size()).map(i, i == at ? again : faces[i])" }
+
   openBlow:
     doc: >-
       Holds a creature's damage total open for a hit on it, so that all the hit deals is one blow. Only one for whom the
@@ -1611,6 +1635,21 @@ intents:
     returns: { fails: bool }
     effects:
       - let: { fails: true }
+
+  keepSummed:
+    doc: Keep Heroic Inspiration, and the damage or healing dice as they are.
+    actor: creature
+    effects: []
+
+  rerollSummed:
+    doc: Expend Heroic Inspiration to reroll one of the damage or healing dice just rolled.
+    actor: creature
+    returns: { at: int }
+    params:
+      die: { type: int, in: "reports.sumDice.size() > 0 ? range(reports.sumDice[0].fields.faces.size()) : []" }
+    effects:
+      - set: { actor.inspiration: false }
+      - let: { at: die }
 
   keepDice:
     doc: Keep Heroic Inspiration, and the dice as they are.
