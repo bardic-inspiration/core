@@ -707,6 +707,7 @@ kinds:
       somatic: { type: bool, default: true, public: true }
       material: { type: bool, default: false, public: true }
       fromSpace: { type: bool, default: false, public: true, doc: "It bursts from the whole space it is cast from, and takes in what fills that too." }
+      onThings: { type: bool, default: false, public: true, doc: "Its area may be cast on a loose object, which it then goes with." }
       ownThing: { type: bool, default: false, public: true, doc: "It is on an object, so the one creature it is cast on is its caster, for a thing it wears or carries." }
       component: { type: bool, default: false, public: true, doc: "It has a Material component with a cost or one it consumes, which must be at hand." }
       consumesComponent: { type: bool, default: false, public: true }
@@ -1053,6 +1054,9 @@ signals:
   spell.caught:
     params: { caster: creature, spell: spell, target: creature }
     doc: An area has affected a creature as it appeared.
+  spell.placing:
+    params: { work: ongoing, caster: creature, spell: spell }
+    doc: An area that may be cast on an object is about to be put down, so where it goes can still change.
   spell.placed:
     params: { work: ongoing, caster: creature, spell: spell, level: int }
     doc: A lasting spell's area is on the map, before anyone in it is affected.
@@ -2199,6 +2203,14 @@ procedures:
         then:
           - let: { work: "mine[mine.size() - 1]", strikes: spell.onAppear }
           - set: { work.placed: true, work.origin: from, work.aim: aim, work.damageType: damageType }
+          - if: spell.onThings
+            then:
+              - emit: spell.placing
+                with: { work: work, caster: caster, spell: spell }
+              # On an object, it has gone from the point, and takes no one there as it appears.
+              - if: "work.aim != aim"
+                then:
+                  - let: { strikes: false }
           - emit: spell.placed
             with: { work: work, caster: caster, spell: spell, level: level }
       - let:

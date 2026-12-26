@@ -66,6 +66,7 @@ kinds:
   ongoing:
     fields:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn and may not again. }
+      blocked: { type: bool, default: false, carry: true, doc: "Something shuts its area in, so that it takes in nothing." }
       unbarred: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures its area has affected this turn in a way that bars no other, as its `areaLimit` has it." }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells whose ground it adds to. }
@@ -94,7 +95,7 @@ functions:
     params: { work: ongoing, from: cell, aim: cell, at: cell, side: int }
     type: bool
     value: >-
-      work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
+      work.blocked ? false : work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
         : work.spell.bulk > 0 ? feetBetween(aim, work.spell.bulk, at, side) <= zoneSize(work)
         : work.spell.floor && (side > 1 || !rests(at, 1))
           ? side > 1 && range(side * side).exists(i, cel.bind(c, at.offset(i % side, floorDiv(i, side), 0),

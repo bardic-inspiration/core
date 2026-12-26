@@ -56,6 +56,12 @@ point, an object or a creature that bears it, and Daylight ends magical darkness
 difference which was there first, or which of them moved: `contendLights` asks whenever one is placed or shifted, a spell
 gives a creature light, one that bears it moves, or a rule says that light is somewhere new (`light.shed`).
 
+Each may be cast on a loose object (`onThings`). Where one lies within range and in sight, the caster is asked which, or
+the point, and the area is then an Emanation from that object, which goes where the object goes, lying or in a Mage Hand.
+`coverArea`, the GM's, covers the object with something opaque or uncovers it, and nothing comes from a covered one. No
+creature can carry one of the map's things, so none takes the area about in its hand. An object of more than one cell is
+measured from its first, and a weapon or item lying on the ground is not offered.
+
 ## Dispel Magic
 
 `castDispel` ends each spell on one creature. A spell on others too, such as Bless, goes on for them, and is over once it

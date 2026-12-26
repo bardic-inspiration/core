@@ -4,7 +4,7 @@
 format: 4
 module: { id: spells-3-objects, title: "Objects and finding, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards]
+requires: [core, equipment, combat, magic, lasting, zones, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards]
 
 globals:
   reposed: { type: int, default: 0, doc: How many remains are kept from decay. }
@@ -106,6 +106,24 @@ procedures:
                 do:
                   - emit: light.shed
                     with: { work: still }
+
+  restArea:
+    doc: >-
+      Puts an area cast on an object where the object is, lying or in a Mage Hand. It takes in nothing while the object is
+      covered or nowhere.
+    params: { work: ongoing }
+    do:
+      - let: { thing: work.thing }
+      - let:
+          spots: >-
+            all.thing.filter(t, t.id == thing && t.lies.size() > 0).map(t, t.lies[0])
+              + all.ongoing.filter(h, h.spell.does == 'hand' && h.thing == thing).map(h, h.aim)
+      - let: { shut: "work.covered || spots.size() == 0", to: "spots.size() > 0 ? spots[0] : work.aim" }
+      - if: "shut != work.blocked || to != work.aim"
+        then:
+          - set: { work.blocked: shut }
+          - call: shiftArea
+            with: { work: work, to: to }
 
   trackSought:
     doc: Tells a Locate spell's caster where what it follows is, when it can be found.
@@ -300,6 +318,35 @@ reactions:
         do:
           - destroy: shine
 
+  # Darkness and Daylight on an object.
+  - on: spell.placing
+    doc: Its caster may put it on a loose object within range, which it then fills an Emanation from.
+    do:
+      - let:
+          loose: >-
+            all.thing.filter(t, !t.held && t.lies.size() > 0 && feetBetween(caster.pos, caster.takes, t.lies[0], 1) <= castReach(caster, spell)
+              && lineOfSight(caster.pos, t.lies[0])).map(t, t.id)
+      - if: "loose.size() > 0"
+        then:
+          - call: ask
+            with: { who: caster, about: spell.id, options: "['point'] + loose" }
+            as: { chosen: picked }
+          - if: "chosen != 'point'"
+            then:
+              - set: { work.thing: chosen }
+              - each: it
+                in: "all.thing.filter(t, t.id == chosen)"
+                do:
+                  - set: { work.origin: "it.lies[0]", work.aim: "it.lies[0]" }
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.onThings && w.thing != '')"
+        do:
+          - call: restArea
+            with: { work: work }
+
   # Mage Hand, Instant Summons, Locate and the Mansion each keep their casting.
   - on: spell.aimed
     when: "spell.does == 'hand'"
@@ -465,6 +512,19 @@ intents:
         do:
           - set: { work.covered: shut }
           - call: relight
+            with: { work: work }
+
+  coverArea:
+    doc: Ruled by the GM. Cover the object a spell's area comes from with something opaque, or uncover it.
+    actor: creature
+    params:
+      shut: { type: bool, in: "[true, false]" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.onThings && w.thing != '')"
+        do:
+          - set: { work.covered: shut }
+          - call: restArea
             with: { work: work }
 
   moveHand:
