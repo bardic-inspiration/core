@@ -416,7 +416,7 @@ entries:
   raised-ghoul:
     kind: statBlock
     fields:
-      { name: Ghoul, size: medium, creatureType: undead, cr: "1", hitDice: 5, ac: 12, speed: 30, attacksPerAction: 2, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, darkvision: 60, immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned] }
+      { name: Ghoul, size: medium, creatureType: undead, cr: "1", hitDice: 5, ac: 12, speed: 30, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, darkvision: 60, immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned], multiattack: [[[ghoul-bite], [ghoul-bite]]] }
     links:
       - { rel: strikes, to: ghoul-bite }
   ghast-bite:
@@ -434,7 +434,7 @@ entries:
   raised-wight:
     kind: statBlock
     fields:
-      { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, attacksPerAction: 2, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned] }
+      { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned], multiattack: [[[wight-sword], [wight-sword]]] }
     links:
       - { rel: strikes, to: wight-sword }
   mummy-fist:
@@ -443,6 +443,6 @@ entries:
   raised-mummy:
     kind: statBlock
     fields:
-      { name: Mummy, size: medium, creatureType: undead, cr: "3", hitDice: 9, ac: 11, speed: 20, attacksPerAction: 2, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 }, saves: [wis], darkvision: 60, vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned] }
+      { name: Mummy, size: medium, creatureType: undead, cr: "3", hitDice: 9, ac: 11, speed: 20, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 }, saves: [wis], darkvision: 60, vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], multiattack: [[[mummy-fist], [mummy-fist]]] }
     links:
       - { rel: strikes, to: mummy-fist }
