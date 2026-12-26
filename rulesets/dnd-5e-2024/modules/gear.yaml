@@ -297,6 +297,20 @@ kinds:
       abilityScore:
         sources:
           study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
+      # An item that raises Constitution raises the maximum for each level, or each Hit Die of a monster. It counts what
+      # it holds and is attuned to, not `activeItems`: the maximum falls only where `capHp` can cut what is above it, so
+      # neither an Antimagic Field nor a new form takes it away.
+      hpBoost:
+        sources:
+          constitution: >-
+            self.holds.size() == 0 && self.studied['con'] == 0 ? 0 : max(0, floorDiv(max(
+              ([self.ownAbility['con'] + self.studied['con']]
+                + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.setsScore > 0 && i.setsAbility == 'con').map(i, i.setsScore)).max(),
+              ([0] + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.raisesBy > 0 && i.raisesAbility == 'con').map(i, min(i.raisesTo, self.ownAbility['con'] + i.raisesBy))).max())
+              - self.abilityDrain['con'] - 10, 2) - self.ownConMod)
+              * (self.characterLevel > 0 ? self.characterLevel : self.ownHitDice)
       catchesShots:
         type: bool
         doc: It may take a ranged attack aimed at one within 5 feet.
@@ -466,6 +480,8 @@ reactions:
       - if: "item.active || item.orbiting"
         then:
           - set: { item.active: false, item.orbiting: false }
+      - call: capHp
+        with: { who: who }
       - if: "who.nocked == item.id"
         then:
           - set: { who.nocked: "''" }
@@ -864,6 +880,14 @@ reactions:
                         with: { target: bearer, amount: back }
 
 procedures:
+  capHp:
+    doc: Hit Points above a maximum that what has left it no longer raises go with it.
+    params: { who: creature }
+    do:
+      - if: "who.hp > who.hpMax"
+        then:
+          - set: { who.hp: who.hpMax }
+
   breakDawn:
     doc: A dawn comes, and what recharges at it does.
     params: { at: int }
@@ -1689,6 +1713,8 @@ intents:
           - if: paid
             then:
               - set: { stone.orbiting: false }
+              - call: capHp
+                with: { who: actor }
       - call: refresh
         with: { who: actor }
 
@@ -2566,6 +2592,8 @@ intents:
       - if: "actor.holds.exists(i, i.id == item) && !(item in actor.doffed)"
         then:
           - set: { actor.doffed: "actor.doffed + [item]" }
+          - call: capHp
+            with: { who: actor }
           - each: running
             in: "actor.holds.filter(i, i.id == item && i.active)"
             do:

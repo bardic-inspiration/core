@@ -667,6 +667,8 @@ intents:
                       - unlink: { rel: holds, from: actor, to: goods }
                       - link: { rel: contains, from: box, to: goods }
                       - set: { actor.doffed: "actor.doffed.filter(i, i != goods.id)" }
+                      - call: capHp
+                        with: { who: actor }
                       - each: worn
                         in: "all.effect.filter(e, e.item == goods.id && e.onRemoval)"
                         do:

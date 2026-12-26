@@ -3,13 +3,14 @@
 format: 4
 module: { id: monsters, title: Monsters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, gear, spell-move]
 
 enums:
   monsterTrait:
     - magicResistance
     - invisible
     - undeadFortitude
+    - berserk
     - incorporeal
     - earthGlide
     - swarm
@@ -243,6 +244,8 @@ kinds:
 
   creature:
     fields:
+      maddened: { type: bool, default: false, carry: true, doc: "It is berserk, as a golem goes." }
+      maddenedPrey: { type: string, default: "", carry: true, doc: The id of the creature a berserk golem is after. }
       # What play spends.
       spentParts: { type: "list<string>", default: [], carry: true, doc: The spent uses that a die returns. }
       legendsUsed: { type: int, default: 0, carry: true }
@@ -1249,6 +1252,26 @@ reactions:
         then:
           - call: harm
             with: { by: actor, target: actor, amount: "actor.monster[0].sunburn", damageType: "'radiant'" }
+  - on: turn.start
+    doc: >-
+      A golem that starts a turn Bloodied goes berserk on a 6, and then attacks the nearest creature on each of its turns
+      until it is Bloodied no longer.
+    when: "'berserk' in actor.traits && !actor.dead"
+    do:
+      - if: "!actor.bloodied"
+        then:
+          - set: { actor.maddened: false, actor.maddenedPrey: "''" }
+        else:
+          - if: "!actor.maddened"
+            then:
+              - roll: { as: madness, d: 6 }
+              - set: { actor.maddened: "madness == 6" }
+          - if: actor.maddened
+            then:
+              - call: runAmok
+                with: { who: actor, arms: "[]", prey: actor.maddenedPrey }
+                as: { after: prey }
+              - set: { actor.maddenedPrey: after }
   - on: turn.start
     when: "'waterBreathing' in actor.traits && !actor.dead"
     do:

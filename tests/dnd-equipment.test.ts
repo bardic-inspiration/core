@@ -904,6 +904,27 @@ describe('magic weapons and armor', () => {
   });
 });
 
+describe('an item that raises Constitution', () => {
+  const AMULET = { id: 'amulet', kind: 'item', fields: { name: 'amulet', setsAbility: 'con', setsScore: 19 } };
+  const IOUN = { id: 'ioun', kind: 'item', fields: { name: 'ioun', raisesAbility: 'con', raisesBy: 2 } };
+  const bearer = (item: typeof AMULET | typeof IOUN, fields: Record<string, unknown> = {}) =>
+    duel({ fields: { hitDice: 4, ...fields } }, {}, { entities: [item], links: [{ rel: 'holds', from: 'a', to: item.id }] });
+  const most = (match: Match) => value(match, 'a', 'hpMax') as number;
+
+  it('raises the Hit Point maximum by the higher modifier for each Hit Die', () => {
+    const plain = most(duel({ fields: { hitDice: 4 } }));
+    // The bearer's own Constitution is 12: 19 gives three more a die, and 14 one more.
+    expect([most(bearer(AMULET)) - plain, most(bearer(IOUN)) - plain]).toEqual([12, 4]);
+  });
+
+  it('takes what it added with it, and the Hit Points above what is left', () => {
+    const before = most(bearer(AMULET));
+    const match = bearer(AMULET, { hp: before });
+    rule(match, 'a', 'removeItem', { item: 'amulet' });
+    expect([most(match), fields(match, 'a').hp]).toEqual([before - 12, before - 12]);
+  });
+});
+
 describe('what reaches no further than the rules let it', () => {
   it('rolls no extra dice on one the hit knocks out', () => {
     const match = duel({ wields: ['flame-tongue'] }, { fields: { hp: 1 } }, { rolls: [15, 3], entities: from('flame-tongue') });
