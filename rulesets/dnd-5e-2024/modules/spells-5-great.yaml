@@ -176,20 +176,11 @@ procedures:
     params: { work: ongoing }
     do:
       - let: { cells: "zoneCells(work).filter(p, under(work, p))" }
-      - set:
-          work.laid: cells
-          work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
-          work.wasObscure: "cells.map(p, cellAt(p).obscure)"
-          work.wasLight: "cells.map(p, cellAt(p).light)"
-      - each: square
-        in: cells
-        do:
-          - if: "cellAt(square).terrain == 'open'"
-            then:
-              - at: square
-                set: { terrain: "'difficult'" }
-          - at: square
-            set: { obscure: "'heavy'" }
+      - call: noteGround
+        with: { cells: cells }
+      - set: { work.laid: cells, work.icy: true }
+      - call: drawGround
+        with: { cells: cells }
 
   # ---- Tsunami ----
   wash:
@@ -222,12 +213,19 @@ procedures:
               - roll: { as: crush, n: 5, d: 10 }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
-      - set: { work.surge: "work.surge - 50", work.washes: "work.washes - 1" }
+      # Its own wave may have struck its caster hard enough to end it.
+      - each: still
+        in: "[work]"
+        do:
+          - set: { still.surge: "still.surge - 50", still.washes: "still.washes - 1" }
       - call: soak
-      - if: "work.surge <= 0"
-        then:
-          - call: endSpell
-            with: { work: work }
+      - each: still
+        in: "[work]"
+        do:
+          - if: "still.surge <= 0"
+            then:
+              - call: endSpell
+                with: { work: still }
 
   soak:
     doc: Says who is in a wall of water.
@@ -448,12 +446,13 @@ reactions:
         then:
           - let: { lost: true }
   - on: creature.told
-    when: "who.effects.size() > 0"
     do:
-      - each: body
-        in: "who.effects.filter(e, e.gives.exists(s, s.cloud))"
-        do:
-          - observe: { to: who, report: vaporous, key: "'vaporous'", with: { solid: body.solid, changing: "body.shifting > 0" } }
+      - let: { bodies: "who.effects.filter(e, e.gives.exists(s, s.cloud))" }
+      - if: "bodies.size() > 0"
+        then:
+          - observe: { to: who, report: vaporous, key: "'vaporous'", with: { solid: "bodies[0].solid", changing: "bodies[0].shifting > 0" } }
+        else:
+          - withdraw: { to: who, report: vaporous, key: "'vaporous'" }
   - on: time.passed
     when: "game.ongoings > 0"
     do:

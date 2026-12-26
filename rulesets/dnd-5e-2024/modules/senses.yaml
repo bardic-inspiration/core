@@ -1,5 +1,6 @@
-# Illusions, sensors, planes and telepathy. An illusion's image is the map's `image` layer, which hides what lies
-# behind it from a creature that has not seen through it. A sensor is a place its caster also sees from. A creature on
+# Illusions, sensors, planes and telepathy. An illusion's image is the map's private `image` layer, which hides what lies
+# behind it from a creature that has not seen through it. Such a creature is told of something `solid` there, as it is of
+# a real object, and one that has seen through it of a `figment`. A sensor is a place its caster also sees from. A creature on
 # another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
 format: 4
 module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
@@ -22,6 +23,8 @@ kinds:
   creature:
     fields:
       telepathy: { type: int, default: 0, doc: "Feet of telepathy, or 0 for none." }
+      imagines: { type: list<cell>, default: [], carry: true, doc: The cells of what it alone perceives and takes for real. }
+      beholds: { type: bool, default: false, carry: true, doc: It holds a `solid` or `figment` report. }
       speechless: { type: bool, default: false, doc: "It understands no language, as most Beasts don't." }
     derived:
       outOfPlay: { type: bool, value: "self.plane == 'away'" }
@@ -29,6 +32,20 @@ kinds:
   effect:
     fields:
       sent: { type: bool, default: false, carry: true, doc: "It sent its creature to another plane, and brings it back when it ends." }
+
+functions:
+  inOrder:
+    doc: Cells once each in the map's order, which says nothing of where they came from.
+    params: { cells: list<cell> }
+    type: list<cell>
+    value: >-
+      cel.bind(sorted, sortBy(cells, cells.map(c, c.x + space.width * (c.y + space.height * c.z))),
+        range(sorted.size()).filter(i, i == 0 || sorted[i] != sorted[i - 1]).map(i, sorted[i]))
+
+signals:
+  illusion.studied:
+    params: { who: creature, at: cell, total: int }
+    doc: A creature has studied something that looks solid, with an Investigation check of that total. What it imagines may end.
 
 relations:
   contacts: { from: creature, to: creature, inverse: contactedBy, carry: true }
@@ -40,42 +57,81 @@ reports:
   # What Truesight discerns of a transformed or disguised creature, keyed by its id.
   truth:
     fields: { own: string }
+  # Where the creature sees something solid that the map doesn't say. Real or an image, it can't tell.
+  solid:
+    recall: false
+    fields: { cells: list<cell> }
+  # Where the creature sees an image that it knows for one.
+  figment:
+    recall: false
+    fields: { cells: list<cell> }
 
 reactions:
+  - on: initiative.set
+    doc: What it saw through or imagined on another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, (c.seesThrough.size() > 0 || c.imagines.size() > 0) && game.illusions == 0)"
+        do:
+          - set: { who.seesThrough: "[]", who.imagines: "[]" }
   - on: spell.placed
     when: "spell.illusory"
     do:
-      - set: { game.illusions: "game.illusions + 1" }
-      - each: square
-        in: "work.spell.size > 0 ? cellsWithin(work.aim, zoneSize(work)).filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1)) : [work.aim]"
-        do:
-          - at: square
-            set: { image: "cellAt(square).image + 1" }
-          - set: { work.imaged: "work.imaged + [square]" }
-      # Its caster knows it for an illusion.
-      - set: { caster.seesThrough: "caster.seesThrough + work.imaged" }
+      - call: drawImage
+        with: { work: work, cells: "work.spell.size > 0 ? zoneCells(work) : [work.aim]", knows: "[caster.id]" }
+  - on: spell.shifted
+    doc: An image keeps those who have seen through it as it moves.
+    when: "work.spell.illusory && work.imaged.size() > 0"
+    do:
+      - let: { knows: "all.creature.filter(c, work.imaged.all(p, p in c.seesThrough)).map(c, c.id)" }
+      - call: wipeImage
+        with: { work: work }
+      - call: drawImage
+        with: { work: work, cells: "work.spell.size > 0 ? zoneCells(work) : [work.aim]", knows: knows }
   - on: spell.ended
     when: "spell.illusory"
     do:
-      - if: "work.imaged.size() > 0"
-        then:
-          - set: { game.illusions: "game.illusions - 1" }
-          - each: square
-            in: work.imaged
-            do:
-              - at: square
-                set: { image: "max(0, cellAt(square).image - 1)" }
-          - set: { work.imaged: "[]" }
-  - on: creature.entered
-    doc: Passing into an image shows it for what it is.
-    when: "game.illusions > 0"
+      - call: wipeImage
+        with: { work: work }
+  - on: creature.told
+    doc: What looks solid, and what it knows for an image. Touching an image shows it for what it is.
+    when: "game.illusions > 0 || who.beholds || who.imagines.size() > 0 || all.thing.size() > 0"
     do:
-      - if: "cellAt(creature.pos).image > 0 && !(creature.pos in creature.seesThrough)"
+      - if: "game.illusions > 0 && spaceAt(who.pos, who.takes).exists(c, onMap(c) && cellAt(c).image > 0 && !(c in who.seesThrough))"
         then:
           - each: work
-            in: "all.ongoing.filter(w, creature.pos in w.imaged)"
+            in: "all.ongoing.filter(w, w.imaged.exists(c, within(c, who.pos, who.takes) && cellAt(c).image > 0))"
             do:
-              - set: { creature.seesThrough: "creature.seesThrough + work.imaged" }
+              - set: { who.seesThrough: "who.seesThrough + work.imaged.filter(c, !(c in who.seesThrough))" }
+      - let: { imaged: "who.imagines.filter(c, false)" }
+      - if: "game.illusions > 0"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.imaged.size() > 0)"
+            do:
+              - let: { imaged: "imaged + work.imaged.filter(c, onMap(c) && cellAt(c).image > 0)" }
+      # What looks solid: an object of Medium size or larger, an image it takes for real, and what it alone imagines. One
+      # hides what is right behind it, whichever is real.
+      - let:
+          bulk: >-
+            all.thing.filter(t, !t.held && t.lies.size() > 0 && tables.sizeRank[t.size] >= tables.sizeRank['medium'] && onMap(t.lies[0]) && !solid(t.lies[0]))
+              .map(t, t.lies[0]) + imaged.filter(c, fools(who, c)) + who.imagines
+      - let:
+          shown: "inOrder(bulk.filter(c, spots(who, c) && !lineCells(who.pos, c).exists(x, x in bulk)))"
+          known: "inOrder(imaged.filter(c, !fools(who, c) && spots(who, c)))"
+      - if: "shown.size() > 0"
+        then:
+          - observe: { to: who, report: solid, key: "'solid'", with: { cells: shown } }
+        else:
+          - withdraw: { to: who, report: solid, key: "'solid'" }
+      - if: "known.size() > 0"
+        then:
+          - observe: { to: who, report: figment, key: "'figment'", with: { cells: known } }
+        else:
+          - withdraw: { to: who, report: figment, key: "'figment'" }
+      - if: "who.beholds != (shown.size() + known.size() > 0)"
+        then:
+          - set: { who.beholds: "shown.size() + known.size() > 0" }
   - on: spell.placed
     when: "spell.sensor"
     do:
@@ -133,7 +189,7 @@ reactions:
     when: "who.curTruesight > 0"
     do:
       - each: other
-        in: "all.creature.filter(c, c.shaped && atFeet(who, c, who.curTruesight) && clearLine(who.pos, who.takes, c.pos, c.takes))"
+        in: "all.creature.filter(c, c.shaped && atFeet(who, c, who.curTruesight) && sees(who, c))"
         do:
           - observe: { to: who, report: truth, key: other.id, with: { own: other.name } }
   - on: turn.start
@@ -151,6 +207,37 @@ reactions:
       - call: breakContacts
 
 procedures:
+  drawImage:
+    doc: Fills cells with a casting's image, which looks real to all but those who know it, by their ids.
+    params: { work: ongoing, cells: list<cell>, knows: "list<string>" }
+    do:
+      - set: { game.illusions: "game.illusions + 1", work.imaged: cells }
+      - each: square
+        in: cells
+        do:
+          - at: square
+            set: { image: "cellAt(square).image + 1" }
+      - each: who
+        in: "all.creature.filter(c, c.id in knows || c.seesThrough.size() > 0)"
+        do:
+          - set: { who.seesThrough: "who.seesThrough.filter(p, !(p in cells)) + (who.id in knows ? cells : [])" }
+  wipeImage:
+    doc: Takes a casting's image away, if it has one, and with it what creatures knew of it.
+    params: { work: ongoing }
+    do:
+      - if: "work.imaged.size() > 0"
+        then:
+          - let: { cells: work.imaged }
+          - set: { game.illusions: "max(0, game.illusions - 1)", work.imaged: "[]" }
+          - each: square
+            in: cells
+            do:
+              - at: square
+                set: { image: "max(0, cellAt(square).image - 1)" }
+          - each: who
+            in: "all.creature.filter(c, c.seesThrough.size() > 0)"
+            do:
+              - set: { who.seesThrough: "who.seesThrough.filter(p, !(p in cells) || cellAt(p).image > 0)" }
   breakContacts:
     do:
       - each: telepath
@@ -198,23 +285,27 @@ intents:
         with: { telepath: actor }
 
   studyIllusion:
-    doc: Take the Study action to examine a place for an illusion, with an Investigation check against its caster's save DC.
+    doc: >-
+      Take the Study action to examine something that looks solid, with an Investigation check against the save DC of the
+      caster if it is an illusion. A real thing is studied and rolled for alike.
     actor: creature
     params:
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
+      at: { type: cell, in: "reports.solid.size() == 0 ? [] : reports.solid[0].fields.cells" }
     gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'study'" }
+      - call: abilityTest
+        with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: 0, advantage: "false", disadvantage: "false" }
+        as: { rolled: total }
       - each: work
-        in: "all.ongoing.filter(w, at in w.imaged && w.spell.illusory)"
+        in: "all.ongoing.filter(w, at in w.imaged && !(w.spell.sensor && !w.spell.illusory) && rolled >= w.spellDc)"
         do:
-          - call: abilityTest
-            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
-            as: { found: success }
-          - if: found
-            then:
-              - set: { actor.seesThrough: "actor.seesThrough + work.imaged" }
+          - set: { actor.seesThrough: "actor.seesThrough + work.imaged.filter(c, !(c in actor.seesThrough))" }
+      - emit: illusion.studied
+        with: { who: actor, at: at, total: rolled }
+      - call: refresh
+        with: { who: actor }
 
   order:
     doc: Give a charmed creature it commands a telepathic order, at no action, which it obeys with its movement.
@@ -254,3 +345,6 @@ intents:
                   offer: [readied]
               - withdraw: { to: whom, report: leaving, key: "'leaving'" }
               - set: { whom.readyDo: "''" }
+
+menus:
+  turn: [studyIllusion]
