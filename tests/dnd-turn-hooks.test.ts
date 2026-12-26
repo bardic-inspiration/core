@@ -153,6 +153,20 @@ describe('a kind of action taken as a Bonus Action', () => {
   });
 });
 
+describe('a spell that is lent for an action', () => {
+  it('is an item’s for Fast Hands, and a stat block’s or a feature’s for the action that may be anything', () => {
+    const lender = withModule({ ...fixture('dnd-turn-hooks'), reactions: [{ on: 'spell.lending', do: [{ each: 'spell', in: "all.spell.filter(s, s.id == 'bolt')", do: [
+      { call: 'offerSpell', with: { who: 'who', via: "'innate'", from: "''", spell: 'spell', levels: '[0]', time: "'action'", alone: false, needs: "'none'", told: 'told' }, as: { told: 'keys' } },
+    ] }] }] });
+    const wand = { id: 'wand', kind: 'item', fields: { name: 'wand', category: 'wand', spells: ['bolt'] } };
+    const match = pair({ fields: { castsAs: 5, ...gifts('fastHands') } }, { at: [6, 2] }, { reg: lender, entities: [wand], links: [{ rel: 'holds', from: 'a', to: 'wand' }] });
+    const vias = () => (rollSaves(match), match.request().options.filter((o) => o.intent === 'cast').map((o) => o.params.via as string).sort());
+    expect(vias()).toEqual(['innate', 'wand']);
+    act(match, 'dodge');
+    expect(vias()).toEqual(['wand']);
+  });
+});
+
 describe('a turn with only one of some things', () => {
   const laid = (limit: string, a: Partial<Who> = {}) => {
     const match = pair(a, { at: [2, 2] });
@@ -276,6 +290,21 @@ describe('what each attack may be', () => {
     const match = beast([], { fields: { heads: 3 } });
     for (let i = 0; i < 3; i++) use(match, 'bite');
     expect([open(match), signals(match, 'attack.rolled').length]).toEqual([[], 3]);
+  });
+
+  it('may be replaced by a spell, once, cast at no other cost', () => {
+    const casts = (match: Match) => (rollSaves(match), match.request().options.filter((o) => o.intent === 'cast').map((o) => o.params.via));
+    const match = beast([[['claw', 'bolt'], ['claw'], ['claw']]], { fields: { castsAs: 5 } });
+    use(match, 'claw');
+    expect(casts(match)).toEqual(['replacing']);
+    act(match, 'cast', { spell: 'bolt', target: 'b' });
+    expect([open(match), casts(match), me(match, 'action', 'bonus')]).toEqual([['claw'], [], [0, 1]]);
+    use(match, 'claw');
+    expect(open(match)).toEqual([]);
+    // The spell first takes the action, and leaves the attacks.
+    const first = beast([[['claw', 'bolt'], ['claw']]], { fields: { castsAs: 5 } });
+    act(first, 'cast', { spell: 'bolt', target: 'b' });
+    expect([open(first), casts(first), me(first, 'action')]).toEqual([['claw'], [], [0]]);
   });
 
   it('is one attack alone for Haste, whatever the Multiattack is', () => {
