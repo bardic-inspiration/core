@@ -679,7 +679,7 @@ procedures:
                 do:
                   - set: { trap.heading: "trap.turns[bend]" }
               - let: { next: "trap.at.offset(trap.heading.x, trap.heading.y, 0)" }
-              - if: "!fits(next, 2, false)"
+              - if: "!fits(next, 2, false) || walled(next, 2)"
                 then:
                   - set: { trap.rolling: false }
                   - call: place
