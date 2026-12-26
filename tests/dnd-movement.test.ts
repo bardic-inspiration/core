@@ -24,7 +24,7 @@ const caster = (known: string[], more: Partial<Who> = {}): Who =>
 describe('faults', () => {
   it('leaves the ability modifier out of Cleave for a creature with Two-Weapon Fighting too', () => {
     const match = table([
-      { id: 'a', wields: ['greataxe'], fields: { mastered: ['greataxe'], feats: ['twoWeaponFighting'] } },
+      { id: 'a', wields: ['greataxe'], fields: { mastered: ['greataxe'], ownFeats: ['twoWeaponFighting'] } },
       { id: 'b', at: [2, 2], fields: { hitDice: 20 } },
       { id: 'c', at: [2, 3], side: 'b', fields: { hitDice: 20 } },
     ], { entities: [{ from: 'greataxe' }], rolls: [10, 6, 10, 5] });

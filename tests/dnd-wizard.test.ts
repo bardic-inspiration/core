@@ -25,7 +25,7 @@ function duel(level: number, spells: Record<string, any>[], rolls: number[] = []
     {
       id: 'a', at: [1, 2], knows: ids, ...a,
       fields: {
-        ability: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 }, hitDice: 20, wizardLevel: level, wizardPath: level >= 3 ? 'evoker' : 'none',
+        ability: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 }, hitDice: 20, ownWizardLevel: level, wizardPath: level >= 3 ? 'evoker' : 'none',
         castingAs: { wizard: 'int' }, sourceClass: { wizard: 'wizard' }, preparedBy: { wizard: ids }, ...a.fields,
       },
     },
@@ -442,7 +442,7 @@ describe('a built Wizard', () => {
   it('is offered its subclass and features by hand too', () => {
     // A level of Wizard three times, as other classes are offered beside it.
     const match = made(3, Array.from({ length: 3 }, (): Pick => ['takeClass', { cls: 'wizard' }]), (count) => 0);
-    expect(hero(match).wizardLevel).toBe(3);
+    expect(hero(match).ownWizardLevel).toBe(3);
     expect(hero(match).wizardPath).toBe('evoker');
   });
 
@@ -461,7 +461,7 @@ describe('a built Wizard', () => {
       ['chooseSpread', { spread: 'twoAndOne' }], ['raiseScore', { of: 'int' }], ['raiseScore', { of: 'con' }], ['takeClass', { cls: 'wizard' }],
     ]);
     const of = (path: string) => read(match.registry, match.scenario, match.state, `all.creature.filter(c, c.id == 'hero')[0].${path}`);
-    expect([of("classHitDie['wizard']"), hero(match).wizardLevel, hero(match).saves.includes('int'), of("cantripMax['wizard']")]).toEqual([6, 1, false, 3]);
+    expect([of("classHitDie['wizard']"), hero(match).ownWizardLevel, hero(match).saves.includes('int'), of("cantripMax['wizard']")]).toEqual([6, 1, false, 3]);
     expect(hero(match).weaponTraining).toEqual(['simple', 'martial']);
     expect(hero(match).learnedBy.wizard).toHaveLength(6);
   });
@@ -491,12 +491,12 @@ describe('a built Wizard', () => {
     } as never, { content, entrants: { hero: doc } });
     const match = new Match(registry, loaded, 1);
     match.advance();
-    expect(hero(match).wizardLevel).toBe(20);
+    expect(hero(match).ownWizardLevel).toBe(20);
   });
 
   it.each([2, 3, 5, 7])('is built by a seat choosing at random, to level 20 (seed %i)', (seed) => {
     const match = made(20, [['takeClass', { cls: 'wizard' }], ...Array.from({ length: 19 }, (): Pick => ['takeClass', { cls: 'wizard' }])], random(seed), seed);
-    expect(hero(match).wizardLevel).toBe(20);
+    expect(hero(match).ownWizardLevel).toBe(20);
     expect(() => exported(match)).not.toThrow();
   });
 });

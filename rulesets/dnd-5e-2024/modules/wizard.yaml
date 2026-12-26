@@ -30,7 +30,7 @@ kinds:
 
   creature:
     fields:
-      wizardLevel: { type: int, default: 0 }
+      ownWizardLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       wizardPath: { type: wizardPath, default: none }
       wizardPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
       signatures: { type: list<string>, default: [], doc: Its two Signature Spells. }
@@ -38,31 +38,32 @@ kinds:
       empowered: { type: bool, default: false, doc: Empowered Evocation has added to a roll of the casting under way. }
       overchannel: { type: wizardOverchannel, default: ask, doc: What it chose for the casting under way. }
     derived:
-      classLevels: { sources: { wizard: "c == 'wizard' ? self.wizardLevel : 0" } }
+      wizardLevel: { type: int, value: "self.featureless ? 0 : self.ownWizardLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { wizard: "c == 'wizard' ? self.ownWizardLevel : 0" } }
       classHitDie: { sources: { wizard: "c == 'wizard' ? 6 : 0" } }
       classPrimary: { sources: { wizard: "c == 'wizard' && self.ability['int'] >= 13" } }
-      casterLevel: { sources: { wizard: self.wizardLevel } }
-      prepareLevel: { sources: { wizard: "s == 'wizard' ? min(9, ceilDiv(self.wizardLevel, 2)) : 0" } }
+      casterLevel: { sources: { wizard: self.ownWizardLevel } }
+      prepareLevel: { sources: { wizard: "s == 'wizard' ? min(9, ceilDiv(self.ownWizardLevel, 2)) : 0" } }
       prepareMax:
         sources:
-          wizard: "s == 'wizard' ? tables.wizardPrepared[string(self.wizardLevel)] : s == 'wizardMastery' && self.wizardLevel >= 18 ? 2 : 0"
-      cantripMax: { sources: { wizard: "s == 'wizard' ? tables.wizardCantrips[string(self.wizardLevel)] : 0" } }
-      keepsBook: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0" } }
-      longSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0 ? 99 : 0" } }
+          wizard: "s == 'wizard' ? tables.wizardPrepared[string(self.ownWizardLevel)] : s == 'wizardMastery' && self.ownWizardLevel >= 18 ? 2 : 0"
+      cantripMax: { sources: { wizard: "s == 'wizard' ? tables.wizardCantrips[string(self.ownWizardLevel)] : 0" } }
+      keepsBook: { sources: { wizard: "s == 'wizard' && self.ownWizardLevel > 0" } }
+      longSwaps: { sources: { wizard: "s == 'wizard' && self.ownWizardLevel > 0 ? 99 : 0" } }
       # Memorize Spell.
-      shortSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel >= 5 ? 1 : 0" } }
-      cantripSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0 ? 1 : 0" } }
+      shortSwaps: { sources: { wizard: "s == 'wizard' && self.ownWizardLevel >= 5 ? 1 : 0" } }
+      cantripSwaps: { sources: { wizard: "s == 'wizard' && self.ownWizardLevel > 0 ? 1 : 0" } }
       # Ritual Adept, read from the book.
       ritesFrom:
         sources:
-          wizard: "s == 'wizard' && self.wizardLevel > 0 && !('blinded' in self.conditions) && self.holds.exists(i, i.spellbook)"
+          wizard: "s == 'wizard' && self.ownWizardLevel > 0 && !('blinded' in self.conditions) && self.holds.exists(i, i.spellbook)"
       isLent: { sources: { wizard: "self.wizardLevel >= 18" } }
       featureUses:
         sources:
           wizard: >-
             f == 'arcaneRecovery' ? (self.wizardLevel > 0 ? 1 : 0)
-              : (f == 'signatureFirst' && self.signatures.size() > 0) || (f == 'signatureSecond' && self.signatures.size() > 1) ? 1 : 0
-      shortRestUses: { sources: { wizard: "f in ['signatureFirst', 'signatureSecond'] && self.signatures.size() > 0 ? 1 : 0" } }
+              : !self.featureless && ((f == 'signatureFirst' && self.signatures.size() > 0) || (f == 'signatureSecond' && self.signatures.size() > 1)) ? 1 : 0
+      shortRestUses: { sources: { wizard: "f in ['signatureFirst', 'signatureSecond'] && !self.featureless && self.signatures.size() > 0 ? 1 : 0" } }
       # The Evoker.
       cantripsGraze: { sources: { wizard: "self.wizardPath == 'evoker' && self.wizardLevel >= 3" } }
       shapesSpells: { sources: { wizard: "self.wizardPath == 'evoker' && self.wizardLevel >= 6" } }
@@ -87,7 +88,7 @@ reactions:
     doc: A level of Wizard.
     when: "cls == 'wizard'"
     do:
-      - set: { creature.wizardLevel: level }
+      - set: { creature.ownWizardLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting

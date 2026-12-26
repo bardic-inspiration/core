@@ -22,7 +22,7 @@ tables:
 kinds:
   creature:
     fields:
-      barbarianLevel: { type: int, default: 0 }
+      ownBarbarianLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       barbarianQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
       # What its turn has seen, cleared as its next one starts.
       attackedYet: { type: bool, default: false, carry: true, doc: It has made its first attack roll of the turn. }
@@ -33,7 +33,8 @@ kinds:
       brutalHit: { type: string, default: "", carry: true }
       relentlessUses: { type: int, default: 0, carry: true, doc: "Uses of Relentless Rage since its last rest, which raise the DC." }
     derived:
-      classLevels: { sources: { barbarian: "c == 'barbarian' ? self.barbarianLevel : 0" } }
+      barbarianLevel: { type: int, value: "self.featureless ? 0 : self.ownBarbarianLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { barbarian: "c == 'barbarian' ? self.ownBarbarianLevel : 0" } }
       classHitDie: { sources: { barbarian: "c == 'barbarian' ? 12 : 0" } }
       classPrimary: { sources: { barbarian: "c == 'barbarian' && self.ability['str'] >= 13" } }
       # A Rage is on while its effect is, and no Heavy armor is.
@@ -56,15 +57,15 @@ kinds:
       masteryMax:
         sources:
           barbarian: >-
-            c != 'barbarian' || self.barbarianLevel == 0 ? 0
-              : tables.barbarianMasteries[self.barbarianLevel >= 10 ? '10' : self.barbarianLevel >= 4 ? '4' : '1']
+            c != 'barbarian' || self.ownBarbarianLevel == 0 ? 0
+              : tables.barbarianMasteries[self.ownBarbarianLevel >= 10 ? '10' : self.ownBarbarianLevel >= 4 ? '4' : '1']
       masterySwaps: { sources: { barbarian: "c == 'barbarian' ? 1 : 0" } }
       masteryMelee: { sources: { barbarian: "c == 'barbarian'" } }
       ac: { sources: { barbarian: "self.barbarianLevel > 0 && self.bare ? 10 + self.mod['dex'] + self.mod['con'] : 0" } }
       ownAttacksPerAction: { sources: { barbarian: "self.barbarianLevel >= 5 ? 2 : 0" } }
       speedExtra: { sources: { barbarian: "self.barbarianLevel >= 5 && !self.suit.exists(a, a.category == 'heavy') ? 10 : 0" } }
       quickToAct: { sources: { barbarian: "self.barbarianLevel >= 7" } }
-      abilityCap: { sources: { barbarian: "self.barbarianLevel >= 20 && a in ['str', 'con'] ? 25 : 20" } }
+      abilityCap: { sources: { barbarian: "self.ownBarbarianLevel >= 20 && a in ['str', 'con'] ? 25 : 20" } }
       resisting: { sources: { barbarian: "self.raging && t in ['bludgeoning', 'piercing', 'slashing']" } }
       muted: { sources: { barbarian: "self.raging" } }
       immuneToCondition: { sources: { barbarian: "self.barbarianLevel >= 6 && c in ['charmed', 'frightened'] && self.raging" } }
@@ -179,7 +180,7 @@ reactions:
     doc: A level of Barbarian. The level is set first, then what that level brings.
     when: "cls == 'barbarian'"
     do:
-      - set: { creature.barbarianLevel: level }
+      - set: { creature.ownBarbarianLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves

@@ -267,7 +267,8 @@ describe('a form that a spell gave', () => {
     const match = field([mage('a', [1, 2], 'red', ['polymorph', NULL]), mage('f', [8, 2], 'red', [NULL]), { id: 'c', side: 'red', at: [2, 2], ...more, fields: { cr: '1', ...more.fields } }], {
       rolls: ones, also: ['wolf-stats', 'wolf-bite'],
     });
-    act(match, 'a', 'castShape', { spell: 'polymorph', slot: 4, variant: 'wolf-stats', target: 'c' });
+    act(match, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'c' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     then(match);
     return [value(match, 'c', 'shaped'), fields(match, 'c').tempHp];
   };
@@ -278,6 +279,39 @@ describe('a form that a spell gave', () => {
     expect([shaped, temp > 0]).toEqual([true, true]);
     expect(wolf(into)).toEqual([false, 0]);
     expect(wolf((m) => { into(m); end(m, 'c', 'a'); act(m, 'f', 'dismiss'); })).toEqual([true, temp]);
+  });
+
+  it('has its creature told of its class outside the form alone', () => {
+    const told = (match: Match): string[] => {
+      const reports = match.request().reports as Record<string, unknown[]>;
+      return Object.keys(reports).filter((type) => reports[type].length > 0).sort();
+    };
+    const seen: string[][] = [];
+    const note = (match: Match) => { seen.push(told(match).filter((type) => type === 'fury')); };
+    const barbarian = { cr: '', ownBarbarianLevel: 5, classOrder: ['barbarian'], hpBase: 50, hitDice: 5 };
+    wolf((m) => {
+      end(m, 'a'); ward(m, 'f'); end(m, 'f'); note(m);
+      for (const x of [3, 4, 5, 6]) act(m, 'c', 'move', { mode: 'walk', to: cell(x) });
+      note(m); end(m, 'c', 'a'); act(m, 'f', 'dismiss'); end(m, 'f'); note(m);
+    }, { fields: barbarian });
+    expect(seen).toEqual([[], ['fury'], []]);
+  });
+
+  it('asks nothing of a Shapechanger’s gear as it comes back, which is as it was', () => {
+    const match = field([mage('a', [1, 2], 'red', ['shapechange'], { wields: ['club'], fields: { cr: '10' } }), mage('f', [8, 2], 'red', [NULL])], {
+      rolls: ones, also: ['wolf-stats', 'wolf-bite'],
+      entities: [{ id: 'circlet', kind: 'item', fields: { name: 'circlet', componentFor: 'shapechange' } }], links: [{ rel: 'holds', from: 'a', to: 'circlet' }],
+    });
+    act(match, 'a', 'castShape', { spell: 'shapechange', slot: 9, target: 'a' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    act(match, 'a', 'reshapeGear');
+    end(match, 'a', 'f');
+    for (const x of [2, 3, 4, 5, 6]) act(match, 'a', 'move', { mode: 'walk', to: cell(x) });
+    end(match, 'a');
+    ward(match, 'f');
+    const during = value(match, 'a', 'shaped');
+    act(match, 'f', 'dismiss');
+    expect([during, value(match, 'a', 'shaped'), value(match, 'a', 'wields.size()'), offers(match).includes('dropGear')]).toEqual([false, true, 1, false]);
   });
 
   it('is gone for good when its spell ends meanwhile', () => {

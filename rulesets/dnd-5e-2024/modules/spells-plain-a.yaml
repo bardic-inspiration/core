@@ -14,10 +14,6 @@ reports:
   # The beast form a creature may end as a Bonus Action.
   beastForm:
     fields: { work: string }
-  # The Beasts its caster may give one creature, told while it is asked.
-  beastForms:
-    recall: false
-    fields: { creature: string, forms: "list<string>" }
 
 reactions:
   # Arcane Sword: the sword hovers by its first target and strikes.
@@ -191,31 +187,25 @@ procedures:
     doc: Has the caster of Animal Shapes pick a Beast for one creature. Only the first form gives Temporary Hit Points.
     params: { caster: creature, work: ongoing, target: creature, first: bool }
     do:
-      - let:
-          forms: >-
-            all.statBlock.filter(b, b.creatureType == 'beast' && b.size in ['tiny', 'small', 'medium', 'large']
-              && tables.crEighths[b.cr] <= 32).map(b, b.id)
-      - if: "forms.size() > 0"
-        then:
-          - observe: { to: caster, report: beastForms, key: "'forms'", with: { creature: target.id, forms: forms } }
-          - prompt:
-              agent: caster
-              offer: [pickBeast]
-              as: { beast: beast }
-              default: { beast: "''" }
-          - withdraw: { to: caster, report: beastForms, key: "'forms'" }
-          - each: block
-            in: "all.statBlock.filter(b, b.id == beast)"
+      - let: { casting: work.id }
+      - call: askShape
+        with: { caster: caster, spell: work.spell, target: target }
+        as: { beast: shape }
+      - each: block
+        in: "all.statBlock.filter(b, b.id == beast)"
+        do:
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting)"
             do:
-              - call: takeShape
-                with: { creature: target, form: block, keeps: "'wildShape'", temporary: "first ? blockHp(block) : 0", lasts: 0 }
-              - if: target.shaped
+              - call: wearShape
+                with: { target: target, work: held, form: block, temporary: "first ? blockHp(block) : 0" }
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting && w.changes.exists(f, f in target.wears))"
+            do:
+              - if: "!(target.id in held.plainShaped)"
                 then:
-                  - link: { rel: changes, from: work, to: "target.wears[0]" }
-                  - if: "!(target.id in work.plainShaped)"
-                    then:
-                      - set: { work.plainShaped: "work.plainShaped + [target.id]" }
-                  - observe: { to: target, report: beastForm, key: work.id, with: { work: work.id } }
+                  - set: { held.plainShaped: "held.plainShaped + [target.id]" }
+              - observe: { to: target, report: beastForm, key: casting, with: { work: casting } }
 
 intents:
   swordStrike:
@@ -264,15 +254,6 @@ intents:
     effects:
       - let: { picked: ability }
 
-  pickBeast:
-    doc: Choose a Beast of Challenge Rating 4 or lower, Large or smaller, for one creature of Animal Shapes.
-    actor: creature
-    returns: { beast: string }
-    params:
-      form: { type: string, in: "reports.beastForms.size() == 0 ? [] : reports.beastForms[0].fields.forms" }
-    effects:
-      - let: { beast: form }
-
   reshapeBeasts:
     doc: Take a Magic action to give the creatures of Animal Shapes new forms.
     actor: creature
@@ -287,8 +268,11 @@ intents:
           - each: who
             in: "all.creature.filter(c, c.id in work.plainShaped && !c.defeated && c.shaped)"
             do:
-              - call: beastShape
-                with: { caster: actor, work: work, target: who, first: false }
+              - each: held
+                in: "all.ongoing.filter(w, w.id == which)"
+                do:
+                  - call: beastShape
+                    with: { caster: actor, work: held, target: who, first: false }
       - call: refresh
         with: { who: actor }
 

@@ -261,7 +261,8 @@ describe('what else a wall of force stops', () => {
       { id: 'b', side: 'blue', at: [9, 2], knows: ['polymorph'], fields: { castsAs: 9, noMaterial: true } },
     ], { initiative: [20, 1], entities: [...SPELLS, { from: 'polymorph' }, { from: 'wolf-stats' }] as never, rolls: [1] });
     wall(match, 'force');
-    act(match, 'b', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'a' });
+    act(match, 'b', 'castShape', { spell: 'polymorph', target: 'a' });
+    act(match, 'b', 'pickShape', { form: 'wolf-stats' });
     expect([value(match, 'a', 'shaped'), value(match, 'b', 'feels'), state(match, "all.ongoing.exists(w, w.spell.id == 'polymorph')")]).toEqual([false, [cell(6)], false]);
   });
 
@@ -328,7 +329,7 @@ describe('the creature type another looks to be', () => {
     const medic = behaviorsFor(registry).byName.get('medic')!;
     const turning = (creatureType: string, at: [number, number]) => {
       const match = table([
-        { id: 'a', at: [1, 2], fields: { clericLevel: 5, classOrder: ['cleric'], hitDice: 20 } },
+        { id: 'a', at: [1, 2], fields: { ownClericLevel: 5, classOrder: ['cleric'], hitDice: 20 } },
         { id: 'b', at, fields: { creatureType, hitDice: 20 } },
       ]);
       match.advance();
@@ -590,7 +591,7 @@ describe("another creature's Hit Points", () => {
   const HEALS = ['cure-wounds', 'power-word-kill', 'mass-heal', 'hunters-mark'].map(real);
   const KIT = Object.keys(Object.fromEntries(shipped.entries)).find((id) => shipped.entries.get(id)!.fields.stabilizes && shipped.entries.get(id)!.kind === 'item')!;
   /** The features of three classes that count Hit Points, or the spells that do. */
-  const CLASSED = { clericLevel: 6, paladinLevel: 6, rangerLevel: 6, classOrder: ['cleric', 'paladin', 'ranger'], hpBase: 60 };
+  const CLASSED = { ownClericLevel: 6, ownPaladinLevel: 6, ownRangerLevel: 6, classOrder: ['cleric', 'paladin', 'ranger'], hpBase: 60 };
   const CASTER = { knows: HEALS.map((one) => one.id), fields: { castsAs: 20 } };
   /** Beside `b` stand a foe, `a`, and a friend, `c`, each with 22 at most. */
   const ward = (foe: number, friend: number, { fields = CLASSED, ...more }: Partial<Who> = {}) => table([

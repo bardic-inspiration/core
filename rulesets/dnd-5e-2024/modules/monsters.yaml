@@ -277,6 +277,7 @@ kinds:
       lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
       charges: { type: bool, value: "self.monster.size() > 0 && self.monster[0].strikes.exists(a, a.chargeFeet > 0)" }
       magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
+      noShift: { sources: { immutable: "self.monster.size() > 0 && self.monster[0].immutable" } }
       dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
@@ -883,18 +884,13 @@ reactions:
         do:
           - withdraw: { to: who, report: blow, key: barred.id }
 
-  # --- Absorption and Immutable Form -----------------------------------------------------------------------------
+  # --- Absorption --------------------------------------------------------------------------------------------------
   - on: wound.incoming
     when: "target.monster.size() > 0 && damageType in target.monster[0].absorbs && amount > 0"
     do:
       - call: heal
         with: { target: target, amount: amount }
       - let: { amount: 0 }
-  - on: form.taking
-    when: "creature.monster.size() > 0 && creature.monster[0].immutable"
-    do:
-      - let: { refused: true }
-
   # --- Parry -----------------------------------------------------------------------------------------------------
   - on: attack.landing
     when: >-

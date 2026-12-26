@@ -404,7 +404,7 @@ entries:
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -413,7 +413,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -422,7 +422,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:
@@ -431,7 +431,7 @@ entries:
   draconic-spirit:
     kind: statBlock
     fields:
-      { name: Draconic Spirit, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
+      { name: Draconic Spirit, noForm: true, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
     links:
       - { rel: strikes, to: dragon-rend }
   raised-ghoul:

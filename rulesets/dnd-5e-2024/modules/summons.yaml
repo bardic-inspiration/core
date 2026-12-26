@@ -1,5 +1,6 @@
 # Spells that bring a creature, and spells that change one's shape. The forms a spell has are stat blocks it `calls`,
-# named in `variants` for its caster to choose among.
+# named in `variants` for its caster to choose among. A spell that gives a shape offers those it calls and those of the
+# creatures its caster has seen, of what it allows the creature (`shapesFor`).
 format: 4
 module: { id: summons, title: Summoning and changing shape }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -14,6 +15,9 @@ tables:
       "30": 240 }
 
 kinds:
+  statBlock:
+    fields:
+      noForm: { type: bool, default: false, doc: "What a spell makes, with no Challenge Rating of its own, so no creature takes its form." }
   creature:
     fields:
       fresh: { type: bool, default: false, carry: true, doc: "Summoned this turn, with no turn of its own yet." }
@@ -27,7 +31,7 @@ kinds:
       toHit: { sources: { summoned: "self.raisedBy.size() > 0 && self.raisedBy[0].spell.casterAttack ? self.raisedBy[0].spellAttack : -1000" } }
   spell:
     fields:
-      variants: { type: "list<string>", default: [], public: true, doc: "Ids of the stat blocks it calls, or of its `forms`, that its caster may choose." }
+      variants: { type: "list<string>", default: [], public: true, doc: "Ids of the stat blocks it calls that its caster may choose. For one that gives a shape, the `forms` it has besides stat blocks." }
       anyForm: { type: bool, default: false, public: true, doc: "The GM may name any stat block the match has as the form, besides `variants`." }
       hpPerLevel: { type: int, default: 0, public: true, doc: "Hit Points a summoned creature gains for each slot level above the spell's." }
       acPerSlot: { type: int, default: 0, public: true, doc: "Added to a summoned creature's Armor Class for each level of the slot." }
@@ -39,6 +43,15 @@ kinds:
       reasserts: { type: int, default: 0, public: true, doc: "The creatures it brought whose time a casting of it at its own level starts again, or 0 for none." }
       hostile: { type: bool, default: false, public: true, doc: "The creature it brings is on no side but its own, and may turn on its summoner." }
       crLimit: { type: bool, default: false, public: true, doc: "A new shape's Challenge Rating is at most the target's, or its level." }
+      shapeCr: { type: string, default: "30", public: true, doc: The highest Challenge Rating of a shape it gives. }
+      shapeTypes: { type: list<creatureType>, default: [], public: true, doc: "The creature types a shape it gives may be of, or none for any." }
+      shapeBars: { type: list<creatureType>, default: [], public: true, doc: The creature types a shape it gives can't be of. }
+      shapeSizes: { type: list<size>, default: [], public: true, doc: "The sizes a shape it gives may be of, or none for any." }
+
+globals:
+  # What each creature with a spell that gives a shape has seen of others' forms, as its id, a slash and a stat block's.
+  # It is the match's and not the creature's, which would otherwise take it into another match and be told what that holds.
+  formsMet: { type: "list<string>", default: [], visible: false }
 
 relations:
   calls: { from: spell, to: statBlock, inverse: calledBy }
@@ -52,6 +65,45 @@ functions:
     type: int
     value: >-
       max(1, floorDiv(block.hitDice * (tables.hitDie[block.size] + 1), 2) + block.hitDice * floorDiv(block.ability['con'] - 10, 2))
+
+  ownShape:
+    doc: The casting of its own, on itself, that keeps a creature in the form it is in.
+    params: { who: creature }
+    type: list<ongoing>
+    value: "all.ongoing.filter(w, w.caster == who && w.spell.reach == 'self' && w.changes.exists(f, f in who.wears))"
+  crOf:
+    doc: "What a new form's Challenge Rating is held to, in eighths: a creature's level, or its own Challenge Rating."
+    params: { who: creature }
+    type: int
+    value: "who.characterLevel > 0 ? 8 * who.characterLevel : tables.crEighths[who.ownCr]"
+  hasRoom:
+    doc: Whether a creature that takes a stat block's form has room for it where it is.
+    params: { who: creature, block: statBlock }
+    type: bool
+    value: >-
+      cel.bind(side, tables.squaresBySize[block.size], side <= who.squares || roomFor(who, side, block.burrow > 0).size() > 0)
+  formsSeen:
+    doc: >-
+      The ids of the stat blocks of the creatures one sees now, each in the form it is in, and its own. One in a guise
+      doesn't show what it is.
+    params: { who: creature }
+    type: list<string>
+    value: >-
+      all.creature.filter(c, (c.shaped || c.statBlock.size() > 0) && (c.id == who.id || (!c.defeated && c.guise.size() == 0 && sees(who, c))))
+        .map(c, c.shaped ? c.wears[0].form.id : c.statBlock[0].id)
+  shapesFor:
+    doc: >-
+      The stat blocks whose form a spell may give a creature: of a type, size and Challenge Rating it allows, with room
+      for it. They are those the spell calls and those of the creatures its caster has seen, so that no other tells it
+      what the match holds. One that a creature casts on itself gives another than it is in.
+    params: { spell: spell, caster: creature, who: creature }
+    type: list<statBlock>
+    value: >-
+      who.noShift ? [] : cel.bind(seen, formsSeen(caster), all.statBlock.filter(b, !b.noForm
+        && (b.id in seen || caster.id + '/' + b.id in game.formsMet || spell.calls.exists(one, one == b)) && (spell.shapeTypes.size() == 0 || b.creatureType in spell.shapeTypes)
+        && !(b.creatureType in spell.shapeBars) && (spell.shapeSizes.size() == 0 || b.size in spell.shapeSizes)
+        && tables.crEighths[b.cr] <= tables.crEighths[spell.shapeCr] && (!spell.crLimit || tables.crEighths[b.cr] <= crOf(who))
+        && (spell.reach != 'self' || !who.wears.exists(f, f.form == b)) && hasRoom(who, b)))
 
 signals:
   creature.summoned: { params: { creature: creature, work: ongoing } }
@@ -85,6 +137,26 @@ reactions:
         in: "all.ongoing.filter(w, w.caster == who && w.spell.commandCosts && w.raises.size() > 0)"
         do:
           - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id } }
+  - on: creature.told
+    doc: One with a spell that gives a shape remembers the forms it has seen.
+    when: "who.knows.exists(s, s.form == 'shape' || s.shapeTypes.size() > 0)"
+    do:
+      - let: { fresh: "formsSeen(who).map(f, who.id + '/' + f).filter(f, !(f in game.formsMet))" }
+      - if: "fresh.size() > 0"
+        then:
+          - set: { game.formsMet: "game.formsMet + fresh" }
+  - on: creature.told
+    doc: One that a spell of its own has put in a form is told the others it may take.
+    when: "who.shaped && game.ongoings > 0"
+    do:
+      - each: work
+        in: "ownShape(who)"
+        do:
+          - observe: { to: who, report: nextShapes, key: "'shapes'", with: { forms: "shapesFor(work.spell, who, who).map(b, b.id)" } }
+  - on: spell.ended
+    when: "work.spell.form == 'shape' && work.spell.reach == 'self'"
+    do:
+      - withdraw: { to: caster, report: nextShapes }
   - on: turn.start
     doc: A summoned creature given no command, where one costs, or whose summoner can do nothing, takes the Dodge action.
     do:
@@ -221,7 +293,8 @@ intents:
 
   castShape:
     doc: >-
-      Cast a spell that gives a creature a new shape. An unwilling one, of another side, saves against it.
+      Cast a spell that gives a creature a new shape, which is asked for next. An unwilling one, of another side, saves
+      against it.
     actor: creature
     params:
       spell:
@@ -237,7 +310,6 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      variant: { type: string, in: "spell.variants" }
       target:
         type: string
         contact: contact
@@ -263,17 +335,8 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - let: { others: "spell.forms.filter(f, f.id == variant)" }
-              - if: "others.size() > 0"
-                then:
-                  - call: castAs
-                    with: { caster: actor, spell: spell, form: "others[0]" }
-                  - call: resolveSpell
-                    with: { caster: actor, spell: "others[0]", level: level, target: victim }
-                  - call: lapse
-                else:
-                  - call: reshape
-                    with: { caster: actor, spell: spell, variant: variant, target: victim }
+              - call: transform
+                with: { caster: actor, spell: spell, level: level, target: victim }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
@@ -295,7 +358,44 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  changeForm:
+    doc: Take a Magic action to go from the form a spell of its own gave it into another that the spell allows.
+    actor: creature
+    params:
+      form: { type: string, in: "reports.nextShapes.size() == 0 ? [] : reports.nextShapes[0].fields.forms" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
+    effects:
+      - each: work
+        in: "ownShape(actor)"
+        do:
+          - each: block
+            in: "shapesFor(work.spell, actor, actor).filter(b, b.id == form)"
+            do:
+              - call: takeAction
+                with: { who: actor, kind: "'magic'" }
+              - call: wearShape
+                with: { target: actor, work: work, form: block, temporary: 0 }
+      - call: refresh
+        with: { who: actor }
+
+  pickShape:
+    doc: Choose the form a creature takes.
+    actor: creature
+    returns: { shape: string }
+    params:
+      form: { type: string, in: "reports.shapes.size() == 0 ? [] : reports.shapes[0].fields.forms" }
+    effects:
+      - let: { shape: form }
+
 reports:
+  # The forms a creature may go on to with a Magic action, from the one its own spell gave it.
+  nextShapes:
+    recall: false
+    fields: { forms: "list<string>" }
+  # The forms the caster of a spell may give one creature, by the ids of their stat blocks, told while it is asked.
+  shapes:
+    recall: false
+    fields: { creature: string, forms: "list<string>" }
   # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id.
   servants:
     recall: false
@@ -358,6 +458,64 @@ procedures:
             with: { who: beast }
           - call: settle
 
+  askShape:
+    doc: "Asks a caster for the form a creature takes, of those the spell allows it. `shape` is empty where there is none."
+    params: { caster: creature, spell: spell, target: creature }
+    returns: { shape: string }
+    do:
+      - let: { shape: "''", forms: "spell.variants + shapesFor(spell, caster, target).map(b, b.id)" }
+      - if: "forms.size() > 0"
+        then:
+          - observe: { to: caster, report: shapes, key: "'shapes'", with: { creature: target.id, forms: forms } }
+          - prompt:
+              agent: caster
+              offer: [pickShape]
+              as: { chose: shape }
+              default: { shape: "''" }
+          - withdraw: { to: caster, report: shapes, key: "'shapes'" }
+          - let: { shape: chose }
+
+  transform:
+    doc: Gives a creature the shape of a spell that its caster chooses, a stat block's or one of the spell's own `forms`.
+    params: { caster: creature, spell: spell, level: int, target: creature }
+    do:
+      - call: askShape
+        with: { caster: caster, spell: spell, target: target }
+        as: { variant: shape }
+      - let: { others: "spell.forms.filter(f, f.id == variant)" }
+      - if: "others.size() > 0"
+        then:
+          - call: castAs
+            with: { caster: caster, spell: spell, form: "others[0]" }
+          - call: resolveSpell
+            with: { caster: caster, spell: "others[0]", level: level, target: target }
+          - call: lapse
+        else:
+          - call: reshape
+            with: { caster: caster, spell: spell, variant: variant, target: target }
+
+  wearShape:
+    doc: Puts a creature in a form that a casting keeps up, and that doesn't stay if the casting ends meanwhile. `taken` is false where the change doesn't happen.
+    params: { target: creature, work: ongoing, form: statBlock, temporary: int }
+    returns: { taken: bool }
+    do:
+      - let: { casting: work.id, kept: false }
+      - call: takeShape
+        with: { creature: target, form: form, keeps: work.spell.shapeKeeps, temporary: temporary, lasts: 0 }
+        as: { took: taken }
+      - if: "took && target.shaped"
+        then:
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting)"
+            do:
+              - link: { rel: changes, from: held, to: "target.wears[0]" }
+              - let: { kept: true }
+          - if: "!kept"
+            then:
+              - call: endShape
+                with: { creature: target }
+      - let: { taken: kept }
+
   reshape:
     doc: Gives a creature a spell's new shape, unless it saves against it or the shape is beyond it.
     params: { caster: creature, spell: spell, variant: string, target: creature }
@@ -377,15 +535,13 @@ procedures:
             as: { saved: saved }
           - let: { willing: "!saved" }
       - each: block
-        in: >-
-          (spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant && willing && !stopped && (!spell.crLimit || tables.crEighths[b.cr]
-            <= (struck.characterLevel > 0 ? 8 * struck.characterLevel : tables.crEighths[struck.ownCr])))
+        in: "willing && !stopped && mine.size() > 0 ? shapesFor(spell, caster, struck).filter(b, b.id == variant) : []"
         do:
-          - call: takeShape
-            with: { creature: struck, form: block, keeps: spell.shapeKeeps, temporary: blockHp(block), lasts: 0 }
-          - if: "mine.size() > 0 && struck.shaped"
+          - call: wearShape
+            with: { target: struck, work: "mine[mine.size() - 1]", form: block, temporary: blockHp(block) }
+            as: { took: taken }
+          - if: took
             then:
-              - link: { rel: changes, from: "mine[mine.size() - 1]", to: "struck.wears[0]" }
               - let: { taken: true }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: level, target: struck, hit: true }
@@ -396,3 +552,4 @@ procedures:
 
 menus:
   casting: [castSummon, castShape, reassertSummon]
+  turn: [changeForm]

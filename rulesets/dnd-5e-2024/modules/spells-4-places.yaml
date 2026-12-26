@@ -28,6 +28,7 @@ kinds:
       halfway: { type: bool, default: false, carry: true, doc: It is in the space a rope leads to. }
     derived:
       seesEthereal: { sources: { sight: "self.boons.exists(b, b.grantsSeeEthereal)" } }
+      noShift: { sources: { moonbeam: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'moonbeam'))" } }
       heldUp: { sources: { reversed: "self.effects.size() > 0 && self.effects.exists(e, e.upended)" } }
 
   effect:
@@ -112,10 +113,6 @@ reactions:
     do:
       - call: endShape
         with: { creature: target }
-  - on: form.taking
-    when: "creature.effects.size() > 0 && creature.effects.exists(e, e.gives.exists(s, s.id == 'moonbeam'))"
-    do:
-      - let: { refused: true }
 
   # Mislead's double.
   - on: spell.aimed

@@ -14,7 +14,7 @@ const HATCHET = weapon('hatchet', { die: 6, mastery: 'sap' });
 
 /** A Barbarian of a level, with 8 Hit Points a level before Constitution. */
 const barbarian = (level: number, more: Record<string, unknown> = {}) =>
-  ({ barbarianLevel: level, classOrder: ['barbarian'], hpBase: 8 * level, hitDice: level, ...more });
+  ({ ownBarbarianLevel: level, classOrder: ['barbarian'], hpBase: 8 * level, hitDice: level, ...more });
 
 /** `a`, a Barbarian wielding a greataxe, beside `b`. `rolls` follow Initiative, which `a` wins. */
 function pair(level: number, rolls: number[] = [], { a = {}, b = {}, others = [], ...more }: { a?: Partial<Who>; b?: Partial<Who>; others?: Who[] } & Table = {}): Match {
@@ -546,7 +546,7 @@ describe('creating a Barbarian', () => {
   it('is built at every level from 1 to 20 by random seats, passing every check', () => {
     for (let level = 1; level <= 20; level++) {
       const match = built(level, level * 31);
-      expect([level, hero(match).barbarianLevel, hero(match).characterLevel ?? level]).toEqual([level, level, level]);
+      expect([level, hero(match).ownBarbarianLevel, hero(match).characterLevel ?? level]).toEqual([level, level, level]);
       expect(() => exportEntities(match, ['hero'])).not.toThrow();
     }
   });
@@ -558,7 +558,7 @@ describe('creating a Barbarian', () => {
     }), { content, entrants: { hero: doc } });
     const match = new Match(reg, playing, 1);
     match.advance();
-    expect(hero(match).barbarianLevel).toBe(20);
+    expect(hero(match).ownBarbarianLevel).toBe(20);
   });
 
   it('has a d12 Hit Die, Strength as its primary ability, and the feats of its levels', () => {
@@ -609,7 +609,7 @@ describe('creating a Barbarian', () => {
     expect(hero(match).classOrder).toEqual(['veteran', 'barbarian']);
     // What the second class adds: no saves or skills of its own.
     expect(hero(match).saves).toEqual([]);
-    expect(hero(match).barbarianLevel).toBe(1);
+    expect(hero(match).ownBarbarianLevel).toBe(1);
   });
 
   it('has a preset that makes its level 1 choices', () => {

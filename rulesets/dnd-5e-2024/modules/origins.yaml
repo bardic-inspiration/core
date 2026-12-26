@@ -110,12 +110,13 @@ functions:
 kinds:
   creature:
     fields:
-      species: { type: species, default: none }
+      ownSpecies: { type: species, default: none, doc: The species it was born. }
       lineage: { type: lineage, default: none }
       background: { type: background, default: none }
     derived:
+      species: { type: species, value: "self.shaped ? 'none' : self.ownSpecies", doc: "The species whose traits it has: none in another creature's form, which replaces them." }
       cantripMax: { sources: { highElf: "s == 'highElfCantrip' && self.lineage == 'highElf' ? 1 : 0" } }
-      hpFromDice: { sources: { dwarven: "self.species == 'dwarf' ? self.characterLevel : 0" } }
+      hpFromDice: { sources: { dwarven: "self.ownSpecies == 'dwarf' ? self.characterLevel : 0" } }
       resisting:
         sources:
           species: >-
@@ -375,7 +376,7 @@ procedures:
     params: { creature: creature, species: species, size: list<size>, lineage: list<lineage>, casting: list<ability>, skills: list<skill>, feats: list<feat> }
     do:
       - let: { kin: "'none'", bulk: "species in ['gnome', 'halfling'] ? 'small' : 'medium'" }
-      - set: { creature.species: species, creature.creatureType: "'humanoid'" }
+      - set: { creature.ownSpecies: species, creature.creatureType: "'humanoid'" }
       - if: "string(species) in tables.speciesLineages"
         then:
           - if: "lineage.size() > 0"

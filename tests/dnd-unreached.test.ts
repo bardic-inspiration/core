@@ -98,7 +98,7 @@ describe('the GM’s rulings', () => {
 describe('Primal Knowledge', () => {
   it('asks a raging Barbarian whose Strength is the worse score whether to use it', () => {
     const match = table([
-      { id: 'a', fields: { barbarianLevel: 3, classOrder: ['barbarian'], hitDice: 3, hpBase: 24, ability: { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 8 } } },
+      { id: 'a', fields: { ownBarbarianLevel: 3, classOrder: ['barbarian'], hitDice: 3, hpBase: 24, ability: { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 8 } } },
       { id: 'b', at: [3, 2] },
     ], { rolls: [5, 9] });
     act(match, 'a', 'rage');
@@ -114,7 +114,7 @@ describe('a Pact Magic slot', () => {
     const match = table([
       {
         id: 'a', fields: {
-          sorcererLevel: 3, warlockLevel: 3, classOrder: ['sorcerer', 'warlock'], hitDice: 6, hpBase: 30, usesSpent: { sorceryPoints: 3 },
+          ownSorcererLevel: 3, ownWarlockLevel: 3, classOrder: ['sorcerer', 'warlock'], hitDice: 6, hpBase: 30, usesSpent: { sorceryPoints: 3 },
           ability: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 16 }, castingAs: { sorcerer: 'cha', warlock: 'cha' },
         },
       },

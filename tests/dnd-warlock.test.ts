@@ -37,7 +37,7 @@ function duel(
     {
       id: 'a', at: [1, 2], knows: ids, ...a,
       fields: {
-        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16 }, hitDice: 20, warlockLevel: level, warlockPath: level >= 3 ? path : 'none',
+        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16 }, hitDice: 20, ownWarlockLevel: level, warlockPath: level >= 3 ? path : 'none',
         castingAs: { warlock: 'cha' }, sourceClass: { warlock: 'warlock' }, preparedBy: { warlock: ids }, invocations, ...a.fields,
       },
     },
@@ -292,7 +292,7 @@ describe('Gaze of Two Minds', () => {
   const SENSES = ['curDarkvision', 'curBlindsight', 'curTremorsense', 'curTruesight'];
   const senses = (match: Match, ids: string[]) => ids.map((id) => SENSES.map((sense) => value(match, id, sense)));
   const gazer = (more: Partial<Who> = {}, sight: Record<string, unknown> = {}): Who =>
-    ({ ...friend, ...more, fields: { ...friend.fields, warlockLevel: 5, invocations: ['gazeOfTwoMinds'], ...sight } });
+    ({ ...friend, ...more, fields: { ...friend.fields, ownWarlockLevel: 5, invocations: ['gazeOfTwoMinds'], ...sight } });
 
   it('gives only the other’s own senses, and none that it borrows', () => {
     const match = duel(5, ['gazeOfTwoMinds'], [], { others: [gazer({}, { gazeOn: 'd' }), { id: 'd', at: [1, 4], side: 'a', fields: { hitDice: 20, darkvision: 30, blindsight: 10, truesight: 5 } }] });
@@ -667,7 +667,7 @@ describe('a built Warlock', () => {
 
   it('gains an Origin feat from Lessons of the First Ones', () => {
     const match = made(2, [['takeClass', { cls: 'warlock' }], ['takeClass', { cls: 'warlock' }], ['warlockPick', { pick: 'keep' }], ['warlockPick', { pick: 'lessonsOfTheFirstOnes:alert' }]]);
-    expect(hero(match).feats).toContain('alert');
+    expect(hero(match).ownFeats).toContain('alert');
   });
 
   it('conjures a Book of Shadows with three cantrips and two Rituals for Pact of the Tome', () => {
@@ -694,13 +694,13 @@ describe('a built Warlock', () => {
       ['chooseSpread', { spread: 'twoAndOne' }], ['raiseScore', { of: 'dex' }], ['raiseScore', { of: 'con' }], ['takeClass', { cls: 'warlock' }],
     ]);
     const of = (path: string) => read(match.registry, match.scenario, match.state, `all.creature.filter(c, c.id == 'hero')[0].${path}`);
-    expect([hero(match).warlockLevel, hero(match).saves.includes('cha'), (of('armorTraining') as string[]).includes('light'), hero(match).invocations.length]).toEqual([1, false, true, 1]);
+    expect([hero(match).ownWarlockLevel, hero(match).saves.includes('cha'), (of('armorTraining') as string[]).includes('light'), hero(match).invocations.length]).toEqual([1, false, true, 1]);
   });
 
   const top = preset(20);
 
   it('gets Ability Score Improvements at 4, 8, 12 and 16, an Epic Boon at 19, ten invocations and four arcana', () => {
-    expect([hero(top).warlockLevel, hero(top).invocations.length, hero(top).arcana.length]).toEqual([20, 10, 4]);
+    expect([hero(top).ownWarlockLevel, hero(top).invocations.length, hero(top).arcana.length]).toEqual([20, 10, 4]);
     expect(sheet(top, 'slotsTotal').slice(1).every((n: number) => n === 0)).toBe(true);
     expect([sheet(top, 'pactLeft'), sheet(top, 'pactAt')]).toEqual([4, 5]);
     expect(sheet(top, "always.map(s, s.id)")).toEqual(expect.arrayContaining(['contact-other-plane']));
@@ -715,12 +715,12 @@ describe('a built Warlock', () => {
     } as never, { content, entrants: { hero: doc } });
     const match = new Match(registry, loaded, 1);
     match.advance();
-    expect(hero(match).warlockLevel).toBe(20);
+    expect(hero(match).ownWarlockLevel).toBe(20);
   });
 
   it.each([2, 3, 5, 7])('is built by a seat choosing at random, to level 20 (seed %i)', (seed) => {
     const match = made(20, [['takeClass', { cls: 'warlock' }], ...Array.from({ length: 19 }, (): Pick => ['takeClass', { cls: 'warlock' }])], random(seed), seed);
-    expect(hero(match).warlockLevel).toBe(20);
+    expect(hero(match).ownWarlockLevel).toBe(20);
     expect(() => exported(match)).not.toThrow();
   });
 });

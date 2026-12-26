@@ -14,7 +14,7 @@ const kit = (id: string, tool: string) => ({ id, kind: 'item', fields: { name: i
 
 const cell = (x: number, y = 2, z = 0) => ({ x, y, z });
 const rogue = (level: number, more: Record<string, unknown> = {}) =>
-  ({ rogueLevel: level, rogueSubclass: level >= 3 ? 'thief' : 'none', skills: ['stealth', 'sleightOfHand'], ...more });
+  ({ ownRogueLevel: level, rogueSubclass: level >= 3 ? 'thief' : 'none', skills: ['stealth', 'sleightOfHand'], ...more });
 
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
   rollSaves(match);
@@ -449,7 +449,7 @@ describe('a character built as a Rogue', () => {
     expect(h.saves).toEqual(expect.arrayContaining(['dex', 'int']));
     expect([h.weaponTraining, h.armorTraining, h.toolTraining.includes('thieves'), h.languages.includes('thievesCant')])
       .toEqual([['simple'], ['light'], true, true]);
-    expect([h.expertise.length, h.rogueLevel]).toEqual([2, 1]);
+    expect([h.expertise.length, h.ownRogueLevel]).toEqual([2, 1]);
   });
 
   it('takes a d8 Hit Die, four skills of the class, and a feat at each feat level', () => {
@@ -467,23 +467,23 @@ describe('a character built as a Rogue', () => {
     const match = build(new Match(two, load(creation({ startLevel: 2 }, two), undefined, two), 1),
       [['takeClass', { cls: 'adept' }], ['takeClass', { cls: 'rogue' }]]);
     const h = hero(match);
-    expect([h.rogueLevel, h.adeptLevel, h.saves.includes('int'), h.toolTraining.includes('thieves')]).toEqual([1, 1, false, true]);
+    expect([h.ownRogueLevel, h.adeptLevel, h.saves.includes('int'), h.toolTraining.includes('thieves')]).toEqual([1, 1, false, true]);
   });
 
   it('passes every check from level 1 to 20 with random choices, and exports and imports', () => {
     for (const seed of [1, 2, 3]) {
       const match = made(20, seed);
-      expect([hero(match).rogueLevel, hero(match).rogueSubclass, hero(match).saves.length]).toEqual([20, 'thief', 4]);
+      expect([hero(match).ownRogueLevel, hero(match).rogueSubclass, hero(match).saves.length]).toEqual([20, 'thief', 4]);
       expect(hero(match).expertise.length).toBeGreaterThanOrEqual(4);
       const again = new Match(reg, load(playing(reg), { hero: exported(match) }, reg), 1);
       again.advance();
-      expect(fields(again, 'hero').rogueLevel).toBe(20);
+      expect(fields(again, 'hero').ownRogueLevel).toBe(20);
     }
   });
 
   it('is built quickly by its preset, a Thief with Expertise in Stealth and Sleight of Hand', () => {
     const match = build(new Match(reg, load(creation({ startLevel: 6 }, reg), undefined, reg), 1), Array(6).fill(['quickRogue']));
     const h = hero(match);
-    expect([h.rogueLevel, h.rogueSubclass, h.expertise.includes('stealth'), h.expertise.includes('sleightOfHand')]).toEqual([6, 'thief', true, true]);
+    expect([h.ownRogueLevel, h.rogueSubclass, h.expertise.includes('stealth'), h.expertise.includes('sleightOfHand')]).toEqual([6, 'thief', true, true]);
   });
 });

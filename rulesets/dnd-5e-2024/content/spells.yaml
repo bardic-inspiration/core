@@ -105,10 +105,14 @@ entries:
   polymorph:
     kind: spell
     fields:
-      { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, variants: [wolf-stats], save: wis, crLimit: true,
+      { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, save: wis, crLimit: true, shapeTypes: [beast],
         concentration: true, lasts: 3600 }
+    # Whatever else the match holds, there is a Beast of low and of middling Challenge Rating to choose.
     links:
+      - { rel: calls, to: deer-stats }
       - { rel: calls, to: wolf-stats }
+      - { rel: calls, to: lion-stats }
+      - { rel: calls, to: giant-crocodile-stats }
   wall-of-stone:
     kind: spell
     fields:

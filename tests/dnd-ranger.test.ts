@@ -23,7 +23,7 @@ const hp = (match: Match, id = 'b') => fields(match, id).hp as number;
 const ranger = (level: number, a: Partial<Who> = {}): Who => ({
   id: 'a', wields: ['club'], ...a,
   fields: {
-    rangerLevel: level, classOrder: ['ranger'], hpBase: 40,
+    ownRangerLevel: level, classOrder: ['ranger'], hpBase: 40,
     castingAs: { ranger: 'wis' }, sourceClass: { ranger: 'ranger' }, alwaysBy: { ranger: ['hunters-mark'] },
     perDay: { 'ranger/hunters-mark': 2 }, ...a.fields,
   },
@@ -269,7 +269,7 @@ describe('Defensive Tactics', () => {
 
   it('Multiattack Defense gives one that has hit Disadvantage on its other attacks that turn', () => {
     for (const [tactic, rolls, hits] of [['defense', [15, 3, 18, 2], [true, false]], ['none', [15, 3, 18, 3], [true, true]]] as const) {
-      const match = hunt(7, [...rolls], { fields: { rangerTactic: tactic } }, { wields: ['club'], fields: { rangerLevel: 5, classOrder: ['ranger'], hpBase: 40 } });
+      const match = hunt(7, [...rolls], { fields: { rangerTactic: tactic } }, { wields: ['club'], fields: { ownRangerLevel: 5, classOrder: ['ranger'], hpBase: 40 } });
       act(match, 'endTurn');
       act(match, 'attack', { weapon: 'club', target: 'a' }, 'b');
       act(match, 'attack', { weapon: 'club', target: 'a' }, 'b');
@@ -530,7 +530,7 @@ describe('a Ranger being built', () => {
     const picks: Pick[] = [['rangerDruidicWarrior'], ['pickSpell', { spell: 'druid-a' }], ['pickSpell', { spell: 'druid-b' }]];
     const two = levels(2, picks);
     expect([hero(two).rangerDruidic, known(two, 'always').filter((id) => id.startsWith('druid')).sort()]).toEqual([true, ['druid-a', 'druid-b']]);
-    expect(hero(two).feats).toEqual(hero(levels(1)).feats);
+    expect(hero(two).ownFeats).toEqual(hero(levels(1)).ownFeats);
     const three = levels(3, [...picks, ['forgetSpell', { spell: 'druid-a' }], ['pickSpell', { spell: 'druid-c' }]]);
     expect(known(three, 'always').filter((id) => id.startsWith('druid')).sort()).toEqual(['druid-b', 'druid-c']);
   });
@@ -554,7 +554,7 @@ describe('a Ranger being built', () => {
 
   // Its background, the builder's acolyte, gives one feat more.
   it('has a feat at 4, 8, 12 and 16 and an Epic Boon at 19', () => {
-    const feats = (level: number) => hero(levels(level)).feats.length;
+    const feats = (level: number) => hero(levels(level)).ownFeats.length;
     const base = feats(2);
     expect([4, 8, 12, 16, 19].map((level) => feats(level) - base)).toEqual([1, 2, 3, 4, 5]);
   });
@@ -569,13 +569,13 @@ describe('a Ranger being built', () => {
     }, { content: loadContent(reg2, ['characters', 'weapons', 'armor', 'gear', 'armory', 'ranger'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`))) }), 1),
     [['takeClass', { cls: 'adept' }], ...scores, ['takeClass', { cls: 'ranger' }]]);
     const h = hero(match);
-    expect([h.rangerLevel, h.saves.includes('dex'), h.armorTraining.includes('medium'), h.weaponTraining.includes('martial')]).toEqual([1, false, true, true]);
+    expect([h.ownRangerLevel, h.saves.includes('dex'), h.armorTraining.includes('medium'), h.weaponTraining.includes('martial')]).toEqual([1, false, true, true]);
   });
 
   it('can be built quickly with a longbow, two blades and the mastery of two', () => {
     const match = made(1, [['quickRanger']]);
     const h = hero(match);
-    expect([h.rangerLevel, h.saves]).toEqual([1, ['str', 'dex']]);
+    expect([h.ownRangerLevel, h.saves]).toEqual([1, ['str', 'dex']]);
     expect([...h.masteredBy.ranger].sort()).toEqual(['longbow', 'shortsword']);
     expect(h.ammo.arrow).toBe(20);
   });

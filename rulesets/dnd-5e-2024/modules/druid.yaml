@@ -23,7 +23,6 @@ tables:
   # Challenge Ratings a form may have, ranked.
   druidCr: { "0": 0, "1/8": 1, "1/4": 2, "1/2": 3, "1": 4 }
   # Stat blocks that are a spell's creature and no animal to learn.
-  druidNoForm: { all: [phantom-steed-stats] }
   druidCircle3: { none: [none], arid: [blur, burning-hands, fire-bolt], polar: [fog-cloud, hold-person, ray-of-frost], temperate: [misty-step, shocking-grasp, sleep], tropical: [acid-splash, ray-of-sickness, web] }
   druidCircle5: { none: [none], arid: [fireball], polar: [sleet-storm], temperate: [lightning-bolt], tropical: [stinking-cloud] }
   druidCircle7: { none: [none], arid: [blight], polar: [ice-storm], temperate: [freedom-of-movement], tropical: [polymorph] }
@@ -57,7 +56,7 @@ functions:
     params: { block: statBlock, level: int }
     type: bool
     value: >-
-      block.creatureType == 'beast' && !(block.id in tables.druidNoForm['all']) && block.cr in tables.druidCr
+      block.creatureType == 'beast' && !block.noForm && block.cr in tables.druidCr
         && tables.druidCr[block.cr] <= druidFormRank(level) && (block.fly == 0 || level >= 8)
   druidInGrove:
     doc: Whether a creature stands in a Nature's Sanctuary centred on `centre`.
@@ -78,7 +77,7 @@ globals:
 kinds:
   creature:
     fields:
-      druidLevel: { type: int, default: 0 }
+      ownDruidLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       druidOrder: { type: druidOrderKind, default: none }
       druidFury: { type: druidFuryKind, default: none }
       druidPath: { type: druidPathKind, default: none }
@@ -92,33 +91,34 @@ kinds:
       druidGrove: { type: list<cell>, default: [], carry: true, doc: The centre of its Nature's Sanctuary. }
       druidGroveLeft: { type: int, default: 0, carry: true }
     derived:
-      classLevels: { sources: { druid: "c == 'druid' ? self.druidLevel : 0" } }
+      druidLevel: { type: int, value: "self.featureless ? 0 : self.ownDruidLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { druid: "c == 'druid' ? self.ownDruidLevel : 0" } }
       classHitDie: { sources: { druid: "c == 'druid' ? 8 : 0" } }
       classPrimary: { sources: { druid: "c == 'druid' && self.ability['wis'] >= 13" } }
-      casterLevel: { sources: { druid: self.druidLevel } }
+      casterLevel: { sources: { druid: self.ownDruidLevel } }
       prepareLevel:
         sources:
           druid: >-
-            s == 'druid' || (s == 'druidLand' && self.druidPath == 'land') ? min(9, ceilDiv(self.druidLevel, 2)) : 0
+            s == 'druid' || (s == 'druidLand' && self.druidPath == 'land') ? min(9, ceilDiv(self.ownDruidLevel, 2)) : 0
       prepareMax:
         sources:
           druid: >-
-            s == 'druid' ? tables.druidPrepared[string(self.druidLevel)]
+            s == 'druid' ? tables.druidPrepared[string(self.ownDruidLevel)]
               : s == 'druidLand' && self.druidPath == 'land'
-                ? all.spell.filter(sp, sp.level > 0 && sp.id in druidCircleIds(self.druidLand, self.druidLevel)).size() : 0
+                ? all.spell.filter(sp, sp.level > 0 && sp.id in druidCircleIds(self.druidLand, self.ownDruidLevel)).size() : 0
       cantripMax:
         sources:
           druid: >-
-            s == 'druid' && self.druidLevel > 0 ? tables.druidCantrips[string(self.druidLevel)] + (self.druidOrder == 'magician' ? 1 : 0)
+            s == 'druid' && self.ownDruidLevel > 0 ? tables.druidCantrips[string(self.ownDruidLevel)] + (self.druidOrder == 'magician' ? 1 : 0)
               : s == 'druidLand' && self.druidPath == 'land'
-                ? all.spell.filter(sp, sp.level == 0 && sp.id in druidCircleIds(self.druidLand, self.druidLevel)).size() : 0
-      longSwaps: { sources: { druid: "s == 'druid' && self.druidLevel > 0 ? 99 : 0" } }
+                ? all.spell.filter(sp, sp.level == 0 && sp.id in druidCircleIds(self.druidLand, self.ownDruidLevel)).size() : 0
+      longSwaps: { sources: { druid: "s == 'druid' && self.ownDruidLevel > 0 ? 99 : 0" } }
       # Potent Spellcasting's range from level 15.
       fitsSpells: { sources: { druid: "self.druidFury == 'spellcasting' && self.druidLevel >= 15" } }
       cantripsReach:
         sources:
           druid: "(s == 'druid' || s == 'druidLand') && self.druidFury == 'spellcasting' && self.druidLevel >= 15 ? 300 : 0"
-      shapesSpells: { sources: { druid: "self.druidFury == 'spellcasting'" } }
+      shapesSpells: { sources: { druid: "self.druidFury == 'spellcasting' && !self.featureless" } }
       castsShaped:
         sources:
           druid: "self.druidLevel >= 18 && self.wears.exists(f, f.keeps == 'wildShape')"
@@ -141,8 +141,8 @@ kinds:
               && druidInGrove(self, d.druidGrove[0]) && string(t) in tables.druidWard[string(d.druidLand)])
       swaysAttacks: { sources: { druid: "game.druidGroves > 0" } }
     checks:
-      - { that: "self.knownForms.size() <= druidFormsMax(self.druidLevel)", message: a Druid knows no more forms than its level gives }
-      - that: "all.statBlock.filter(b, b.id in self.knownForms).all(b, druidBeast(b, self.druidLevel))"
+      - { that: "self.knownForms.size() <= druidFormsMax(self.ownDruidLevel)", message: a Druid knows no more forms than its level gives }
+      - that: "all.statBlock.filter(b, b.id in self.knownForms).all(b, druidBeast(b, self.ownDruidLevel))"
         message: a form is a Beast within the Challenge Rating of its level, with no Fly Speed before level 8
 
 reports:
@@ -164,7 +164,7 @@ reactions:
     doc: A level of Druid.
     when: "cls == 'druid'"
     do:
-      - set: { creature.druidLevel: level }
+      - set: { creature.ownDruidLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting
@@ -261,7 +261,7 @@ reactions:
             with: { creature: creature, category: "'any'" }
 
   - on: creature.told
-    doc: The forms it may take.
+    doc: The forms it may take. One with no room for it where it is isn't among them.
     when: "who.druidLevel >= 2"
     do:
       - observe:
@@ -269,7 +269,7 @@ reactions:
           report: druidForms
           key: "'forms'"
           with:
-            forms: "all.statBlock.filter(b, b.id in who.knownForms).map(b, b.id)"
+            forms: "who.noShift ? [] : all.statBlock.filter(b, b.id in who.knownForms && hasRoom(who, b)).map(b, b.id)"
             wild: "who.wears.exists(f, f.keeps == 'wildShape')"
       - observe:
           to: who
@@ -363,14 +363,14 @@ reactions:
   - on: spell.rolled
     doc: Potent Spellcasting.
     when: >-
-      caster.druidFury == 'spellcasting' && !heals && spell.level == 0 && dice.size() > 0
+      caster.druidFury == 'spellcasting' && !caster.featureless && !heals && spell.level == 0 && dice.size() > 0
         && caster.castFrom in ['druid', 'druidLand']
     do:
       - let: { bonus: "bonus + max(0, caster.mod['wis'])" }
   - on: blow.landed
     doc: Primal Strike.
     when: >-
-      attacker.druidFury == 'strike' && attacker.acting && !attacker.druidStruck && !target.defeated
+      attacker.druidFury == 'strike' && !attacker.featureless && attacker.acting && !attacker.druidStruck && !target.defeated
         && (form == 'weapon' || (form == 'statBlock' && attacker.wears.exists(f, f.keeps == 'wildShape')))
     do:
       - prompt:
@@ -389,7 +389,7 @@ reactions:
 
   # Primal Order: the Magician's checks.
   - on: d20.prepare
-    when: "roller.druidOrder == 'magician' && test == 'check' && ability == 'int' && skills.exists(s, s in ['arcana', 'nature'])"
+    when: "roller.druidOrder == 'magician' && !roller.featureless && test == 'check' && ability == 'int' && skills.exists(s, s in ['arcana', 'nature'])"
     do:
       - let: { bonus: "bonus + max(1, roller.mod['wis'])" }
 
@@ -779,16 +779,19 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
-      - call: spendFeature
-        with: { creature: actor, feature: "'wildShape'" }
       - each: block
         in: "all.statBlock.filter(b, b.id == form)"
         do:
           - call: takeShape
             with: { creature: actor, form: block, keeps: "'wildShape'", temporary: actor.druidLevel, lasts: "actor.druidLevel * 1800" }
-          - call: dressForm
-            with: { creature: actor }
+            as: { taken: taken }
+          - if: taken
+            then:
+              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: spendFeature
+                with: { creature: actor, feature: "'wildShape'" }
+              - call: dressForm
+                with: { creature: actor }
       - call: refresh
         with: { who: actor }
 

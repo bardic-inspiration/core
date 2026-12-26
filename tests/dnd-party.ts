@@ -65,7 +65,7 @@ export function built(library: Library, cls: Cls, level: number): ExportDoc {
     entities: [...catalogues, { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
   });
   const match = finish(new Match(reg, loadScenario(reg, doc, { content: library }), 1), PRESETS[cls], level);
-  expect((match.state.entities.hero.fields as Record<string, any>)[`${cls}Level`]).toBe(level);
+  expect((match.state.entities.hero.fields as Record<string, any>)[`own${cls[0].toUpperCase()}${cls.slice(1)}Level`]).toBe(level);
   return exportEntities(match, ['hero']);
 }
 

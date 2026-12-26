@@ -25,7 +25,7 @@ const HOLD = spell('grip', { dice: 0, save: 'wis', applies: 'paralyzed', concent
 
 /** A Sorcerer of a level: Charisma 16, so +3. */
 const sorcerer = (level: number, more: Record<string, unknown> = {}) => ({
-  sorcererLevel: level, classOrder: ['sorcerer'], hpBase: 4 * level + 2, hitDice: level,
+  ownSorcererLevel: level, classOrder: ['sorcerer'], hpBase: 4 * level + 2, hitDice: level,
   castingAs: { sorcerer: 'cha' }, sourceClass: { sorcerer: 'sorcerer' }, ability: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 16 },
   statedAc: 0, ...more,
 });
@@ -412,7 +412,7 @@ describe('making a Sorcerer', () => {
   it('has its traits and level 1 features from the preset', () => {
     const made = preset(1);
     const one = hero(made);
-    expect([one.sorcererLevel, one.saves, one.weaponTraining, one.armorTraining]).toEqual([1, ['con', 'cha'], ['simple'], []]);
+    expect([one.ownSorcererLevel, one.saves, one.weaponTraining, one.armorTraining]).toEqual([1, ['con', 'cha'], ['simple'], []]);
     expect(one.skills).toEqual(expect.arrayContaining(['arcana', 'persuasion']));
     // Four cantrips and two spells.
     expect(one.preparedBy.sorcerer.length).toBe(6);
@@ -431,7 +431,7 @@ describe('making a Sorcerer', () => {
   // One case a level, so that each is timed by itself.
   it.each([[1, 1], [3, 2], [6, 3], [10, 4], [17, 5], [20, 6]])('is built by random choices to level %i, passes every check, and imports', (level, seed) => {
     const made = match(level, Array.from({ length: level }, () => ['takeClass', { cls: 'sorcerer' }] as Pick), seed);
-    expect(hero(made).sorcererLevel).toBe(level);
+    expect(hero(made).ownSorcererLevel).toBe(level);
     expect(imports(made)).toBe('');
   });
 
@@ -455,7 +455,7 @@ describe('making a Sorcerer', () => {
   });
 
   it('takes a feat at levels 4, 8, 12, 16 and 19', () => {
-    expect([3, 4, 19].map((level) => hero(offered_(level).built).feats.length)).toEqual([1, 2, 6]);
+    expect([3, 4, 19].map((level) => hero(offered_(level).built).ownFeats.length)).toEqual([1, 2, 6]);
   });
 
   it('gives its Hit Die and level 1 features to one that multiclasses, and no proficiencies', () => {
@@ -475,7 +475,7 @@ describe('making a Sorcerer', () => {
       ['takeClass', { cls: 'adept' }], ['takeClass', { cls: 'sorcerer' }],
     ]);
     const one = hero(made);
-    expect([one.classOrder, one.saves, one.sorcererLevel]).toEqual([['adept', 'sorcerer'], ['str', 'con'], 1]);
+    expect([one.classOrder, one.saves, one.ownSorcererLevel]).toEqual([['adept', 'sorcerer'], ['str', 'con'], 1]);
     expect(one.preparedBy.sorcerer.length).toBeGreaterThan(0);
     expect(value(made, 'hero', "classHitDie['sorcerer']")).toBe(6);
   });

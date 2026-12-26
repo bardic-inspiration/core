@@ -90,6 +90,9 @@ modules:
 
   - wizard
 
+  # After every class.
+  - forms
+
   - monsters
 
   - wonders

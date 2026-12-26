@@ -1177,11 +1177,11 @@ reactions:
           - withdraw: { to: who, report: granted, key: "'mine'" }
 
   - on: creature.told
-    when: "who.knows.exists(s, s.id == 'find-familiar')"
+    when: "!who.formMute && who.knows.exists(s, s.id == 'find-familiar')"
     do:
       - observe: { to: who, report: beasts, key: "'beasts'", with: { forms: "all.statBlock.filter(b, b.creatureType == 'beast' && b.cr == '0').map(b, b.id)" } }
   - on: creature.told
-    when: "who.knows.exists(s, s.id == 'create-undead')"
+    when: "!who.formMute && who.knows.exists(s, s.id == 'create-undead')"
     do:
       - observe: { to: who, report: corpses, key: "'corpses'", with: { ids: "all.creature.filter(c, corpseFor(who, c)).map(c, c.id)" } }
   - on: creature.summoned

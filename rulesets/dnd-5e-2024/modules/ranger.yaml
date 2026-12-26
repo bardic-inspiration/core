@@ -43,7 +43,7 @@ kinds:
   creature:
     fields:
       # Its level in the class, and what it chose. Those a rest changes say `carry`.
-      rangerLevel: { type: int, default: 0 }
+      ownRangerLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       rangerQuick: { type: bool, default: false, doc: Its level 1 choices were made by the preset. }
       rangerDruidic: { type: bool, default: false, doc: It took Druidic Warrior in place of a Fighting Style feat. }
       rangerPrey: { type: rangerPreyKind, default: none, carry: true, doc: Its Hunter's Prey option. }
@@ -56,14 +56,15 @@ kinds:
       hitBy: { type: "list<string>", default: [], carry: true, doc: "Those that have hit it, for Multiattack Defense." }
       rangerWards: { type: "list<damageType>", default: [], carry: true, doc: The damage types Superior Hunter's Defense holds off. }
     derived:
-      classLevels: { sources: { ranger: "c == 'ranger' ? self.rangerLevel : 0" } }
+      rangerLevel: { type: int, value: "self.featureless ? 0 : self.ownRangerLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { ranger: "c == 'ranger' ? self.ownRangerLevel : 0" } }
       classHitDie: { sources: { ranger: "c == 'ranger' ? 10 : 0" } }
       classPrimary: { sources: { ranger: "c == 'ranger' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
-      halfCasterLevel: { sources: { ranger: self.rangerLevel } }
-      prepareLevel: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? min(5, ceilDiv(self.rangerLevel, 4)) : 0" } }
-      prepareMax: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? tables.rangerPrepared[string(self.rangerLevel)] : 0" } }
-      longSwaps: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? 1 : 0" } }
-      masteryMax: { sources: { ranger: "c == 'ranger' && self.rangerLevel > 0 ? 2 : 0" } }
+      halfCasterLevel: { sources: { ranger: self.ownRangerLevel } }
+      prepareLevel: { sources: { ranger: "s == 'ranger' && self.ownRangerLevel > 0 ? min(5, ceilDiv(self.ownRangerLevel, 4)) : 0" } }
+      prepareMax: { sources: { ranger: "s == 'ranger' && self.ownRangerLevel > 0 ? tables.rangerPrepared[string(self.ownRangerLevel)] : 0" } }
+      longSwaps: { sources: { ranger: "s == 'ranger' && self.ownRangerLevel > 0 ? 1 : 0" } }
+      masteryMax: { sources: { ranger: "c == 'ranger' && self.ownRangerLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { ranger: "c == 'ranger' ? 99 : 0" } }
       featureUses:
         sources:
@@ -78,13 +79,13 @@ kinds:
       # Feral Senses.
       ownBlindsight: { sources: { ranger: "self.rangerLevel >= 18 ? 30 : 0" } }
       # Colossus Slayer, Horde Breaker, Defensive Tactics and Superior Hunter's Defense.
-      addsToHits: { sources: { ranger: "self.rangerPrey == 'colossus' && !self.preySlain" } }
-      followsAttacks: { sources: { ranger: "self.rangerPrey == 'horde' && !self.hordeBroken && self.acting" } }
-      swaysAttacks: { sources: { ranger: "self.rangerTactic != 'none'" } }
+      addsToHits: { sources: { ranger: "self.rangerPrey == 'colossus' && !self.featureless && !self.preySlain" } }
+      followsAttacks: { sources: { ranger: "self.rangerPrey == 'horde' && !self.featureless && !self.hordeBroken && self.acting" } }
+      swaysAttacks: { sources: { ranger: "self.rangerTactic != 'none' && !self.featureless" } }
       resisting: { sources: { ranger: "self.rangerWards.size() > 0 && t in self.rangerWards" } }
     checks:
-      - { that: "self.rangerPrey == 'none' || self.rangerLevel >= 3", message: a Hunter's Prey option is a Ranger's from level 3 }
-      - { that: "self.rangerTactic == 'none' || self.rangerLevel >= 7", message: a Defensive Tactics option is a Ranger's from level 7 }
+      - { that: "self.rangerPrey == 'none' || self.ownRangerLevel >= 3", message: a Hunter's Prey option is a Ranger's from level 3 }
+      - { that: "self.rangerTactic == 'none' || self.ownRangerLevel >= 7", message: a Defensive Tactics option is a Ranger's from level 7 }
   ongoing:
     fields:
       quarryFell: { type: bool, default: false, carry: true, doc: The creature its Hunter's Mark was on has dropped to 0 Hit Points. }
@@ -124,7 +125,7 @@ reactions:
     doc: A level of Ranger. The level is set first, then what that level brings.
     when: "cls == 'ranger'"
     do:
-      - set: { creature.rangerLevel: level }
+      - set: { creature.ownRangerLevel: level }
       - let: { quick: "level == 1 && creature.rangerQuick" }
       - if: "level == 1 && first"
         then:
@@ -300,7 +301,7 @@ reactions:
   - on: attack.prepare
     doc: Escape the Horde and Multiattack Defense.
     when: >-
-      (target.rangerTactic == 'escape' && opportunity) || (target.rangerTactic == 'defense' && attacker.id in target.hitBy)
+      target.rangerLevel >= 7 && ((target.rangerTactic == 'escape' && opportunity) || (target.rangerTactic == 'defense' && attacker.id in target.hitBy))
     do:
       - let: { disadvantage: true }
   - on: attack.rolled
@@ -317,7 +318,7 @@ reactions:
 
   - on: blow.dealing
     doc: Colossus Slayer.
-    when: "attacker.rangerPrey == 'colossus' && !attacker.preySlain && form == 'weapon' && target.hp < target.hpMax"
+    when: "attacker.rangerPrey == 'colossus' && !attacker.featureless && !attacker.preySlain && form == 'weapon' && target.hp < target.hpMax"
     do:
       - roll: { as: felled, n: "critical ? 2 : 1", d: 8 }
       - let: { amount: "amount + felled" }
@@ -370,7 +371,7 @@ reactions:
 
   - on: attack.over
     doc: Horde Breaker, another attack with the same weapon against a creature beside the first.
-    when: "attacker.rangerPrey == 'horde' && !attacker.hordeBroken && attacker.acting && form == 'weapon' && !attacker.defeated"
+    when: "attacker.rangerPrey == 'horde' && !attacker.featureless && !attacker.hordeBroken && attacker.acting && form == 'weapon' && !attacker.defeated"
     do:
       - each: weapon
         in: "attacker.wields.filter(w, w.id == using && !('loading' in w.properties) && (w.ammunition == 'none' || attacker.ammo[w.ammunition] > 0))"

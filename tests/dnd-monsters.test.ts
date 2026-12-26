@@ -546,7 +546,7 @@ describe('Damage Absorption and Immutable Form', () => {
 
   it("can't be shape-shifted", () => {
     const match = party(['polymorph'], [{ id: 'b', side: 'blue', at: at(6), fields: { statBlock: ['iron-golem-stats'] } }], { rolls: [1] });
-    cast(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
+    cast(match, 'a', 'castShape', { spell: 'polymorph', target: 'b' });
     expect([signals(match, 'save.rolled').length, value(match, 'b', 'shaped')]).toEqual([1, false]);
   });
 });

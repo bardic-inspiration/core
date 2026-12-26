@@ -155,13 +155,13 @@ kinds:
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.statedAc" }
       # A form merges what is worn, except for what it wears itself.
       suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed) && (!self.shaped || a.id in self.wears[0].worn))" }
-      shieldHeld: { type: bool, value: "!self.shaped && self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed))" }
+      shieldHeld: { type: bool, value: "self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed) && (!self.shaped || a.id in self.wears[0].worn))" }
       bare:
         type: bool
         doc: >-
-          It wears no armor and has the use of its class features, as an Unarmored Defense asks. One Polymorphed has not,
-          and one with a published Armor Class has no use for it.
-        value: "self.ownAc == 0 && !self.polymorphed && self.suit.size() == 0"
+          It wears no armor and has the use of its class features, as an Unarmored Defense asks. One in a form that
+          keeps none of those has not, and one with a published Armor Class has no use for it.
+        value: "self.ownAc == 0 && !self.featureless && self.suit.size() == 0"
       attuneMax: { type: int, combine: max, sources: { everyone: "3" }, doc: "How many items it can be attuned to. A module that raises it adds a source." }
       savesCharges: { type: bool, combine: any, sources: { none: "false" }, doc: "It may use an item without spending the charges. A module that lets it adds a source, and reacts to `charges.spending`." }
       masteryMax:
@@ -186,7 +186,7 @@ kinds:
         type: list<string>
         doc: "The ids of the weapons whose mastery property it can use: every one of a kind it has mastered, a magic one among them."
         value: >-
-          self.masteredBy.size() == 0 && self.mastered.size() == 0 ? []
+          self.featureless || (self.masteredBy.size() == 0 && self.mastered.size() == 0) ? []
             : all.weapon.filter(w, w.id in self.mastered || w.sort in self.mastered
               || self.masteredBy.exists(k, w.sort in self.masteredBy[k])).map(w, w.id)
       hands: { type: int, value: "self.wields.size() + self.extra.size() - self.stowed.size()", doc: How many weapons its hands hold. }

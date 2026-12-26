@@ -157,7 +157,7 @@ describe('knocking out', () => {
   });
   it('is offered for the damage a feature adds to a melee hit', () => {
     const match = table([
-      { id: 'a', side: 'red', wields: ['club'], fields: { classOrder: ['cleric'], clericLevel: 7, blessedStrikes: 'strike', statedAc: 0 } },
+      { id: 'a', side: 'red', wields: ['club'], fields: { classOrder: ['cleric'], ownClericLevel: 7, blessedStrikes: 'strike', statedAc: 0 } },
       { id: 'b', side: 'blue', fields: { hp: 6 } },
     ], { rolls: [15, 1, 8] });
     act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
@@ -166,7 +166,7 @@ describe('knocking out', () => {
     expect([fields(match, 'b').hp, has(match, 'b', 'unconscious')]).toEqual([1, true]);
   });
   it('is offered for what a species adds to a melee hit', () => {
-    const match = table([{ id: 'a', side: 'red', wields: ['club'], fields: { species: 'goliath', lineage: 'fire' } }, { id: 'b', side: 'blue', fields: { hp: 6 } }], { rolls: [15, 1, 9] });
+    const match = table([{ id: 'a', side: 'red', wields: ['club'], fields: { ownSpecies: 'goliath', lineage: 'fire' } }, { id: 'b', side: 'blue', fields: { hp: 6 } }], { rolls: [15, 1, 9] });
     act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
     act(match, 'a', 'useGiant');
     expect(offers(match)).toContain('knockOutBlow');
@@ -220,7 +220,7 @@ describe('beginning a Concentration spell', () => {
 describe('Sleep', () => {
   it('leaves an elf its Concentration, and asks it for no save', () => {
     const veil = spell('veil', { form: 'bestow', reach: 'self', concentration: true, lasts: 60, dice: 0 });
-    for (const proof of [{ species: 'elf' }, { tags: ['elf'] }, { conditionImmunities: ['exhaustion'] }]) {
+    for (const proof of [{ ownSpecies: 'elf' }, { tags: ['elf'] }, { conditionImmunities: ['exhaustion'] }]) {
       const match = duel(['sleep'], [1], { knows: ['veil'], fields: { castsAs: 3, ...proof } }, {}, { initiative: [1, 20], entities: [veil] });
       act(match, 'b', 'cast', { spell: 'veil', target: 'b' });
       passTurn(match, 'b');
@@ -263,7 +263,7 @@ describe('Disciplined Survivor on a Death Saving Throw', () => {
   const dying = (level: number, rolls: number[]) => {
     const match = table([
       { id: 'b', side: 'blue', at: [6, 2] },
-      { id: 'a', side: 'red', at: [1, 2], has: 'unconscious', fields: { classOrder: ['monk'], monkLevel: level, monkPath: 'openHand', hitDice: level, hpBase: 60, hp: 0, statedAc: 0 } },
+      { id: 'a', side: 'red', at: [1, 2], has: 'unconscious', fields: { classOrder: ['monk'], ownMonkLevel: level, monkPath: 'openHand', hitDice: level, hpBase: 60, hp: 0, statedAc: 0 } },
     ], { initiative: [20, 1, 1], rolls });
     // Uncanny Metabolism, which it lets pass.
     act(match, 'a', 'holdReaction');

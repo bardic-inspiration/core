@@ -86,7 +86,7 @@ describe('Command', () => {
 describe('Mindless Rage', () => {
   it('goes on through a Hypnotic Pattern', () => {
     const match = table([
-      { id: 'b', side: 'blue', at: [6, 2], fields: { barbarianLevel: 6, classOrder: ['barbarian'], hpBase: 60, hitDice: 6 } },
+      { id: 'b', side: 'blue', at: [6, 2], fields: { ownBarbarianLevel: 6, classOrder: ['barbarian'], hpBase: 60, hitDice: 6 } },
       { id: 'a', side: 'red', at: [1, 2], knows: ['hypnotic-pattern'], fields: { castsAs: 5, noMaterial: true } },
     ], { initiative: [20, 1], rolls: [1], entities: spellEntities(['hypnotic-pattern']) });
     act(match, 'b', 'rage');
@@ -99,7 +99,7 @@ describe('Mindless Rage', () => {
 
 describe('what ends a condition', () => {
   it('ends what hung on it: Self-Restoration frees a Monk of all of Hypnotic Pattern', () => {
-    const match = duel(['hypnotic-pattern'], [1], { fields: { monkLevel: 10, classOrder: ['monk'], monkPath: 'openHand', hpBase: 60, hitDice: 10, ability: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 } } });
+    const match = duel(['hypnotic-pattern'], [1], { fields: { ownMonkLevel: 10, classOrder: ['monk'], monkPath: 'openHand', hpBase: 60, hitDice: 10, ability: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 } } });
     mark(match, 'hypnotic-pattern');
     act(match, 'a', 'endTurn');
     choose(match, 'b', 'monkRestore', { condition: 'charmed' });
