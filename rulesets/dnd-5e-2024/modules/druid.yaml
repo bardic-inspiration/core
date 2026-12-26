@@ -875,7 +875,7 @@ intents:
     params:
       mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
     gate: >-
-      cel.bind(me, reports.me[0].fields, me.able && me.action > 0
+      cel.bind(me, reports.me[0].fields, me.able && me.magic && me.action > 0
         && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
         && (mark == reports.known[0].fields.self || reports.contact.exists(c, c.key == mark && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 60)))
     effects:
@@ -961,7 +961,7 @@ intents:
     params:
       mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
     gate: >-
-      cel.bind(me, reports.me[0].fields, me.able && me.action > 0 && reports.druidState.exists(r, r.fields.grove)
+      cel.bind(me, reports.me[0].fields, me.able && me.magic && me.action > 0 && reports.druidState.exists(r, r.fields.grove)
         && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
         && (mark == reports.known[0].fields.self || reports.contact.exists(c, c.key == mark && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 120)))
     effects:

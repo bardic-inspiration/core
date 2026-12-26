@@ -1233,7 +1233,7 @@ intents:
     actor: creature
     params:
       named: { type: string, contact: contact, in: "reports.pact.exists(r, 'giftOfTheProtectors' in r.fields.has) ? reports.contact.map(c, c.key) : []" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: one
         in: "targets(named).filter(c, c.protector == actor.id)"

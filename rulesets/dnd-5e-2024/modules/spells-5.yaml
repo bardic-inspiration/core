@@ -349,7 +349,7 @@ reactions:
       - each: work
         in: >-
           all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
-            && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))
+            && takesIn(w, creature))
         do:
           - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
           - call: harm
@@ -490,7 +490,7 @@ reactions:
     when: "damageType == 'fire' && game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.burns && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))"
+        in: "all.ongoing.filter(w, w.placed && w.spell.burns && takesIn(w, target))"
         do:
           - set: { work.ablaze: "work.ablaze + [target.pos].filter(p, !(p in work.ablaze))" }
 

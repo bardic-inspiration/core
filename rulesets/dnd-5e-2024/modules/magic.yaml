@@ -63,6 +63,16 @@ functions:
     params: { work: ongoing }
     type: int
     value: "work.spell.screens < 0 ? -1 : work.spell.screens + work.spell.screensPerLevel * max(0, work.level - work.spell.level)"
+  castPoint:
+    doc: The cell a lasting spell was cast from.
+    params: { work: ongoing }
+    type: cell
+    value: "work.castAt.size() > 0 ? work.castAt[0] : work.caster.pos"
+  wary:
+    doc: Whether anything may screen a creature from a spell, so that `spell.touching` is to be asked.
+    params: { caster: creature, target: creature }
+    type: bool
+    value: "game.screens > 0 || game.spellWards > 0 || parted(caster, target)"
   spanOf:
     doc: "The seconds a spell lasts when cast with a slot of `level`, or 0 for one that time doesn't end."
     params: { spell: spell, level: int }
@@ -369,7 +379,8 @@ functions:
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
-  spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
+  spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, and walls that no spell passes, so that `spell.touching` is asked about each." }
+  screens: { type: int, default: 0, doc: "How many areas that screen out spells are up, so that `spell.touching` is asked." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
   lendsLong: { type: bool, default: false, doc: "The spell being lent takes its casting time of a minute or more, as from a scroll." }
 
@@ -609,6 +620,9 @@ kinds:
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
+      nullifies: { type: bool, default: false, public: true, doc: No magic works within its area. }
+      defiesNull: { type: bool, default: false, public: true, doc: "It works where no magic does." }
+      instant: { type: bool, default: false, public: true, doc: "Its duration is Instantaneous: what lasts of it is no ongoing spell, so nothing dispels or suppresses it." }
       screensPerLevel: { type: int, default: 0, public: true, doc: Levels more that it screens out for each slot level above the spell's. }
       screensUnseen: { type: bool, default: false, public: true, doc: "Nothing shows of its area as it screens a spell out, so the caster of that one can't tell what stopped it." }
       seenOnly: { type: bool, default: false, public: true, doc: Its area takes only those who can see where it is. }
@@ -699,6 +713,7 @@ kinds:
       poses: { type: list<creatureType>, default: [], doc: "The creature type magic takes what it is on for, or none." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
+      suppressible: { sources: { spell: "self.upheldBy.exists(w, !w.spell.instant && !w.spell.defiesNull)" } }
 
   item:
     fields:
@@ -725,6 +740,7 @@ kinds:
       castMod: { type: int, default: -99 }
       castTier: { type: int, default: 0 }
       castFrom: { type: string, default: "", doc: What its caster cast it from. }
+      castAt: { type: list<cell>, default: [], doc: The cell it was cast from. }
       castRange: { type: int, default: -1, carry: true, doc: "The feet it was cast across, where a feature changed them, or -1." }
       casting: { type: bool, default: false, carry: true, doc: It is still being cast. }
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
@@ -740,6 +756,7 @@ kinds:
       castHinders: { type: list<string>, default: [], carry: true }
       castTurns: { type: list<damageType>, default: [], carry: true }
     derived:
+      quelled: { type: bool, combine: any, sources: { none: "false" }, doc: "It comes from its caster, and where its caster is no magic works, so it does nothing." }
       steady: { type: bool, combine: any, sources: { none: "false" }, doc: "Damage can't break its caster's Concentration on it." }
       eased: { type: bool, combine: any, sources: { none: "false" }, doc: "Its caster has Advantage on saves to keep its Concentration on it." }
       spellAttack:
@@ -858,11 +875,11 @@ signals:
     returns: { stopped: bool }
     doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
   spell.touching:
-    params: { caster: creature, spell: spell, level: int, target: creature }
+    params: { caster: creature, spell: spell, level: int, target: creature, from: cell, side: int, origin: cell }
     returns: { blocked: bool, shows: wardShow }
     doc: >-
-      A spell is about to affect a creature while some area screens spells out. `shows` is what its caster can tell of what
-      blocks it.
+      A spell is about to affect a creature while something screens spells out. It was cast from the space of `side`
+      squares at `from`, and comes to the creature from `origin`, the point of an area. `shows` is what its caster can tell of what blocks it.
   spell.reaching:
     params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
     returns: { stopped: bool, back: bool, shows: wardShow }
@@ -950,6 +967,14 @@ signals:
     doc: A lasting spell is about to end, with what it keeps up still in place.
 
 reactions:
+  - on: spell.placed
+    when: "spell.screens >= 0"
+    do:
+      - set: { game.screens: "game.screens + 1" }
+  - on: spell.ended
+    when: "spell.screens >= 0 && work.placed"
+    do:
+      - set: { game.screens: "max(0, game.screens - 1)" }
   - on: turn.start
     doc: One spell slot per turn, whoever's turn it is.
     do:
@@ -1274,6 +1299,7 @@ procedures:
                 castMod: caster.castMod
                 castTier: caster.castTier
                 castFrom: caster.castFrom
+                castAt: "[spotOf(caster)]"
           - if: "caster.castRange >= 0"
             then:
               - set: { work.castRange: caster.castRange }
@@ -1988,16 +2014,10 @@ procedures:
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
           - let: { take: true }
-          - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
-            then:
-              - emit: spell.touching
-                with: { caster: caster, spell: spell, level: level, target: caught, blocked: false, shows: "'unseen'" }
-                as: { shut: blocked, shown: shows }
-              - let: { take: "!shut" }
-              - if: shut
-                then:
-                  - call: tellStopped
-                    with: { caster: caster, spell: spell, level: level, target: caught, shows: shown }
+          - call: touch
+            with: { caster: caster, spell: spell, level: level, target: caught, from: spotOf(caster), side: spotTakes(caster), origin: spot }
+            as: { shut: stopped }
+          - let: { take: "!shut" }
           # It is asked only about those it knows of, so the question gives no one away.
           # A spell that takes only so many takes none its caster doesn't know of.
           - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
@@ -2068,16 +2088,49 @@ procedures:
         with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false, shows: "'unseen'" }
         as: { no: stopped, turned: back, shown: shows }
       - let: { struck: "turned ? caster : target", stopped: no, ward: shown }
-      - if: "!stopped && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
+      - if: "!stopped && wary(caster, target)"
         then:
           - emit: spell.touching
-            with: { caster: caster, spell: spell, level: level, target: target, blocked: false, shows: ward }
+            with: { caster: caster, spell: spell, level: level, target: target, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster), blocked: false, shows: ward }
             as: { shut: blocked, seen: shows }
           - let: { stopped: shut, ward: seen }
       - if: "stopped || turned"
         then:
           - call: tellStopped
             with: { caster: caster, spell: spell, level: level, target: target, shows: ward }
+
+  touch:
+    doc: >-
+      Whether something screens a creature from a spell cast from the space of `side` squares at `from`, which comes to it from
+      `origin`, and tells the caster so. `reach` asks it of what a casting is aimed at. Whatever else a spell affects asks here: those in its area,
+      those it goes on to, and those a lasting one meets later.
+    params: { caster: creature, spell: spell, level: int, target: creature, from: cell, side: int, origin: cell }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: false }
+      - if: "wary(caster, target)"
+        then:
+          - emit: spell.touching
+            with: { caster: caster, spell: spell, level: level, target: target, from: from, side: side, origin: origin, blocked: false, shows: "'unseen'" }
+            as: { shut: blocked, shown: shows }
+          - let: { stopped: shut }
+          - if: shut
+            then:
+              - call: tellStopped
+                with: { caster: caster, spell: spell, level: level, target: target, shows: shown }
+
+  meet:
+    doc: Whether something screens a creature from what a lasting spell now does to it, or the spell does nothing where its caster is.
+    params: { work: ongoing, target: creature }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: work.quelled }
+      - if: "!stopped"
+        then:
+          - call: touch
+            with: { caster: work.caster, spell: work.spell, level: work.level, target: target, from: castPoint(work), side: work.caster.takes, origin: target.pos }
+            as: { shut: stopped }
+          - let: { stopped: shut }
 
   tellStopped:
     doc: >-
@@ -2485,7 +2538,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.casting).map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work

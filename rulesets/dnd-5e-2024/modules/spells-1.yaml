@@ -488,9 +488,19 @@ reactions:
       - each: struck
         in: "all.creature.filter(c, c.id in chosen && !c.defeated)"
         do:
-          - call: strikeSave
-            with: { caster: caster, spell: spell, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
-            as: { saved: saved }
+          # `target` was asked about as it was aimed at. The bolts leap on from there.
+          - let: { shut: false }
+          - if: "struck.id != target.id"
+            then:
+              - call: touch
+                with: { caster: caster, spell: spell, level: level, target: struck, from: spotOf(caster), side: spotTakes(caster), origin: target.pos }
+                as: { kept: stopped }
+              - let: { shut: kept }
+          - if: "!shut"
+            then:
+              - call: strikeSave
+                with: { caster: caster, spell: spell, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
+                as: { saved: saved }
 
   # Chromatic Orb: rolled die by die, so that a matching pair can leap.
   - on: spell.aimed
@@ -684,7 +694,7 @@ intents:
         in: >-
           reports.stormAt.size() == 0 ? [] : cel.bind(at, reports.stormAt[0].fields.at,
             reports.contact.filter(c, max(abs(c.fields.pos.x - at.x), abs(c.fields.pos.y - at.y)) * 5 <= 60).map(c, c.key))
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work

@@ -46,7 +46,7 @@ entries:
     fields: {classes: [druid], name: Antilife Shell, level: 5, school: abjuration, form: special, size: 10, barsLiving: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
   antimagic-field:
     kind: spell
-    fields: {classes: [cleric, wizard], name: Antimagic Field, level: 8, school: abjuration, form: special, size: 10, material: true, nullifies: true, screens: 9, screensUnseen: true, undispellable: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
+    fields: {classes: [cleric, wizard], name: Antimagic Field, level: 8, school: abjuration, form: special, size: 10, material: true, nullifies: true, screens: 9, screensUnseen: true, undispellable: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true, defiesNull: true}
   antipathy-sympathy:
     kind: spell
     fields: {classes: [bard, druid, wizard], name: Antipathy/Sympathy, level: 8, school: enchantment, form: special, options: [antipathy, sympathy], range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
@@ -88,7 +88,7 @@ entries:
     fields: {classes: [cleric], name: Beacon of Hope, level: 3, school: abjuration, form: bestow, range: 30, targets: 20, advantageOn: [save], abilities: [wis], deathEdge: true, healsMax: true, concentration: true, lasts: 60}
   befuddlement:
     kind: spell
-    fields: {classes: [bard, druid, warlock, wizard], name: Befuddlement, level: 8, school: enchantment, form: save, range: 150, material: true, save: int, dice: 10, die: 12, damageType: psychic, half: true, mutes: true, monthly: true, lasts: 1000000000}
+    fields: {classes: [bard, druid, warlock, wizard], name: Befuddlement, level: 8, school: enchantment, form: save, range: 150, material: true, save: int, dice: 10, die: 12, damageType: psychic, half: true, mutes: true, monthly: true, lasts: 1000000000, instant: true, noMagic: true}
   bestow-curse:
     kind: spell
     fields: {classes: [bard, cleric, wizard], name: Bestow Curse, level: 3, school: necromancy, form: save, options: [bestow-curse-str, bestow-curse-dex, bestow-curse-con, bestow-curse-int, bestow-curse-wis, bestow-curse-cha, bestow-curse-attacks, bestow-curse-dodge, bestow-curse-damage], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}

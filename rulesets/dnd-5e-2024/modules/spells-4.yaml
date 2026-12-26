@@ -375,7 +375,7 @@ reactions:
     when: "attacker.effects.size() > 0 && afflictedBy(attacker, 'shillelagh')"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
+        in: "all.ongoing.filter(w, !w.quelled && w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
         do:
           - if: "attacker.wields.exists(w, w.id == weapon) && !(weapon in attacker.stowed)"
             then:

@@ -121,6 +121,11 @@ globals:
   spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
+  parted:
+    doc: Whether what encloses one of two creatures lets nothing pass between them.
+    params: { one: creature, other: creature }
+    type: bool
+    value: "one.id != other.id && (one.sealedIn || other.sealedIn)"
   allied:
     doc: "Party members, creatures on its side, and those it is said to count as allies."
     params: { one: creature, other: creature }
@@ -550,6 +555,7 @@ kinds:
         each: d
         value: "self.hitDicePool[d] - (string(d) in self.hitDiceSpentBy ? self.hitDiceSpentBy[string(d)] : 0)"
       breathSeconds: { type: int, combine: max, sources: { own: "max(30, (1 + self.mod['con']) * 60)" }, doc: "How long it holds its breath. A module whose creature holds it longer adds a source." }
+      sealedIn: { type: bool, combine: any, sources: { none: "false" }, doc: "Nothing passes between it and whatever is outside what encloses it. A module that shuts it in adds a source." }
       hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
@@ -595,6 +601,7 @@ kinds:
       urged: { type: string, default: "", doc: "A creature and skill it failed to Influence, for as long as this lasts." }
     derived:
       magical: { type: bool, combine: any, sources: { none: "false" }, doc: "A spell or other magic gives it. A module whose magic does adds a source." }
+      suppressible: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic goes on giving it, which where no magic works it stops doing for as long as that lasts. A module whose magic does adds a source." }
 
   shape:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
@@ -657,6 +664,9 @@ kinds:
 
 relations:
   affects: { from: effect, to: creature, inverse: effects, carry: true }
+  # An effect whose magic is suppressed is held here in place of `affects`, so that no rule that reads what is on a
+  # creature finds it. `suppress` and `unsuppress` move it.
+  stills: { from: effect, to: creature, inverse: stilled, carry: true }
   wears: { from: creature, to: shape, inverse: wearers, carry: true }
   offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
@@ -887,6 +897,30 @@ reactions:
           - let: { second: face }
 
 procedures:
+  suppress:
+    doc: >-
+      Puts an effect out of effect. It is on nobody until `unsuppress` puts it back, and its time goes on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.affects
+        do:
+          - unlink: { rel: affects, from: held, to: whom }
+          - link: { rel: stills, from: held, to: whom }
+          - if: "whom.hp > whom.hpMax"
+            then:
+              - set: { whom.hp: whom.hpMax }
+
+  unsuppress:
+    doc: Puts an effect that was suppressed back on the creature it was on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.stills
+        do:
+          - unlink: { rel: stills, from: held, to: whom }
+          - link: { rel: affects, from: held, to: whom }
+
   inspireDice:
     doc: Offers one with Heroic Inspiration a reroll of one of the damage or healing dice it rolled, all of one size.
     params: { who: creature, faces: "list<int>", die: int }
@@ -1242,7 +1276,7 @@ procedures:
       that is 0.
     params: { target: creature, condition: condition, source: creature, ends: expiry, lasts: int, knockedOut: bool, asleep: bool }
     do:
-      - if: "!target.immuneToCondition[condition]"
+      - if: "!target.immuneToCondition[condition] && !parted(source, target)"
         then:
           - create:
               kind: effect

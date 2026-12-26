@@ -262,7 +262,7 @@ reactions:
           - call: endSpell
             with: { work: work }
         else:
-          - set: { work.layers: "['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet']", game.prisms: "game.prisms + 1" }
+          - set: { work.layers: "['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet']", game.prisms: "game.prisms + 1", game.spellWards: "game.spellWards + 1" }
           - let: { near: "cellsWithin(work.aim, 40 * 5).filter(p, inBounds(p))" }
           - call: noteGround
             with: { cells: near }
@@ -272,7 +272,7 @@ reactions:
   - on: spell.ended
     when: "spell.id == 'prismatic-wall' && work.layers.size() > 0"
     do:
-      - set: { game.prisms: "max(0, game.prisms - 1)" }
+      - set: { game.prisms: "max(0, game.prisms - 1)", game.spellWards: "max(0, game.spellWards - 1)" }
       - let: { near: work.lit }
       - call: noteGround
         with: { cells: near }
@@ -309,9 +309,14 @@ reactions:
     do:
       - let: { lost: true }
   - on: spell.reaching
-    when: "game.prisms > 0 && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && 'orange' in w.layers && lineCells(caster.pos, target.pos).exists(c, c in w.cells))"
+    when: "game.prisms > 0 && all.ongoing.exists(w, prismBars(w, spotOf(caster), target.pos))"
     do:
       - let: { stopped: true, shows: "'barrier'" }
+  - on: spell.touching
+    doc: Nor does one spread through it.
+    when: "game.prisms > 0 && !blocked && all.ongoing.exists(w, prismBars(w, origin, target.pos))"
+    do:
+      - let: { blocked: true, shows: "'barrier'" }
 
   # Rope Trick.
   - on: spell.lasting
@@ -342,6 +347,13 @@ reactions:
         in: all.creature
         do:
           - withdraw: { to: who, report: rope, key: work.id }
+
+functions:
+  prismBars:
+    doc: Whether a Prismatic Wall whose indigo layer stands lies between two cells, as no spell goes through that layer.
+    params: { work: ongoing, from: cell, to: cell }
+    type: bool
+    value: "work.spell.id == 'prismatic-wall' && 'indigo' in work.layers && !(from in work.cells) && lineCells(from, to).exists(c, c in work.cells)"
 
 procedures:
   fallUp:
@@ -421,7 +433,7 @@ intents:
     params:
       to: { type: cell, in: "!reports.sustained.exists(r, r.fields.spell == 'mislead') ? [] : cellsWithin(reports.me[0].fields.pos, 2 * reports.known[0].fields.speed).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.sustained.exists(r, r.fields.spell == 'mislead')
     effects:
       - each: work
@@ -582,7 +594,7 @@ intents:
     actor: creature
     params:
       way: { type: string, in: "!reports.sustained.exists(r, r.fields.spell == 'secret-chest') ? [] : ['recall', 'send']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'secret-chest')"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'secret-chest')"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'secret-chest')"
@@ -603,7 +615,7 @@ intents:
     params:
       at: { type: string, contact: contact, in: "!reports.sustained.exists(r, r.fields.spell == 'move-earth') ? [] : reports.contact.map(c, c.key)" }
       way: { type: string, in: "['raise', 'lower']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'move-earth')"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'move-earth')"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'move-earth' && w.pending == 0)"

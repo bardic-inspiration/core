@@ -261,7 +261,7 @@ reactions:
           as: light
           fields: { pos: work.aim, reach: 60 }
       - each: caught
-        in: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+        in: "all.creature.filter(c, !c.defeated && takesIn(work, c))"
         do:
           - each: still
             in: "[work]"
@@ -506,7 +506,7 @@ intents:
       Take a Magic action to begin changing from cloud to its own form, or back. It takes a minute, during which it is
       Stunned.
     actor: creature
-    gate: "reports.vaporous.size() > 0 && !reports.vaporous[0].fields.changing && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.vaporous.size() > 0 && !reports.vaporous[0].fields.changing && reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: body

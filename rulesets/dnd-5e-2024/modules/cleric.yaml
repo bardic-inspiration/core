@@ -371,7 +371,7 @@ intents:
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)
       way: { type: string, in: "['restore', 'necrotic', 'radiant']" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
     effects:
       - each: foe
@@ -400,7 +400,7 @@ intents:
     doc: "A Magic action: each enemy Undead within 30 feet saves, or is turned for a minute. Sear Undead burns those that fail."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
     effects:
       - call: channel
@@ -458,7 +458,7 @@ intents:
     doc: "A Magic action: divide five times its level in Hit Points among Bloodied creatures within 30 feet, none past half."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
         && reports.lifeDomain.size() > 0
         && reports.contact.exists(c, c.fields.seen && c.fields.bloodied
@@ -542,7 +542,7 @@ intents:
     doc: "A Magic action: cast a Cleric spell of level 5 or lower with no slot or Material component. Once until a Long Rest."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'divineIntervention' && f.fields.left > 0)
     effects:
       - set: { actor.action: "actor.action - 1" }

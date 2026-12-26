@@ -14,7 +14,6 @@ globals:
 kinds:
   spell:
     fields:
-      nullifies: { type: bool, default: false, public: true, doc: No magic works within its area. }
       selfArea: { type: bool, default: false, public: true, doc: "An aura about its caster, which it may put up with no one near." }
       lifeAura: { type: bool, default: false, public: true, doc: "Its caster's side in it resists Necrotic damage and can't have its Hit Point maximum reduced." }
       barsLiving: { type: bool, default: false, public: true, doc: Creatures other than Constructs and Undead can't pass or reach through its edge. }
@@ -29,19 +28,21 @@ kinds:
     derived:
       inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && w.spell.nullifies && (w.caster == self || zoneHolds(w, w.origin, w.aim, self.pos, self.takes)))" }
       muted: { sources: { antimagic: "self.inNull" } }
+      barsMagic: { sources: { antimagic: "self.inNull" } }
       itemsNulled: { sources: { antimagic: "self.inNull" } }
-      inLifeAura: { type: bool, value: "game.lifeAuras > 0 && all.ongoing.exists(w, w.placed && w.spell.lifeAura && allied(w.caster, self) && (w.caster == self || zoneHolds(w, w.origin, w.aim, self.pos, self.takes)))" }
+      inLifeAura: { type: bool, value: "game.lifeAuras > 0 && all.ongoing.exists(w, w.placed && w.spell.lifeAura && allied(w.caster, self) && (w.caster == self || takesIn(w, self)))" }
       resisting: { sources: { lifeAura: "t == 'necrotic' && self.inLifeAura" } }
       drainProof: { sources: { lifeAura: "self.inLifeAura" } }
 
   effect:
     fields:
       s1Cell: { type: list<cell>, default: [], carry: true }
-      s1Hushed: { type: bool, default: false, carry: true, doc: An Antimagic Field suppresses it. }
 
   ongoing:
     fields:
       s1Begun: { type: int, default: 0, carry: true, doc: The time it was cast. }
+    derived:
+      quelled: { sources: { antimagic: "game.nulls > 0 && !self.casting && self.spell.reach == 'self' && !self.spell.nullifies && !self.spell.defiesNull && !self.spell.instant && self.caster.inNull && (self.spell.form == 'special' || self.spell.follows)" } }
 
 reports:
   # The cells a Blinking creature may come back to are those near where it left.
@@ -108,7 +109,7 @@ reactions:
     when: "game.lifeAuras > 0 && actor.hp == 0 && !actor.dead"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.lifeAura && allied(w.caster, actor) && (w.caster == actor || zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes)))"
+        in: "all.ongoing.filter(w, w.placed && w.spell.lifeAura && allied(w.caster, actor) && (w.caster == actor || takesIn(w, actor)))"
         do:
           # Two auras restore no more than one.
           - if: "actor.hp == 0"
@@ -130,7 +131,7 @@ reactions:
     do:
       - if: >-
           all.ongoing.exists(w, w.placed && w.spell.barsLiving && w.caster != mover
-            && zoneHolds(w, w.origin, w.aim, to, mover.takes) && !zoneHolds(w, w.origin, w.aim, from, mover.takes))
+            && !keptOff(w, to, mover.takes) && zoneHolds(w, w.origin, w.aim, to, mover.takes) && !zoneHolds(w, w.origin, w.aim, from, mover.takes))
         then:
           - let: { barred: true }
   - on: attack.prepare
@@ -139,7 +140,7 @@ reactions:
     do:
       - if: >-
           feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 5 && all.ongoing.exists(w, w.placed && w.spell.barsLiving
-            && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) != zoneHolds(w, w.origin, w.aim, attacker.pos, attacker.takes))
+            && takesIn(w, target) != takesIn(w, attacker))
         then:
           - let: { lost: true }
   - on: creature.entered
@@ -151,7 +152,7 @@ reactions:
         do:
           - if: >-
               all.creature.exists(c, c.id != creature.id && !c.defeated && !(c.magicType in ['construct', 'undead'])
-                && zoneHolds(work, work.origin, work.aim, c.pos, c.takes) && !zoneHolds(work, from, from, c.pos, c.takes))
+                && takesIn(work, c) && !zoneHolds(work, from, from, c.pos, c.takes))
             then:
               - call: endSpell
                 with: { work: work }
@@ -347,11 +348,12 @@ reactions:
 procedures:
   hush:
     doc: >-
-      Suppresses what lasting spells have left on a creature an Antimagic Field takes in, and winks out one a spell
-      brought, and gives both back outside.
+      Suppresses what magic goes on doing to a creature an Antimagic Field takes in, winks out one a spell brought, and
+      gives both back outside. The areas of other spells are laid again around the field. What an Instantaneous spell has
+      done, such as raising the dead, is no ongoing magic.
     do:
       - each: gone
-        in: "all.creature.filter(c, c.raisedBy.size() > 0 && !c.defeated && c.plane != 'away' && c.inNull)"
+        in: "all.creature.filter(c, c.raisedBy.exists(w, !w.spell.instant) && !c.defeated && c.plane != 'away' && c.inNull)"
         do:
           - create:
               kind: effect
@@ -367,18 +369,34 @@ procedures:
             do:
               - set: { back.plane: "winked.s1Text == 'ethereal' ? 'ethereal' : 'material'" }
               - destroy: winked
-      - each: held
-        in: "all.effect.filter(e, e.upheldBy.size() > 0 && !e.upheldBy[0].spell.nullifies && e.affects.size() > 0 && e.affects[0].inNull && !e.s1Hushed)"
+      - let: { sizes: "all.creature.map(c, c.id + '/' + string(c.squares))", changed: false }
+      - each: whom
+        in: "all.creature.filter(c, c.effects.size() > 0 && c.inNull)"
         do:
-          - set: { held.s1Hushed: "true", held.suppressedFor: "1000000000" }
-      - each: held
-        in: "all.effect.filter(e, e.s1Hushed && (game.nulls == 0 || !e.affects.exists(c, c.inNull)))"
+          - each: held
+            in: "whom.effects.filter(e, e.suppressible)"
+            do:
+              - call: suppress
+                with: { held: held }
+              - let: { changed: true }
+      - each: whom
+        in: "all.creature.filter(c, c.stilled.size() > 0 && !c.inNull)"
         do:
-          - set: { held.s1Hushed: "false", held.suppressedFor: "0" }
-      - each: work
-        in: "all.ongoing.filter(w, w.placed && !w.spell.nullifies)"
-        do:
-          - set: { work.hushed: "game.nulls == 0 ? [] : all.creature.filter(c, c.inNull).map(c, c.id)" }
+          - each: held
+            in: whom.stilled
+            do:
+              - call: unsuppress
+                with: { held: held }
+              - let: { changed: true }
+      - if: changed
+        then:
+          - each: grown
+            in: "all.creature.filter(c, !c.defeated && !((c.id + '/' + string(c.squares)) in sizes))"
+            do:
+              - emit: creature.growing
+                with: { creature: grown, size: grown.curSize, refused: false }
+          - call: settle
+      - call: redraw
 
   blinkBack:
     doc: A Blinking creature comes back to a space it chooses within 10 feet of the one it left.

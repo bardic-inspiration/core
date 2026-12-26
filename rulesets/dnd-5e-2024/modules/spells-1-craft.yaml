@@ -614,7 +614,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'astral-projection').map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work

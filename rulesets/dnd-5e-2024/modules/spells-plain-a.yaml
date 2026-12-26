@@ -67,11 +67,11 @@ reactions:
   # Conjure Minor Elementals: more damage on a hit against a creature in the Emanation, of a type chosen then.
   - on: blow.landed
     when: >-
-      game.ongoings > 0 && !target.defeated && all.ongoing.exists(w, !w.casting && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')
+      game.ongoings > 0 && !target.defeated && all.ongoing.exists(w, !w.casting && !w.quelled && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')
         && feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 15
     do:
       - each: work
-        in: "all.ongoing.filter(w, !w.casting && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
+        in: "all.ongoing.filter(w, !w.casting && !w.quelled && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
         do:
           - let: { dice: "(work.spell.dice + work.spell.dicePerLevel * max(0, work.level - work.spell.level)) * (critical ? 2 : 1)", die: work.spell.die }
           - call: refresh
@@ -92,7 +92,7 @@ reactions:
     do:
       - if: >-
           onMap(creature.pos) && cellAt(creature.pos).terrain != 'difficult'
-            && all.ongoing.exists(w, !w.casting && w.spell.id == 'conjure-minor-elementals' && !allied(w.caster, creature)
+            && all.ongoing.exists(w, !w.casting && !w.quelled && w.spell.id == 'conjure-minor-elementals' && !allied(w.caster, creature)
               && feetBetween(w.caster.pos, w.caster.takes, creature.pos, creature.takes) <= 15)
         then:
           - set: { creature.movement: "max(0, creature.movement - 5)" }
@@ -255,7 +255,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'animal-shapes').map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"

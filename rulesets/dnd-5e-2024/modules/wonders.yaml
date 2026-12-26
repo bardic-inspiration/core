@@ -186,7 +186,7 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.pearls.map(r, r.fields.item)" }
       level: { type: int, in: "reports.pearls.size() == 0 ? [] : reports.pearls[0].fields.levels" }
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }

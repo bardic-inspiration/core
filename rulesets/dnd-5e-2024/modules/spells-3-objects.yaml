@@ -466,7 +466,7 @@ intents:
     params:
       which: { type: string, in: "reports.handed.map(r, r.key)" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.handed.exists(r, r.key == which && somewhere(r.fields.at, 30, ['open', 'near']))
     effects:
       - call: askPlace
@@ -513,7 +513,7 @@ intents:
       Take a Magic action to speak the marked object's name and crush the sapphire: the object comes to hand, or where
       another holds it, the caster learns who and where.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.does == 'mark'))"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.does == 'mark'))"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work

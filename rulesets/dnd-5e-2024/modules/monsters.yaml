@@ -415,10 +415,10 @@ intents:
               - call: spendDeed
                 with: { who: actor, deed: act }
           - each: picked
-            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, act.range))"
+            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, act.range) && flows(actor, c))"
             do:
               - each: caught
-                in: "act.sphere == 0 ? [picked] : all.creature.filter(c, atFeet(picked, c, act.sphere))"
+                in: "act.sphere == 0 ? [picked] : all.creature.filter(c, atFeet(picked, c, act.sphere) && flows(picked, c))"
                 do:
                   - if: "monsterReaches(actor, caught, act)"
                     then:
@@ -443,7 +443,7 @@ intents:
           - call: spendDeed
             with: { who: actor, deed: act }
           - each: caught
-            in: "all.creature.filter(c, atFeet(actor, c, act.radius))"
+            in: "all.creature.filter(c, atFeet(actor, c, act.radius) && flows(actor, c))"
             do:
               - if: "monsterReaches(actor, caught, act)"
                 then:
@@ -1507,7 +1507,7 @@ reactions:
         do:
           - each: aura
             in: >-
-              all.monsterAura.filter(a, a in owner.monster[0].auras && a.at == 'turnStart' && atFeet(owner, actor, a.radius)
+              all.monsterAura.filter(a, a in owner.monster[0].auras && a.at == 'turnStart' && atFeet(owner, actor, a.radius) && flows(owner, actor)
                 && !(owner.id + '/' + a.id in actor.immuneToAuras))
             do:
               - call: auraStrikes
@@ -1519,7 +1519,7 @@ reactions:
         in: "all.monsterAura.filter(a, a in actor.monster[0].auras && a.at == 'turnEnd')"
         do:
           - each: near
-            in: "all.creature.filter(c, c.id != actor.id && !c.defeated && atFeet(actor, c, aura.radius))"
+            in: "all.creature.filter(c, c.id != actor.id && !c.defeated && atFeet(actor, c, aura.radius) && flows(actor, c))"
             do:
               - call: auraStrikes
                 with: { owner: actor, target: near, aura: aura }
@@ -1530,7 +1530,7 @@ reactions:
         in: "all.monsterAura.filter(a, a in creature.monster[0].auras && a.at == 'death')"
         do:
           - each: near
-            in: "all.creature.filter(c, c.id != creature.id && !c.defeated && atFeet(creature, c, aura.radius))"
+            in: "all.creature.filter(c, c.id != creature.id && !c.defeated && atFeet(creature, c, aura.radius) && flows(creature, c))"
             do:
               - call: auraStrikes
                 with: { owner: creature, target: near, aura: aura }
@@ -1541,7 +1541,7 @@ functions:
     params: { owner: creature, target: creature, deed: monsterAura }
     type: bool
     value: >-
-      target.id != owner.id && !target.defeated && (deed.only.size() == 0 || target.ownCreatureType in deed.only)
+      target.id != owner.id && !target.defeated && !parted(owner, target) && (deed.only.size() == 0 || target.ownCreatureType in deed.only)
         && !(target.ownCreatureType in deed.spares) && (!deed.sight || sees(target, owner))
         && (!deed.foes || target.side != owner.side) && (deed.needs.size() == 0 || deed.needs.exists(n, n in target.conditions))
         && !(deed.fresh && target.effects.exists(e, e.fromDeed == deed.id && e.source == owner))
