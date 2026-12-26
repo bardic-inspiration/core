@@ -162,7 +162,7 @@ reactions:
         then:
           - let: { barred: true }
   - on: spell.ended
-    when: "spell.hut"
+    when: "spell.hut && !work.casting"
     do:
       - let: { cells: zoneCells(work) }
       - each: who
