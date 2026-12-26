@@ -287,7 +287,7 @@ describe('what an attack is made with', () => {
     const skilled = { wields: ['axe'], fields: { ...gifts('tactical'), mastered: ['axe'] } };
     const match = pair(skilled, {}, [15, 2]);
     swing(match, 'axe');
-    act(match, 'a', 'pickMastery', { property: 'sap' });
+    act(match, 'a', 'chooseTactic', { property: 'sap' });
     expect([value(match, 'b', 'effects.exists(e, e.sapped)'), signals(match, 'save.rolled')]).toEqual([true, []]);
     // Or its own.
     const own = pair(skilled, {}, [15, 2, 1]);
@@ -297,7 +297,7 @@ describe('what an attack is made with', () => {
     // And none where it can't use the weapon's.
     const unskilled = pair({ wields: ['axe'], fields: gifts('tactical') }, {}, [15, 2]);
     swing(unskilled, 'axe');
-    expect(offers(unskilled)).not.toContain('pickMastery');
+    expect(offers(unskilled)).not.toContain('chooseTactic');
   });
 });
 
