@@ -199,6 +199,10 @@ procedures:
       - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
       - let: { from: work.front }
       - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height) && !keptOff(work, c.pos, c.takes) && !c.sealedIn).map(c, c.id)" }
+      # Whom nothing of it reaches, where the wave leaves them.
+      - let:
+          kept: >-
+            all.creature.filter(c, c.sealedIn || keptOff(work, c.id in carried ? c.pos.offset(way[0] * 10, way[1] * 10, 0) : c.pos, c.takes)).map(c, c.id)
       - set: { work.front: "from + 10" }
       - let: { at: "from + 10" }
       - each: who
@@ -216,7 +220,7 @@ procedures:
                   - emit: creature.entered
                     with: { creature: who, from: before }
       - each: who
-        in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && !keptOff(work, c.pos, c.takes) && !c.sealedIn && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
+        in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && !(c.id in kept) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
           - set: { game.saveMagic: true, game.saveBy: caster.id }
           - call: savingThrow

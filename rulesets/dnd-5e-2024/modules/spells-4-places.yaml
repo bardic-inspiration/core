@@ -314,7 +314,9 @@ reactions:
       - let: { stopped: true, shows: "'barrier'" }
   - on: spell.placed
     doc: Nor is a lasting area cast to the other side.
-    when: "game.prisms > 0 && !spell.follows && spell.id != 'prismatic-wall' && all.ongoing.exists(w, prismBars(w, castPoint(work), work.aim))"
+    when: >-
+      all.ongoing.exists(w, w.id == work.id) && game.prisms > 0 && !spell.follows && spell.id != 'prismatic-wall'
+        && all.ongoing.exists(w, prismBars(w, castPoint(work), work.aim))
     do:
       - call: endSpell
         with: { work: work }
