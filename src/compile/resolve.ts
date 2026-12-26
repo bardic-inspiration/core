@@ -38,9 +38,6 @@ interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string
 /** Names an effect may not bind: the globals every expression sees. */
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
 
-/** The most environments kept for one root. */
-const MAX_ENVIRONMENTS = 64;
-
 type Vars = Map<string, ValueType>;
 /** An evidence expression's variables, one of which may be named by its CEL type alone. */
 type EvidenceVars = ReadonlyMap<string, ValueType | string>;
@@ -163,9 +160,16 @@ export function compile(input: LayerInput): Registry {
 export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): Registry {
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
 
+  const authors = new Map<string, string>();
+  /** The module that wrote what is at `path`, which each name in an expression there asks for. */
+  const authorOf = (path: string): string => {
+    let author = authors.get(path);
+    if (author === undefined) authors.set(path, author = ownership ? authorAt(ownership, path) : '');
+    return author;
+  };
   /** Refuses a module's naming, at `path`, of what its `requires` does not cover. `key` is what `Ownership` calls it. */
   const reach = (path: string, key: string, what: string, report: (code: CompileErrorCode, path: string, message: string) => unknown = issue) => {
-    const why = ownership && outOfReach(ownership, authorAt(ownership, path), key, what);
+    const why = ownership && outOfReach(ownership, authorOf(path), key, what);
     if (why) report('closed', path, why);
   };
   const refuseShared = (path: string, kind: string) => {
@@ -751,25 +755,39 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   }
 
   /**
-   * The environments expressions were last checked in. Each is a copy of its whole root, names and types, and a big
-   * ruleset has thousands of different scopes, so only the latest are kept. Expressions with one scope are written
-   * together, so few are made twice.
+   * The environments expressions are checked in, with the variables each has. One is a copy of its whole root, names
+   * and types, and a big ruleset has thousands of different scopes. So expressions share one for as long as no name
+   * in them would mean another thing there: a variable is added where it is first needed, and one of another type, or
+   * a name that is no variable of this scope, goes to another environment.
    */
-  const environments = new WeakMap<Environment, Map<string, Environment>>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment): Environment => {
-    const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
-      .sort(([a], [b]) => a.localeCompare(b));
-    const key = entries.map(([name, cel]) => `${name}:${cel}`).join(';');
-    let known = environments.get(root);
-    if (!known) environments.set(root, known = new Map());
-    let scoped = known.get(key);
-    if (!scoped) {
-      scoped = root.clone();
-      for (const [name, cel] of entries) scoped.registerVariable(name, cel);
-      if (known.size === MAX_ENVIRONMENTS) known.delete(known.keys().next().value!);
-      known.set(key, scoped);
+  const environments = new WeakMap<Environment, { probe: Environment; probed: Set<string>; known: { env: Environment; types: Map<string, string> }[] }>();
+  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment, code: string): Environment => {
+    const wanted = new Map<string, string | undefined>();
+    for (const name of code.match(/[A-Za-z_]\w*/g) ?? []) {
+      if (wanted.has(name)) continue;
+      const varType = vars.get(name);
+      wanted.set(name, varType === undefined || typeof varType === 'string' ? varType : celType(varType));
     }
-    return scoped;
+    let shared = environments.get(root);
+    if (!shared) environments.set(root, shared = { probe: root.clone(), probed: new Set(), known: [] });
+    const { probe, probed, known } = shared;
+    // A name that no variable may have is refused by the library, whether or not the expression names it.
+    for (const name of vars.keys()) {
+      if (probed.has(name)) continue;
+      probe.registerVariable(name, 'dyn');
+      probed.add(name);
+    }
+    let scoped = known.find(({ types }) => {
+      for (const [name, cel] of wanted) if (types.has(name) && types.get(name) !== cel) return false;
+      return true;
+    });
+    if (!scoped) known.push(scoped = { env: root.clone(), types: new Map() });
+    for (const [name, cel] of wanted) {
+      if (cel === undefined || scoped.types.has(name)) continue;
+      scoped.env.registerVariable(name, cel);
+      scoped.types.set(name, cel);
+    }
+    return scoped.env;
   };
 
   const FAILED: Compiled = { source: '', path: '', type: 'dyn', run: () => { throw new RuleError('expression', 'expression did not compile'); } };
@@ -874,7 +892,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const NOUNS: Record<string, string> = { Game: 'global', All: 'kind', Tables: 'table', Reports: 'report', Recalls: 'report', CellData: 'layer' };
   /** Refuses every declaration a module's expression names that its `requires` does not cover (`INV-2`). */
   const checkReach = (node: Node, path: string, report: (code: CompileErrorCode, path: string, message: string) => unknown): void => {
-    const refuseHere = (why: string) => report('closed', path, `module "${authorAt(ownership!, path)}" ${why}`);
+    const refuseHere = (why: string) => report('closed', path, `module "${authorOf(path)}" ${why}`);
     if (!binds(node)) {
       // A value held where its type is lost could be asked for any name, so it may not be held there at all.
       if (/\bdyn\b/.test(typeOf(node) ?? '') && childrenOf(node).some((child) => NAMING_TYPE.test(typeOf(child) ?? ''))) {
@@ -994,7 +1012,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const reentrant = (first: Node, scopes: MacroScope[], code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
     const evaluate = evaluatorOf(root);
     const again = (): { ast: Node; scopes: MacroScope[] } => {
-      const parsed = envFor(new Map(vars), root).parse(code);
+      const parsed = envFor(new Map(vars), root, code).parse(code);
       parsed.check();
       const ast = parsed.ast as unknown as Node;
       inOrder(ast, scope);
@@ -1040,7 +1058,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       return fail('invalid', 'targets(param) names a contact parameter of the intent, and only its effects read it: not a gate, a domain or a bound');
     }
     try {
-      const scoped = envFor(vars, root);
+      const scoped = envFor(vars, root, code);
       const parsed = scoped.parse(code);
       const { ast } = parsed;
       const checked = parsed.check();
@@ -1057,7 +1075,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       // Only the full scope has the path functions; elsewhere the names are free.
       if (root === full) checkPaths(ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       // A derived value looked into for another's sake is checked where it is declared, not here.
-      if (ownership && prefix === 'ruleset.' && !noting && authorAt(ownership, path)) {
+      if (ownership && prefix === 'ruleset.' && !noting && authorOf(path)) {
         checkReach(ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
       }
       const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
@@ -1385,7 +1403,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     for (const { name, value, bodies } of functions.values()) {
       const at = `functions.${name}.value`;
       const ast = bodies.rules.ast ?? bodies.evidence.ast;
-      if (ast && authorAt(ownership, at)) checkReach(ast, at, (code, path, message) => issue(code, path, `${message} (in \`${value}\`)`));
+      if (ast && authorOf(at)) checkReach(ast, at, (code, path, message) => issue(code, path, `${message} (in \`${value}\`)`));
     }
   }
 
