@@ -707,14 +707,17 @@ procedures:
           - set: { trap.found: "trap.found + [who.id + ':' + string(part)]" }
 
   spendAction:
-    doc: In a battle, what is done takes the action; outside one, nothing.
-    params: { who: creature }
+    doc: In a battle, what is done takes an action of its kind; outside one, nothing.
+    params: { who: creature, kind: actionKind }
     returns: { paid: bool }
     do:
-      - let: { paid: "!who.acting || who.action > 0" }
-      - if: "who.acting && who.action > 0"
+      - let: { paid: "!who.acting" }
+      - if: who.acting
         then:
-          - set: { who.action: "who.action - 1" }
+          - call: takeAction
+            with: { who: who, kind: kind }
+            as: { took: paid }
+          - let: { paid: took }
 
 reactions:
   - on: creature.entered
@@ -1122,7 +1125,7 @@ intents:
         in: "actor.holds.filter(i, i.id == dose && i.toxin.size() > 0 && i.toxin[0].form == 'inhaled')"
         do:
           - call: spendAction
-            with: { who: actor }
+            with: { who: actor, kind: "'utilize'" }
             as: { paid: paid }
           - if: "paid && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
             then:
@@ -1206,7 +1209,7 @@ intents:
         in: "all.creature.filter(c, c.id == target && atFeet(actor, c, 5))"
         do:
           - call: spendAction
-            with: { who: actor }
+            with: { who: actor, kind: "'other'" }
             as: { paid: paid }
           - if: paid
             then:
@@ -1452,7 +1455,7 @@ intents:
           - if: "dc > 0 && (part != 'meaning' || (actor.id + ':glyph') in it.found)"
             then:
               - call: spendAction
-                with: { who: actor }
+                with: { who: actor, kind: "part == 'meaning' ? 'study' : 'search'" }
                 as: { paid: paid }
               - if: paid
                 then:
@@ -1499,7 +1502,7 @@ intents:
           - if: "way == 'deface' && (actor.id + ':glyph') in it.found && (actor.holds.exists(i, i.sharp) || actor.wields.exists(w, w.damageType != 'bludgeoning'))"
             then:
               - call: spendAction
-                with: { who: actor }
+                with: { who: actor, kind: "'utilize'" }
                 as: { paid: paid }
               - if: paid
                 then:
@@ -1510,7 +1513,7 @@ intents:
           - if: "way == 'pick' && it.pickDc > 0 && (actor.id + ':trigger') in it.found"
             then:
               - call: spendAction
-                with: { who: actor }
+                with: { who: actor, kind: "'utilize'" }
                 as: { paid: paid }
               - if: paid
                 then:
@@ -1633,7 +1636,7 @@ intents:
         in: "all.trap.filter(t, t.id == trap && t.rolling)"
         do:
           - call: spendAction
-            with: { who: actor }
+            with: { who: actor, kind: "'other'" }
             as: { paid: paid }
           - if: paid
             then:
