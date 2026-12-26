@@ -2,7 +2,7 @@
 format: 4
 module: { id: spells-5-wish, title: "Wish and Simulacrum" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-2, spells-5]
 
 enums:
   wishUse: [none, spell, place, casting, health, resistance, immunity]
@@ -161,8 +161,8 @@ procedures:
 
   wishToCast:
     doc: >-
-      The effect of a spell a Wish duplicates that is cast by an intent of its own. A Shield and a Feather Fall take
-      effect at once. Any other is lent to the caster, to cast there and then with nothing it takes. One the caster holds,
+      The effect of a spell a Wish duplicates that is cast by an intent of its own. A Shield takes effect at once,
+      and so does a Feather Fall, on what is falling then. Any other is lent to the caster, to cast there and then with nothing it takes. One the caster holds,
       or that the GM is to rule, may still be cast until its turn ends.
     params: { caster: creature, spell: spell }
     do:
@@ -170,6 +170,10 @@ procedures:
         then:
           - call: wishFor
             with: { caster: caster, spell: spell }
+      - if: "spell.form == 'feather'"
+        then:
+          - call: catchFalling
+            with: { mage: caster, first: "range(0).map(i, '')" }
       - if: "spell.form == 'ward'"
         then:
           - call: wardSelf

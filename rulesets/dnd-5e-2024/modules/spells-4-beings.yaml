@@ -307,10 +307,10 @@ intents:
       - let: { drop: false }
 
   fellGlare:
-    doc: A Fiend steed's Bonus Action, which Frightens a creature within 60 feet that fails a Wisdom save.
+    doc: A Fiend steed's Bonus Action, which Frightens a creature it sees within 60 feet that fails a Wisdom save.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 60).map(c, c.key))" }
     gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
     effects:
       - each: foe

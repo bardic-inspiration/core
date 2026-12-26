@@ -330,7 +330,7 @@ functions:
     type: bool
     value: >-
       cel.bind(self, reports.known[0].fields.self,
-        alone ? key == self
+        alone || spell.ownThing ? key == self
           : (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || side == reports.known[0].fields.side
               : spell.anyone || key != self && !(key in reports.me[0].fields.charmers))
             && (spell.form == 'attack' || seen || key == self))
@@ -665,6 +665,8 @@ kinds:
       verbal: { type: bool, default: true, public: true }
       somatic: { type: bool, default: true, public: true }
       material: { type: bool, default: false, public: true }
+      fromSpace: { type: bool, default: false, public: true, doc: "It bursts from the whole space it is cast from, and takes in what fills that too." }
+      ownThing: { type: bool, default: false, public: true, doc: "It is on an object, so the one creature it is cast on is its caster, for a thing it wears or carries." }
       component: { type: bool, default: false, public: true, doc: "It has a Material component with a cost or one it consumes, which must be at hand." }
       consumesComponent: { type: bool, default: false, public: true }
       strikesWith: { type: bool, default: false, public: true, doc: "Its caster makes one attack with a weapon using its spellcasting ability. The weapon is its Material component, and the hand that holds it makes its gestures." }
@@ -2044,7 +2046,8 @@ procedures:
             with: { work: work, caster: caster, spell: spell, level: level }
       - let:
           inside: >-
-            all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
+            all.creature.filter(c, !c.defeated && c.plane == caster.plane
+              && (spell.fromSpace ? feetBetween(from, spotTakes(caster), c.pos, c.takes) <= size : catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))
               && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes))
               && (!spell.seenOnly || (!c.blinded && !c.unconscious && lineOfSight(c.pos, origin))))
       - call: shapeCasting

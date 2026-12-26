@@ -43,6 +43,14 @@ describe('the Otherworldly Steed', () => {
     expect(offers(match)).not.toContain('fellGlare');
   });
 
+  it('glares at none it can’t see, or farther off than 60 feet', () => {
+    for (const b of [foe({ has: 'invisible' }), foe({ at: at(20) })]) {
+      const match = party([], [steed('fiend'), b], { space: { width: 30, height: 5, levels: 1 } });
+      turnTo(match);
+      expect(match.request().options.some((o) => o.intent === 'fellGlare' && o.params.target === 'b')).toBe(false);
+    }
+  });
+
   it('teleports with its rider up to 60 feet, a Fey’s Bonus Action', () => {
     const match = party([], [steed('fey'), foe()]);
     turnTo(match);

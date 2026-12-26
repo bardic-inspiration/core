@@ -1135,6 +1135,13 @@ describe('away from a fight', () => {
     expect(wet(match, 1)).toBe('open');
   });
 
+  it('puts back what one effect did to the water before it does another', () => {
+    const match = water('flood');
+    end(match, 'a', 'b');
+    act(match, 'a', 'switchOption', { option: 'control-water-part' });
+    expect([wet(match, 1), wet(match, 0)]).toEqual(['open', 'open']);
+  });
+
   it('a Flood ends once, though its caster falls as the water goes and loses Concentration', () => {
     const match = water('flood', { space: { ...pool, rows: [...pool.rows, ...Array(6).fill(pool.rows[1])] }, rolls: Array(20).fill(1) });
     rule(match, 'a', 'testPerch', { at: cell(6, 1, 4) });

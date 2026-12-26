@@ -33,7 +33,7 @@ entries:
       - { rel: forms, to: ice-knife-burst }
   ice-knife-burst:
     kind: spell
-    fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
+    fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, reach: self, fromSpace: true, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
   # Level 2.
   scorching-ray:
     kind: spell
@@ -64,7 +64,7 @@ entries:
   # Spells that last.
   light:
     kind: spell
-    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light, level: 0, school: evocation, form: bestow, reach: touch, somatic: false, material: true, sheds: 20, shedsDim: 20, lasts: 3600, endsOnRecast: true }
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light, level: 0, school: evocation, form: bestow, reach: touch, somatic: false, material: true, sheds: 20, shedsDim: 20, ownThing: true, lasts: 3600, endsOnRecast: true }
   bless:
     kind: spell
     fields:

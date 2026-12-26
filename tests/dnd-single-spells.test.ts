@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, placeAt, read as readState, rollSaves } from './helpers.ts';
-import { fields, inflict, offers, registry, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -50,13 +50,18 @@ interface Cast extends Table {
   others?: Who[];
   /** Content entries besides the spells. */
   also?: string[];
+  /** Cast in one action, however long the spell takes. */
+  quick?: boolean;
+  /** Without the item each spell's Material component is. */
+  bare?: boolean;
 }
 
 /** `a`, a caster of level 17 who knows `spells` from content and goes first, and `b`, an enemy four squares off. */
-function cast(spells: string | string[], { a = {}, b = {}, others = [], also = [], rolls = [], entities = [], links = [], ...more }: Cast = {}): Match {
+function cast(spells: string | string[], { a = {}, b = {}, others = [], also = [], rolls = [], entities = [], links = [], quick, bare, ...more }: Cast = {}): Match {
   const ids = [spells].flat();
   const loaded = from(...ids, ...also);
-  const parts = ids.map((id) => ({ id: `${id}-part`, kind: 'item', fields: { name: 'part', componentFor: id } }));
+  if (quick) for (const one of loaded.entities) delete (one.fields as Record<string, unknown>).castSeconds;
+  const parts = (bare ? [] : ids).map((id) => ({ id: `${id}-part`, kind: 'item', fields: { name: 'part', componentFor: id } }));
   return table([
     { id: 'a', side: 'red', at: [1, 2], knows: ids, ...a, fields: { castsAs: 17, noMaterial: true, ...a.fields } },
     { id: 'b', side: 'blue', at: [5, 2], ...b },
@@ -396,6 +401,93 @@ describe('Bestow Curse', () => {
   });
 });
 
+describe('the damage curse', () => {
+  it('adds to what a spell’s conjured thing deals', () => {
+    const cursed: Cast = {
+      entities: [{ id: 'curse', kind: 'effect', fields: { source: 'a', dc: 30 } }],
+      links: [{ rel: 'gives', from: 'curse', to: 'bestow-curse-damage' }, { rel: 'affects', from: 'curse', to: 'b' }],
+      also: ['bestow-curse-damage'], b: { fields: { hitDice: 20 } },
+    };
+    // Only the 1d8 of the curse is Necrotic.
+    const extra = (match: Match) => signals(match, 'wound.taken').filter((dealt) => dealt.damageType === 'necrotic').map((dealt) => dealt.amount);
+    const weapon = cast('spiritual-weapon', { ...cursed, rolls: [15, 3, 7] });
+    act(weapon, 'a', 'castAt', { spell: 'spiritual-weapon', slot: 2, mark: 'b' });
+    took(weapon, 'weaponStrike', { target: 'b' });
+    const hand = cast('arcane-hand', { ...cursed, rolls: [15, 1, 1, 1, 1, 1, 7] });
+    act(hand, 'a', 'cast', { spell: 'arcane-hand', slot: 5, target: 'a' });
+    act(hand, 'a', 'handBegin', { to: cell(4, 2), deed: 'fist', target: 'b' });
+    const fey = cast('conjure-fey', { ...cursed, rolls: [15, 1, 1, 1, 7] });
+    act(fey, 'a', 'castAt', { spell: 'conjure-fey', slot: 6, mark: 'b' });
+    act(fey, 'a', 'feyStrike', { target: 'b' });
+    expect([extra(weapon), extra(hand), extra(fey)]).toEqual([[7], [7], [7]]);
+  });
+});
+
+describe('a deed of a lasting spell', () => {
+  it('is offered only at one near enough, and seen where the spell says so', () => {
+    const reach = (spell: string, intent: string, hidden: boolean, at: [number, number], kind = 'fiend') => {
+      const match = cast(spell, { b: { at, fields: { creatureType: kind } } });
+      if (hidden) hide(match, 'b');
+      act(match, 'a', 'cast', { spell, target: 'a' });
+      end(match, 'a', 'b');
+      return offered(match, intent).some((p) => p.target === 'b');
+    };
+    // Dismissal is of one it sees within 5 feet, and breaking an enchantment a touch.
+    expect([reach('dispel-evil-and-good', 'dismissOutsider', false, [2, 2]), reach('dispel-evil-and-good', 'dismissOutsider', true, [2, 2]),
+      reach('dispel-evil-and-good', 'dismissOutsider', false, [4, 2])]).toEqual([true, false, false]);
+    expect([reach('dispel-evil-and-good', 'breakEnchantment', true, [2, 2]), reach('dispel-evil-and-good', 'breakEnchantment', false, [4, 2])]).toEqual([true, false]);
+    // A mind it can't see is one it senses.
+    expect([reach('detect-thoughts', 'probeThoughts', true, [5, 2]), reach('detect-thoughts', 'probeThoughts', false, [9, 2])]).toEqual([true, false]);
+  });
+});
+
+describe('Sleet Storm', () => {
+  it('puts out open flames, whether they were there first or come into it, and not an enclosed one', () => {
+    const lamp = (id: string, enclosed: boolean) => ({ id, kind: 'item', fields: { name: id, burns: true, lit: true, enclosed, burnSeconds: 600, brightRadius: 10, dimRadius: 10 } });
+    const match = cast('sleet-storm', {
+      b: { at: [8, 2] }, others: [{ id: 'c', side: 'blue', at: [14, 2] }], rolls: [20, 20, 20], space: { width: 30, height: 5, levels: 1 },
+      entities: [lamp('torch', false), lamp('lantern', true), lamp('brand', false)],
+      links: [{ rel: 'holds', from: 'b', to: 'torch' }, { rel: 'holds', from: 'b', to: 'lantern' }, { rel: 'holds', from: 'c', to: 'brand' }],
+    });
+    const lit = () => ['torch', 'lantern', 'brand'].map((id) => fields(match, id).lit);
+    act(match, 'a', 'castAt', { spell: 'sleet-storm', mark: 'b' });
+    expect(lit()).toEqual([false, true, true]);
+    end(match, 'a', 'b');
+    for (const x of [13, 12, 11]) if (fields(match, 'brand').lit) act(match, 'c', 'move', { to: cell(x, 2) });
+    expect(lit()).toEqual([false, true, false]);
+  });
+});
+
+describe('a spell glyph', () => {
+  it('asks its caster for the choice its stored spell leaves, as it is set off', () => {
+    const match = cast(['glyph-of-warding', 'blindness-deafness'], { quick: true, b: { at: [6, 2] }, rolls: [1] });
+    act(match, 'a', 'cast', { spell: 'glyph-of-warding', target: 'a', slot: 3 });
+    act(match, 'a', 'pickOption', { choice: 'glyph-spell' });
+    act(match, 'a', 'choosePart', { choice: 'here' });
+    while (took(match, 'include', { take: true }));
+    act(match, 'a', 'choosePart', { choice: 'blindness-deafness' });
+    end(match, 'a');
+    for (const x of [5, 4, 3, 2]) {
+      const to = offers(match).includes('pickOption') ? undefined : offered(match, 'move').find((p) => p.to.x === x && p.to.y === 2);
+      if (to) act(match, 'b', 'move', to);
+    }
+    act(match, 'a', 'pickOption', { choice: 'blindness-deafness-blinded' });
+    expect(has(match, 'b')).toEqual(['blinded']);
+  });
+});
+
+describe('force between a caster and what its conjured thing strikes', () => {
+  it('stops nothing where there is none between the thing and its target', () => {
+    const rows = [Array(5).fill('...=............')];
+    const match = cast('arcane-sword', { reg: referee, a: { at: [5, 2] }, b: { at: [8, 2] }, space: { legend: { '.': {}, '=': { barrier: true } }, levels: 1, rows }, rolls: [1, 15, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 'arcane-sword', slot: 7, target: 'b' });
+    end(match, 'a', 'b');
+    rule(match, 'a', 'testCarry', { to: cell(1, 2) });
+    act(match, 'a', 'swordStrike', { target: 'b' });
+    expect(lost(match, 'b')).toBeGreaterThan(0);
+  });
+});
+
 describe('Acid Arrow', () => {
   it('does not splash one whose Sanctuary turned it away', () => {
     const sanctuary = from('sanctuary');
@@ -530,5 +622,167 @@ describe('Heat Metal', () => {
       return read(match, "all.creature.filter(c, c.id == 'b').first().wields.map(w, w.id)");
     };
     expect([holds([]), holds(['fire'])]).toEqual([[], ['blade']]);
+  });
+});
+
+/** The ruleset with a rule for the referee that takes away what holds several creatures up, at once. */
+let dropping: ReturnType<typeof withModule> | undefined;
+const drops = () => (dropping ??= withModule({
+  requires: ['core', 'combat'],
+  intents: {
+    plunge: {
+      actor: 'creature', params: { first: { type: 'string', in: "['']" }, then: { type: 'string', in: "['']" } },
+      effects: [
+        { each: 'one', in: 'all.creature.filter(c, c.id in [first, then])', do: [{ set: { 'one.hold': "'ground'" } }] },
+        { call: 'settle' },
+      ],
+    },
+  },
+}));
+const plunge = (match: Match, first: string, then = '') => rule(match, 'a', 'plunge', { first, then });
+const aloft = { flySpeed: 30, hold: 'flying' };
+const took = (match: Match, intent: string, params: Record<string, unknown> = {}) => {
+  const does = offers(match).includes(intent);
+  if (does) act(match, match.advance()!.seat, intent, params);
+  return does;
+};
+
+describe('Feather Fall', () => {
+  const feather = { spell: 'feather-fall', via: '', slot: 1, pool: 'slot' };
+  it('slows those its caster chooses of the ones falling as it is cast, and no one that falls later', () => {
+    const drop = (take: boolean) => {
+      const match = cast('feather-fall', {
+        reg: drops(),
+        b: { side: 'red', at: [5, 2, 3], fields: aloft }, rolls: Array(12).fill(6),
+        others: [{ id: 'c', side: 'blue', at: [7, 2, 3], fields: aloft }, { id: 'd', side: 'blue', at: [9, 2, 3], fields: { ...aloft, hp: 40, hitDice: 9 } }],
+      });
+      plunge(match, 'b', 'c');
+      act(match, 'a', 'castFeather', feather);
+      expect(offers(match)).toContain('include');
+      act(match, 'a', 'include', { take });
+      expect(lost(match, 'b')).toBe(0);
+      plunge(match, 'd');
+      expect(offers(match)).not.toContain('include');
+      return [lost(match, 'c') > 0, lost(match, 'd') > 0];
+    };
+    expect([drop(true), drop(false)]).toEqual([[false, true], [true, true]]);
+  });
+
+  it('is offered for one its caster sees within 60 feet, and for the caster itself', () => {
+    const offer = (b: Partial<Who>, hidden = false) => {
+      const match = cast('feather-fall', { reg: drops(), b: { at: [5, 2, 3], ...b, fields: aloft }, rolls: Array(6).fill(1), space: { width: 30, height: 5, levels: 4 } });
+      if (hidden) hide(match, 'b');
+      plunge(match, 'b');
+      return offers(match).includes('castFeather');
+    };
+    expect([offer({}), offer({}, true), offer({ at: [20, 2, 3] })]).toEqual([true, false, false]);
+    const own = cast('feather-fall', { reg: drops(), a: { at: [1, 2, 3], fields: aloft }, rolls: Array(6).fill(1) });
+    inflict(own, 'a', 'blinded');
+    plunge(own, 'a');
+    expect(offers(own)).toContain('castFeather');
+  });
+});
+
+describe('moving the mark of Hex', () => {
+  const marked = (spell: string, others: Who[], ends: string[]) => {
+    const match = cast(spell, {
+      a: { wields: ['club'], at: [1, 2] }, b: { at: [2, 2], fields: { hp: 1 } }, others,
+      rolls: [15, 3, ...Array(6).fill(5)], space: { width: 40, height: 5, levels: 2 },
+    });
+    act(match, 'a', 'cast', { spell, target: 'b' });
+    took(match, 'pickOption', { choice: 'hex-str' });
+    act(match, 'a', 'attack', { target: 'b' });
+    took(match, 'finishOff');
+    end(match, ...ends);
+    return match;
+  };
+  const c: Who = { id: 'c', side: 'blue', at: [6, 2] };
+
+  it('takes a creature its caster sees within 90 feet', () => {
+    const match = marked('hex', [c, { id: 'd', side: 'blue', at: [30, 2] }, { id: 'e', side: 'blue', at: [6, 4] }], []);
+    hide(match, 'e');
+    end(match, 'a', 'c', 'd', 'e');
+    expect(offered(match, 'moveMark').map((p) => p.target)).toEqual(['c']);
+  });
+
+  it('waits for a turn later than the one its creature dropped on', () => {
+    const loose = (match: Match) => (match.experience('a').reports.looseMark ?? []).length;
+    expect([loose(marked('hex', [c], [])), loose(marked('hex', [c], ['a', 'c']))]).toEqual([0, 1]);
+  });
+});
+
+describe('Eyebite and Enlarge/Reduce', () => {
+  it('take only a creature their caster sees', () => {
+    const match = cast(['eyebite', 'enlarge-reduce'], { rolls: [20], others: [{ id: 'c', side: 'blue', at: [5, 4] }] });
+    hide(match, 'c');
+    end(match, 'a', 'b', 'c');
+    expect(new Set(offered(match, 'castResize').map((p) => p.target))).toEqual(new Set(['a', 'b']));
+    act(match, 'a', 'cast', { spell: 'eyebite', target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'eyebite-sickened' });
+    end(match, 'a', 'b', 'c');
+    expect(new Set(offered(match, 'gaze').map((p) => p.target))).toEqual(new Set(['b']));
+  });
+});
+
+describe('what fills more than one square', () => {
+  it('has Guardian of Faith reach 10 feet from every side of its space', () => {
+    const near = (dx: number) => {
+      const match = cast('guardian-of-faith', { a: { at: [1, 3] }, b: { at: [11, 3] }, rolls: [1], space: { width: 30, height: 9, levels: 3 }, others: [{ id: 'c', side: 'blue', at: [6 + dx, 3] }] });
+      act(match, 'a', 'castAtPoint', { spell: 'guardian-of-faith', at: cell(6, 3) });
+      expect(works(match)[0].aim).toEqual(cell(6, 3));
+      end(match, 'a', 'b');
+      return lost(match, 'c');
+    };
+    // It stands on x 6 and 7, so 10 feet is as far as x 4 and x 9.
+    expect([near(-3), near(-2), near(3), near(4)]).toEqual([0, 20, 20, 0]);
+  });
+
+  it('has Ice Knife burst on all within 5 feet of the whole of its target', () => {
+    const match = cast('ice-knife', {
+      b: { at: [5, 1], fields: { size: 'large', hitDice: 10 } }, rolls: [2, 3, 3, 1, 1, 1],
+      others: [{ id: 'c', side: 'blue', at: [7, 2] }, { id: 'd', side: 'blue', at: [8, 2] }],
+    });
+    act(match, 'a', 'cast', { spell: 'ice-knife', target: 'b' });
+    expect([lost(match, 'b'), lost(match, 'c'), lost(match, 'd')]).toEqual([6, 6, 0]);
+  });
+});
+
+describe('Hallow’s Extradimensional Interference', () => {
+  it('keeps only the creature types its caster chooses from teleporting in or out', () => {
+    const leaps = (kind: string, then: number) => {
+      const match = cast('hallow', { quick: true, b: { at: [15, 2], knows: ['misty-step'], fields: { castsAs: 5, noMaterial: true, creatureType: kind } }, also: ['misty-step'], space: { width: 40, height: 5, levels: 1 } });
+      act(match, 'a', 'cast', { spell: 'hallow', target: 'a' });
+      act(match, 'a', 'pickOption', { choice: 'hallow-interference' });
+      // No ward against anyone, and then the further effect on Fiends.
+      for (const choice of ['', 'fiend', '']) act(match, 'a', 'choosePart', { choice });
+      end(match, 'a');
+      act(match, 'b', 'castStep', { spell: 'misty-step' });
+      placeAt(match, 'b', cell(10, 2));
+      match.advance();
+      const out = fields(match, 'b').pos.x;
+      // A step that crosses no edge is free to anyone.
+      end(match, 'b', 'a');
+      act(match, 'b', 'castStep', { spell: 'misty-step' });
+      placeAt(match, 'b', cell(then, 2));
+      match.advance();
+      return [out, fields(match, 'b').pos.x];
+    };
+    // The ward reaches as far as x 13.
+    expect([leaps('fiend', 18), leaps('humanoid', 7)]).toEqual([[15, 18], [10, 7]]);
+  });
+});
+
+describe('what a spell takes and is cast on', () => {
+  it('has Find the Path need its divination tools', () => {
+    const may = (bare: boolean) => {
+      const match = cast('find-the-path', { bare, quick: true, a: { fields: { noMaterial: false } }, entities: [{ id: 'pouch', kind: 'item', fields: { name: 'pouch', pouch: true } }], links: [{ rel: 'holds', from: 'a', to: 'pouch' }] });
+      return offered(match, 'cast').some((p) => p.spell === 'find-the-path');
+    };
+    expect([may(true), may(false)]).toEqual([false, true]);
+  });
+
+  it('has Light go on something its caster holds, and on no other creature', () => {
+    const match = cast('light', { b: { side: 'red', at: [2, 2] } });
+    expect(new Set(offered(match, 'cast').filter((p) => p.spell === 'light').map((p) => p.target))).toEqual(new Set(['a']));
   });
 });

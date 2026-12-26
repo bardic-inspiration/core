@@ -13,5 +13,9 @@ reactions:
       - each: burst
         in: "all.spell.filter(s, s.id == 'ice-knife-burst')"
         do:
+          # It bursts from the whole of its target's space.
+          - let: { was: caster.castSpace }
+          - set: { caster.castSpace: target.id }
           - call: spellArea
             with: { caster: caster, spell: burst, level: level, from: target.pos, aim: target.pos, damageType: burst.damageType }
+          - set: { caster.castSpace: was }

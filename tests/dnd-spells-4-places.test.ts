@@ -357,6 +357,23 @@ describe('Reverse Gravity', () => {
     expect(value(match, 'b', 'pos').z).toBe(0);
   });
 
+  it('takes up one that held on, once it goes where nothing fixed is in reach', () => {
+    const match = scene(['reverse-gravity'], [1, 20], { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 4, rows: [['.......#...', '...........', '...........', '...........']] } }, { at: [6, 0] });
+    act(match, 'a', 'castAt', { spell: 'reverse-gravity', mark: 'a' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(6, 1) });
+    expect(value(match, 'b', 'pos').z).toBe(0);
+    act(match, 'b', 'move', { mode: 'walk', to: cell(5, 2) });
+    expect(value(match, 'b', 'pos')).toEqual(cell(5, 2, 3));
+  });
+
+  it('is stopped by force above', () => {
+    const rows = Array(5).fill('..........');
+    const match = scene(['reverse-gravity'], [20, 1, 20, 1, 3], { space: { legend: { '.': {}, '=': { barrier: true } }, levels: 5, rows: [rows, rows, rows, Array(5).fill('=========='), rows] } });
+    act(match, 'a', 'castAt', { spell: 'reverse-gravity', mark: 'a' });
+    expect([value(match, 'b', 'pos').z, value(match, 'b', 'hpMax') - value(match, 'b', 'hp') > 0]).toEqual([2, true]);
+  });
+
   it('has one that strikes a ceiling take damage as from a fall', () => {
     const rows = Array(5).fill('..........');
     const match = scene(['reverse-gravity'], [20, 1, 20, 1, 3], { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 4, rows: [rows, rows, rows, Array(5).fill('##########')] } });

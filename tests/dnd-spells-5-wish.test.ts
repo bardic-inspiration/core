@@ -86,10 +86,11 @@ describe('Wish', () => {
       expect([value(match, 'a', 'armorClass'), ...paid(match)]).toEqual([15, ...WISH]);
     });
 
-    it('Feather Fall, which slows whoever falls near the caster while it lasts', () => {
-      const match = copy('feather-fall', null, [], { at: [6, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+    it('Feather Fall, which slows only what is falling as the Wish is made', () => {
+      const match = copy('feather-fall', null, [4], { at: [6, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+      expect(state(match, "all.ongoing.exists(w, w.spell.id == 'feather-fall')")).toBe(false);
       inflict(match, 'b', 'incapacitated');
-      expect([fields(match, 'b').pos.z, lost(match, 'b'), ...paid(match)]).toEqual([0, 0, ...WISH]);
+      expect([fields(match, 'b').pos.z, lost(match, 'b'), ...paid(match)]).toEqual([0, 4, ...WISH]);
     });
 
     it('Revivify and Raise Dead, on a body the caster can touch', () => {

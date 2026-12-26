@@ -59,6 +59,7 @@ kinds:
       beadDice: { type: int, default: 0, carry: true, doc: "Dice a Delayed Blast Fireball's bead has gained." }
       globe: { type: bool, default: false, doc: "A frozen globe held in the hand." }
       thrown: { type: bool, default: false, carry: true }
+      falling: { type: list<string>, default: [], carry: true, doc: Ids of the creatures whose fall it slows. }
       fissured: { type: bool, default: false, carry: true }
       wasSize: { type: size, default: medium }
       kindred: { type: creatureType, default: fey, carry: true, doc: The type a familiar is to have. }
@@ -173,6 +174,65 @@ functions:
     value: "p.x >= at.x && p.x < at.x + n && p.y >= at.y && p.y < at.y + n"
 
 procedures:
+  putOut:
+    doc: Water puts out a creature's fire, and the open flames it carries.
+    params: { who: creature }
+    do:
+      - call: douse
+        with: { creature: who }
+      - each: flame
+        in: "who.holds.filter(i, i.lit && !i.enclosed)"
+        do:
+          - set: { flame.lit: false }
+
+  putOutIn:
+    doc: A lasting area that `douses` puts out the open flames in it.
+    params: { work: ongoing }
+    do:
+      - each: wet
+        in: "all.creature.filter(c, zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+        do:
+          - call: putOut
+            with: { who: wet }
+      - each: ember
+        in: "all.thing.filter(t, t.burning && t.lies.exists(p, zoneHolds(work, work.origin, work.aim, p, 1)))"
+        do:
+          - set: { ember.burning: false }
+
+  catchFalling:
+    doc: >-
+      Feather Fall takes the creatures its caster chooses of those that are falling as it is cast, `first` and up to four
+      more, and is over if there are none.
+    params: { mage: creature, first: "list<string>" }
+    do:
+      - let: { chosen: first }
+      - each: other
+        in: >-
+          all.creature.filter(c, !(c.id in first) && !c.defeated && c.plane == mage.plane && (!c.heldUp || c.drifting) && atFeet(c, mage, 60)
+            && (c.id == mage.id || recallOf(mage).contact.exists(k, k.key == c.id)))
+        do:
+          - if: "chosen.size() < 5"
+            then:
+              - observe: { to: mage, report: aiming, key: "'aiming'", with: { spell: "'feather-fall'", chosen: "[other.id]", distinct: true } }
+              - prompt:
+                  agent: mage
+                  offer: [include]
+                  as: { take: yes }
+                  default: { yes: false }
+              - withdraw: { to: mage, report: aiming, key: "'aiming'" }
+              - if: take
+                then:
+                  - let: { chosen: "chosen + [other.id]" }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.caster == mage && w.falling.size() == 0)"
+        do:
+          - if: "chosen.size() > 0"
+            then:
+              - set: { work.falling: chosen }
+            else:
+              - call: endSpell
+                with: { work: work }
+
   lingeringSave:
     doc: A save a spell forces once its casting is over, against the DC it was cast with.
     params: { work: ongoing, target: creature, ability: ability }
@@ -336,8 +396,8 @@ reactions:
       - each: wet
         in: "all.creature.filter(c, catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
         do:
-          - call: douse
-            with: { creature: wet }
+          - call: putOut
+            with: { who: wet }
       - each: ember
         in: "all.thing.filter(t, t.burning && t.lies.exists(p, catches(spell.shape, origin, aim, size, extra, p, 1)))"
         do:
@@ -346,6 +406,32 @@ reactions:
         in: "all.ongoing.filter(w, w.placed && w.spell.disperses && catches(spell.shape, origin, aim, size, extra, w.aim, 1))"
         do:
           - call: endSpell
+            with: { work: work }
+
+  # What lies in sleet or comes into it is soaked, whether its flame was there first or not.
+  - on: spell.placed
+    when: "spell.douses"
+    do:
+      - call: putOutIn
+        with: { work: work }
+  - on: spell.shifted
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.douses"
+    do:
+      - call: putOutIn
+        with: { work: work }
+  - on: creature.entered
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.placed && w.spell.douses && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))"
+    do:
+      - call: putOut
+        with: { who: creature }
+  - on: turn.end
+    doc: A flame lit in it since is out by the end of the turn.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.douses)"
+        do:
+          - call: putOutIn
             with: { work: work }
 
   # ---- Creation ----------------------------------------------------------------------------------------------
@@ -899,16 +985,12 @@ reactions:
   - on: creature.falling
     when: "!slowed"
     do:
-      - each: work
-        in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.upholds.size() + w.spared.size() < 5 && atFeet(w.caster, who, 60))"
-        do:
-          - if: "!slowed"
-            then:
-              - set: { work.spared: "work.spared + [who.id]" }
-              - let: { slowed: true }
+      - if: "game.ongoings > 0 && all.ongoing.exists(w, who.id in w.falling)"
+        then:
+          - let: { slowed: true }
       - each: mage
         in: >-
-          all.creature.filter(c, !slowed && c.able && c.reaction > 0 && (c.id == who.id || atFeet(c, who, 60)) && c.prepared.size() > 0
+          all.creature.filter(c, !slowed && c.able && c.reaction > 0 && (c.id == who.id || (atFeet(c, who, 60) && sees(c, who))) && c.prepared.size() > 0
             && c.prepared.exists(s, s.form == 'feather' && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0))
         do:
@@ -926,10 +1008,31 @@ reactions:
               - if: soft
                 then:
                   - let: { slowed: true }
-                  - each: work
-                    in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.caster == mage)"
-                    do:
-                      - set: { work.spared: "work.spared + [who.id]" }
+                  - call: catchFalling
+                    with: { mage: mage, first: "[who.id]" }
+  - on: creature.entered
+    doc: The spell ends for one that lands.
+    when: "game.ongoings > 0 && !creature.drifting"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, creature.id in w.falling)"
+        do:
+          - set: { work.falling: "work.falling.filter(i, i != creature.id)" }
+          - if: "work.falling.size() == 0"
+            then:
+              - call: endSpell
+                with: { work: work }
+  - on: spell.ended
+    doc: One it still held falls the rest of the way.
+    when: "work.falling.size() > 0"
+    do:
+      - let: { held: work.falling }
+      - set: { work.falling: "held.filter(i, false)" }
+      - each: who
+        in: "all.creature.filter(c, c.id in held && c.drifting)"
+        do:
+          - set: { who.drifting: false }
+      - call: settle
 
   # ---- Fire Shield ----------------------------------------------------------------------------------------------
   - on: blow.landed
@@ -1392,11 +1495,11 @@ intents:
           - set: { it.found: "it.found + [actor.id + ':aura']" }
   probeThoughts:
     doc: >-
-      With Detect Thoughts up, a Magic action probes a mind within 30 feet. On a failed Wisdom save the GM says what is
+      With Detect Thoughts up, a Magic action probes a mind within 30 feet that it sees or senses. On a failed Wisdom save the GM says what is
       there; on a success the spell ends. Either way it knows.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'detect-thoughts' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'detect-thoughts' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, (c.fields.seen || reports.sensed.exists(r, r.key == c.key && r.fields.what == 'thoughts')) && c.key != reports.known[0].fields.self && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'detect-thoughts' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1543,7 +1646,7 @@ intents:
     doc: A Magic action frees a creature within 5 feet from such creatures' charm or fear, and ends the spell.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1562,10 +1665,10 @@ intents:
       - call: refresh
         with: { who: actor }
   dismissOutsider:
-    doc: A Magic action sends such a creature within 5 feet home on a failed Charisma save, and ends the spell.
+    doc: A Magic action sends such a creature it sees within 5 feet home on a failed Charisma save, and ends the spell.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1820,7 +1923,7 @@ intents:
   # ---- Enlarge/Reduce --------------------------------------------------------------------------------------
   castResize:
     doc: >-
-      Cast Enlarge/Reduce on a creature of either side. One that is not willing makes a Constitution save, and is
+      Cast Enlarge/Reduce on a creature it sees, of either side. One that is not willing makes a Constitution save, and is
       unaffected on a success.
     actor: creature
     params:
@@ -1836,7 +1939,7 @@ intents:
         type: slotPool
         in: "castPools(spell, via, slot)"
       option: { type: string, in: "spell.options" }
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
@@ -1972,12 +2075,12 @@ intents:
 
   # ---- Eyebite --------------------------------------------------------------------------------------------------
   gaze:
-    doc: With Eyebite up, a Magic action targets another creature within 60 feet with one of its effects.
+    doc: With Eyebite up, a Magic action targets another creature it sees within 60 feet with one of its effects.
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.spell.startsWith('eyebite-')).map(r, r.key)" }
       effect: { type: string, in: "['eyebite-asleep', 'eyebite-panicked', 'eyebite-sickened']" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.seen && c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60 && clearLine(me.pos, me.takes, there.pos, there.takes)))
@@ -2004,7 +2107,7 @@ intents:
 
   # ---- Feather Fall -------------------------------------------------------------------------------------------
   castFeather:
-    doc: A Reaction as a creature within 60 feet falls slows it, and up to four more while the spell lasts.
+    doc: A Reaction as a creature it sees within 60 feet falls, or it does itself, slows that one and up to four more that are falling then.
     actor: creature
     returns: { caught: bool }
     params:

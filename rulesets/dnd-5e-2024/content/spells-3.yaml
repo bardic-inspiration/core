@@ -136,7 +136,7 @@ entries:
     fields: { name: Glyph of Warding (spell glyph), level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, stores: true, springs: true }
   guardian-of-faith:
     kind: spell
-    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, flat: 20, half: true, damageType: radiant, guardDamage: 20, guardPool: 60 }
+    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, flat: 20, half: true, damageType: radiant, guardDamage: 20, guardPool: 60, bulk: 2 }
   gust-of-wind:
     kind: spell
     fields: { classes: [druid, ranger, sorcerer, wizard], name: Gust of Wind, level: 2, school: evocation, form: area, reach: self, shape: line, size: 60, width: 10, material: true, concentration: true, lasts: 60, save: str, push: 15, triggers: [endTurn], noCover: true, gusts: true }
@@ -192,7 +192,7 @@ entries:
     fields: { name: Hallow (Vulnerability), level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: vulnerability }
   hallow-interference:
     kind: spell
-    fields: { name: Hallow (Extradimensional Interference), level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], seals: true }
+    fields: { name: Hallow (Extradimensional Interference), level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: interference }
   hallow-tongues:
     kind: spell
     fields: { name: Hallow (Tongues), level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], }

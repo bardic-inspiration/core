@@ -375,13 +375,6 @@ procedures:
     do:
       - call: relayArea
         with: { work: work }
-      - if: work.spell.douses
-        then:
-          - each: wet
-            in: "all.creature.filter(c, zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
-            do:
-              - call: douse
-                with: { creature: wet }
 
   relayArea:
     doc: Brings the ground up to date with the cells an area takes in, where it was laid and where it now is.

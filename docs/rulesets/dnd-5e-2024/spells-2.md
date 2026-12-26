@@ -61,6 +61,18 @@ gives a creature light, one that bears it moves, or a rule says that light is so
 `castDispelArea` ends what is at a cell: an area over it, a light of Dancing Lights, a thing a spell conjured there, such
 as the Arcane Hand, and a spell on an object that lies there or that a creature there holds.
 
+## Feather Fall
+
+It is offered to a caster as it falls, or as one it sees does. Its caster is asked about each other creature that is
+falling then (`include`), up to five in all (`catchFalling`). One that falls later is not slowed. It ends for a creature
+that lands, and one still in the air when it ends falls the rest of the way.
+
+## Flames put out
+
+Sleet Storm puts out the open flames of whatever is in it, comes into it or is lit in it (`douses`), and the rain of
+Create or Destroy Water those it falls on: a creature on fire, a torch that is held, a burning object. A flame that is
+`enclosed`, as a lantern's is, burns on.
+
 ## Flaming Sphere
 
 It appears in a free space on the ground, sheds light, and sets alight what it touches. It rolls along the ground, a step

@@ -48,10 +48,17 @@ Haste gives its action with `grantAction` at the start of each turn: one attack,
 - A Magic Circle or Hallow bars its kinds from going in willingly: a step, a jump and Jump's leap. A push or a pull takes
   them in.
 - A Magic Circle cast in reverse keeps them from leaving by any of these.
-- Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport.
-
+- Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport. It fills four squares, and
+  reaches 10 feet from each side of them.
+- Hallow's Extradimensional Interference asks which creature types it is for, and stops one of those that teleports
+  across its edge. It doesn't stop travel to another plane.
 - A Gust of Wind blows from wherever its caster is, the way it was turned, and disperses gas and vapor that come into it
   later.
+
+## Light
+
+Light goes on an object. `light-object` is the spell on a loose one, and `light` goes on something the caster itself holds, whose
+light goes where the caster goes (`ownThing`). So it is offered on no other creature.
 
 ## What the GM rules
 

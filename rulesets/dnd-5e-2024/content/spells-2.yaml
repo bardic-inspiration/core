@@ -265,7 +265,7 @@ entries:
   find-the-path:
     kind: spell
     fields:
-      { classes: [bard, cleric, druid], name: Find the Path, level: 6, school: divination, form: special, reach: self, material: true, castSeconds: 60, concentration: true, lasts: 86400 }
+      { classes: [bard, cleric, druid], name: Find the Path, level: 6, school: divination, form: special, reach: self, material: true, component: true, castSeconds: 60, concentration: true, lasts: 86400 }
   find-traps:
     kind: spell
     fields:
