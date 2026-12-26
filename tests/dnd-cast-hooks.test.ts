@@ -475,6 +475,14 @@ describe('an Eldritch Invocation', () => {
     expect([offered(match), fields(match, 'a').depths]).toEqual([[], true]);
   });
 
+  it('is read aloud from a scroll, which spares the Material component alone', () => {
+    const page = (one: Record<string, unknown>, has?: string) => offered(duel('', [], {
+      a: { ...(has ? { has } : {}), fields: { spellLists: ['wizard'] } }, entities: [spell('s', { classes: ['wizard'], ...one }), { id: 'page', kind: 'item', fields: { name: 'page', scrollSpell: 's' } }],
+      links: [{ rel: 'holds', from: 'a', to: 'page' }],
+    })).length;
+    expect([page({ material: true, component: true }), page({}, 'silenced'), page({ verbal: false }, 'silenced')]).toEqual([1, 0, 1]);
+  });
+
   it('takes none of its caster’s own component when it needs none', () => {
     const wand = { id: 'wand', kind: 'item', fields: { name: 'wand', spells: ['dear'], chargesMax: 3, charges: 3 } };
     const match = duel('', [], {
