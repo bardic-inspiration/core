@@ -30,7 +30,7 @@ interface One {
 }
 
 /** A match of content creatures, in which the first takes its turn first. `rolls` follow Initiative. */
-function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined } = {}): Match {
+function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined, decisions = 300 } = {}): Match {
   const scenario = loadScenario(registry, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
     seats: { ...Object.fromEntries([...who, ...(entities as { fields?: { seat?: string } }[]).filter((e) => e.fields?.seat).map((e) => ({ id: e.fields!.seat! }))].map((one) => [one.id, {}])), referee: { referee: true } },
@@ -44,7 +44,7 @@ function battle(who: One[], { rolls = [] as number[], space = { width: 20, heigh
     ],
     links,
     end: [{ when: 'false', outcome: { result: "'win'" } }],
-    limits: { maxDecisions: 300 },
+    limits: { maxDecisions: decisions },
   } as never, 'rows' in space ? { maps: { drawn: { format: 4, map: { id: 'drawn' }, ruleset: { id: registry.id, version: registry.version }, ...space } as never } } : {});
   const match = new Match(registry, scenario, 1, { rolls: [...(initiative ?? who.map((_, i) => (i === 0 ? 20 : 1))), ...rolls] });
   match.advance();
@@ -1573,5 +1573,180 @@ describe('what curses and wounds, and what guards against death', () => {
     if (by !== 'ward') act(match, 'b', 'endure');
     expect(hp(match, 'b')).toBeGreaterThanOrEqual(1);
     expect(has(match, 'b')).not.toContain('unconscious');
+  });
+});
+
+/** `a` three squares off `b`, on a wide space, with `b` to act first. */
+const after = (dragon: string, rolls: number[] = []) => {
+  const match = battle([{ id: 'b', from: 'troll', at: [3, 4] }, { id: 'a', from: dragon, at: [8, 4] }], { rolls, initiative: [20, 1], space: { width: 30, height: 9, levels: 5 } });
+  act(match, 'b', 'endTurn');
+  return match;
+};
+const casts = (match: Match) => signals(match, 'spell.cast').map((one) => one.spell);
+const intents = (match: Match) => (rollSaves(match), [...new Set(match.request().options.map((o) => (o.intent.startsWith('cast') || o.intent === 'beginCast' ? `${o.intent}:${o.params.spell}` : o.intent)))]);
+const spellOptions = (match: Match, spell: string) => (rollSaves(match), match.request().options.filter((o) => o.params.spell === spell));
+
+describe('the parts played', () => {
+  it.each([['adult-black-dragon', 'black-rend', 'acid-arrow'], ['adult-green-dragon', 'green-rend', 'mind-spike'], ['adult-gold-dragon', 'adult-gold-rend', 'guiding-bolt']])(
+    'lets the %s cast a spell in place of one attack of its Multiattack', (dragon, rend, spell) => {
+      const match = battle([{ id: 'a', from: dragon, at: [3, 4] }, { id: 'b', from: 'troll', at: [6, 4] }], { rolls: Array(30).fill(2), initiative: [20, 1], space: { width: 30, height: 9, levels: 5 } });
+      act(match, 'a', 'useAttack', { attack: rend, target: 'b' });
+      const option = spellOptions(match, spell)[0];
+      expect(option).toBeDefined();
+      act(match, 'a', option.intent, option.params);
+      expect(casts(match)).toEqual([spell]);
+      expect(spellOptions(match, spell)).toEqual([]);
+      act(match, 'a', 'useAttack', { attack: rend, target: 'b' });
+      // Two Rends beside the spell, which makes an attack roll of its own where it is one.
+      expect([offered(match, 'useAttack'), signals(match, 'attack.rolled').length]).toEqual([0, spell === 'mind-spike' ? 2 : 3]);
+    });
+
+  it.each([['adult-black-dragon', 'black-presence', 'fear'], ['adult-white-dragon', 'white-presence', 'fear'], ['adult-green-dragon', 'green-invasion', 'mind-spike'], ['adult-copper-dragon', 'copper-jolt', 'mind-spike'], ['adult-gold-dragon', 'gold-guiding-light', 'guiding-bolt']])(
+    'lets the %s cast by a Legendary Action: %s', (dragon, action, spell) => {
+      const match = after(dragon, Array(30).fill(2));
+      act(match, 'a', 'legendaryAct', { action });
+      const option = spellOptions(match, spell)[0];
+      expect(option).toBeDefined();
+      act(match, 'a', option.intent, option.params);
+      expect(casts(match)).toEqual([spell]);
+    });
+
+  it('prowls a Sphinx of Lore 30 feet away to make a Claw', () => {
+    const match = after('sphinx-of-lore', Array(30).fill(2));
+    act(match, 'a', 'legendaryAct', { action: 'lore-prowl' });
+    act(match, 'a', 'placeAt', { at: { x: 5, y: 4, z: 0 }, up: 0 });
+    act(match, 'a', 'useAttack', { attack: 'lore-claw', target: 'b' });
+    expect([fields(match, 'a').pos, signals(match, 'attack.rolled').length]).toEqual([{ x: 5, y: 4, z: 0 }, 1]);
+  });
+
+  it('raises an Ice Wall with no component, and waits for a 6 before the next', () => {
+    const match = battle([{ id: 'a', from: 'ice-devil', at: [3, 4] }, { id: 'b', from: 'troll', at: [9, 4] }], { rolls: Array(60).fill(2), initiative: [20, 1], space: { width: 30, height: 9, levels: 6 } });
+    const option = spellOptions(match, 'wall-of-ice')[0];
+    expect(option).toBeDefined();
+    act(match, 'a', option.intent, option.params);
+    act(match, 'a', 'placeAt', { at: { x: 7, y: 2, z: 0 }, up: 0 });
+    act(match, 'a', 'runWall', { run: 'south' });
+    expect(casts(match)).toEqual(['wall-of-ice']);
+    turn(match, 'a', 'b');
+    expect(spellOptions(match, 'wall-of-ice')).toEqual([]);
+  });
+
+  it.each([['adult-gold-dragon', 'gold-shapechange'], ['adult-copper-dragon', 'copper-shapechange']])('shapes a %s into a Beast or a Humanoid with no Concentration and no Temporary Hit Points', (dragon, spell) => {
+    const match = beside(dragon, 'guard', [], 8);
+    const forms = spellOptions(match, spell).map((o) => o.params.variant);
+    expect([...new Set(forms)].sort()).toEqual(['lion-stats', 'mage-stats', 'noble-stats', 'wolf-stats']);
+    const option = spellOptions(match, spell).find((o) => o.params.variant === 'wolf-stats')!;
+    const before = hp(match, 'a');
+    act(match, 'a', option.intent, option.params);
+    expect([value(match, 'a', 'shaped'), fields(match, 'a').tempHp ?? 0, hp(match, 'a'), fields(match, 'a').concentrating ?? false]).toEqual([true, 0, before, false]);
+  });
+
+  it.each([['lamia', 'geas', 10], ['adult-green-dragon', 'geas', 10]])('begins a %s’s %s, a casting of %i turns', (who, spell, turns) => {
+    const match = battle([{ id: 'a', from: who, at: [3, 4] }, { id: 'b', from: 'guard', at: [9, 4] }], { space: { width: 30, height: 9, levels: 5 }, decisions: 2000 });
+    // Its Legendary Actions are asked about as each of the Guard's turns ends.
+    const pass = () => {
+      turn(match, 'a', 'b');
+      if (offered(match, 'legendaryAct') > 0) act(match, 'a', 'holdReaction');
+    };
+    act(match, 'a', 'beginCast', { spell });
+    for (let i = 1; i < turns; i++) {
+      pass();
+      act(match, 'a', 'keepCasting');
+    }
+    pass();
+    expect(intents(match).filter((one) => one.endsWith(`:${spell}`))).not.toEqual([]);
+  });
+
+  it('begins a Lamia’s Scrying, which the GM rules when its ten minutes are up', () => {
+    const match = beside('lamia', 'guard', [], 6);
+    act(match, 'a', 'beginCast', { spell: 'scrying' });
+    turn(match, 'a', 'b');
+    expect(offered(match, 'keepCasting')).toBe(1);
+  });
+
+  it('frees what a Giant Spider’s web holds once the web is cut down, and offers no check to escape it', () => {
+    const match = battle([{ id: 'a', from: 'giant-spider', at: [3, 4] }, { id: 'b', from: 'troll', at: [7, 4] }], { rolls: [1, 19, ...Array(10).fill(6)], initiative: [20, 1] });
+    const web = spellOptions(match, 'giant-spider-web')[0];
+    act(match, 'a', web.intent, web.params);
+    expect(has(match, 'b')).toContain('restrained');
+    turn(match, 'a');
+    expect(intents(match)).not.toContain('escape');
+    act(match, 'b', 'monsterSever', { target: 'b', with: 'troll-rend' });
+    expect(has(match, 'b')).not.toContain('restrained');
+  });
+
+  it('swims a Sahuagin straight at an enemy as a Bonus Action, in water alone', () => {
+    const sea = (terrain: string) => battle([{ id: 'a', from: 'sahuagin-warrior', at: [0, 1] }, { id: 'b', from: 'guard', at: [8, 1] }],
+      { space: { legend: { f: { terrain } }, rows: [Array(3).fill('f'.repeat(10))], levels: 1 } });
+    expect(offered(sea('open'), 'monsterCharge')).toBe(0);
+    const match = sea('water');
+    act(match, 'a', 'monsterCharge', { target: 'b' });
+    for (let x = 1; x <= 7; x++) act(match, 'a', 'move', { mode: 'swim', to: { x, y: 1, z: 0 } });
+    expect([fields(match, 'a').bonus, (fields(match, 'a').pos as { x: number }).x]).toEqual([0, 7]);
+  });
+
+  it('puts out a Magmin’s light and kindles it again, as a Bonus Action', () => {
+    const match = beside('magmin', 'guard', [], 6);
+    const light = () => [value(match, 'a', 'shineBright'), value(match, 'a', 'shineReach')];
+    expect(light()).toEqual([10, 20]);
+    act(match, 'a', 'monsterKindle');
+    expect([...light(), fields(match, 'a').bonus]).toEqual([0, 0, 0]);
+    turn(match, 'a', 'b');
+    act(match, 'a', 'monsterKindle');
+    expect(light()).toEqual([10, 20]);
+  });
+
+  it('hurts a Fire Elemental 1d6 for each 5 feet it goes through water', () => {
+    const match = battle([{ id: 'a', from: 'fire-elemental', at: [0, 1] }, { id: 'b', from: 'guard', at: [9, 1] }],
+      { rolls: [4, 5], space: { legend: { f: {}, w: { terrain: 'water' } }, rows: [Array(3).fill('ffwwffffff')], levels: 1 } });
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 1, z: 0 } });
+    act(match, 'a', 'move', { mode: 'swim', to: { x: 2, y: 1, z: 0 } });
+    expect(lost(match, 'a')).toBeGreaterThan(0);
+  });
+
+  it('slows a Water Elemental by 20 feet that takes Cold damage, until its next turn ends', () => {
+    const match = beside('water-elemental', 'guard', [], 6);
+    hurt(match, 'a', 5, 'cold');
+    const slowed = value(match, 'a', 'pace');
+    turn(match, 'a', 'b');
+    expect([slowed, value(match, 'a', 'pace')]).toEqual([10, 30]);
+  });
+
+  it('curses a Humanoid a Werewolf bites on a failed save, until the curse is removed', () => {
+    const match = beside('werewolf', 'guard', [15, 1, 1, 2]);
+    act(match, 'a', 'monsterShift', { into: 'werewolf-wolf' });
+    act(match, 'a', 'useAttack', { attack: 'werewolf-bite', target: 'b' });
+    expect(value(match, 'b', "effects.exists(e, e.curse != 'none')")).toBe(true);
+  });
+
+  it('hides a Sea Hag’s Vile Appearance while she keeps her Illusory Appearance up', () => {
+    const frightened = (disguised: boolean) => {
+      const match = battle([{ id: 'a', from: 'sea-hag', at: [3, 4] }, { id: 'b', from: 'guard', at: [7, 4] }], { rolls: [1, 1, 1], initiative: [20, 1] });
+      if (disguised) act(match, 'a', 'cast', { spell: 'hag-illusory-appearance' });
+      turn(match, 'a');
+      return has(match, 'b').includes('frightened');
+    };
+    expect([frightened(false), frightened(true)]).toEqual([true, false]);
+  });
+
+  /** A creature of a stat block that ships alone, three squares off `b`. */
+  const raised = (block: string, _: string, gap: number, rolls: number[]) =>
+    table([{ id: 'a', at: [3, 4], fields: { statBlock: [block] } }, { id: 'b', at: [3 + gap, 4] }],
+      { rolls, initiative: [20, 1], blocks: [{ from: block }], space: { width: 30, height: 9, levels: 5 } });
+
+  it('lets a Wight drain a life in place of one of its two attacks', () => {
+    const match = raised('raised-wight', 'b', 1, [1, 5]);
+    act(match, 'a', 'monsterTarget', { deed: 'wight-drain', target: 'b' });
+    expect([full(match, 'b'), lost(match, 'b'), offered(match, 'useAttack') > 0]).toEqual([22 - 7, 0, true]);
+    act(match, 'a', 'useAttack', { attack: 'wight-sword', target: 'b' });
+    expect(offered(match, 'useAttack')).toBe(0);
+  });
+
+  it('frightens with a Quasit’s Scare once a day, saved against again at the end of each turn', () => {
+    const match = raised('pact-quasit', 'b', 3, [1, 19]);
+    act(match, 'a', 'monsterTarget', { deed: 'quasit-scare', target: 'b' });
+    expect([has(match, 'b').includes('frightened'), offered(match, 'monsterTarget')]).toEqual([true, 0]);
+    turn(match, 'a', 'b');
+    expect(has(match, 'b')).not.toContain('frightened');
   });
 });
