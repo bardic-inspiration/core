@@ -756,7 +756,7 @@ describe('Imprisonment', () => {
     act(match, 'a', 'pickOption', { choice: 'imprison-slumber' });
     expect(has(match, 'b', 'unconscious')).toBe(false);
   });
-  it('keeps the prisoner from being divined or teleporting', () => {
+  it('keeps the prisoner from being divined', () => {
     const match = prison('imprison-chaining');
     expect(value(match, 'b', 'hiddenFromDivination')).toBe(true);
   });
@@ -783,19 +783,24 @@ describe('Imprisonment', () => {
     rule(match, 'a', 'hurt', { amount: 1, damageType: 'fire' });
     expect(has(match, 'b', 'unconscious')).toBe(true);
   });
-  it('ends only to a level 9 Dispel Magic', () => {
+  it('can be dispelled only once a level 9 Dispel Magic is cast', () => {
     const dispel = { id: 'dispel-magic', kind: 'spell', fields: { name: 'Dispel Magic', level: 3, form: 'special', range: 120 } };
-    const match = duel(['imprisonment'], { fields: { slots: { '8': 1, '9': 3 } } }, { at: [4, 2] }, { ...open, rolls: [1], entities: [dispel], links: [{ rel: 'knows', from: 'a', to: 'dispel-magic' }] });
+    // What a Dispel Magic does to each lasting spell it meets.
+    const reg = withModule({
+      requires: ['core', 'magic', 'spellcraft'],
+      intents: { dispelThem: { actor: 'creature', effects: [{ each: 'work', in: 'all.ongoing', do: [{ call: 'dispelWork', with: { work: 'work' } }] }] } },
+    });
+    const match = duel(['imprisonment'], { fields: { slots: { '8': 1, '9': 3 } } }, { at: [4, 2] }, { ...open, reg, rolls: [1], entities: [dispel], links: [{ rel: 'knows', from: 'a', to: 'dispel-magic' }] });
     act(match, 'a', 'cast', { spell: 'imprisonment', target: 'b' });
     act(match, 'a', 'pickOption', { choice: 'imprison-chaining' });
-    endTurn(match, 'a');
-    endTurn(match, 'b');
-    act(match, 'a', 'cast', { spell: 'dispel-magic', target: 'b', slot: 8 });
-    expect(works(match).length).toBe(1);
-    endTurn(match, 'a');
-    endTurn(match, 'b');
-    act(match, 'a', 'cast', { spell: 'dispel-magic', target: 'b', slot: 9 });
-    expect([works(match), has(match, 'b', 'restrained')]).toEqual([[], false]);
+    const next = () => { endTurn(match, 'a'); endTurn(match, 'b'); };
+    const meet = (slot: number) => {
+      next();
+      act(match, 'a', 'cast', { spell: 'dispel-magic', target: 'b', slot });
+      rule(match, 'a', 'dispelThem');
+      return works(match).length;
+    };
+    expect([meet(8), meet(9), has(match, 'b', 'restrained')]).toEqual([1, 0, false]);
   });
 });
 
@@ -988,7 +993,12 @@ describe('Magic Jar', () => {
   });
   it('leaves the body’s soul in the container, with no body to act with', () => {
     const match = inside();
-    expect(match.state.entities.b.fields.seat).toBe('a');
+    const asked = [1, 2, 3, 4].map(() => {
+      const seat = rollSaves(match)!.seat;
+      endTurn(match, seat);
+      return seat;
+    });
+    expect([...new Set(asked)]).toEqual(['a']);
   });
   it('returns the soul to the container as a Magic action, and the body to its own', () => {
     const match = inside();
@@ -1001,6 +1011,20 @@ describe('Magic Jar', () => {
     const match = inside([1, 1]);
     rule(match, 'b', 'hurt', { amount: 200, damageType: 'fire' });
     rollSaves(match);
+    expect([fields(match, 'a').dead, fields(match, 'b').side]).toEqual([true, 'b']);
+  });
+  it('kills one whose own body is more than 100 feet from the host it left', () => {
+    const match = duel(['magic-jar'], {}, { at: [21, 2] }, { ...open, rolls: [1] });
+    act(match, 'a', 'cast', { spell: 'magic-jar', target: 'a' });
+    endTurn(match, 'a');
+    endTurn(match, 'b');
+    act(match, 'a', 'jarPossess', { target: 'b' });
+    while (fields(match, 'b').pos.x < 23) {
+      const offered = offers(match);
+      if (offered.includes('jarReturn') && offered.includes('move')) act(match, 'a', 'move', { mode: 'walk', to: cell(fields(match, 'b').pos.x + 1, 2) });
+      else endTurn(match, 'a');
+    }
+    rule(match, 'a', 'breakJar', {});
     expect([fields(match, 'a').dead, fields(match, 'b').side]).toEqual([true, 'b']);
   });
   it('sends every soul back to a living body in reach when the container breaks', () => {
@@ -1203,6 +1227,11 @@ describe('Locate Creature and Object', () => {
     const match = duel(['locate-creature'], {}, { at: [20, 2] }, { space: { width: 30, height: 9, levels: 2 } });
     cast_(match, 'locate-creature');
     expect(match.request().options.filter((o) => o.intent === 'choosePart')).toEqual([]);
+  });
+  it('can’t find an object through lead', () => {
+    const match = seek('locate-object', 'ring', {}, item('ring', {}, 'b'));
+    rule(match, 'a', 'leadBetween', { there: true });
+    expect(bearing(match)).toBeUndefined();
   });
   it('finds an object another holds', () => {
     const match = seek('locate-object', 'ring', {}, item('ring', {}, 'b'));

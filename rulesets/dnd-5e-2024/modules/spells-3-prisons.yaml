@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-3-prisons, title: "Prisons and portals, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spells-3, spells-3-wards, spells-3-objects]
+requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spellcraft, spells-3, spells-3-wards, spells-3-objects]
 
 globals:
   portals: { type: int, default: 0, doc: How many portals stand open. }
@@ -234,15 +234,17 @@ reactions:
       - if: "mover.effects.exists(e, e.prison in ['stone', 'levitate', 'chaining', 'jar'])"
         then:
           - let: { barred: true }
-  - on: spell.aimed
-    doc: A level 9 Dispel Magic ends Imprisonment.
-    when: "spell.id == 'dispel-magic' && level >= 9 && target.effects.size() > 0"
+  - on: spell.cast
+    doc: >-
+      Only a Dispel Magic from a level 9 slot ends an Imprisonment: as one is cast the prisons open to dispelling, until
+      the next spell is cast.
+    when: "game.ongoings > 0"
     do:
+      - let: { sunders: "spell.id == 'dispel-magic' && level >= 9" }
       - each: work
-        in: "all.ongoing.filter(w, w.spell.immunizes != '' && w.upholds.exists(e, e.affects.exists(c, c.id == target.id)))"
+        in: "all.ongoing.filter(w, w.spell.immunizes != '' && w.sundered != sunders)"
         do:
-          - call: endSpell
-            with: { work: work }
+          - set: { work.sundered: sunders }
 
   # Meld into Stone.
   - on: spell.aimed
