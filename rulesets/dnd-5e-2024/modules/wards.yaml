@@ -112,9 +112,10 @@ intents:
     actor: creature
     params:
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'search' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'search'" }
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1))"
         do:

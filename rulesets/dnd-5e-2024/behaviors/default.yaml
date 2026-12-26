@@ -96,6 +96,8 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      # An additional action or a Bonus Action goes before the action that may be anything.
+      payWith: &payer "way == 'action' ? 0 : 1"
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -198,6 +200,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -305,6 +308,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -418,6 +422,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -510,6 +515,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -617,6 +623,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -758,6 +765,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1
@@ -867,6 +875,7 @@ behaviors:
       releaseSpell: 100
       readyMove: -1
       endReadied: 1
+      payWith: *payer
       saveFirst: 1
       burnFirst: 0
       hood: -1

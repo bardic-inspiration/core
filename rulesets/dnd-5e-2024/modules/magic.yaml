@@ -251,7 +251,8 @@ functions:
       cel.bind(me, reports.me[0].fields,
         (spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
           : spell.castSeconds > 0 || !hasTime(quickly(spell.time), me.action, me.bonus) ? [] : ownWays(spell))
-          + reports.itemSpell.filter(r, r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+          + reports.itemSpell.filter(r, r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus)
+            || (r.fields.time == 'action' && r.fields.held && 'magicItem' in me.may))).map(r, r.fields.item))
   castLevels:
     doc: The levels it can cast a spell at `via` one of its own ways or what lends it, lowest first.
     params: { spell: spell, via: string }
@@ -692,9 +693,10 @@ relations:
 reports:
   # A spell lent to it, which it can cast now by no slot of its own: by an item it holds, or by a feature or a stat block.
   # `item` is what lends it, the `via` of the casting. It is keyed `item/spell`, and `offerSpell` tells it. `alone` targets
-  # its caster alone, `source` is what it is cast with the numbers of, and `needs` the components it takes.
+  # its caster alone, `source` is what it is cast with the numbers of, and `needs` the components it takes. Where the lender
+  # is an item it holds (`held`), an action for it is a Magic action that uses a magic item.
   itemSpell:
-    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed }
+    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed, held: bool }
   # What its features have made of its next casting, told while it `fitsSpells`: whether an action's casting time is a Bonus
   # Action (`quick`), the range in `feet` of each spell whose range has changed, at the same place in `keys` (`castKey`),
   # and the space it casts `from`, none for its own, with the squares that `takes`.
@@ -1234,7 +1236,7 @@ procedures:
               to: who
               report: itemSpell
               key: "via + '/' + spell.id"
-              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs }
+              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs, held: "who.holds.exists(i, i.id == via)" }
           - let: { keys: "keys + [via + '/' + spell.id]" }
 
   tellFitted:
@@ -1497,6 +1499,20 @@ procedures:
         then:
           - set: { caster.action: "caster.action - 1" }
 
+  spendFrom:
+    doc: >-
+      Pays the casting time of a spell cast from `via`. From an item the caster holds, an action is a Magic action that uses
+      one.
+    params: { caster: creature, via: string, time: castTime }
+    do:
+      - if: "time == 'action' && via != '' && caster.holds.exists(i, i.id == via)"
+        then:
+          - call: takeAction
+            with: { who: caster, kind: "'magicItem'" }
+        else:
+          - call: spend
+            with: { caster: caster, time: time }
+
   payCasting:
     doc: >-
       Pays the casting time of a spell cast from `via`. A long casting of its own that has finished has paid it already,
@@ -1513,8 +1529,8 @@ procedures:
           - set: { game.ongoings: "max(0, game.ongoings - 1)" }
           - destroy: done[0]
         else:
-          - call: spend
-            with: { caster: caster, time: time }
+          - call: spendFrom
+            with: { caster: caster, via: via, time: time }
       - if: "time == 'action' && caster.actsTold"
         then:
           - emit: action.taken

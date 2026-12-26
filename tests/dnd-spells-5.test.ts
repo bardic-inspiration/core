@@ -122,6 +122,19 @@ describe('Slow', () => {
     expect(fields(match, 'b').attacksLeft).toBe(0);
   });
 
+  it('gives one attack of a Multiattack', () => {
+    const block = { id: 'beast', kind: 'statBlock', fields: { name: 'beast', size: 'medium', cr: '1', hitDice: 8, speed: 30, ability: { str: 16, dex: 10, con: 12, int: 10, wis: 10, cha: 8 }, ac: 10, multiattack: [[['bite'], ['claw'], ['claw']]] } };
+    const own = ['bite', 'claw'];
+    const match = duel(['slow'], [1, 3], { at: [2, 2], fields: { ...BLUE, statBlock: ['beast'] } }, {}, {
+      blocks: [block, ...own.map((id) => ({ id, kind: 'attack', fields: { name: id, dice: 1, die: 6, damageType: 'piercing', ability: 'str' } }))],
+      links: own.map((to) => ({ rel: 'strikes', from: 'beast', to })),
+    });
+    act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
+    passTurn(match, 'a');
+    act(match, 'b', 'useAttack', { attack: 'claw', target: 'a' });
+    expect(offers(match)).not.toContain('useAttack');
+  });
+
   it('fails a gestured spell one time in four, and the slot goes with it', () => {
     const match = duel(['slow', 'magic-missile'], [1, 25], { at: [6, 2], knows: ['magic-missile'], fields: { ...BLUE, castsAs: 1, noMaterial: true } }, { knows: ['slow'] });
     act(match, 'a', 'castAt', { spell: 'slow', mark: 'b' });
