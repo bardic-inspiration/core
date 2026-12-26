@@ -91,5 +91,6 @@ a king with nothing but pawns, one with a queen or a rook drives it to the edge:
 it leaves the king few squares (`flights`), keeps the piece as a fence between
 the kings (`fence`) and brings its own king up. The weights were found by
 playing the method out over every position of a king and that piece against a
-bare king: with a queen it always mates, in 38 moves at most, and with a rook
-it can be made to go in a circle from one position in fifty.
+bare king: with a queen it always mates, in 38 moves at most. With a rook
+it mates from most, but a defence that knew the method could go round in a circle
+or last too long from about one position in seven.
