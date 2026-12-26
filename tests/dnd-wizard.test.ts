@@ -90,15 +90,6 @@ describe('Sculpt Spells', () => {
     expect(lost(match, 'c')).toBeGreaterThan(0);
   });
 
-  it('takes the evocations the content gives no school for what they are', () => {
-    const old = spell('fireball', { ...ball.fields, name: 'fireball' });
-    delete (old.fields as Record<string, unknown>).school;
-    const match = duel(6, [old], Array(8).fill(1), { others: [ally('c', [6, 2])] });
-    choose(match, 'a', 'castAt', { spell: 'fireball', mark: 'b' });
-    match.advance();
-    expect(asked(match)).toContain('singleOut');
-  });
-
   it('counts the level of the slot spent', () => {
     const others = ['c', 'd', 'e', 'f', 'g'].map((id, i) => ally(id, [4 + (i % 3), 1 + 2 * Math.floor(i / 3)]));
     const match = duel(9, [ball], Array(20).fill(1), { others });

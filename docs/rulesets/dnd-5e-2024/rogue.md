@@ -30,5 +30,3 @@ offers a Poisoner's Kit and needs `content/gear.yaml`. The Burglar's Pack is one
 ## Left to the GM, or not built
 
 - Picking a pocket: what is in it and the DC are the GM's. The GM calls for a Sleight of Hand check.
-- Reliable Talent does not raise a check that uses a tool proficiency and no skill proficiency, as a D20 Test does not
-  tell its tool.
