@@ -571,8 +571,9 @@ describe('summoning', () => {
 
 describe('changing shape', () => {
   const shift = (more: Record<string, unknown>, target: string, rolls: number[] = [], who: Parameters<typeof party>[1] = {}) => {
-    const match = party([spell('s', { form: 'shape', variants: ['hound-stats'], concentration: true, save: 'wis', ...more })], who, { rolls, ...called('s') });
-    act(match, 'a', 'castShape', { spell: 's', variant: 'hound-stats', target });
+    const match = party([spell('s', { form: 'shape', concentration: true, save: 'wis', ...more })], who, { rolls, ...called('s') });
+    act(match, 'a', 'castShape', { spell: 's', target });
+    act(match, 'a', 'pickShape', { form: 'hound-stats' });
     return match;
   };
 
@@ -587,8 +588,9 @@ describe('changing shape', () => {
   });
 
   it('is no higher in Challenge Rating than the creature, where the spell limits it', () => {
-    const low = shift({ crLimit: true }, 'c', [], { c: { at: [2, 2], fields: { cr: '1/8' } } });
-    expect([value(low, 'c', 'shaped'), works(low)]).toEqual([false, []]);
+    const low = party([spell('s', { form: 'shape', concentration: true, save: 'wis', crLimit: true })], { c: { at: [2, 2], fields: { cr: '1/8' } } }, called('s'));
+    act(low, 'a', 'castShape', { spell: 's', target: 'c' });
+    expect([value(low, 'c', 'shaped'), works(low), low.request().options.some((option) => option.intent === 'pickShape')]).toEqual([false, [], false]);
   });
 
   it('ends with the spell, when the creature gets back its own shape and loses the Temporary Hit Points', () => {
@@ -706,7 +708,7 @@ describe('the spells in content', () => {
   });
 
   it('Animate Dead raises a Skeleton after a minute, which stays when the spell ends', () => {
-    const match = knowing('animate-dead', ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'raised-zombie-stats', 'raised-zombie-slam']);
+    const match = knowing('animate-dead', ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'zombie-stats', 'zombie-slam']);
     act(match, 'a', 'beginCast', { spell: 'animate-dead', slot: 3 });
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'skeleton-stats', to: cell(2, 1) });
@@ -716,7 +718,7 @@ describe('the spells in content', () => {
     expect([fields(match, skeleton).defeated, fields(match, skeleton).side]).toEqual([false, 'uncontrolled']);
   });
 
-  const raised = ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'raised-zombie-stats', 'raised-zombie-slam'];
+  const raised = ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'zombie-stats', 'zombie-slam'];
   const skeletons = (match: Match) => Object.entries(match.state.entities).filter(([, e]) => (e.fields as any).name === 'Skeleton' && e.kind === 'creature');
   const raise = (slot: number) => {
     const match = knowing('animate-dead', raised);
@@ -754,8 +756,9 @@ describe('the spells in content', () => {
     for (let seat = aura.advance()!.seat; seat !== 'b'; seat = aura.advance()!.seat) act(aura, seat, 'endTurn');
     act(aura, 'b', 'endTurn');
     expect(hurt()).toBe(6);
-    const wolf = knowing('polymorph', ['wolf-stats', 'wolf-bite'], { c: { at: [2, 2], fields: { cr: '1' } } });
-    act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, variant: 'wolf-stats', target: 'c' });
+    const wolf = knowing('polymorph', ['deer-stats', 'deer-ram', 'wolf-stats', 'wolf-bite', 'lion-roar', 'lion-stats', 'lion-rend', 'croc-held', 'giant-crocodile-stats', 'croc-bite', 'croc-tail'], { c: { at: [2, 2], fields: { cr: '1' } } });
+    act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'c' });
+    act(wolf, 'a', 'pickShape', { form: 'wolf-stats' });
     expect([value(wolf, 'c', 'curSpeed'), fields(wolf, 'c').tempHp]).toEqual([40, 11]);
   });
 });

@@ -78,7 +78,7 @@ describe('Evasion, for the Monk and the Rogue', () => {
     };
     expect([roof(1), roof(20)]).toEqual([5, 0]);
     const breath = (roll: number) => {
-      const match = duel('', [], [9, roll], {}, { fields: { species: 'dragonborn', lineage: 'red' } }, { ...rogue, at: [3, 2] });
+      const match = duel('', [], [9, roll], {}, { fields: { ownSpecies: 'dragonborn', lineage: 'red' } }, { ...rogue, at: [3, 2] });
       act(match, 'a', 'breathWeapon', { shape: 'cone', mark: 'b' });
       return lost(match, 'b');
     };
@@ -296,7 +296,7 @@ describe('who and what a saving throw is against', () => {
   };
 
   it('are told again when it is repeated: an Elf has Advantage to end Charmed as to avoid it', () => {
-    expect(repeated({ fields: { species: 'elf' } })).toEqual([2, 2, []]);
+    expect(repeated({ fields: { ownSpecies: 'elf' } })).toEqual([2, 2, []]);
     expect(repeated({}, {}, {}, 1)).toEqual([1, 1, []]);
   });
 

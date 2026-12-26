@@ -8,6 +8,7 @@ import { listedModules } from '../src/compile/modules.ts';
 import { loadKit, loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
 import { unplaced } from './dnd-places.ts';
+import { standardKit } from '../src/kit.ts';
 import { behaviorsFor, compileWith, fixture, play, read, refusal, tiny, tinyScenario } from './helpers.ts';
 
 const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
@@ -201,5 +202,39 @@ describe('a key named __proto__', () => {
     const inherits = structuredClone(naming) as any;
     inherits.patterns.put.emits.kinds['${toString}'] = {};
     expect(refusal(() => compile({ kit: inherits, base: { ...tiny(), uses: [{ pattern: 'put', with: { name: 'x' } }] } }))).toMatch(/\$\{toString\}, which is not one of its params/);
+  });
+});
+
+describe('the open list', () => {
+  const opened = (...open: string[]) => refusal(() => compileWith({ ...tiny(), open }));
+
+  it.each(['kinds.tokn.fields.+', 'kinds.token.field', 'enums.colour', 'intents.bump.gat', 'relations.+', 'kinds.*.sources.+', 'kinds.+.fields'])(
+    'refuses %s, which names nothing the base declares, with its path (INV-2)', (entry) => {
+      expect(opened('intents.+', entry)).toMatch(/ruleset\.open\.1: /);
+    });
+
+  it('takes a section\'s name alone, which opens adding it where the base has none', () => {
+    expect(opened('relations', 'tables')).toBe('');
+  });
+
+  it('takes what the base declares, a `*` that any one key of it answers to, and `+` after it', () => {
+    expect(opened('intents.+', 'intents.bump.effects', 'kinds.*.fields.+', 'kinds.token', 'enums.*.+', 'flow')).toBe('');
+  });
+});
+
+describe('the bounds of a size', () => {
+  const sized = (open: string[], body: Record<string, unknown>) => {
+    const { format, ruleset: header, ...rest } = fixture('tower');
+    return compile({
+      kit: standardKit, base: { format, ruleset: header, ...rest, open },
+      extensions: [{ format, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'tower', version: header.version }, ...body }],
+    });
+  };
+  const max = { space: { size: { max: [6, 8, 8] } } };
+
+  it('are lists by position, which an extension replaces whole where open, and only there', () => {
+    expect(sized(['space.size'], max).space.size!.max).toEqual([6, 8, 8]);
+    expect(refusal(() => sized([], max))).toMatch(/does not mark "space\.size\.max" open/);
+    expect(refusal(() => sized(['space.size.max.+'], { space: { size: { max: [9] } } }))).toMatch(/does not mark "space\.size\.max" open/);
   });
 });

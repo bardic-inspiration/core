@@ -165,17 +165,13 @@ reactions:
 
   # ---- Sleep, Sleet Storm, Stinking Cloud, Symbol's timed effects ----
   - on: spell.aimed
-    doc: One that sleeps lightly or can't be put to sleep shrugs it off, and another is set to drowse.
+    doc: One that fails its save is set to drowse.
     when: "hit && spell.drowses && !target.defeated"
     do:
       - each: dose
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
-          - if: "target.immuneToCondition['exhaustion'] || 'elf' in target.ownTags || target.sleepless"
-            then:
-              - destroy: dose
-            else:
-              - set: { dose.drowsy: "true" }
+          - set: { dose.drowsy: "true" }
   - on: turn.end
     when: "!actor.defeated && actor.effects.size() > 0"
     do:
@@ -251,7 +247,7 @@ reactions:
       - each: boon
         in: "actor.boons.filter(b, b.resaveEnd)"
         do:
-          - let: { held: "actor.effects.filter(e, e.gives.exists(s, s.id == boon.id))" }
+          - let: { held: "actor.inForce.filter(e, e.gives.exists(s, s.id == boon.id))" }
           - let: { source: "held[0].source" }
           - call: resave
             with: { target: actor, held: "held[0]" }
@@ -265,7 +261,9 @@ reactions:
             else:
               - if: "boon.resaveDice > 0"
                 then:
-                  - roll: { as: hurtBy, n: boon.resaveDice, d: boon.die }
+                  - call: rollSpell
+                    with: { caster: source, spell: boon, level: boon.level, n: boon.resaveDice, die: boon.die, damageType: boon.damageType, heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: source, target: actor, amount: hurtBy, damageType: boon.damageType }
 
@@ -354,12 +352,15 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
+        # Over one another, two castings are thorns of one spell.
         in: >-
-          all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
-            && (!w.spell.floor || grounded(creature)) && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))
+          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5 && (!w.spell.floor || grounded(creature)) && takesIn(w, creature)),
+            over.size() > 1 ? [over[over.size() - 1]] : over)
         do:
-          - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
-          - call: harm
+          - call: rollSpell
+            with: { caster: work.caster, spell: work.spell, level: work.level, n: work.spell.stepDice, die: work.spell.die, damageType: work.spell.damageType, heals: false }
+            as: { thorns: total }
+          - call: harmStill
             with: { by: work.caster, target: creature, amount: thorns, damageType: work.spell.damageType }
 
   # ---- Spirit Guardians ----
@@ -434,13 +435,18 @@ reactions:
   - on: blow.landed
     when: "weapon && attacker.effects.size() > 0 && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
     do:
-      - if: "attacker.cantripTier > 1 && !target.defeated"
+      - if: "attacker.cantripTier > 1 && !target.defeated && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith) && lends(e, target))"
         then:
-          - roll: { as: bright, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", d: 6 }
-          - set: { game.sameHit: "true" }
-          - call: harm
-            with: { by: attacker, target: target, amount: bright, damageType: "'radiant'" }
-          - set: { game.sameHit: "false" }
+          - each: guide
+            in: "attacker.effects.filter(e, e.gives.exists(s, s.strikesWith) && lends(e, target)).map(e, e.gives[0])"
+            do:
+              - call: rollSpell
+                with: { caster: attacker, spell: guide, level: guide.level, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", die: 6, damageType: "'radiant'", heals: false }
+                as: { bright: total }
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: bright, damageType: "'radiant'" }
+              - set: { game.sameHit: "false" }
 
   # ---- Water Walk ----
   - on: creature.falling
@@ -469,10 +475,12 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.ablaze.size() > 0)"
         do:
-          - if: "work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
+          - if: "actor.plane == areaPlane(work) && !keptOff(work, actor.pos, actor.takes) && work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
             then:
-              - roll: { as: flames, n: 2, d: 4 }
-              - call: harm
+              - call: rollSpell
+                with: { caster: work.caster, spell: work.spell, level: work.level, n: 2, die: 4, damageType: "'fire'", heals: false }
+                as: { flames: total }
+              - call: harmStill
                 with: { by: work.caster, target: actor, amount: flames, damageType: "'fire'" }
           # The flames may have ended it, by breaking its caster's Concentration.
           - each: still
@@ -512,7 +520,7 @@ reactions:
     when: "damageType == 'fire' && game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.burns && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))"
+        in: "all.ongoing.filter(w, w.placed && w.spell.burns && takesIn(w, target))"
         do:
           - call: setAlight
             with: { work: work, cells: "spaceAt(target.pos, target.takes).filter(p, zoneHolds(work, work.origin, work.aim, p, 1))" }

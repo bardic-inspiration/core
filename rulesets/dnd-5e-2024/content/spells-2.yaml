@@ -11,12 +11,12 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, commandFeet: 120, orderHolds: true, outlives: true }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, commandFeet: 120, orderHolds: true, outlives: true, instant: true }
     links:
-      - { rel: calls, to: raised-ghoul }
-      - { rel: calls, to: raised-ghast }
+      - { rel: calls, to: ghoul-stats }
+      - { rel: calls, to: ghast-stats }
       - { rel: calls, to: raised-wight }
-      - { rel: calls, to: raised-mummy }
+      - { rel: calls, to: mummy-stats }
   creation:
     kind: spell
     fields:
@@ -158,7 +158,7 @@ entries:
   dream:
     kind: spell
     fields:
-      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
+      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, apart: true, stops: true, lasts: 28800 }
   druidcraft:
     kind: spell
     fields:
@@ -241,7 +241,7 @@ entries:
   find-familiar:
     kind: spell
     fields:
-      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000 }
+      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000, instant: true }
     links:
       - { rel: calls, to: familiar-bat }
       - { rel: calls, to: familiar-cat }
@@ -257,7 +257,7 @@ entries:
   find-steed:
     kind: spell
     fields:
-      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
+      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend], instant: true }
     links:
       - { rel: calls, to: steed-celestial }
       - { rel: calls, to: steed-fey }
@@ -354,57 +354,109 @@ entries:
       { classes: [wizard], name: Summon Dragon, level: 5, school: conjuration, form: summon, range: 60, material: true, component: true, acPerSlot: 1, casterAttack: true, concentration: true, lasts: 3600, variants: [draconic-spirit] }
     links:
       - { rel: calls, to: draconic-spirit }
+  familiar-bat-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-bat:
     kind: statBlock
     fields:
       { name: Bat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }, fly: 30, blindsight: 60 }
+    links:
+      - { rel: strikes, to: familiar-bat-bite }
+  familiar-cat-scratch:
+    kind: attack
+    fields: { name: Scratch, ability: dex, dice: 0, flat: 1, damageType: slashing }
   familiar-cat:
     kind: statBlock
     fields:
       { name: Cat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60, saves: [dex], skills: [perception, stealth], longLeap: 15, highLeap: 5 }
+    links:
+      - { rel: strikes, to: familiar-cat-scratch }
+  familiar-frog-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-frog:
     kind: statBlock
     fields:
       { name: Frog, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 11, speed: 20, ability: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }, swim: 20, darkvision: 30, skills: [perception, stealth], traits: [amphibious], longLeap: 10, highLeap: 5, standingLeap: true }
+    links:
+      - { rel: strikes, to: familiar-frog-bite }
+  familiar-hawk-talons:
+    kind: attack
+    fields: { name: Talons, ability: dex, dice: 0, flat: 1, damageType: slashing }
   familiar-hawk:
     kind: statBlock
     fields:
       { name: Hawk, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 13, speed: 10, ability: { str: 5, dex: 16, con: 8, int: 2, wis: 14, cha: 6 }, fly: 60, skills: [perception], expertise: [perception] }
+    links:
+      - { rel: strikes, to: familiar-hawk-talons }
+  familiar-lizard-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-lizard:
     kind: statBlock
     fields:
       { name: Lizard, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }, climb: 20, darkvision: 30, spiderClimb: true }
+    links:
+      - { rel: strikes, to: familiar-lizard-bite }
   familiar-octopus:
     kind: statBlock
     fields:
-      { name: Octopus, size: small, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30, skills: [perception, stealth], expertise: [stealth], traits: [waterBreathing] }
+      { name: Octopus, size: small, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 5, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, swim: 30, darkvision: 30, skills: [perception, stealth], expertise: [stealth], traits: [waterBreathing], holdsBreath: 3600, amorphous: true }
+    links:
+      - { rel: strikes, to: octopus-tentacles }
+  familiar-owl-talons:
+    kind: attack
+    fields: { name: Talons, ability: dex, dice: 0, flat: 1, damageType: slashing }
   familiar-owl:
     kind: statBlock
     fields:
       { name: Owl, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 11, speed: 5, ability: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, fly: 60, darkvision: 120, skills: [perception, stealth], expertise: [perception, stealth], traits: [flyby] }
+    links:
+      - { rel: strikes, to: familiar-owl-talons }
+  familiar-rat-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-rat:
     kind: statBlock
     fields:
       { name: Rat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 10, speed: 20, ability: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }, climb: 20, darkvision: 30, skills: [perception], traits: [agile] }
+    links:
+      - { rel: strikes, to: familiar-rat-bite }
+  familiar-raven-beak:
+    kind: attack
+    fields: { name: Beak, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-raven:
     kind: statBlock
     fields:
       { name: Raven, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 10, ability: { str: 2, dex: 14, con: 10, int: 5, wis: 13, cha: 6 }, fly: 50, skills: [perception] }
+    links:
+      - { rel: strikes, to: familiar-raven-beak }
+  familiar-spider-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing, moreDice: 1, moreDie: 4, moreType: poison }
   familiar-spider:
     kind: statBlock
     fields:
       { name: Spider, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 20, ability: { str: 2, dex: 14, con: 8, int: 1, wis: 10, cha: 2 }, climb: 20, darkvision: 30, skills: [stealth], spiderClimb: true }
+    links:
+      - { rel: strikes, to: familiar-spider-bite }
+  familiar-weasel-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, dice: 0, flat: 1, damageType: piercing }
   familiar-weasel:
     kind: statBlock
     fields:
       { name: Weasel, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 13, speed: 30, ability: { str: 3, dex: 16, con: 8, int: 2, wis: 12, cha: 3 }, climb: 30, darkvision: 60, skills: [acrobatics, perception, stealth] }
+    links:
+      - { rel: strikes, to: familiar-weasel-bite }
   steed-slam-celestial:
     kind: attack
     fields: { name: Otherworldly Slam, ability: int, die: 8, damageType: radiant }
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -413,7 +465,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -422,7 +474,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:
@@ -431,33 +483,24 @@ entries:
   draconic-spirit:
     kind: statBlock
     fields:
-      { name: Draconic Spirit, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
+      { name: Draconic Spirit, noForm: true, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
     links:
       - { rel: strikes, to: dragon-rend }
-  raised-ghoul:
-    kind: statBlock
-    fields:
-      { name: Ghoul, size: medium, creatureType: undead, cr: "1", hitDice: 5, ac: 12, speed: 30, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, darkvision: 60, immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned], multiattack: [[[ghoul-bite], [ghoul-bite]]] }
-    links:
-      - { rel: strikes, to: ghoul-bite }
-  raised-ghast:
-    kind: statBlock
-    fields:
-      { name: Ghast, size: medium, creatureType: undead, cr: "2", hitDice: 8, ac: 13, speed: 30, ability: { str: 16, dex: 17, con: 10, int: 11, wis: 10, cha: 8 }, saves: [wis], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned] }
-    links:
-      - { rel: strikes, to: ghast-bite }
   wight-sword:
     kind: attack
-    fields: { name: Necrotic Sword, ability: str, die: 8, damageType: slashing }
+    fields: { name: Necrotic Sword, ability: str, die: 8, damageType: slashing, moreDice: 1, moreDie: 8, moreType: necrotic }
+  wight-bow:
+    kind: attack
+    fields: { name: Necrotic Bow, ability: dex, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, moreDice: 1, moreDie: 8, moreType: necrotic }
+  # A Humanoid it kills rises as its Zombie 24 hours later, which is the GM's to bring in.
+  wight-drain:
+    kind: monsterAura
+    fields: { name: Life Drain, at: action, radius: 0, range: 5, save: con, dc: 13, dice: 1, die: 8, flat: 2, damageType: necrotic, saps: true }
   raised-wight:
     kind: statBlock
     fields:
-      { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned], multiattack: [[[wight-sword], [wight-sword]]] }
+      { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned], initiative: 4, traits: [sunlightSensitivity], auras: [wight-drain],
+        multiattack: [[[wight-sword, wight-bow], [wight-sword, wight-bow]], [[wight-sword, wight-bow], [wight-drain]]] }
     links:
       - { rel: strikes, to: wight-sword }
-  raised-mummy:
-    kind: statBlock
-    fields:
-      { name: Mummy, size: medium, creatureType: undead, cr: "3", hitDice: 9, ac: 11, speed: 20, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 }, saves: [wis], darkvision: 60, vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], multiattack: [[[mummy-fist], [mummy-fist]]] }
-    links:
-      - { rel: strikes, to: mummy-fist }
+      - { rel: strikes, to: wight-bow }

@@ -62,13 +62,6 @@ functions:
     type: bool
     value: "zoneHolds(work, work.origin, work.aim, at, side) || spaceAt(at, side).exists(c, c == work.origin)"
 
-procedures:
-  away:
-    doc: A creature leaves the map for a place off it.
-    params: { who: creature }
-    do:
-      - set: { who.plane: "'away'" }
-
 reactions:
   # ---- Telekinesis ----
   - on: spell.aimed
@@ -114,16 +107,12 @@ reactions:
         with: { target: target, condition: "'restrained'" }
       - if: "dest.size() > 0"
         then:
-          - call: forced
+          - call: haul
             with: { target: target, to: "dest[0]" }
-            as: { no: stopped }
-          - if: "!no"
-            then:
-              - let: { from: target.pos }
-              - set: { target.pos: "dest[0]" }
-              - set: { grip.lifted: "!rests(target.pos, target.takes)" }
-              - emit: creature.entered
-                with: { creature: target, from: from }
+          - each: still
+            in: "[grip]"
+            do:
+              - set: { still.lifted: "!rests(target.pos, target.takes)" }
   - on: turn.end
     when: "game.ongoings > 0"
     do:
@@ -230,8 +219,8 @@ reactions:
           - call: arrive
             with: { who: target, to: "work.leadsTo[0]" }
         else:
-          - call: away
-            with: { who: target }
+          - call: depart
+            with: { who: target, forced: false }
   - on: creature.told
     when: "game.ongoings > 0"
     do:
@@ -253,7 +242,7 @@ reactions:
 
   # ---- Unseen Servant ----
   - on: creature.summoned
-    when: "work.spell.servant"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.servant"
     do:
       - set: { creature.hpDrain: "max(0, creature.hpMax - 1)" }
       - set: { creature.hp: creature.hpMax }
@@ -321,7 +310,7 @@ intents:
       holder: { type: string, in: "['']" }
       dx: { type: int, range: { min: -6, max: 6 } }
       dy: { type: int, range: { min: -6, max: 6 } }
-    gate: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.kinetic)) && reports.me[0].fields.action > 0"
+    gate: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.kinetic)) && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - let: { reach: "all.ongoing.filter(w, w.caster == actor && !w.casting && w.spell.kinetic).map(w, w.spell.range).max()" }
@@ -329,7 +318,8 @@ intents:
         in: >-
           all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0 && max(abs(dx), abs(dy)) <= 6
             && t.lies.all(p, feetBetween(actor.pos, actor.takes, p, 1) <= reach
-              && feetBetween(actor.pos, actor.takes, p.offset(dx, dy, 0), 1) <= reach))
+              && feetBetween(actor.pos, actor.takes, p.offset(dx, dy, 0), 1) <= reach
+              && lineOfSight(p, p.offset(dx, dy, 0)) && forceBetween(p, p.offset(dx, dy, 0)).size() == 0))
         do:
           - set: { loose.lies: "loose.lies.map(p, p.offset(dx, dy, 0))" }
       - each: who
@@ -338,12 +328,24 @@ intents:
           - each: gripped
             in: >-
               who.wields.filter(w, w.id == thing && feetBetween(actor.pos, actor.takes, who.pos, who.takes) <= reach
-                && feetBetween(actor.pos, actor.takes, who.pos.offset(dx, dy, 0), 1) <= reach)
+                && feetBetween(actor.pos, actor.takes, who.pos.offset(dx, dy, 0), 1) <= reach
+                && lineOfSight(who.pos, who.pos.offset(dx, dy, 0)) && forceBetween(who.pos, who.pos.offset(dx, dy, 0)).size() == 0)
             do:
-              - set: { game.saveMagic: true, game.saveBy: actor.id }
-              - call: savingThrow
-                with: { creature: who, ability: "'str'", dc: actor.spellDc }
-                as: { saved: saved }
+              - let: { saved: false }
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && !w.casting && w.spell.kinetic)"
+                do:
+                  - call: meet
+                    with: { work: work, target: who, origin: actor.pos }
+                    as: { shut: stopped }
+                  - let: { saved: "saved || shut" }
+              - if: "!saved"
+                then:
+                  - set: { game.saveMagic: true, game.saveBy: actor.id }
+                  - call: savingThrow
+                    with: { creature: who, ability: "'str'", dc: actor.spellDc }
+                    as: { held: saved }
+                  - let: { saved: held }
               - if: "!saved"
                 then:
                   - call: letGo
@@ -405,8 +407,8 @@ intents:
                     in: "all.creature.filter(c, c.id in party && !c.defeated)"
                     do:
                       - observe: { to: traveller, report: arrival, key: "'arrival'", with: { outcome: how, miles: miles, direction: way } }
-                      - call: away
-                        with: { who: traveller }
+                      - call: depart
+                        with: { who: traveller, forced: false }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
@@ -491,8 +493,8 @@ intents:
               - call: arrive
                 with: { who: actor, to: "work.leadsTo[0]" }
             else:
-              - call: away
-                with: { who: actor }
+              - call: depart
+                with: { who: actor, forced: false }
       - call: refresh
         with: { who: actor }
 
@@ -507,7 +509,7 @@ intents:
       - each: held
         in: "actor.effects.filter(e, !e.strode && e.gives.exists(s, s.id == 'tree-stride'))"
         do:
-          - if: "actor.movement >= 10 && distance(actor.pos, to) <= 500 && fits(to, actor.takes, actor.digs)"
+          - if: "!actor.halted && actor.movement >= 10 && distance(actor.pos, to) <= 500 && fits(to, actor.takes, actor.digs)"
             then:
               - set: { actor.movement: "actor.movement - 10", held.strode: true }
               - call: arrive

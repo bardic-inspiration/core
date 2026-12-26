@@ -59,7 +59,7 @@ tables:
 kinds:
   creature:
     fields:
-      bardLevel: { type: int, default: 0 }
+      ownBardLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       bardPath: { type: bardPath, default: none }
       bardPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
       discoveries: { type: "list<string>", default: [], doc: Ids of its Magical Discoveries. }
@@ -67,13 +67,14 @@ kinds:
       bardicUntil: { type: int, default: 0, carry: true, doc: The time at which that die is gone. }
       uninspired: { type: "list<string>", default: [], carry: true, doc: Ids of those it has tried to inspire this turn in vain. }
     derived:
-      classLevels: { sources: { bard: "c == 'bard' ? self.bardLevel : 0" } }
+      bardLevel: { type: int, value: "self.featureless ? 0 : self.ownBardLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { bard: "c == 'bard' ? self.ownBardLevel : 0" } }
       classHitDie: { sources: { bard: "c == 'bard' ? 8 : 0" } }
       classPrimary: { sources: { bard: "c == 'bard' && self.ability['cha'] >= 13" } }
-      casterLevel: { sources: { bard: self.bardLevel } }
-      prepareLevel: { sources: { bard: "s == 'bard' ? min(9, ceilDiv(self.bardLevel, 2)) : 0" } }
-      prepareMax: { sources: { bard: "s == 'bard' ? tables.bardPrepared[string(self.bardLevel)] : 0" } }
-      cantripMax: { sources: { bard: "s == 'bard' ? tables.bardCantrips[string(self.bardLevel)] : 0" } }
+      casterLevel: { sources: { bard: self.ownBardLevel } }
+      prepareLevel: { sources: { bard: "s == 'bard' ? min(9, ceilDiv(self.ownBardLevel, 2)) : 0" } }
+      prepareMax: { sources: { bard: "s == 'bard' ? tables.bardPrepared[string(self.ownBardLevel)] : 0" } }
+      cantripMax: { sources: { bard: "s == 'bard' ? tables.bardCantrips[string(self.ownBardLevel)] : 0" } }
       featureUses:
         sources:
           bard: "f == 'bardicInspiration' && self.bardLevel > 0 ? max(1, self.mod['cha']) : 0"
@@ -115,7 +116,7 @@ reactions:
     doc: A level of Bard.
     when: "cls == 'bard'"
     do:
-      - set: { creature.bardLevel: level }
+      - set: { creature.ownBardLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting

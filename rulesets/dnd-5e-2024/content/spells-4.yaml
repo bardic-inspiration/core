@@ -99,7 +99,7 @@ entries:
     fields: { classes: [wizard], name: Rope Trick, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, lasts: 3600 }
   plant-growth:
     kind: spell
-    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, floor: true, undispellable: true, drag: 3, lasts: 31536000 }
+    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, floor: true, drag: 3, lasts: 31536000, instant: true }
   private-sanctum:
     kind: spell
     fields: { classes: [wizard], name: Private Sanctum, level: 4, school: abjuration, form: area, shape: cube, size: 100, sizePerLevel: 100, range: 120, material: true, onAppear: false, seals: true,
@@ -150,8 +150,8 @@ entries:
       concentration: true, lasts: 60 }
   prismatic-wall:
     kind: spell
-    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 30, chooses: true, shroud: heavy, undispellable: true,
-      triggers: [enter], onAppear: false, save: dex, lasts: 600 }
+    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, dome: 30, tall: 30, chooses: true, shroud: heavy, undispellable: true,
+      triggers: [enter], onAppear: false, save: dex, lasts: 600, defiesNull: true }
   # Creatures, and what is done for and to them.
   mending:
     kind: spell
@@ -209,11 +209,14 @@ entries:
       applies: invisible, endsOn: [anyDamage], lasts: 3153600000 }
   shapechange:
     kind: spell
-    fields: { classes: [druid, wizard], name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, material: true, component: true, variants: [wolf-stats], crLimit: true,
+    fields: { classes: [druid, wizard], name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, material: true, component: true, crLimit: true, shapeBars: [construct, undead],
       shapeKeeps: shapechange, concentration: true, lasts: 3600 }
     links:
+      - { rel: calls, to: deer-stats }
       - { rel: calls, to: wolf-stats }
+      - { rel: calls, to: lion-stats }
+      - { rel: calls, to: giant-crocodile-stats }
   # What Phantom Steed calls: a Riding Horse with a Speed of 100 feet.
   phantom-steed-stats:
     kind: statBlock
-    fields: { name: Phantom Steed, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
+    fields: { name: Phantom Steed, noForm: true, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }

@@ -45,7 +45,8 @@ export function registerPathFunctions(env: Environment, registry: Registry, spac
  * type the checker gave a node.
  */
 export function pathCallProblem<N extends { op: string; args: unknown }>(registry: Registry, node: N, typeOf: (node: N) => string | undefined): string | undefined {
-  if (node.op !== 'call') return undefined;
+  // With no path there are no path functions, and a ruleset's own may have their names.
+  if (node.op !== 'call' || registry.paths.size === 0) return undefined;
   const [called, given] = node.args as [string, N[]];
   if (!(PATH_FUNCTIONS as readonly string[]).includes(called)) return undefined;
   const [first] = given;

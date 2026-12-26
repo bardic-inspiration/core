@@ -473,11 +473,11 @@ describe('what a spell strikes from', () => {
   });
 
   it('moves the sword no more than 30 feet to strike', () => {
-    const match = cast('arcane-sword', { b: { at: [2, 2] }, others: [{ id: 'c', side: 'blue', at: [9, 2] }], rolls: [1, 15, 1, 1, 1, 1] });
+    const match = cast('arcane-sword', { b: { at: [2, 2] }, others: [{ id: 'c', side: 'blue', at: [8, 2] }], rolls: [1, 15, 1, 1, 1, 1] });
     act(match, 'a', 'cast', { spell: 'arcane-sword', slot: 7, target: 'b' });
     end(match, 'a', 'b', 'c');
     act(match, 'a', 'swordStrike', { target: 'c' });
-    expect([lost(match, 'c') > 0, works(match)[0].aim.x]).toEqual([true, 8]);
+    expect([lost(match, 'c') > 0, works(match)[0].aim.x]).toEqual([true, 7]);
   });
 });
 

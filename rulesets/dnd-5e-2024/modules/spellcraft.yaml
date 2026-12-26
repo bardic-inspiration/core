@@ -38,7 +38,7 @@ kinds:
         sources:
           cells: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)"
           blades: >-
-            all.creature.exists(h, h.ablaze.size() > 0 && h.held.exists(w, w.sunlight && w.id in h.ablaze
+            all.creature.exists(h, h.ablaze.size() > 0 && !h.itemsNulled && h.held.exists(w, w.sunlight && w.id in h.ablaze
               && feetBetween(h.pos, h.takes, self.pos, self.takes) <= w.brightRadius + h.sunSpread))
             || (game.ongoings > 0 && all.ongoing.exists(w, !w.casting && w.spell.sunMote > 0
               && feetBetween(w.caster.pos, w.caster.takes, self.pos, self.takes) <= w.spell.sunMote))
@@ -51,10 +51,10 @@ kinds:
 
 functions:
   dispellable:
-    doc: Whether Dispel Magic can end a casting.
+    doc: Whether Dispel Magic can end a casting. One that was Instantaneous is over already.
     params: { work: ongoing }
     type: bool
-    value: "!work.spell.undispellable || work.sundered"
+    value: "!work.spell.instant && (!work.spell.undispellable || work.sundered)"
   atFeetOf:
     params: { a: cell, b: cell, feet: int }
     type: bool
@@ -83,10 +83,12 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: held
-        in: "actor.effects.filter(e, e.gives.exists(s, s.turnDice > 0))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.turnDice > 0))"
         do:
           - let: { spell: "held.gives[0]", source: held.source }
-          - roll: { as: hurtBy, n: spell.turnDice, d: spell.die }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.turnDice, die: spell.die, damageType: "turned(held.turns, spell.damageType)", heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: source, target: actor, amount: hurtBy, damageType: "turned(held.turns, spell.damageType)" }
       - each: waiting
@@ -101,7 +103,9 @@ reactions:
         do:
           - let: { spell: "held.gives[0]", source: held.source, kind: "turned(held.turns, held.gives[0].damageType)" }
           - set: { held.due: "false" }
-          - roll: { as: hurtBy, n: spell.laterDice, d: spell.die }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.laterDice, die: spell.die, damageType: kind, heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: source, target: actor, amount: hurtBy, damageType: kind }
           - destroy: held
@@ -149,7 +153,7 @@ reactions:
 
 procedures:
   dispelWork:
-    doc: Ends a spell that is dispelled, unless it can't be.
+    doc: "Ends a spell that is dispelled, unless it can't be, or was Instantaneous and so is over already."
     params: { work: ongoing }
     do:
       - if: "all.ongoing.exists(w, w.id == work.id && dispellable(w))"
@@ -170,7 +174,7 @@ intents:
       - "reports.me[0].fields.able"
       - >-
         cel.bind(spell, all.spell.filter(s, s.id == reports.sustained.filter(r, r.key == which)[0].fields.spell)[0],
-          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.magic && reports.me[0].fields.action > 0)
           && (spell.atThing || reports.contact.exists(c, c.key == target
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range)))
     effects:
@@ -219,7 +223,7 @@ intents:
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.switches)).map(r, r.key)" }
       option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor && option != w.spell.id && option in w.choices)"

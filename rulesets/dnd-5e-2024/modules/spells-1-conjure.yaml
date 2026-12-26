@@ -75,6 +75,7 @@ reactions:
       - each: held
         in: bound
         do:
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: held.source.id }
           - call: savingThrow
             with: { creature: actor, ability: "'dex'", dc: held.dc }
             as: { saved: saved }
@@ -88,8 +89,10 @@ reactions:
                   - each: work
                     in: still.upheldBy
                     do:
-                      - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
-                      - call: harm
+                      - call: rollSpell
+                        with: { caster: work.caster, spell: work.spell, level: work.level, n: "4 + max(0, work.level - 5)", die: 8, damageType: work.damageType, heals: false }
+                        as: { hurtBy: total }
+                      - call: harmStill
                         with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
       - if: "bound.size() == 0"
         then:
@@ -246,7 +249,7 @@ reactions:
                         with: { caster: caster, spell: spell, variant: "it.huge ? 'animated-object-huge' : (it.size == 'large' ? 'animated-object-large' : 'animated-object-medium')", to: "it.lies[0]" }
                       - set: { game.s1Animating: "''" }
   - on: creature.summoned
-    when: "work.spell.id == 'animate-objects' && game.s1Animating != ''"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'animate-objects' && game.s1Animating != ''"
     do:
       - set:
           creature.animatedFrom: game.s1Animating
@@ -330,7 +333,9 @@ procedures:
           - let: { up: "max(0, work.level - work.spell.level)" }
           - if: "one == 'healing'"
             then:
-              - roll: { as: mended, n: "4 + up", d: 12 }
+              - call: rollSpell
+                with: { caster: caster, spell: work.spell, level: work.level, n: "4 + up", die: 12, damageType: "'radiant'", heals: true }
+                as: { mended: total }
               - if: "target.healsMax"
                 then:
                   - let: { mended: "12 * (4 + up)" }
@@ -352,6 +357,7 @@ procedures:
     doc: A spirit that holds no one may be made to Restrain a creature its caster can see.
     params: { work: ongoing, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, dice: "8 + max(0, work.level - 5)", damageType: work.damageType }
       - if: "!target.defeated && sees(caster, target) && !all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
         then:
@@ -365,12 +371,15 @@ procedures:
           - if: chose
             then:
               - let: { dc: "work.castDc > 0 ? work.castDc : caster.spellDc" }
+              - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: caster.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
               - if: "!saved"
                 then:
-                  - roll: { as: hurtBy, n: dice, d: 8 }
+                  - call: rollSpell
+                    with: { caster: caster, spell: wielded, level: slotLevel, n: dice, die: 8, damageType: damageType, heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: hurtBy, damageType: damageType }
                   - if: "all.ongoing.exists(w, w.id == work.id) && !target.defeated"
@@ -395,7 +404,11 @@ procedures:
     doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
     params: { work: ongoing, target: creature }
     do:
-      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, work.aim, 1)))"
+      - let: { wielded: work.spell, slotLevel: work.level }
+      - call: meet
+        with: { work: work, target: target, origin: work.aim }
+        as: { shut: stopped }
+      - if: "!shut"
         then:
           - let: { caster: work.caster, dice: "3 + max(0, work.level - work.spell.level)" }
           - call: takeNumbers
@@ -404,16 +417,15 @@ procedures:
           - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
           - call: attackRoll
             with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-            as: { landed: hit, crit: critical }
+            as: { landed: hit, crit: critical, edge: edge }
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
-              - roll: { as: hurtBy, n: "dice * (crit ? 2 : 1)", d: 12 }
-              - set: { game.critical: crit }
-              - call: harm
-                with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
-              - emit: spell.hurt
-                with: { caster: caster, target: target, critical: crit }
+              - call: rollSpell
+                with: { caster: caster, spell: wielded, level: slotLevel, n: "dice * (crit ? 2 : 1)", die: 12, damageType: "'psychic'", heals: false }
+                as: { hurtBy: total }
+              - call: spellBlow
+                with: { caster: caster, target: target, using: "'conjure-fey'", critical: crit, edge: edge, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
               - if: "!target.defeated"
                 then:
                   - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
@@ -427,8 +439,17 @@ procedures:
     doc: Moves a caster's hand and has it do one deed.
     params: { work: ongoing, to: cell, deed: handDeed, target: creature }
     do:
-      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, to, 1)))"
+      - let: { wielded: work.spell, slotLevel: work.level }
+      - if: "!nulledAt(work, to)"
         then:
+          # It goes where it is sent whatever stops its deed. What it interposes itself for is its caster.
+          - let: { shut: false }
+          - if: "deed != 'interposing'"
+            then:
+              - call: meet
+                with: { work: work, target: target, origin: to }
+                as: { kept: stopped }
+              - let: { shut: kept }
           - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
           - call: takeNumbers
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
@@ -438,23 +459,23 @@ procedures:
             do:
               - set: { hand.lies: "[to]", hand.deed: string(deed) }
               - call: loseGrip
-              - if: "deed == 'fist'"
+              - if: "!shut && deed == 'fist'"
                 then:
                   - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
                   - call: attackRoll
                     with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-                    as: { landed: hit, crit: critical }
+                    as: { landed: hit, crit: critical, edge: edge }
                   - set: { game.spellRoll: "false" }
                   - if: landed
                     then:
-                      - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
-                      - set: { game.critical: crit }
-                      - call: harm
-                        with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
-                      - emit: spell.hurt
-                        with: { caster: caster, target: target, critical: crit }
-              - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+                      - call: rollSpell
+                        with: { caster: caster, spell: wielded, level: slotLevel, n: "(5 + 2 * up) * (crit ? 2 : 1)", die: 8, damageType: "'force'", heals: false }
+                        as: { hurtBy: total }
+                      - call: spellBlow
+                        with: { caster: caster, target: target, using: "'arcane-hand'", critical: crit, edge: edge, amount: hurtBy, damageType: "'force'" }
+              - if: "!shut && deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveMagic: true, game.saveBy: caster.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'str'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -466,8 +487,9 @@ procedures:
                         in: "[hand]"
                         do:
                           - set: { still.lies: "[target.pos]" }
-              - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+              - if: "!shut && deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveAgainst: "'grappled'", game.saveMagic: true, game.saveBy: caster.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -479,9 +501,11 @@ procedures:
                       - link: { rel: upholds, from: work, to: held }
                       - emit: condition.gained
                         with: { target: target, condition: "'grappled'" }
-              - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
+              - if: "!shut && deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
                 then:
-                  - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
+                  - call: rollSpell
+                    with: { caster: caster, spell: wielded, level: slotLevel, n: "4 + 2 * up", die: 6, damageType: "'bludgeoning'", heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
                   - emit: spell.hurt

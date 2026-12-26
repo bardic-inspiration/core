@@ -28,7 +28,8 @@ enums:
   material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
   restKind: [none, short, long]
   hitDie: [d4, d6, d8, d10, d12, d20]
-  shapeKind: [wildShape, polymorph, shapechange]
+  # What gives a creature a form, which says what of its own it keeps (docs/rulesets/dnd-5e-2024.md, Changed forms).
+  shapeKind: [wildShape, polymorph, shapechange, animalShapes]
   sense: [none, sight, hearing]
   # When a lasting effect ends by itself: at the start or the end of its source's next turn or of its target's, at the end of
   # the turn being taken, or when a save at the end of its target's turn succeeds.
@@ -112,15 +113,22 @@ globals:
   # both say how many Death Saving Throws a creature at 0 Hit Points fails.
   critical: { type: bool, default: false }
   sameHit: { type: bool, default: false }
+  # Whether what deals the damage is there already, as an area or an effect on the target is, so that it hurts wherever
+  # its maker has gone. `harm` holds it back from what the damage sets off.
+  leftBehind: { type: bool, default: false }
   # A blow with a second damage type is two calls of `harm`: the caller says before the first that another follows, and
   # `blow` carries what has been dealt until the last.
   anotherType: { type: bool, default: false }
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
   blow: { type: int, default: 0 }
-  spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
+  parted:
+    doc: Whether what encloses one of two creatures lets nothing pass between them.
+    params: { one: creature, other: creature }
+    type: bool
+    value: "one.id != other.id && (one.sealedIn || other.sealedIn)"
   allied:
     doc: "Party members, creatures on its side, and those it is said to count as allies."
     params: { one: creature, other: creature }
@@ -209,6 +217,10 @@ kinds:
       blowHalved: { type: bool, default: false, carry: true, doc: It takes half of the hit under way. }
       blowCut: { type: int, default: 0, carry: true, doc: "What comes off the hit under way, before it is halved." }
       blowSum: { type: int, default: 0, carry: true, doc: "What that hit has come to so far, before it is halved or cut." }
+      hitMelee: { type: bool, default: false, carry: true, doc: The last hit on it was a melee attack's. More of the same hit is too. }
+      hitCritical: { type: bool, default: false, carry: true, doc: The last hit on it was a Critical Hit. }
+      hitSpared: { type: bool, default: false, carry: true, doc: Something kept it from dropping to the last hit on it. The rest of that hit takes no more from it. }
+      hitPast: { type: int, default: -1, carry: true, doc: "What the last hit on it has dealt past 0 Hit Points, or -1 while it hasn't." }
       darkvision: { type: int, default: 0 }
       blindsight: { type: int, default: 0 }
       tremorsense: { type: int, default: 0 }
@@ -282,7 +294,7 @@ kinds:
       snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
       ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
-      totalsBlows: { type: bool, combine: any, sources: { none: "false" }, doc: "What a hit deals it is totalled, as a module that reads the total adds." }
+      totalsBlows: { type: bool, combine: any, sources: { effects: "self.effects.size() > 0" }, doc: "What a hit deals it is totalled, once for one hit: damage may end or shake an effect on it. A module that reads the total besides adds a source." }
       # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
       ownSize: { type: size, value: "self.statBlock.size() > 0 ? self.statBlock[0].size : self.size" }
       ownCr: { type: string, value: "self.statBlock.size() > 0 ? self.statBlock[0].cr : self.cr" }
@@ -310,7 +322,15 @@ kinds:
         doc: >-
           It is in a form that casts its spells, all but those with a Material component that has a cost or is consumed. A
           source says which form.
-      polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
+      polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')", doc: "In a form that gives it no mind or voice of its own." }
+      featureless:
+        type: bool
+        doc: >-
+          It is in a form whose stat block replaces its class features and feats, as every one but Wild Shape's does. They are
+          still its own (`own...`), and work again once the form ends.
+        value: "self.wears.size() > 0 && self.wears[0].keeps != 'wildShape'"
+      noShift: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't take another creature's form. A module that stops it adds a source." }
+      unskilled: { type: bool, value: "self.featureless && self.wears[0].keeps != 'shapechange'", doc: "In a form that replaces its proficiencies too, and its Proficiency Bonus." }
       sizeShift:
         type: int
         combine: sum
@@ -384,7 +404,10 @@ kinds:
       pb:
         type: int
         doc: Proficiency Bonus, by character level, or by Challenge Rating.
-        value: "self.characterLevel > 0 ? floorDiv(self.characterLevel - 1, 4) + 2 : tables.proficiencyByCr[self.ownCr]"
+        value: >-
+          self.unskilled ? tables.proficiencyByCr[self.wears[0].form.cr]
+            : self.characterLevel > 0 ? floorDiv(self.characterLevel - 1, 4) + 2 : tables.proficiencyByCr[self.ownCr]
+      bodyPb: { type: int, value: "self.shaped ? tables.proficiencyByCr[self.wears[0].form.cr] : self.pb", doc: "The Proficiency Bonus of what its body does, such as a Bite: its form's, in one." }
       abilityCap:
         type: "map<ability,int>"
         each: a
@@ -410,12 +433,12 @@ kinds:
           creature's own Proficiency Bonus).
         value: >-
           !self.shaped ? floorDiv(self.pb * self.proficiencyHalves[s], 2)
+            : self.unskilled ? cel.bind(f, self.wears[0].form, self.pb * (s in f.expertise ? 2 : s in f.skills ? 1 : 0))
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[tables.skillAbility[s]] - 10, 2)
                   + tables.proficiencyByCr[f.cr] * (s in f.expertise ? 2 : s in f.skills ? 1 : 0)
                   - self.mod[tables.skillAbility[s]],
-                self.polymorphed ? there
-                  : max(there, floorDiv(self.pb * max(self.proficiencyHalves[s], s in f.skills || s in f.expertise ? 2 : 0), 2))))
+                max(there, floorDiv(self.pb * max(self.proficiencyHalves[s], s in f.skills || s in f.expertise ? 2 : 0), 2))))
       skillBonus:
         type: "map<skill,int>"
         each: s
@@ -451,9 +474,10 @@ kinds:
         doc: "Saving throw bonuses. A form counts as it does for skills."
         value: >-
           !self.shaped ? self.mod[a] + (a in self.ownSaves ? self.pb : 0)
+            : self.unskilled ? self.mod[a] + (a in self.wears[0].form.saves ? self.pb : 0)
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[a] - 10, 2) + (a in f.saves ? tables.proficiencyByCr[f.cr] : 0),
-                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves || a in f.saves ? self.pb : 0))))
+                max(there, self.mod[a] + (a in self.ownSaves || a in f.saves ? self.pb : 0))))
       evades:
         type: "map<ability,bool>"
         each: a
@@ -465,11 +489,21 @@ kinds:
       magicResistant: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on saving throws against spells and other magical effects." }
       swaysSaves: { type: bool, combine: any, sources: { none: "false" }, doc: "It can change a saving throw that failed, its own or another's, so `save.failing` is emitted." }
       alwaysInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: "It has the Invisible condition for good. A module that makes it so adds a source." }
+      inForce:
+        type: list<effect>
+        doc: >-
+          The effects on it that do anything now. What an effect does is read through this, so that a creature immune to
+          the condition an effect hangs on is untouched by all of it, and one a more potent effect of the same kind has
+          outdone does nothing while that one lasts. `effects` has them all, to end or to change, but for those that
+          a place without magic holds off, which are in `stilled`.
+        value: >-
+          self.effects.size() == 0 ? []
+            : self.effects.filter(e, e.suppressedFor == 0 && !e.outdone && (e.hangsOn == 'none' || !self.immuneToCondition[e.hangsOn]))
       # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
       felt:
         type: list<string>
         value: >-
-          self.effects.size() == 0 ? (self.alwaysInvisible ? ['invisible'] : []) : cel.bind(on, self.effects.filter(e, e.suppressedFor == 0),
+          self.effects.size() == 0 ? (self.alwaysInvisible ? ['invisible'] : []) : cel.bind(on, self.inForce,
             ((on.map(e, e.condition) + on.filter(e, e.also != 'none').map(e, e.also))
               .filter(c, c != 'none' && !self.immuneToCondition[c]).map(c, string(c)) + (self.alwaysInvisible ? ['invisible'] : [])).distinct())
       petrified: { type: bool, value: "'petrified' in self.felt" }
@@ -527,6 +561,7 @@ kinds:
       lingering: { type: int, combine: sum, sources: { none: "0" }, doc: Exhaustion levels a Long Rest can't remove. }
       poorRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore half. }
       noRestRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: A Long Rest restores no Hit Points or Exhaustion. }
+      drainStays: { type: bool, combine: any, sources: { none: "false" }, doc: "A Long Rest doesn't restore its reduced Hit Point maximum." }
       travelHourCost: { type: int, combine: sum, sources: { hour: "1" }, doc: How many hours each hour of travel counts as. }
       hitDiceLeft: { type: int, value: "self.ownHitDice - self.hitDiceSpent" }
       leveled: { type: bool, combine: any, sources: { none: "false" }, doc: "Has its Hit Dice from class levels, as a module that gives them says." }
@@ -552,6 +587,7 @@ kinds:
         each: d
         value: "self.hitDicePool[d] - (string(d) in self.hitDiceSpentBy ? self.hitDiceSpentBy[string(d)] : 0)"
       breathSeconds: { type: int, combine: max, sources: { own: "max(30, (1 + self.mod['con']) * 60)" }, doc: "How long it holds its breath. A module whose creature holds it longer adds a source." }
+      sealedIn: { type: bool, combine: any, sources: { none: "false" }, doc: "Nothing passes between it and whatever is outside what encloses it. A module that shuts it in adds a source." }
       hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
@@ -582,6 +618,8 @@ kinds:
       condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }
+      apart: { type: bool, default: false, carry: true, doc: "What else it does doesn't hang on its `condition`, as with a creature both Frightened and Incapacitated." }
+      hangs: { type: condition, default: none, carry: true, doc: "The condition it hangs on where that isn't its `condition`." }
       saveEdge: { type: int, default: 0, carry: true, doc: "Advantage (above 0) or Disadvantage on the saves that end it." }
       source: creature
       ends: { type: expiry, default: never }
@@ -598,6 +636,9 @@ kinds:
       urged: { type: string, default: "", doc: "A creature and skill it failed to Influence, for as long as this lasts." }
     derived:
       magical: { type: bool, combine: any, sources: { none: "false" }, doc: "A spell or other magic gives it. A module whose magic does adds a source." }
+      outdone: { type: bool, combine: any, sources: { none: "false" }, doc: "Another effect on the same creature leaves it nothing to do for now. A module whose effects don't combine adds a source." }
+      hangsOn: { type: condition, value: "self.hangs != 'none' ? self.hangs : self.apart ? 'none' : self.condition", doc: "The condition all of it hangs on, so that it does nothing to one immune to that, and ends with it." }
+      suppressible: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic goes on giving it, which where no magic works it stops doing for as long as that lasts. A module whose magic does adds a source." }
 
   shape:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
@@ -606,6 +647,7 @@ kinds:
       holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
+      tempWas: { type: int, default: 0, carry: true, doc: The Temporary Hit Points its wearer had as it went out of effect. }
 
   guise:
     doc: >-
@@ -660,7 +702,12 @@ kinds:
 
 relations:
   affects: { from: effect, to: creature, inverse: effects, carry: true }
+  # An effect whose magic is suppressed is held here in place of `affects`, so that no rule that reads what is on a
+  # creature finds it. `suppress` and `unsuppress` move it.
+  stills: { from: effect, to: creature, inverse: stilled, carry: true }
   wears: { from: creature, to: shape, inverse: wearers, carry: true }
+  # And so is a form whose magic is suppressed, in place of `wears`. `shelve` and `unshelve` move it.
+  shelves: { from: creature, to: shape, inverse: shelvedBy, carry: true }
   offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
 reports:
@@ -703,7 +750,8 @@ signals:
     params: { by: creature, target: creature, amount: int, taken: int, damageType: damageType, critical: bool, outright: bool }
     returns: { keeps: int }
     doc: >-
-      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage.
+      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage,
+      which is 0 where it only loses Hit Points.
       `outright` says that enough is left over to kill it at once. A reaction may name the Hit Points it has instead, and
       leaves them be where another has (`keeps` above 0).
   death.coming:
@@ -716,6 +764,9 @@ signals:
     params: { creature: creature, form: statBlock }
     returns: { refused: bool }
     doc: A creature is about to change form. A module that says where it stands refuses one that doesn't fit.
+  form.taken:
+    params: { creature: creature, worn: shape, back: bool }
+    doc: "A creature has just taken the form `worn` of a stat block. `back` is whether it is one that was out of effect, and so was taken before."
   creature.growing:
     params: { creature: creature, size: size }
     returns: { refused: bool }
@@ -728,6 +779,7 @@ signals:
     doc: A creature is about to take a form of its own. A module that says where it stands refuses one that doesn't fit.
   guise.changed: { params: { creature: creature }, doc: A creature has taken a form of its own or left it. }
   condition.gained: { params: { target: creature, condition: condition } }
+  effects.faded: { doc: Time has ended something that lasted. }
   rest.finished: { params: { creature: creature, long: bool } }
   time.passed: { params: { seconds: int } }
   rest.interrupted: { params: { creature: creature } }
@@ -766,9 +818,13 @@ signals:
     params: { creature: creature, ability: ability, dc: int, saved: bool, by: string }
     doc: "A saving throw is settled. `by` is the id of the creature that forced it, or ''."
   wound.incoming:
-    params: { by: creature, target: creature, damageType: damageType }
+    params: { by: creature, target: creature, damageType: damageType, same: bool }
     returns: { amount: int }
-    doc: Damage is about to land. A reaction may change its amount.
+    doc: "Damage is about to land. A reaction may change its amount. `same` for a later part of the blow before it."
+  condition.lifting:
+    params: { target: creature, held: effect, condition: condition }
+    returns: { stays: bool }
+    doc: Something is about to end a condition that an effect gives. A reaction may have it stay.
   condition.ended: { params: { target: creature, condition: condition }, doc: A cure or the like has ended it. }
   d20.settled: { params: { roller: creature, natural: int }, doc: The die that counted on a D20 Test. }
   wound.taken:
@@ -825,7 +881,9 @@ reactions:
         then:
           - create: { kind: effect, as: fallen, fields: { condition: "'prone'", source: target } }
           - link: { rel: affects, from: fallen, to: target }
-      - if: "target.incapacitated && target.shaped && !target.polymorphed"
+          - emit: condition.gained
+            with: { target: target, condition: "'prone'" }
+      - if: "target.incapacitated && target.wears.exists(f, f.keeps == 'wildShape')"
         then:
           - call: endShape
             with: { creature: target }
@@ -890,6 +948,72 @@ reactions:
           - let: { second: face }
 
 procedures:
+  suppress:
+    doc: >-
+      Puts an effect out of effect. It is on nobody until `unsuppress` puts it back, and its time goes on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.affects
+        do:
+          - unlink: { rel: affects, from: held, to: whom }
+          - link: { rel: stills, from: held, to: whom }
+          - if: "whom.hp > whom.hpMax"
+            then:
+              - set: { whom.hp: whom.hpMax }
+
+  unsuppress:
+    doc: Puts an effect that was suppressed back on the creature it was on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.stills
+        do:
+          - unlink: { rel: stills, from: held, to: whom }
+          - link: { rel: affects, from: held, to: whom }
+
+  shelve:
+    doc: >-
+      Puts the form a creature is in out of effect, with the Temporary Hit Points it gave, until `unshelve` gives both back.
+      One with no room to be its own size stays as it is.
+    params: { creature: creature }
+    do:
+      - let: { stuck: false }
+      - if: "creature.ownSize != creature.curSize"
+        then:
+          - emit: creature.growing
+            with: { creature: creature, size: creature.ownSize, refused: false }
+            as: { full: refused }
+          - let: { stuck: full }
+      - each: worn
+        in: "creature.wears.filter(f, !stuck)"
+        do:
+          - if: "worn.keeps != 'wildShape'"
+            then:
+              - set: { worn.tempWas: creature.tempHp, creature.tempHp: 0 }
+          - unlink: { rel: wears, from: creature, to: worn }
+          - link: { rel: shelves, from: creature, to: worn }
+
+  unshelve:
+    doc: Has a creature take on again the form that was out of effect, in place of any it took since. Death has ended it.
+    params: { creature: creature }
+    do:
+      - each: worn
+        in: creature.shelves
+        do:
+          - if: creature.dead
+            then:
+              - destroy: worn
+            else:
+              - call: shedShape
+                with: { creature: creature }
+              - unlink: { rel: shelves, from: creature, to: worn }
+              - link: { rel: wears, from: creature, to: worn }
+              - call: grantTemp
+                with: { creature: creature, amount: worn.tempWas }
+              - emit: form.taken
+                with: { creature: creature, worn: worn, back: true }
+
   inspireDice:
     doc: Offers one with Heroic Inspiration a reroll of one of the damage or healing dice it rolled, all of one size.
     params: { who: creature, faces: "list<int>", die: int }
@@ -1064,7 +1188,9 @@ procedures:
 
   harm:
     doc: >-
-      Deals damage. The damage is a number in flight while it is worked out.
+      Deals damage. The damage is a number in flight while it is worked out. A hit in several parts, as with a second
+      damage type or a feature's extra dice, is as many calls, each after the first with `game.sameHit` set: the target
+      remembers whether the hit was a melee attack's and a Critical Hit's, and what it has dealt it past 0 Hit Points.
       Reactions to `wound.incoming` make the adjustments, such as a bonus or a
       reduction. Then Immunity, Resistance and Vulnerability apply, in that
       order, then the damage threshold, then Temporary Hit Points take what
@@ -1078,13 +1204,13 @@ procedures:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
-      - let: { held: "same && game.spared == target.id" }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
-      - if: "game.spared != '' && !held"
+      - if: "!same && (target.hitSpared || target.hitMelee != close || target.hitCritical != crit || target.hitPast >= 0)"
         then:
-          - set: { game.spared: "''" }
+          - set: { target.hitSpared: false, target.hitMelee: close, target.hitCritical: crit, target.hitPast: -1 }
+      - let: { close: "close || (same && target.hitMelee)", crit: "crit || (same && target.hitCritical)", held: "same && target.hitSpared", stays: game.leftBehind }
+      - set: { game.leftBehind: false, game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
       - emit: wound.incoming
-        with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
+        with: { by: by, target: target, damageType: damageType, same: same, amount: "max(0, amount)" }
         as: { adjusted: amount }
       # What the target takes off a hit comes off its whole, so each part is dealt what it adds to what is left.
       - if: "target.blowHalved || target.blowCut > 0"
@@ -1092,7 +1218,8 @@ procedures:
           - let: { sum: "target.blowSum + max(0, adjusted)" }
           - let: { adjusted: "afterCut(sum, target.blowHalved, target.blowCut) - afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
           - set: { target.blowSum: sum }
-      - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
+      # Knocking a creature out spares it the rest of the hit.
+      - let: { dealt: "(!whole && target.immuneTo[damageType]) || (by.plane != target.plane && !stays) || (held && target.effects.exists(e, e.knockedOut)) ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
@@ -1129,7 +1256,7 @@ procedures:
           - if: "kept > 0"
             then:
               - let: { loses: "max(0, target.hp - kept)" }
-              - set: { game.spared: target.id }
+              - set: { target.hitSpared: true }
       - emit: hp.lose
         with: { target: target, amount: loses }
       - if: "kept > target.hp"
@@ -1151,31 +1278,30 @@ procedures:
                   - emit: damage.landed
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
-      # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare && kept == 0"
+      # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it. Both count
+      # the hit as a whole, whatever parts it is dealt in.
+      - if: "target.character && !target.dead && dealt > 0 && !spare && !held && kept == 0 && target.hp == 0"
         then:
+          - let: { fails: "was == 0 && target.hitPast < 0" }
+          - set: { target.hitPast: "max(0, target.hitPast) + dealt - (was > 0 ? absorbed + was : 0)" }
           - if: "was == 0"
             then:
               - set: { target.stable: false, target.recoverIn: 0 }
-              - if: "dealt >= target.hpMax"
-                then:
-                  - call: die
-                    with: { creature: target }
-                else:
-                  - if: "!same"
-                    then:
-                      - set: { target.failures: "target.failures + (crit ? 2 : 1)" }
-                      - if: "target.failures >= 3"
-                        then:
-                          - call: die
-                            with: { creature: target }
+          - if: "target.hitPast >= target.hpMax"
+            then:
+              - call: die
+                with: { creature: target }
             else:
-              - if: "kept == 0 && target.hp == 0 && dealt - absorbed - was >= target.hpMax"
+              - if: fails
                 then:
-                  - call: die
-                    with: { creature: target }
+                  - set: { target.failures: "target.failures + (crit ? 2 : 1)" }
+                  - if: "target.failures >= 3"
+                    then:
+                      - call: die
+                        with: { creature: target }
       - if: spare
         then:
+          - set: { target.hitSpared: true }
           - call: knockOut
             with: { target: target }
       # A form that ends at no Temporary Hit Points.
@@ -1183,6 +1309,42 @@ procedures:
         then:
           - call: endShape
             with: { creature: target }
+      - set: { game.leftBehind: stays }
+
+  harmStill:
+    doc: >-
+      Deals damage that comes of something its maker left behind, an area or an effect on the target, which hurts wherever
+      the maker is now. Otherwise it is `harm`.
+    params: { by: creature, target: creature, amount: int, damageType: damageType }
+    returns: { dealt: int }
+    do:
+      - let: { was: game.leftBehind }
+      - set: { game.leftBehind: true }
+      - call: harm
+        with: { by: by, target: target, amount: amount, damageType: damageType }
+        as: { dealt: dealt }
+      - set: { game.leftBehind: was }
+
+  loseHp:
+    doc: >-
+      Takes Hit Points that are lost and not damage, which nothing resists. What may keep a creature from dropping to 0 may
+      here too.
+    params: { by: creature, target: creature, amount: int }
+    do:
+      - let: { loses: "min(max(0, amount), target.hp)", kept: 0 }
+      - if: "loses > 0 && loses == target.hp && (target.dropWard || target.effects.size() > 0)"
+        then:
+          - emit: hp.dropping
+            with: { by: by, target: target, amount: loses, taken: 0, damageType: "'necrotic'", critical: false, outright: false, keeps: 0 }
+            as: { left: keeps }
+          - let: { kept: "min(left, target.hpMax)" }
+      - if: "loses > 0"
+        then:
+          - emit: hp.lose
+            with: { target: target, amount: "max(0, min(loses, target.hp - kept))" }
+      - if: "kept > target.hp"
+        then:
+          - set: { target.hp: kept }
 
   harmThing:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
@@ -1245,7 +1407,7 @@ procedures:
       that is 0.
     params: { target: creature, condition: condition, source: creature, ends: expiry, lasts: int, knockedOut: bool, asleep: bool }
     do:
-      - if: "!target.immuneToCondition[condition]"
+      - if: "!target.immuneToCondition[condition] && !parted(source, target)"
         then:
           - create:
               kind: effect
@@ -1260,6 +1422,35 @@ procedures:
           - link: { rel: affects, from: given, to: target }
           - emit: condition.gained
             with: { target: target, condition: condition }
+
+  liftCondition:
+    doc: >-
+      The one way a cure ends a condition, whatever gives it: with all that hangs on it, and without what an effect does
+      `apart` from it.
+    params: { target: creature, condition: condition }
+    do:
+      - each: held
+        in: "target.effects.filter(e, condition != 'none' && (e.condition == condition || e.also == condition || e.hangsOn == condition))"
+        do:
+          - emit: condition.lifting
+            with: { target: target, held: held, condition: condition, stays: false }
+            as: { clings: stays }
+          # What was asked about it may have ended it.
+          - each: still
+            in: "[held]"
+            do:
+              - if: "!clings"
+                then:
+                  - if: "still.hangsOn == condition || (still.condition == condition && still.also in ['none', condition])"
+                    then:
+                      - destroy: still
+                    else:
+                      - if: "still.condition == condition"
+                        then:
+                          - set: { still.condition: still.also }
+                      - set: { still.also: "'none'" }
+      - emit: condition.ended
+        with: { target: target, condition: condition }
 
   grantTemp:
     doc: >-
@@ -1296,25 +1487,35 @@ procedures:
   takeShape:
     doc: >-
       Shape-shifts a creature into a stat block's form, ending any it is in. What is on it carries over. It gains
-      `temporary` Temporary Hit Points, and the form ends after `lasts` seconds, or never by time when that is 0.
+      `temporary` Temporary Hit Points, or with none goes from one form to the next with those it has. The form ends after
+      `lasts` seconds, or never by time when that is 0. `taken` is false where the change doesn't happen, as with no room.
     params: { creature: creature, form: statBlock, keeps: shapeKind, temporary: int, lasts: int }
+    returns: { taken: bool }
     do:
-      - emit: form.taking
-        with: { creature: creature, form: form, refused: false }
-        as: { refused: refused }
+      - let: { refused: creature.noShift, had: "temporary == 0 && creature.shaped ? creature.tempHp : 0" }
+      - if: "!refused"
+        then:
+          - emit: form.taking
+            with: { creature: creature, form: form, refused: false }
+            as: { barred: refused }
+          - let: { refused: barred }
       - if: "!refused"
         then:
           - call: shedShape
             with: { creature: creature }
+          - set: { creature.tempHp: "max(creature.tempHp, had)" }
           - create: { kind: shape, as: taken, fields: { keeps: keeps, form: form, timeLeft: lasts } }
           - link: { rel: wears, from: creature, to: taken }
           - call: grantTemp
             with: { creature: creature, amount: temporary }
+          - emit: form.taken
+            with: { creature: creature, worn: taken, back: false }
+      - let: { taken: "!refused" }
 
   endShape:
     doc: >-
-      The one way a form ends. Polymorph's Temporary Hit Points vanish with it. A form stays on a creature that has no
-      room to be its own size again, unless it has died.
+      The one way a form ends. The Temporary Hit Points of a spell's form vanish with it, and Wild Shape's stay. A form
+      stays on a creature that has no room to be its own size again, unless it has died.
     params: { creature: creature }
     do:
       - let: { stuck: false }
@@ -1335,7 +1536,7 @@ procedures:
       - each: old
         in: creature.wears
         do:
-          - if: "old.keeps in ['polymorph', 'shapechange']"
+          - if: "old.keeps != 'wildShape'"
             then:
               - set: { creature.tempHp: 0 }
           - destroy: old
@@ -1456,7 +1657,9 @@ procedures:
         in: "['str', 'dex', 'con', 'int', 'wis', 'cha']"
         do:
           - set: { "creature.abilityDrain[drained]": 0 }
-      - set: { creature.hpDrain: 0 }
+      - if: "!creature.drainStays"
+        then:
+          - set: { creature.hpDrain: 0 }
       - if: "!creature.noRestRecovery"
         then:
           - set: { creature.hp: "max(creature.hp, creature.hpMax - creature.unhealable)" }
@@ -1581,14 +1784,19 @@ procedures:
         in: "all.creature.filter(c, c.dead)"
         do:
           - set: { gone.deadFor: "gone.deadFor + seconds" }
+      - let: { faded: false }
       - each: fading
         in: "all.effect.filter(e, e.timeLeft > 0)"
         do:
           - if: "fading.timeLeft <= seconds"
             then:
               - destroy: fading
+              - let: { faded: true }
             else:
               - set: { fading.timeLeft: "fading.timeLeft - seconds" }
+      - if: faded
+        then:
+          - emit: effects.faded
       - each: shifted
         in: "all.creature.filter(c, c.wears.exists(f, f.timeLeft > 0))"
         do:
@@ -1936,11 +2144,7 @@ intents:
         type: condition
         in: "['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']"
     effects:
-      - each: gone
-        in: "actor.effects.filter(e, e.condition == condition)"
-        do:
-          - destroy: gone
-      - emit: condition.ended
+      - call: liftCondition
         with: { target: actor, condition: condition }
 
   tire:
@@ -2095,7 +2299,7 @@ intents:
     actor: creature
     params:
       form: { type: string, in: "['']" }
-      keeps: { type: shapeKind, in: "['wildShape', 'polymorph']" }
+      keeps: { type: shapeKind, in: "['wildShape', 'polymorph', 'shapechange', 'animalShapes']" }
       temporary: { type: int, range: { min: 0, max: 1000 } }
       lasts: { type: int, range: { min: 0, max: 1000000 } }
     effects:

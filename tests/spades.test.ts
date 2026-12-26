@@ -283,6 +283,21 @@ describe('what a player is told (INV-6)', () => {
     expect(difference?.index).toBe(2);
   });
 
+  it('hides a player\'s own cards from its view until it has looked, or bid nil blind', () => {
+    for (const intent of ['look', 'blindNil']) {
+      const match = dealt(SUITED, oneHand({ ew: { score: 100 } }));
+      choose(match, 'east', 'bid', { tricks: 0 });
+      expect(match.advance()!.options.map((o) => o.intent)).toContain(intent);
+      const own = () => (match.view('south').entities['p-south'] as any).fields.cards;
+      expect(own()).toBeUndefined();
+      expect((match.agentView('p-south').entities['p-south'] as any).fields.cards).toBeUndefined();
+      choose(match, 'south', intent);
+      match.advance();
+      expect(own()).toHaveLength(13);
+      expect((match.view('west').entities['p-south'] as any).fields.cards).toBeUndefined();
+    }
+  });
+
   it('gives a player their own cards, the public bids and tricks, and never the deck', () => {
     const match = dealt(MIXED);
     match.advance();
@@ -325,6 +340,28 @@ describe('the shipped behaviors', () => {
   it('play differently from the same deal', () => {
     expect(run('counter')).not.toEqual(run('bold'));
   });
+
+  it("counter throws its lowest card on a trick its partner is taking, while its side still needs tricks", () => {
+    const deal: Deal = {
+      north: ['Ac', 'Ah', ...suit('s', '23456789TJQ')],
+      east: ['2c', ...suit('h', '3456'), ...suit('c', '56789TJQ')],
+      south: ['3c', 'Kh', '2h', ...suit('d', '23456789TJ')],
+      west: ['4c', 'Kc', ...suit('h', '789TJQ'), ...suit('d', 'QKA'), 'Ks', 'As'],
+    };
+    const match = dealt(deal);
+    bids(match, 3, 3, 3, 3);
+    for (const [seat, c] of [['east', '2c'], ['south', '3c'], ['west', '4c'], ['north', 'Ac'], ['north', 'Ah'], ['east', '3h']]) playCard(match, seat, c);
+    // North's ace is taking the trick, and south holds the king and the two.
+    expect(offered(match)).toEqual(['2h', 'Kh']);
+    const { options } = match.request();
+    const scores = match.scores(behaviors.byName.get('counter')!, 'south', options);
+    expect(options[scores.indexOf(Math.max(...scores))].params.card).toBe(card('2h'));
+  });
+
+  it('leaves neither side to win every match', () => {
+    const winners = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => play(registry, shipped, seed).outcome.winner);
+    expect(new Set(winners)).toEqual(new Set(['ns', 'ew']));
+  }, 30_000);
 
   it('play a whole partnership match to a win', () => {
     const { outcome, match } = play(registry, shipped, 1);

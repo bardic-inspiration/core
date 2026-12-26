@@ -46,7 +46,7 @@ entries:
     fields: {classes: [druid], name: Antilife Shell, level: 5, school: abjuration, form: special, size: 10, barsLiving: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
   antimagic-field:
     kind: spell
-    fields: {classes: [cleric, wizard], name: Antimagic Field, level: 8, school: abjuration, form: special, size: 10, material: true, nullifies: true, screens: 9, screensUnseen: true, undispellable: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
+    fields: {classes: [cleric, wizard], name: Antimagic Field, level: 8, school: abjuration, form: special, size: 10, material: true, nullifies: true, screens: 9, screensUnseen: true, undispellable: true, lasts: 3600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true, defiesNull: true}
   antipathy-sympathy:
     kind: spell
     fields: {classes: [bard, druid, wizard], name: Antipathy/Sympathy, level: 8, school: enchantment, form: special, options: [antipathy, sympathy], range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
@@ -88,7 +88,7 @@ entries:
     fields: {classes: [cleric], name: Beacon of Hope, level: 3, school: abjuration, form: bestow, range: 30, targets: 20, advantageOn: [save], abilities: [wis], deathEdge: true, healsMax: true, concentration: true, lasts: 60}
   befuddlement:
     kind: spell
-    fields: {classes: [bard, druid, warlock, wizard], name: Befuddlement, level: 8, school: enchantment, form: save, range: 150, material: true, save: int, dice: 10, die: 12, damageType: psychic, half: true, mutes: true, monthly: true, lasts: 1000000000}
+    fields: {classes: [bard, druid, warlock, wizard], name: Befuddlement, level: 8, school: enchantment, form: save, range: 150, material: true, save: int, dice: 10, die: 12, damageType: psychic, half: true, mutes: true, monthly: true, lasts: 1000000000, instant: true, noMagic: true}
   bestow-curse:
     kind: spell
     fields: {classes: [bard, cleric, wizard], name: Bestow Curse, level: 3, school: necromancy, form: save, options: [bestow-curse-str, bestow-curse-dex, bestow-curse-con, bestow-curse-int, bestow-curse-wis, bestow-curse-cha, bestow-curse-attacks, bestow-curse-dodge, bestow-curse-damage], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
@@ -300,25 +300,17 @@ entries:
     fields: {name: Slam, ability: str, dice: 2, die: 12, damageType: force}
   animated-object-medium:
     kind: statBlock
-    fields: {name: Animated Object, creatureType: construct, size: medium, cr: '0', hitDice: 2, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    fields: {name: Animated Object, noForm: true, creatureType: construct, size: medium, cr: '0', hitDice: 2, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
     links:
       - { rel: strikes, to: animated-slam-medium }
   animated-object-large:
     kind: statBlock
-    fields: {name: Animated Object, creatureType: construct, size: large, cr: '0', hitDice: 4, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    fields: {name: Animated Object, noForm: true, creatureType: construct, size: large, cr: '0', hitDice: 4, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
     links:
       - { rel: strikes, to: animated-slam-large }
   animated-object-huge:
     kind: statBlock
-    fields: {name: Animated Object, creatureType: construct, size: huge, cr: '0', hitDice: 6, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
+    fields: {name: Animated Object, noForm: true, creatureType: construct, size: huge, cr: '0', hitDice: 6, ac: 15, speed: 30, blindsight: 30, ability: {str: 16, dex: 10, con: 10, int: 3, wis: 3, cha: 1}, immune: [poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned]}
     links:
       - { rel: strikes, to: animated-slam-huge }
   # The corpse Animate Dead raises.
-  raised-zombie-slam:
-    kind: attack
-    fields: {name: Slam, ability: str, dice: 1, die: 8, damageType: bludgeoning}
-  raised-zombie-stats:
-    kind: statBlock
-    fields: {name: Zombie, creatureType: undead, size: medium, cr: 1/4, hitDice: 2, ac: 8, speed: 20, darkvision: 60, ability: {str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5}, immune: [poison], conditionImmunities: [poisoned]}
-    links:
-      - { rel: strikes, to: raised-zombie-slam }

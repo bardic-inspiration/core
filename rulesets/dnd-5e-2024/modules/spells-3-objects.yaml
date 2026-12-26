@@ -399,7 +399,8 @@ reactions:
           - each: who
             in: held.affects
             do:
-              - set: { who.plane: "'material'" }
+              - call: shiftPlane
+                with: { who: who, plane: "'material'", forced: false }
               - call: arrive
                 with: { who: who, to: work.aim }
 
@@ -472,7 +473,7 @@ intents:
     params:
       which: { type: string, in: "reports.handed.map(r, r.key)" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.handed.exists(r, r.key == which && somewhere(r.fields.at, 30, ['open', 'near']))
     effects:
       - call: askPlace
@@ -519,7 +520,7 @@ intents:
       Take a Magic action to speak the marked object's name and crush the sapphire: the object comes to hand, or where
       another holds it, the caster learns who and where.
     actor: creature
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.does == 'mark'))"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.does == 'mark'))"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work
@@ -571,7 +572,8 @@ intents:
           - create: { kind: effect, as: guest, fields: { source: work.caster } }
           - link: { rel: upholds, from: work, to: guest }
           - link: { rel: affects, from: guest, to: actor }
-          - set: { actor.plane: "'away'" }
+          - call: shiftPlane
+            with: { who: actor, plane: "'away'", forced: false }
       - call: refresh
         with: { who: actor }
 
@@ -586,13 +588,15 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which)"
         do:
+          - let: { door: work.aim }
           - each: guest
             in: "actor.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
             do:
               - destroy: guest
-          - set: { actor.plane: "'material'" }
+          - call: shiftPlane
+            with: { who: actor, plane: "'material'", forced: false }
           - call: arrive
-            with: { who: actor, to: work.aim }
+            with: { who: actor, to: door }
       - call: refresh
         with: { who: actor }
 

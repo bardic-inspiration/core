@@ -59,6 +59,11 @@ intents:
             with: { caster: actor, via: via, spell: spell }
             as: { time: time, heard: heard, shown: shown, was: was, had: had }
           - set: { actor.action: "actor.action - 1", game.inert: "true" }
+          # Beginning a spell that takes Concentration loses what it had, though this one is only held.
+          - if: "holdsTo(actor, spell, slot)"
+            then:
+              - call: breakConcentration
+                with: { who: actor }
           - call: declare
             with:
               caster: actor

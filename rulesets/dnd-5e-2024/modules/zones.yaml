@@ -17,9 +17,16 @@ kinds:
       strode: { type: bool, default: false, carry: true, doc: It has moved on its turn. }
     derived:
       unslowed: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic can't reduce its Speed. A module that has it so adds a source." }
+      skillExtra:
+        sources:
+          # An aura helps the caster's side while they are inside it, and goes where the caster goes.
+          auras: >-
+            game.ongoings == 0 ? 0 : ([0] + all.ongoing.filter(w, !w.casting && w.spell.auraCheck > 0 && !w.quelled && !keptOff(w, self.pos, self.takes) && s in w.spell.skills
+              && w.caster.side == self.side && feetBetween(self.pos, self.takes, w.caster.pos, w.caster.takes) <= w.spell.size)
+              .map(w, w.spell.auraCheck)).max()
       speedHalved:
         sources:
-          aura: "game.ongoings > 0 && !self.unslowed && all.ongoing.exists(w, w.placed && w.spell.halves && !spares(w, self) && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
+          aura: "game.ongoings > 0 && !self.unslowed && all.ongoing.exists(w, w.placed && w.spell.halves && !spares(w, self) && takesIn(w, self))"
 
   spell:
     fields:
@@ -57,6 +64,7 @@ kinds:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells whose ground it adds to. }
+      cut: { type: bool, default: false, doc: "It was laid around what screens out spells, so it is laid again when that goes." }
       icy: { type: bool, default: false, doc: It makes its ground Difficult Terrain and Heavily Obscured besides. }
       shell: { type: list<cell>, default: [], doc: Cells it Heavily Obscures besides. }
       glows: { type: bool, default: false, doc: Its caster has set the light in it. }
@@ -65,9 +73,13 @@ kinds:
       imaged: { type: list<cell>, default: [], doc: The cells its image or sensor is at. }
       moved: { type: bool, default: false, carry: true, doc: It has been moved for free this turn. }
       spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
-      hushed: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures something keeps its area from reaching for now." }
 
 functions:
+  areaPlane:
+    doc: The plane an area is on, the caster's where it goes about with the caster.
+    params: { work: ongoing }
+    type: plane
+    value: "work.spell.follows ? work.caster.plane : work.plane"
   zoneSize:
     params: { work: ongoing }
     type: int
@@ -85,6 +97,39 @@ functions:
         : catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
           work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
           at, side)
+  shutsOut:
+    doc: >-
+      Whether one lasting area keeps another out of its own: an area with no magic in it every one, and one that screens
+      spells those of low enough level that were cast from outside it.
+    params: { ward: ongoing, work: ongoing }
+    type: bool
+    value: >-
+      ward.placed && ward.id != work.id && areaPlane(ward) == areaPlane(work) && (ward.spell.nullifies ? !work.spell.defiesNull && !work.spell.instant
+        : screenOf(ward) >= work.level && !zoneHolds(ward, ward.origin, ward.aim, castPoint(work), work.caster.takes))
+  keptOff:
+    doc: Whether something keeps a lasting area out of the space of `side` squares at `at`.
+    params: { work: ongoing, at: cell, side: int }
+    type: bool
+    value: "game.screens > 0 && all.ongoing.exists(w, screenOf(w) >= 0 && shutsOut(w, work) && zoneHolds(w, w.origin, w.aim, at, side))"
+  nulledAt:
+    doc: Whether no magic works at the cell where a lasting spell has made something, so that it does nothing.
+    params: { work: ongoing, at: cell }
+    type: bool
+    value: "game.screens > 0 && all.ongoing.exists(w, w.spell.nullifies && shutsOut(w, work) && zoneHolds(w, w.origin, w.aim, at, 1))"
+  lends:
+    doc: >-
+      Whether the magic of an effect adds to what its bearer does to another creature. It does nothing to one where no
+      magic works, or whom something screens from the spell.
+    params: { held: effect, to: creature }
+    type: bool
+    value: "game.screens == 0 || !(to.itemsNulled || held.upheldBy.exists(w, keptOff(w, to.pos, to.takes)))"
+  takesIn:
+    doc: >-
+      Whether a creature is in a lasting area that works on it. A rule about who an area helps, hurts or holds asks this,
+      and not `zoneHolds`, which says only where the area lies.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: "who.plane == areaPlane(work) && zoneHolds(work, work.origin, work.aim, who.pos, who.takes) && !work.quelled && !keptOff(work, who.pos, who.takes)"
   zoneCells:
     doc: The cells a lasting area takes in.
     params: { work: ongoing }
@@ -136,7 +181,17 @@ functions:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || who.id in work.hushed || (work.spell.spotted && who.invisible)"
+    value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || (work.spell.spotted && who.invisible)"
+
+  areaOutdone:
+    doc: >-
+      Whether another casting of the same spell is all that counts of it for a creature both areas take in: one of a
+      higher level, or an equal one that has affected it this turn.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: >-
+      game.ongoings > 1 && all.ongoing.exists(w, w.id != work.id && w.placed && (w.level > work.level || (w.level == work.level && who.id in w.hit))
+        && sameSpell(w.spell, work.spell) && !spares(w, who) && takesIn(w, who))
 
 signals:
   spell.shifted:
@@ -147,6 +202,16 @@ signals:
     doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
 
 reactions:
+  - on: spell.placed
+    when: "spell.screens >= 0 && !spell.nullifies"
+    do:
+      - call: redraw
+  - on: spell.ended
+    when: "spell.screens >= 0 && !spell.nullifies && work.placed"
+    do:
+      # It is still there to be read, so it says that it is not.
+      - set: { work.placed: false }
+      - call: redraw
   - on: spell.placed
     when: "spell.gloom"
     do:
@@ -165,6 +230,11 @@ reactions:
           - set: { work.aim: stands, work.origin: stands }
       - call: layArea
         with: { work: work }
+  - on: spell.placed
+    doc: The effects of one spell cast several times don't combine, so it affects no one another casting of it counts for.
+    when: "game.ongoings > 1 && !spell.springs"
+    do:
+      - set: { work.outdone: "all.creature.filter(c, !c.defeated && areaOutdone(work, c)).map(c, c.id)" }
   - on: spell.caught
     doc: What an area affects as it appears is not affected by it again this turn.
     do:
@@ -205,7 +275,7 @@ reactions:
                     with:
                       work: work
                       targets: >-
-                        all.creature.filter(c, c.id != creature.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)
+                        all.creature.filter(c, c.id != creature.id && takesIn(work, c)
                           && !zoneHolds(work, before, before, c.pos, c.takes)).map(c, c.id)
                       when: "'moved'"
               - each: still
@@ -216,7 +286,7 @@ reactions:
             else:
               - let:
                   sheds: work.spell.whileInside
-                  now: "zoneHolds(work, work.origin, work.aim, creature.pos, creature.takes)"
+                  now: "takesIn(work, creature)"
                   was: "zoneHolds(work, work.origin, work.aim, from, creature.takes)"
               - if: "now && !was && 'enter' in work.spell.triggers"
                 then:
@@ -259,14 +329,14 @@ reactions:
           - call: shiftArea
             with: { work: work, to: to }
       - each: work
-        in: "all.ongoing.filter(w, w.placed && 'startTurn' in w.spell.triggers && zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes))"
+        in: "all.ongoing.filter(w, w.placed && 'startTurn' in w.spell.triggers && takesIn(w, actor))"
         do:
           - call: affectArea
             with: { work: work, target: actor, when: "'startTurn'" }
   - on: turn.end
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && 'endTurn' in w.spell.triggers && zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes))"
+        in: "all.ongoing.filter(w, w.placed && 'endTurn' in w.spell.triggers && takesIn(w, actor))"
         do:
           - call: affectArea
             with: { work: work, target: actor, when: "'endTurn'" }
@@ -288,6 +358,38 @@ procedures:
             then:
               - let: { spot: "sortBy(free, free.map(p, distance(to, p) * 100 + 5 * abs(p.z - to.z))).first()" }
 
+  meet:
+    doc: >-
+      Whether something screens a creature from what a lasting spell now does to it. It comes from `origin`, where its caster
+      is or what it made, and does nothing if no magic works there. Force between the two stops it as well.
+    params: { work: ongoing, target: creature, origin: cell }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: "work.quelled || nulledAt(work, origin) || cutOff(origin, 1, target.pos, target.takes)" }
+      - if: "!stopped"
+        then:
+          - call: touch
+            with: { caster: work.caster, spell: work.spell, level: work.level, target: target, from: castPoint(work), side: work.caster.takes, origin: origin }
+            as: { shut: stopped }
+          - let: { stopped: shut }
+
+  redraw:
+    doc: What screens out spells has moved, come or gone, so the ground of every lasting area is laid again around it.
+    do:
+      - let: { moved: false }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && !w.spell.follows && screenOf(w) < 0 && (w.laid.size() > 0 || w.cut))"
+        do:
+          - let: { was: work.laid }
+          - call: relayArea
+            with: { work: work }
+          - if: "work.laid != was"
+            then:
+              - let: { moved: true }
+      - if: moved
+        then:
+          - call: settle
+
   affectArea:
     doc: A lasting area affects a creature, once a turn at most.
     params: { work: ongoing, target: creature, when: areaWhen }
@@ -296,7 +398,9 @@ procedures:
         with: { work: work, targets: "[target.id]", when: when }
 
   affectAll:
-    doc: A lasting area affects several creatures at once, each once a turn at most, with one roll of its damage.
+    doc: >-
+      A lasting area affects several creatures on its plane at once, each once a turn at most, with one roll of its damage. It
+      does so wherever its caster is.
     params: { work: ongoing, targets: "list<string>", when: areaWhen }
     do:
       # Its damage may end the spell, as when its caster fails to keep Concentration. Those it caught at once still take
@@ -307,14 +411,24 @@ procedures:
       - call: takeCasting
         with: { work: work }
         as: { was: was, had: had }
+      - let: { where: areaPlane(work), behind: game.leftBehind }
+      - set: { game.leftBehind: true }
       - each: target
-        in: "all.creature.filter(c, c.id in targets)"
+        in: "all.creature.filter(c, c.id in targets && c.plane == where)"
         do:
           - let: { caught: "!sprung && !target.defeated" }
           - each: still
             in: "[work]"
             do:
-              - if: "caught && !(target.id in still.hit) && !spares(still, target) && (!spell.bySight || sees(caster, target))"
+              - if: "caught && wary(caster, target)"
+                then:
+                  - call: touch
+                    with: { caster: caster, spell: spell, level: level, target: target, from: castPoint(still), side: caster.takes, origin: "still.cells.size() > 0 ? target.pos : still.origin" }
+                    as: { shut: stopped }
+                  - let: { caught: "!shut" }
+              - if: >-
+                  caught && !still.quelled && !(target.id in still.hit) && !spares(still, target) && (!spell.bySight || sees(caster, target))
+                    && (spell.springs || (spell.dice == 0 && spell.flat == 0 && spell.applies == 'none') || !areaOutdone(still, target))
                 then:
                   - set: { still.hit: "still.hit + [target.id]" }
                 else:
@@ -359,6 +473,7 @@ procedures:
                   - emit: spell.aimed
                     with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
               - let: { sprung: spell.springs }
+      - set: { game.leftBehind: behind }
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
       - if: sprung
@@ -384,11 +499,13 @@ procedures:
           cells: >-
             !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines || work.spell.dims
               || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
-              ? zoneCells(work) : work.laid.filter(p, false)
+              ? (game.screens == 0 ? zoneCells(work)
+                : cel.bind(wards, all.ongoing.filter(w, screenOf(w) >= 0 && shutsOut(w, work)),
+                  zoneCells(work).filter(p, !wards.exists(w, zoneHolds(w, w.origin, w.aim, p, 1))))) : work.laid.filter(p, false)
       - let: { touched: "work.laid + cells.filter(p, !(p in work.laid))" }
       - call: noteGround
         with: { cells: touched }
-      - set: { work.laid: cells }
+      - set: { work.laid: cells, work.cut: "game.screens > 0" }
       - call: drawGround
         with: { cells: touched }
 
@@ -463,7 +580,7 @@ procedures:
       - if: work.spell.whileInside
         then:
           - each: who
-            in: "all.creature.filter(c, c.effects.size() > 0 && !zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            in: "all.creature.filter(c, c.effects.size() > 0 && !takesIn(work, c))"
             do:
               - each: left
                 in: "who.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
@@ -496,7 +613,7 @@ procedures:
               - call: affectAll
                 with:
                   work: still
-                  targets: "all.creature.filter(c, !(c.id in before) && zoneHolds(still, still.origin, still.aim, c.pos, c.takes)).map(c, c.id)"
+                  targets: "all.creature.filter(c, !(c.id in before) && takesIn(still, c)).map(c, c.id)"
                   when: "'moved'"
 
 intents:
@@ -515,7 +632,7 @@ intents:
     gate: >-
       reports.me[0].fields.able && (reports.movable.filter(r, r.key == which)[0].fields.free
         ? !reports.movable.filter(r, r.key == which)[0].fields.moved
-        : (reports.movable.filter(r, r.key == which)[0].fields.time == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0))
+        : (reports.movable.filter(r, r.key == which)[0].fields.time == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.magic && reports.me[0].fields.action > 0))
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"

@@ -62,7 +62,7 @@ entries:
     kind: statBlock
     fields:
       { name: Priest Acolyte, size: medium, cr: "1/4", hitDice: 2, ac: 13, speed: 30, ability: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }, castingAbility: wis, skills: [medicine, religion],
-        lendsKnown: [healing-word, bless, sanctuary], daily: { divineAid: 1 }, dailyAs: { healing-word: divineAid, bless: divineAid, sanctuary: divineAid } }
+        tags: [cleric], lendsKnown: [healing-word, bless, sanctuary, light, thaumaturgy], lendsQuick: [bless], daily: { divineAid: 1 }, dailyAs: { healing-word: divineAid, bless: divineAid, sanctuary: divineAid } }
     links:
       - { rel: strikes, to: acolyte-mace }
       - { rel: strikes, to: radiant-flame }
@@ -74,6 +74,8 @@ entries:
       - { rel: knows, to: bless }
       - { rel: knows, to: sanctuary }
       - { rel: holds, to: holy-symbol-amulet }
+      - { rel: knows, to: light }
+      - { rel: knows, to: thaumaturgy }
   patrol-priest-acolyte:
     kind: creature
     fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true }
@@ -82,6 +84,8 @@ entries:
       - { rel: knows, to: bless }
       - { rel: knows, to: sanctuary }
       - { rel: holds, to: holy-symbol-amulet }
+      - { rel: knows, to: light }
+      - { rel: knows, to: thaumaturgy }
   acolyte-mace:
     kind: attack
     fields: { name: Mace, die: 6, damageType: bludgeoning, moreDice: 1, moreDie: 4, moreType: radiant }
@@ -133,7 +137,7 @@ entries:
   goblin-warrior-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true, skills: [stealth], expertise: [stealth] }
+      { darkvision: 60, name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, tags: [goblinoid], nimbleEscape: true, skills: [stealth], expertise: [stealth] }
   goblin-warrior:
     kind: creature
     fields: { name: Goblin Warrior, statBlock: [goblin-warrior-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
@@ -277,7 +281,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 60, name: Magmin, creatureType: elemental, size: small, cr: "1/2", hitDice: 3, ac: 14, speed: 30, ability: { str: 7, dex: 15, con: 12, int: 8, wis: 11, cha: 10 },
-        immune: [fire], auras: [magmin-burst], sheds: 10, shedsDim: 10 }
+        immune: [fire], auras: [magmin-burst], sheds: 10, shedsDim: 10, snuffs: true }
     links:
       - { rel: strikes, to: magmin-touch }
   magmin:
@@ -325,7 +329,7 @@ entries:
       { darkvision: 60, tremorsense: 60, name: Earth Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 14, ac: 17, speed: 30, burrow: 30,
         ability: { str: 20, dex: 8, con: 20, int: 5, wis: 10, cha: 5 }, vulnerable: [thunder], immune: [poison],
         conditionImmunities: [exhaustion, paralyzed, petrified, poisoned, unconscious],
-        multiattack: [[[earth-slam, earth-rock-launch], [earth-slam, earth-rock-launch]]], traits: [earthGlide] }
+        multiattack: [[[earth-slam, earth-rock-launch], [earth-slam, earth-rock-launch]]], traits: [earthGlide, siege] }
     links:
       - { rel: strikes, to: earth-slam }
       - { rel: strikes, to: earth-rock-launch }
@@ -347,7 +351,7 @@ entries:
       { darkvision: 60, name: Fire Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 11, ac: 13, speed: 50,
         ability: { str: 10, dex: 17, con: 16, int: 6, wis: 10, cha: 7 }, resists: [bludgeoning, piercing, slashing], immune: [fire, poison],
         conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious],
-        multiattack: [[[fire-burn], [fire-burn]]], auras: [fire-form, fire-aura], sheds: 30, shedsDim: 30, traits: [fireForm] }
+        multiattack: [[[fire-burn], [fire-burn]]], auras: [fire-form, fire-aura], sheds: 30, shedsDim: 30, traits: [fireForm, waterlogged], amorphous: true }
     links:
       - { rel: strikes, to: fire-burn }
   fire-elemental:
@@ -370,7 +374,7 @@ entries:
     fields: { name: Bite, ability: dex, die: 8, damageType: piercing, moreDice: 2, moreDie: 6, moreType: poison }
   giant-spider-web:
     kind: spell
-    fields: { school: conjuration, name: Web, level: 0, form: save, range: 60, save: dex, applies: restrained, escapes: true, escapeSkill: athletics, magical: false, verbal: false, somatic: false, lasts: 3600 }
+    fields: { school: conjuration, name: Web, level: 0, form: save, range: 60, save: dex, applies: restrained, webs: true, magical: false, verbal: false, somatic: false }
   giant-spider-stats:
     kind: statBlock
     fields:
@@ -382,7 +386,6 @@ entries:
   giant-spider:
     kind: creature
     fields: { name: Giant Spider, statBlock: [giant-spider-stats] }
-  # The Adult Black Dragon without its Spellcasting.
   black-rend:
     kind: attack
     fields: { name: Rend, dice: 2, die: 6, damageType: slashing, reach: 10, moreDice: 1, moreDie: 8, moreType: acid }
@@ -398,6 +401,9 @@ entries:
   black-cloud:
     kind: legendaryAction
     fields: { name: Cloud of Insects, does: black-cloud-of-insects, again: false }
+  black-presence:
+    kind: legendaryAction
+    fields: { name: Frightful Presence, casts: fear, again: false }
   black-pounce:
     kind: legendaryAction
     fields: { name: Pounce, attack: black-rend, moves: true }
@@ -406,14 +412,21 @@ entries:
     fields:
       { darkvision: 120, blindsight: 60, name: Adult Black Dragon, creatureType: dragon, size: huge, cr: "14", hitDice: 17, ac: 19, speed: 40, fly: 80, swim: 40,
         ability: { str: 23, dex: 14, con: 21, int: 14, wis: 13, cha: 19 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception],
-        immune: [acid], initiative: 12, multiattack: [[[black-rend], [black-rend], [black-rend]]], traits: [amphibious],
+        immune: [acid], initiative: 12, tags: [chromatic], multiattack: [[[black-rend], [black-rend], [black-rend]], [[black-rend], [black-rend], [acid-arrow]]], traits: [amphibious],
         castingAbility: cha, lends: [black-acid-breath], lentDc: { black-acid-breath: 18 }, auras: [black-cloud-of-insects],
-        recharge: { black-acid-breath: 5 }, legendaryResistance: 3, legendaryUses: 3, legendary: [black-cloud, black-pounce] }
+        recharge: { black-acid-breath: 5 }, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [black-cloud, black-presence, black-pounce],
+        lendsKnown: [acid-arrow, detect-magic, fear, speak-with-dead, vitriolic-sphere], lendsAt: { acid-arrow: 3 }, daily: { speak-with-dead: 1, vitriolic-sphere: 1 } }
     links:
       - { rel: strikes, to: black-rend }
   adult-black-dragon:
     kind: creature
     fields: { name: Adult Black Dragon, statBlock: [adult-black-dragon-stats] }
+    links:
+      - { rel: knows, to: acid-arrow }
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: fear }
+      - { rel: knows, to: speak-with-dead }
+      - { rel: knows, to: vitriolic-sphere }
   giant-crab-claw:
     kind: attack
     fields: { name: Claw, die: 6, damageType: bludgeoning, grapples: 11, upTo: medium }
@@ -463,8 +476,8 @@ entries:
   giant-frog-stats:
     kind: statBlock
     fields:
-      { darkvision: 30, longLeap: 20, highLeap: 10, standingLeap: true, name: Giant Frog, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 11, speed: 30, swim: 30, ability: { str: 12, dex: 13, con: 11, int: 2, wis: 10, cha: 3 },
-        skills: [perception, stealth], expertise: [stealth], traits: [amphibious], swallows: small, swallowDice: 2, swallowDie: 4, disgorges: true, swallowBars: giant-frog-bite }
+      { darkvision: 30, longLeap: 20, highLeap: 10, standingLeap: true, skillMore: { stealth: 1 }, name: Giant Frog, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 11, speed: 30, swim: 30, ability: { str: 12, dex: 13, con: 11, int: 2, wis: 10, cha: 3 },
+        skills: [perception, stealth], traits: [amphibious], swallows: small, swallowDice: 2, swallowDie: 4, disgorges: true, swallowBars: giant-frog-bite }
     links:
       - { rel: strikes, to: giant-frog-bite }
   giant-frog:
@@ -521,7 +534,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 120, name: Bearded Devil, creatureType: fiend, size: medium, cr: "3", hitDice: 9, ac: 13, speed: 30, ability: { str: 16, dex: 15, con: 15, int: 9, wis: 11, cha: 14 },
-        saves: [str, con, cha], resists: [cold], immune: [fire, poison], conditionImmunities: [frightened, poisoned], traits: [magicResistance, devilsSight], multiattack: [[[devil-beard], [infernal-glaive]]] }
+        saves: [str, con, cha], resists: [cold], immune: [fire, poison], conditionImmunities: [frightened, poisoned], traits: [magicResistance, devilsSight], tags: [devil], multiattack: [[[devil-beard], [infernal-glaive]]] }
     links:
       - { rel: strikes, to: devil-beard }
       - { rel: strikes, to: infernal-glaive }
@@ -541,7 +554,7 @@ entries:
     kind: statBlock
     fields:
       { blindsight: 120, name: Ice Devil, creatureType: fiend, size: large, cr: "14", hitDice: 24, ac: 18, speed: 40, ability: { str: 21, dex: 14, con: 18, int: 18, wis: 15, cha: 18 },
-        saves: [dex, con, wis, cha], skills: [insight, perception, persuasion], immune: [cold, fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], initiative: 7,
+        saves: [dex, con, wis, cha], skills: [insight, perception, persuasion], immune: [cold, fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], initiative: 7, tags: [devil], castingAbility: int, lendsKnown: [wall-of-ice], lendsAt: { wall-of-ice: 8 }, lendsBare: [wall-of-ice], recharge: { wall-of-ice: 6 },
         multiattack: [[[ice-spear], [ice-spear], [ice-spear, ice-tail]]] }
     links:
       - { rel: strikes, to: ice-spear }
@@ -549,6 +562,8 @@ entries:
   ice-devil:
     kind: creature
     fields: { name: Ice Devil, statBlock: [ice-devil-stats] }
+    links:
+      - { rel: knows, to: wall-of-ice }
   hippogriff-rend:
     kind: attack
     fields: { name: Rend, die: 8, damageType: slashing }
@@ -601,7 +616,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 120, name: Imp, creatureType: fiend, size: tiny, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 },
-        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance, devilsSight], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, lendsKnown: [imp-invisibility] }
+        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance, devilsSight], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, tags: [devil], lendsKnown: [imp-invisibility], lendsBare: [imp-invisibility] }
     links:
       - { rel: strikes, to: imp-sting }
   imp:
@@ -618,9 +633,13 @@ entries:
   werewolf-scratch:
     kind: attack
     fields: { name: Scratch, dice: 2, die: 6, damageType: slashing }
+  # Who drops to 0 Hit Points under it becomes a Werewolf, which is the GM's to say.
+  werewolf-curse:
+    kind: monsterAffliction
+    fields: { name: Lycanthropy, cursed: true }
   werewolf-bite:
     kind: attack
-    fields: { name: Bite, dice: 2, die: 8, damageType: piercing, onlyIn: [werewolf-wolf, werewolf-hybrid] }
+    fields: { name: Bite, dice: 2, die: 8, damageType: piercing, onlyIn: [werewolf-wolf, werewolf-hybrid], only: [humanoid], saveDc: 12, leaves: [werewolf-curse], immunizes: true }
   werewolf-longbow:
     kind: attack
     fields: { name: Longbow, ability: dex, dice: 2, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, onlyIn: ["true", werewolf-hybrid] }
@@ -628,7 +647,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 60, name: Werewolf, creatureType: monstrosity, size: medium, cr: "3", hitDice: 11, ac: 15, speed: 30, ability: { str: 16, dex: 14, con: 14, int: 10, wis: 11, cha: 10 },
-        skills: [perception, stealth], expertise: [perception], initiative: 4, packTactics: true, forms: [werewolf-hybrid, werewolf-wolf], shiftsQuick: true,
+        skills: [perception, stealth], expertise: [perception], initiative: 4, tags: [lycanthrope], packTactics: true, forms: [werewolf-hybrid, werewolf-wolf], shiftsQuick: true,
         multiattack: [[[werewolf-scratch, werewolf-longbow], [werewolf-scratch, werewolf-longbow, werewolf-bite]]] }
     links:
       - { rel: strikes, to: werewolf-scratch }
@@ -639,10 +658,10 @@ entries:
     fields: { name: Werewolf, statBlock: [werewolf-stats] }
   mummy-curse:
     kind: monsterAffliction
-    fields: { name: Mummy Rot, noHealing: true, unrested: true }
+    fields: { name: Mummy Rot, noHealing: true, unrested: true, cursed: true, withers: true }
   mummy-glare:
     kind: monsterAura
-    fields: { name: Dreadful Glare, at: action, radius: 0, range: 60, save: wis, dc: 11, inflicts: frightened, ends: sourceTurnEnd, immunizes: true, multiattack: [mummy-fist, mummy-fist] }
+    fields: { name: Dreadful Glare, at: action, radius: 0, range: 60, save: wis, dc: 11, inflicts: frightened, ends: sourceTurnEnd, immunizes: true }
   mummy-fist:
     kind: attack
     fields: { name: Rotting Fist, die: 10, damageType: bludgeoning, moreDice: 3, moreDie: 6, moreType: necrotic, slays: true, leaves: [mummy-curse] }
@@ -650,7 +669,7 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, name: Mummy, creatureType: undead, size: medium, cr: "3", hitDice: 9, ac: 11, speed: 20, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 },
-        saves: [wis], vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], auras: [mummy-glare] }
+        saves: [wis], vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], auras: [mummy-glare], multiattack: [[[mummy-fist], [mummy-fist], [mummy-glare]]] }
     links:
       - { rel: strikes, to: mummy-fist }
   mummy:
@@ -664,7 +683,7 @@ entries:
     fields: { name: Sleep Breath, condition: incapacitated, repeats: true, worse: [brass-asleep] }
   brass-sleep-breath:
     kind: monsterAura
-    fields: { name: Sleep Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, fresh: true, leaves: [brass-sleeping] }
+    fields: { name: Sleep Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, leaves: [brass-sleeping] }
   brass-fire-breath:
     kind: monsterAura
     fields: { name: Fire Breath, at: action, radius: 0, line: 20, save: dex, dc: 11, dice: 4, die: 6, damageType: fire, half: true }
@@ -675,7 +694,7 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, blindsight: 10, name: Brass Dragon Wyrmling, creatureType: dragon, size: medium, cr: "1", hitDice: 4, ac: 15, speed: 30, burrow: 15, fly: 60,
-        ability: { str: 15, dex: 10, con: 13, int: 10, wis: 11, cha: 13 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 2,
+        ability: { str: 15, dex: 10, con: 13, int: 10, wis: 11, cha: 13 }, tags: [metallic], saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 2,
         auras: [brass-fire-breath, brass-sleep-breath], recharge: { brass-fire-breath: 5 } }
     links:
       - { rel: strikes, to: brass-rend }
@@ -688,6 +707,9 @@ entries:
   copper-slowing-breath:
     kind: monsterAura
     fields: { name: Slowing Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, leaves: [copper-slowed] }
+  copper-wyrmling-acid-breath:
+    kind: monsterAura
+    fields: { name: Acid Breath, at: action, radius: 0, line: 20, save: dex, dc: 11, dice: 4, die: 8, damageType: acid, half: true }
   copper-rend:
     kind: attack
     fields: { name: Rend, die: 10, damageType: slashing }
@@ -695,8 +717,8 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, blindsight: 10, name: Copper Dragon Wyrmling, creatureType: dragon, size: medium, cr: "1", hitDice: 4, ac: 16, speed: 30, climb: 30, fly: 60,
-        ability: { str: 15, dex: 12, con: 13, int: 14, wis: 11, cha: 13 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [acid], initiative: 3,
-        auras: [copper-slowing-breath] }
+        ability: { str: 15, dex: 12, con: 13, int: 14, wis: 11, cha: 13 }, tags: [metallic], saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [acid], initiative: 3,
+        auras: [copper-wyrmling-acid-breath, copper-slowing-breath], recharge: { copper-wyrmling-acid-breath: 5 } }
     links:
       - { rel: strikes, to: copper-rend }
   copper-dragon-wyrmling:
@@ -718,7 +740,7 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, blindsight: 10, name: Gold Dragon Wyrmling, creatureType: dragon, size: medium, cr: "3", hitDice: 8, ac: 17, speed: 30, fly: 60, swim: 30,
-        ability: { str: 19, dex: 14, con: 17, int: 14, wis: 11, cha: 16 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 4,
+        ability: { str: 19, dex: 14, con: 17, int: 14, wis: 11, cha: 16 }, tags: [metallic], saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [fire], initiative: 4,
         traits: [amphibious], multiattack: [[[gold-rend], [gold-rend]]], auras: [gold-fire-breath, gold-weakening-breath], recharge: { gold-fire-breath: 5 } }
     links:
       - { rel: strikes, to: gold-rend }
@@ -760,7 +782,7 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, lendsKnown: [etherealness], name: Ghost, creatureType: undead, size: medium, cr: "4", hitDice: 10, ac: 11, speed: 5, fly: 40, hover: true, ability: { str: 7, dex: 13, con: 10, int: 10, wis: 12, cha: 17 },
-        resists: [acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder], immune: [necrotic, poison], traits: [incorporeal], auras: [ghost-visage],
+        resists: [acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder], immune: [necrotic, poison], castingAbility: cha, lendsBare: [etherealness], traits: [incorporeal, ethereal], auras: [ghost-visage],
         conditionImmunities: [charmed, exhaustion, frightened, grappled, paralyzed, petrified, poisoned, prone, restrained], multiattack: [[[ghost-touch], [ghost-touch]]] }
     links:
       - { rel: strikes, to: ghost-touch }
@@ -775,11 +797,17 @@ entries:
   hag-death-glare:
     kind: monsterAura
     fields: { name: Death Glare, at: action, radius: 0, range: 30, needs: [frightened], save: wis, dc: 11, fallsAt: 20, dice: 3, die: 8, damageType: psychic }
+  hag-vile-appearance:
+    kind: monsterAura
+    fields: { name: Vile Appearance, at: turnStart, radius: 30, only: [beast, humanoid], sight: true, unmasked: hag-illusory-appearance, save: wis, dc: 11, inflicts: frightened, ends: targetTurnStart, immunizes: true }
+  hag-illusory-appearance:
+    kind: spell
+    fields: { name: Illusory Appearance, level: 1, school: illusion, form: special, reach: self, lasts: 86400 }
   sea-hag-stats:
     kind: statBlock
     fields: 
       { darkvision: 60, name: Sea Hag, creatureType: fey, size: medium, cr: "2", hitDice: 7, ac: 14, speed: 30, swim: 40, ability: { str: 16, dex: 13, con: 16, int: 12, wis: 12, cha: 13 },
-        traits: [amphibious], auras: [hag-death-glare], recharge: { hag-death-glare: 5 } }
+        traits: [amphibious], auras: [hag-vile-appearance, hag-death-glare], castingAbility: con, lends: [hag-illusory-appearance], lentDc: { hag-illusory-appearance: 13 }, recharge: { hag-death-glare: 5 } }
     links:
       - { rel: strikes, to: hag-claw }
   sea-hag:
@@ -817,8 +845,8 @@ entries:
     fields: 
       { name: Mage, creatureType: humanoid, size: medium, cr: "6", hitDice: 18, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 11, int: 17, wis: 12, cha: 11 }, castingAbility: int,
         saves: [int, wis], skills: [arcana, history, perception], tags: [wizard], multiattack: [[[mage-burst], [mage-burst], [mage-burst]]],
-        lendsKnown: [detect-magic, light, prestidigitation, fireball, invisibility, misty-step, counterspell, shield], lendsAt: { fireball: 4 },
-        daily: { fireball: 2, invisibility: 2, misty-step: 3, protective-magic: 3 }, dailyAs: { counterspell: protective-magic, shield: protective-magic } }
+        lendsKnown: [mage-armor, mage-hand, cone-of-cold, fly, detect-magic, light, prestidigitation, fireball, invisibility, misty-step, counterspell, shield], lendsAt: { fireball: 4 },
+        daily: { fireball: 2, invisibility: 2, cone-of-cold: 1, fly: 1, misty-step: 3, protective-magic: 3 }, dailyAs: { counterspell: protective-magic, shield: protective-magic } }
     links:
       - { rel: strikes, to: mage-burst }
   mage:
@@ -833,6 +861,10 @@ entries:
       - { rel: knows, to: misty-step }
       - { rel: knows, to: counterspell }
       - { rel: knows, to: shield }
+      - { rel: knows, to: mage-armor }
+      - { rel: knows, to: mage-hand }
+      - { rel: knows, to: cone-of-cold }
+      - { rel: knows, to: fly }
   medusa-claw:
     kind: attack
     fields: { name: Claw, ability: dex, dice: 2, die: 6, damageType: slashing }
@@ -842,11 +874,20 @@ entries:
   medusa-ray:
     kind: attack
     fields: { name: Poison Ray, ability: cha, dice: 2, die: 8, damageType: poison, ranged: true, range: 150, longRange: 150 }
+  medusa-stone:
+    kind: monsterAffliction
+    fields: { name: Petrifying Gaze, condition: petrified }
+  medusa-stiffening:
+    kind: monsterAffliction
+    fields: { name: Petrifying Gaze, condition: restrained, repeats: true, worse: [medusa-stone] }
+  medusa-gaze:
+    kind: monsterAura
+    fields: { name: Petrifying Gaze, at: action, radius: 0, cone: 30, bonus: true, save: con, dc: 13, leaves: [medusa-stiffening] }
   medusa-stats:
     kind: statBlock
     fields: 
       { darkvision: 150, name: Medusa, creatureType: monstrosity, size: medium, cr: "6", hitDice: 17, ac: 15, speed: 30, ability: { str: 10, dex: 17, con: 16, int: 12, wis: 13, cha: 15 },
-        saves: [wis], skills: [deception, perception, stealth], expertise: [stealth], initiative: 6,
+        saves: [wis], skills: [deception, perception, stealth], initiative: 6, auras: [medusa-gaze], recharge: { medusa-gaze: 5 },
         multiattack: [[[medusa-claw], [medusa-claw], [medusa-hair]], [[medusa-ray], [medusa-ray], [medusa-ray]]] }
     links:
       - { rel: strikes, to: medusa-claw }
@@ -863,11 +904,11 @@ entries:
     fields: { name: Claw, dice: 2, die: 4, damageType: slashing, upTo: medium, grapples: 13 }
   spawn-bite:
     kind: monsterAura
-    fields: { name: Bite, at: action, radius: 0, range: 5, needs: [grappled, incapacitated, restrained], save: con, dc: 14, die: 4, dice: 1, flat: 3, damageType: piercing, moreDice: 3, moreDie: 6, moreType: necrotic, feeds: true, multiattack: [spawn-claw, spawn-claw] }
+    fields: { name: Bite, at: action, radius: 0, range: 5, needs: [grappled, incapacitated, restrained], save: con, dc: 14, die: 4, dice: 1, flat: 3, damageType: piercing, moreDice: 3, moreDie: 6, moreType: necrotic, feeds: true }
   vampire-spawn-stats:
     kind: statBlock
     fields: 
-      { name: Vampire Spawn, creatureType: undead, size: medium, cr: "5", hitDice: 12, ac: 16, speed: 30, ability: { str: 16, dex: 16, con: 16, int: 11, wis: 10, cha: 12 }, saves: [dex, wis], skills: [perception, stealth], resists: [necrotic], darkvision: 60, spiderClimb: true, traits: [sunlightSensitivity], sunburn: 20, quick: [dash, disengage], grappleLimbs: 2, auras: [spawn-bite] }
+      { name: Vampire Spawn, creatureType: undead, size: medium, cr: "5", hitDice: 12, ac: 16, speed: 30, ability: { str: 16, dex: 16, con: 16, int: 11, wis: 10, cha: 12 }, saves: [dex, wis], skills: [perception, stealth], resists: [necrotic], darkvision: 60, spiderClimb: true, traits: [sunlightSensitivity], sunburn: 20, quick: [dash, disengage], grappleLimbs: 2, auras: [spawn-bite], multiattack: [[[spawn-claw], [spawn-claw], [spawn-bite]]] }
     links:
       - { rel: strikes, to: spawn-claw }
   vampire-spawn:
@@ -878,14 +919,17 @@ entries:
     fields: { name: Constrict, also: restrained }
   behir-constrict:
     kind: monsterAura
-    fields: { name: Constrict, at: action, radius: 0, range: 5, save: str, dc: 18, dice: 5, die: 8, flat: 6, damageType: bludgeoning, grapples: 16, holds: [behir-held], multiattack: [behir-bite] }
+    fields: { name: Constrict, at: action, radius: 0, range: 5, save: str, dc: 18, dice: 5, die: 8, flat: 6, damageType: bludgeoning, grapples: 16, holds: [behir-held], upTo: large }
   behir-bite:
     kind: attack
     fields: { name: Bite, reach: 10, dice: 2, die: 12, damageType: piercing, moreDice: 2, moreDie: 10, moreType: lightning }
+  behir-lightning-breath:
+    kind: monsterAura
+    fields: { name: Lightning Breath, at: action, radius: 0, line: 90, save: dex, dc: 16, dice: 12, die: 10, damageType: lightning, half: true }
   behir-stats:
     kind: statBlock
     fields: 
-      { name: Behir, creatureType: monstrosity, size: huge, cr: "11", hitDice: 16, ac: 17, speed: 50, climb: 50, ability: { str: 23, dex: 16, con: 18, int: 7, wis: 14, cha: 12 }, skills: [perception, stealth], expertise: [stealth], immune: [lightning], darkvision: 90, auras: [behir-constrict], swallows: large, swallowDice: 6, swallowsQuick: true, swallowDc: 18, digestsAtStart: true, regurgitates: 14, regurgitateAt: 30 }
+      { name: Behir, creatureType: monstrosity, size: huge, cr: "11", hitDice: 16, ac: 17, speed: 50, climb: 50, ability: { str: 23, dex: 16, con: 18, int: 7, wis: 14, cha: 12 }, skills: [perception, stealth], immune: [lightning], darkvision: 90, auras: [behir-constrict, behir-lightning-breath], recharge: { behir-lightning-breath: 5 }, multiattack: [[[behir-bite], [behir-constrict]]], swallows: large, swallowDice: 6, swallowsQuick: true, swallowDc: 18, digestsAtStart: true, regurgitates: 14, regurgitateAt: 30 }
     links:
       - { rel: strikes, to: behir-bite }
   behir:
@@ -928,7 +972,7 @@ entries:
   octopus-stats:
     kind: statBlock
     fields: 
-      { name: Octopus, creatureType: beast, size: small, cr: "0", hitDice: 1, ac: 12, speed: 5, swim: 30, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, skills: [perception, stealth], expertise: [stealth], darkvision: 30, traits: [waterBreathing], holdsBreath: 3600 }
+      { name: Octopus, creatureType: beast, size: small, cr: "0", hitDice: 1, ac: 12, speed: 5, swim: 30, ability: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }, skills: [perception, stealth], expertise: [stealth], darkvision: 30, traits: [waterBreathing], holdsBreath: 3600, amorphous: true }
     links:
       - { rel: strikes, to: octopus-tentacles }
   octopus:
@@ -939,11 +983,11 @@ entries:
     fields: { name: Rend, die: 8, damageType: slashing }
   lion-roar:
     kind: monsterAura
-    fields: { name: Roar, at: action, radius: 0, range: 15, save: wis, dc: 11, inflicts: frightened, ends: sourceTurnStart, multiattack: [lion-rend] }
+    fields: { name: Roar, at: action, radius: 0, range: 15, save: wis, dc: 11, inflicts: frightened, ends: sourceTurnStart }
   lion-stats:
     kind: statBlock
     fields: 
-      { name: Lion, creatureType: beast, size: large, cr: "1", hitDice: 4, ac: 12, speed: 50, ability: { str: 17, dex: 15, con: 11, int: 3, wis: 12, cha: 8 }, skills: [perception, stealth], darkvision: 60, packTactics: true, longLeap: 25, multiattack: [[[lion-rend], [lion-rend]]], auras: [lion-roar] }
+      { name: Lion, creatureType: beast, size: large, cr: "1", hitDice: 4, ac: 12, speed: 50, ability: { str: 17, dex: 15, con: 11, int: 3, wis: 12, cha: 8 }, skills: [perception, stealth], darkvision: 60, packTactics: true, longLeap: 25, multiattack: [[[lion-rend], [lion-rend]], [[lion-rend], [lion-roar]]], auras: [lion-roar] }
     links:
       - { rel: strikes, to: lion-rend }
   lion:
@@ -952,15 +996,27 @@ entries:
   lamia-claws:
     kind: attack
     fields: { name: Claw, die: 8, damageType: slashing, moreDice: 2, moreDie: 6, moreType: psychic }
+  lamia-corrupted:
+    kind: monsterAffliction
+    fields: { name: Corrupting Touch, condition: charmed, also: poisoned, lasts: 3600, cursed: true }
+  lamia-touch:
+    kind: monsterAura
+    fields: { name: Corrupting Touch, at: action, radius: 0, range: 5, save: wis, dc: 13, dice: 3, die: 8, damageType: psychic, leaves: [lamia-corrupted] }
   lamia-stats:
     kind: statBlock
     fields: 
-      { name: Lamia, creatureType: fiend, size: large, cr: "4", hitDice: 13, ac: 13, speed: 40, ability: { str: 16, dex: 13, con: 15, int: 14, wis: 15, cha: 16 }, skills: [deception, insight, stealth], expertise: [deception], darkvision: 60, leaps: 30, multiattack: [[[lamia-claws], [lamia-claws]]] }
+      { name: Lamia, creatureType: fiend, size: large, cr: "4", hitDice: 13, ac: 13, speed: 40, ability: { str: 16, dex: 13, con: 15, int: 14, wis: 15, cha: 16 }, skills: [deception, insight, stealth], expertise: [deception, stealth], castingAbility: cha, auras: [lamia-touch], lendsKnown: [disguise-self, minor-illusion, geas, major-image, scrying], daily: { geas: 1, major-image: 1, scrying: 1 }, darkvision: 60, leaps: 30, multiattack: [[[lamia-claws], [lamia-claws]], [[lamia-claws], [lamia-touch]]] }
     links:
       - { rel: strikes, to: lamia-claws }
   lamia:
     kind: creature
     fields: { name: Lamia, statBlock: [lamia-stats] }
+    links:
+      - { rel: knows, to: disguise-self }
+      - { rel: knows, to: minor-illusion }
+      - { rel: knows, to: geas }
+      - { rel: knows, to: major-image }
+      - { rel: knows, to: scrying }
   bugbear-grab:
     kind: attack
     fields: { name: Grab, reach: 10, dice: 2, die: 6, damageType: bludgeoning, upTo: medium, grapples: 12 }
@@ -983,7 +1039,7 @@ entries:
   sahuagin-warrior-stats:
     kind: statBlock
     fields: 
-      { name: Sahuagin Warrior, creatureType: fiend, size: medium, cr: "1/2", hitDice: 4, ac: 12, speed: 30, swim: 40, ability: { str: 13, dex: 11, con: 12, int: 12, wis: 13, cha: 9 }, skills: [perception], expertise: [perception], resists: [acid, cold], darkvision: 120, multiattack: [[[sahuagin-claw], [sahuagin-claw]]] }
+      { name: Sahuagin Warrior, creatureType: fiend, size: medium, cr: "1/2", hitDice: 4, ac: 12, speed: 30, swim: 40, ability: { str: 13, dex: 11, con: 12, int: 12, wis: 13, cha: 9 }, skills: [perception], expertise: [perception], resists: [acid, cold], darkvision: 120, swimsAt: true, traits: [amphibious], multiattack: [[[sahuagin-claw], [sahuagin-claw]]] }
     links:
       - { rel: strikes, to: sahuagin-claw }
   sahuagin-warrior:
@@ -995,7 +1051,7 @@ entries:
   gray-ooze-stats:
     kind: statBlock
     fields: 
-      { name: Gray Ooze, creatureType: ooze, size: medium, cr: "1/2", hitDice: 3, ac: 9, speed: 10, climb: 10, ability: { str: 12, dex: 6, con: 16, int: 1, wis: 6, cha: 2 }, skills: [stealth], resists: [acid, cold, fire], conditionImmunities: [blinded, charmed, deafened, exhaustion, frightened, grappled, prone, restrained], blindsight: 60, initiative: -2, traits: [corrodesWeapons, corrodesAmmunition] }
+      { name: Gray Ooze, creatureType: ooze, size: medium, cr: "1/2", hitDice: 3, ac: 9, speed: 10, climb: 10, ability: { str: 12, dex: 6, con: 16, int: 1, wis: 6, cha: 2 }, skills: [stealth], expertise: [stealth], amorphous: true, resists: [acid, cold, fire], conditionImmunities: [blinded, charmed, deafened, exhaustion, frightened, grappled, prone, restrained], blindsight: 60, initiative: -2, traits: [corrodesWeapons, corrodesAmmunition] }
     links:
       - { rel: strikes, to: gray-pseudopod }
   gray-ooze:
@@ -1003,7 +1059,7 @@ entries:
     fields: { name: Gray Ooze, statBlock: [gray-ooze-stats] }
   darkmantle-crush:
     kind: attack
-    fields: { name: Crush, die: 6, damageType: bludgeoning, attaches: 13, covers: true, onlyAttached: true, upTo: medium }
+    fields: { name: Crush, die: 6, damageType: bludgeoning, attaches: 13, covers: true, coversTo: medium, onlyAttached: true }
   darkmantle-darkness:
     kind: spell
     fields: { name: Darkness Aura, level: 2, school: evocation, form: area, shape: sphere, size: 15, reach: self, somatic: false, verbal: false, gloom: true, concentration: true, lasts: 600 }
@@ -1023,14 +1079,14 @@ entries:
     fields: { name: Whelm, also: restrained, chokes: true, dice: 2, die: 8, damageType: bludgeoning, pullable: true }
   water-whelm:
     kind: monsterAura
-    fields: { name: Whelm, at: action, radius: 0, save: str, dc: 15, dice: 4, die: 8, flat: 4, damageType: bludgeoning, half: true, grapples: 14, holds: [whelm-held] }
+    fields: { name: Whelm, at: action, radius: 0, save: str, dc: 15, dice: 4, die: 8, flat: 4, damageType: bludgeoning, half: true, grapples: 14, upTo: large, limbs: 2, holds: [whelm-held] }
   water-slam:
     kind: attack
     fields: { name: Slam, dice: 2, die: 8, damageType: bludgeoning, upTo: medium, inflicts: prone }
   water-elemental-stats:
     kind: statBlock
     fields: 
-      { name: Water Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 12, ac: 14, speed: 30, swim: 90, ability: { str: 18, dex: 14, con: 18, int: 5, wis: 10, cha: 8 }, resists: [acid, fire], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, traits: [fireForm], grappleLimbs: 2, auras: [water-whelm], recharge: { water-whelm: 4 }, multiattack: [[[water-slam], [water-slam]]] }
+      { name: Water Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 12, ac: 14, speed: 30, swim: 90, ability: { str: 18, dex: 14, con: 18, int: 5, wis: 10, cha: 8 }, resists: [acid, fire], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, traits: [fireForm, freezes], amorphous: true, auras: [water-whelm], recharge: { water-whelm: 4 }, multiattack: [[[water-slam], [water-slam]]] }
     links:
       - { rel: strikes, to: water-slam }
   water-elemental:
@@ -1041,14 +1097,14 @@ entries:
     fields: { name: Vortex, hushed: true, dice: 2, die: 6, damageType: thunder }
   stalker-vortex:
     kind: monsterAura
-    fields: { name: Vortex, at: action, radius: 0, save: con, dc: 14, dice: 1, die: 8, flat: 3, damageType: thunder, grapples: 13, holds: [vortex-held], multiattack: [stalker-swipe, stalker-swipe] }
+    fields: { name: Vortex, at: action, radius: 0, range: 5, sharing: true, upTo: large, save: con, dc: 14, dice: 1, die: 8, flat: 3, damageType: thunder, grapples: 13, holds: [vortex-held] }
   stalker-swipe:
     kind: attack
     fields: { name: Wind Swipe, ability: dex, dice: 2, die: 6, damageType: force }
   invisible-stalker-stats:
     kind: statBlock
     fields: 
-      { name: Invisible Stalker, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm, invisible], auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]]] }
+      { name: Invisible Stalker, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm, invisible], amorphous: true, auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]], [[stalker-swipe], [stalker-swipe], [stalker-vortex]]] }
     links:
       - { rel: strikes, to: stalker-swipe }
   invisible-stalker:
@@ -1057,12 +1113,16 @@ entries:
   treant-slam:
     kind: attack
     fields: { name: Slam, dice: 3, die: 6, damageType: bludgeoning }
+  treant-hail:
+    kind: attack
+    fields: { name: Hail of Bark, ability: str, dice: 4, die: 10, damageType: piercing, ranged: true, range: 180, longRange: 180 }
   treant-stats:
     kind: statBlock
     fields: 
       { name: Treant, creatureType: plant, size: huge, cr: "9", hitDice: 12, ac: 16, speed: 30, ability: { str: 23, dex: 8, con: 21, int: 12, wis: 16, cha: 12 }, vulnerable: [fire], resists: [bludgeoning, piercing], initiative: 3, traits: [siege], multiattack: [[[treant-slam], [treant-slam]]] }
     links:
       - { rel: strikes, to: treant-slam }
+      - { rel: strikes, to: treant-hail }
   treant:
     kind: creature
     fields: { name: Treant, statBlock: [treant-stats] }
@@ -1081,18 +1141,23 @@ entries:
   white-burst:
     kind: legendaryAction
     fields: { name: Freezing Burst, does: white-freeze, again: false }
+  white-presence:
+    kind: legendaryAction
+    fields: { name: Frightful Presence, casts: fear, again: false }
   white-pounce:
     kind: legendaryAction
     fields: { name: Pounce, moves: true, attack: white-rend }
   adult-white-dragon-stats:
     kind: statBlock
     fields: 
-      { name: Adult White Dragon, creatureType: dragon, size: huge, cr: "13", hitDice: 16, ac: 18, speed: 40, burrow: 30, fly: 80, swim: 40, ability: { str: 22, dex: 10, con: 22, int: 8, wis: 12, cha: 12 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [cold], blindsight: 60, darkvision: 120, initiative: 10, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [white-burst, white-pounce], auras: [white-breath, white-freeze], recharge: { white-breath: 5 }, multiattack: [[[white-rend], [white-rend], [white-rend]]] }
+      { name: Adult White Dragon, creatureType: dragon, size: huge, cr: "13", hitDice: 16, ac: 18, speed: 40, burrow: 30, fly: 80, swim: 40, ability: { str: 22, dex: 10, con: 22, int: 8, wis: 12, cha: 12 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception], immune: [cold], blindsight: 60, darkvision: 120, initiative: 10, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, tags: [chromatic], castingAbility: cha, lendsLegendary: [fear], lendsKnown: [fear], legendary: [white-burst, white-presence, white-pounce], auras: [white-breath, white-freeze], recharge: { white-breath: 5 }, multiattack: [[[white-rend], [white-rend], [white-rend]]] }
     links:
       - { rel: strikes, to: white-rend }
   adult-white-dragon:
     kind: creature
     fields: { name: Adult White Dragon, statBlock: [adult-white-dragon-stats] }
+    links:
+      - { rel: knows, to: fear }
   corroded-hide:
     kind: monsterAffliction
     fields: { name: Noxious Miasma, acCut: 2, ends: targetTurnEnd }
@@ -1108,18 +1173,25 @@ entries:
   green-noxious:
     kind: legendaryAction
     fields: { name: Noxious Miasma, does: green-miasma, again: false }
+  green-invasion:
+    kind: legendaryAction
+    fields: { name: Mind Invasion, casts: mind-spike }
   green-pounce:
     kind: legendaryAction
     fields: { name: Pounce, moves: true, attack: green-rend }
   adult-green-dragon-stats:
     kind: statBlock
     fields: 
-      { name: Adult Green Dragon, creatureType: dragon, size: huge, cr: "15", hitDice: 18, ac: 19, speed: 40, fly: 80, swim: 40, ability: { str: 23, dex: 12, con: 21, int: 18, wis: 15, cha: 18 }, saves: [dex, wis], skills: [deception, perception, persuasion, stealth], expertise: [perception], immune: [poison], conditionImmunities: [poisoned], blindsight: 60, darkvision: 120, initiative: 11, traits: [amphibious], legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [green-noxious, green-pounce], auras: [green-breath, green-miasma], recharge: { green-breath: 5 }, multiattack: [[[green-rend], [green-rend], [green-rend]]] }
+      { name: Adult Green Dragon, creatureType: dragon, size: huge, cr: "15", hitDice: 18, ac: 19, speed: 40, fly: 80, swim: 40, ability: { str: 23, dex: 12, con: 21, int: 18, wis: 15, cha: 18 }, saves: [dex, wis], skills: [deception, perception, persuasion, stealth], expertise: [perception], immune: [poison], conditionImmunities: [poisoned], blindsight: 60, darkvision: 120, initiative: 11, traits: [amphibious], legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, tags: [chromatic], castingAbility: cha, lendsKnown: [detect-magic, mind-spike, geas], lendsAt: { mind-spike: 3 }, daily: { geas: 1 }, legendary: [green-invasion, green-noxious, green-pounce], auras: [green-breath, green-miasma], recharge: { green-breath: 5 }, multiattack: [[[green-rend], [green-rend], [green-rend]], [[green-rend], [green-rend], [mind-spike]]] }
     links:
       - { rel: strikes, to: green-rend }
   adult-green-dragon:
     kind: creature
     fields: { name: Adult Green Dragon, statBlock: [adult-green-dragon-stats] }
+    links:
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: mind-spike }
+      - { rel: knows, to: geas }
   gold-banish:
     kind: monsterAura
     fields: { name: Banish, at: action, radius: 0, range: 120, save: cha, dc: 21, dice: 3, die: 6, damageType: force, banishes: true }
@@ -1132,24 +1204,41 @@ entries:
   gold-banishment:
     kind: legendaryAction
     fields: { name: Banish, does: gold-banish, again: false }
-  gold-guiding-bolt:
-    kind: spell
-    fields: { name: Guiding Bolt, level: 0, school: evocation, form: attack, range: 120, dice: 5, die: 6, damageType: radiant, verbal: false, somatic: false }
   gold-guiding-light:
     kind: legendaryAction
-    fields: { name: Guiding Light, casts: gold-guiding-bolt }
+    fields: { name: Guiding Light, casts: guiding-bolt }
   gold-pounce:
     kind: legendaryAction
     fields: { name: Pounce, moves: true, attack: adult-gold-rend }
+  adult-gold-weakened:
+    kind: monsterAffliction
+    fields: { name: Weakening Breath, strengthSapped: true, damageLess: 6, repeats: true, lasts: 60 }
+  adult-gold-weakening-breath:
+    kind: monsterAura
+    fields: { name: Weakening Breath, at: action, radius: 0, cone: 60, save: str, dc: 21, fresh: true, leaves: [adult-gold-weakened] }
+  # A Beast's or a Humanoid's form alone, with no Temporary Hit Points and no Concentration.
+  gold-shapechange:
+    kind: spell
+    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, shapeTypes: [beast, humanoid], crLimit: true, shapeKeeps: shapechange, bareForm: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+      - { rel: calls, to: lion-stats }
+      - { rel: calls, to: noble-stats }
+      - { rel: calls, to: mage-stats }
   adult-gold-dragon-stats:
     kind: statBlock
     fields: 
-      { name: Adult Gold Dragon, creatureType: dragon, size: huge, cr: "17", hitDice: 18, ac: 19, speed: 40, fly: 80, swim: 40, ability: { str: 27, dex: 14, con: 25, int: 16, wis: 15, cha: 24 }, saves: [dex, wis], skills: [insight, perception, persuasion, stealth], expertise: [perception], immune: [fire], blindsight: 60, darkvision: 120, initiative: 14, traits: [amphibious], legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [gold-banishment, gold-guiding-light, gold-pounce], castingAbility: cha, lends: [gold-guiding-bolt], auras: [adult-gold-breath, gold-banish], recharge: { adult-gold-breath: 5 }, multiattack: [[[adult-gold-rend], [adult-gold-rend], [adult-gold-rend]]] }
+      { name: Adult Gold Dragon, creatureType: dragon, size: huge, cr: "17", hitDice: 18, ac: 19, speed: 40, fly: 80, swim: 40, ability: { str: 27, dex: 14, con: 25, int: 16, wis: 15, cha: 24 }, saves: [dex, wis], skills: [insight, perception, persuasion, stealth], expertise: [perception], immune: [fire], blindsight: 60, darkvision: 120, initiative: 14, traits: [amphibious], legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [gold-banishment, gold-guiding-light, gold-pounce], castingAbility: cha, lends: [gold-shapechange], lendsKnown: [detect-magic, guiding-bolt, flame-strike, zone-of-truth], lendsAt: { guiding-bolt: 2 }, daily: { flame-strike: 1, zone-of-truth: 1 }, tags: [metallic], auras: [adult-gold-breath, adult-gold-weakening-breath, gold-banish], recharge: { adult-gold-breath: 5 }, multiattack: [[[adult-gold-rend], [adult-gold-rend], [adult-gold-rend]], [[adult-gold-rend], [adult-gold-rend], [guiding-bolt, adult-gold-weakening-breath]]] }
     links:
       - { rel: strikes, to: adult-gold-rend }
   adult-gold-dragon:
     kind: creature
     fields: { name: Adult Gold Dragon, statBlock: [adult-gold-dragon-stats] }
+    links:
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: guiding-bolt }
+      - { rel: knows, to: flame-strike }
+      - { rel: knows, to: zone-of-truth }
   lore-claw:
     kind: attack
     fields: { name: Claw, dice: 3, die: 6, damageType: slashing }
@@ -1162,15 +1251,32 @@ entries:
   lore-weight:
     kind: legendaryAction
     fields: { name: Weight of Years, does: lore-years, again: false }
+  lore-prowl:
+    kind: legendaryAction
+    fields: { name: Arcane Prowl, teleports: 30, attack: lore-claw }
   sphinx-of-lore-stats:
     kind: statBlock
     fields: 
-      { name: Sphinx of Lore, creatureType: celestial, size: large, cr: "11", hitDice: 20, ac: 17, speed: 40, fly: 60, ability: { str: 18, dex: 15, con: 16, int: 18, wis: 18, cha: 18 }, skills: [arcana, history, perception, religion], expertise: [arcana, history, religion], resists: [necrotic, radiant], immune: [psychic], conditionImmunities: [charmed, frightened], truesight: 120, initiative: 10, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [lore-weight], auras: [lore-roar, lore-years], recharge: { lore-roar: 5 }, multiattack: [[[lore-claw], [lore-claw], [lore-claw]]] }
+      { name: Sphinx of Lore, creatureType: celestial, size: large, cr: "11", hitDice: 20, ac: 17, speed: 40, fly: 60, ability: { str: 18, dex: 15, con: 16, int: 18, wis: 18, cha: 18 }, skills: [arcana, history, perception, religion], expertise: [arcana, history, religion], resists: [necrotic, radiant], immune: [psychic], conditionImmunities: [charmed, frightened], truesight: 120, initiative: 10, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [lore-prowl, lore-weight], castingAbility: int,
+        lendsKnown: [detect-magic, identify, mage-hand, minor-illusion, prestidigitation, dispel-magic, legend-lore, locate-object, plane-shift, remove-curse, tongues],
+        daily: { dispel-magic: 1, legend-lore: 1, locate-object: 1, plane-shift: 1, remove-curse: 1, tongues: 1 }, auras: [lore-roar, lore-years], recharge: { lore-roar: 5 }, multiattack: [[[lore-claw], [lore-claw], [lore-claw]]] }
     links:
       - { rel: strikes, to: lore-claw }
   sphinx-of-lore:
     kind: creature
     fields: { name: Sphinx of Lore, statBlock: [sphinx-of-lore-stats] }
+    links:
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: identify }
+      - { rel: knows, to: mage-hand }
+      - { rel: knows, to: minor-illusion }
+      - { rel: knows, to: prestidigitation }
+      - { rel: knows, to: dispel-magic }
+      - { rel: knows, to: legend-lore }
+      - { rel: knows, to: locate-object }
+      - { rel: knows, to: plane-shift }
+      - { rel: knows, to: remove-curse }
+      - { rel: knows, to: tongues }
   giggling:
     kind: monsterAffliction
     fields: { name: Giggling Magic, testsLess: 6, ends: targetTurnEnd }
@@ -1186,12 +1292,39 @@ entries:
   copper-laughter:
     kind: legendaryAction
     fields: { name: Giggling Magic, does: copper-giggle, again: false }
+  adult-copper-slowed:
+    kind: monsterAffliction
+    fields: { name: Slowing Breath, noReactions: true, halvesSpeed: true, eitherAct: true, ends: targetTurnEnd }
+  adult-copper-slowing-breath:
+    kind: monsterAura
+    fields: { name: Slowing Breath, at: action, radius: 0, cone: 60, save: con, dc: 18, leaves: [adult-copper-slowed] }
+  copper-jolt:
+    kind: legendaryAction
+    fields: { name: Mind Jolt, casts: mind-spike, again: false }
+  copper-pounce:
+    kind: legendaryAction
+    fields: { name: Pounce, moves: true, attack: adult-copper-rend }
+  copper-shapechange:
+    kind: spell
+    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, shapeTypes: [beast, humanoid], crLimit: true, shapeKeeps: shapechange, bareForm: true, lasts: 3600 }
+    links:
+      - { rel: calls, to: wolf-stats }
+      - { rel: calls, to: lion-stats }
+      - { rel: calls, to: noble-stats }
+      - { rel: calls, to: mage-stats }
   adult-copper-dragon-stats:
     kind: statBlock
     fields: 
-      { name: Adult Copper Dragon, creatureType: dragon, size: huge, cr: "14", hitDice: 16, ac: 18, speed: 40, climb: 40, fly: 80, ability: { str: 23, dex: 12, con: 21, int: 18, wis: 15, cha: 18 }, saves: [dex, wis], skills: [deception, perception, stealth], expertise: [perception], immune: [acid], blindsight: 60, darkvision: 120, initiative: 11, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [copper-laughter], auras: [copper-acid-breath, copper-giggle], recharge: { copper-acid-breath: 5 }, multiattack: [[[adult-copper-rend], [adult-copper-rend], [adult-copper-rend]]] }
+      { name: Adult Copper Dragon, creatureType: dragon, size: huge, cr: "14", hitDice: 16, ac: 18, speed: 40, climb: 40, fly: 80, ability: { str: 23, dex: 12, con: 21, int: 18, wis: 15, cha: 18 }, saves: [dex, wis], skills: [deception, perception, stealth], expertise: [perception], immune: [acid], blindsight: 60, darkvision: 120, initiative: 11, legendaryResistance: 3, lairResistance: 1, legendaryUses: 3, lairUses: 1, legendary: [copper-laughter, copper-jolt, copper-pounce], tags: [metallic], castingAbility: cha, lends: [copper-shapechange],
+        lendsKnown: [detect-magic, mind-spike, minor-illusion, greater-restoration, major-image], lendsAt: { mind-spike: 4 }, daily: { greater-restoration: 1, major-image: 1 }, auras: [copper-acid-breath, adult-copper-slowing-breath, copper-giggle], recharge: { copper-acid-breath: 5 }, multiattack: [[[adult-copper-rend], [adult-copper-rend], [adult-copper-rend]], [[adult-copper-rend], [adult-copper-rend], [mind-spike, adult-copper-slowing-breath]]] }
     links:
       - { rel: strikes, to: adult-copper-rend }
   adult-copper-dragon:
     kind: creature
     fields: { name: Adult Copper Dragon, statBlock: [adult-copper-dragon-stats] }
+    links:
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: mind-spike }
+      - { rel: knows, to: minor-illusion }
+      - { rel: knows, to: greater-restoration }
+      - { rel: knows, to: major-image }
