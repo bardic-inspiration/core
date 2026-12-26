@@ -259,7 +259,7 @@ procedures:
       - let: { side: "tables.squaresBySize[block.size]" }
       - let:
           free: >-
-            cellsWithin(to, 30).filter(p, fits(p, side, block.burrow > 0)
+            cellsWithin(to, 30).filter(p, fits(p, side, block.burrow > 0) && !walled(p, side)
               && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
       - if: "free.size() > 0"
         then:

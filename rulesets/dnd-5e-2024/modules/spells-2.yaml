@@ -1329,7 +1329,7 @@ intents:
           - emit: spell.stepping
             with: { caster: actor, spell: spell, took: "['']" }
             as: { along: took }
-          - if: "!solid(to) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
+          - if: "!solid(to) && !walled(to, actor.takes) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
             then:
               - call: arrive
                 with: { who: actor, to: to }
