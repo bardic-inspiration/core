@@ -28,7 +28,7 @@ interface One {
 function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined } = {}): Match {
   const scenario = loadScenario(registry, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
-    seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
+    seats: { ...Object.fromEntries([...who, ...(entities as { fields: { seat?: string } }[]).filter((e) => e.fields.seat).map((e) => ({ id: e.fields.seat! }))].map((one) => [one.id, {}])), referee: { referee: true } },
     ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
       ...who.map((one, i) => ({
@@ -551,5 +551,68 @@ describe("what a hit leaves", () => {
     expect([fields(match, 'b').reaction, fields(match, 'b').bonus, value(match, 'b', 'oneDeed')]).toEqual([0, 0, true]);
     act(match, 'b', 'endTurn');
     expect([fields(match, 'b').reaction, value(match, 'b', 'speedNow')]).toEqual([1, 30]);
+  });
+});
+
+describe("the rest of a stat block's attacks and actions", () => {
+  it("offers a monster the actions any creature has beside its own", () => {
+    const match = pair('troll', 'guard');
+    expect([offered(match, 'dash'), offered(match, 'dodge'), offered(match, 'useAttack') > 0]).toEqual([1, 1, true]);
+  });
+
+  it("adds a flourish to an item's damage, as a Priest Acolyte's Mace does", () => {
+    const match = pair('priest-acolyte', 'guard', [15, 2, 3]);
+    act(match, 'a', 'useAttack', { attack: 'acolyte-mace', target: 'b' });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(2 + 2 + 3);
+  });
+
+  it("makes an Ice Spear in melee or at range, and keeps the spear", () => {
+    const match = battle([{ id: 'a', from: 'ice-devil', at: [1, 4] }, { id: 'b', from: 'iron-golem', at: [8, 4] }], { rolls: [2] });
+    act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
+    expect([signals(match, 'attack.rolled').length, offered(match, 'useAttack') > 0]).toEqual([1, true]);
+  });
+
+  it("lets an Ice Devil make a Tail attack in place of one of its Ice Spears", () => {
+    const match = pair('ice-devil', 'iron-golem', [2, 2, 2]);
+    for (const attack of ['ice-spear', 'ice-spear', 'ice-tail']) act(match, 'a', 'useAttack', { attack, target: 'b' });
+    expect([signals(match, 'attack.rolled').length, offered(match, 'useAttack')]).toEqual([3, 0]);
+  });
+});
+
+describe('the limits of the parts', () => {
+  it("spares an elf by its tag, though it is no Undead", () => {
+    const elf = { id: 'b', kind: 'creature', fields: { name: 'elf', tags: ['elf'], seat: 'b', side: 'b', speed: 30, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, hitDice: 2, cr: '0', pos: { x: 4, y: 4, z: 0 } } };
+    const match = battle([{ id: 'a', from: 'ghoul', at: [3, 4] }], { rolls: [15, 2], entities: [elf], initiative: [20, 1] });
+    act(match, 'a', 'useAttack', { attack: 'ghoul-claw', target: 'b' });
+    expect([has(match, 'b').includes('paralyzed'), d20Saves(match)]).toEqual([false, 0]);
+  });
+
+  it("holds no more creatures than a Giant Crab has claws", () => {
+    const match = battle([{ id: 'a', from: 'giant-crab', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }, { id: 'c', from: 'guard', at: [2, 4] }, { id: 'd', from: 'guard', at: [3, 5] }],
+      { rolls: [15, 1, 15, 1, 15, 1] });
+    for (const target of ['b', 'c', 'd']) {
+      act(match, 'a', 'useAttack', { attack: 'giant-crab-claw', target });
+      for (const seat of ['a', 'b', 'c', 'd']) act(match, seat, 'endTurn');
+    }
+    expect(['b', 'c', 'd'].map((id) => has(match, id).includes('grappled'))).toEqual([true, true, false]);
+  });
+
+  it("leaves a creature larger than a hit's limit unhurt by its other effects", () => {
+    const match = pair('giant-crab', 'troll', [18, 1]);
+    act(match, 'a', 'useAttack', { attack: 'giant-crab-claw', target: 'b' });
+    expect([full(match, 'b') - hp(match, 'b') > 0, has(match, 'b').includes('grappled')]).toEqual([true, false]);
+  });
+
+  it("returns what recharges when the monster finishes a rest", () => {
+    const match = pair('giant-spider', 'guard', [2]);
+    act(match, 'a', 'cast', { spell: 'giant-spider-web', target: 'b' });
+    expect(fields(match, 'a').spentParts).toEqual(['giant-spider-web']);
+    rule(match, 'a', 'shortRest');
+    expect(fields(match, 'a').spentParts).toEqual([]);
+  });
+
+  it("adds an Initiative modifier to the score the GM uses in place of a roll", () => {
+    const match = battle([{ id: 'a', from: 'guard' }, { id: 'b', from: 'adult-black-dragon', at: [8, 4], fields: { fixedInitiative: true } }]);
+    expect(fields(match, 'b').initiative).toBe(10 + 12);
   });
 });

@@ -17,7 +17,7 @@ its published numbers, its attacks and a creature that uses it.
 | `auras` | [Auras and bursts](#auras-and-bursts) |
 | `legendaryResistance` | Times a day it turns a failed save into a success. It is asked each time |
 | `legendaryUses`, `legendary` | [Legendary Actions](#legendary-actions) |
-| `lends`, `lendsKnown`, `lentAt`, `lentDc`, `lentAttack` | [What it casts with no slot](#what-it-casts) |
+| `lends`, `lendsKnown`, `lentDc` | [What it casts with no slot](#what-it-casts) |
 | `recharge`, `daily`, `dailyAs` | When each of those is spent |
 | `charger` | It can move up to half its Speed straight toward an enemy it can see, as a Bonus Action |
 | `teleports` | Feet it teleports, as a Bonus Action, to an unoccupied space it can see. It is spent as its `recharge` of `teleport` says |
