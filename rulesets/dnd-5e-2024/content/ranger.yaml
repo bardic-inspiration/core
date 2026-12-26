@@ -1,5 +1,18 @@
-# Empty: #240 fills it.
+# Hunter's Mark, which the Ranger's Favored Enemy casts and no other class list has, the Druidic Focus its starting
+# equipment names, and the catalogue that brings them into a match. Rules from SRD 5.2.1.
 format: 4
 content: { id: ranger, version: 0.1.0, title: Ranger }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  hunters-mark:
+    kind: spell
+    fields:
+      { classes: [ranger], name: "Hunter's Mark", level: 1, school: divination, form: special, time: bonus, range: 90,
+        somatic: false, concentration: true, lasts: 3600, lastsBySlot: { "3": 28800, "5": 86400 } }
+  ranger-mistletoe: { kind: item, fields: { name: Sprig of Mistletoe (Druidic Focus), focusFor: [druid, ranger], price: 100 } }
+  ranger-supplies:
+    kind: catalogue
+    fields: { name: Ranger Supplies }
+    links:
+      - { rel: offersSpells, to: hunters-mark }
+      - { rel: offersItems, to: ranger-mistletoe }

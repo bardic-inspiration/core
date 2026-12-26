@@ -6,13 +6,13 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   club:
     kind: weapon
-    fields: { name: Club, properties: [light], mastery: slow, die: 4, damageType: bludgeoning, price: 10, weight: 2 }
+    fields: { name: Club, properties: [light], mastery: slow, die: 4, damageType: bludgeoning, price: 10, weight: 2, metal: false }
   dagger:
     kind: weapon
     fields: { name: Dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, price: 200, weight: 1 }
   greatclub:
     kind: weapon
-    fields: { name: Greatclub, properties: [twoHanded], mastery: push, die: 8, damageType: bludgeoning, price: 20, weight: 10 }
+    fields: { name: Greatclub, properties: [twoHanded], mastery: push, die: 8, damageType: bludgeoning, price: 20, weight: 10, metal: false }
   handaxe:
     kind: weapon
     fields: { name: Handaxe, properties: [light, thrown], mastery: vex, die: 6, damageType: slashing, range: 20, longRange: 60, price: 500, weight: 2 }
@@ -27,7 +27,7 @@ entries:
     fields: { name: Mace, mastery: sap, die: 6, damageType: bludgeoning, price: 500, weight: 4 }
   quarterstaff:
     kind: weapon
-    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, price: 20, weight: 4 }
+    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, price: 20, weight: 4, metal: false }
   sickle:
     kind: weapon
     fields: { name: Sickle, properties: [light], mastery: nick, die: 4, damageType: slashing, price: 100, weight: 2 }
@@ -36,16 +36,16 @@ entries:
     fields: { name: Spear, properties: [thrown, versatile], mastery: sap, die: 6, versatileDie: 8, damageType: piercing, range: 20, longRange: 60, price: 100, weight: 3 }
   dart:
     kind: weapon
-    fields: { name: Dart, properties: [finesse, thrown], mastery: vex, die: 4, damageType: piercing, ranged: true, range: 20, longRange: 60, price: 5 }
+    fields: { name: Dart, properties: [finesse, thrown], mastery: vex, die: 4, damageType: piercing, ranged: true, range: 20, longRange: 60, price: 5, metal: false }
   light-crossbow:
     kind: weapon
     fields: { name: Light Crossbow, properties: [ammunition, loading, twoHanded], mastery: slow, die: 8, damageType: piercing, ammunition: bolt, ranged: true, range: 80, longRange: 320, price: 2500, weight: 5 }
   shortbow:
     kind: weapon
-    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, price: 2500, weight: 2 }
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, price: 2500, weight: 2, metal: false }
   sling:
     kind: weapon
-    fields: { name: Sling, properties: [ammunition], mastery: slow, die: 4, damageType: bludgeoning, ammunition: bullet, ranged: true, range: 30, longRange: 120, price: 10 }
+    fields: { name: Sling, properties: [ammunition], mastery: slow, die: 4, damageType: bludgeoning, ammunition: bullet, ranged: true, range: 30, longRange: 120, price: 10, metal: false }
   battleaxe:
     kind: weapon
     fields: { name: Battleaxe, category: martial, properties: [versatile], mastery: topple, die: 8, versatileDie: 10, damageType: slashing, price: 1000, weight: 4 }
@@ -99,10 +99,10 @@ entries:
     fields: { name: War Pick, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: piercing, price: 500, weight: 2 }
   whip:
     kind: weapon
-    fields: { name: Whip, category: martial, properties: [finesse, reach], mastery: slow, die: 4, damageType: slashing, price: 200, weight: 3 }
+    fields: { name: Whip, category: martial, properties: [finesse, reach], mastery: slow, die: 4, damageType: slashing, price: 200, weight: 3, metal: false }
   blowgun:
     kind: weapon
-    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, price: 1000, weight: 1 }
+    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, price: 1000, weight: 1, metal: false }
   hand-crossbow:
     kind: weapon
     fields: { name: Hand Crossbow, category: martial, properties: [ammunition, light, loading], mastery: vex, ammunition: bolt, die: 6, damageType: piercing, ranged: true, range: 30, longRange: 120, price: 7500, weight: 3 }
@@ -111,7 +111,7 @@ entries:
     fields: { name: Heavy Crossbow, category: martial, properties: [ammunition, heavy, loading, twoHanded], mastery: push, die: 10, damageType: piercing, ammunition: bolt, ranged: true, range: 100, longRange: 400, price: 5000, weight: 18 }
   longbow:
     kind: weapon
-    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, price: 5000, weight: 2 }
+    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, price: 5000, weight: 2, metal: false }
   musket:
     kind: weapon
     fields: { name: Musket, category: martial, properties: [ammunition, loading, twoHanded], mastery: slow, die: 12, damageType: piercing, ammunition: bullet, ranged: true, range: 40, longRange: 120, price: 50000, weight: 10 }
@@ -120,18 +120,18 @@ entries:
     fields: { name: Pistol, category: martial, properties: [ammunition, loading], mastery: vex, die: 10, damageType: piercing, ammunition: bullet, ranged: true, range: 30, longRange: 90, price: 25000, weight: 3 }
   torch:
     kind: weapon
-    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, price: 1, weight: 1 }
+    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, price: 1, weight: 1, metal: false }
   # Any object swung or thrown as a makeshift weapon.
   improvised:
     kind: weapon
-    fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60 }
+    fields: { name: Improvised Weapon, category: improvised, properties: [thrown], die: 4, damageType: bludgeoning, range: 20, longRange: 60, metal: false }
   # The goblin's scimitar and shortbow hit harder with Advantage. They are the goblin's own, so none is for sale.
   goblin-scimitar:
     kind: weapon
     fields: { name: Scimitar, base: scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, advantageDie: 4, weight: 3 }
   goblin-shortbow:
     kind: weapon
-    fields: { name: Shortbow, base: shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2 }
+    fields: { name: Shortbow, base: shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, advantageDie: 4, weight: 2, metal: false }
   # Magic weapons, which have no price of a shop's: a bonus, or extra damage, on a mundane one's numbers.
   longsword-plus-1:
     kind: weapon

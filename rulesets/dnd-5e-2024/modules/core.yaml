@@ -510,6 +510,8 @@ kinds:
       dying: { type: bool, value: "self.character && !self.dead && self.hp == 0 && !self.stable" }
       bloodied: { type: bool, value: "self.hp * 2 <= self.hpMax" }
       watchesNatural: { type: bool, combine: any, sources: { none: "false" }, doc: "Something hangs on the die that counts, so `d20.settled` is emitted." }
+      healsMax: { type: bool, combine: any, sources: { none: "false" }, doc: Healing restores the most its dice could. }
+      drainProof: { type: bool, combine: any, sources: { none: "false" }, doc: Its Hit Point maximum can't be reduced. }
       unhealable: { type: int, combine: sum, sources: { none: "0" }, doc: Damage that nothing heals for now. }
       lingering: { type: int, combine: sum, sources: { none: "0" }, doc: Exhaustion levels a Long Rest can't remove. }
       poorRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore half. }
@@ -609,6 +611,9 @@ kinds:
       fragile: { type: bool, default: false }
       magical: { type: bool, default: false }
       arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds it shut. }
+      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
+      password: { type: string, default: "", carry: true, doc: The words that unlock it for a time. }
+      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
       lies: { type: list<cell>, default: [], doc: "The cell it stands in, where what covers ground reaches it, or none." }
       held: { type: bool, default: false, carry: true, doc: Worn or carried. }
       flammable: { type: bool, default: false }
@@ -1691,6 +1696,9 @@ intents:
           actor.hitDiceSpent: "actor.hitDiceSpent + 1"
           "actor.hitDiceSpentBy[string(die)]": "(string(die) in actor.hitDiceSpentBy ? actor.hitDiceSpentBy[string(die)] : 0) + 1"
       - roll: { as: face, d: "tables.dieSides[die]" }
+      - if: actor.healsMax
+        then:
+          - let: { face: "tables.dieSides[die]" }
       - call: heal
         with: { target: actor, amount: "actor.poorRecovery ? floorDiv(max(1, face + actor.mod['con']), 2) : max(1, face + actor.mod['con'])" }
       - let: { more: true }
@@ -1740,7 +1748,7 @@ intents:
       ability: { type: ability, in: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
       points: { type: int, range: { min: 0, max: 30 } }
     effects:
-      - set: { actor.hpDrain: "actor.hpDrain + hitPoints", "actor.abilityDrain[ability]": "actor.abilityDrain[ability] + points" }
+      - set: { actor.hpDrain: "actor.hpDrain + (actor.drainProof ? 0 : hitPoints)", "actor.abilityDrain[ability]": "actor.abilityDrain[ability] + points" }
       - if: "actor.hp > actor.hpMax"
         then:
           - set: { actor.hp: actor.hpMax }

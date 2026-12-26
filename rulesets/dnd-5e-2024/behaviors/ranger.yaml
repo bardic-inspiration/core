@@ -1,0 +1,19 @@
+# Scores for the Ranger's intents, laid over the default set.
+format: 4
+behaviorSet: { id: ranger }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores: &ranger
+      rangerMoveMark: 130
+      rangerTireless: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 90 : -1"
+      rangerVeil: 80
+      rangerBreak: 100
+      rangerSpill: 100
+      rangerWard: 100
+      rangerKeepHunt: 1
+      rangerChangePrey: -1
+      rangerChangeTactic: -1
+  skirmisher:
+    scores: *ranger

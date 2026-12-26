@@ -1,5 +1,29 @@
-# Empty: #234 fills it.
+# The Musical Instruments as a Bard's Spellcasting Focus, and the catalogue that brings them into a match.
 format: 4
 content: { id: bard, version: 0.1.0, title: Bard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  bard-bagpipes: { kind: item, fields: { name: Bagpipes, tool: bagpipes, weight: 6, price: 3000, focusFor: [bard] } }
+  bard-drum: { kind: item, fields: { name: Drum, tool: drum, weight: 3, price: 600, focusFor: [bard] } }
+  bard-dulcimer: { kind: item, fields: { name: Dulcimer, tool: dulcimer, weight: 10, price: 2500, focusFor: [bard] } }
+  bard-flute: { kind: item, fields: { name: Flute, tool: flute, weight: 1, price: 200, focusFor: [bard] } }
+  bard-horn: { kind: item, fields: { name: Horn, tool: horn, weight: 2, price: 300, focusFor: [bard] } }
+  bard-lute: { kind: item, fields: { name: Lute, tool: lute, weight: 2, price: 3500, focusFor: [bard] } }
+  bard-lyre: { kind: item, fields: { name: Lyre, tool: lyre, weight: 2, price: 3000, focusFor: [bard] } }
+  bard-pan-flute: { kind: item, fields: { name: Pan Flute, tool: panFlute, weight: 2, price: 1200, focusFor: [bard] } }
+  bard-shawm: { kind: item, fields: { name: Shawm, tool: shawm, weight: 1, price: 200, focusFor: [bard] } }
+  bard-viol: { kind: item, fields: { name: Viol, tool: viol, weight: 1, price: 3000, focusFor: [bard] } }
+  bard-supplies:
+    kind: catalogue
+    fields: { name: Bard Supplies }
+    links:
+      - { rel: offersItems, to: bard-bagpipes }
+      - { rel: offersItems, to: bard-drum }
+      - { rel: offersItems, to: bard-dulcimer }
+      - { rel: offersItems, to: bard-flute }
+      - { rel: offersItems, to: bard-horn }
+      - { rel: offersItems, to: bard-lute }
+      - { rel: offersItems, to: bard-lyre }
+      - { rel: offersItems, to: bard-pan-flute }
+      - { rel: offersItems, to: bard-shawm }
+      - { rel: offersItems, to: bard-viol }

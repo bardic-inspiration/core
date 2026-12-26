@@ -1,5 +1,571 @@
-# Empty: #244 fills it.
+# The Wizard and its Evoker (SRD 5.2.1, pages 77 to 82).
 format: 4
 module: { id: wizard, title: Wizard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [wizard]
+  # Spell Mastery is a source of its own that counts as the class, so that a Long Rest may change it.
+  spellSource: [wizard, wizardMastery]
+  classFeature: [arcaneRecovery, signatureFirst, signatureSecond]
+  wizardPath: [none, evoker]
+  wizardKit: [book, coins]
+  wizardOverchannel: [ask, on, off]
+
+functions:
+  wizardEvocation:
+    doc: Whether a spell is of the Evocation school, those the content gives no school among them.
+    params: { spell: spell }
+    type: bool
+    value: "spell.school == 'evocation' || spell.id in tables.wizardUnschooled['evocation']"
+
+tables:
+  # Evocations that `content/spells.yaml` gives no school.
+  wizardUnschooled: { evocation: [fire-bolt, light, ray-of-frost, magic-missile, scorching-ray, fireball] }
+  wizardCantrips: { "0": 0, "1": 3, "2": 3, "3": 3, "4": 4, "5": 4, "6": 4, "7": 4, "8": 4, "9": 4, "10": 5, "11": 5, "12": 5, "13": 5, "14": 5, "15": 5, "16": 5, "17": 5, "18": 5, "19": 5, "20": 5 }
+  wizardPrepared: { "0": 0, "1": 4, "2": 5, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 18, "15": 19, "16": 21, "17": 22, "18": 23, "19": 24, "20": 25 }
+  wizardSkills: { all: [arcana, history, insight, investigation, medicine, nature, religion] }
+  wizardScholarly: { all: [arcana, history, investigation, medicine, nature, religion] }
+  # Entries of the catalogue that are a second form of a spell, not a spell to learn.
+  wizardForms: { all: [ray-of-enfeeblement-weak, mirage-arcane-hinder, mirage-arcane-smooth, true-polymorph-object, true-polymorph-statue] }
+  # What the preset learns, the first it finds at each step.
+  wizardPreset:
+    cantrips: [light, mage-hand, ray-of-frost, fire-bolt, prestidigitation]
+    spells: [detect-magic, feather-fall, mage-armor, magic-missile, sleep, thunderwave, shield, scorching-ray, misty-step, fireball, counterspell]
+
+kinds:
+  item:
+    fields:
+      spellbook: { type: bool, default: false, doc: "A Wizard's book, which a Ritual is read from." }
+
+  creature:
+    fields:
+      wizardLevel: { type: int, default: 0 }
+      wizardPath: { type: wizardPath, default: none }
+      wizardPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
+      signatures: { type: list<string>, default: [], doc: Its two Signature Spells. }
+      overchanneled: { type: int, default: 0, carry: true, doc: Overchannel uses since its last Long Rest. }
+      empowered: { type: bool, default: false, doc: Empowered Evocation has added to a roll of the casting under way. }
+      overchannel: { type: wizardOverchannel, default: ask, doc: What it chose for the casting under way. }
+    derived:
+      classLevels: { sources: { wizard: "c == 'wizard' ? self.wizardLevel : 0" } }
+      classHitDie: { sources: { wizard: "c == 'wizard' ? 6 : 0" } }
+      classPrimary: { sources: { wizard: "c == 'wizard' && self.ability['int'] >= 13" } }
+      casterLevel: { sources: { wizard: self.wizardLevel } }
+      prepareLevel: { sources: { wizard: "s == 'wizard' ? min(9, ceilDiv(self.wizardLevel, 2)) : 0" } }
+      prepareMax:
+        sources:
+          wizard: "s == 'wizard' ? tables.wizardPrepared[string(self.wizardLevel)] : s == 'wizardMastery' && self.wizardLevel >= 18 ? 2 : 0"
+      cantripMax: { sources: { wizard: "s == 'wizard' ? tables.wizardCantrips[string(self.wizardLevel)] : 0" } }
+      keepsBook: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0" } }
+      longSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0 ? 99 : 0" } }
+      # Memorize Spell.
+      shortSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel >= 5 ? 1 : 0" } }
+      cantripSwaps: { sources: { wizard: "s == 'wizard' && self.wizardLevel > 0 ? 1 : 0" } }
+      # Ritual Adept, read from the book.
+      ritesFrom:
+        sources:
+          wizard: "s == 'wizard' && self.wizardLevel > 0 && !('blinded' in self.conditions) && self.holds.exists(i, i.spellbook)"
+      isLent: { sources: { wizard: "self.wizardLevel >= 18" } }
+      featureUses:
+        sources:
+          wizard: >-
+            f == 'arcaneRecovery' ? (self.wizardLevel > 0 ? 1 : 0)
+              : (f == 'signatureFirst' && self.signatures.size() > 0) || (f == 'signatureSecond' && self.signatures.size() > 1) ? 1 : 0
+      shortRestUses: { sources: { wizard: "f in ['signatureFirst', 'signatureSecond'] && self.signatures.size() > 0 ? 1 : 0" } }
+      # The Evoker.
+      cantripsGraze: { sources: { wizard: "self.wizardPath == 'evoker' && self.wizardLevel >= 3" } }
+      shapesSpells: { sources: { wizard: "self.wizardPath == 'evoker' && self.wizardLevel >= 6" } }
+    checks:
+      - { that: self.overchanneled >= 0, message: Overchannel is used no fewer than no times }
+      - that: >-
+          !('wizardMastery' in self.preparedBy) || [1, 2].all(l, self.knows.filter(s, s.level == l && s.id in self.preparedBy['wizardMastery']).size() <= 1)
+        message: Spell Mastery is one spell of level 1 and one of level 2
+
+reports:
+  # The slot levels Arcane Recovery may take back now.
+  wizardRecovery:
+    recall: false
+    fields: { levels: "list<int>" }
+  # Spells to choose one of, for Spell Mastery or a Signature Spell.
+  wizardChoice:
+    recall: false
+    fields: { from: "list<string>" }
+
+reactions:
+  - on: class.gained
+    doc: A level of Wizard.
+    when: "cls == 'wizard'"
+    do:
+      - set: { creature.wizardLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'wizard'", ability: "'int'", cls: "'wizard'" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['int', 'wis']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - if: creature.wizardPreset
+            then:
+              - let: { taken: 0 }
+              - each: skill
+                in: "['arcana', 'investigation', 'history', 'religion']"
+                do:
+                  - if: "taken < 2 && !(skill in creature.skills)"
+                    then:
+                      - set: { creature.skills: "creature.skills + [skill]" }
+                      - let: { taken: "taken + 1" }
+              - call: wizardOutfit
+                with: { creature: creature, kit: "'book'" }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "tables.wizardSkills['all']", count: 2 }
+              - prompt: { agent: creature, offer: [wizardKit] }
+          - call: shop
+            with: { creature: creature }
+      # The subclass, at level 3.
+      - if: "level == 3"
+        then:
+          - if: creature.wizardPreset
+            then:
+              - set: { creature.wizardPath: "'evoker'" }
+            else:
+              - prompt: { agent: creature, offer: [wizardPath] }
+      # The spellbook: six level 1 spells, and two a level after.
+      - call: wizardLearn
+        with:
+          creature: creature
+          from: >-
+            all.spell.filter(s, 'wizard' in s.classes && s.level > 0 && s.level <= creature.prepareLevel['wizard']
+              && !(s.id in tables.wizardForms['all'])).map(s, s.id)
+          count: "level == 1 ? 6 : 2"
+      # Evocation Savant: two at level 3, then one for each new level of slot.
+      - if: "creature.wizardPath == 'evoker' && (level == 3 || (level >= 5 && level <= 17 && level % 2 == 1))"
+        then:
+          - call: wizardLearn
+            with:
+              creature: creature
+              from: >-
+                all.spell.filter(s, 'wizard' in s.classes && wizardEvocation(s) && s.level > 0
+                  && s.level <= (level == 3 ? 2 : creature.prepareLevel['wizard']) && !(s.id in tables.wizardForms['all'])).map(s, s.id)
+              count: "level == 3 ? 2 : 1"
+      # Scholar.
+      - if: "level == 2"
+        then:
+          - if: "creature.wizardPreset && 'arcana' in creature.skills && !('arcana' in creature.expertise)"
+            then:
+              - set: { creature.expertise: "creature.expertise + ['arcana']" }
+            else:
+              - call: chooseExpertise
+                with: { creature: creature, from: "tables.wizardScholarly['all']", count: 1 }
+      # Spell Mastery. What it may ever master is every level 1 and 2 spell of an action in its book.
+      - if: "level == 18"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'wizardMastery'", ability: "'int'", cls: "'wizard'" }
+      - call: wizardMasterable
+        with: { creature: creature }
+      - if: "level == 18"
+        then:
+          - call: wizardMaster
+            with: { creature: creature, level: 1 }
+          - call: wizardMaster
+            with: { creature: creature, level: 2 }
+      # Signature Spells.
+      - if: "level == 20"
+        then:
+          - each: n
+            in: range(2)
+            do:
+              - call: wizardSign
+                with: { creature: creature }
+      # Cantrips and prepared spells.
+      - if: creature.wizardPreset
+        then:
+          - call: wizardPrefer
+            with: { creature: creature }
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'wizard'"
+          from: >-
+            all.spell.filter(s, 'wizard' in s.classes && s.level == 0).map(s, s.id)
+              + idsOf(creature.learnedBy, 'wizard').filter(i, !(i in idsOf(creature.preparedBy, 'wizardMastery')) && !(i in idsOf(creature.alwaysBy, 'wizard')))
+      - set: { creature.wizardPreset: false }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: downtime.due
+    doc: A spell copied into the book may be mastered later.
+    when: "creature.wizardLevel >= 18"
+    do:
+      - call: wizardMasterable
+        with: { creature: creature }
+
+  - on: rest.finished
+    doc: Arcane Recovery. Once a Long Rest, after a Short Rest, it takes back slots of levels totalling half its level, rounded up.
+    when: "!long && creature.wizardLevel > 0 && !(string('arcaneRecovery') in creature.usesSpent && creature.usesSpent['arcaneRecovery'] > 0)"
+    do:
+      - let: { budget: "ceilDiv(creature.wizardLevel, 2)", more: true, spent: false }
+      - while: more
+        do:
+          - let:
+              open: >-
+                range(6).filter(l, l > 0 && l <= budget && string(l) in creature.slotsSpent && creature.slotsSpent[string(l)] > 0)
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: wizardRecovery, key: "'recovery'", with: { levels: open } }
+              - prompt:
+                  agent: creature
+                  offer: [recoverSlot, stopRecovering]
+                  as: { chose: took }
+                  default: { took: 0 }
+              - let: { got: chose }
+              - let: { more: "got > 0" }
+              - if: "got > 0"
+                then:
+                  - call: regainSlot
+                    with: { who: creature, pool: "'slot'", level: got }
+                  - if: "!spent"
+                    then:
+                      - call: spendFeature
+                        with: { creature: creature, feature: "'arcaneRecovery'" }
+                  - let: { budget: "budget - got", spent: true }
+      - withdraw: { to: creature, report: wizardRecovery, key: "'recovery'" }
+      - call: refresh
+        with: { who: creature }
+
+  - on: rest.finished
+    doc: A Long Rest forgives Overchannel, and lets a mastered spell be changed.
+    when: "long && creature.wizardLevel >= 14"
+    do:
+      - set: { creature.overchanneled: 0 }
+      - if: "creature.wizardLevel >= 18"
+        then:
+          - call: wizardMaster
+            with: { creature: creature, level: 1 }
+          - call: wizardMaster
+            with: { creature: creature, level: 2 }
+          # What was given up may be prepared again, and what was taken leaves room.
+          - call: study
+            with: { who: creature, source: "'wizard'", swaps: 0, cantripSwaps: 0 }
+
+  - on: spell.lending
+    doc: Spell Mastery casts with no slot at the spell's own level, and a Signature Spell at level 3 once a rest.
+    when: "who.wizardLevel >= 18"
+    do:
+      - each: mastered
+        in: "all.spell.filter(s, s.id in idsOf(who.preparedBy, 'wizardMastery'))"
+        do:
+          - call: offerSpell
+            with:
+              who: who
+              via: "'spellMastery'"
+              from: "'wizardMastery'"
+              spell: mastered
+              levels: "[mastered.level]"
+              time: mastered.time
+              alone: false
+              needs: "'all'"
+              told: told
+            as: { told: keys }
+      - each: n
+        in: "range(who.signatures.size())"
+        do:
+          - let: { feature: "n == 0 ? 'signatureFirst' : 'signatureSecond'" }
+          - each: signed
+            in: "all.spell.filter(s, s.id == who.signatures[n] && !(feature in who.usesSpent && who.usesSpent[feature] > 0))"
+            do:
+              - call: offerSpell
+                with:
+                  who: who
+                  via: feature
+                  from: "'wizard'"
+                  spell: signed
+                  levels: "[3]"
+                  time: signed.time
+                  alone: false
+                  needs: "'all'"
+                  told: told
+                as: { told: keys }
+
+  - on: spell.drawn
+    when: "via in ['signatureFirst', 'signatureSecond'] && !countered"
+    do:
+      - call: spendFeature
+        with: { creature: caster, feature: via }
+
+  - on: spell.shaping
+    doc: Sculpt Spells. Creatures it sees succeed against its evocations, and take nothing where a success halves.
+    when: "caster.wizardPath == 'evoker' && caster.wizardLevel >= 6 && wizardEvocation(spell)"
+    do:
+      - let: { seen: "targets.filter(i, i != caster.id && caster.sees.exists(s, s.id == i))" }
+      - if: "seen.size() > 0"
+        then:
+          - call: nameSome
+            with:
+              who: caster
+              spell: spell
+              why: "'spare'"
+              among: seen
+              most: "1 + (caster.castSlot > 0 ? caster.castSlot : spell.level)"
+            as: { named: chosen }
+          - let: { spares: "spares + named" }
+
+  - on: spell.rolled
+    doc: Overchannel. A Wizard spell cast with a slot of level 1 to 5 may deal the most its dice could.
+    when: >-
+      caster.wizardPath == 'evoker' && caster.wizardLevel >= 14 && !heals && caster.castSlot >= 1 && caster.castSlot <= 5
+        && classOf(caster, caster.castFrom) == 'wizard'
+    do:
+      - if: "caster.overchannel == 'ask'"
+        then:
+          - prompt:
+              agent: caster
+              offer: [overchannelSpell, holdBack]
+              as: { chose: used }
+              default: { used: false }
+          - set: { caster.overchannel: "chose ? 'on' : 'off'" }
+      - if: "caster.overchannel == 'on'"
+        then:
+          - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+
+  - on: spell.rolled
+    doc: Empowered Evocation. The Intelligence modifier, to one damage roll of a casting.
+    when: >-
+      caster.wizardPath == 'evoker' && caster.wizardLevel >= 10 && !heals && !caster.empowered && caster.castSlot >= 0
+        && wizardEvocation(spell) && classOf(caster, caster.castFrom) == 'wizard' && caster.mod['int'] > 0
+    do:
+      - set: { caster.empowered: true }
+      - let: { bonus: "bonus + caster.mod['int']" }
+
+  - on: spell.finished
+    doc: The casting is over. Overchannel after the first before a Long Rest hurts its caster, past any Resistance or Immunity.
+    when: "caster.empowered || caster.overchannel != 'ask'"
+    do:
+      - if: "caster.overchannel == 'on'"
+        then:
+          - let: { uses: "caster.overchanneled", level: "caster.castSlot" }
+          - set: { caster.overchanneled: "uses + 1" }
+          - if: "uses > 0"
+            then:
+              - roll: { as: price, n: "(uses + 1) * level", d: 12 }
+              - set: { game.unresisted: true }
+              - call: harm
+                with: { by: caster, target: caster, amount: price, damageType: "'necrotic'" }
+      - set: { caster.empowered: false, caster.overchannel: "'ask'" }
+
+procedures:
+  wizardOutfit:
+    doc: Starting equipment or coins. The spellbook comes with either.
+    params: { creature: creature, kit: wizardKit }
+    do:
+      - if: "kit == 'book'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "['dagger', 'dagger', 'quarterstaff']", armor: "[]", gold: 5 }
+          - call: grantItems
+            with: { creature: creature, items: "['wizard-spellbook', 'arcane-focus-staff', 'robe']" }
+        else:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 55 }
+          - call: grantItems
+            with: { creature: creature, items: "['wizard-spellbook']" }
+
+  wizardLearn:
+    doc: "`count` spells `from` added to the spellbook, the preset's taken first where it has one."
+    params: { creature: creature, from: list<string>, count: int }
+    do:
+      - let: { left: count }
+      - if: creature.wizardPreset
+        then:
+          - each: id
+            in: "tables.wizardPreset['spells']"
+            do:
+              - if: "left > 0 && id in from && !(id in idsOf(creature.learnedBy, 'wizard'))"
+                then:
+                  - call: learnSpell
+                    with: { creature: creature, source: "'wizard'", id: id, how: "'spellbook'" }
+                  - let: { left: "left - 1" }
+      - call: chooseSpells
+        with: { creature: creature, source: "'wizard'", from: from, count: left, how: "'spellbook'" }
+
+  wizardPrefer:
+    doc: Prepares what the preset prefers, while there is room.
+    params: { creature: creature }
+    do:
+      - each: id
+        in: "tables.wizardPreset['cantrips']"
+        do:
+          - if: >-
+              creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'wizard')).size() < creature.cantripMax['wizard']
+                && all.spell.exists(s, s.id == id && s.level == 0 && 'wizard' in s.classes)
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: "'wizard'", id: id, how: "'known'" }
+      - each: id
+        in: "tables.wizardPreset['spells']"
+        do:
+          - if: >-
+              creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'wizard')).size() < creature.prepareMax['wizard']
+                && id in idsOf(creature.learnedBy, 'wizard') && !(id in idsOf(creature.alwaysBy, 'wizard'))
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: "'wizard'", id: id, how: "'known'" }
+
+  wizardMasterable:
+    doc: From level 18, puts each spell of the book that Spell Mastery could take with its source.
+    params: { creature: creature }
+    do:
+      - if: "creature.wizardLevel >= 18"
+        then:
+          - call: learnSpells
+            with:
+              creature: creature
+              source: "'wizardMastery'"
+              ids: >-
+                all.spell.filter(s, s.level >= 1 && s.level <= 2 && s.time == 'action' && s.id in idsOf(creature.learnedBy, 'wizard')
+                  && !(s.id in idsOf(creature.learnedBy, 'wizardMastery'))).map(s, s.id)
+              how: "'spellbook'"
+
+  wizardMaster:
+    doc: Asks which spell of a level it masters, or whether it keeps the one it has.
+    params: { creature: creature, level: int }
+    do:
+      - let:
+          open: >-
+            all.spell.filter(s, s.level == level && s.id in idsOf(creature.learnedBy, 'wizardMastery')
+              && !(s.id in idsOf(creature.preparedBy, 'wizardMastery'))).map(s, s.id)
+      - if: "open.size() > 0"
+        then:
+          - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
+          - prompt:
+              agent: creature
+              offer: [masterSpell, keepMastery]
+              as: { chose: picked }
+              default: { picked: "''" }
+          - let: { id: chose }
+          - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
+          - each: fresh
+            in: "all.spell.filter(s, s.id == id)"
+            do:
+              - each: old
+                in: "all.spell.filter(s, s.level == level && s.id in idsOf(creature.preparedBy, 'wizardMastery'))"
+                do:
+                  - call: unprepare
+                    with: { who: creature, source: "'wizardMastery'", spell: old }
+              # It no longer counts among those prepared.
+              - call: unprepare
+                with: { who: creature, source: "'wizard'", spell: fresh }
+              - call: prepare
+                with: { who: creature, source: "'wizardMastery'", spell: fresh }
+
+  wizardSign:
+    doc: Asks for one Signature Spell, a level 3 spell of its book.
+    params: { creature: creature }
+    do:
+      - let:
+          open: >-
+            all.spell.filter(s, s.level == 3 && s.id in idsOf(creature.learnedBy, 'wizard') && !(s.id in creature.signatures)).map(s, s.id)
+      - if: "open.size() > 0"
+        then:
+          - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
+          - prompt:
+              agent: creature
+              offer: [signSpell]
+              as: { chose: picked }
+              default: { picked: "''" }
+          - let: { id: chose }
+          - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
+          - if: "id != ''"
+            then:
+              - set: { creature.signatures: "creature.signatures + [id]" }
+              - call: learnSpell
+                with: { creature: creature, source: "'wizard'", id: id, how: "'always'" }
+
+intents:
+  quickEvoker:
+    doc: The next Wizard level with its choices made, for an Evoker in a hurry.
+    actor: creature
+    params: {}
+    gate: "reports.classOption.exists(r, r.fields.cls == 'wizard')"
+    effects:
+      - set: { actor.wizardPreset: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'wizard'" }
+
+  wizardKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: wizardKit, in: "['book', 'coins']" }
+    effects:
+      - call: wizardOutfit
+        with: { creature: actor, kit: kit }
+
+  wizardPath:
+    actor: creature
+    params:
+      path: { type: wizardPath, in: "['evoker']" }
+    effects:
+      - set: { actor.wizardPath: path }
+
+  masterSpell:
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.wizardChoice[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  keepMastery:
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  signSpell:
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.wizardChoice[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  recoverSlot:
+    doc: Arcane Recovery takes back one slot of this level.
+    actor: creature
+    returns: { took: int }
+    params:
+      level: { type: int, in: "reports.wizardRecovery[0].fields.levels" }
+    effects:
+      - let: { took: level }
+
+  stopRecovering:
+    actor: creature
+    returns: { took: int }
+    effects:
+      - let: { took: 0 }
+
+  overchannelSpell:
+    doc: Deal the most this spell could.
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: true }
+
+  holdBack:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: false }
+
+menus:
+  levelStart: [quickEvoker]

@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-cleric: [core, combat, characters]
+cleric: [core, equipment, combat, magic, gear, spell-move, characters]

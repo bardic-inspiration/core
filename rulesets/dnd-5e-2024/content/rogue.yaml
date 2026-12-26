@@ -1,5 +1,21 @@
-# Empty: #241 fills it.
+# What a Rogue starts with that no other content has, and a catalogue of its package's gear: a scenario that builds one
+# places it beside a catalogue of weapons and armor, and loads content/gear.yaml.
 format: 4
 content: { id: rogue, version: 0.1.0, title: Rogue }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  # Backpack, ball bearings, bell, candles, crowbar, lantern, oil, rations, rope, tinderbox and waterskin, as one bundle.
+  burglars-pack:
+    kind: item
+    fields: { name: "Burglar's Pack", weight: 42, price: 1600 }
+  poisoners-kit:
+    kind: item
+    fields: { name: "Poisoner's Kit", tool: poisoners, weight: 2, price: 5000 }
+  rogue-kit:
+    kind: catalogue
+    fields: { name: Rogue's Gear }
+    links:
+      - { rel: offersItems, to: thieves-tools }
+      - { rel: offersItems, to: quiver }
+      - { rel: offersItems, to: burglars-pack }
+      - { rel: offersItems, to: poisoners-kit }

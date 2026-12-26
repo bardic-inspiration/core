@@ -1,3 +1,38 @@
 # Sorcerer
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #242 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). Levels 1 to 20 with Draconic Sorcery, in
+[`modules/sorcerer.yaml`](../../../rulesets/dnd-5e-2024/modules/sorcerer.yaml).
+
+It requires `core`, `equipment`, `combat`, `magic` and `characters`.
+
+## Sorcery Points
+
+They are the uses of the feature `sorceryPoints`, as many as the Sorcerer's level from level 2. `convertSlot` and
+`convertPact` use up a slot for points with no action, offered only while some are spent. `createSlot` makes one with a
+Bonus Action, which lasts until a Long Rest. Sorcerous Restoration is asked when a Short Rest ends.
+
+## Metamagic
+
+`metamagic` picks an option, and `transmute` picks Transmuted Spell with its damage type. The next spell it applies to
+pays for it and uses it. One it does nothing for keeps it, unpaid, and `dropMetamagic` takes it back. An option for a
+Reaction is picked on the Sorcerer's own turn. Careful and Heightened Spell then ask whom. Empowered Spell is asked when
+damage is rolled, and rolls the lowest dice again, as many as the Sorcerer says. Seeking Spell is asked when a spell
+attack misses. Both go beside another option.
+
+Sorcery Incarnate allows two options a spell while Innate Sorcery is on. Arcane Apotheosis pays for the dearest option
+of the first payment on each of the Sorcerer's turns.
+
+## Draconic Sorcery
+
+Draconic Spells are always prepared, those of them the match's catalogue holds. Elemental Affinity adds Charisma to the
+first damage roll of each casting of its type. `unbindDragon` has the next Summon Dragon take no Concentration and last
+a minute. Dragon Companion's casting with no slot is lent as `dragonCompanion`, with no Material component.
+
+## Stubbed
+
+- **Summon Dragon with a slot still needs its Material component.** No hook waives a costly component of one spell.
+
+## Preset
+
+`quickSorcerer`: Arcana and Persuasion, a Spear, two Daggers, a focus and 28 GP, and the recommended cantrips and
+spells. Those the catalogue lacks are asked for.

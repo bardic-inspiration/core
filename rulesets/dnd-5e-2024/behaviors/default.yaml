@@ -6,7 +6,7 @@
 # key, which is what a `target` is), the damage types it has found a creature
 # to resist (`reports.resist`), what it last saw of a creature that has gone
 # from sight (`recall.contact`), what looks solid (`reports.solid`), the force it
-# has met (`reports.force`), and the public map. A creature that sees no
+# has met (`reports.force`), where its step is barred (`reports.barred`), and the public map. A creature that sees no
 # enemy makes for where it last saw one, however far it can shoot, and with none
 # in mind advances on the middle of the map. The spellcasters keep their distance
 # from where they last saw one instead.
@@ -16,13 +16,16 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 helpers:
   inTheWay:
-    doc: Whether a step there runs into something that looks solid, or into force the creature knows of, a corner of it too.
+    doc: >-
+      Whether a step there runs into something that looks solid, into force the creature knows of, a corner of it too, or
+      into where it knows its step is barred.
     params: { to: cell }
     type: bool
     value: >-
       cel.bind(me, reports.me[0].fields,
         reports.solid.exists(r, spaceAt(to, me.takes).exists(c, c in r.fields.cells))
-          || reports.force.exists(r, stepMeets(r.fields.cells, me.pos, to, me.takes)))
+          || reports.force.exists(r, stepMeets(r.fields.cells, me.pos, to, me.takes))
+          || reports.barred.exists(r, entersAny(r.fields.cells, me.pos, to, me.takes, false)))
   behindForce:
     doc: Whether force the creature knows of lies between it and another.
     params: { target: string }
@@ -175,7 +178,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -335,7 +338,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -501,7 +504,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -662,7 +665,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -816,7 +819,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -971,7 +974,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -1167,7 +1170,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
@@ -1336,7 +1339,7 @@ behaviors:
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
       - name: go round what is in the way
-        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0 || reports.barred.size() > 0) && inTheWay(to)"
         scale: { move: 0 }
       - name: not through force
         when: "reports.force.size() > 0 && behindForce(target)"
