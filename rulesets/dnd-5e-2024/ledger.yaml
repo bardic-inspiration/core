@@ -3008,7 +3008,7 @@ units:
   - { id: monster.trait.legendary-resistance, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 258, rule: "A failed save can be turned into a success, a limited number of times per day" }
   - { id: monster.trait.magic-resistance, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 261, rule: "Advantage on saving throws against spells and other magical effects" }
   - { id: monster.trait.amphibious, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 258, rule: "The creature breathes both air and water" }
-  - { id: monster.trait.narrow-space, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 258, rule: "Moves through a space as narrow as 1 inch without extra movement" }
+  - { id: monster.trait.narrow-space, chapter: Monsters, mode: combat, module: combat, status: modelled, page: 258, rule: "Moves through a space as narrow as 1 inch without extra movement", tests: ["tests/dnd-combat.test.ts::pays nothing for squeezing through if it is amorphous"] }
   - { id: monster.trait.enter-creature-space, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 258, rule: "Can enter another creature's space and stop there" }
   - { id: monster.trait.damage-absorption, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 274, rule: "Damage of one type heals instead of harming" }
   - { id: monster.trait.immutable-form, chapter: Monsters, mode: combat, module: monsters, status: unbuilt, page: 274, rule: "Can't be shape-shifted" }

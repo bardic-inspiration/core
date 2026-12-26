@@ -474,6 +474,23 @@ describe('Enlarge/Reduce', () => {
     act(small, 'b', 'attack', { target: 'a' });
     expect(lost(small, 'a')).toBe(2);
   });
+  /** A room two squares wide and high that ends at x 4. */
+  const room = { legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['....#...', '....#...'], ['....#...', '....#...']], levels: 4 };
+  it('does not grow one that has no room to', () => {
+    const match = duel(['enlarge-reduce'], { at: [0, 0] }, { side: 'a', at: [2, 0] }, { space: { ...room, rows: [['....#...', '###.#...'], ['....#...', '###.#...']] } });
+    act(match, 'a', 'castResize', { spell: 'enlarge-reduce', via: '', option: 'enlarge-reduce-enlarge', target: 'b' });
+    expect(value(match, 'b', 'curSize')).toBe('medium');
+  });
+  it('moves one that grows back, as taking a form does', () => {
+    const match = duel(['enlarge-reduce'], { at: [0, 0] }, { side: 'a', at: [2, 0], fields: { size: 'large', hitDice: 8 } }, { space: room });
+    act(match, 'a', 'castResize', { spell: 'enlarge-reduce', via: '', option: 'enlarge-reduce-reduce', target: 'b' });
+    end(match, 'a');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 3, y: 0, z: 0 } });
+    end(match, 'b');
+    act(match, 'a', 'dismiss');
+    match.advance();
+    expect([value(match, 'b', 'curSize'), fields(match, 'b').pos.x]).toEqual(['large', 2]);
+  });
   it('resizes an object for as long as it lasts', () => {
     const match = duel(['enlarge-reduce'], {}, {}, { entities: [crate()] });
     judge(match, 'resizeThing', { spell: 'enlarge-reduce', via: '', slot: 2, pool: 'slot', thing: 'crate', way: 1 });

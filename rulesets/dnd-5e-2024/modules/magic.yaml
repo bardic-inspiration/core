@@ -1566,6 +1566,10 @@ procedures:
         with: { work: work, caster: work.caster, spell: work.spell }
       - withdraw: { to: work.caster, report: sustained, key: work.id }
       - let: { touched: "work.upholds.map(e, e.affects)" }
+      # One the spell held smaller grows back, and moves to where it has room.
+      - let:
+          sizes: >-
+            all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
       - each: held
         in: work.upholds
         do:
@@ -1577,6 +1581,13 @@ procedures:
         in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
         do:
           - set: { who.hp: who.hpMax }
+      - each: grown
+        in: >-
+          all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
+            && !((c.id + '/' + string(c.squares)) in sizes))
+        do:
+          - emit: creature.growing
+            with: { creature: grown, size: grown.curSize, refused: false }
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.

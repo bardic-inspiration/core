@@ -681,6 +681,12 @@ signals:
     params: { creature: creature, form: statBlock }
     returns: { refused: bool }
     doc: A creature is about to change form. A module that says where it stands refuses one that doesn't fit.
+  creature.growing:
+    params: { creature: creature, size: size }
+    returns: { refused: bool }
+    doc: >-
+      A creature may grow to `size` without taking a form. A module that says where it stands makes room for it, or
+      refuses, and then the change doesn't happen.
   condition.gained: { params: { target: creature, condition: condition } }
   rest.finished: { params: { creature: creature, long: bool } }
   time.passed: { params: { seconds: int } }
@@ -1227,7 +1233,7 @@ procedures:
         as: { refused: refused }
       - if: "!refused"
         then:
-          - call: endShape
+          - call: shedShape
             with: { creature: creature }
           - create: { kind: shape, as: taken, fields: { keeps: keeps, form: form, timeLeft: lasts } }
           - link: { rel: wears, from: creature, to: taken }
@@ -1235,7 +1241,24 @@ procedures:
             with: { creature: creature, amount: temporary }
 
   endShape:
-    doc: The one way a form ends. Polymorph's Temporary Hit Points vanish with it.
+    doc: >-
+      The one way a form ends. Polymorph's Temporary Hit Points vanish with it. A form stays on a creature that has no
+      room to be its own size again, unless it has died.
+    params: { creature: creature }
+    do:
+      - let: { stuck: false }
+      - if: "creature.shaped && !creature.dead && creature.ownSize != creature.curSize"
+        then:
+          - emit: creature.growing
+            with: { creature: creature, size: "creature.ownSize", refused: false }
+            as: { stuck: refused }
+      - if: "!stuck"
+        then:
+          - call: shedShape
+            with: { creature: creature }
+
+  shedShape:
+    doc: Takes a creature's form off it.
     params: { creature: creature }
     do:
       - each: old

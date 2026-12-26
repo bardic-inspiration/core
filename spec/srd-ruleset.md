@@ -147,25 +147,6 @@ Requires `[core, equipment, combat, magic]`. Owns:
 
 Reusable monster trait and action parts.
 
-## Position
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
-
-**What.** What is left of where a creature stands. The space, a creature's room
-in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-2024.md#position).
-
-**Shape.**
-
-- A trait that lets a creature through a space as narrow as 1 inch, such as
-  Amorphous, takes away what moving squeezed costs.
-- A creature that grows any other way than by taking a form, as when a form ends
-  and it is larger again, keeps its anchor or moves as taking a form does, and
-  where there is no room the change does not happen.
-
-**Not changing.** The [format](../docs/format.md#vertical-space) and the [host contract](../docs/host.md#vertical-space).
-
-**Makes false.** Nothing found.
-
 ## Areas
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).

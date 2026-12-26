@@ -1719,6 +1719,12 @@ intents:
                         with: { caster: actor, spell: form, target: victim }
                         as: { kept: saved }
                       - let: { resisted: kept }
+                  # One with no room to grow stays as it is.
+                  - if: "!resisted && form.id == 'enlarge-reduce-enlarge' && victim.sizeShift == 0 && tables.sizeRank[victim.curSize] >= 2 && tables.sizeRank[victim.curSize] < 5"
+                    then:
+                      - emit: creature.growing
+                        with: { creature: victim, size: "['large', 'huge', 'gargantuan'][tables.sizeRank[victim.curSize] - 2]", refused: false }
+                        as: { resisted: refused }
                   - if: resisted
                     then:
                       - each: work
