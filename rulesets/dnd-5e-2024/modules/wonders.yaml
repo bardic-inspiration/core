@@ -10,7 +10,25 @@ enums:
     [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
      berserker, oathbow, holyAura, withering, wounding, beheading]
 
+globals:
+  shoeing: { type: bool, default: false, doc: A magic horseshoe has been put on a hoof. }
+
+functions:
+  shoesOn:
+    doc: How many of a set of horseshoes are on hooves.
+    params: { it: item }
+    type: int
+    value: "([0] + all.effect.filter(e, e.shoes > 0 && e.item == it.id).map(e, e.shoes)).sum()"
+  mayTouch:
+    doc: Whether a creature lets another put something on it - one on its side, or one that can do nothing about it.
+    params: { who: creature, target: creature }
+    type: bool
+    value: "who.side == target.side || target.incapacitated"
+
 kinds:
+  statBlock:
+    fields:
+      hooved: { type: bool, default: false, doc: "It is a horse or a creature like one, whose four hooves take shoes." }
   item:
     fields:
       wonders: { type: list<wonder>, default: [] }
@@ -25,8 +43,10 @@ kinds:
   creature:
     fields:
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
+      hoofed: { type: bool, default: false, doc: "It takes horseshoes, for one with no stat block that says so." }
       headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
     derived:
+      hooved: { type: bool, value: "self.shaped ? self.wears[0].form.hooved : self.hoofed || (self.statBlock.size() > 0 && self.statBlock[0].hooved)" }
       drawsArrows:
         type: bool
         doc: It wields an Arrow-Catching Shield it is attuned to.
@@ -35,7 +55,7 @@ kinds:
         sources:
           swift: "self.holds.size() > 0 && self.activeItems.exists(i, 'swift' in i.wonders && i.active) ? self.curSpeed : 0"
           striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? max(0, 30 - self.curSpeed) + self.armorSlow : 0"
-          horseshoes: "self.holds.size() > 0 && self.activeItems.exists(i, 'horseshoes' in i.wonders) ? 30 : 0"
+          horseshoes: "self.effects.size() > 0 && self.effects.exists(e, e.shoes >= 4) && self.hooved && !self.itemsNulled ? 30 : 0"
       unladen: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders)" } }
       springFeet: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? 30 : 0" } }
       acExtra:
@@ -174,7 +194,89 @@ reactions:
                   key: thing.id
                   with: { item: thing.id, levels: "[1, 2, 3].filter(l, string(l) in who.slotsSpent && who.slotsSpent[string(l)] > 0)" }
 
+  - on: creature.told
+    doc: Whose hooves beside it a horseshoe of its may go on, or come off.
+    when: "game.shoeing || (who.holds.size() > 0 && who.holds.exists(i, 'horseshoes' in i.wonders))"
+    do:
+      - withdraw: { to: who, report: hooves }
+      - each: horse
+        in: "all.creature.filter(c, c.hooved && atFeet(c, who, 5) && (c.id == who.id || sees(who, c)) && mayTouch(who, c))"
+        do:
+          - let: { on: "horse.effects.filter(e, e.shoes > 0)" }
+          - observe:
+              to: who
+              report: hooves
+              key: horse.id
+              with:
+                who: horse.id
+                on: "on.size() > 0 ? on[0].shoes : 0"
+                sets: "who.holds.filter(i, 'horseshoes' in i.wonders && (on.size() == 0 || on[0].item == i.id) && shoesOn(i) < 4).map(i, i.id)"
+
 intents:
+  affixShoe:
+    doc: >-
+      A Magic action puts one horseshoe of a set on a hoof of a horse or a creature like one. The fourth leaves nothing of
+      the set in hand, and all four work.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.sets.size() > 0).map(r, r.key)" }
+      item: { type: string, contact: gear, in: "reports.hooves.filter(r, r.key == target)[0].fields.sets" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: thing
+        in: "targets(item).filter(i, 'horseshoes' in i.wonders && shoesOn(i) < 4)"
+        do:
+          - each: horse
+            in: "targets(target)"
+            do:
+              - set: { game.shoeing: true }
+              - if: "horse.effects.exists(e, e.shoes > 0)"
+                then:
+                  - each: worn
+                    in: "horse.effects.filter(e, e.shoes > 0 && e.item == thing.id)"
+                    do:
+                      - set: { worn.shoes: "worn.shoes + 1" }
+                else:
+                  - create: { kind: effect, as: shod, fields: { source: actor, item: thing.id, shoes: 1 } }
+                  - link: { rel: affects, from: shod, to: horse }
+              - if: "horse.effects.exists(e, e.item == thing.id && e.shoes >= 4)"
+                then:
+                  - call: partWith
+                    with: { who: actor, item: thing }
+      - call: refresh
+        with: { who: actor }
+
+  removeShoe:
+    doc: A Magic action takes one magic horseshoe off a hoof. It goes back to the rest of its set.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.on > 0).map(r, r.key)" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: horse
+        in: "targets(target)"
+        do:
+          - each: worn
+            in: "horse.effects.filter(e, e.shoes > 0)"
+            do:
+              - if: "worn.shoes >= 4"
+                then:
+                  - each: thing
+                    in: "all.item.filter(i, i.id == worn.item)"
+                    do:
+                      - call: takeUp
+                        with: { who: actor, item: thing }
+              - set: { worn.shoes: "worn.shoes - 1" }
+              - if: "worn.shoes == 0"
+                then:
+                  - destroy: worn
+      - call: refresh
+        with: { who: actor }
+
   swearEnemy:
     doc: Name the sworn enemy of the Oathbow it wields, as it may while no sworn enemy of its own lives.
     actor: creature
@@ -212,6 +314,8 @@ intents:
 reports:
   oaths: { fields: { free: bool } }
   pearls: { fields: { item: string, levels: list<int> } }
+  # A creature with hooves beside it: how many magic horseshoes are on, and which of its sets has one that may go on.
+  hooves: { recall: false, fields: { who: string, on: int, sets: list<string> } }
 
 menus:
-  turn: [swearEnemy, drawPearl]
+  turn: [affixShoe, removeShoe, swearEnemy, drawPearl]

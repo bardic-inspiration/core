@@ -96,7 +96,7 @@ functions:
     doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
     params: { it: item }
     type: bool
-    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.loose.exists(l, l.item.exists(i, i.id == it.id)) && !all.effect.exists(e, e.bond && e.item == it.id)"
+    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.loose.exists(l, l.item.exists(i, i.id == it.id)) && !all.effect.exists(e, (e.bond || e.shoes > 0) && e.item == it.id)"
   taskSkills:
     doc: The skill a task is also a check of, so that proficiency in both the tool and it gives Advantage.
     params: { task: toolTask }
@@ -258,6 +258,7 @@ kinds:
       potion: { type: bool, default: false, doc: A potion's effect. }
       oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
       bond: { type: bool, default: false, doc: Something binds it. }
+      shoes: { type: int, default: 0, carry: true, doc: How many of a set of magic horseshoes are on its hooves. }
       escapeSkill: { type: skill, default: athletics }
       escapeDc: { type: int, default: 0 }
       escapeDamage: { type: int, default: 0 }

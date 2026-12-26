@@ -568,7 +568,7 @@ entries:
   deer-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Deer, creatureType: beast, size: medium, cr: "0", hitDice: 1, ac: 13, speed: 50, ability: { str: 11, dex: 16, con: 11, int: 2, wis: 14, cha: 5 },
+      { darkvision: 60, name: Deer, hooved: true, creatureType: beast, size: medium, cr: "0", hitDice: 1, ac: 13, speed: 50, ability: { str: 11, dex: 16, con: 11, int: 2, wis: 14, cha: 5 },
         skills: [perception], traits: [agile] }
     links:
       - { rel: strikes, to: deer-ram }

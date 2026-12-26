@@ -45,3 +45,5 @@ behaviors:
       openFissure: "friend(target) ? -5 : 100"
       swearEnemy: "friend(target) ? -5 : 1100 - gap(reports.me[0].fields.pos, target)"
       drawPearl: -1
+      affixShoe: -1
+      removeShoe: -1

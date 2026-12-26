@@ -45,8 +45,26 @@ describe('speed', () => {
     expect([plated([]), plated(['boots-of-striding-and-springing'])]).toEqual([20, 30]);
   });
 
-  it('rises by 30 feet with Horseshoes of Speed', () => {
-    expect(speed(bearing(['horseshoes-of-speed']))).toBe(60);
+  it('rises by 30 feet for a horse with all four Horseshoes of Speed on, and for nobody who holds them', () => {
+    const match = bearing(['horseshoes-of-speed'], { side: 'x', fields: { hoofed: false } }, { side: 'x', fields: { hitDice: 20, hoofed: true, speed: 60 } });
+    const horse = () => value(match, 'b', 'speedNow');
+    const round = () => { act(match, 'a', 'endTurn'); act(match, 'b', 'endTurn'); };
+    expect([speed(match), horse()]).toEqual([30, 60]);
+    for (let shoe = 0; shoe < 4; shoe++) {
+      expect(horse()).toBe(60);
+      act(match, 'a', 'affixShoe', { target: 'b', item: 'horseshoes-of-speed' });
+      expect(fields(match, 'a').action).toBe(0);
+      round();
+    }
+    // Nothing of the set is left in hand until one comes off again.
+    expect([horse(), value(match, 'a', 'holds.size()'), offers(match).includes('affixShoe')]).toEqual([90, 0, false]);
+    act(match, 'a', 'removeShoe', { target: 'b' });
+    expect([horse(), value(match, 'a', 'holds.size()')]).toEqual([60, 1]);
+  });
+
+  it('puts Horseshoes of Speed on no hand, foot or foe', () => {
+    expect(offers(bearing(['horseshoes-of-speed'], { side: 'x' }, { side: 'x' }))).not.toContain('affixShoe');
+    expect(offers(bearing(['horseshoes-of-speed'], {}, { fields: { hoofed: true } }))).not.toContain('affixShoe');
   });
 });
 
