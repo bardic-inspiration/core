@@ -450,4 +450,18 @@ describe('Swallow', () => {
     expect([fields(match, 'b').swallowedBy, has(match, 'b').includes('prone')]).toEqual(['', true]);
     expect(fields(match, 'b').pos).not.toEqual(fields(match, 'a').pos);
   });
+
+  it('has Total Cover from attacks and effects outside', () => {
+    const match = swallowed('giant-toad', [18, 1, 1, 1, 1, 1, 1]);
+    const before = hp(match, 'b');
+    rule(match, 'b', 'hurt', { amount: 5, damageType: 'fire' });
+    expect(hp(match, 'b')).toBe(before);
+  });
+
+  it('holds one creature at a time, and cannot Bite meanwhile', () => {
+    const match = swallowed('giant-toad', [18, 1, 1, 1, 1, 1, 1]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect([offered(match, 'useAttack'), offered(match, 'monsterSwallow')]).toEqual([0, 0]);
+  });
 });
