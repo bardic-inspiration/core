@@ -20,6 +20,14 @@ functions:
     type: list<int>
     value: "base == 0 ? (max == 0 || cost <= charges ? [0] : []) : range(10).filter(l, l >= base && l <= base + more && (max == 0 || cost + l - base <= charges))"
 
+  onItsList:
+    doc: Whether a spell is on a creature's spell list, so that it can read a scroll of it.
+    params: { who: creature, spell: spell }
+    type: bool
+    value: >-
+      spell.id in who.listed || who.prepared.exists(s, s.id == spell.id) || who.learned.exists(s, s.id == spell.id)
+        || spell.classes.exists(c, c in who.spellLists || who.classed[c])
+
   copies:
     doc: "Whether a creature may copy a spell into the spellbook of a source: one of its class it lacks, of a level it can prepare."
     params: { who: creature, source: string, spell: spell }
@@ -52,6 +60,13 @@ kinds:
       illiterate: { type: bool, default: false, doc: It understands no written language. }
     derived:
       hasCasting: { type: bool, value: "self.spellcaster || self.casterLevel > 0 || self.pactLevel > 0 || self.statBlock.exists(b, b.castingAbility != 'int')" }
+      readsScrolls:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          It can cast from any Spell Scroll with Intelligence, one of level 2 or higher with an Arcana check. A module that
+          lets it adds a source.
       userModifier:
         type: int
         doc: What an item that uses its user's ability adds, the best of them, and nothing for one with none.
@@ -80,9 +95,7 @@ reactions:
                       thing.charges, thing.chargesMax)
               # A scroll is unintelligible to one whose spell list does not have it.
               - if: >-
-                  thing.scrollSpell == '' || (!who.blinded && !who.illiterate
-                    && (one.id in who.listed || who.prepared.exists(s, s.id == one.id) || who.learned.exists(s, s.id == one.id)
-                      || one.classes.exists(c, c in who.spellLists || who.classed[c])))
+                  thing.scrollSpell == '' || (!who.blinded && !who.illiterate && (who.readsScrolls || onItsList(who, one)))
                 then:
                   - call: offerSpell
                     with:
@@ -109,7 +122,7 @@ reactions:
               - set:
                   caster.castDc: "thing.scrollDc > 0 ? thing.scrollDc : tables.scrollDc[string(spell.level)]"
                   caster.castAttack: "thing.scrollAttack > 0 ? thing.scrollAttack : tables.scrollAttack[string(spell.level)]"
-                  caster.castMod: caster.userModifier
+                  caster.castMod: "caster.readsScrolls && !(onItsList(caster, spell) && caster.hasCasting) ? caster.mod['int'] : caster.userModifier"
                   caster.castTier: thing.scrollTier
             else:
               - set:
@@ -129,13 +142,14 @@ reactions:
             then:
               - if: "!countered"
                 then:
-                  - if: "spell.level > 0 && !range(10).exists(l, l >= spell.level && (caster.slotsTotal[l] > 0 || (caster.pactLevel > 0 && l == caster.pactAt)))"
+                  - let: { able: "onItsList(caster, spell) && range(10).exists(l, l >= spell.level && (caster.slotsTotal[l] > 0 || (caster.pactLevel > 0 && l == caster.pactAt)))" }
+                  - if: "!able && spell.level > (caster.readsScrolls ? 1 : 0)"
                     then:
                       - call: abilityTest
                         with:
                           creature: caster
-                          ability: caster.ownCastingAbility
-                          skills: "[]"
+                          ability: "caster.readsScrolls ? 'int' : caster.ownCastingAbility"
+                          skills: "cel.bind(own, ['arcana'], caster.readsScrolls ? own : [])"
                           dc: "10 + spell.level"
                           advantage: false
                           disadvantage: false
@@ -151,6 +165,7 @@ reactions:
                 then:
                   - call: spendCharges
                     with:
+                      who: caster
                       item: thing
                       count: >-
                         (spell.id in thing.spellCost ? thing.spellCost[spell.id] : 1)
