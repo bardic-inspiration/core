@@ -39,6 +39,33 @@ kinds:
       immunizes: { type: bool, default: false, doc: A success makes the creature immune to this monster's for 24 hours. }
       ignites: { type: bool, default: false }
 
+  # What a hit leaves on its target until something ends it.
+  monsterAffliction:
+    doc: A lasting effect a monster's hit leaves, with all it does at once.
+    content: shared
+    fields:
+      name: string
+      condition: { type: condition, default: none }
+      ends: { type: expiry, default: never }
+      lasts: { type: int, default: 0, doc: "Seconds before time ends it, or 0." }
+      noHealing: { type: bool, default: false, doc: It regains no Hit Points. }
+      noReactions: { type: bool, default: false }
+      noBonus: { type: bool, default: false, doc: It has no Bonus Action. }
+      speedCut: { type: int, default: 0, doc: Feet off its Speed. }
+      oneDeed: { type: bool, default: false, doc: "It moves or takes an action on its turn, not both." }
+      woundDice: { type: int, default: 0, doc: "Dice of Hit Points it loses as each of its turns starts. It takes no second wound." }
+      woundDie: { type: int, default: 6 }
+      stanchDc: { type: int, default: 0, doc: "The DC of the Medicine check that closes the wound." }
+
+  effect:
+    fields:
+      noHealing: { type: bool, default: false, carry: true }
+      noReactions: { type: bool, default: false, carry: true }
+      noBonus: { type: bool, default: false, carry: true }
+      woundDice: { type: int, default: 0, carry: true }
+      woundDie: { type: int, default: 6, carry: true }
+      stanchDc: { type: int, default: 0, carry: true }
+
   # A Legendary Action: move, then one attack or one casting.
   legendaryAction:
     content: shared
@@ -101,6 +128,7 @@ kinds:
       chargeProne: { type: bool, default: false }
       saps: { type: bool, default: false, doc: "The target has Disadvantage on its next attack roll before the end of its next turn." }
       bloodiedDice: { type: int, default: 0, doc: "Dice it rolls in place of `dice` while the monster is Bloodied, or 0." }
+      leaves: { type: list<monsterAffliction>, default: [], doc: What a hit leaves on its target. It waits on `saveDc` as `inflicts` does. }
 
   creature:
     fields:
@@ -114,6 +142,7 @@ kinds:
       runWay: { type: string, default: "", carry: true }
       swallowedBy: { type: string, default: "", carry: true, doc: The id of the creature that has swallowed it. }
       swallowFresh: { type: bool, default: false, carry: true, doc: It was swallowed in the turn that is under way. }
+      reactionHeld: { type: int, default: -1, carry: true, doc: "The Reaction an affliction took from it, to give back, or -1." }
     derived:
       monster:
         type: list<statBlock>
@@ -128,7 +157,9 @@ kinds:
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''" } }
-      unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0" } }
+      unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0", monsterAfflicted: "self.effects.exists(e, e.noHealing) ? 100000 : 0" } }
+      # A spell that restores Hit Points closes a wound.
+      shapesSpells: { sources: { monsterWounds: "game.wounds > 0" } }
       waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
       shineBright: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].sheds : 0" } }
       shineReach: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
@@ -143,17 +174,49 @@ kinds:
 globals:
   monsterCasting: { type: string, default: "", doc: The id of the spell a Legendary Action is casting. }
   swallowed: { type: int, default: 0, doc: Creatures swallowed now. }
+  wounds: { type: int, default: 0, doc: Wounds ever dealt in the match. }
 
 reports:
   # The Legendary Actions it may take, told as it is asked.
   legends:
     recall: false
     fields: { open: "list<string>" }
+  # A creature it sees with a wound to stanch, told to it as its turn starts.
+  wounded:
+    fields: { yes: bool }
   # What a monster may do with its turn, told as it starts: `charger`, `teleport`, or a creature it may swallow.
   deeds:
     fields: { yes: bool, feet: int }
 
 intents:
+  monsterStanch:
+    doc: Stanch the wound of a creature within 5 feet, or its own, with a Wisdom (Medicine) check, as an action.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.wounded.map(w, w.key)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.legends.size() == 0"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'utilize'" }
+      - each: patient
+        in: "all.creature.filter(c, c.id == target)"
+        do:
+          - withdraw: { to: actor, report: wounded, key: patient.id }
+          - each: wound
+            in: "patient.effects.filter(e, e.woundDice > 0)"
+            do:
+              - call: abilityTest
+                with: { creature: actor, ability: "'wis'", skills: "['medicine']", dc: wound.stanchDc, advantage: false, disadvantage: false }
+                as: { success: success }
+              - if: success
+                then:
+                  - destroy: wound
+      - call: refresh
+        with: { who: actor }
+
   # A Legendary Action, offered as another creature's turn ends.
   legendaryAct:
     actor: creature
@@ -257,7 +320,7 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [monsterCharge, monsterTeleport, monsterSwallow]
+  turn: [monsterCharge, monsterTeleport, monsterSwallow, monsterStanch]
   legendary: [legendaryAct, holdReaction]
   legendaryStrike: [useAttack, holdReaction]
   resistance: [keepSave, holdReaction]
@@ -532,6 +595,13 @@ reactions:
                   - link: { rel: affects, from: held, to: target }
                   - emit: condition.gained
                     with: { target: target, condition: "'grappled'" }
+              - if: "caught && hit.leaves.size() > 0"
+                then:
+                  - each: mark
+                    in: "hit.leaves"
+                    do:
+                      - call: leaveAffliction
+                        with: { target: target, by: attacker, mark: mark }
               - if: hit.saps
                 then:
                   - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'targetTurnEnd'", sapped: true } }
@@ -549,6 +619,50 @@ reactions:
                 then:
                   - create: { kind: effect, as: flame, fields: { source: attacker, hazard: "'burning'" } }
                   - link: { rel: affects, from: flame, to: target }
+
+  # --- Afflictions -----------------------------------------------------------------------------------------------
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - if: "actor.effects.exists(e, e.noBonus)"
+        then:
+          - set: { actor.bonus: 0 }
+      - if: "actor.effects.exists(e, e.noReactions)"
+        then:
+          - set: { actor.reactionHeld: actor.reaction, actor.reaction: 0 }
+      - each: wound
+        in: "actor.effects.filter(e, e.woundDice > 0)"
+        do:
+          - if: "!actor.dead"
+            then:
+              - roll: { as: bled, n: wound.woundDice, d: wound.woundDie }
+              - emit: hp.lose
+                with: { target: actor, amount: "min(bled, actor.hp)" }
+  # A Reaction an affliction took comes back when it ends.
+  - on: turn.start
+    do:
+      - call: releaseReactions
+  - on: turn.end
+    do:
+      - call: releaseReactions
+  # Who it sees with a wound.
+  - on: turn.start
+    when: "game.wounds > 0"
+    do:
+      - each: other
+        in: all.creature
+        do:
+          - withdraw: { to: actor, report: wounded, key: other.id }
+          - if: "other.effects.exists(e, e.woundDice > 0) && (other.id == actor.id || atFeet(actor, other, 5) && sees(actor, other))"
+            then:
+              - observe: { to: actor, report: wounded, key: other.id, with: { yes: true } }
+  - on: spell.healing
+    when: "game.wounds > 0 && amount > 0"
+    do:
+      - each: wound
+        in: "target.effects.filter(e, e.woundDice > 0)"
+        do:
+          - destroy: wound
 
   # --- Charge ----------------------------------------------------------------------------------------------------
   - on: creature.entered
@@ -620,6 +734,50 @@ reactions:
                 with: { owner: creature, target: near, aura: aura }
 
 procedures:
+  releaseReactions:
+    doc: Gives back the Reaction of each creature whose affliction has ended.
+    do:
+      - each: freed
+        in: "all.creature.filter(c, c.reactionHeld >= 0 && !c.effects.exists(e, e.noReactions))"
+        do:
+          - set: { freed.reaction: freed.reactionHeld, freed.reactionHeld: -1 }
+
+  leaveAffliction:
+    doc: Leaves on a creature what a monster's hit leaves.
+    params: { target: creature, by: creature, mark: monsterAffliction }
+    do:
+      - if: >-
+          (mark.condition == 'none' || !target.immuneToCondition[mark.condition])
+            && (mark.woundDice == 0 || !target.effects.exists(e, e.woundDice > 0))
+        then:
+          - create:
+              kind: effect
+              as: given
+              fields:
+                condition: mark.condition
+                source: by
+                ends: mark.ends
+                timeLeft: mark.lasts
+                noHealing: mark.noHealing
+                noReactions: mark.noReactions
+                noBonus: mark.noBonus
+                speedBonus: "-mark.speedCut"
+                oneDeed: mark.oneDeed
+                woundDice: mark.woundDice
+                woundDie: mark.woundDie
+                stanchDc: mark.stanchDc
+          - link: { rel: affects, from: given, to: target }
+          - if: "mark.condition != 'none'"
+            then:
+              - emit: condition.gained
+                with: { target: target, condition: mark.condition }
+          - if: "mark.noReactions"
+            then:
+              - set: { target.reactionHeld: target.reaction, target.reaction: 0 }
+          - if: "mark.woundDice > 0"
+            then:
+              - set: { game.wounds: "game.wounds + 1" }
+
   spewOut:
     doc: A swallowed creature comes out, Prone.
     params: { by: creature, who: creature }

@@ -28,3 +28,5 @@ ettin: { hp: 85, ac: 12, pb: 2, saves: [5, -1, 3, -2, 0, -1], passive: 14, initi
 giant-frog: { hp: 18, ac: 11, pb: 2, saves: [1, 1, 0, -4, 0, -4], passive: 12, initiative: 1, hits: { giant-frog-bite: 3 } }
 giant-toad: { hp: 39, ac: 11, pb: 2, saves: [2, 1, 1, -4, 0, -4], passive: 10, initiative: 1, hits: { giant-toad-bite: 4 } }
 iron-golem: { hp: 252, ac: 20, pb: 5, saves: [7, -1, 5, -4, 0, -5], passive: 10, initiative: 9, hits: { iron-golem-blade: 12, iron-golem-bolt: 10 }, dcs: { iron-golem-poison-breath: 18 } }
+bearded-devil: { hp: 58, ac: 13, pb: 2, saves: [5, 2, 4, -1, 0, 4], passive: 10, initiative: 2, hits: { devil-beard: 5, infernal-glaive: 5 }, dcs: { infernal-glaive: 12 } }
+ice-devil: { hp: 228, ac: 18, pb: 5, saves: [5, 7, 9, 4, 7, 9], passive: 17, initiative: 7, hits: { ice-spear: 10, ice-tail: 10 } }

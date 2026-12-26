@@ -497,3 +497,47 @@ entries:
   iron-golem:
     kind: creature
     fields: { name: Iron Golem, statBlock: [iron-golem-stats] }
+  beard-poison:
+    kind: monsterAffliction
+    fields: { name: Beard Poison, condition: poisoned, ends: sourceTurnStart, noHealing: true }
+  devil-beard:
+    kind: attack
+    fields: { name: Beard, die: 8, damageType: piercing, leaves: [beard-poison] }
+  infernal-wound:
+    kind: monsterAffliction
+    fields: { name: Infernal Wound, lasts: 60, woundDice: 1, woundDie: 10, stanchDc: 12 }
+  infernal-glaive:
+    kind: attack
+    fields: { name: Infernal Glaive, die: 10, damageType: slashing, reach: 10, saveDc: 12, leaves: [infernal-wound] }
+  bearded-devil-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 120, name: Bearded Devil, creatureType: fiend, size: medium, cr: "3", hitDice: 9, ac: 13, speed: 30, ability: { str: 16, dex: 15, con: 15, int: 9, wis: 11, cha: 14 },
+        saves: [str, con, cha], resists: [cold], immune: [fire, poison], conditionImmunities: [frightened, poisoned], traits: [magicResistance], multiattack: [[[devil-beard], [infernal-glaive]]] }
+    links:
+      - { rel: strikes, to: devil-beard }
+      - { rel: strikes, to: infernal-glaive }
+  bearded-devil:
+    kind: creature
+    fields: { name: Bearded Devil, statBlock: [bearded-devil-stats] }
+  ice-spear-chill:
+    kind: monsterAffliction
+    fields: { name: Ice Spear, ends: targetTurnEnd, noReactions: true, noBonus: true, speedCut: 10, oneDeed: true }
+  ice-spear:
+    kind: attack
+    fields: { name: Ice Spear, dice: 2, die: 8, damageType: piercing, moreDice: 3, moreDie: 6, moreType: cold, thrown: true, range: 30, longRange: 120, leaves: [ice-spear-chill] }
+  ice-tail:
+    kind: attack
+    fields: { name: Tail, dice: 3, die: 6, damageType: bludgeoning, moreDice: 4, moreDie: 8, moreType: cold, reach: 10 }
+  ice-devil-stats:
+    kind: statBlock
+    fields:
+      { blindsight: 120, name: Ice Devil, creatureType: fiend, size: large, cr: "14", hitDice: 24, ac: 18, speed: 40, ability: { str: 21, dex: 14, con: 18, int: 18, wis: 15, cha: 18 },
+        saves: [dex, con, wis, cha], skills: [insight, perception, persuasion], immune: [cold, fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], initiative: 7,
+        multiattack: [[[ice-spear], [ice-spear], [ice-spear, ice-tail]]] }
+    links:
+      - { rel: strikes, to: ice-spear }
+      - { rel: strikes, to: ice-tail }
+  ice-devil:
+    kind: creature
+    fields: { name: Ice Devil, statBlock: [ice-devil-stats] }

@@ -113,7 +113,7 @@ describe('a Multiattack and an Initiative modifier', () => {
 
 /** `a` next to `b`, `a` to act, with the `rolls` after Initiative. */
 const pair = (a: string, b: string, rolls: number[] = [], more: Parameters<typeof battle>[1] = {}) =>
-  battle([{ id: 'a', from: a, at: [3, 4] }, { id: 'b', from: b, at: [a === 'troll' || a === 'adult-black-dragon' || a === 'earth-elemental' || a === 'fire-elemental' || a === 'giant-spider' ? 6 : 4, 4] }], { rolls, ...more });
+  battle([{ id: 'a', from: a, at: [3, 4] }, { id: 'b', from: b, at: [a === 'troll' || a === 'adult-black-dragon' || a === 'earth-elemental' || a === 'fire-elemental' || a === 'giant-spider' || a === 'ice-devil' ? 6 : 4, 4] }], { rolls, ...more });
 
 describe("what a hit does", () => {
   it("paralyzes until the end of the target's next turn, on a failed save against a Ghoul's Claw", () => {
@@ -487,5 +487,69 @@ describe('Damage Absorption and Immutable Form', () => {
     const match = party(['polymorph'], [{ id: 'b', side: 'blue', at: at(6), fields: { statBlock: ['iron-golem-stats'] } }], { rolls: [1] });
     cast(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
     expect([signals(match, 'save.rolled').length, value(match, 'b', 'shaped')]).toEqual([1, false]);
+  });
+});
+
+describe("what a hit leaves", () => {
+  const beard = () => {
+    const match = pair('bearded-devil', 'guard', [15, 1]);
+    act(match, 'a', 'useAttack', { attack: 'devil-beard', target: 'b' });
+    return match;
+  };
+  const glaive = (rolls: number[] = []) => {
+    const match = pair('bearded-devil', 'guard', [15, 1, 1, ...rolls]);
+    act(match, 'a', 'useAttack', { attack: 'infernal-glaive', target: 'b' });
+    return match;
+  };
+  const lost = (match: Match) => full(match, 'b') - hp(match, 'b');
+
+  it("poisons with a Bearded Devil's Beard until the devil's next turn, and bars healing while it lasts", () => {
+    const match = beard();
+    const before = lost(match);
+    rule(match, 'b', 'mend', { amount: 3 });
+    expect([has(match, 'b').includes('poisoned'), lost(match)]).toEqual([true, before]);
+    act(match, 'a', 'endTurn');
+    expect(has(match, 'b')).toContain('poisoned');
+    act(match, 'b', 'endTurn');
+    rule(match, 'b', 'mend', { amount: 3 });
+    expect([has(match, 'b').includes('poisoned'), lost(match)]).toEqual([false, before - 3]);
+  });
+
+  it("takes an infernal wound's Hit Points as its bearer's turn starts", () => {
+    const match = glaive([2]);
+    const before = lost(match);
+    act(match, 'a', 'endTurn');
+    expect(lost(match) - before).toBe(2);
+  });
+
+  it("does not wound a creature that already has an infernal wound", () => {
+    const match = glaive([1, 15, 1]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'useAttack', { attack: 'infernal-glaive', target: 'b' });
+    expect(value(match, 'b', 'effects.filter(e, e.woundDice > 0).size()')).toBe(1);
+  });
+
+  it("closes an infernal wound that a Medicine check stanches, as an action", () => {
+    const match = glaive([1, 20]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'monsterStanch', { target: 'b' });
+    expect([value(match, 'b', 'effects.filter(e, e.woundDice > 0).size()'), fields(match, 'b').action]).toEqual([0, 0]);
+  });
+
+  it("closes an infernal wound after a minute", () => {
+    const match = glaive();
+    rule(match, 'b', 'advanceTime', { seconds: 60 });
+    expect(value(match, 'b', 'effects.filter(e, e.woundDice > 0).size()')).toBe(0);
+  });
+
+  it("cuts Speed, Bonus Actions and Reactions with an Ice Devil's Ice Spear until the target's next turn ends", () => {
+    const match = pair('ice-devil', 'guard', [15, 1, 1, 1, 1, 1]);
+    act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
+    expect([fields(match, 'b').reaction, value(match, 'b', 'speedNow')]).toEqual([0, 20]);
+    act(match, 'a', 'endTurn');
+    expect([fields(match, 'b').reaction, fields(match, 'b').bonus, value(match, 'b', 'oneDeed')]).toEqual([0, 0, true]);
+    act(match, 'b', 'endTurn');
+    expect([fields(match, 'b').reaction, value(match, 'b', 'speedNow')]).toEqual([1, 30]);
   });
 });
