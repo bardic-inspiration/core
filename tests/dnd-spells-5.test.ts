@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 import { act, BLUE, cast, duel, effects, fields, has, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
-import { offers, rule, table, targets } from './dnd-table.ts';
+import { offers, rule, table, targets, withModule } from './dnd-table.ts';
 
 /** The referee calls on `a`, who urges `b` with the skill. */
 const influence = (match: Match, skill: string) => {
@@ -167,6 +167,16 @@ describe('Sorcerous Burst', () => {
     cast(match, 'sorcerous-burst');
     act(match, 'a', 'pickType', { kind: 'fire' });
     expect(lost(match, 'b')).toBe(Math.min(22, 32));
+  });
+});
+
+describe('Sorcerous Burst of a caster whose features read each die', () => {
+  it('still rolls a die for each 8', () => {
+    const reg = withModule({ requires: ['core', 'equipment', 'combat', 'magic'], kinds: { creature: { derived: { shapesSpells: { sources: { test: 'true' } } } } } });
+    const match = duel(['sorcerous-burst'], [15, 8, 3], {}, { fields: { castsAs: 1, ability: { str: 10, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } } }, { reg });
+    cast(match, 'sorcerous-burst');
+    act(match, 'a', 'pickType', { kind: 'fire' });
+    expect(lost(match, 'b')).toBe(11);
   });
 });
 

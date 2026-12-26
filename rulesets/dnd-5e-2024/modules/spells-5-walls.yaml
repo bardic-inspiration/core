@@ -59,12 +59,13 @@ reactions:
             && spaceAt(creature.pos, creature.takes).exists(p, p in w.frigid))
         do:
           - set: { work.hit: "work.hit + [creature.id]" }
+          - set: { game.saveMagic: true, game.saveBy: work.caster.id }
           - call: savingThrow
             with: { creature: creature, ability: "'con'", dc: work.spellDc }
             as: { saved: saved }
           - roll: { as: cold, n: "work.spell.chills + max(0, work.level - work.spell.level)", d: 6 }
           - call: harm
-            with: { by: work.caster, target: creature, amount: "saved ? floorDiv(cold, 2) : cold", damageType: "'cold'" }
+            with: { by: work.caster, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }
 
   - on: spell.placed
     doc: A creature surrounded by the wall may save to use its Reaction and move out.
@@ -75,6 +76,7 @@ reactions:
           all.creature.filter(c, !c.defeated && c.reaction > 0 && c.able && !spaceAt(c.pos, c.takes).exists(p, p in work.cells)
             && wallSide(work.origin, work.course, spell.ring, c.pos) == -1)
         do:
+          - set: { game.saveMagic: true, game.saveBy: caster.id }
           - call: savingThrow
             with: { creature: inside, ability: "'dex'", dc: caster.spellDc }
             as: { saved: saved }

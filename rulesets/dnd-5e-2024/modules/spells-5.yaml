@@ -181,8 +181,8 @@ reactions:
       - each: dose
         in: "actor.effects.filter(e, e.drowsy)"
         do:
-          - call: savingThrow
-            with: { creature: actor, ability: dose.save, dc: dose.dc }
+          - call: resave
+            with: { target: actor, held: dose }
             as: { saved: saved }
           - if: saved
             then:
@@ -253,9 +253,9 @@ reactions:
         in: "actor.boons.filter(b, b.resaveEnd)"
         do:
           - let: { held: "actor.effects.filter(e, e.gives.exists(s, s.id == boon.id))" }
-          - let: { dc: "held[0].dc", source: "held[0].source" }
-          - call: savingThrow
-            with: { creature: actor, ability: boon.save, dc: dc }
+          - let: { source: "held[0].source" }
+          - call: resave
+            with: { target: actor, held: "held[0]" }
             as: { saved: saved }
           - if: saved
             then:
@@ -283,7 +283,7 @@ reactions:
       - while: "left > 0"
         do:
           - roll: { as: face, d: spell.die }
-          - let: { total: "total + face", left: "left - 1" }
+          - let: { faces: "faces + [face]", left: "left - 1" }
           - if: "face == spell.die && more > 0"
             then:
               - let: { left: "left + 1", more: "more - 1" }
@@ -502,6 +502,7 @@ reactions:
   - on: spell.area
     when: "work.spell.truth"
     do:
+      - set: { game.saveMagic: true, game.saveBy: work.caster.id }
       - call: savingThrow
         with: { creature: target, ability: work.spell.save, dc: work.spellDc }
         as: { saved: saved }

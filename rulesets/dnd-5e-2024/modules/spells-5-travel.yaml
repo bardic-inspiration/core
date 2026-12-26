@@ -294,6 +294,7 @@ intents:
               who.wields.filter(w, w.id == thing && feetBetween(actor.pos, actor.takes, who.pos, who.takes) <= reach
                 && feetBetween(actor.pos, actor.takes, who.pos.offset(dx, dy, 0), 1) <= reach)
             do:
+              - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: who, ability: "'str'", dc: actor.spellDc }
                 as: { saved: saved }

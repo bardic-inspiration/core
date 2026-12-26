@@ -143,12 +143,13 @@ procedures:
           - each: hurt
             in: "all.creature.filter(c, c.id in struck && !c.defeated && under(work, c.pos))"
             do:
+              - set: { game.saveMagic: true, game.saveBy: caster.id }
               - call: savingThrow
                 with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                 as: { saved: saved }
               - roll: { as: bolt, n: 10, d: 6 }
               - call: harm
-                with: { by: caster, target: hurt, amount: "saved ? floorDiv(bolt, 2) : bolt", damageType: "'lightning'" }
+                with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
         then:
           - each: who
@@ -212,6 +213,7 @@ procedures:
       - each: who
         in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
+          - set: { game.saveMagic: true, game.saveBy: caster.id }
           - call: savingThrow
             with: { creature: who, ability: "'str'", dc: caster.spellDc }
             as: { saved: saved }
@@ -636,12 +638,13 @@ intents:
                   - each: who
                     in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
                     do:
+                      - set: { game.saveMagic: true, game.saveBy: actor.id }
                       - call: savingThrow
                         with: { creature: who, ability: "'str'", dc: actor.spellDc }
                         as: { saved: saved }
                       - roll: { as: crash, n: 6, d: 10 }
                       - call: harm
-                        with: { by: actor, target: who, amount: "saved ? floorDiv(crash, 2) : crash", damageType: "'bludgeoning'" }
+                        with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
                   - call: soak
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
