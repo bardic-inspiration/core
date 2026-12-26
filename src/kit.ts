@@ -426,6 +426,112 @@ export const standardKit: KitDoc = {
         }
       }
     },
+    "contacts": {
+      "doc": "What each agent is told of the others it knows of. One is told of another when it comes to know of it, and again when what shows of it has changed, and of nothing twice. When it no longer knows of it the report is withdrawn, and the memory too where `gone` says so. The relation holds whom it knows of now, itself perhaps included, which what it recalls cannot say. Emits the procedure `<report>To`, which tells one agent (`who`) of everyone. The ruleset declares the report, whose subject is the kind, and the relation, and says when an agent is told.",
+      "params": {
+        "kind": {
+          "doc": "The agent kind that is told of its own kind."
+        },
+        "report": {
+          "doc": "The report's name. Its key is the id of the one it tells of."
+        },
+        "relation": {
+          "doc": "The relation from an agent to those it knows of now."
+        },
+        "facts": {
+          "doc": "Expressions over `who` and `c`, the one it may know of, worked out once and in order for the other params to name. Each is worked out for one it doesn't know of as well.",
+          "default": {}
+        },
+        "knows": {
+          "doc": "Expression for whether `who` knows of `c` now."
+        },
+        "shows": {
+          "doc": "An expression for each of the report's fields."
+        },
+        "same": {
+          "doc": "Expression for whether `r`, what `who` recalls of `c`, still says all that `shows` does. It names every field: a change in one it leaves out is not told."
+        },
+        "gone": {
+          "doc": "Expression for whether what `who` recalls of `c`, `r`, is forgotten when it no longer knows of it.",
+          "default": "true"
+        }
+      },
+      "emits": {
+        "procedures": {
+          "${report}To": {
+            "doc": "Tells one of the kind of each it knows of, if that is new or has changed, and takes back each it doesn't.",
+            "params": {
+              "who": "${kind}"
+            },
+            "do": [
+              {
+                "each": "c",
+                "in": "all.${kind}",
+                "do": [
+                  {
+                    "let": "${facts}" as never
+                  },
+                  {
+                    "if": "${knows}",
+                    "then": [
+                      {
+                        "if": "!who.${relation}.exists(s, s.id == c.id) || !recallOf(who).${report}.exists(r, r.key == c.id && (${same}))",
+                        "then": [
+                          {
+                            "observe": {
+                              "to": "who",
+                              "report": "${report}",
+                              "key": "c.id",
+                              "subject": "c",
+                              "with": "${shows}" as never
+                            }
+                          },
+                          {
+                            "link": {
+                              "rel": "${relation}",
+                              "from": "who",
+                              "to": "c"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "else": [
+                      {
+                        "withdraw": {
+                          "to": "who",
+                          "report": "${report}",
+                          "key": "c.id"
+                        }
+                      },
+                      {
+                        "unlink": {
+                          "rel": "${relation}",
+                          "from": "who",
+                          "to": "c"
+                        }
+                      },
+                      {
+                        "if": "recallOf(who).${report}.exists(r, r.key == c.id && (${gone}))",
+                        "then": [
+                          {
+                            "forget": {
+                              "to": "who",
+                              "report": "${report}",
+                              "key": "c.id"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
     "deck": {
       "doc": "A deck of numbered cards with no order to hide: a card is drawn at random from what is left, when it is dealt. Emits the global that holds the cards not yet dealt, which is never visible, a procedure that makes the deck full again and one that draws. A card is one number, so `draw` takes every copy of it: a deck holds each card once. Every ruleset on the kit numbers the 52 cards 0 to 51, with rank `c / 4 + 2` (the ace is 14) and suit `c % 4` (clubs, diamonds, hearts, spades). `game.<name>.size()` is the count left.",
       "params": {

@@ -21,8 +21,8 @@ checks to depth 4.
 - A man is crowned only where its move ends, not on passing the far row.
 - A player with no legal move loses.
 - A draw is 25 moves each of kings alone, a position that stands a third time,
-  or a king alone that is not caught: in 16 moves each by three pieces, at
-  least one a king, or in 5 moves each by fewer.
+  or a king alone that is not caught: in 16 moves each by three pieces, or
+  in 5 moves each by fewer, at least one of them a king.
 
 These draw counts come from secondary sources and have not been checked against
 the FMJD text.

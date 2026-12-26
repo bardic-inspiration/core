@@ -25,8 +25,10 @@ its number. A card belongs to one meld.
 
 The loser of a hand deals the next. A knocker whose cards meld in more than one
 way with the same deadwood chooses which to lay down (`arrange`). The game goes
-to the scenario's `target`, and its outcome's `margin` adds the bonus of 100
-for the game and 25 for each hand won, doubled for a shutout.
+to the scenario's `target`. Its outcome's `margin` is the winner's total less the
+loser's, where a total is the score and 25 for each hand won. The winner's also
+has 100 for the game, and is doubled when the loser scored nothing. The shipped
+scenario stops with no winner when 60 hands have not reached the target.
 
 ## Who knows what
 
@@ -37,8 +39,8 @@ the top of the discard pile (`top`), the number of cards in the stock
 
 Each player is told their own hand, with its deadwood and, holding eleven, the
 deadwood each discard would leave (`hand`: `cards`, `left`, `deadwood`). A
-player is told which card the other took from the pile and recalls it, until it
-is discarded (`theirs`). A knocker with a choice is told each way to lay down
+player is told which card the other took from the pile (`theirs`): the report is
+held until that card is discarded, and recalled until the hand ends. A knocker with a choice is told each way to lay down
 (`layout`), and both players are told how a hand ended (`result`). Nothing
 tells a player the other hand, the stock, or the pile beneath its top card. A
 [view](../format.md#visibility) also shows the knocker's hand while a knock is

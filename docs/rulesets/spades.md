@@ -28,7 +28,7 @@ Partnership Spades for four players, two sides of two who sit opposite.
   top plays another hand. The shipped scenario also ends after 60 hands, to
   the side ahead.
 
-Each number named above is a global a scenario may set.
+Each number given above with a name is a global a scenario may set.
 
 ## What it leaves out
 

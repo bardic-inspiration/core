@@ -410,7 +410,7 @@ intents:
               - call: payCasting
                 with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
-                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
+                with: { caster: actor, spell: spell, level: spell.level, pool: "lentBy(actor, via) ? 'item' : 'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:
@@ -445,7 +445,7 @@ intents:
               - call: payCasting
                 with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
-                with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
+                with: { caster: actor, spell: spell, level: spell.level, pool: "lentBy(actor, via) ? 'item' : 'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:

@@ -1,8 +1,9 @@
 # Spells, Mending to Shillelagh
 
-Part of [D&D 5e](../dnd-5e-2024.md). Their entries are in
-[`content/spells-4.yaml`](../../../rulesets/dnd-5e-2024/content/spells-4.yaml), and Polymorph, Scorching Ray and Shield in
-`content/spells.yaml`. The ledger says of each rule whether it is modelled or the GM's.
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range, but for those in [`spells-plain-b`](spells-plain-b.md),
+most of them content alone, and those in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+Their entries are in [`content/spells-4.yaml`](../../../rulesets/dnd-5e-2024/content/spells-4.yaml), their rules in
+the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 | Module | Requires | Holds |
 |---|---|---|
@@ -28,7 +29,7 @@ it holds of it), `hideChest`, `purify`, `send` and `prestidigitate`. The GM also
 `setOffIllusion` for a Programmed Illusion's trigger, `strikeCopy` for damage to Project Image's copy, and `breakLayer`
 for what destroys the outermost layer of a Prismatic Wall.
 
-## Where a spell is simpler than at a table
+## Where play is simpler than at a table
 
 - Sanctuary's failed attacker loses the attack or spell, and is not offered another target.
 - Project Image appears at a point `castAt` offers, which is one near a creature the caster knows of.
@@ -39,7 +40,7 @@ for what destroys the outermost layer of a Prismatic Wall.
 
 ## Otherworldly Steed
 
-Find Steed calls one of `steed-celestial-stats`, `steed-fey-stats` and `steed-fiend-stats`, as a level 2 slot makes it.
+Find Steed calls one of `steed-celestial`, `steed-fey` and `steed-fiend`, whose Armor Class and Hit Points its slot raises.
 A creature with one of these stat blocks has its Hit Points, and the Bonus Action of its type: `healingTouch`,
 `feyStep` or `fellGlare`, once between Long Rests. It flies when the slot that called it was level 4 or higher, and heals
 with its rider. Its rider is whoever shares its seat.

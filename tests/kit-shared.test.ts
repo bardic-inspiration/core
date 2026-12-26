@@ -1,11 +1,11 @@
 // The patterns the shipped games share (kit/patterns.yaml: `seats`, `chairs`, `onePerSquare`, `advance`,
-// `quietCount`, `blocked`, `repetition`, `showdown`), each in a tiny game, and the rulesets that use them.
+// `quietCount`, `blocked`, `repetition`, `showdown`, `contacts`), each in a tiny game, and the rulesets that use them.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
 import { loadScenario, Match } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { readProject } from '../src/node.ts';
 import { compileWith, refusal } from './helpers.ts';
 
 /** A tiny game of two seats: `extra` is merged over a player who can only stop. */
@@ -149,6 +149,75 @@ describe('showdown', () => {
   });
 });
 
+describe('contacts', () => {
+  // Scouts on a line. One knows of another by sight at 2 or nearer, and by sound at 3, when it is told only the place.
+  const contacts = {
+    pattern: 'contacts',
+    with: {
+      kind: 'player', report: 'contact', relation: 'knowsOf',
+      facts: { apart: 'abs(who.at - c.at)', seen: 'apart <= 2', flag: "seen ? c.flag : ''" },
+      knows: 'seen || apart == 3',
+      shows: { at: 'c.at', flag: 'flag' },
+      same: 'r.fields.at == c.at && r.fields.flag == flag',
+      gone: 'abs(who.at - r.fields.at) <= 2',
+    },
+  };
+  const withoutGone = { ...contacts, with: Object.fromEntries(Object.entries(contacts.with).filter(([name]) => name !== 'gone')) };
+  const line = (steps: unknown[], use: unknown = contacts) => game([use], {
+    kinds: { player: { ...stopper.kinds.player, fields: { ...stopper.kinds.player.fields, at: { type: 'int', default: 0 }, flag: { type: 'string', default: '' } } } },
+    relations: { knowsOf: { from: 'player', to: 'player', inverse: 'knownBy' } },
+    reports: { contact: { subject: 'player', fields: { at: 'int', flag: 'string' } } },
+    intents: stop,
+    flow: [{ let: { me: 'all.player[0]', other: 'all.player[1]' } }, ...steps, ask],
+  });
+  const tell = { call: 'contactTo', with: { who: 'me' } };
+  const move = (at: number) => ({ set: { 'other.at': String(at) } });
+  const run = (steps: unknown[], use?: unknown) => started(line(steps, use), [
+    { ...north, fields: { seat: 'north', at: 0 } },
+    { id: 'p1', kind: 'player', fields: { seat: 'south', at: 1, flag: 'red' } },
+  ]);
+  /** What `p0` was told of `p1`, in order: the fields of each report, or what was taken from it. */
+  const told = (match: Match) => match.log.filter((entry: any) => entry.agent === 'p0' && entry.key === 'p1')
+    .map((entry: any) => (entry.t === 'observe' ? { ...entry.fields } : entry.t === 'memory' ? entry.op : entry.t));
+  const links = (match: Match) => match.state.links.knowsOf;
+
+  it('tells an agent of each it knows of, itself included, and no one else', () => {
+    const match = run([tell]);
+    expect(told(match)).toEqual([{ at: 1, flag: 'red' }]);
+    expect(links(match)).toEqual([['p0', 'p0'], ['p0', 'p1']]);
+    expect(match.log.filter((entry: any) => entry.t === 'observe').map((entry: any) => entry.agent)).toEqual(['p0', 'p0']);
+  });
+
+  it('tells nothing twice, and a change once', () => {
+    expect(told(run([tell, tell, move(2), tell, tell]))).toEqual([{ at: 1, flag: 'red' }, { at: 2, flag: 'red' }]);
+  });
+
+  it('tells only what the facts allow of one it knows less of (INV-6)', () => {
+    expect(told(run([move(3), tell, { set: { 'other.flag': "'blue'" } }, tell]))).toEqual([{ at: 3, flag: '' }]);
+  });
+
+  it('says nothing of one it has never known of (INV-6)', () => {
+    const match = run([move(9), tell, move(8), tell]);
+    expect(told(match)).toEqual([]);
+    expect(links(match)).toEqual([['p0', 'p0']]);
+  });
+
+  it('takes back one it no longer knows of, and forgets it only where `gone` says so', () => {
+    const near = run([tell, move(9), tell]);
+    expect(told(near)).toEqual([{ at: 1, flag: 'red' }, 'withdraw', 'forget']);
+    expect(links(near)).toEqual([['p0', 'p0']]);
+    expect(told(run([move(3), tell, move(9), tell, tell]))).toEqual([{ at: 3, flag: '' }, 'withdraw']);
+  });
+
+  it('forgets everyone it no longer knows of by default', () => {
+    expect(told(run([move(3), tell, move(9), tell, tell], withoutGone))).toEqual([{ at: 3, flag: '' }, 'withdraw', 'forget']);
+  });
+
+  it('tells it again of one that comes back just as it recalls it', () => {
+    expect(told(run([move(3), tell, move(9), tell, move(3), tell]))).toEqual([{ at: 3, flag: '' }, 'withdraw', { at: 3, flag: '' }]);
+  });
+});
+
 // ---- The shipped rulesets ------------------------------------------------------------------------------------
 
 const rulesets = new URL('../rulesets/', import.meta.url);
@@ -163,14 +232,15 @@ const SHARED: Record<string, string[]> = {
   repetition: ['checkers', 'chess', 'international-draughts'],
   chairs: ['gin-rummy', 'holdem', 'seven-card-stud', 'spades'],
   showdown: ['holdem', 'seven-card-stud'],
+  contacts: ['dnd-5e-2024', 'pathfinder-2e-slice'],
 };
 
 describe('the shipped rulesets', () => {
   it.each(Object.entries(SHARED))('use %s wherever they have its mechanic', (pattern, users) => {
     expect(Object.keys(standardKit.patterns!)).toContain(pattern);
     const using = readdirSync(rulesets).sort().filter((name) => {
-      const doc = parse(readFileSync(new URL(`${name}/ruleset.yaml`, rulesets), 'utf8'));
-      return (doc.uses ?? []).some((use: { pattern: string }) => use.pattern === pattern);
+      const { ruleset, modules } = readProject(new URL(name, rulesets).pathname) as any;
+      return [ruleset, ...Object.values(modules)].some((doc: any) => (doc.uses ?? []).some((use: { pattern: string }) => use.pattern === pattern));
     });
     expect(using).toEqual(users);
   });

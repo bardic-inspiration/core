@@ -10,6 +10,28 @@ uses:
   # Circumstance bonuses to AC do not stack: only the highest counts.
   - pattern: stacking
     with: { kind: creature, name: armorClass, base: "self.ac - self.statusPenalty", source: "self.effects.map(e, e.acBonus)", rule: max }
+  # Each creature is told of those in its line of sight, itself included.
+  - pattern: contacts
+    with:
+      kind: creature
+      report: contact
+      relation: sees
+      knows: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
+      shows:
+        side: c.side
+        pos: c.pos
+        able: c.able
+        hurt: "c.hp < c.hpFull"
+        badly: "c.hp * 2 <= c.hpFull"
+        prone: "c.cond['prone'] > 0"
+        frightened: "c.cond['frightened']"
+        dying: "c.cond['dying']"
+        shieldRaised: "c.cond['shieldRaised'] > 0"
+      same: >-
+        r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
+          && r.fields.badly == (c.hp * 2 <= c.hpFull)
+          && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
+          && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0)
 
 enums:
   trait: [agile, backstabber]
@@ -169,40 +191,8 @@ procedures:
             prone: "who.cond['prone'] > 0"
             frightened: "who.cond['frightened']"
             shieldRaised: "who.cond['shieldRaised'] > 0"
-      - each: c
-        in: all.creature
-        do:
-          - if: "!c.defeated && (c.id == who.id || lineOfSight(who.pos, c.pos))"
-            then:
-              - if: >-
-                  !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
-                    && r.fields.badly == (c.hp * 2 <= c.hpFull)
-                    && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
-                    && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0))
-                then:
-                  - observe:
-                      to: who
-                      report: contact
-                      key: c.id
-                      subject: c
-                      with:
-                        side: c.side
-                        pos: c.pos
-                        able: c.able
-                        hurt: "c.hp < c.hpFull"
-                        badly: "c.hp * 2 <= c.hpFull"
-                        prone: "c.cond['prone'] > 0"
-                        frightened: "c.cond['frightened']"
-                        dying: "c.cond['dying']"
-                        shieldRaised: "c.cond['shieldRaised'] > 0"
-                  - link: { rel: sees, from: who, to: c }
-            else:
-              - withdraw: { to: who, report: contact, key: c.id }
-              - unlink: { rel: sees, from: who, to: c }
-              - if: "recallOf(who).contact.exists(r, r.key == c.id)"
-                then:
-                  - forget: { to: who, report: contact, key: c.id }
+      - call: contactTo
+        with: { who: who }
 
   spend:
     doc: Pays for an action. Whatever was left of a Stride is lost.
