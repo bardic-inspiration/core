@@ -303,6 +303,19 @@ functions:
     params: { spell: spell, via: string }
     type: bool
     value: "spell.reach == 'self' || reports.itemSpell.exists(r, r.fields.item == via && r.fields.spell == spell.id && r.fields.alone)"
+  takesSpell:
+    doc: >-
+      Whether a creature may aim a spell at one it was told of as `key`, on `side` and `seen` or not. A spell that helps
+      goes to any creature, or a willing one, and one that harms not to its caster or to one that charms it. `alone` is a
+      casting that targets its caster alone.
+    params: { spell: spell, alone: bool, key: string, side: string, seen: bool }
+    type: bool
+    value: >-
+      cel.bind(self, reports.known[0].fields.self,
+        alone ? key == self
+          : (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || side == reports.known[0].fields.side
+              : spell.anyone || key != self && !(key in reports.me[0].fields.charmers))
+            && (spell.form == 'attack' || seen || key == self))
   castPos:
     doc: Where it casts from, its own space or another a feature has it cast from.
     type: cell
@@ -2535,10 +2548,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, onlySelf(spell, via) ? c.key == reports.known[0].fields.self
-            : (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
-              : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
-              && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
+          reports.contact.filter(c, takesSpell(spell, onlySelf(spell, via), c.key, c.fields.side, c.fields.seen)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -2846,9 +2856,7 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
-                  : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
-                && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
+              reports.contact.filter(c, takesSpell(spell, false, c.key, c.fields.side, c.fields.seen)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)
                 && feetBetween(castPos(), castTakes(), c.fields.pos, c.fields.takes) <= (reports.stretch.size() > 0 ? reports.stretch[0].fields.feet : ownFeet(spell, reports.magicState[0].fields.tier))

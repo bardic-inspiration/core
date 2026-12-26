@@ -809,6 +809,20 @@ describe('Find Familiar', () => {
     act(match, 'a', 'deliverTouch', { spell: 'death-ward', via: '', familiar: id, target: 'b' });
     expect([value(match, 'b', 'effects.size()'), value(match, id, 'reaction')]).toEqual([1, 0]);
   });
+  it('delivers the choice a spell leaves its caster, at the level it is cast at', () => {
+    const cheap = { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } };
+    const more = { rolls: [10], entities: [{ from: 'guidance' }, { from: 'cure-wounds' }] };
+    const match = duel(['find-familiar', 'guidance', 'cure-wounds'], {}, { side: 'a', at: [3, 2] }, more, cheap);
+    call(match, 'owl-fey', { x: 2, y: 1, z: 0 });
+    const [id] = beast(match);
+    end(match, 'a');
+    until(match, 'deliverTouch');
+    act(match, 'a', 'deliverTouch', { spell: 'guidance', familiar: id, target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'guidance-stealth' });
+    expect(value(match, 'b', "boons.map(s, s.id)")).toEqual(['guidance-stealth']);
+    until(match, 'deliverTouch');
+    expect(match.request().options.filter((o) => o.intent === 'deliverTouch' && o.params.spell === 'cure-wounds').map((o) => o.params.slot)).toContain(3);
+  });
   it('can be dismissed to a pocket dimension, leaving what it carried, and recalled', () => {
     const match = owl();
     const [id] = beast(match);

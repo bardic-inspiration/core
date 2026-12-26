@@ -650,7 +650,10 @@ behaviors:
       weaponStrike: *strikes
       feyStrike: *strikes
       handBegin: "friend(target) && deed != 'interposing' ? -5 : 10"
-      releaseSpell: "friend(target) ? -5 : 100"
+      # A spell that helps goes to a friend, and another to an enemy, the one that set it off first.
+      releaseSpell: >-
+        friend(target) != all.spell.exists(s, s.id == reports.holding[0].fields.spell && (s.friendly || s.form in ['heal', 'temporary', 'bestow'])) ? -5
+          : reports.leaving.exists(r, r.fields.who == target) ? 100 : 90
       exhale: &breath "crowd(at, 5) > 0 ? 80 + crowd(at, 5) * 30 : -1"
       spiritBreath: *breath
       rollFlames: "crowd(to, 5) > 0 ? 80 : -1"

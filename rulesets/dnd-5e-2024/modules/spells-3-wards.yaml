@@ -476,10 +476,13 @@ reactions:
                 as: { works: works }
               - if: works
                 then:
+                  - call: choose
+                    with: { caster: caster, spell: spell }
+                    as: { form: picked }
                   - if: "spell.form == 'area'"
                     then:
                       - call: spellArea
-                        with: { caster: caster, spell: spell, level: at, from: target.pos, aim: target.pos, damageType: spell.damageType }
+                        with: { caster: caster, spell: form, level: at, from: target.pos, aim: target.pos, damageType: form.damageType }
                     else:
                       - if: "spell.form == 'summon'"
                         then:
@@ -489,7 +492,7 @@ reactions:
                                 with: { caster: caster, spell: spell, variant: "spell.variants[0]", to: target.pos }
                         else:
                           - call: resolveSpell
-                            with: { caster: caster, spell: spell, level: at, target: target }
+                            with: { caster: caster, spell: form, level: at, target: target }
               - set: { game.unheld: false }
               - call: takeNumbers
                 with: { caster: caster, from: was, numbers: had }

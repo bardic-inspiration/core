@@ -102,15 +102,22 @@ intents:
       - let: { level: slot, paid: pool, waits: trigger, went: true }
 
   releaseSpell:
-    doc: Release the spell it holds at the creature that set it off, or in the case of an area, on the space it is in.
+    doc: >-
+      Release the spell it holds, once its trigger has come, at any creature the spell may be aimed at, or in the case of an
+      area, on the space one is in. What the spell leaves its caster to choose is chosen now.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.leaving.map(r, r.fields.who)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.holding.size() == 0 || reports.leaving.size() == 0 ? [] : cel.bind(spell, all.spell.filter(s, s.id == reports.holding[0].fields.spell)[0],
+            reports.contact.filter(c, takesSpell(spell, spell.reach == 'self' && spell.form != 'area', c.key, c.fields.side, c.fields.seen)).map(c, c.key))
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.readyDo == 'spell' && reports.me[0].fields.reaction > 0
-        && reports.holding.size() > 0 && !(target in reports.me[0].fields.charmers)
         && reports.contact.exists(c, c.key == target
-          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= reports.holding[0].fields.range)
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= reports.holding[0].fields.range
+          && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
     effects:
       - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
       - each: work
@@ -130,24 +137,27 @@ intents:
               - each: victim
                 in: "targets(target)"
                 do:
+                  - call: choose
+                    with: { caster: actor, spell: spell }
+                    as: { form: picked }
                   - if: "spell.form == 'area'"
                     then:
                       - call: chooseType
-                        with: { caster: actor, spell: spell }
+                        with: { caster: actor, spell: form }
                         as: { damageType: chosen }
                       - call: feel
                         with: { who: actor, cells: "spell.reach == 'self' ? [victim.pos].filter(c, false) : firstForce(actor.pos, victim.pos)" }
                       - call: spellArea
                         with:
                           caster: actor
-                          spell: spell
+                          spell: form
                           level: level
                           from: "spell.reach == 'self' ? actor.pos : originAt(actor.pos, victim.pos)"
                           aim: "spell.reach == 'self' ? victim.pos : originAt(actor.pos, victim.pos)"
                           damageType: damageType
                     else:
                       - call: resolveSpell
-                        with: { caster: actor, spell: spell, level: level, target: victim }
+                        with: { caster: actor, spell: form, level: level, target: victim }
               - call: lapse
           - call: finish
             with: { caster: actor, via: "''", was: was, had: had }

@@ -2413,12 +2413,15 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)" }
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, takesSpell(spell, false, c.key, c.fields.side, true)).map(c, c.key)" }
+    gate: >-
+      cel.bind(pet, reports.contact.filter(c, c.key == familiar)[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, pet.pos, pet.takes) <= 100 && feetBetween(pet.pos, pet.takes, there.pos, there.takes) <= 5))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2434,11 +2437,15 @@ intents:
                 with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
                 with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-                as: { works: works }
+                as: { works: works, level: cast }
               - if: works
                 then:
+                  - call: choose
+                    with: { caster: actor, spell: spell }
+                    as: { form: picked }
                   - call: resolveSpell
-                    with: { caster: actor, spell: spell, level: slot, target: touched }
+                    with: { caster: actor, spell: form, level: level, target: touched }
+                  - call: lapse
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
