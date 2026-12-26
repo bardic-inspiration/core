@@ -666,6 +666,10 @@ behaviors:
       stopAiming: &noMore -1
       include: &sparing >-
         take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
+      # Spares its own side from a spell, and hinders the other.
+      singleOut: &singling >-
+        reports.contact.exists(c, c.key == target && (c.fields.side == reports.known[0].fields.side) == (reports.naming[0].fields.why == 'spare')) ? 10 : -1
+      singleNoMore: &singled 0
       castStep: &escapeValue >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           me.threatened && reports.contact.filter(c, c.fields.side != kn.side)
@@ -782,6 +786,8 @@ behaviors:
       aim: *aimValue
       stopAiming: *noMore
       include: *sparing
+      singleOut: *singling
+      singleNoMore: *singled
       attack: *bladeValue
       useAttack: *bladeValue
       opportunityAttack: 60

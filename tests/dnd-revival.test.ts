@@ -59,6 +59,12 @@ describe('bringing back the dead', () => {
       return match.request().options.every((o) => o.intent !== 'comeBack');
     };
     expect([fails({ diedOfAge: true }), fails({ creatureType: 'undead' }), fails({ missingVital: true })]).toEqual([true, true, true]);
+    const wight = table([{ id: 'a', at: [1, 2], knows: ['raise'], fields: { castsAs: 5 } },
+      { id: 'b', at: [2, 2], side: 'a', fields: { statBlock: ['wight'], dead: true, defeated: true, hp: 0 } }, { id: 'c', at: [9, 2] }], {
+      blocks: [{ id: 'wight', kind: 'statBlock', fields: { name: 'Wight', size: 'medium', cr: '1', hitDice: 4, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, speed: 30, ac: 10, creatureType: 'undead' } }], entities: [spell()],
+    });
+    act(wight, 'a', 'castRevive', { spell: 'raise', body: 'b' });
+    expect(wight.request().options.some((o) => o.intent === 'comeBack')).toBe(false);
     const match = dead({ restoresParts: true }, { fields: { missingVital: true, missingParts: true } });
     revive(match);
     expect([fields(match, 'b').missingVital, fields(match, 'b').missingParts]).toEqual([false, false]);

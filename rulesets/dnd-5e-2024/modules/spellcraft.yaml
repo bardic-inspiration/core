@@ -43,8 +43,8 @@ reactions:
       - each: held
         in: "target.effects.filter(e, e.gives.exists(s, s.resavesOnDamage))"
         do:
-          - call: savingThrow
-            with: { creature: target, ability: held.save, dc: held.dc }
+          - call: resave
+            with: { target: target, held: held }
             as: { saved: saved }
           - if: saved
             then:
@@ -58,7 +58,7 @@ reactions:
           - let: { spell: "held.gives[0]", source: held.source }
           - roll: { as: hurtBy, n: spell.turnDice, d: spell.die }
           - call: harm
-            with: { by: source, target: actor, amount: hurtBy, damageType: spell.damageType }
+            with: { by: source, target: actor, amount: hurtBy, damageType: "turned(held.turns, spell.damageType)" }
       - each: waiting
         in: "actor.effects.filter(e, e.gives.exists(s, s.laterDice > 0))"
         do:
@@ -69,17 +69,17 @@ reactions:
       - each: held
         in: "actor.effects.filter(e, e.due)"
         do:
-          - let: { spell: "held.gives[0]", source: held.source }
+          - let: { spell: "held.gives[0]", source: held.source, kind: "turned(held.turns, held.gives[0].damageType)" }
           - set: { held.due: "false" }
           - roll: { as: hurtBy, n: spell.laterDice, d: spell.die }
           - call: harm
-            with: { by: source, target: actor, amount: hurtBy, damageType: spell.damageType }
+            with: { by: source, target: actor, amount: hurtBy, damageType: kind }
           - destroy: held
       - each: held
         in: "actor.effects.filter(e, e.gives.exists(s, s.tally) && e.failed < 3)"
         do:
-          - call: savingThrow
-            with: { creature: actor, ability: held.save, dc: held.dc }
+          - call: resave
+            with: { target: actor, held: held }
             as: { saved: saved }
           - if: saved
             then:
@@ -101,7 +101,7 @@ reactions:
           - create:
               kind: effect
               as: mark
-              fields: { source: caster }
+              fields: { source: caster, turns: caster.castTurns }
           - link: { rel: gives, from: mark, to: spell }
           - link: { rel: affects, from: mark, to: target }
   - on: spell.placed
@@ -146,8 +146,8 @@ intents:
         do:
           - let: { spell: work.spell, level: work.level }
           # With the numbers it was cast with.
-          - call: takeNumbers
-            with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+          - call: takeCasting
+            with: { work: work }
             as: { was: was, had: had }
           - each: victim
             in: "targets(target)"
