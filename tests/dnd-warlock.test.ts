@@ -610,14 +610,14 @@ describe('Gift of the Protectors', () => {
 });
 
 describe('Pact of the Chain', () => {
-  const pet = (block: string, rolls: number[], invocations: string[] = [], level = 5, b: Partial<Who> = {}) => {
+  const pet = (block: string, rolls: number[], invocations: string[] = [], level = 5, b: Partial<Who> = {}, entities: Record<string, unknown>[] = []) => {
     const { blocks, links: wires } = stock(block);
     const match = duel(level, ['pactOfTheChain', ...invocations], rolls, {
       b: { at: [3, 2], ...b },
       others: [{ id: 'p', at: [2, 3], side: 'a', fields: { statBlock: [block] } }],
       more: {
         blocks, links: [...wires, { rel: 'gives', from: 'bond', to: 'find-familiar' }, { rel: 'affects', from: 'bond', to: 'p' }],
-        entities: [spell('find-familiar', { form: 'summon', dice: 0 }), { id: 'bond', kind: 'effect', fields: { source: 'a' } }],
+        entities: [spell('find-familiar', { form: 'summon', dice: 0 }), { id: 'bond', kind: 'effect', fields: { source: 'a' } }, ...entities],
       },
     });
     return match;
@@ -680,6 +680,16 @@ describe('Pact of the Chain', () => {
     rule(match, 'p', 'hurt', { amount: 10, damageType: 'slashing' });
     act(match, 'a', 'shelter');
     expect([lost(match, 'p'), fields(match, 'a').reaction]).toEqual([5, 0]);
+  });
+
+  it('halves all of a blow of two damage types that reaches its familiar', () => {
+    const brand = { id: 'brand', kind: 'weapon', fields: { name: 'brand', dice: 1, die: 8, damageType: 'slashing', extraDice: 1, extraDie: 6, extraType: 'force' } };
+    const match = pet('pact-imp', [15, 6, 4], ['investmentOfTheChainMaster'], 5, { at: [3, 3], wields: ['brand'], fields: { ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }, [brand]);
+    while (match.advance()!.seat !== 'b') act(match, match.advance()!.seat, 'endTurn');
+    act(match, 'b', 'attack', { weapon: 'brand', target: 'p' });
+    act(match, 'a', 'shelter');
+    // 6 Slashing is 3, and 4 Force 2.
+    expect(lost(match, 'p')).toBe(3 + 2);
   });
 });
 

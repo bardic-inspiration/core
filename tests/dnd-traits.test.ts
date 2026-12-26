@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves, until } from './helpers.ts';
-import { fields, inflict, offers, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const at = (x: number, y = 2, z = 0) => ({ x, y, z });
 /** A creature of a level without a class, and one that can be asked for a saving throw against a condition. */
@@ -70,6 +70,18 @@ describe('a Dragonborn’s Breath Weapon', () => {
     breathe(saved, 'line');
     rollSaves(saved);
     expect(lost(saved, 'b')).toBe(3);
+  });
+
+  it('gives one behind cover its bonus to the Dexterity save', () => {
+    const save = (cover: number) => {
+      const match = play([{ id: 'a', at: [1, 2], fields: dragon }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }],
+        { rolls: [7, 7], space: { legend: { '.': {}, h: { cover } }, rows: [['......', '......', '..h...']], levels: 1 } });
+      choose(match, 'a', 'breathWeapon', { shape: 'cone', mark: 'b', at: at(3) });
+      rollSaves(match);
+      return signals(match, 'save.rolled').at(-1)!.saved as boolean;
+    };
+    // 7 and Dexterity 2 miss DC 11, and half cover's 2 make it.
+    expect([save(0), save(2)]).toEqual([false, true]);
   });
 
   it('is used Proficiency Bonus times, and one of several attacks each time', () => {
@@ -165,6 +177,12 @@ describe('Giant Ancestry', () => {
     expect([lost(spent, 'b'), offered(spent, 'useGiant')]).toEqual([6, false]);
   });
 
+  it('offers no Fire’s Burn on a hit that deals no damage', () => {
+    const match = pair(giant('fire'), [15, 3], { immune: ['bludgeoning'] });
+    attack(match, 'a', 'b');
+    expect(offered(match, 'useGiant')).toBe(false);
+  });
+
   it('adds Frost’s Chill’s 1d6 and takes 10 feet of Speed until its next turn', () => {
     const match = pair(giant('frost'), [15, 3, 4]);
     attack(match, 'a', 'b');
@@ -190,6 +208,16 @@ describe('Giant Ancestry', () => {
     rule(match, 'a', 'hurt', { amount: 10, damageType: 'fire' });
     choose(match, 'a', 'useGiant');
     expect([lost(match, 'a'), after(match, 'a').reaction]).toEqual([10 - 4 - 1, 0]);
+  });
+
+  it('takes Stone’s Endurance off all of a hit of two damage types, once', () => {
+    const brand = { id: 'brand', kind: 'weapon', fields: { name: 'brand', dice: 1, die: 8, damageType: 'slashing', extraDice: 1, extraDie: 6, extraType: 'fire' } };
+    const match = play([{ id: 'a', at: [2, 2], wields: ['brand'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20, ...giant('stone') } }],
+      { rolls: [15, 2, 3, 9], entities: [brand] });
+    choose(match, 'a', 'attack', { target: 'b', weapon: 'brand' });
+    choose(match, 'b', 'useGiant');
+    // 2 and Strength's 3, then 3 of Fire: 8, against 9 and Constitution 1.
+    expect([lost(match, 'b'), after(match, 'b').reaction]).toEqual([0, 0]);
   });
 
   it('answers damage from within 60 feet with Storm’s Thunder’s 1d8, as a Reaction', () => {

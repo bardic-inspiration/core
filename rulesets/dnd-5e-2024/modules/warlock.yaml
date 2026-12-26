@@ -93,6 +93,7 @@ kinds:
       drank: { type: bool, default: false, carry: true, doc: Lifedrinker has been used this turn. }
       hurlUsed: { type: bool, default: false, carry: true, doc: Hurl Through Hell has been tried this turn. }
       hurledBy: { type: string, default: "", carry: true, doc: Who has hurled it through Hell. }
+      sheltered: { type: bool, default: false, carry: true, doc: Its master's Reaction halves the blow under way. }
       hurlFresh: { type: bool, default: false, carry: true, doc: The turn that hurled it has not ended. }
       wasStanding: { type: bool, default: false, carry: true }
       struckBy: { type: string, default: "", carry: true }
@@ -630,6 +631,16 @@ reactions:
       - let: { lost: false }
 
   - on: wound.incoming
+    doc: "What a familiar was sheltered from is halved in all its parts."
+    when: "target.sheltered"
+    do:
+      - if: same
+        then:
+          - let: { amount: "floorDiv(amount, 2)" }
+        else:
+          - set: { target.sheltered: false }
+
+  - on: wound.incoming
     doc: "Investment of the Chain Master: a Reaction halves what its familiar takes."
     when: "target.statBlock.size() > 0 && target.effects.size() > 0"
     do:
@@ -641,7 +652,7 @@ reactions:
               - prompt: { agent: w, offer: [shelter, holdReaction], as: { chose: yes }, default: { yes: false } }
               - if: chose
                 then:
-                  - set: { w.reaction: "w.reaction - 1" }
+                  - set: { w.reaction: "w.reaction - 1", target.sheltered: true }
                   - let: { amount: "floorDiv(amount, 2)" }
 
   - on: turn.end

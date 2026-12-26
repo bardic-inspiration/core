@@ -763,9 +763,9 @@ signals:
     params: { creature: creature, ability: ability, dc: int, saved: bool, by: string }
     doc: "A saving throw is settled. `by` is the id of the creature that forced it, or ''."
   wound.incoming:
-    params: { by: creature, target: creature, damageType: damageType }
+    params: { by: creature, target: creature, damageType: damageType, same: bool }
     returns: { amount: int }
-    doc: Damage is about to land. A reaction may change its amount.
+    doc: "Damage is about to land. A reaction may change its amount. `same` for a later part of the blow before it."
   condition.ended: { params: { target: creature, condition: condition }, doc: A cure or the like has ended it. }
   d20.settled: { params: { roller: creature, natural: int }, doc: The die that counted on a D20 Test. }
   wound.taken:
@@ -1081,7 +1081,7 @@ procedures:
         then:
           - set: { game.spared: "''" }
       - emit: wound.incoming
-        with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
+        with: { by: by, target: target, damageType: damageType, same: same, amount: "max(0, amount)" }
         as: { adjusted: amount }
       # What the target takes off a hit comes off its whole, so each part is dealt what it adds to what is left.
       - if: "target.blowHalved || target.blowCut > 0"

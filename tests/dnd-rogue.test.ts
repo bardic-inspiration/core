@@ -73,6 +73,20 @@ describe('Sneak Attack', () => {
   });
 });
 
+describe('Cunning Strike through cover', () => {
+  it('gives the target its bonus to a Dexterity save', () => {
+    const tripped = (cover: number) => {
+      const walled = { legend: { '.': {}, h: { cover } }, rows: [['........', '........', '..h.....']], levels: 1 };
+      const match = table([{ id: 'a', at: [1, 2], wields: ['bow'], fields: rogue(5) }, { id: 'b', at: [4, 2], has: 'restrained', fields: { hitDice: 40 } }],
+        { rolls: [19, 19, 2, 2, 2, 8, 8], space: walled });
+      swing(match, 'bow');
+      act(match, 'cunningStrike', { effect: 'trip' });
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    };
+    expect([tripped(0), tripped(2)]).toEqual([false, true]);
+  });
+});
+
 describe('a Rogue’s weapons', () => {
   it('is proficient with Finesse and Light Martial weapons only if it began as a Rogue', () => {
     const attack = (classOrder: string[]) => {
@@ -168,8 +182,11 @@ describe('Cunning Strike', () => {
 
     it('Knocks Out until the target takes damage', () => {
       // Seven dice less six for Knock Out leave one.
-      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1]);
+      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1], { fields: { immune: ['poison'] } });
       expect([conditions(match).includes('unconscious'), dice(match, 6).at(-1)]).toEqual([true, 1]);
+      // None of it gets through, so it is no damage.
+      rule(match, 'b', 'hurt', { amount: 5, damageType: 'poison' });
+      expect(conditions(match)).toContain('unconscious');
       rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
       expect(conditions(match)).not.toContain('unconscious');
     });

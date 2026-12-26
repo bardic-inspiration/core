@@ -168,13 +168,13 @@ reactions:
 
   - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
-    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider || all.weapon.exists(w, w.id == using && !w.ranged)) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
     do:
       - if: "!target.defeated"
         then:
           - call: refresh
             with: { who: attacker }
-          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: ranged } }
+          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: "ranged && !all.weapon.exists(w, w.id == using && !w.ranged)" } }
           - prompt:
               agent: attacker
               offer: [castRider, holdReaction]

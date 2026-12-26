@@ -271,6 +271,7 @@ reactions:
 
   - on: wound.taken
     doc: A Knock Out ends with any damage.
+    when: "amount > 0"
     do:
       - each: blackout
         in: "target.effects.filter(e, e.rogueKnockOut)"
@@ -325,9 +326,14 @@ procedures:
         then:
           - set: { game.saveAgainst: "'blinded'" }
       - set: { game.saveBy: attacker.id }
+      - if: "strike in ['trip', 'obscure']"
+        then:
+          - call: shelter
+            with: { from: attacker.pos, side: attacker.takes, target: target }
       - call: savingThrow
         with: { creature: target, ability: "strike in ['trip', 'obscure'] ? 'dex' : 'con'", dc: dc }
         as: { saved: saved }
+      - set: { game.saveCover: 0 }
       - if: "!saved"
         then:
           - if: "strike == 'trip'"

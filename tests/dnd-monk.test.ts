@@ -206,6 +206,18 @@ describe('Deflect Attacks', () => {
     expect(targets(match, 'monkRedirect')).toEqual(['b']);
   });
 
+  it('gives one behind cover its bonus to the save against what is turned on it', () => {
+    const saved = (cover: number) => {
+      const walled = { legend: { '.': {}, h: { cover } }, rows: [['........', '........', '.....h..']], levels: 1 };
+      const match = table([{ id: 'b', at: [7, 2], fields: tough, wields: ['bow'] }, { id: 'a', at: [2, 2], fields: monk(3) }], { rolls: [19, 6, 10, 8, 4, 5], space: walled });
+      act(match, 'b', 'attack', { weapon: 'bow', target: 'a' });
+      act(match, 'a', 'monkYes');
+      act(match, 'a', 'monkRedirect', { target: 'b' });
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    };
+    expect([saved(0), saved(2)]).toEqual([false, true]);
+  });
+
   it('works on any damage type only from level 13, as Deflect Energy', () => {
     const fire = { id: 'torch', kind: 'weapon', fields: { name: 'torch', dice: 1, die: 6, damageType: 'fire' } };
     const early = table([{ id: 'b', fields: tough, wields: ['torch'] }, { id: 'a', fields: monk(12) }], { rolls: [15, 6], entities: [fire] });
