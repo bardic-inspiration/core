@@ -156,13 +156,16 @@ describe('readYaml, readProject, and loadProject', () => {
 });
 
 describe('simulateInWorkers', () => {
-  // Split so that no case is long. The case below them crosses scenarios, drivers and seeds in one run.
+  // Split so that no case is long. A random driver drops what it holds and fights on without it, so the seeds of the
+  // skirmish are split too. The case below them crosses scenarios, drivers and seeds in one run.
   it.each([
-    ['of a scenario\'s own drivers and random ones', ['worg-vs-scout'], ['default', 'random']],
-    ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random']],
-    ['of drivers a function makes for each match', ['worg-vs-scout'], ['custom']],
-    ['of another scenario with drivers a function makes for each match', ['mage-duel'], ['custom']],
-  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, scenarios, names) => {
+    ['of a scenario\'s own drivers and random ones, seed 2', ['worg-vs-scout'], ['default', 'random'], [2]],
+    ['of a scenario\'s own drivers and random ones, seeds 1 and 3', ['worg-vs-scout'], ['default', 'random'], [1, 3]],
+    ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random'], [1, 2, 3]],
+    ['of drivers a function makes for each match, seed 2', ['worg-vs-scout'], ['custom'], [2]],
+    ['of drivers a function makes for each match, seeds 1 and 3', ['worg-vs-scout'], ['custom'], [1, 3]],
+    ['of another scenario with drivers a function makes for each match', ['mage-duel'], ['custom'], [1, 2, 3]],
+  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, scenarios, names, seeds) => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
     const indexEntry = pathToFileURL(join(repoRoot, 'src', 'index.ts')).href;
@@ -192,7 +195,7 @@ describe('simulateInWorkers', () => {
 
     const collect = async () => {
       const results: unknown[] = [];
-      for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds: 3, workers: 3 })) {
+      for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds, workers: 3 })) {
         expect('match' in result).toBe(false);
         results.push(result);
       }
@@ -215,14 +218,14 @@ describe('simulateInWorkers', () => {
       behaviors: project.behaviors,
       scenarios: scenarios.map((name) => project.scenarios[name]),
       drivers: Object.fromEntries(names.map((name) => [name, drivers[name]])),
-      seeds: 3,
+      seeds,
     })) {
       serial.push(result);
       await setImmediate();
     }
     const parallel = await collected;
 
-    expect(serial).toHaveLength(scenarios.length * names.length * 3);
+    expect(serial).toHaveLength(scenarios.length * names.length * seeds.length);
     expect(parallel).toEqual(serial);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(serial));
   });

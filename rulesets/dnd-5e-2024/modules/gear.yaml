@@ -2378,7 +2378,7 @@ intents:
     actor: creature
     params:
       item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
       - call: handOver
         with: { who: actor, thing: item }
@@ -2409,7 +2409,7 @@ intents:
         in: >-
           reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.able
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
       - call: handOver
         with: { who: actor, thing: item }
@@ -2513,7 +2513,7 @@ intents:
   coat:
     doc: Coat a weapon, or three pieces of ammunition, as a Bonus Action.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
       item:
         type: string

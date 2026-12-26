@@ -188,7 +188,7 @@ reactions:
     doc: A Berserker Axe's curse, whenever another creature damages one who has the axe.
     when: "amount > 0 && by.id != target.id && !target.dead && target.attuned.size() > 0"
     do:
-      - if: "target.wields.exists(w, 'berserker' in w.wonders && w.id in target.attuned) && !target.effects.exists(e, e.berserk)"
+      - if: "!target.itemsNulled && target.wields.exists(w, 'berserker' in w.wonders && w.id in target.attuned) && !target.effects.exists(e, e.berserk)"
         then:
           - set: { game.saveMagic: true }
           - call: savingThrow
@@ -442,7 +442,7 @@ reactions:
         in: "attacker.effects.filter(e, e.venomBlade == weapon.id)"
         do:
           - destroy: venom
-      - if: "!target.defeated"
+      - if: "!target.defeated && empowered(weapon, attacker, target)"
         then:
           - set: { game.saveAgainst: "'poisoned'", game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
           - call: savingThrow
@@ -601,12 +601,12 @@ intents:
         in: >-
           reports.compels.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.creatureType == 'elemental'
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 60).map(c, c.key)
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }
       - each: victim
-        in: "targets(target).filter(c, c.magicType == 'elemental')"
+        in: "targets(target).filter(c, c.magicType == 'elemental' && flows(actor, c) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
           - call: savingThrow
@@ -629,7 +629,7 @@ intents:
     params:
       target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.sets.size() > 0).map(r, r.key)" }
       item: { type: string, contact: gear, in: "reports.hooves.filter(r, r.key == target)[0].fields.sets" }
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }
@@ -661,7 +661,7 @@ intents:
     actor: creature
     params:
       target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.on > 0).map(r, r.key)" }
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }

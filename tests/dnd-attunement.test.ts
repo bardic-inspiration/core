@@ -27,7 +27,7 @@ describe('Attunement to a weapon', () => {
       rest(match, 'a', id);
       return attuned(match);
     };
-    expect([with_('holy-avenger', {}), with_('holy-avenger', { paladinLevel: 1, classOrder: ['paladin'] })]).toEqual([[], ['holy-avenger']]);
+    expect([with_('holy-avenger', {}), with_('holy-avenger', { ownPaladinLevel: 1, classOrder: ['paladin'] })]).toEqual([[], ['holy-avenger']]);
   });
 
   it('cannot be ended by one it curses, and a creature may be attuned to as many as a feature says', () => {
