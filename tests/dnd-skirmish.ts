@@ -9,19 +9,25 @@ import { BASE, NAME, registry } from './dnd-table.ts';
 
 const ruleset = { id: NAME, version: registry.version };
 const { company } = (readYaml(`rulesets/${NAME}/behaviors/default.yaml`) as { behaviors: Record<string, Record<string, unknown>> }).behaviors;
-/** What a watcher does: it asks what each enemy will do next, and ends its turn. It learns as `company` does. */
-const watcher = (intents: Record<string, unknown> = {}) => ({
+/**
+ * What a watcher does: it asks what each enemy it remembers will do next, walks two squares on its first turn and stands
+ * still from then on. It learns as `company` does. Both walk as far, so that neither is asked more often before there is
+ * anything to go by.
+ */
+const watcher = (way: string) => ({
   memory: company.memory, priors: company.priors,
-  scores: { endTurn: "1.0 + foes().map(f, predict(f, 'cast')).sum() * 0.0", ...intents },
+  scores: {
+    endTurn: "1.0 + recall.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, predict(c.key, 'cast')).sum() * 0.0",
+    move: `cel.bind(at, reports.me[0].fields.pos, to.x == at.x && to.z == at.z && ${way} ? 5 : 0)`,
+  },
 });
 const watchers = {
   format: 4, behaviorSet: { id: 'skirmish' }, ruleset,
   behaviors: {
     // The shipped behaviors all choose the best, so this one has the draw. 20 is 2 Hit Points of what an attack should do.
     wavering: { extends: 'hunter', select: { mode: 'weighted', top: 3, temperature: 20 } },
-    sentry: watcher(),
-    // Goes round the wall on its first turn, and stays there.
-    lurker: watcher({ move: 'cel.bind(at, reports.me[0].fields.pos, at.x + at.y < 9 && to.x + to.y > at.x + at.y ? 2 + to.y : 0)' }),
+    sentry: watcher('to.y < at.y && at.y > 2'),
+    lurker: watcher('to.y > at.y && at.y < 8'),
   },
 };
 
@@ -77,22 +83,22 @@ export function den(): Scenario {
   }, { content: readContent(registry, NAME) });
 }
 
-/** An archer and a mage shoot at a sentry in the open and a lurker, who goes behind a wall when its turn comes. */
+/** An archer and a mage shoot at a sentry, who stays in the open, and a lurker, who goes behind a wall when its turn comes. */
 export function ambush(): Scenario {
   const tough = { hitDice: 40, statedAc: 18 };
   const open = '...............';
-  const rows = [open, open, open, open, open, '.########......', open, open];
+  const rows = [open, open, open, open, open, open, open, '.########......', open, open, open];
   return loadScenario(registry, {
     format: 4, scenario: { id: 'ambush' }, ruleset, map: 'corner',
     seats: { sentry: { behavior: 'sentry' }, lurker: { behavior: 'lurker' }, archer: { behavior: 'sniper' }, mage: { behavior: 'artillery' } },
     entities: [
       BOW, { id: 'fire-bolt', kind: 'spell', fields: readContent(registry, NAME).entries.get('fire-bolt')!.fields },
       { id: 'pouch', kind: 'item', fields: { name: 'pouch', pouch: true } },
-      creature('sentry', 'sentry', 'us', 2, 3, tough), creature('lurker', 'lurker', 'us', 0, 4, tough),
-      creature('archer', 'archer', 'them', 12, 2, arrows), creature('mage', 'mage', 'them', 12, 4, { castsAs: 13 }),
+      creature('sentry', 'sentry', 'us', 0, 4, tough), creature('lurker', 'lurker', 'us', 0, 6, tough),
+      creature('archer', 'archer', 'them', 12, 4, arrows), creature('mage', 'mage', 'them', 12, 6, { castsAs: 13 }),
     ],
     links: [{ rel: 'wields', from: 'archer', to: 'bow' }, { rel: 'knows', from: 'mage', to: 'fire-bolt' }, { rel: 'holds', from: 'mage', to: 'pouch' }],
-    end: [{ at: 'round', when: 'game.round > 4', outcome: { result: "'draw'" } }],
+    end: [{ at: 'round', when: 'game.round > 6', outcome: { result: "'draw'" } }],
     limits: { maxDecisions: 2000 },
   }, { maps: { corner: { format: 4, map: { id: 'corner' }, ruleset, levels: 3, legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [rows, rows, rows] } } } as never);
 }
