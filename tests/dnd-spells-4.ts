@@ -17,6 +17,13 @@ export function act(match: Match, seat: string, intent: string, params: Record<s
 /** The content entries of the spells named that no table makes. */
 export const used = (spells: string[]) => [...new Set(spells)].filter((id) => !['blast', 'hold', 'bolt'].includes(id)).map((from) => ({ from }));
 
+/** A component of each spell named whose own costs something, in `a`'s hands. */
+export const costly = (spells: string[]) => {
+  const items = spells.filter((id) => ['programmed-illusion', 'project-image', 'plane-shift'].includes(id))
+    .map((id) => ({ id: `${id}-component`, kind: 'item', fields: { name: `${id}-component`, componentFor: id } }));
+  return { items, links: items.map((i) => ({ rel: 'holds', from: 'a', to: i.id })) };
+};
+
 /** `a` knows `spells` and goes first; `b` is its enemy, five squares off. */
 export function duel(spells: string[], rolls: number[] = [], b: Partial<Who> = {}, a: Partial<Who> = {}): Match {
   return table([

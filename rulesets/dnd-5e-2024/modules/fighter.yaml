@@ -1,5 +1,398 @@
-# Empty: #237 fills it.
+# The Fighter, levels 1 to 20, with the Champion, its one subclass, which every Fighter of level 3 or more is.
 format: 4
 module: { id: fighter, title: Fighter }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, characters, feats]
+
+enums:
+  className: [fighter]
+  classFeature: [secondWind, actionSurge, indomitable]
+  fighterKit: [greatsword, archer, coins]
+
+tables:
+  fighterSkills: { all: [acrobatics, animalHandling, athletics, history, insight, intimidation, persuasion, perception, survival] }
+
+functions:
+  fighterLeft:
+    doc: The uses a creature has left of one of the Fighter's features.
+    params: { who: creature, feature: classFeature }
+    type: int
+    value: "who.featureUses[feature] - (string(feature) in who.usesSpent ? who.usesSpent[string(feature)] : 0)"
+
+kinds:
+  creature:
+    fields:
+      # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
+      fighterLevel: { type: int, default: 0 }
+      fighterStyle: { type: string, default: "", doc: The Fighting Style feat the class's first feature gave. }
+      fighterQuick: { type: bool, default: false, doc: Its level 1 choices were made by the preset. }
+    derived:
+      classLevels: { sources: { fighter: "c == 'fighter' ? self.fighterLevel : 0" } }
+      classHitDie: { sources: { fighter: "c == 'fighter' ? 10 : 0" } }
+      classPrimary: { sources: { fighter: "c == 'fighter' && (self.ability['str'] >= 13 || self.ability['dex'] >= 13)" } }
+      masteryMax:
+        sources:
+          fighter: "c != 'fighter' || self.fighterLevel == 0 ? 0 : self.fighterLevel >= 16 ? 6 : self.fighterLevel >= 10 ? 5 : self.fighterLevel >= 4 ? 4 : 3"
+      masterySwaps: { sources: { fighter: "c == 'fighter' ? 1 : 0" } }
+      featureUses:
+        sources:
+          fighter: >-
+            f == 'secondWind' && self.fighterLevel > 0 ? (self.fighterLevel >= 10 ? 4 : self.fighterLevel >= 4 ? 3 : 2)
+              : f == 'actionSurge' && self.fighterLevel >= 2 ? (self.fighterLevel >= 17 ? 2 : 1)
+              : f == 'indomitable' && self.fighterLevel >= 9 ? (self.fighterLevel >= 17 ? 3 : self.fighterLevel >= 13 ? 2 : 1) : 0
+      shortRestUses:
+        sources:
+          fighter: >-
+            f == 'secondWind' && self.fighterLevel > 0 ? 1 : f == 'actionSurge' && self.fighterLevel >= 2 ? (self.fighterLevel >= 17 ? 2 : 1) : 0
+      ownAttacksPerAction: { sources: { fighter: "self.fighterLevel >= 20 ? 4 : self.fighterLevel >= 11 ? 3 : self.fighterLevel >= 5 ? 2 : 0" } }
+      # Improved and Superior Critical.
+      critFrom: { sources: { champion: "self.fighterLevel >= 15 ? 18 : self.fighterLevel >= 3 ? 19 : 20" } }
+      # Remarkable Athlete: Advantage on Initiative, and the move after a Critical Hit.
+      quickToAct: { sources: { champion: "self.fighterLevel >= 3" } }
+      followsAttacks: { sources: { champion: "self.fighterLevel >= 3" } }
+      # Tactical Master.
+      adaptsStrikes: { sources: { fighter: "self.fighterLevel >= 9" } }
+      # Indomitable.
+      swaysSaves: { sources: { fighter: "self.fighterLevel >= 9 && fighterLeft(self, 'indomitable') > 0" } }
+  effect:
+    fields:
+      studied: { type: bool, default: false, doc: "Its source has studied the creature it is on, by missing it." }
+
+reports:
+  # A Fighter that has used Action Surge this turn.
+  surged:
+    recall: false
+    fields: { used: bool }
+  # An ability check that has failed, for Tactical Mind.
+  fighterFailed:
+    recall: false
+    fields: { total: int }
+  stylePick:
+    recall: false
+    fields: { from: "list<feat>" }
+
+reactions:
+  - on: class.gained
+    doc: A level of Fighter. The level is set first, then what that level brings.
+    when: "cls == 'fighter'"
+    do:
+      - set: { creature.fighterLevel: level }
+      - let: { quick: "level == 1 && creature.fighterQuick" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'con']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'heavy', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+          - if: quick
+            then:
+              - let: { open: "['athletics', 'perception', 'survival', 'insight', 'intimidation', 'history'].filter(s, !(s in creature.skills))" }
+              - call: grantSkills
+                with: { creature: creature, skills: "[open[0], open[1]]" }
+              - call: fighterEquip
+                with: { creature: creature, kit: "'greatsword'" }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "tables.fighterSkills['all']", count: 2 }
+              - prompt: { agent: creature, offer: [fighterKitting] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+      # Fighting Style, and a change of it at any later level.
+      - if: "level == 1"
+        then:
+          - let: { had: "creature.feats" }
+          - if: "quick && !('defense' in creature.feats)"
+            then:
+              - set: { creature.styleFeature: true }
+              - call: takeFeat
+                with: { creature: creature, feat: "'defense'", raises: "[]", casting: "[]", spells: "[]", skills: "[]" }
+            else:
+              - emit: feat.due
+                with: { creature: creature, category: "'fightingStyle'" }
+          - each: taken
+            in: "creature.feats.filter(f, !(f in had))"
+            do:
+              - set: { creature.fighterStyle: string(taken) }
+        else:
+          - if: "creature.fighterStyle != ''"
+            then:
+              - let: { open: "tables.featList['all'].filter(f, tables.featCategory[f] == 'fightingStyle' && !(f in creature.feats))" }
+              - if: "open.size() > 0"
+                then:
+                  - observe: { to: creature, report: stylePick, key: "'style'", with: { from: open } }
+                  - prompt: { agent: creature, offer: [fighterRestyling] }
+                  - withdraw: { to: creature, report: stylePick, key: "'style'" }
+      # Additional Fighting Style.
+      - if: "level == 7"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'fightingStyle'" }
+      - if: "level in [4, 6, 8, 12, 14, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+      - if: quick
+        then:
+          - set:
+              "creature.masteredBy['fighter']": >-
+                ('fighter' in creature.masteredBy ? creature.masteredBy['fighter'] : []) + masterKinds(creature, 'fighter')
+                  .filter(k, k in ['greatsword', 'flail', 'javelin'])
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'fighter'" }
+
+  - on: turn.start
+    doc: Heroic Warrior, which a fight offers at each turn's start.
+    when: "actor.fighterLevel >= 10 && !actor.inspiration && !actor.dead"
+    do:
+      - set: { actor.inspiration: true }
+  - on: turn.start
+    doc: Survivor's Heroic Rally.
+    when: "actor.fighterLevel >= 18 && actor.hp >= 1 && actor.hp * 2 <= actor.hpMax"
+    do:
+      - call: heal
+        with: { target: actor, amount: "5 + actor.mod['con']" }
+  - on: turn.end
+    doc: Action Surge may be used once a turn.
+    when: "actor.fighterLevel >= 2"
+    do:
+      - withdraw: { to: actor, report: surged, key: "'surged'" }
+
+  - on: d20.prepare
+    doc: Remarkable Athlete.
+    when: "test == 'check' && roller.fighterLevel >= 3 && ability == 'str' && 'athletics' in skills"
+    do:
+      - let: { advantage: true }
+  - on: d20.prepare
+    doc: Survivor's Defy Death.
+    when: "test == 'death' && roller.fighterLevel >= 18"
+    do:
+      - let: { advantage: true }
+
+  - on: d20.rolled
+    doc: >-
+      Tactical Mind. A d10 is added to a check that fails as it stands, and the use of Second Wind is spent only where
+      that makes it succeed.
+    when: >-
+      test == 'check' && roller.fighterLevel >= 2 && !roller.defeated && fighterLeft(roller, 'secondWind') > 0
+        && !passes(test, mode, first, second, bonus, dc)
+    do:
+      - observe: { to: roller, report: fighterFailed, key: "'check'", with: { total: "standing(mode, first, second, bonus)" } }
+      - prompt: { agent: roller, offer: [fighterMinding], as: { chose: yes }, default: { yes: false } }
+      - withdraw: { to: roller, report: fighterFailed, key: "'check'" }
+      - if: chose
+        then:
+          - roll: { as: tactic, d: 10 }
+          - let: { bonus: "bonus + tactic" }
+          - if: "passes(test, mode, first, second, bonus, dc)"
+            then:
+              - call: spendFeature
+                with: { creature: roller, feature: "'secondWind'" }
+  - on: d20.rolled
+    doc: >-
+      Indomitable on a Death Saving Throw, which is a saving throw: the lower die is rolled again, with the Fighter level
+      added. A 1 is two failures whatever is added to it, so nothing is.
+    when: >-
+      test == 'death' && roller.fighterLevel >= 9 && fighterLeft(roller, 'indomitable') > 0
+        && !passes(test, mode, first, second, bonus, dc)
+    do:
+      - prompt: { agent: roller, offer: [fighterDefying], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFeature
+            with: { creature: roller, feature: "'indomitable'" }
+          - roll: { as: again, d: 20 }
+          - if: "mode == 0 || first <= second"
+            then:
+              - let: { first: again }
+            else:
+              - let: { second: again }
+          - if: "counted(mode, first, second) > 1"
+            then:
+              - let: { bonus: "bonus + roller.fighterLevel" }
+  - on: d20.rolled
+    doc: Survivor's Defy Death, where 18 and 19 count as 20.
+    when: "test == 'death' && roller.fighterLevel >= 18 && counted(mode, first, second) in [18, 19]"
+    do:
+      - if: "mode == 0 || first == counted(mode, first, second)"
+        then:
+          - let: { first: 20 }
+        else:
+          - let: { second: 20 }
+
+  - on: save.failing
+    doc: Indomitable.
+    when: >-
+      !saved && !again && creature.fighterLevel >= 9 && fighterLeft(creature, 'indomitable') > 0
+        && !(creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex'))
+    do:
+      - prompt: { agent: creature, offer: [fighterDefying], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFeature
+            with: { creature: creature, feature: "'indomitable'" }
+          - let: { again: true, bonus: "bonus + creature.fighterLevel" }
+
+  - on: weapon.striking
+    doc: Tactical Master.
+    when: "attacker.fighterLevel >= 9 && weapon in attacker.masteries && mastery != 'none'"
+    do:
+      - prompt: { agent: attacker, offer: [fighterMastering], as: { chose: picked }, default: { picked: mastery } }
+      - let: { mastery: chose }
+
+  - on: attack.prepare
+    doc: Studied Attacks' Advantage.
+    when: "attacker.fighterLevel >= 13 && target.effects.exists(e, e.studied && e.source == attacker)"
+    do:
+      - let: { advantage: true }
+  - on: attack.rolled
+    doc: Studied Attacks. The next roll against a creature uses up what a miss gave, and a miss gives it anew.
+    when: "attacker.fighterLevel >= 13"
+    do:
+      - each: spent
+        in: "target.effects.filter(e, e.studied && e.source == attacker)"
+        do:
+          - destroy: spent
+      - if: "!hit"
+        then:
+          - create: { kind: effect, as: studied, fields: { source: attacker, ends: "'sourceTurnEnd'", studied: true } }
+          - link: { rel: affects, from: studied, to: target }
+
+  - on: attack.over
+    doc: Remarkable Athlete's move after a Critical Hit.
+    when: "hit && critical && attacker.fighterLevel >= 3"
+    do:
+      - call: moveUpTo
+        with: { who: attacker, feet: "floorDiv(attacker.pace, 2)", modes: "[]", provokes: false, toward: "''" }
+
+procedures:
+  fighterEquip:
+    doc: "A Fighter's starting equipment: the two packages of gear, or coins."
+    params: { creature: creature, kit: fighterKit }
+    do:
+      - if: "kit == 'greatsword'"
+        then:
+          - call: grantGear
+            with:
+              creature: creature
+              weapons: "['greatsword', 'flail'] + range(8).map(i, 'javelin')"
+              armor: "['chain-mail']"
+              gold: 4
+          - call: grantItems
+            with: { creature: creature, items: "['dungeoneers-pack']" }
+      - if: "kit == 'archer'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "['scimitar', 'shortsword', 'longbow']", armor: "['studded-leather']", gold: 11 }
+          - call: grantItems
+            with: { creature: creature, items: "['quiver', 'dungeoneers-pack']" }
+          - set: { "creature.ammo['arrow']": "creature.ammo['arrow'] + 20" }
+      - if: "kit == 'coins'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 155 }
+
+intents:
+  fighterKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: fighterKit, in: "['greatsword', 'archer', 'coins']" }
+    effects:
+      - call: fighterEquip
+        with: { creature: actor, kit: kit }
+
+  quickFighter:
+    doc: Take a level of Fighter, and at its first, chain mail and a greatsword, the Defense style and two skills.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'fighter')"
+    effects:
+      - if: "actor.fighterLevel == 0"
+        then:
+          - set: { actor.fighterQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'fighter'" }
+
+  keepStyle:
+    doc: Keep the Fighting Style.
+    actor: creature
+    effects: []
+  changeStyle:
+    doc: Replace the class's Fighting Style feat with another.
+    actor: creature
+    params:
+      style: { type: feat, in: "reports.stylePick[0].fields.from" }
+    effects:
+      - set: { actor.feats: "actor.feats.filter(f, string(f) != actor.fighterStyle) + [style]", actor.fighterStyle: string(style) }
+
+  fighterSecondWind:
+    doc: Second Wind, a Bonus Action that regains 1d10 plus the Fighter level, and from level 5 a move with it.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.featureLeft.exists(r, r.key == 'secondWind' && r.fields.left > 0)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'secondWind'" }
+      - roll: { as: rested, d: 10 }
+      - call: heal
+        with: { target: actor, amount: "rested + actor.fighterLevel" }
+      - call: refresh
+        with: { who: actor }
+      - if: "actor.fighterLevel >= 5"
+        then:
+          - call: moveUpTo
+            with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: false, toward: "''" }
+
+  actionSurge:
+    doc: One more action this turn, which may not be the Magic action.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.surged.size() == 0
+        && reports.featureLeft.exists(r, r.key == 'actionSurge' && r.fields.left > 0)
+    effects:
+      - if: "!actor.barsActions"
+        then:
+          - call: grantAction
+            with: { who: actor, name: "'surge'", kinds: "tables.actionKinds.filter(k, !(k in ['magic', 'magicItem']))", attacks: 0 }
+          - call: spendFeature
+            with: { creature: actor, feature: "'actionSurge'" }
+          - observe: { to: actor, report: surged, key: "'surged'", with: { used: true } }
+          - call: refresh
+            with: { who: actor }
+
+  tacticalMind:
+    doc: Spend a Second Wind to add 1d10 to the check that has failed.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  indomitable:
+    doc: Roll the failed save again, adding the Fighter level.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  tacticalMaster:
+    doc: Use Push, Sap or Slow in place of the weapon's mastery property for this attack.
+    actor: creature
+    params:
+      property: { type: mastery, in: "['push', 'sap', 'slow']" }
+    returns: { picked: mastery }
+    effects:
+      - let: { picked: property }
+
+menus:
+  turn: [fighterSecondWind, actionSurge]
+  levelStart: [quickFighter]
+  fighterKitting: [fighterKit]
+  fighterRestyling: [keepStyle, changeStyle]
+  fighterMinding: [tacticalMind, holdReaction]
+  fighterDefying: [indomitable, holdReaction]
+  fighterMastering: [tacticalMaster, holdReaction]

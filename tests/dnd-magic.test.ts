@@ -556,3 +556,68 @@ describe('a casting, its reactions and its targets', () => {
     expect([offers(match).includes('aim'), lost(match, 'b')]).toEqual([false, 9]);
   });
 });
+
+describe('the shipped spells that differ from a simpler version', () => {
+  const from = (id: string) => ({ from: id });
+  const knows = (spellId: string, more: Table & { rolls?: number[] } = {}) =>
+    table([{ id: 'a', at: [1, 2], knows: [spellId], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [5, 2] }], { ...more, entities: [from(spellId), ...(more.entities ?? [])] });
+  const throwsSaves = (match: Match) => signals(match, 'save.rolled');
+
+  it('Grease makes a 10-foot square Difficult Terrain for a minute, and whoever is in it saves or falls Prone', () => {
+    const match = knows('grease', { rolls: [1] });
+    const aim = options(match, 'castAt').find((o) => o.mark === 'b')!;
+    act(match, 'a', 'castAt', aim);
+    expect(condition(match, 'b', 'prone')).toBe(true);
+    const slick = () => readState(match.registry, match.scenario, match.state, "range(16).map(x, range(5).filter(y, cellAt(cell(x, y, 0)).terrain == 'difficult').size()).sum()");
+    expect(slick()).toBe(4);
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(slick()).toBe(0);
+  });
+
+  it('Grease catches one that ends its turn in it', () => {
+    const match = knows('grease', { rolls: [20, 1] });
+    act(match, 'a', 'castAt', options(match, 'castAt').find((o) => o.mark === 'b')!);
+    expect(condition(match, 'b', 'prone')).toBe(false);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(condition(match, 'b', 'prone')).toBe(true);
+  });
+
+  it('Sacred Flame takes no help from cover', () => {
+    const total = (more: Who[]) => {
+      const match = table([{ id: 'a', at: [1, 2], knows: ['sacred-flame'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [5, 2] }, ...more], { entities: [from('sacred-flame')], rolls: [4, 4] });
+      act(match, 'a', 'cast', { spell: 'sacred-flame', slot: 0, target: 'b' });
+      return throwsSaves(match).at(-1)!.total;
+    };
+    expect(total([{ id: 'c', at: [3, 2], side: 'a' }])).toBe(total([]));
+  });
+
+  it('Spirit Guardians halves the Speed of others in it, and of no ally', () => {
+    const match = table(
+      [{ id: 'a', at: [1, 2], knows: ['spirit-guardians'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2], side: 'a' }],
+      { entities: [from('spirit-guardians')], rolls: [2, 2, 2, 10] });
+    act(match, 'a', 'castAt', { spell: 'spirit-guardians', slot: 3 });
+    while (offers(match).includes('include')) {
+      const about = match.request().reports.aiming[0].fields.chosen as string[];
+      act(match, 'a', 'include', { take: about[0] === 'b' });
+    }
+    expect([value(match, 'b', 'pace'), value(match, 'c', 'pace'), value(match, 'a', 'pace')]).toEqual([15, 30, 30]);
+    act(match, 'a', 'endTurn');
+    for (const x of [4, 5]) act(match, 'b', 'move', { mode: 'walk', to: cell(x, 2) });
+    expect(value(match, 'b', 'pace')).toBe(30);
+  });
+
+  it('Fireball sets a flammable object in it burning', () => {
+    const hay = { id: 'hay', kind: 'thing', fields: { name: 'Hay', material: 'wood', size: 'small', flammable: true, lies: [cell(5, 3)] } };
+    const match = knows('fireball', { entities: [hay] });
+    act(match, 'a', 'castAt', options(match, 'castAt').find((o) => o.mark === 'b')!);
+    expect(fields(match, 'hay').burning).toBe(true);
+  });
+
+  it('Fire Bolt aimed at a flammable object sets it burning, as the GM rules', () => {
+    const hay = { id: 'hay', kind: 'thing', fields: { name: 'Hay', material: 'wood', size: 'small', flammable: true, statedAc: 5, toughness: 100, lies: [cell(5, 3)] } };
+    const match = knows('fire-bolt', { entities: [hay], rolls: [15, 6, 6] });
+    rule(match, 'a', 'spellThing', { spell: 'fire-bolt', thing: 'hay' });
+    expect(fields(match, 'hay').burning).toBe(true);
+  });
+});
