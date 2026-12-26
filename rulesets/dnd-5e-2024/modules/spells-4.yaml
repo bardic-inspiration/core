@@ -437,7 +437,6 @@ reactions:
     do:
       - if: "target.hp <= 100"
         then:
-          - set: { target.hp: "0" }
           - call: die
             with: { creature: target }
         else:

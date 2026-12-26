@@ -755,6 +755,15 @@ describe('conjured things', () => {
     expect([lost(match, 'c') > 0, fields(match, 'a').bonus]).toEqual([true, 0]);
   });
 
+  it('a Conjure Woodland Beings aura hurts only the creature whose turn ends in it', () => {
+    const match = cast('conjure-woodland-beings', { b: { at: [3, 2] }, others: [{ id: 'c', side: 'blue', at: [2, 3] }], rolls: [1, 1, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 'conjure-woodland-beings', slot: 4, target: 'a' });
+    end(match, 'a');
+    act(match, 'b', 'endTurn', {});
+    while (match.advance()!.options.some((o) => o.intent === 'include')) act(match, 'a', 'include', { take: true });
+    expect([lost(match, 'b') > 0, lost(match, 'c')]).toEqual([true, 0]);
+  });
+
   it('the caster of Conjure Woodland Beings can Disengage as a Bonus Action', () => {
     const match = cast('conjure-woodland-beings', {});
     act(match, 'a', 'cast', { spell: 'conjure-woodland-beings', slot: 4, target: 'a' });

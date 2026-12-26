@@ -15,6 +15,17 @@ describe('the spells-4 modules', () => {
   });
 });
 
+describe('a Death Ward', () => {
+  it('stops Power Word Kill, and is used up', () => {
+    const match = duel(['power-word-kill'], [], { knows: ['death-ward'], fields: { hp: 10, castsAs: 9 } });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'cast', { spell: 'death-ward', target: 'b' });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'power-word-kill', target: 'b' });
+    expect([fields(match, 'b').hp, fields(match, 'b').dead, Object.values(match.state.entities).filter((e) => e.kind === 'effect').length]).toEqual([10, false, 0]);
+  });
+});
+
 /** A field of each effect that has one set. */
 const marks = (match: Match, field: string) => Object.values(match.state.entities).map((e: any) => e.fields?.[field]).filter(Boolean);
 

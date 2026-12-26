@@ -1019,6 +1019,11 @@ describe('Flesh to Stone', () => {
     for (let i = 0; i < 3; i++) end(match, 'a', 'b');
     expect(has(match, 'b', 'petrified')).toBe(true);
   });
+  it('petrifies for good when its caster concentrates for the whole minute', () => {
+    const match = stone([1, 1, 1, 1]);
+    for (let i = 0; i < 24; i++) end(match, match.advance()!.seat);
+    expect([has(match, 'b', 'petrified'), value(match, 'a', 'concentrating')]).toEqual([true, false]);
+  });
   it('still stops one that succeeds until its caster’s next turn, and never a Construct', () => {
     const match = stone([20]);
     expect(value(match, 'b', 'speeds[0]')).toBe(0);

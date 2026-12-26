@@ -55,7 +55,7 @@ reports:
 
 reactions:
   - on: spell.aimed
-    when: "spell.selfArea && hit"
+    when: "spell.selfArea && hit && target == caster"
     do:
       - call: spellArea
         with: { caster: caster, spell: spell, level: level, from: caster.pos, aim: caster.pos, damageType: spell.damageType }
