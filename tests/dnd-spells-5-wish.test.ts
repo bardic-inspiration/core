@@ -130,3 +130,20 @@ describe('Simulacrum', () => {
     expect(state(match, 'all.creature.size()')).toBe(3);
   });
 });
+
+describe('a casting intent of spells-5 and the sources of a class', () => {
+  it('casts with the ability of the source it is cast from, for the Wish and for what it copies', () => {
+    const sear = { id: 'sear', kind: 'spell', fields: { name: 'sear', level: 1, form: 'save', save: 'dex', range: 60, dice: 1, die: 6, damageType: 'fire' } };
+    // Proficiency Bonus 2: Wisdom 10 gives a save DC of 10, and Charisma 18 one of 14.
+    const dcOf = (via: string) => {
+      const match = duel(['wish'], [3, 15], { at: [3, 2] }, high({
+        ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 18 },
+        castingAs: { magicInitiateCleric: 'wis', magicInitiateWizard: 'cha' }, sourceClass: { magicInitiateCleric: 'cleric', magicInitiateWizard: 'wizard' },
+        preparedBy: { magicInitiateCleric: ['wish'], magicInitiateWizard: ['wish'] },
+      }), { entities: [sear] });
+      act9(match, 'wishSpell', { spell: 'sear', via, target: 'b' });
+      return match.log.filter((event: any) => event.t === 'signal' && event.name === 'save.rolled').map((event: any) => event.args.dc);
+    };
+    expect([dcOf('magicInitiateCleric'), dcOf('magicInitiateWizard')]).toEqual([[10], [14]]);
+  });
+});
