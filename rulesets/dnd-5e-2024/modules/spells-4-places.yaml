@@ -246,7 +246,7 @@ reactions:
       - let: { holds: false }
       - if: "holdNear(target)"
         then:
-          - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+          - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
           - call: savingThrow
             with: { creature: target, ability: "'dex'", dc: work.spellDc }
             as: { saved: saved }
