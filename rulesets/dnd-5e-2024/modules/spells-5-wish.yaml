@@ -42,12 +42,13 @@ procedures:
   # The slot is spent before the wish is weighed, so a Wish that is countered costs no stress.
   wishes:
     doc: Casts Wish, and says whether it works.
-    params: { caster: creature, spell: spell, level: int, pool: slotPool, via: string }
+    params: { caster: creature, spell: spell, level: int, pool: slotPool, via: string, time: castTime, heard: bool, shown: bool }
     returns: { works: bool }
     do:
-      - set: { caster.action: "caster.action - 1" }
+      - call: payCasting
+        with: { caster: caster, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: caster, spell: spell, level: level, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: caster, spell: spell, level: level, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
 
   wishFor:
@@ -58,6 +59,10 @@ procedures:
     do:
       - call: takeHold
         with: { caster: caster, spell: spell, level: spell.level, pool: "'none'" }
+      # What is aimed after the first is held to that spell's range, and not to a Wish's own.
+      - if: "caster.castRange >= 0"
+        then:
+          - set: { caster.castRange: "rangeFor(caster, caster.castFrom, spell)" }
 
 reactions:
   - on: spell.cast
@@ -114,23 +119,19 @@ intents:
       it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
     actor: creature
     params:
-      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: >-
           all.spell.filter(s, s.level <= 8 && s.id != 'wish'
             && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+        in: "castLevels(wish, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+        in: "castPools(wish, via, slot)"
       variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
       target:
         type: string
@@ -138,13 +139,12 @@ intents:
         in: >-
           reports.contact.filter(c, spell.reach == 'self' && spell.form != 'area' ? c.key == reports.known[0].fields.self
             : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: wish }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -189,33 +189,28 @@ intents:
       space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
     actor: creature
     params:
-      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+        in: "castLevels(wish, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+        in: "castPools(wish, via, slot)"
       variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
       at:
         type: cell
         in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(q, inBounds(q) && !solid(q) && lineOfSight(reports.me[0].fields.pos, q))"
       up: { type: int, range: { min: 0, max: 100, step: 5 } }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: wish }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -252,25 +247,20 @@ intents:
       Greater Restoration ends is ended.
     actor: creature
     params:
-      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
+      via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+        in: "castLevels(wish, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+        in: "castPools(wish, via, slot)"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: wish }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -302,26 +292,21 @@ intents:
     doc: "Wish for Resistance: up to ten creatures it can see gain Resistance to a damage type for good."
     actor: creature
     params:
-      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
+      via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+        in: "castLevels(wish, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+        in: "castPools(wish, via, slot)"
       harm: { type: damageType, in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: wish }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -344,26 +329,21 @@ intents:
     doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
     actor: creature
     params:
-      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
+      via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+        in: "castLevels(wish, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+        in: "castPools(wish, via, slot)"
       against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: wish }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -393,17 +373,13 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "reports.spellbook.exists(b, 'simulacrum' in b.fields.spells) ? all.spell.filter(s, s.id == 'simulacrum') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "ownWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       original: { type: string, in: "['']" }
       x: { type: int, range: { min: 0, max: 1000 } }
       y: { type: int, range: { min: 0, max: 1000 } }
@@ -413,11 +389,11 @@ intents:
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - each: model
         in: >-
-          all.creature.filter(c, c.id == original && c.statBlock.size() > 0 && c.ownCreatureType in ['beast', 'humanoid']
+          all.creature.filter(c, c.id == original && c.statBlock.size() > 0 && c.magicType in ['beast', 'humanoid']
             && atFeet(actor, c, 10))
         do:
           - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: "works && onMap(cell(x, y, actor.pos.z))"
             then:
@@ -473,3 +449,4 @@ intents:
 
 menus:
   turn: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]
+  casting: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]

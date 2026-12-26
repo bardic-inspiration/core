@@ -71,6 +71,7 @@ kinds:
       shadow: { type: bool, default: false, doc: "Boon of the Night Spirit's Invisible condition, which an action ends." }
       shadowAction: { type: int, default: 0, carry: true }
       shadowBonus: { type: int, default: 0, carry: true }
+      shadowExtras: { type: int, default: 0, carry: true }
       shadowReaction: { type: int, default: 0, carry: true }
 
 reports:
@@ -131,6 +132,15 @@ reactions:
     when: "actor.blinkReady"
     do:
       - set: { actor.blinkReady: false }
+
+  - on: turn.end
+    doc: An additional action that is gone with the turn was not taken.
+    when: "actor.feats.size() > 0"
+    do:
+      - each: cloak
+        in: "actor.effects.filter(e, e.shadowExtras > 0)"
+        do:
+          - set: { cloak.shadowExtras: 0 }
 
   - on: creature.entered
     doc: Blink Steps come right after the action, so moving first loses them.
@@ -277,11 +287,11 @@ reactions:
       - each: cloak
         in: "who.effects.filter(e, e.shadow)"
         do:
-          - if: "who.action < cloak.shadowAction || who.bonus < cloak.shadowBonus || who.reaction < cloak.shadowReaction"
+          - if: "who.action < cloak.shadowAction || who.bonus < cloak.shadowBonus || (who.acting && who.extras.size() < cloak.shadowExtras) || who.reaction < cloak.shadowReaction"
             then:
               - destroy: cloak
             else:
-              - set: { cloak.shadowAction: who.action, cloak.shadowBonus: who.bonus, cloak.shadowReaction: who.reaction }
+              - set: { cloak.shadowAction: who.action, cloak.shadowBonus: who.bonus, cloak.shadowExtras: who.extras.size(), cloak.shadowReaction: who.reaction }
       - observe:
           to: who
           report: featState
@@ -636,7 +646,7 @@ intents:
           kind: effect
           as: cloak
           fields:
-            { condition: "'invisible'", source: actor, shadow: true, shadowAction: actor.action, shadowBonus: actor.bonus,
+            { condition: "'invisible'", source: actor, shadow: true, shadowAction: actor.action, shadowBonus: actor.bonus, shadowExtras: actor.extras.size(),
               shadowReaction: actor.reaction }
       - link: { rel: affects, from: cloak, to: actor }
       - call: refresh

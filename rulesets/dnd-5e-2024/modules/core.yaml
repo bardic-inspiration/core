@@ -30,8 +30,9 @@ enums:
   hitDie: [d4, d6, d8, d10, d12, d20]
   shapeKind: [wildShape, polymorph, shapechange]
   sense: [none, sight, hearing]
-  # When a lasting effect ends by itself.
-  expiry: [never, sourceTurnStart, saveAtTurnEnd]
+  # When a lasting effect ends by itself: at the start or the end of its source's next turn or of its target's, at the end of
+  # the turn being taken, or when a save at the end of its target's turn succeeds.
+  expiry: [never, sourceTurnStart, sourceTurnEnd, targetTurnStart, targetTurnEnd, turnEnd, saveAtTurnEnd]
   d20Kind: [check, save, attack, death]
   skill: [acrobatics, animalHandling, arcana, athletics, deception, history, insight, intimidation, investigation,
           medicine, nature, perception, performance, persuasion, religion, sleightOfHand, stealth, survival]
@@ -297,7 +298,14 @@ kinds:
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
       # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
       shaped: { type: bool, value: "self.wears.size() > 0" }
-      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange'", doc: A new form that cannot cast spells. }
+      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange' && !self.castsShaped", doc: A new form that cannot cast spells. }
+      castsShaped:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          It is in a form that casts its spells, all but those with a Material component that has a cost or is consumed. A
+          source says which form.
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
@@ -553,6 +561,7 @@ kinds:
       saveEdge: { type: int, default: 0, carry: true, doc: "Advantage (above 0) or Disadvantage on the saves that end it." }
       source: creature
       ends: { type: expiry, default: never }
+      ripe: { type: bool, default: false, carry: true, doc: The turn it ends with has begun. }
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
       dc: { type: int, default: 0 }
       helps: { type: list<skill>, default: [], doc: "Gives Advantage on the next check with one of these skills, which uses it up." }
@@ -1347,7 +1356,7 @@ procedures:
             with: { creature: creature }
           - set: { creature.deadFor: "0", creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
-            in: "all.effect.filter(e, e.source == creature && e.ends == 'sourceTurnStart')"
+            in: "all.effect.filter(e, e.source == creature && e.ends in ['sourceTurnStart', 'sourceTurnEnd'])"
             do:
               - destroy: lapsed
           - emit: creature.died

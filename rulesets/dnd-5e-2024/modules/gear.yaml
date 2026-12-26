@@ -714,26 +714,28 @@ procedures:
     params: { who: creature, cost: useCost }
     returns: { paid: bool }
     do:
-      - let: { paid: "cost == 'bonus' ? who.bonus > 0 : (cost == 'magic' || cost == 'utilize') ? who.action > 0 : true" }
+      - let: { paid: "cost != 'bonus' || who.bonus > 0" }
       - if: "paid && cost == 'bonus'"
         then:
           - set: { who.bonus: "who.bonus - 1" }
-      - if: "paid && (cost == 'magic' || cost == 'utilize')"
+      - if: "cost == 'magic' || cost == 'utilize'"
         then:
-          - set: { who.action: "who.action - 1" }
+          - call: takeAction
+            with: { who: who, kind: "cost == 'magic' ? 'magicItem' : 'utilize'" }
+            as: { took: paid }
+          - let: { paid: took }
 
   attackSpend:
-    doc: Gives up one attack of the Attack action.
-    params: { who: creature }
+    doc: One attack of the Attack action, which `parts` says what it may be, or `swap` for what an attack is given up for.
+    params: { who: creature, parts: "list<string>" }
     returns: { paid: bool }
     do:
-      - let: { paid: "who.attacksLeft > 0 || who.action > 0" }
-      - if: "paid && who.attacksLeft == 0"
-        then:
-          - set: { who.action: "who.action - 1", who.attacksLeft: who.curAttacksPerAction, who.fired: "[]" }
+      - call: payAttack
+        with: { who: who, parts: parts }
+        as: { paid: paid }
       - if: paid
         then:
-          - set: { who.attacksLeft: "who.attacksLeft - 1", who.grabs: "who.grabs + 1" }
+          - set: { who.grabs: "who.grabs + 1" }
 
   discard:
     doc: An item is gone, and whoever held it is told no more of it.
@@ -1318,7 +1320,7 @@ intents:
                     && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)
                 then:
                   - call: attackSpend
-                    with: { who: actor }
+                    with: { who: actor, parts: "['weapon']" }
                     as: { paid: paid }
                   - if: paid
                     then:
@@ -1381,7 +1383,7 @@ intents:
       !reports.me[0].fields.crowded &&
       cel.bind(me, reports.me[0].fields,
         cel.bind(cost, reports.gear.filter(g, g.key == item)[0].fields.cost,
-          cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : me.action > 0)))
+          cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : me.action > 0 || (cost == 'magic' ? 'magicItem' : 'utilize') in me.may)))
     effects:
       - each: thing
         in: "targets(item)"
@@ -1454,7 +1456,7 @@ intents:
         in: >-
           reports.contact.filter(c, c.key != reports.known[0].fields.self
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
-    gate: "!reports.me[0].fields.crowded && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0)"
+    gate: "!reports.me[0].fields.crowded && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
     effects:
       - each: thing
         in: "targets(item)"
@@ -1465,7 +1467,7 @@ intents:
               - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
                   - call: attackSpend
-                    with: { who: actor }
+                    with: { who: actor, parts: "['swap']" }
                     as: { paid: paid }
                   - if: paid
                     then:
@@ -1519,7 +1521,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.spreadRange > 0 && !g.fields.contained).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.spreadRange > 0 && !g.fields.contained).map(g, g.key) : []"
       at:
         type: cell
         in: >-
@@ -1530,9 +1532,10 @@ intents:
       - each: thing
         in: "targets(item)"
         do:
-          - if: "actor.action > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= thing.spreadRange"
+          - if: "mayAct(actor, 'utilize') && feetBetween(actor.pos, actor.takes, at, 1) <= thing.spreadRange"
             then:
-              - set: { actor.action: "actor.action - 1" }
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
               - create:
                   kind: patch
                   as: laid
@@ -1564,7 +1567,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.binds && !g.fields.contained).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.binds && !g.fields.contained).map(g, g.key) : []"
       target:
         type: string
         contact: contact
@@ -1580,11 +1583,12 @@ intents:
             in: "targets(target)"
             do:
               - if: >-
-                  actor.action > 0 && atFeet(actor, victim, 5)
+                  mayAct(actor, 'utilize') && atFeet(actor, victim, 5)
                     && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
                 then:
-                  - set: { actor.action: "actor.action - 1" }
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
                   - call: abilityTest
                     with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
                     as: { success: success }
@@ -1605,12 +1609,12 @@ intents:
         in: >-
           reports.me[0].fields.able ? reports.bound.filter(b, b.key == reports.known[0].fields.self
             || (b.fields.others && reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0"
+    gate: "!reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)"
     effects:
       - each: caught
         in: "targets(who)"
         do:
-          - if: "actor.action > 0 && (caught == actor || atFeet(actor, caught, 5))"
+          - if: "mayAct(actor, 'other') && (caught == actor || atFeet(actor, caught, 5))"
             then:
               - let: { done: false }
               - each: tie
@@ -1619,7 +1623,8 @@ intents:
                   - if: "!done"
                     then:
                       - let: { done: true }
-                      - set: { actor.action: "actor.action - 1" }
+                      - call: takeAction
+                        with: { who: actor, kind: "'other'" }
                       - call: abilityTest
                         with: { creature: actor, ability: "tables.skillAbility[tie.escapeSkill]", skills: "[tie.escapeSkill]", dc: tie.escapeDc, advantage: false, disadvantage: false }
                         as: { success: success }
@@ -1638,16 +1643,17 @@ intents:
   burst:
     doc: An action and a Strength (Athletics) check to break what binds it, which destroys it.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.bound.exists(b, b.key == reports.known[0].fields.self && b.fields.burstable)"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may) && reports.bound.exists(b, b.key == reports.known[0].fields.self && b.fields.burstable)"
     effects:
       - let: { done: false }
       - each: tie
         in: "actor.effects.filter(e, e.bond && e.burstDc > 0)"
         do:
-          - if: "!done && actor.action > 0"
+          - if: "!done && mayAct(actor, 'other')"
             then:
               - let: { done: true }
-              - set: { actor.action: "actor.action - 1" }
+              - call: takeAction
+                with: { who: actor, kind: "'other'" }
               - call: abilityTest
                 with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: tie.burstDc, advantage: false, disadvantage: false }
                 as: { success: success }
@@ -1671,7 +1677,7 @@ intents:
         in: >-
           reports.me[0].fields.able && reports.gear.exists(g, g.fields.tool == 'thieves') ? reports.bound.filter(b, b.fields.lockable
             && (b.key == reports.known[0].fields.self || reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.action > 0"
+    gate: "!reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
     effects:
       - each: caught
         in: "targets(who)"
@@ -1680,10 +1686,11 @@ intents:
           - each: tie
             in: "caught.effects.filter(e, e.bond && e.lockDc > 0)"
             do:
-              - if: "!done && actor.action > 0 && actor.holds.exists(i, i.tool == 'thieves')"
+              - if: "!done && mayAct(actor, 'utilize') && actor.holds.exists(i, i.tool == 'thieves')"
                 then:
                   - let: { done: true }
-                  - set: { actor.action: "actor.action - 1" }
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
                   - call: toolCheck
                     with: { who: actor, tool: "'thieves'", skills: "['sleightOfHand']", dc: tie.lockDc }
                     as: { success: success }
@@ -1725,7 +1732,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.tool != 'none' && !g.fields.contained).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.tool != 'none' && !g.fields.contained).map(g, g.key) : []"
       task:
         type: toolTask
         in: >-
@@ -1757,9 +1764,10 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "actor.action > 0"
+              - if: "mayAct(actor, 'utilize')"
                 then:
-                  - set: { actor.action: "actor.action - 1" }
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
                   - let: { success: true }
                   - if: "tables.taskDc[task] > 0"
                     then:
@@ -1845,14 +1853,16 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.lit).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.lit).map(g, g.key) : []"
     effects:
       - each: flame
         in: "targets(item)"
         do:
-          - if: "actor.action > 0"
+          - if: "mayAct(actor, 'utilize')"
             then:
-              - set: { actor.action: "actor.action - 1", flame.lit: false }
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
+              - set: { flame.lit: false }
       - call: refresh
         with: { who: actor }
 
@@ -2074,14 +2084,16 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.anchors && !g.fields.contained).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.anchors && !g.fields.contained).map(g, g.key) : []"
     gate:
       - >-
         !reports.me[0].fields.crowded && reports.me[0].fields.riding == ''
           && cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
             g.anchor.size() == 0 && (rests(g.pos, reports.me[0].fields.takes) || gripAt(g.pos, reports.me[0].fields.takes, g.spider) != ''))
     effects:
-      - set: { actor.action: "actor.action - 1", actor.anchor: "[actor.pos]" }
+      - call: takeAction
+        with: { who: actor, kind: "'utilize'" }
+      - set: { actor.anchor: "[actor.pos]" }
       - call: refresh
         with: { who: actor }
 
@@ -2107,7 +2119,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.action > 0 ? reports.gear.filter(g, g.fields.ladder && !g.fields.contained).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.ladder && !g.fields.contained).map(g, g.key) : []"
       at:
         type: cell
         in: >-
@@ -2120,10 +2132,11 @@ intents:
         in: "targets(item)"
         do:
           - if: >-
-              actor.action > 0 && terrainIs(at, 'open') && terrainIs(at.offset(0, 0, 1), 'open')
+              mayAct(actor, 'utilize') && terrainIs(at, 'open') && terrainIs(at.offset(0, 0, 1), 'open')
                 && feetBetween(actor.pos, actor.takes, at, 1) <= 5
             then:
-              - set: { actor.action: "actor.action - 1" }
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
               - create: { kind: patch, as: stood, fields: { cells: "[at, at.offset(0, 0, 1)]", ladder: true } }
               - link: { rel: lays, from: stood, to: thing }
               - each: rung
@@ -2145,9 +2158,10 @@ intents:
       - each: spot
         in: "all.patch.filter(p, p.ladder && at in p.cells)"
         do:
-          - if: "actor.action > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
+          - if: "mayAct(actor, 'utilize') && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
             then:
-              - set: { actor.action: "actor.action - 1" }
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
               - each: rung
                 in: spot.cells
                 do:
