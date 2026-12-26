@@ -504,8 +504,10 @@ syntactic static checks on a ruleset:
 
 - **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
   reads on the same kind is refused with `CompileError` (`cycle`) naming the
-  cycle path. Derived recursion across entities, or through a function, is
-  still caught at runtime by the cycle guard.
+  cycle path. A derived value may read itself on another entity, in a
+  comprehension or through a function too, and gives the same whatever was read
+  before it. Where that comes round to where it began, the runtime's cycle guard
+  stops it.
 - **Function cycles.** Any cycle of [functions](#functions) that call one
   another is refused with `CompileError` (`cycle`) naming the cycle path.
 - **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
