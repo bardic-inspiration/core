@@ -9,6 +9,12 @@ globals:
   wardings: { type: int, default: 0, doc: How many areas that ward against kinds of creature are laid. }
   winds: { type: int, default: 0, doc: How many gusts of wind are blowing. }
 
+reports:
+  # A wind it keeps blowing, which it may turn, keyed by the casting's id.
+  blowing:
+    recall: false
+    fields: { at: cell }
+
 kinds:
   spell:
     fields:
@@ -369,6 +375,18 @@ reactions:
         then:
           - set: { creature.movement: "max(0, creature.movement - 5)" }
 
+  - on: creature.told
+    when: "game.winds > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts && w.caster == who)"
+        do:
+          - observe: { to: who, report: blowing, key: work.id, with: { at: work.aim } }
+  - on: spell.ended
+    when: "spell.gusts && work.placed"
+    do:
+      - withdraw: { to: caster, report: blowing, key: work.id }
+
   # Glyph of Warding.
   - on: spell.placed
     when: "spell.stores"
@@ -492,7 +510,7 @@ intents:
     doc: As a Bonus Action, turn the wind of a Gust of Wind to blow toward another point.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.gusts)).map(r, r.key)" }
+      which: { type: string, in: "reports.blowing.map(r, r.key)" }
       to:
         type: cell
         in: "cellsWithin(reports.me[0].fields.pos, 10).filter(p, p != reports.me[0].fields.pos && p.z == reports.me[0].fields.pos.z && inBounds(p))"

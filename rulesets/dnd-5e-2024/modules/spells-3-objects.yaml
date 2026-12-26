@@ -427,7 +427,7 @@ reactions:
           - call: follow
             with: { work: work }
       - each: work
-        in: "all.ongoing.filter(w, w.spell.does == 'hand' && w.caster == who)"
+        in: "all.ongoing.filter(w, w.spell.does == 'hand' && w.caster == who && !w.held && !w.casting)"
         do:
           - observe: { to: who, report: handed, key: work.id, with: { at: work.aim, holding: work.thing } }
       - each: work

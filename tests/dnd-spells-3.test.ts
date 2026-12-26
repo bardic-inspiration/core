@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
-import { choose, read, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, signals, table, targets, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { behaviorsFor, choose, read, rollSaves } from './helpers.ts';
+import { d20s, fields, offers, registry, rule, signals, table, targets, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const CONTENT = (readYaml('rulesets/dnd-5e-2024/content/spells-3.yaml') as { entries: Record<string, any> }).entries;
 const SHARED = (readYaml('rulesets/dnd-5e-2024/content/spells.yaml') as { entries: Record<string, any> }).entries;
@@ -64,6 +64,13 @@ const until = (match: Match, seat: string) => {
 };
 
 describe('the spells-3 modules', () => {
+  it('has every behavior score each intent they add to a turn', () => {
+    const added = ['spells-3', 'spells-3-wards', 'spells-3-prisons', 'spells-3-objects'].flatMap((id) =>
+      (readYaml(`rulesets/dnd-5e-2024/modules/${id}.yaml`) as { menus: { turn: string[] } }).menus.turn);
+    for (const [name, behavior] of behaviorsFor(registry).byName) {
+      expect([name, [...added, 'choosePart'].filter((intent) => !behavior.scores.has(intent))]).toEqual([name, []]);
+    }
+  });
   it('are listed by the ruleset', () => {
     expect((readYaml('rulesets/dnd-5e-2024/ruleset.yaml') as { modules: string[] }).modules).toContain('spells-3');
   });
@@ -204,8 +211,18 @@ describe('a jump against what guards a place', () => {
     act(match, 'b', 'cast', { spell: 'jump', target: 'b' });
     act(match, 'b', 'leap', { to: { x: 5, y: 2, z: 0 } });
     expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 9, y: 2, z: 0 }, 30]);
+    expect(match.request().options.filter((o) => o.intent === 'leap').map((o) => o.params.to)).not.toContainEqual({ x: 5, y: 2, z: 0 });
     act(match, 'b', 'leap', { to: { x: 7, y: 2, z: 0 } });
     expect(fields(match, 'b').pos).toEqual({ x: 7, y: 2, z: 0 });
+  });
+  it('doesn’t offer a step it barred again until the next turn, so that no seat tries it forever', () => {
+    const match = circled({ at: [7, 2] });
+    const offered = () => match.request().options.filter((o) => o.intent === 'move').map((o) => o.params.to);
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 6, y: 2, z: 0 } });
+    expect(offered()).not.toContainEqual({ x: 6, y: 2, z: 0 });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    expect(offered()).toContainEqual({ x: 6, y: 2, z: 0 });
   });
   it('stops an ordinary Long Jump into a ward too', () => {
     // Rough ground at x = 6 makes the jump over it worth offering.
@@ -354,6 +371,18 @@ describe('Heat Metal', () => {
       links: [{ rel: 'dons', from: 'b', to: 'scale' }],
     });
     expect([offers(match).includes('choosePart'), lost(match, 'b')]).toEqual([false, 0]);
+  });
+
+  it('isn’t dropped by one that has it sheathed, who has Disadvantage instead', () => {
+    const match = duel(['heat-metal'], {}, { wields: ['dagger'] }, {
+      rolls: [3, 4, 1], initiative: [1, 20],
+      entities: [{ id: 'dagger', kind: 'weapon', fields: { name: 'dagger', die: 4, damageType: 'piercing' } }],
+    });
+    act(match, 'b', 'stow', { weapon: 'dagger' });
+    endTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'heat-metal', target: 'b', slot: 2 });
+    pick(match, 'dagger');
+    expect([value(match, 'b', 'wields').length, Object.values(match.state.entities).some((e: any) => e.kind === 'effect' && e.fields.scalded)]).toEqual([1, true]);
   });
 
   it('deals it again as a Bonus Action on a later turn', () => {
@@ -637,6 +666,11 @@ describe('Gust of Wind', () => {
     };
     const match = gust([2, 20], lamps);
     expect([fields(match, 'torch').lit, fields(match, 'lantern').lit]).toEqual([false, true]);
+  });
+  it('offers no turning of a wind that is only readied', () => {
+    const match = duel(['gust-of-wind'], {}, { at: [4, 2] }, zone);
+    act(match, 'a', 'readySpell', { spell: 'gust-of-wind', slot: 2, trigger: 'appear' });
+    expect(offers(match)).not.toContain('turnWind');
   });
   it('can be turned with a Bonus Action on a later turn', () => {
     const match = gust([20]);

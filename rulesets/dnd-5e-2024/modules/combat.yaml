@@ -716,6 +716,7 @@ kinds:
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
       anchor: { type: list<cell>, default: [], carry: true, doc: "Where it is roped to, as with a Climber's Kit, or nowhere." }
       gripped: { type: bool, default: false, carry: true, doc: Has climbed a surface hard to hold this turn. }
+      balked: { type: list<string>, default: [], carry: true, doc: Keys of the `balked` reports it holds. }
       mountable: { type: bool, default: false, doc: "Its anatomy suits a rider, and it is willing." }
       trained: { type: bool, default: false, doc: "Trained to take a rider, so that it can be controlled." }
       saddle: { type: saddle, default: none, carry: true }
@@ -998,6 +999,10 @@ reports:
   leaving:
     recall: false
     fields: { who: string }
+  # A cell something barred it from moving to, which it isn't offered again before its next turn.
+  balked:
+    recall: false
+    fields: { to: cell }
   # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
   loot:
     recall: false
@@ -1151,6 +1156,14 @@ reactions:
           - call: unseat
             with: { rider: rider, save: false }
       - call: settle
+  - on: turn.start
+    when: "actor.balked.size() > 0"
+    do:
+      - each: there
+        in: actor.balked
+        do:
+          - withdraw: { to: actor, report: balked, key: there }
+      - set: { actor.balked: "[]" }
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
@@ -1438,6 +1451,19 @@ procedures:
               - call: crowdedOut
                 with: { who: who }
 
+  balk:
+    doc: Tells a creature that moves, and its riders, that it may not move to a cell, so that it isn't offered again.
+    params: { mover: creature, to: cell }
+    do:
+      - let: { there: "string(to.x) + ',' + string(to.y) + ',' + string(to.z)" }
+      - each: who
+        in: "[mover] + mover.riders"
+        do:
+          - observe: { to: who, report: balked, key: there, with: { to: to } }
+          - if: "!(there in who.balked)"
+            then:
+              - set: { who.balked: "who.balked + [there]" }
+
   leaveReach:
     doc: >-
       The Opportunity Attacks a creature's own movement gives, just before it takes a step to `to`: from each enemy that
@@ -1567,6 +1593,10 @@ procedures:
             with: { mover: mover, from: from, to: to, barred: "false" }
             as: { no: barred }
           - let: { stop: no }
+          - if: stop
+            then:
+              - call: balk
+                with: { mover: mover, to: to }
       - if: "!stop"
         then:
           - call: leaveReach
@@ -2409,6 +2439,7 @@ intents:
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - call: step
         with: { mover: actor, mode: mode, to: to }
@@ -2452,6 +2483,7 @@ intents:
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - each: mount
         in: actor.rides
@@ -2488,6 +2520,7 @@ intents:
               && overlaps(p, room, c.fields.pos, c.fields.takes)
               && (p == to || !(c.fields.side == kn.side || c.key in kn.allies || !c.fields.able || c.fields.rank == 0
                 || abs(kn.rank - c.fields.rank) >= 2))))))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - let:
           from: actor.pos
@@ -2505,6 +2538,10 @@ intents:
                 with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", barred: "false" }
                 as: { no: barred }
               - let: { stopped: "stopped || no" }
+          - if: stopped
+            then:
+              - call: balk
+                with: { mover: actor, to: to }
       - each: i
         in: range(count)
         do:

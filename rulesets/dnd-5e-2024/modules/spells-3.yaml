@@ -328,10 +328,11 @@ reactions:
                     with: { creature: holder, ability: "'con'", dc: caster.spellDc }
                     as: { saved: saved }
                   - set: { game.saveMagic: false }
-                  - if: "!saved && holder.wields.exists(w, w.id == thing)"
+                  # What is sheathed or worn can't be dropped.
+                  - if: "!saved && holder.held.exists(w, w.id == thing)"
                     then:
                       - each: hot
-                        in: "holder.wields.filter(w, w.id == thing)"
+                        in: "holder.held.filter(w, w.id == thing)"
                         do:
                           - call: letGo
                             with: { from: holder, weapon: hot, at: holder.pos }
@@ -635,6 +636,7 @@ intents:
     gate: >-
       reports.me[0].fields.able && !reports.me[0].fields.prone && reports.me[0].fields.movement >= 10
         && lineOfSight(reports.me[0].fields.pos, to)
+        && (reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to))
     effects:
       # What bars a step bars the leap over any cell of its line, and then nothing is spent.
       - let: { from: actor.pos, stopped: false }
@@ -647,6 +649,10 @@ intents:
                 with: { mover: actor, from: from, to: over, barred: "false" }
                 as: { no: barred }
               - let: { stopped: no }
+      - if: stopped
+        then:
+          - call: balk
+            with: { mover: actor, to: to }
       - if: "!stopped"
         then:
           - set: { actor.leapt: true, actor.movement: "actor.movement - 10" }
