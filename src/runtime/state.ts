@@ -183,10 +183,41 @@ export function idsOf({ entities }: State, kind: string): readonly string[] {
   return known.get(kind) ?? NONE;
 }
 
+/**
+ * The size from which a map is copied as a table. V8 lays a small object out field by field, and copies one with more
+ * fields by growing that layout a few at a time, so the work and the garbage grow with the square of their number: 53 µs
+ * and 220 KB for an entity with 411 fields, at every write to one of them, where a table takes 26 µs and 56 KB.
+ */
+const LARGE = 160;
+
 /** `map` with one own key set, frozen. The key keeps its place, and the other entries are shared. */
-const withKey = <T>(map: Record<string, T>, key: string, value: T): Record<string, T> => Object.freeze({ ...map, [key]: value });
+function withKey<T>(map: Record<string, T>, key: string, value: T): Record<string, T> {
+  const names = Object.keys(map);
+  // Written by assignment, `__proto__` would be no key like any other.
+  if (names.length < LARGE || key === '__proto__' || Object.hasOwn(map, '__proto__')) return Object.freeze({ ...map, [key]: value });
+  // V8 makes an object a table when a property that is not its last is deleted.
+  const next: Record<string, unknown> = { a: 0, b: 0 };
+  delete next.a;
+  delete next.b;
+  for (const name of names) next[name] = map[name];
+  next[key] = value;
+  return Object.freeze(next) as Record<string, T>;
+}
 /** Whether `map` holds `value` at `key` already, so that writing it changes nothing. */
 const holds = (map: Record<string, unknown>, key: string, value: unknown): boolean => Object.hasOwn(map, key) && Object.is(map[key], value);
+
+/** Whether two states hold the same of all that a rule can read: everything but random streams, counters and the outcome. */
+export const sameFacts = (a: State, b: State): boolean =>
+  a.entities === b.entities && a.links === b.links && a.game === b.game && a.ground === b.ground && a.experience === b.experience;
+
+/** Whether two values, plain data as state holds them, are the same. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every((key) => Object.hasOwn(b, key) && sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
 
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
@@ -210,6 +241,19 @@ export function apply(state: State, event: Write | Marker): State {
       const known = idsByKind.get(state.entities);
       if (known) idsByKind.set(entities, known);
       return Object.freeze({ ...state, entities });
+    }
+    case 'observe': {
+      const held = heldOf(state, event.agent, event.report);
+      const known = own(held, event.key);
+      const current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
+      const entry: Experience = { ...known, current };
+      if (event.recall !== false) {
+        entry.base = event.fields;
+        delete entry.edit;
+      }
+      // Told again what it holds, an agent holds what it held.
+      if (known && sameValue(known, entry)) return state;
+      return Object.freeze({ ...state, experience: freeze(withHeld(state, event.agent, event.report, put(held, event.key, entry)), true) });
     }
     default:
       return draft(state, event);
@@ -250,17 +294,6 @@ function draft(state: State, event: Write | Marker): State {
       case 'unlink':
         draft.links[event.rel] = (draft.links[event.rel] ?? []).filter(([from, to]) => from !== event.from || to !== event.to);
         break;
-      case 'observe': {
-        const held = heldOf(state, event.agent, event.report);
-        const entry: Experience = { ...own(held, event.key) };
-        entry.current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
-        if (event.recall !== false) {
-          entry.base = event.fields;
-          delete entry.edit;
-        }
-        draft.experience = withHeld(state, event.agent, event.report, put(held, event.key, entry));
-        break;
-      }
       case 'withdraw': {
         let held: Held | undefined = heldOf(state, event.agent, event.report);
         if (!held) break;

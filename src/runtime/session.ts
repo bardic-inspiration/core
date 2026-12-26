@@ -286,12 +286,22 @@ export class Session {
     return false;
   }
 
+  /** The variables every expression has, as a new scope to add others to. */
+  scope(): Record<string, unknown> {
+    return { ...this.globals };
+  }
+
   /** Evaluates an expression with the given (already hydrated) variables. */
   eval(compiled: Compiled, vars: Record<string, unknown> = {}): unknown {
+    return this.evalIn(compiled, { ...this.globals, ...vars });
+  }
+
+  /** Evaluates an expression in a scope made with `scope`, which several can share. */
+  evalIn(compiled: Compiled, scope: Record<string, unknown>): unknown {
     const previous = this.registry.active;
     this.registry.active = this;
     try {
-      return compiled.run({ ...this.globals, ...vars });
+      return compiled.run(scope);
     } catch (error) {
       if (error instanceof RuleError) throw error;
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
@@ -418,13 +428,14 @@ export class Session {
   }
 
   /**
-   * What a function that reads the state gives for `args`: what it gave before in this session, whose state never
-   * changes. `run` works it out.
+   * What a function that reads the state gives for `args`: what it gave before in this session, whose facts never
+   * change. One that reads evidence gives it for the `agent` whose evidence that is. `run` works it out.
    */
-  readCall(fn: object, params: Iterable<ValueType>, args: readonly unknown[], run: () => unknown): unknown {
+  readCall(fn: object, params: Iterable<ValueType>, args: readonly unknown[], run: () => unknown, agent?: string): unknown {
     let calls = this.calls.get(fn);
     if (!calls) this.calls.set(fn, calls = new Map());
-    const key = textKey(params, args);
+    // An agent's evidence is one more argument. Every call of one function has it, or none does.
+    const key = agent === undefined ? textKey(params, args) : `${agent.length}:${agent};${textKey(params, args)}`;
     let call = calls.get(key);
     if (!call) {
       const deps = new Set<string>();

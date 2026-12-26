@@ -4,6 +4,7 @@
 // match that uses it, so it is built and checked whole here. A template entry
 // may leave fields for its placement to give, so only what it gives is checked.
 
+import { freeze } from 'immer';
 import { versionSatisfies } from '../compile/layers.ts';
 import { CompileError, RuleError, type CompileErrorCode, type Registry } from '../compile/program.ts';
 import type { ContentDoc } from '../format.ts';
@@ -77,6 +78,10 @@ export function loadContent(registry: Registry, docs: unknown[]): ContentLibrary
     if (spec.default !== undefined) state = apply(state, { t: 'global', field: spec.name, value: spec.default });
   }
 
+  // Nobody has seen this state yet, so entries are added to it in place: a new state for each would copy all before it.
+  const entities: State['entities'] = {};
+  state = { ...state, entities };
+
   /** Entries with no reason against them so far. */
   const sound = new Set<string>(entries.keys());
   const against = (id: string, code: CompileErrorCode, at: string, message: string) => {
@@ -123,8 +128,9 @@ export function loadContent(registry: Registry, docs: unknown[]): ContentLibrary
         against(id, 'invalid', '', error.message);
       }
     }
-    state = apply(state, { t: 'create', id, kind: kind.name, fields: built });
+    entities[id] = freeze({ kind: kind.name, fields: built }, true);
   }
+  Object.freeze(entities);
 
   for (const [id, entry] of entries) {
     entry.links.forEach((link, index) => {
