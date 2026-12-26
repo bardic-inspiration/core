@@ -2488,8 +2488,8 @@ intents:
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
               - destroy: bond
-              # A grapple left it no movement to spend, so the feet come out of what its Speed gives back.
-              - set: { actor.movement: "max(0, (actor.movement > 0 ? actor.movement : actor.pace) - 5)" }
+              # One that was held as its turn started pays out of what it gets back once it is free.
+              - set: { actor.movement: "actor.heldAtStart ? actor.movement - 5 : max(0, actor.movement - 5)" }
       - call: refresh
         with: { who: actor }
   holdGlobe:

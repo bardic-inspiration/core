@@ -11,7 +11,7 @@ requires: [core, equipment]
 
 uses:
   - pattern: budget
-    with: { kind: creature, name: movement, amount: self.pace, signal: turn.start, who: actor }
+    with: { kind: creature, name: movement, amount: "self.halted ? 0 : self.pace", signal: turn.start, who: actor }
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
@@ -1014,6 +1014,7 @@ kinds:
       surprised: { type: bool, default: false, carry: true, doc: "Caught unaware when the fight started, as the GM says." }
       fixedInitiative: { type: bool, default: false, carry: true, doc: "The GM uses its Initiative score in place of a roll." }
       tieRank: { type: int, default: 0, carry: true, doc: "Its place among those with the same Initiative, higher first: the GM's and the players' choice." }
+      heldAtStart: { type: bool, default: false, carry: true, doc: "Its turn started with its Speed held at 0, so it was given no movement. It gets it when it is free." }
       dodging: { type: bool, default: false, carry: true, doc: Has taken the Dodge action since its last turn started. }
       readyOn: { type: string, default: "", carry: true, doc: "The trigger it has readied for, or nothing." }
       readyDo: { type: string, default: "", carry: true, doc: What it readied to do about it. }
@@ -1680,9 +1681,9 @@ reactions:
         do:
           - set: { due.ripe: true }
   - on: turn.start
-    doc: Dodge and a readied action last until the creature's next turn.
+    doc: Dodge and a readied action last until the creature's next turn. One that is held as its turn starts has no movement yet.
     do:
-      - set: { actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
+      - set: { actor.heldAtStart: actor.halted, actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
   - on: d20.prepare
     doc: Dodge gives Advantage on Dexterity saving throws.
     when: "test == 'save' && ability == 'dex' && roller.dodgeActive"
@@ -2840,6 +2841,9 @@ procedures:
     do:
       - call: introduce
         with: { who: who }
+      - if: "who.acting && who.heldAtStart && !who.halted"
+        then:
+          - set: { who.heldAtStart: false, who.movement: "who.movement + who.pace" }
       - if: "who.acting && who.effects.size() > 0"
         then:
           - call: ration
