@@ -530,14 +530,15 @@ functions:
   located:
     doc: >-
       Whether a creature knows where another is without seeing it: by Tremorsense on a shared surface, by ear for one that
-      isn't hidden (touch alone for the Deafened), or because it is of its own side.
+      isn't hidden (touch alone for the Deafened), because it is of its own side, or by a feature that tells of its type.
     params: { watcher: creature, target: creature }
     type: bool
     value: >-
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
-            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5))))
+          || (watcher.plane == target.plane && watcher.locatesType[target.ownCreatureType] > 0 && feet <= watcher.locatesType[target.ownCreatureType]))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -959,6 +960,14 @@ kinds:
         combine: any
         doc: The ways of moving that provoke no Opportunity Attack from it. A module that has such a trait adds a source.
         sources: { none: "false" }
+      locatesType:
+        type: "map<creatureType,int>"
+        each: t
+        combine: max
+        doc: >-
+          Feet within which a feature tells it where each creature of a type is, seen or not and whatever lies between. A
+          module that has such a feature adds a source.
+        sources: { none: "0" }
       gloomSight: { type: int, combine: max, sources: { none: "0" }, doc: "Feet within which magical darkness doesn't stop its Darkvision. A module that has it so adds a source. Read only while there is any." }
       noOpportunity: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't make Opportunity Attacks. A module that stops it adds a source." }
       surfaceWalker: { type: bool, combine: any, sources: { none: "false" }, doc: "It stands on a liquid's surface and so is not in it. A module adds a source." }

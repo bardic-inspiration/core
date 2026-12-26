@@ -233,7 +233,7 @@ reactions:
     do:
       - if: "mover.effects.exists(e, e.prison in ['stone', 'levitate', 'chaining', 'jar'])"
         then:
-          - let: { barred: true, spent: 0 }
+          - let: { barred: true }
   - on: spell.cast
     doc: >-
       Only a Dispel Magic from a level 9 slot ends an Imprisonment: as one is cast the prisons open to dispelling, until
