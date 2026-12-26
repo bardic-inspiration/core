@@ -3,6 +3,22 @@ format: 4
 behaviorSet: { id: default }
 ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 
+helpers:
+  ailing:
+    doc: Dying, or down to half its Hit Points.
+    params: { who: string }
+    type: bool
+    value: "reports.contact.exists(c, c.key == who && (c.fields.badly || c.fields.dying > 0))"
+  spread:
+    doc: >-
+      How many of its side Heal on every creature near would mend, or 0 when a foe is near enough to be mended too.
+    params: { feet: int }
+    type: int
+    value: >-
+      cel.bind(near, reports.contact.filter(c, feetBetween(reports.me[0].fields.pos, c.fields.pos) <= feet).map(c, c.key),
+        reports.contact.exists(c, c.key in near && c.fields.side != reports.known[0].fields.side && c.fields.able) ? 0
+          : near.filter(k, ailing(k) && reports.contact.exists(c, c.key == k && c.fields.side == reports.known[0].fields.side)).size())
+
 behaviors:
   # Closes, hits once or twice, then raises a shield. Casts and heals when it can.
   vanguard:
@@ -13,7 +29,8 @@ behaviors:
       raiseShield: 50
       stand: 150
       cast: "spell.form == 'fear' ? 85 : 90"
-      heal: "actions == 2 ? 120 : actions == 3 ? 5 : 95"
+      # Heals whoever is dying or badly hurt, and leaves a scratch.
+      heal: "actions == 3 ? (spread(spell.range) > 1 ? 125 : -1) : !ailing(target) ? -1 : actions == 2 ? 120 : 95"
       alsoAim: 10
       reactiveStrike: 100
       shieldBlock: 100

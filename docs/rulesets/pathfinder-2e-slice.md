@@ -58,8 +58,8 @@ and its effects are private.
 A creature is told its own sheet (`known`), its position, Hit Points, actions,
 reaction and conditions (`me`), and its spells and slots left (`book`). Of each
 creature it can see, its own side's included, it is told what anyone at the
-table can see (`contact`): side, square, whether it can act, whether it is hurt,
-and whether it is prone, frightened, dying or behind a raised shield. It is told
+table can see (`contact`): side, square, whether it can act, whether it is hurt and
+whether badly (at half its Hit Points or fewer), and whether it is prone, frightened, dying or behind a raised shield. It is told
 no other creature's Hit Points, Armor Class, modifiers, weapons, reaction or
 whether it has Reactive Strike. A shield holder is told the damage it can block,
 and a creature with Reactive Strike is told who drew it.
@@ -73,7 +73,7 @@ link a creature in sight to its weapons and spells, which `contact` doesn't.
 
 | Behavior | How it plays |
 |---|---|
-| `vanguard` | Closes to melee, Strikes, raises its shield rather than swing at -10, casts, and heals whoever is hurt. |
+| `vanguard` | Closes to melee, Strikes, raises its shield rather than swing at -10, casts, and heals whoever is dying or badly hurt. |
 | `skirmisher` | Shoots from a distance, Steps out of melee to shoot again, and Demoralizes. It never casts or raises a shield. |
 
 The scenario `roadside` seats a level 1 fighter and cleric (`vanguard`) against

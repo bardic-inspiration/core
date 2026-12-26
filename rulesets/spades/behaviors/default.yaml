@@ -48,7 +48,8 @@ behaviors:
     doc: >-
       Counts what has gone. Bids its aces, kings and long spades, nil with a
       hand that has none, wins only the tricks its side owes, leads a card no
-      higher one can beat, and ducks once the bids are made.
+      higher one can beat, throws its lowest card on a trick its partner is
+      taking, and ducks once the bids are made.
     scores:
       blindNil: 0
       look: 10
@@ -61,15 +62,17 @@ behaviors:
       play: >-
         actor.bid == 0
           ? (beats(card) ? 100 - power(card, game.led) % 100 : 200 + power(card, game.led) % 100)
-          : owed(actor) <= 0 || partnerWins(actor)
+          : owed(actor) <= 0
             ? (beats(card) ? 1 : 100 + card / 4)
+          : partnerWins(actor)
+            ? (beats(card) ? 1 : 200 - (card % 4 == 3 ? 100 : 0) - card / 4)
             : game.led < 0
               ? (outAbove(card) == 0 ? 400 - (card % 4 == 3 ? 100 : 0) + card / 4 : 100 - card / 4)
               : (beats(card) ? 300 - power(card, game.led) % 100 : 100 - power(card, game.led) % 100)
 
   bold:
     doc: >-
-      Bids one more than it can count, has one of the pair take a blind nil
+      Bids what it can count and never nil once it has seen its cards, has one of the pair take a blind nil
       when three hundred behind, and takes every trick it can with its highest
       card, its partner's included. Recalls nothing.
     scores:
@@ -79,7 +82,7 @@ behaviors:
           ? 20 : 0
       look: 10
       pass: "actor.bid == 0 ? card / 4 : 20 - card / 4"
-      bid: "20 - abs(tricks - (honors() + 1))"
+      bid: "20 - abs(tricks - max(1, honors()))"
       play: >-
         actor.bid == 0
           ? (beats(card) ? 100 - power(card, game.led) % 100 : 200 + power(card, game.led) % 100)

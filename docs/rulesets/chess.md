@@ -1,7 +1,7 @@
 # Chess
 
 What the shipped ruleset at [`rulesets/chess/`](../../rulesets/chess/) models and tells its
-agents (`chess@0.1.1`). Its behavior set, map and scenario carry the ruleset's
+agents (`chess@0.1.2`). Its behavior set, map and scenario carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 ## What it models
@@ -75,7 +75,21 @@ lists, which takes several minutes.
 
 ## Behaviors
 
-`material` takes the most valuable piece it can and avoids standing where an
-enemy bears. `attacker` presses toward the enemy king with little care for its
-pieces, and resigns when far behind. Neither looks ahead. The `standard`
-scenario seats `material` as white and `attacker` as black.
+`material` takes what it can keep and moves what is attacked. Well behind, it
+offers a draw, at every tenth move and no more often. `attacker` presses toward
+the enemy king with half a care for its pieces, and resigns when far behind. The
+`standard` scenario seats `material` as white and `attacker` as black.
+
+Each judges a move by the board it leaves, with no reply played out. What a
+move puts at risk is one exchange: the piece where nothing holds its square,
+and otherwise what it is worth above the least piece that can take it. So
+neither gives a queen for a pawn that is held, and both can lose a piece to
+anything that takes two moves to see.
+
+Both take a mate in one, and never stalemate a side they are ahead of. Against
+a king with nothing but pawns, one with a queen or a rook drives it to the edge:
+it leaves the king few squares (`flights`), keeps the piece as a fence between
+the kings (`fence`) and brings its own king up. The weights were found by
+playing the method out over every position of a king and that piece against a
+bare king: with a queen it always mates, in 38 moves at most, and with a rook
+it can be made to go in a circle from one position in fifty.

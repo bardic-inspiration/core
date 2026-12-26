@@ -72,11 +72,12 @@ reports:
       prone: bool
       frightened: int
       shieldRaised: bool
-  # What anyone at the table can see of a creature. Its Hit Points, attacks
-  # and reactions are its own.
+  # What anyone at the table can see of a creature: `hurt` at all, and `badly`
+  # at half its Hit Points or fewer. Their number, its attacks and its
+  # reactions are its own.
   contact:
     subject: creature
-    fields: { side: string, pos: cell, able: bool, hurt: bool, prone: bool, frightened: int, dying: int, shieldRaised: bool }
+    fields: { side: string, pos: cell, able: bool, hurt: bool, badly: bool, prone: bool, frightened: int, dying: int, shieldRaised: bool }
   # Whom it has already tried to Demoralize, by contact key.
   cowed:
     fields: { who: string }
@@ -176,6 +177,7 @@ procedures:
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
                     && r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
+                    && r.fields.badly == (c.hp * 2 <= c.hpFull)
                     && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
                     && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0))
                 then:
@@ -189,6 +191,7 @@ procedures:
                         pos: c.pos
                         able: c.able
                         hurt: "c.hp < c.hpFull"
+                        badly: "c.hp * 2 <= c.hpFull"
                         prone: "c.cond['prone'] > 0"
                         frightened: "c.cond['frightened']"
                         dying: "c.cond['dying']"

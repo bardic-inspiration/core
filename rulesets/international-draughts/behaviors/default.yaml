@@ -1,24 +1,34 @@
 # How the draughts AI seats play: from the public board and the option alone, since a capture's path and taken squares are its parameters.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: international-draughts, version: 0.1.1 }
+ruleset: { id: international-draughts, version: 0.1.2 }
+
+helpers:
+  hangs:
+    doc: >-
+      A man could take the piece on the square it steps to: one diagonally beside it, with the square behind it empty
+      or just left.
+    params: { piece: piece, to: cell }
+    type: bool
+    value: >-
+      all.piece.exists(q, q.owner != piece.owner && distance(q.pos, to) == 1 && q.pos.x != to.x && q.pos.y != to.y
+        && cel.bind(behind, to.offset(to.x - q.pos.x, to.y - q.pos.y),
+          inBounds(behind) && (behind == piece.pos || !all.piece.exists(r, r.pos == behind))))
 
 behaviors:
   runner:
-    doc: Races its men up the board to crown, and prefers the capture that ends furthest up.
+    doc: >-
+      Races its men up the board to crown, but not next to a man that could take them, and prefers the capture that
+      ends furthest up.
     scores:
       capture: "100 + abs(path[path.size() - 1].y - (space.height - 1 - piece.farRow))"
-      step: "piece.king ? 1 : (to.y == piece.farRow ? 50 : 2 + abs(to.y - (space.height - 1 - piece.farRow)))"
+      step: "(piece.king ? 1 : to.y == piece.farRow ? 50 : 2 + abs(to.y - (space.height - 1 - piece.farRow))) - (hangs(piece, to) ? 20 : 0)"
   keeper:
     doc: >-
-      Keeps its back row, and will not step next to a man that could take it:
-      one diagonally beside the square, with the square behind it empty or
-      just left.
+      Keeps its back row, and will not step next to a man that could take it.
     scores:
       capture: "100 + (taken.exists(c, all.piece.exists(q, q.pos == c && q.king)) ? 10 : 0)"
       step: >-
-        (all.piece.exists(q, q.owner != piece.owner && distance(q.pos, to) == 1 && q.pos.x != to.x && q.pos.y != to.y
-          && cel.bind(behind, to.offset(to.x - q.pos.x, to.y - q.pos.y),
-            inBounds(behind) && (behind == piece.pos || !all.piece.exists(r, r.pos == behind)))) ? 1 : 20)
+        (hangs(piece, to) ? 1 : 20)
         + (!piece.king && piece.pos.y == space.height - 1 - piece.farRow ? 0 : 5)
         + (!piece.king && to.y == piece.farRow ? 30 : 0)

@@ -29,8 +29,8 @@ square, and nothing earlier says how many ships are left. A square
 already tried and a square off the board are not options, and an index
 outside the offer raises `RuleError('no-option')` before anything is written:
 no shot is counted and the offer stays pending. The `hunter` behavior shoots
-beside a hit on a ship it has not sunk, and on a checkerboard otherwise, from
-those two reports alone.
+in line with two hits in a row on a ship it has not sunk, or else beside a hit
+on one, and on a checkerboard otherwise, from those two reports alone.
 [`tests/battleship.test.ts`](../../tests/battleship.test.ts) plays the pairs
 ([Paired runs](../testing.md#paired-runs)).
 

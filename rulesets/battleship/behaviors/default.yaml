@@ -3,12 +3,23 @@ format: 4
 behaviorSet: { id: default }
 ruleset: { id: battleship, version: 0.3.0 }
 
+helpers:
+  struck:
+    doc: A square with a hit on a ship still afloat.
+    params: { square: cell }
+    type: bool
+    value: >-
+      reports.shot.exists(r, r.fields.hit && r.fields.at == square)
+      && !reports.sunk.exists(s, s.fields.cells.exists(c, c == square))
+
 behaviors:
   hunter:
-    doc: Shoots beside a hit on a ship still afloat, and otherwise on a checkerboard of squares.
+    doc: >-
+      Shoots in line with two hits in a row on a ship still afloat, or else beside a hit on one, and otherwise on a
+      checkerboard of squares.
     scores:
       fire: >-
-        reports.shot.exists(r, r.fields.hit && abs(r.fields.at.x - square.x) + abs(r.fields.at.y - square.y) == 1
-          && !reports.sunk.exists(s, s.fields.cells.exists(c, c == r.fields.at)))
-          ? 10
-          : ((square.x + square.y) % 2 == 0 ? 2 : 1)
+        cel.bind(ways, [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(d, struck(square.offset(d[0], d[1]))),
+          ways.exists(d, struck(square.offset(2 * d[0], 2 * d[1]))) ? 20
+          : ways.size() > 0 ? 10
+          : (square.x + square.y) % 2 == 0 ? 2 : 1)

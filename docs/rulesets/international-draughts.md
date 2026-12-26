@@ -2,7 +2,7 @@
 
 What the shipped ruleset at
 [`rulesets/international-draughts/`](../../rulesets/international-draughts/)
-models and tells its agents (`international-draughts@0.1.1`). Its behavior set,
+models and tells its agents (`international-draughts@0.1.2`). Its behavior set,
 map and scenario carry the ruleset's version. The format is
 [`format.md`](../format.md).
 
@@ -49,4 +49,5 @@ move. A capture is one decision, with those three as its parameters, and the
 `step` gate is that the mover holds no `capture` report.
 
 The behavior set has `runner`, which races to crown, and `keeper`, which holds
-its back row and avoids stepping beside a man that could take it.
+its back row. Neither steps beside a man that could take it while it has
+another move.
