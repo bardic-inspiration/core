@@ -83,6 +83,21 @@ describe('using an item', () => {
     expect([item(spent, 'horn')!.mundane, choices(spent, 'use')]).toEqual([true, []]);
   });
 
+  it('has a dawn come by itself with a night, or a day that has passed', () => {
+    // A wand with 1 charge of 7, which gets one back at each dawn.
+    const wand = { id: 'wand', kind: 'item', fields: { ...INVENTED['wand-of-winds'], charges: 1, regainDice: 0 } };
+    const after = (...steps: [string, Record<string, unknown>?][]) => {
+      const match = table([{ id: 'a' }, { id: 'b' }], { entities: [wand], links: holds('a', 'wand') });
+      for (const [intent, params] of steps) rule(match, 'a', intent, params);
+      return item(match, 'wand')!.charges;
+    };
+    const pass = (hours: number): [string, Record<string, unknown>] => ['advanceTime', { seconds: hours * 3600 }];
+    expect([after(['shortRest'], pass(22)), after(pass(24)), after(pass(72))]).toEqual([1, 2, 4]);
+    expect([after(['longRest']), after(['longRest'], pass(23)), after(['longRest'], pass(16), ['longRest'])]).toEqual([2, 2, 3]);
+    // The one the GM calls is that night's, or that day's.
+    expect([after(['dawn'], ['longRest']), after(pass(20), ['dawn'], pass(20)), after(pass(20), ['dawn'], pass(24))]).toEqual([2, 2, 3]);
+  });
+
   it('works by a command word, which one who can not speak can not say', () => {
     const match = kit(['wand-of-winds'], { fields: { attuned: ['wand-of-winds'] } });
     rule(match, 'a', 'assumeShape', { form: 'none', keeps: 'polymorph', temporary: 0, lasts: 0 });

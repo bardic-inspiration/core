@@ -47,6 +47,7 @@ globals:
   # The piece of gear the check the GM calls for next is helped by, and whether someone helps with it.
   aid: { type: string, default: "" }
   aidHelped: { type: bool, default: false }
+  dawnAt: { type: int, default: -1, doc: "`game.time` when the last dawn came, or -1 before the first one that is known." }
 
 functions:
   strays:
@@ -376,7 +377,7 @@ reports:
     fields: { burstable: bool, lockable: bool, others: bool }
 
 signals:
-  dawn.broke: { params: { creature: creature } }
+  dawn.broke: { params: {} }
   item.demands: { params: { creature: creature, item: string } }
   task.done: { params: { creature: creature, task: toolTask, success: bool } }
   sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
@@ -753,6 +754,23 @@ reactions:
               slow.studiedFor: "slow.studyHours > 0 ? slow.studiedFor + seconds : slow.studiedFor"
 
   - on: time.passed
+    doc: A dawn has come once a whole day has passed since the last one, or since the match began. Each day brings one.
+    when: "game.time - max(0, game.dawnAt) >= 86400"
+    do:
+      - while: "game.time - max(0, game.dawnAt) >= 86400"
+        do:
+          - call: breakDawn
+            with: { at: "max(0, game.dawnAt) + 86400" }
+  - on: rest.finished
+    doc: >-
+      A Long Rest is a night, and ends with a dawn behind it, unless one came in the 16 hours before its end, which is what
+      must lie between two Long Rests.
+    when: "long && (game.dawnAt < 0 || game.time - game.dawnAt >= 57600)"
+    do:
+      - call: breakDawn
+        with: { at: game.time }
+
+  - on: time.passed
     doc: Active items run down, lights burn, spread oil burns out, and an item restores Hit Points.
     do:
       - each: running
@@ -826,6 +844,28 @@ reactions:
                         with: { target: bearer, amount: back }
 
 procedures:
+  breakDawn:
+    doc: A dawn comes, and what recharges at it does.
+    params: { at: int }
+    do:
+      - set: { game.dawnAt: at }
+      - emit: dawn.broke
+      - each: it
+        in: all.item
+        do:
+          - set: { it.seizedSince: false }
+          - if: "it.recharge == 'dawn'"
+            then:
+              - set: { it.used: false }
+          - if: "it.chargesMax > 0 && it.charges < it.chargesMax && !it.mundane && (it.regainDice > 0 || it.regainFlat > 0)"
+            then:
+              - let: { back: it.regainFlat }
+              - if: "it.regainDice > 0"
+                then:
+                  - roll: { as: rolled, n: it.regainDice, d: it.regainDie }
+                  - let: { back: "back + rolled" }
+              - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
+
   handOver:
     doc: Pays for letting go of a weapon or an item a creature has, and says which it is.
     params: { who: creature, thing: string }
@@ -2432,26 +2472,11 @@ intents:
               - destroy: over
 
   dawn:
-    doc: The next dawn comes, and what recharges at it does.
+    doc: The GM has the next dawn come, before a day or a Long Rest has brought it.
     actor: creature
     effects:
-      - emit: dawn.broke
-        with: { creature: actor }
-      - each: it
-        in: all.item
-        do:
-          - set: { it.seizedSince: false }
-          - if: "it.recharge == 'dawn'"
-            then:
-              - set: { it.used: false }
-          - if: "it.chargesMax > 0 && it.charges < it.chargesMax && !it.mundane && (it.regainDice > 0 || it.regainFlat > 0)"
-            then:
-              - let: { back: it.regainFlat }
-              - if: "it.regainDice > 0"
-                then:
-                  - roll: { as: rolled, n: it.regainDice, d: it.regainDie }
-                  - let: { back: "back + rolled" }
-              - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
+      - call: breakDawn
+        with: { at: game.time }
 
   commandWeapon:
     doc: A Bonus Action starts the magic of a weapon in hand, or ends it, for one attuned to it.
