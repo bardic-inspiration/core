@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const blade = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: 'weapon', fields: { name: id, die: 8, damageType: 'slashing', ...more } });
@@ -91,5 +91,56 @@ describe('a Sword of Wounding', () => {
     strike(match, 'sword-of-wounding');
     expect(value(match, 'b', 'effects.filter(e, e.wounding).map(e, e.timeLeft)')).toEqual([3600]);
     expect(value(match, 'b', 'effects.filter(e, e.wounding).map(e, e.magical)')).toEqual([true]);
+  });
+});
+
+describe('a Staff of Withering', () => {
+  const STAFF = 'staff-of-withering-as-weapon';
+  /** `a` with the staff in hand, which it is attuned to unless said otherwise, and what it does with its hits. */
+  const staffed = (rolls: number[], a: Record<string, unknown> = {}, item: Record<string, unknown> = {}) =>
+    table([{ id: 'a', wields: [STAFF], fields: { attuned: ['staff-of-withering'], attacksPerAction: 2, ...a } }, { id: 'b', fields: { hitDice: 20 } }], {
+      entities: [{ from: STAFF }, { id: 'staff-of-withering', from: 'staff-of-withering', fields: item }], links: [{ rel: 'holds', from: 'a', to: 'staff-of-withering' }], rolls,
+    });
+  const hit = (match: Match, answer?: string) => {
+    choose(match, 'a', 'attack', { target: 'b', weapon: STAFF });
+    match.advance();
+    if (answer) act(match, 'a', answer);
+  };
+  const charges = (match: Match) => match.state.entities['staff-of-withering']!.fields.charges;
+  const withered = (match: Match) => value(match, 'b', 'effects.filter(e, e.withered).map(e, e.timeLeft)');
+
+  it('spends a charge on a hit, if its wielder says so, for 2d10 Necrotic and a DC 15 Constitution save', () => {
+    const match = staffed([15, 1, 4, 5, 2, 15, 1]);
+    hit(match, 'wither');
+    expect([lost(match), charges(match), withered(match)]).toEqual([1 + 3 + 9, 2, [3600]]);
+    expect(signals(match, 'save.rolled').at(-1)).toMatchObject({ ability: 'con', dc: 15 });
+    hit(match, 'holdCharge');
+    expect([lost(match), charges(match)]).toEqual([13 + 4, 2]);
+  });
+
+  it('gives Disadvantage on Strength and Constitution checks and saves alone', () => {
+    const match = staffed([15, 1, 4, 5, 2]);
+    hit(match, 'wither');
+    const dice = (intent: string, params: Record<string, unknown>) => {
+      const before = d20s(match);
+      rule(match, 'b', intent, params);
+      rollSaves(match);
+      return d20s(match) - before;
+    };
+    expect(['str', 'dex', 'con'].map((ability) => dice('abilityCheck', { ability }))).toEqual([2, 1, 2]);
+    expect(dice('endureCold', { dc: 10 })).toBe(2);
+  });
+
+  it('is a magic Quarterstaff to anyone, and does no more for one not attuned, or with no charge', () => {
+    for (const match of [staffed([15, 1], { attuned: [] }), staffed([15, 1], {}, { charges: 0 })]) {
+      hit(match);
+      expect([lost(match), match.request().options.some((o) => o.intent === 'wither')]).toEqual([4, false]);
+    }
+  });
+
+  it('regains 1d3 charges at dawn', () => {
+    const match = staffed([2], {}, { charges: 0 });
+    rule(match, 'a', 'dawn');
+    expect(charges(match)).toBe(2);
   });
 });

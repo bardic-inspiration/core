@@ -229,12 +229,6 @@ describe('attacks', () => {
     act(match, 'a', 'cast', { spell: 's' });
     expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
   });
-
-  it('weakens Strength and Constitution after a failed save against a Staff of Withering', () => {
-    const match = bearing([], {}, {}, { rolls: [15, 3, 1] }, ['staff-of-withering']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'staff-of-withering' });
-    expect(Object.values(match.state.entities).some((e: any) => e.fields.withered)).toBe(true);
-  });
 });
 
 describe('spells and bonds', () => {

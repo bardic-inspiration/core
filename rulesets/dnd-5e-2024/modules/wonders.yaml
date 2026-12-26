@@ -136,16 +136,43 @@ reactions:
                   as: wound
                   fields: { source: attacker, timeLeft: 3600, wounding: true, ends: "'saveAtTurnEnd'", save: "'con'", dc: 15 }
               - link: { rel: affects, from: wound, to: target }
-      - if: "!target.defeated && 'withering' in weapon.wonders"
-        then:
-          - set: { game.saveMagic: true, game.saveBy: attacker.id }
-          - call: savingThrow
-            with: { creature: target, ability: "'con'", dc: "15" }
-            as: { held: saved }
-          - if: "!held"
+
+  - on: blow.landed
+    doc: A Staff of Withering's charge, which its wielder may spend on a hit.
+    when: "form == 'weapon' && attacker.holds.size() > 0"
+    do:
+      - each: staff
+        in: "attacker.activeItems.filter(i, 'withering' in i.wonders && i.charges > 0 && i.doubles.exists(d, d.id == using))"
+        do:
+          - observe: { to: attacker, report: withering, key: staff.id, with: { who: target.id, charges: staff.charges } }
+          - prompt:
+              agent: attacker
+              offer: [withering]
+              as: { chose: spend }
+              default: { spend: false }
+          - withdraw: { to: attacker, report: withering, key: staff.id }
+          - if: chose
             then:
-              - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, withered: true } }
-              - link: { rel: affects, from: mark, to: target }
+              - roll: { as: rot, n: "critical ? 4 : 2", d: 10 }
+              - call: spendCharges
+                with: { who: attacker, item: staff, count: 1 }
+              - set: { game.sameHit: true, game.critical: critical }
+              - call: harm
+                with: { by: attacker, target: target, amount: rot, damageType: "'necrotic'" }
+              - if: "!target.defeated"
+                then:
+                  - set: { game.saveMagic: true, game.saveBy: attacker.id }
+                  - call: savingThrow
+                    with: { creature: target, ability: "'con'", dc: 15 }
+                    as: { held: saved }
+                  - if: "!held"
+                    then:
+                      - each: old
+                        in: "target.effects.filter(e, e.withered)"
+                        do:
+                          - destroy: old
+                      - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, withered: true } }
+                      - link: { rel: affects, from: mark, to: target }
 
   - on: d20.prepare
     doc: What withers a creature, and the aura of a Holy Avenger.
@@ -195,6 +222,20 @@ reactions:
                   with: { item: thing.id, levels: "[1, 2, 3].filter(l, string(l) in who.slotsSpent && who.slotsSpent[string(l)] > 0)" }
 
 intents:
+  wither:
+    doc: Expend a charge of the staff that has just hit.
+    actor: creature
+    returns: { spend: bool }
+    effects:
+      - let: { spend: true }
+
+  holdCharge:
+    doc: Hit with the staff as with any Quarterstaff.
+    actor: creature
+    returns: { spend: bool }
+    effects:
+      - let: { spend: false }
+
   swearEnemy:
     doc: Name the sworn enemy of the Oathbow it wields, as it may while no sworn enemy of its own lives.
     actor: creature
@@ -230,8 +271,13 @@ intents:
         with: { who: actor }
 
 reports:
+  # Whom a Staff of Withering has hit, told before its wielder is asked.
+  withering:
+    recall: false
+    fields: { who: string, charges: int }
   oaths: { fields: { free: bool } }
   pearls: { fields: { item: string, levels: list<int> } }
 
 menus:
   turn: [swearEnemy, drawPearl]
+  withering: [wither, holdCharge]
