@@ -382,6 +382,33 @@ describe('Fleet Step', () => {
   });
 });
 
+describe('Fleet Step, "immediately"', () => {
+  it('is lost with a step after the Bonus Action, and waits for the strike it gives', () => {
+    const match = pair(11, {});
+    act(match, 'a', 'bonusStrike');
+    expect(offers(match)).toContain('windDash');
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 1, z: 0 } });
+    expect(offers(match)).not.toContain('windDash');
+  });
+
+  it('comes from level 11, for an Open Hand', () => {
+    const match = pair(10, {});
+    act(match, 'a', 'bonusStrike');
+    expect(offers(match)).not.toContain('windDash');
+  });
+});
+
+describe('Self-Restoration and food', () => {
+  it('goes without food and drink and gains no Exhaustion', () => {
+    const starved = (level: number) => {
+      const match = pair(level, {});
+      for (let day = 0; day < 6; day++) rule(match, 'a', 'endDay', { water: 0, food: 0 });
+      return fields(match, 'a').exhaustion;
+    };
+    expect([starved(9), starved(10)]).toEqual([6, 0]);
+  });
+});
+
 describe('Quivering Palm', () => {
   const started = () => {
     // Hit and damage, then no Force and no Stunning Strike.
