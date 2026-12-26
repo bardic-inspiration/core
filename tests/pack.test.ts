@@ -188,17 +188,28 @@ describe('behaviors', () => {
   });
 
   it('has the defender advance, but not far from the ally it guards', () => {
-    const match = new Match(registry, shipped, 1);
-    turnOf(match, 'guard');
-    // The acolyte, at 5,8, has the fewest hit points. The guard starts 10 feet from it.
-    const score = (to: { x: number; y: number; z: number }) => {
-      const { decision, scores } = best(match, 'defender');
-      return scores[decision.options.findIndex((option) => option.intent === 'move' && JSON.stringify(option.params.to) === JSON.stringify(to))];
+    /** The guard's turn, 10 feet from the acolyte at 5,8 and from the tough at 7,6, and what it scores a step there. */
+    const guard = (hurt: boolean) => {
+      const match = new Match(registry, arranged({}, (doc) => {
+        if (hurt) Object.assign(doc.entities.find((one: { id: string }) => one.id === 'acolyte').fields, { hp: 1 });
+      }), 1);
+      turnOf(match, 'guard');
+      const score = (to: { x: number; y: number; z: number }) => {
+        const { decision, scores } = best(match, 'defender');
+        return scores[decision.options.findIndex((option) => option.intent === 'move' && JSON.stringify(option.params.to) === JSON.stringify(to))];
+      };
+      return { match, score };
     };
+    // The acolyte is Bloodied, so it is the one to stay by.
+    const { match, score } = guard(true);
     expect(score({ x: 8, y: 8, z: 0 })).toBeGreaterThan(0); // 15 feet away: fine
     take(match, 'move', { to: { x: 8, y: 8, z: 0 } });
     expect(score({ x: 9, y: 8, z: 0 })).toBe(0); // 20 feet away: the goal holds it back
     expect(score({ x: 8, y: 7, z: 0 })).not.toBeGreaterThan(0);
+    // With nobody Bloodied it stays by the nearest, the tough, which is 10 feet from there.
+    const unhurt = guard(false);
+    take(unhurt.match, 'move', { to: { x: 8, y: 8, z: 0 } });
+    expect(unhurt.score({ x: 9, y: 8, z: 0 })).toBeGreaterThan(0);
   });
 
   it('has the pack go for whoever is down', () => {
