@@ -1,5 +1,429 @@
-# Empty: #241 fills it.
+# The Rogue, levels 1 to 20, with its Thief subclass (docs/rulesets/dnd-5e-2024/rogue.md). A creature has a feature by
+# its level here, so one with no level in the class is looked at no further.
 format: 4
 module: { id: rogue, title: Rogue }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, combat, characters, equipment, item-spells]
+
+enums:
+  className: [rogue]
+  classFeature: [strokeOfLuck]
+  rogueSubclass: [none, thief]
+  rogueKit: [arms, coins]
+  # What a Sneak Attack can be made to do, paid for in its dice.
+  cunning: [none, poison, trip, withdraw, stealth, daze, knockOut, obscure]
+
+tables:
+  cunningCost: { poison: 1, trip: 1, withdraw: 1, stealth: 1, daze: 2, knockOut: 6, obscure: 3 }
+
+kinds:
+  creature:
+    fields:
+      # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
+      rogueLevel: { type: int, default: 0 }
+      rogueSubclass: { type: rogueSubclass, default: none }
+      rogueQuick: { type: bool, default: false }
+      # Play writes these.
+      rogueMoved: { type: bool, default: false, carry: true, doc: It has moved on this turn of its own. }
+      rogueStrikes: { type: "list<cunning>", default: [], carry: true, doc: The effects its Sneak Attack has paid for and not yet done. }
+      rogueCloak: { type: int, default: 0, carry: true, doc: "The DC to find it, where it attacked while hidden." }
+    derived:
+      classLevels: { sources: { rogue: "c == 'rogue' ? self.rogueLevel : 0" } }
+      classHitDie: { sources: { rogue: "c == 'rogue' ? 8 : 0" } }
+      classPrimary: { sources: { rogue: "c == 'rogue' && self.ability['dex'] >= 13" } }
+      martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light']" } }
+      masteryMax: { sources: { rogue: "c == 'rogue' && self.rogueLevel > 0 ? 2 : 0" } }
+      masterySwaps: { sources: { rogue: "c == 'rogue' ? 99 : 0" } }
+      # Sneak Attack, and what comes after an attack: Cunning Strike.
+      addsToHits: { sources: { rogue: "self.rogueLevel > 0" } }
+      followsAttacks: { sources: { rogue: "self.rogueLevel >= 5" } }
+      # Cunning Action, and a Thief's Fast Hands.
+      bonusActs: { sources: { rogue: "self.rogueLevel >= 2" } }
+      bonusTakes:
+        sources:
+          rogueCunning: "self.rogueLevel >= 2 && k in ['dash', 'disengage', 'hide']"
+          rogueHands: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 && k in ['utilize', 'magicItem']"
+      # Uncanny Dodge, Evasion, Elusive.
+      bracesHits: { sources: { rogue: "self.rogueLevel >= 5 && self.reaction > 0" } }
+      evades: { sources: { rogueEvasion: "a == 'dex' && self.rogueLevel >= 7" } }
+      foilsAdvantage: { sources: { rogue: "self.rogueLevel >= 18 && !self.incapacitated" } }
+      featureUses: { sources: { rogue: "f == 'strokeOfLuck' && self.rogueLevel >= 20 ? 1 : 0" } }
+      shortRestUses: { sources: { rogue: "f == 'strokeOfLuck' && self.rogueLevel >= 20 ? 1 : 0" } }
+      # A Thief's Second-Story Work: a Climb Speed, and jumps by Dexterity.
+      curClimb: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? self.curSpeed : 0" } }
+      longJump: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? self.curAbility['dex'] : 0" } }
+      longStanding: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? floorDiv(self.curAbility['dex'], 2) : 0" } }
+      highJump: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? 3 + self.mod['dex'] : 0" } }
+      highStanding: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? floorDiv(3 + self.mod['dex'], 2) : 0" } }
+      # Use Magic Device, and Thief's Reflexes.
+      attuneMax: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13 ? 4 : 0" } }
+      savesCharges: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13" } }
+      readsScrolls: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13" } }
+      secondTurn: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 17 && game.round == 1 ? 10 : -1" } }
+  effect:
+    fields:
+      rogueSneak: { type: bool, default: false, carry: true, doc: Its bearer has dealt Sneak Attack damage this turn. }
+      rogueAim: { type: bool, default: false, carry: true, doc: Its bearer's next attack roll has Advantage. }
+      rogueKnockOut: { type: bool, default: false, carry: true, doc: It ends when its bearer takes damage. }
+      rogueUnseen: { type: bool, default: false, carry: true, doc: A hiding that lasts past the turn only behind cover. }
+
+reports:
+  # What Steady Aim asks, told a Rogue with what it is told of itself.
+  rogue:
+    recall: false
+    fields: { aim: bool }
+  # The Cunning Strike effects a Sneak Attack can still pay for, told while it is asked.
+  rogueStrike:
+    recall: false
+    fields: { from: "list<cunning>", dice: int }
+  # A D20 Test that has failed, told while Stroke of Luck is asked.
+  rogueLuck:
+    recall: false
+    fields: { total: int }
+
+reactions:
+  - on: class.gained
+    doc: A level of Rogue. The level is set first, then what that level brings.
+    when: "cls == 'rogue'"
+    do:
+      - set: { creature.rogueLevel: level }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['dex', 'int']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+      - if: "level == 1"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light']" }
+          - call: grantTools
+            with: { creature: creature, tools: "['thieves']" }
+          - if: "creature.rogueQuick"
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "first ? ['stealth', 'sleightOfHand', 'perception', 'acrobatics'] : ['stealth']" }
+              - set: { creature.expertise: "creature.expertise + ['stealth', 'sleightOfHand'].filter(s, s in creature.skills && !(s in creature.expertise))" }
+            else:
+              - call: chooseSkills
+                with:
+                  creature: creature
+                  from: "['acrobatics', 'athletics', 'deception', 'insight', 'intimidation', 'investigation', 'perception', 'persuasion', 'sleightOfHand', 'stealth']"
+                  count: "first ? 4 : 1"
+              - call: chooseExpertise
+                with: { creature: creature, from: "creature.skills", count: 2 }
+          - call: grantLanguage
+            with: { creature: creature, language: "'thievesCant'" }
+          - if: "!creature.rogueQuick"
+            then:
+              - call: chooseLanguages
+                with: { creature: creature, count: 1, rare: true }
+      - if: "level == 1 && first"
+        then:
+          - if: "creature.rogueQuick"
+            then:
+              - call: rogueKit
+                with: { creature: creature, coins: false }
+            else:
+              - prompt: { agent: creature, offer: [rogueKit] }
+          - call: shop
+            with: { creature: creature }
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'rogue'" }
+      - if: "level == 3"
+        then:
+          - if: "creature.rogueQuick"
+            then:
+              - set: { creature.rogueSubclass: "'thief'" }
+            else:
+              - prompt: { agent: creature, offer: [rogueArchetype] }
+      - if: "level == 6"
+        then:
+          - if: "creature.rogueQuick"
+            then:
+              - set: { creature.expertise: "creature.expertise + ['perception', 'acrobatics'].filter(s, s in creature.skills && !(s in creature.expertise))" }
+            else:
+              - call: chooseExpertise
+                with: { creature: creature, from: "creature.skills", count: 2 }
+      - if: "level == 15"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['wis', 'cha']" }
+      - if: "level in [4, 8, 10, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: creature.told
+    when: "who.rogueLevel >= 3"
+    do:
+      - observe: { to: who, report: rogue, key: "'rogue'", with: { aim: "!who.rogueMoved" } }
+  - on: turn.start
+    when: "actor.rogueMoved"
+    do:
+      - set: { actor.rogueMoved: false }
+  - on: creature.entered
+    when: "creature.rogueLevel >= 3 && creature.acting"
+    do:
+      - set: { creature.rogueMoved: true }
+
+  # Steady Aim's Advantage, and what a Rogue was before an attack gave it away.
+  - on: attack.prepare
+    when: "attacker.rogueLevel >= 3"
+    do:
+      - set: { attacker.rogueCloak: "attacker.effects.filter(e, e.hiding).map(e, e.dc).size() > 0 ? attacker.effects.filter(e, e.hiding).map(e, e.dc).max() : 0" }
+      - each: aim
+        in: "attacker.effects.filter(e, e.rogueAim)"
+        do:
+          - let: { advantage: true }
+          - destroy: aim
+
+  # Sneak Attack: once a turn, with a Finesse or Ranged weapon, on Advantage, or with an ally by and no Disadvantage.
+  # Cunning Strike's dice come out before the roll.
+  - on: blow.dealing
+    when: >-
+      attacker.rogueLevel > 0 && form == 'weapon' && !attacker.effects.exists(e, e.rogueSneak)
+        && all.weapon.exists(w, w.id == using && (w.ranged || 'finesse' in w.properties))
+        && (edge > 0 || (edge == 0 && all.creature.exists(c, c.id != attacker.id && allied(c, attacker) && c.able && atFeet(c, target, 5))))
+    do:
+      - create: { kind: effect, as: spent, fields: { source: attacker, ends: "'turnEnd'", rogueSneak: true } }
+      - link: { rel: affects, from: spent, to: attacker }
+      - let: { dice: "floorDiv(attacker.rogueLevel + 1, 2)", picked: "attacker.rogueStrikes.filter(s, false)", more: "attacker.rogueLevel >= 5" }
+      - while: "more && picked.size() < (attacker.rogueLevel >= 11 ? 2 : 1)"
+        do:
+          - let:
+              open: >-
+                ['poison', 'trip', 'withdraw', 'stealth', 'daze', 'knockOut', 'obscure'].filter(s,
+                  !(s in picked) && tables.cunningCost[s] <= dice
+                    && (s != 'poison' || attacker.holds.exists(i, i.tool == 'poisoners'))
+                    && (s != 'trip' || tables.sizeRank[target.curSize] <= tables.sizeRank['large'])
+                    && (s != 'stealth' || (attacker.rogueSubclass == 'thief' && attacker.rogueLevel >= 9 && attacker.rogueCloak > 0))
+                    && (!(s in ['daze', 'knockOut', 'obscure']) || attacker.rogueLevel >= 14))
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: attacker, report: rogueStrike, key: "'strike'", with: { from: "['none'] + open", dice: dice } }
+              - prompt:
+                  agent: attacker
+                  offer: [cunningStrike]
+                  as: { chose: picked }
+                  default: { picked: "'none'" }
+              - withdraw: { to: attacker, report: rogueStrike, key: "'strike'" }
+              - let: { more: "chose != 'none'" }
+              - if: more
+                then:
+                  - let: { picked: "picked + [chose]", dice: "dice - tables.cunningCost[chose]" }
+      - set: { attacker.rogueStrikes: picked }
+      - if: "dice > 0"
+        then:
+          - roll: { as: sneak, n: "critical ? 2 * dice : dice", d: 6 }
+          - let: { amount: "amount + sneak" }
+
+  # What was paid for happens once the attack's damage is dealt.
+  - on: attack.over
+    when: "attacker.rogueLevel >= 5"
+    do:
+      - let: { picked: attacker.rogueStrikes, dc: "8 + attacker.mod['dex'] + attacker.pb", cloak: attacker.rogueCloak }
+      - set: { attacker.rogueStrikes: "[]", attacker.rogueCloak: 0 }
+      - each: strike
+        in: picked
+        do:
+          - if: "strike == 'withdraw'"
+            then:
+              - call: moveUpTo
+                with: { who: attacker, feet: "floorDiv(attacker.pace, 2)", modes: "[]", provokes: false, toward: "''" }
+          - if: "strike == 'stealth' && cloak > 0 && !attacker.hidden"
+            then:
+              - create: { kind: effect, as: shroud, fields: { condition: "'invisible'", source: attacker, hiding: true, dc: cloak, rogueUnseen: true } }
+              - link: { rel: affects, from: shroud, to: attacker }
+          - if: "strike in ['poison', 'trip', 'daze', 'knockOut', 'obscure'] && !target.defeated"
+            then:
+              - call: cunningEffect
+                with: { attacker: attacker, target: target, strike: strike, dc: dc }
+
+  # Supreme Sneak: the hiding stays only for one that ends the turn behind cover.
+  - on: turn.end
+    do:
+      - each: shroud
+        in: "all.effect.filter(e, e.rogueUnseen)"
+        do:
+          - each: who
+            in: "shroud.affects"
+            do:
+              - if: "all.creature.all(e, e.side == who.side || !e.able || coverFrom(e.pos, e.takes, who.pos, who.takes, [], []) >= 2)"
+                then:
+                  - set: { shroud.rogueUnseen: false }
+                else:
+                  - destroy: shroud
+
+  - on: blow.bracing
+    doc: Uncanny Dodge.
+    when: "target.rogueLevel >= 5 && target.able && target.reaction > 0 && sees(target, attacker)"
+    do:
+      - prompt: { agent: target, offer: [uncannyDodge, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1" }
+          - let: { halved: true }
+
+  - on: wound.taken
+    doc: A Knock Out ends with any damage.
+    do:
+      - each: blackout
+        in: "target.effects.filter(e, e.rogueKnockOut)"
+        do:
+          - destroy: blackout
+
+  - on: d20.rolled
+    doc: "Reliable Talent: a d20 of 9 or lower is a 10 on a check that uses a proficiency."
+    when: >-
+      test == 'check' && roller.rogueLevel >= 7
+        && skills.exists(s, roller.ownSkills.exists(k, string(k) == string(s)))
+    do:
+      - let: { first: "max(first, 10)", second: "mode == 0 ? second : max(second, 10)" }
+
+  - on: d20.rolled
+    doc: "Stroke of Luck: a failed D20 Test turns into a 20."
+    when: >-
+      roller.rogueLevel >= 20 && !('strokeOfLuck' in roller.usesSpent && roller.usesSpent['strokeOfLuck'] > 0)
+        && !passes(test, mode, first, second, bonus, dc)
+    do:
+      - observe: { to: roller, report: rogueLuck, key: "'luck'", with: { total: "standing(mode, first, second, bonus)" } }
+      - prompt: { agent: roller, offer: [strokeOfLuck, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - withdraw: { to: roller, report: rogueLuck, key: "'luck'" }
+      - if: chose
+        then:
+          - call: spendFeature
+            with: { creature: roller, feature: "'strokeOfLuck'" }
+          - let: { first: 20, second: "mode == 0 ? second : 20" }
+
+  - on: charges.spending
+    doc: "Use Magic Device: on a 6 the property works without spending the charges."
+    when: "who.rogueLevel >= 13 && who.rogueSubclass == 'thief'"
+    do:
+      - roll: { as: luck, d: 6 }
+      - if: "luck == 6"
+        then:
+          - let: { count: 0 }
+
+procedures:
+  cunningEffect:
+    doc: One Cunning Strike effect that a saving throw resists.
+    params: { attacker: creature, target: creature, strike: cunning, dc: int }
+    do:
+      - if: "strike in ['poison', 'knockOut']"
+        then:
+          - set: { game.saveAgainst: "strike == 'poison' ? 'poisoned' : 'unconscious'" }
+      - if: "strike == 'trip'"
+        then:
+          - set: { game.saveAgainst: "'prone'" }
+      - if: "strike == 'obscure'"
+        then:
+          - set: { game.saveAgainst: "'blinded'" }
+      - set: { game.saveBy: attacker.id }
+      - call: savingThrow
+        with: { creature: target, ability: "strike in ['trip', 'obscure'] ? 'dex' : 'con'", dc: dc }
+        as: { saved: saved }
+      - if: "!saved"
+        then:
+          - if: "strike == 'trip'"
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - if: "strike == 'obscure' && !target.immuneToCondition['blinded']"
+            then:
+              - call: impose
+                with: { target: target, condition: "'blinded'", source: attacker, ends: "'targetTurnEnd'", lasts: 0, knockedOut: false, asleep: false }
+          - if: "strike == 'daze'"
+            then:
+              - create: { kind: effect, as: daze, fields: { source: attacker, ends: "'targetTurnEnd'", oneDeed: true } }
+              - link: { rel: affects, from: daze, to: target }
+          - if: "strike == 'poison' && !target.immuneToCondition['poisoned']"
+            then:
+              - create: { kind: effect, as: venom, fields: { condition: "'poisoned'", source: attacker, ends: "'saveAtTurnEnd'", save: "'con'", dc: dc, timeLeft: 60 } }
+              - link: { rel: affects, from: venom, to: target }
+              - emit: condition.gained
+                with: { target: target, condition: "'poisoned'" }
+          - if: "strike == 'knockOut' && !target.immuneToCondition['unconscious']"
+            then:
+              - create: { kind: effect, as: blackout, fields: { condition: "'unconscious'", source: attacker, ends: "'saveAtTurnEnd'", save: "'con'", dc: dc, timeLeft: 60, rogueKnockOut: true } }
+              - link: { rel: affects, from: blackout, to: target }
+              - emit: condition.gained
+                with: { target: target, condition: "'unconscious'" }
+
+  rogueKit:
+    doc: The Rogue's starting equipment, or its coins.
+    params: { creature: creature, coins: bool }
+    do:
+      - if: coins
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 100 }
+        else:
+          - call: grantGear
+            with: { creature: creature, weapons: "['dagger', 'dagger', 'shortsword', 'shortbow']", armor: "['leather']", gold: 8 }
+          - set: { "creature.ammo['arrow']": "creature.ammo['arrow'] + 20" }
+          - call: grantItems
+            with: { creature: creature, items: "['thieves-tools', 'quiver', 'burglars-pack']" }
+
+intents:
+  rogueKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: rogueKit, in: "['arms', 'coins']" }
+    effects:
+      - call: rogueKit
+        with: { creature: actor, coins: "kit == 'coins'" }
+  rogueArchetype:
+    doc: The subclass, taken at level 3.
+    actor: creature
+    params:
+      subclass: { type: rogueSubclass, in: "['thief']" }
+    effects:
+      - set: { actor.rogueSubclass: subclass }
+  quickRogue:
+    doc: A level of Rogue with its choices made, a Thief with Expertise in Stealth and Sleight of Hand.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'rogue')"
+    effects:
+      - set: { actor.rogueQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'rogue'" }
+  steadyAim:
+    doc: Advantage on the next attack roll of this turn, for a Bonus Action and the rest of its movement.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.rogue.exists(r, r.fields.aim)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - create: { kind: effect, as: aim, fields: { source: actor, ends: "'turnEnd'", rogueAim: true } }
+      - link: { rel: affects, from: aim, to: actor }
+      - create: { kind: effect, as: rooted, fields: { source: actor, ends: "'turnEnd'", stops: true } }
+      - link: { rel: affects, from: rooted, to: actor }
+      - call: refresh
+        with: { who: actor }
+  cunningStrike:
+    doc: The Cunning Strike effect a Sneak Attack pays for, or none.
+    actor: creature
+    params:
+      effect: { type: cunning, in: "reports.rogueStrike[0].fields.from" }
+    returns: { picked: cunning }
+    effects:
+      - let: { picked: effect }
+  uncannyDodge:
+    doc: Halve the attack's damage, for a Reaction.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  strokeOfLuck:
+    doc: Turn the roll into a 20.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+
+menus:
+  levelStart: [quickRogue]
+  turn: [steadyAim]
