@@ -114,16 +114,16 @@ entries:
     fields: { classes: [bard, cleric, wizard], name: Glyph of Warding, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, material: true, component: true, consumesComponent: true, castSeconds: 3600, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, options: [glyph-explosive-rune, glyph-spell] }
   glyph-explosive-rune:
     kind: spell
-    fields: { name: Glyph of Warding (explosive rune), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, damageTypes: [acid, cold, fire, lightning, thunder], bursts: glyph-burst }
+    fields: { name: Glyph of Warding (explosive rune), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, damageTypes: [acid, cold, fire, lightning, thunder], bursts: glyph-burst, springs: true }
   glyph-burst:
     kind: spell
     fields: { name: Explosive rune, level: 3, form: area, shape: sphere, size: 20, save: dex, dice: 5, die: 8, dicePerLevel: 1, half: true }
   glyph-spell:
     kind: spell
-    fields: { name: Glyph of Warding (spell glyph), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, stores: true }
+    fields: { name: Glyph of Warding (spell glyph), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, stores: true, springs: true }
   guardian-of-faith:
     kind: spell
-    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, damageType: radiant, guardDamage: 20, guardPool: 60 }
+    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, flat: 20, half: true, damageType: radiant, guardDamage: 20, guardPool: 60 }
   gust-of-wind:
     kind: spell
     fields: { classes: [druid, ranger, sorcerer, wizard], name: Gust of Wind, level: 2, school: evocation, form: area, reach: self, shape: line, size: 60, width: 10, material: true, concentration: true, lasts: 60, save: str, push: 15, triggers: [endTurn], noCover: true, gusts: true }

@@ -640,6 +640,11 @@ describe('Guardian of Faith', () => {
     expect([lost(match, 'b'), works(match)[0].dealt]).toEqual([20, 20]);
     expect(match.request().options.filter((o) => o.intent === 'move').map((o) => o.params.to)).not.toContainEqual(at);
   });
+  it('deals half on a successful save', () => {
+    const match = guard([20]);
+    endTurn(match, 'a');
+    expect([lost(match, 'b'), works(match)[0].dealt]).toEqual([10, 10]);
+  });
   it('is gone once it has dealt 60 damage', () => {
     const match = guard([1, 1, 1], [9, 2], { fields: { hitDice: 30 } });
     for (const _ of [1, 2, 3]) {

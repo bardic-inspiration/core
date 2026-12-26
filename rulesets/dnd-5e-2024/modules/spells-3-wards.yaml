@@ -37,6 +37,8 @@ kinds:
       warded: { type: list<creatureType>, default: [], doc: The creature types it wards against. }
       favoured: { type: list<creatureType>, default: [], doc: The creature types its further effect is on. }
       dealt: { type: int, default: 0, carry: true, doc: Damage its guardian has dealt. }
+      struck: { type: int, default: 0, carry: true, doc: "The Hit Points and Temporary Hit Points of one its guardian is striking." }
+      sprung: { type: bool, default: false, carry: true, doc: Its glyph has been set off. }
       stored: { type: string, default: "", doc: The id of the spell it holds. }
       storedLevel: { type: int, default: 0 }
 
@@ -412,38 +414,44 @@ reactions:
                   - set: { "caster.slotsSpent[string(at)]": "1 + (string(at) in caster.slotsSpent ? caster.slotsSpent[string(at)] : 0)" }
                 else:
                   - set: { caster.pactSpent: "caster.pactSpent + 1" }
-  # What an area of these does to one it affects. It may end the casting, so this is one reaction, and reads what it
-  # needs of the casting before it does.
+  # What an area of these does to one it affects. Other rules read the casting after this signal, so a glyph ends by
+  # `springs` and the guardian by its damage, once the area is done with them.
   - on: spell.area
-    when: "work.spell.guardDamage > 0 || work.spell.gusts || work.spell.bursts != '' || work.spell.stores"
+    when: "work.spell.guardDamage > 0"
     do:
-      - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
-      - if: "used.guardDamage > 0 || used.gusts"
+      - set: { work.struck: "target.hp + target.tempHp" }
+  - on: spell.aimed
+    when: "spell.guardDamage > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id && w.struck > 0)"
+        do:
+          - set: { work.dealt: "work.dealt + max(0, work.struck - target.hp - target.tempHp)", work.struck: "0" }
+          - if: "work.dealt >= work.spell.guardPool"
+            then:
+              - call: endSpell
+                with: { work: work }
+  - on: spell.area
+    when: "work.spell.gusts"
+    do:
+      - let: { used: work.spell, caster: work.caster }
+      - set: { game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: used.save, dc: caster.spellDc }
+        as: { saved: saved }
+      - set: { game.saveMagic: false }
+      - if: "!saved"
         then:
-          - set: { game.saveMagic: true }
-          - call: savingThrow
-            with: { creature: target, ability: used.save, dc: caster.spellDc }
-            as: { saved: saved }
-          - set: { game.saveMagic: false }
-          - if: "used.gusts && !saved"
-            then:
-              - call: thrust
-                with: { by: caster, target: target, feet: used.push }
-          - if: "used.guardDamage > 0"
-            then:
-              - let: { before: "target.hp + target.tempHp" }
-              - call: harm
-                with: { by: caster, target: target, amount: "saved ? floorDiv(used.guardDamage, 2) : used.guardDamage", damageType: used.damageType }
-              - set: { work.dealt: "work.dealt + before - target.hp - target.tempHp" }
-              - if: "work.dealt >= used.guardPool"
-                then:
-                  - call: endSpell
-                    with: { work: work }
-      # An explosive rune bursts where it was drawn, and ends.
+          - call: thrust
+            with: { by: caster, target: target, feet: used.push }
+  - on: spell.area
+    when: "(work.spell.bursts != '' || work.spell.stores) && !work.sprung"
+    do:
+      - set: { work.sprung: true }
+      - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+      # An explosive rune bursts where it was drawn.
       - if: "used.bursts != ''"
         then:
-          - call: endSpell
-            with: { work: work }
           - each: burst
             in: "all.spell.filter(s, s.id == used.bursts)"
             do:
@@ -452,8 +460,6 @@ reactions:
       # A spell glyph casts what it holds on whoever set it off, with no Concentration.
       - if: "used.stores"
         then:
-          - call: endSpell
-            with: { work: work }
           - each: spell
             in: "all.spell.filter(s, s.id == held)"
             do:
