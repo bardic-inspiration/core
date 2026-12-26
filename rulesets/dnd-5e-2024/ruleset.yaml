@@ -61,6 +61,8 @@ modules:
   - spells-5-great
   - spells-5-wish
 
+  - spells-plain-b
+
   - barbarian
 
   - bard

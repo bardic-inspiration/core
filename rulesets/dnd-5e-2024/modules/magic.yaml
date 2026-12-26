@@ -597,6 +597,8 @@ kinds:
       dice: { type: int, default: 0, public: true }
       die: { type: int, default: 6, public: true }
       dicePerLevel: { type: int, default: 0, public: true }
+      moreDicePerLevel: { type: int, default: 0, public: true, doc: More dice of the second type for each slot level above the spell's. }
+      flatPerLevel: { type: int, default: 0, public: true, doc: Added to the rolls for each slot level above the spell's. }
       flat: { type: int, default: 0, public: true, doc: Added to each roll. }
       addsModifier: { type: bool, default: false, public: true, doc: Adds the caster's spellcasting modifier. }
       damageType: { type: damageType, default: force, public: true }
@@ -1636,7 +1638,7 @@ procedures:
           n: >-
             (spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice)
               + spell.dicePerLevel * max(0, level - spell.level)
-      - let: { total: 0, more: 0 }
+      - let: { total: 0, more: 0, extraDice: "spell.moreDice + spell.moreDicePerLevel * max(0, level - spell.level)" }
       # A rule that rolls its own dice gives back what each came to.
       - let: { own: "range(0)" }
       - if: "n > 0 && spell.ownDice"
@@ -1649,12 +1651,12 @@ procedures:
         then:
           - roll: { as: first, n: "n * times", d: spell.die }
           - let: { total: first }
-      - if: "spell.moreDice > 0 && !caster.shapesSpells"
+      - if: "extraDice > 0 && !caster.shapesSpells"
         then:
-          - roll: { as: second, n: "spell.moreDice * times", d: spell.moreDie }
+          - roll: { as: second, n: "extraDice * times", d: spell.moreDie }
           - let: { more: second }
       # One whose features may change the roll has each die apart.
-      - if: "caster.shapesSpells && (n > 0 || spell.moreDice > 0)"
+      - if: "caster.shapesSpells && (n > 0 || extraDice > 0)"
         then:
           - let: { faces: own, others: "range(0)" }
           - each: i
@@ -1663,7 +1665,7 @@ procedures:
               - roll: { as: face, d: spell.die }
               - let: { faces: "faces + [face]" }
           - each: i
-            in: "range(spell.moreDice * times)"
+            in: "range(extraDice * times)"
             do:
               - roll: { as: face, d: spell.moreDie }
               - let: { others: "others + [face]" }
@@ -1680,6 +1682,7 @@ procedures:
               moreBonus: 0
             as: { kept: dice, besides: moreDice, added: bonus, extra: moreBonus }
           - let: { total: "([added] + kept).sum()", more: "([extra] + besides).sum()" }
+      - let: { total: "total + spell.flatPerLevel * max(0, level - spell.level)" }
 
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
@@ -2111,7 +2114,7 @@ procedures:
                             as: { total: total, second: more }
                           - if: "victim.healsMax"
                             then:
-                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level))" }
+                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level)) + spell.flatPerLevel * max(0, level - spell.level)" }
                           - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                           - if: "spell.form == 'heal'"
                             then:
