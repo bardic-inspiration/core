@@ -1533,7 +1533,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           // A driver's value is as plain as a report's: a seat or a map has no place in an option.
           const item = param.type.k === 'list' ? param.type.of : param.type;
           if (!SCALAR_FIELDS.has(item.k)) {
-            issue('type', `intents.${name}.params.${param.name}`, `a parameter holds a bool, int, number, string, enum, cell, an entity of a public kind, or a list of one of these, not a ${showType(param.type)}`);
+            issue('type', `intents.${name}.params.${param.name}`, `a parameter holds a bool, int, number, string, enum, cell, a list of one of these, or an entity of a public kind, not a ${showType(param.type)}`);
           }
         }
       }
@@ -1548,7 +1548,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         else if (reportSpec.subject === undefined) issue('invalid', `intents.${name}.params.${param.name}.contact`, `the report "${param.contact}" has no subject, so it has no contacts`);
         if (param.range !== undefined) issue('invalid', `intents.${name}.params.${param.name}`, 'a contact parameter cannot have a range');
       }
-      if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
+      // Only what the prompt gives has its value from the start: a list or a contact is chosen in the order written.
+      if (param.source === undefined && param.range === undefined && param.contact === undefined) discreteVars.set(param.name, param.type);
     }
     const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects`, actor: intent.actor, returns: types(intent.returns, `intents.${name}.returns`) };
     for (const returned of spec.returns.keys()) {
@@ -1571,6 +1572,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     for (const param of params) {
       if (param.source === undefined && param.range === undefined) {
         compiledByName.set(param.name, { name: param.name, type: param.type, ...contactOf(param.contact) });
+        discreteVars.set(param.name, param.type);
       } else if (param.source !== undefined && param.range === undefined) {
         const domain = ex(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
         compiledByName.set(param.name, { name: param.name, type: param.type, in: domain, ...contactOf(param.contact) });

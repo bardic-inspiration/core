@@ -403,7 +403,8 @@ intents:
 
 `actor` names the kind of agent that acts the intent, and its effects bind
 that agent as `actor` (and the deciding seat as `seat`). A param with `in` is
-enumerated over that list; later params may depend on earlier ones. A scalar
+enumerated over that list. It may read the params the prompt gives and those
+chosen before it, contacts included, and reading one written after it is refused. A scalar
 param of type `int` or `number` may instead declare `range: { min, max, step? }`
 (declaring both `in` and `range` is refused): `min`, `max`, and `step` read only
 discrete params and evidence; for `int`, `min`, `max`, and `step` (defaulting to
@@ -443,7 +444,7 @@ The closed set. Each effect is one of these.
 | `each: name`, `in`, `do` | Runs once per item. An entity destroyed meanwhile is skipped. |
 | `while: expr`, `do` | Loops. |
 | `prompt: { agent, with, offer, repeat, ifNone, as, default }` | Asks an agent (and its owning seat) to choose among the offered intents; `as` takes what the chosen intent returns ([Returned values](#returned-values)). |
-| `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
+| `done: true` | Ends the nearest prompt that repeats, once the current intent finishes. A prompt that does not repeat is passed over. |
 | `emit: signal`, `with`, `as` | Emits a signal; its reactions run in declaration order; `as` takes what they return. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
 | `observe`, `withdraw` | Tell one agent a report, or take it back ([Reports](#reports)). |
@@ -514,7 +515,11 @@ syntactic static checks on a ruleset:
   directly in `flow`, in `reactions`, in an intent never offered by any
   `repeat: true` prompt, and in a procedure reachable from `flow`, a reaction,
   or an intent never offered by a `repeat: true` prompt without passing through
-  such an intent.
+  such an intent. It is also refused where the flow leads to it, by calls, signals
+  and prompts that do not repeat, with no `repeat: true` prompt on the way: an
+  intent offered both ways may not hold it unless each prompt that asks once is
+  itself inside a repeating one. A referee can still rule such an intent where
+  nothing repeats, and the `done` is then a `RuleError` (`not-allowed`).
 - **Unconditional recursion.** Any cycle across `procedure -> call -> procedure`,
   `signal -> reaction (without when) -> emit -> signal`, or mixed
   `procedure <-> signal` edges with no branching construct (`if`, `while`,
