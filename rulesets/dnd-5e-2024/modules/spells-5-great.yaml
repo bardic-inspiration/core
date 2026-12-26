@@ -1,0 +1,655 @@
+# The high spells from Shocking Grasp to Zone of Truth with rules that go on over turns: Storm of Vengeance, Symbol,
+# Time Stop, True Polymorph, Tsunami and Wind Walk.
+format: 4
+module: { id: spells-5-great, title: "Storm of Vengeance, Symbol, Time Stop, True Polymorph, Tsunami and Wind Walk" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, summons, senses, spell-move, spells-5]
+
+globals:
+  stopping: { type: bool, default: false, doc: The turns of a Time Stop are being taken. }
+  storms: { type: int, default: 0, doc: How many storms of vengeance are up. }
+
+kinds:
+  spell:
+    fields:
+      storm: { type: bool, default: false, public: true, doc: A storm that does something new on each of its caster's turns. }
+      symbol: { type: bool, default: false, public: true, doc: "A glyph that, once triggered, fills the area of the entry named for it with `-open`." }
+      fleesFeet: { type: int, default: 0, public: true, doc: One it affects moves at least this far from the area's point on each of its turns. }
+      stopsTime: { type: bool, default: false, public: true }
+      cloud: { type: bool, default: false, public: true, doc: "What it affects is cloud: its only actions are Dash and changing back." }
+      holdsShape: { type: bool, default: false, public: true, doc: The shape lasts though its Temporary Hit Points are gone. }
+      frees: { type: bool, default: false, public: true, doc: "Once it lasts until dispelled, the creature it brought is no one's." }
+
+  creature:
+    fields:
+      stoppedTurns: { type: int, default: 0, carry: true, doc: Turns of a Time Stop left to take. }
+      stoodAt: { type: list<cell>, default: [], carry: true, doc: Where it stood as it stopped time. }
+      heldBack: { type: int, default: 0, carry: true, doc: The Reaction it gets back when time goes on. }
+      inWave: { type: bool, default: false, carry: true, doc: It is in a wall of water. }
+    derived:
+      heldUp: { sources: { wave: "self.inWave" } }
+
+  effect:
+    fields:
+      fleeFrom: { type: list<cell>, default: [], doc: The point it moves away from. }
+      shifting: { type: int, default: 0, carry: true, doc: Seconds until its creature has changed to or from cloud. }
+      solid: { type: bool, default: false, carry: true, doc: Its creature is back in its own form for now. }
+
+  ongoing:
+    fields:
+      stormTurn: { type: int, default: 1, carry: true, doc: Which turn of a storm it is. }
+      front: { type: int, default: 0, carry: true, doc: "How many cells out from its caster a wall of water stands." }
+      heading: { type: list<int>, default: [], doc: "The step, along x and y, it moves away by." }
+      surge: { type: int, default: 0, carry: true, doc: "Its height in feet." }
+      washes: { type: int, default: 0, carry: true, doc: The damage dice it deals on later rounds. }
+
+reports:
+  # That a creature is a cloud, or one that can turn into one.
+  vaporous:
+    recall: false
+    fields: { solid: bool, changing: bool }
+
+functions:
+  under:
+    doc: Whether a creature is under a storm, however high.
+    params: { work: ongoing, at: cell }
+    type: bool
+    value: "max(abs(at.x - work.aim.x), abs(at.y - work.aim.y)) * 5 <= work.spell.size"
+  inWall:
+    doc: Whether a cell is in a wall of water 50 feet thick and 300 long, `front` cells out along `heading`.
+    params: { at: cell, origin: cell, heading: list<int>, front: int, height: int }
+    type: bool
+    value: >-
+      cel.bind(along, (at.x - origin.x) * heading[0] + (at.y - origin.y) * heading[1],
+        cel.bind(across, (at.x - origin.x) * heading[1] - (at.y - origin.y) * heading[0],
+          along >= front && along < front + 10 && abs(across) <= 30 && at.z * 5 < height))
+
+procedures:
+  # ---- Symbol ----
+  strikeSymbol:
+    doc: A triggered glyph affects a creature.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { spell: work.spell, caster: work.caster }
+      - set: { work.hit: "work.hit + [target.id]" }
+      - call: rollDamage
+        with: { caster: caster, spell: spell, level: work.level, times: 1 }
+        as: { total: total, more: more }
+      - call: strikeSave
+        with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+        as: { saved: saved }
+      - emit: spell.aimed
+        with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
+
+  flee:
+    doc: Moves a creature a step at a time away from a point, up to `feet` from it.
+    params: { who: creature, from: cell, feet: int }
+    do:
+      - let: { going: true }
+      - while: "going && who.able && who.movement >= 5 && distance(who.pos, from) < feet"
+        do:
+          - let: { mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')" }
+          - let:
+              steps: >-
+                cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, mode, who.squares, who.digs, who.spider)
+                  && distance(p, from) > distance(who.pos, from)
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
+          - if: "steps.size() == 0"
+            then:
+              - let: { going: false }
+            else:
+              - let: { best: "sortBy(steps, steps.map(p, -distance(p, from))).first()", before: who.pos }
+              - call: step
+                with: { mover: who, mode: mode, to: best }
+              - if: "who.pos == before"
+                then:
+                  - let: { going: false }
+
+  # ---- Storm of Vengeance ----
+  stormOn:
+    doc: What the storm does as its caster's turn starts.
+    params: { work: ongoing }
+    do:
+      - set: { work.stormTurn: "work.stormTurn + 1" }
+      - let: { spell: work.spell, caster: work.caster, turn: work.stormTurn }
+      - let: { below: "all.creature.filter(c, !c.defeated && under(work, c.pos))" }
+      - if: "turn == 2"
+        then:
+          - each: who
+            in: below
+            do:
+              - roll: { as: acid, n: 4, d: 6 }
+              - call: harm
+                with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
+          - each: thing
+            in: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p)))"
+            do:
+              - roll: { as: melt, n: 4, d: 6 }
+              - call: harmThing
+                with: { thing: thing, amount: melt, damageType: "'acid'" }
+      - if: "turn == 3"
+        then:
+          - let: { struck: "[work.id].filter(x, false)", bolts: 0 }
+          - while: "bolts < 6"
+            do:
+              - call: pickMore
+                with: { caster: caster, spell: spell, chosen: struck, distinct: true }
+                as: { next: picked }
+              - if: "next == ''"
+                then:
+                  - let: { bolts: 6 }
+                else:
+                  - let: { struck: "struck + [next]", bolts: "bolts + 1" }
+          - each: hurt
+            in: "all.creature.filter(c, c.id in struck && !c.defeated && under(work, c.pos))"
+            do:
+              - set: { game.saveMagic: true, game.saveBy: caster.id }
+              - call: savingThrow
+                with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
+                as: { saved: saved }
+              - roll: { as: bolt, n: 10, d: 6 }
+              - call: harm
+                with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
+      - if: "turn == 4"
+        then:
+          - each: who
+            in: below
+            do:
+              - roll: { as: hail, n: 2, d: 6 }
+              - call: harm
+                with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
+      - if: "turn == 5"
+        then:
+          - call: freeze
+            with: { work: work }
+      - if: "turn >= 5 && turn <= 10"
+        then:
+          - each: who
+            in: below
+            do:
+              - roll: { as: chill, d: 6 }
+              - call: harm
+                with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
+
+  freeze:
+    doc: The rain makes the ground under the storm Difficult Terrain and Heavily Obscured, until the storm ends.
+    params: { work: ongoing }
+    do:
+      - let: { cells: "zoneCells(work).filter(p, under(work, p))" }
+      - set:
+          work.laid: cells
+          work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
+          work.wasObscure: "cells.map(p, cellAt(p).obscure)"
+          work.wasLight: "cells.map(p, cellAt(p).light)"
+      - each: square
+        in: cells
+        do:
+          - if: "cellAt(square).terrain == 'open'"
+            then:
+              - at: square
+                set: { terrain: "'difficult'" }
+          - at: square
+            set: { obscure: "'heavy'" }
+
+  # ---- Tsunami ----
+  wash:
+    doc: The wall of water moves 50 feet out, striking once each creature in it or in its way, then drops.
+    params: { work: ongoing }
+    do:
+      - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
+      - let: { from: work.front }
+      - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height)).map(c, c.id)" }
+      - set: { work.front: "from + 10" }
+      - let: { at: "from + 10" }
+      - each: who
+        in: "all.creature.filter(c, c.id in carried)"
+        do:
+          - let: { to: "who.pos.offset(way[0] * 10, way[1] * 10, 0)", before: who.pos }
+          - if: "fits(to, who.takes, who.digs) && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(to, who.takes, c.pos, c.takes))"
+            then:
+              - set: { who.pos: to }
+              - emit: creature.entered
+                with: { creature: who, from: before }
+      - each: who
+        in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
+        do:
+          - set: { game.saveMagic: true, game.saveBy: caster.id }
+          - call: savingThrow
+            with: { creature: who, ability: "'str'", dc: caster.spellDc }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - roll: { as: crush, n: 5, d: 10 }
+              - call: harm
+                with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
+      - set: { work.surge: "work.surge - 50", work.washes: "work.washes - 1" }
+      - call: soak
+      - if: "work.surge <= 0"
+        then:
+          - call: endSpell
+            with: { work: work }
+
+  soak:
+    doc: Says who is in a wall of water.
+    do:
+      - each: who
+        in: all.creature
+        do:
+          - set:
+              who.inWave: "all.ongoing.exists(w, w.heading.size() > 0 && w.surge > 0 && inWall(who.pos, w.origin, w.heading, w.front, w.surge))"
+      - call: settle
+
+reactions:
+  # ---- Symbol ----
+  - on: spell.area
+    doc: The first to set a glyph off lights it and fills its sphere with the effect.
+    when: "work.spell.symbol && work.spell.size < 60"
+    do:
+      - each: open
+        in: "all.spell.filter(s, s.id == work.spell.id + '-open')"
+        do:
+          - set: { work.spell: open, work.left: 600, work.hit: "[]" }
+      - create:
+          kind: glow
+          as: light
+          fields: { pos: work.aim, reach: 60 }
+      - each: caught
+        in: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+        do:
+          - call: strikeSymbol
+            with: { work: work, target: caught }
+  - on: spell.ended
+    when: "spell.symbol"
+    do:
+      - each: light
+        in: "all.glow.filter(g, g.pos == work.aim && g.reach == 60)"
+        do:
+          - destroy: light
+  - on: spell.aimed
+    when: "hit && spell.fleesFeet > 0 && !target.defeated"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - each: dread
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+            do:
+              - set: { dread.fleeFrom: "[work.aim]" }
+  - on: turn.start
+    when: "actor.effects.exists(e, e.fleeFrom.size() > 0)"
+    do:
+      - each: dread
+        in: "actor.effects.filter(e, e.fleeFrom.size() > 0)"
+        do:
+          - call: flee
+            with: { who: actor, from: "dread.fleeFrom[0]", feet: "dread.gives[0].fleesFeet" }
+
+  # ---- Storm of Vengeance ----
+  - on: spell.lasting
+    when: "spell.storm"
+    do:
+      - set: { game.storms: "game.storms + 1" }
+  - on: spell.ended
+    when: "spell.storm"
+    do:
+      - set: { game.storms: "max(0, game.storms - 1)" }
+  - on: turn.start
+    when: "game.storms > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.storm && w.caster == actor && w.stormTurn < 10)"
+        do:
+          - call: takeCasting
+            with: { work: work }
+            as: { before: was, numbers: had }
+          - call: stormOn
+            with: { work: work }
+          - call: takeNumbers
+            with: { caster: actor, from: before, numbers: numbers }
+  - on: attack.prepare
+    doc: From the fifth turn no weapon can be shot or thrown under the cloud.
+    when: "game.storms > 0"
+    do:
+      - if: >-
+          ranged && !magical && all.ongoing.exists(w, w.placed && w.spell.storm && w.stormTurn >= 5
+            && (under(w, attacker.pos) || under(w, target.pos)))
+        then:
+          - let: { lost: true }
+
+  # ---- Time Stop ----
+  - on: spell.aimed
+    when: "spell.stopsTime && !game.stopping"
+    do:
+      - roll: { as: turns, d: 4 }
+      - set: { caster.stoppedTurns: "turns + 1", caster.stoodAt: "[caster.pos]" }
+      - each: other
+        in: "all.creature.filter(c, c.id != caster.id)"
+        do:
+          - set: { other.heldBack: other.reaction, other.reaction: 0 }
+  - on: turn.end
+    doc: The turns are taken one after another, and no one else's time passes.
+    when: "actor.stoppedTurns > 0 && !game.stopping"
+    do:
+      - set: { game.stopping: true }
+      - while: "actor.stoppedTurns > 0"
+        do:
+          - set: { actor.stoppedTurns: "actor.stoppedTurns - 1" }
+          - emit: turn.start
+            with: { actor: actor }
+          - if: "actor.able"
+            then:
+              - call: refresh
+                with: { who: actor }
+              - prompt:
+                  agent: actor
+                  offer: [turn]
+                  repeat: true
+          - emit: turn.end
+            with: { actor: actor }
+      - set: { game.stopping: false }
+      - each: other
+        in: "all.creature.filter(c, c.id != actor.id)"
+        do:
+          - set: { other.reaction: other.heldBack }
+  - on: spell.aimed
+    doc: Affecting another creature ends it, as does going 1,000 feet off.
+    when: "caster.stoppedTurns > 0 && target.id != caster.id"
+    do:
+      - set: { caster.stoppedTurns: 0 }
+  - on: damage.landed
+    when: "by.stoppedTurns > 0 && target.id != by.id"
+    do:
+      - set: { by.stoppedTurns: 0 }
+  - on: attack.rolled
+    when: "attacker.stoppedTurns > 0"
+    do:
+      - set: { attacker.stoppedTurns: 0 }
+  - on: creature.entered
+    when: "creature.stoppedTurns > 0 && creature.stoodAt.size() > 0"
+    do:
+      - if: "distance(creature.pos, creature.stoodAt[0]) > 1000"
+        then:
+          - set: { creature.stoppedTurns: 0 }
+
+  # ---- True Polymorph ----
+  - on: spell.aimed
+    when: "spell.holdsShape && target.shaped"
+    do:
+      - each: worn
+        in: target.wears
+        do:
+          - set: { worn.holds: "true" }
+  - on: hp.empty
+    doc: The change ends when its subject dies.
+    when: "target.shaped"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.holdsShape && w.changes.exists(s, s == target.wears[0]))"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.frees && !w.concentration && w.left == 0)"
+        do:
+          - each: made
+            in: work.raises
+            do:
+              - set: { made.side: "'uncontrolled'" }
+
+  # ---- Tsunami ----
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.heading.size() > 0 && w.caster == actor && w.surge > 0)"
+        do:
+          - call: takeCasting
+            with: { work: work }
+            as: { before: was, numbers: had }
+          - call: wash
+            with: { work: work }
+          - call: takeNumbers
+            with: { caster: actor, from: before, numbers: numbers }
+  - on: creature.stepping
+    doc: One caught in the water moves only by swimming, and by strength against each wave it is in.
+    when: "mover.inWave"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.heading.size() > 0 && w.surge > 0 && inWall(mover.pos, w.origin, w.heading, w.front, w.surge))
+        do:
+          - if: "!barred"
+            then:
+              - call: abilityTest
+                with: { creature: mover, ability: "'str'", skills: "['athletics']", dc: work.spellDc, advantage: false, disadvantage: false }
+                as: { swam: success }
+              - if: "!swam"
+                then:
+                  - let: { barred: true }
+  - on: creature.entered
+    when: "creature.inWave"
+    do:
+      - call: soak
+  - on: spell.ended
+    when: "work.heading.size() > 0"
+    do:
+      - set: { work.surge: 0 }
+      - call: soak
+
+  # ---- Wind Walk ----
+  - on: attack.prepare
+    doc: A cloud can't attack.
+    when: "attacker.effects.size() > 0"
+    do:
+      - if: "attacker.boons.exists(b, b.cloud)"
+        then:
+          - let: { lost: true }
+  - on: creature.told
+    when: "who.effects.size() > 0"
+    do:
+      - each: body
+        in: "who.effects.filter(e, e.gives.exists(s, s.cloud))"
+        do:
+          - observe: { to: who, report: vaporous, key: "'vaporous'", with: { solid: body.solid, changing: "body.shifting > 0" } }
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.effects.exists(e, e.shifting > 0))"
+        do:
+          - each: body
+            in: "who.effects.filter(e, e.shifting > 0)"
+            do:
+              - set: { body.shifting: "max(0, body.shifting - seconds)" }
+              - if: "body.shifting == 0"
+                then:
+                  - set: { body.solid: "!body.solid" }
+          - each: body
+            in: "who.effects.filter(e, e.gives.exists(s, s.cloud))"
+            do:
+              - set:
+                  body.suppressedFor: "who.effects.exists(x, x.solid) ? 1000000 : 0"
+          - each: wings
+            in: "who.effects.filter(e, e.grantsFly > 0 || e.grantsHover || e.shifting == 0 && e.condition == 'none' && e.gives.exists(s, s.cloud))"
+            do:
+              - set:
+                  wings.grantsFly: "who.effects.exists(x, x.solid) ? 0 : wings.gives[0].grantsFly"
+                  wings.grantsHover: "who.effects.exists(x, x.solid) ? false : wings.gives[0].grantsHover"
+  - on: spell.ended
+    doc: A flying cloud sinks gently when the spell ends.
+    when: "spell.cloud"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.hold == 'flying' && c.effects.exists(e, e.upheldBy.exists(u, u == work)))"
+        do:
+          - set: { who.drifting: true }
+
+intents:
+  revertCloud:
+    doc: >-
+      Take a Magic action to begin changing from cloud to its own form, or back. It takes a minute, during which it is
+      Stunned.
+    actor: creature
+    gate: "reports.vaporous.size() > 0 && !reports.vaporous[0].fields.changing && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: body
+        in: "actor.effects.filter(e, e.gives.exists(s, s.cloud) && e.shifting == 0)"
+        do:
+          - set: { body.shifting: 60 }
+          - create:
+              kind: effect
+              as: daze
+              fields: { condition: "'stunned'", source: actor, timeLeft: 60 }
+          - link: { rel: affects, from: daze, to: actor }
+          - emit: condition.gained
+            with: { target: actor, condition: "'stunned'" }
+      - call: refresh
+        with: { who: actor }
+
+  polymorphInto:
+    doc: >-
+      Ruled by the GM. Cast True Polymorph on a creature the GM names by its id, which takes the form of the stat block
+      the GM names, of any kind the match has. One of another side saves against it.
+    actor: creature
+    params:
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'true-polymorph' in b.fields.spells) ? all.spell.filter(s, s.id == 'true-polymorph') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      target: { type: string, in: "['']" }
+      variant: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - each: victim
+        in: >-
+          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range
+            && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            as: { works: works }
+          - if: works
+            then:
+              - call: reshape
+                with: { caster: actor, spell: spell, variant: variant, target: victim }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  animateObject:
+    doc: >-
+      Ruled by the GM. True Polymorph turns an unattended object the GM names by its id into a creature no larger than
+      it, of Challenge Rating 9 or lower, on the caster's side.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-polymorph-object' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      thing: { type: string, in: "['']" }
+      variant: { type: string, in: "['']" }
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - each: it
+        in: >-
+          all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0
+            && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
+              && tables.crEighths[b.cr] <= tables.crEighths['9']))
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            as: { works: works }
+          - if: works
+            then:
+              - let: { at: "it.lies[0]" }
+              - destroy: it
+              - call: summon
+                with: { caster: actor, spell: spell, variant: variant, to: at }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  raiseTsunami:
+    doc: >-
+      Cast Tsunami once its minute of casting is done: a wall of water 50 feet thick stands `cells` squares out from the
+      caster in the direction chosen, and moves away from it.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: "reports.magicState.exists(m, 'tsunami' in m.fields.ready) ? all.spell.filter(s, s.id == 'tsunami') : []"
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      way: { type: string, in: "['north', 'east', 'south', 'west']" }
+      cells: { type: int, range: { min: 1, max: 1000 } }
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - each: casting
+        in: "all.ongoing.filter(w, w.caster == actor && w.casting && w.pending == 0 && w.spell.id == 'tsunami')"
+        do:
+          - let: { slot: casting.level, pool: casting.pool }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: spell.time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            as: { works: works }
+          - if: works
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
+                do:
+                  - set:
+                      work.origin: actor.pos
+                      work.aim: actor.pos
+                      work.heading: "way == 'north' ? [0, -1] : (way == 'east' ? [1, 0] : (way == 'south' ? [0, 1] : [-1, 0]))"
+                      work.front: cells
+                      work.surge: 300
+                      work.washes: 6
+                  - each: who
+                    in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
+                    do:
+                      - set: { game.saveMagic: true, game.saveBy: actor.id }
+                      - call: savingThrow
+                        with: { creature: who, ability: "'str'", dc: actor.spellDc }
+                        as: { saved: saved }
+                      - roll: { as: crash, n: 6, d: 10 }
+                      - call: harm
+                        with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
+                  - call: soak
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [raiseTsunami, revertCloud]

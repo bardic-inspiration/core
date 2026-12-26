@@ -53,6 +53,10 @@ modules:
   - spells-4-beings
 
   - spells-5
+  - spells-5-walls
+  - spells-5-travel
+  - spells-5-great
+  - spells-5-wish
 
   - barbarian
 
