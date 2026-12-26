@@ -420,6 +420,17 @@ describe('an Epic Boon', () => {
     expect(after(match, 'b').fateSpent).toBe(false);
   });
 
+  it('Fate is told what the test comes to once Heroic Inspiration has changed it', () => {
+    const match = pair({ inspiration: true }, [2, 12, 4], { ...boon('boonFate'), statedAc: 13 });
+    choose(match, 'a', 'keepDice');
+    choose(match, 'b', 'fateKeep');
+    choose(match, 'b', 'fateKeep');
+    attack(match, 'a', 'b');
+    choose(match, 'a', 'rerollDie');
+    match.advance();
+    expect(match.request().reports.fateRoll[0].fields).toMatchObject({ total: 12 + 5, dc: 13, success: true });
+  });
+
   it('Irresistible Offense ignores Resistance to Bludgeoning, and a 20 adds the raised score', () => {
     const offense = boon('boonIrresistibleOffense', { boonRaised: ['str'], overwhelmBy: ['str'] });
     const match = pair(offense, [20, 3, 3], { resists: ['bludgeoning'] });
