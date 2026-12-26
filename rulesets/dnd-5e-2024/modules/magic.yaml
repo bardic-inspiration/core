@@ -1716,6 +1716,10 @@ procedures:
             do:
               - emit: creature.growing
                 with: { creature: grown, size: grown.curSize, refused: false }
+          # What it held aloft falls.
+          - if: "all.creature.exists(c, !c.heldUp && touched.exists(t, t.exists(o, o.id == c.id)))"
+            then:
+              - call: settle
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.
@@ -2337,14 +2341,17 @@ procedures:
           - if: "free.size() > 0"
             then:
               - let: { spot: "sortBy(free, free.map(p, distance(to, p))).first()" }
-              - each: beast
-                in: who.rides
+              - each: rider
+                in: "[who] + who.riders"
                 do:
-                  - unlink: { rel: rides, from: who, to: beast }
+                  - if: rider.riding
+                    then:
+                      - call: comeOff
+                        with: { rider: rider }
               - let: { from: who.pos }
               # What it was roped to is left behind.
               - set: { who.anchor: "[]" }
-              - set: { who.pos: spot, who.mounted: false, who.steering: false, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
+              - set: { who.pos: spot, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
               - emit: creature.entered
                 with: { creature: who, from: from }
               - call: settle

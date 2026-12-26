@@ -66,6 +66,7 @@ kinds:
       leapt: { type: bool, default: false, carry: true, doc: It has made its jump this turn. }
       drainMark: { type: int, default: 0, doc: Its Hit Points and Temporary Hit Points before a draining spell. }
     derived:
+      pinnedDown: { sources: { laughing: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.laughs))" } }
       springFeet:
         type: int
         value: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"

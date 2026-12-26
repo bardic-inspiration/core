@@ -346,13 +346,13 @@ intents:
       - call: takeBonus
         with: { who: actor }
       - set: { actor.giftSpent: true }
-      - let: { riders: actor.riders }
+      - let: { riders: actor.riders, reins: "actor.riders.filter(r, r.steering).map(r, r.id)" }
       - call: arrive
         with: { who: actor, to: to }
       - each: rider
         in: riders
         do:
-          - set: { rider.pos: actor.pos, rider.mounted: true }
+          - set: { rider.pos: actor.pos, rider.mounted: true, rider.steering: "rider.id in reins" }
           - link: { rel: rides, from: rider, to: actor }
       - call: refresh
         with: { who: actor }
@@ -483,7 +483,7 @@ intents:
     doc: Push the walls of the Resilient Sphere it is in, which rolls up to half its Speed.
     actor: creature
     params:
-      to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+      to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.me[0].fields.pace, 2)).filter(p, onMap(p) && !nearsFear(p, reports.me[0].fields.takes) && p.z == reports.me[0].fields.pos.z)" }
     gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may) && reports.enclosed.size() > 0"
     effects:
       - if: "fits(to, actor.takes, false) && !walled(to, actor.takes) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"

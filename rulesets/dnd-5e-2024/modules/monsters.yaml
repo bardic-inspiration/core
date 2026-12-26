@@ -722,9 +722,11 @@ intents:
               - call: abilityTest
                 with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: grip.dc, advantage: false, disadvantage: false }
                 as: { success: success }
-              - if: success
-                then:
-                  - destroy: grip
+              - each: still
+                in: "success ? [grip] : []"
+                do:
+                  - call: freeFrom
+                    with: { target: stuck, grip: still }
           - if: "stuck.attachedTo != ''"
             then:
               - call: abilityTest
@@ -1105,8 +1107,8 @@ reactions:
                     with: { by: attacker, target: target, feet: hit.pushes }
               - if: "hit.pulls > 0"
                 then:
-                  - call: pullToward
-                    with: { by: attacker, target: target, feet: hit.pulls }
+                  - call: thrust
+                    with: { by: attacker, target: target, feet: "-hit.pulls" }
           - if: "hit.drains && dealtMore + dealt > 0"
             then:
               - set: { target.hpDrain: "target.hpDrain + dealt", target.hp: "min(target.hp, target.hpMax)" }
@@ -1184,6 +1186,13 @@ reactions:
           - withdraw: { to: who, report: blow, key: stuck.id }
 
   # --- What a grapple does ----------------------------------------------------------------------------------------
+  - on: grapple.ended
+    do:
+      - call: loosen
+  - on: condition.ended
+    when: "condition == 'grappled'"
+    do:
+      - call: loosen
   - on: turn.start
     when: "game.gripping > 0"
     do:
@@ -1767,7 +1776,8 @@ procedures:
       - each: hold
         in: "prey.effects.filter(e, e.condition == 'grappled' && e.source == by)"
         do:
-          - destroy: hold
+          - call: freeFrom
+            with: { target: prey, grip: hold }
       - set: { prey.swallowedBy: by.id, prey.swallowFresh: true, prey.pos: by.pos, game.swallowed: "game.swallowed + 1" }
       - each: what
         in: "['blinded', 'restrained']"
@@ -1847,8 +1857,8 @@ procedures:
                 with: { creature: target, levels: aura.exhausts }
           - if: "!passed && aura.pulls > 0"
             then:
-              - call: pullToward
-                with: { by: owner, target: target, feet: aura.pulls }
+              - call: thrust
+                with: { by: owner, target: target, feet: "-aura.pulls" }
           - if: >-
               !passed && aura.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in owner.grapplees)
                 && atFeet(owner, target, owner.grappleReach)
@@ -1866,31 +1876,3 @@ procedures:
               - emit: condition.gained
                 with: { target: target, condition: "'incapacitated'" }
               - set: { target.plane: "'away'", game.banishing: "game.banishing + 1" }
-
-  pullToward:
-    doc: >-
-      Pulls a creature straight toward another, along the level, up to `feet`, stopping where the next space is taken or
-      doesn't fit it.
-    params: { by: creature, target: creature, feet: int }
-    do:
-      - let: { moved: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
-        do:
-          - let:
-              next: >-
-                target.pos.offset(sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes)),
-                  sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes)), 0)
-          - if: >-
-              !atFeet(by, target, 5) && fits(next, target.takes, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, target.takes)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(next, target.takes, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
-      - if: moved
-        then:
-          - call: settle

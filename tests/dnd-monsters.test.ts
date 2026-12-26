@@ -907,7 +907,7 @@ describe('what an action of a stat block asks of its target', () => {
   it("pulls a creature toward a Merrow with its Harpoon", () => {
     const match = battle([{ id: 'a', from: 'merrow', at: [3, 4] }, { id: 'b', from: 'guard', at: [8, 4] }], { rolls: [19, 1, 1] });
     act(match, 'a', 'useAttack', { attack: 'merrow-harpoon', target: 'b' });
-    expect(fields(match, 'b').pos).toEqual({ x: 5, y: 5, z: 0 });
+    expect(fields(match, 'b').pos).toEqual({ x: 5, y: 4, z: 0 });
   });
 });
 

@@ -725,6 +725,7 @@ signals:
     doc: A creature is about to take a form of its own. A module that says where it stands refuses one that doesn't fit.
   guise.changed: { params: { creature: creature }, doc: A creature has taken a form of its own or left it. }
   condition.gained: { params: { target: creature, condition: condition } }
+  effects.faded: { doc: Time has ended something that lasted. }
   rest.finished: { params: { creature: creature, long: bool } }
   time.passed: { params: { seconds: int } }
   rest.interrupted: { params: { creature: creature } }
@@ -822,6 +823,8 @@ reactions:
         then:
           - create: { kind: effect, as: fallen, fields: { condition: "'prone'", source: target } }
           - link: { rel: affects, from: fallen, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: "'prone'" }
       - if: "target.incapacitated && target.shaped && !target.polymorphed"
         then:
           - call: endShape
@@ -1578,14 +1581,19 @@ procedures:
         in: "all.creature.filter(c, c.dead)"
         do:
           - set: { gone.deadFor: "gone.deadFor + seconds" }
+      - let: { faded: false }
       - each: fading
         in: "all.effect.filter(e, e.timeLeft > 0)"
         do:
           - if: "fading.timeLeft <= seconds"
             then:
               - destroy: fading
+              - let: { faded: true }
             else:
               - set: { fading.timeLeft: "fading.timeLeft - seconds" }
+      - if: faded
+        then:
+          - emit: effects.faded
       - each: shifted
         in: "all.creature.filter(c, c.wears.exists(f, f.timeLeft > 0))"
         do:

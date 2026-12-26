@@ -542,7 +542,7 @@ intents:
         type: cell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            me.hold != 'flying' ? [] : cellsWithin(me.pos, 5).filter(p, p != me.pos && p.z == me.pos.z && inBounds(p) && fits(p, me.takes, false)
+            me.hold != 'flying' ? [] : cellsWithin(me.pos, 5).filter(p, p != me.pos && !nearsFear(p, me.takes) && p.z == me.pos.z && inBounds(p) && fits(p, me.takes, false)
               && beside(p).exists(c, filled(c))
               && !reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(p, me.takes, c.fields.pos, c.fields.takes))))
     gate: "reports.afloat.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.movement >= 10"

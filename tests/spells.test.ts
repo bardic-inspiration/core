@@ -226,8 +226,8 @@ describe('lasting effects', () => {
     expect(turn.some((event) => event.t === 'signal' && event.name === 'turn.start' && event.args.actor === 'ember')).toBe(true);
     expect(turn.some((event) => event.t === 'intent' && event.seat === 'ember' && event.intent !== 'rollSave')).toBe(false);
     expect(turn.some((event) => event.t === 'signal' && event.name === 'save.rolled' && event.args.creature === 'ember' && event.args.ability === 'wis')).toBe(true);
-    // It began the turn paralyzed, so it had no movement, whether or not the save then freed it.
-    expect(fields(match, 'ember').movement).toBe(0);
+    // It had the movement of its turn and, with a Speed of 0, moved none of it.
+    expect(fields(match, 'ember').movement).toBe(30);
   });
 
   it('ends when damage breaks the caster\'s concentration', () => {

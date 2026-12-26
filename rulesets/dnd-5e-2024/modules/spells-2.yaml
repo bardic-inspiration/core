@@ -2021,7 +2021,7 @@ intents:
         type: cell
         in: >-
           reports.granted.exists(r, 'gaseous-form' in r.fields.what) ? cel.bind(at, reports.me[0].fields.pos, cel.bind(n, reports.me[0].fields.takes,
-            cellsWithin(at, 5 * n + 5).filter(p, inBounds(p) && p != at
+            cellsWithin(at, 5 * n + 5).filter(p, inBounds(p) && p != at && !nearsFear(p, n)
               && [p.x - at.x, p.y - at.y, p.z - at.z].all(d, d == 0 || abs(d) == n + 1)
               && cellAt(at.offset(p.x > at.x ? n : (p.x < at.x ? -1 : 0), p.y > at.y ? n : (p.y < at.y ? -1 : 0),
                 p.z > at.z ? n : (p.z < at.z ? -1 : 0))).terrain == 'bars'))) : []
@@ -2492,16 +2492,22 @@ intents:
   slipFree:
     doc: With Freedom of Movement, 5 feet of movement ends a grapple or a restraint that no magic made.
     actor: creature
-    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what)"
+    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what) && reports.me[0].fields.movement >= 5"
     effects:
       - if: "granting(actor, ['freedom-of-movement'])"
         then:
           - each: bond
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
-              - destroy: bond
-              # A grapple left it no movement to spend, so the feet come out of what its Speed gives back.
-              - set: { actor.movement: "max(0, (actor.movement > 0 ? actor.movement : actor.pace) - 5)" }
+              - if: "actor.movement >= 5"
+                then:
+                  - set: { actor.movement: "actor.movement - 5" }
+                  - if: "bond.condition == 'grappled'"
+                    then:
+                      - call: freeFrom
+                        with: { target: actor, grip: bond }
+                    else:
+                      - destroy: bond
       - call: refresh
         with: { who: actor }
   holdGlobe:

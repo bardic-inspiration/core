@@ -106,18 +106,21 @@ reactions:
         in: "all.creature.filter(c, c.fresh && !c.defeated && c.raisedBy.exists(w, w.caster == actor))"
         do:
           - set: { beast.fresh: false }
-          - call: startTurn
-            with: { creature: beast }
-          - if: "beast.able || (!beast.halted && beast.movement > 0)"
+          # One mounted since has had its turn on its rider's.
+          - if: "beast.ledIn != game.round"
             then:
-              - call: refresh
-                with: { who: beast }
-              - prompt:
-                  agent: beast
-                  offer: [turn]
-                  repeat: true
-          - emit: turn.end
-            with: { actor: beast }
+              - call: startTurn
+                with: { creature: beast }
+              - if: "beast.able || (!beast.halted && beast.movement > 0)"
+                then:
+                  - call: refresh
+                    with: { who: beast }
+                  - prompt:
+                      agent: beast
+                      offer: [turn]
+                      repeat: true
+              - emit: turn.end
+                with: { actor: beast }
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.spell.form == 'shape' && w.changes.size() == 0)"
         do:
