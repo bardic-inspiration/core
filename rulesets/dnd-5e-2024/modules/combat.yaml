@@ -286,14 +286,16 @@ functions:
   stepCost:
     doc: >-
       What a step costs in feet: 5, 5 more where the mode costs extra, and 5 more where it ends squeezed or enters
-      Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it.
-    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool, amorphous: bool }
+      Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it. What the ground is
+      `made` of and the creature has its `footing` on isn't Difficult Terrain for it.
+    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool, amorphous: bool, footing: list<string> }
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
         5 + (onMap(to) ? 5 * cellAt(to).drag : 0) + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
           + ((thronged && !sure) || room < squares && !amorphous || !sure && spaceAt(to, room).exists(c, onMap(c)
-              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
+              && ((cellAt(c).terrain == 'difficult' && !(string(cellAt(c).made) in footing)) || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0
+                || (cellAt(c).ice && !('ice' in footing)) || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   feetLeft:
     doc: >-
@@ -815,6 +817,8 @@ enums:
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
   grip: [none, poor, good]
+  # What makes a cell Difficult Terrain, where the map or a spell says: ice or snow, or rubble, rocks or dirt.
+  madeOf: [unsaid, ice, earth]
   hold: [ground, climbing, flying, jumping]
   moveMode: [walk, crawl, climb, swim, fly, burrow]
   saddle: [none, riding, military, exotic]
@@ -854,6 +858,7 @@ space:
     light: { type: light, default: bright, mutable: true, public: true }
     obscure: { type: obscure, default: none, mutable: true, public: true }
     ice: { type: bool, default: false, mutable: true, public: true }
+    made: { type: madeOf, default: unsaid, mutable: true, public: true }
     hindering: { type: bool, default: false, mutable: true, public: true }
     barrier: { type: bool, default: false, mutable: true }
     snag: { type: bool, default: false, mutable: true }
@@ -864,6 +869,7 @@ space:
     image: { type: int, default: 0, mutable: true }
     # What the map and play have put in a cell, apart from what lasting areas add to it (the `zones` module).
     underTerrain: { type: terrain, default: open, mutable: true }
+    underMade: { type: madeOf, default: unsaid, mutable: true }
     underObscure: { type: obscure, default: none, mutable: true }
     underLight: { type: light, default: bright, mutable: true }
     underBarrier: { type: bool, default: false, mutable: true }
@@ -894,7 +900,7 @@ space:
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
           mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs)))
-            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted, mover.squeezesFreely)
+            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted, mover.squeezesFreely, mover.footing)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -1040,7 +1046,7 @@ kinds:
       curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
       curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
       curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
-      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
+      curBurrow: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" } }
       canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
@@ -1103,6 +1109,13 @@ kinds:
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
       squeezesFreely: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.amorphous : (self.statBlock.size() > 0 ? self.statBlock[0].amorphous : self.amorphous)" } }
+      footingOn:
+        type: "map<madeOf,bool>"
+        each: m
+        combine: any
+        sources: { none: "false" }
+        doc: "What it has its footing on: Difficult Terrain made of that is none for it. A module adds a source."
+      footing: { type: list<string>, value: "['ice', 'earth'].filter(m, self.footingOn[m])" }
       surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       # What features add to attacks and movement. A module that has one adds a source.
@@ -1176,6 +1189,7 @@ kinds:
       passesCreatures: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through any creature. A module that lets it adds a source." }
       passesObjects: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through walls, floors and other objects, as Difficult Terrain. A module that lets it adds a source." }
       passesRock: { type: bool, combine: any, sources: { none: "false" }, doc: "It may burrow through stone as it does earth. A module that lets it adds a source." }
+      plods: { type: bool, combine: any, sources: { none: "false" }, doc: "Burrowing costs it as Difficult Terrain does. A module that has it so adds a source." }
       passesSolid: { type: bool, value: "self.passesObjects || self.passesRock" }
       led: { type: bool, value: "all.creature.exists(r, r.steering && r.rides.exists(m, m.id == self.id))", doc: A controlled mount. }
       ownSpeed: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].speed : self.speed" }
@@ -1345,6 +1359,7 @@ reports:
       climber: bool
       swimmer: bool
       sure: bool
+      footing: "list<string>"
       amorphous: bool
       spider: bool
       anchor: list<cell>
@@ -1369,6 +1384,7 @@ reports:
     fields:
       objects: bool
       rock: bool
+      plods: bool
       shares: bool
       sharers: "list<string>"
   # The ways to pay for what it is about to do, where more than one would and they leave it different things: `action`,
@@ -2572,7 +2588,7 @@ procedures:
           price: >-
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
               snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
-                || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely)
+                || ((mover.passesObjects || mover.plods) && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely, mover.footing)
       # Force it could not see stops it. It walks up to it, and knows now where it met it.
       - if: stop
         then:
@@ -2808,7 +2824,7 @@ procedures:
               to: who
               report: passing
               key: key
-              with: { objects: of.passesObjects, rock: of.passesRock, shares: of.sharesSpace, sharers: sharers }
+              with: { objects: of.passesObjects, rock: of.passesRock, plods: of.plods, shares: of.sharesSpace, sharers: sharers }
         else:
           - withdraw: { to: who, report: passing, key: key }
       - observe:
@@ -2822,6 +2838,7 @@ procedures:
             climber: "of.curClimb > 0"
             swimmer: "of.curSwim > 0"
             sure: of.surefooted
+            footing: of.footing
             amorphous: of.squeezesFreely
             spider: of.spider
             anchor: of.anchor
@@ -3711,7 +3728,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
+                  || (reports.passing.exists(r, r.key == 'self' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -3764,7 +3781,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
+                  || (reports.passing.exists(r, r.key == 'mount' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.

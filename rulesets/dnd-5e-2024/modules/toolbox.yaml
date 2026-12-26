@@ -632,7 +632,7 @@ procedures:
               - if: "onMap(square) && cellAt(square).terrain == 'open'"
                 then:
                   - at: square
-                    set: { terrain: "'difficult'" }
+                    set: { terrain: "'difficult'", made: "'earth'" }
 
   dropNet:
     params: { trap: trap, by: creature }

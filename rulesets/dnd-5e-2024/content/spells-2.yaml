@@ -170,7 +170,7 @@ entries:
   earthquake:
     kind: spell
     fields:
-      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, concentration: true, lasts: 60 }
+      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, leavesOf: earth, concentration: true, lasts: 60 }
   eldritch-blast:
     kind: spell
     fields:
@@ -343,7 +343,7 @@ entries:
   freezing-sphere-ice:
     kind: spell
     fields:
-      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, leavesOf: ice, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
   gaseous-form:
     kind: spell
     fields:

@@ -642,6 +642,7 @@ kinds:
       rangeByTier: { type: bool, default: false, public: true, doc: "A cantrip whose range doubles at caster levels 5, 11 and 17." }
       ownDice: { type: bool, default: false, public: true, doc: "A rule of its own rolls its damage dice, by `spell.rolling`." }
       watched: { type: bool, default: false, public: true, doc: "A rule of its own reads what its damage does, by `spell.wounding` and `spell.wounded`." }
+      leavesOf: { type: madeOf, default: unsaid, public: true, doc: What makes the Difficult Terrain its area leaves. }
       leaves: { type: terrain, default: open, public: true, doc: "The terrain its area turns open squares into, while it lasts." }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }

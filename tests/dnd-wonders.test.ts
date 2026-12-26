@@ -25,6 +25,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
   choose(match, seat, intent, params);
   rollSaves(match);
 };
+const seat = (match: Match) => (rollSaves(match), match.advance()!.seat);
 const speed = (match: Match) => value(match, 'a', 'speedNow') as number;
 
 describe('speed', () => {
@@ -198,7 +199,7 @@ describe('attacks', () => {
   });
 
   it('has Advantage against Elementals with a Ring of Elemental Command', () => {
-    const match = bearing(['ring-of-elemental-command'], { wields: ['club'] }, { fields: { creatureType: 'elemental' } }, { rolls: [1, 15, 3] });
+    const match = bearing(['ring-of-elemental-command-air'], { wields: ['club'] }, { fields: { creatureType: 'elemental' } }, { rolls: [1, 15, 3] });
     act(match, 'a', 'attack', { target: 'b', weapon: 'club' });
     expect(fields(match, 'b').hp).toBeLessThan(value(match, 'b', 'hpMax') as number);
   });
@@ -273,6 +274,109 @@ describe('spells and bonds', () => {
     expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
   });
 
+});
+
+describe('a Ring of Elemental Command', () => {
+  const ring = (plane: string) => `ring-of-elemental-command-${plane}`;
+  const stats = (match: Match) => ['curFly', 'canHover', 'curSwim', 'breathesWater'].map((name) => value(match, 'a', name));
+
+  it('gives Elementals Disadvantage on attacks against its wearer', () => {
+    const mode = (creatureType: string) => {
+      const match = bearing([ring('fire')], {}, { wields: ['club'], fields: { hitDice: 20, creatureType } }, { rolls: [5, 5] });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'attack', { target: 'a', weapon: 'club' });
+      return signals(match, 'd20.rolled').find((s) => s.test === 'attack')!.mode;
+    };
+    expect([mode('elemental'), mode('humanoid')]).toEqual([-1, 0]);
+  });
+
+  it('compels an Elemental that fails its save, and plays its move and action on its next turn', () => {
+    const play = (roll: number, more: Record<string, unknown> = {}) => {
+      const match = table([{ id: 'a', side: 'x', fields: { attuned: [ring('fire')] } }, { id: 'b', at: [6, 2], side: 'y', wields: ['club'], fields: { hitDice: 20, creatureType: 'elemental', ...more } }, { id: 'c', at: [7, 2], side: 'y' }],
+        { entities: from(ring('fire')), links: [{ rel: 'holds', from: 'a', to: ring('fire') }], rolls: [roll, 15, 3] });
+      act(match, 'a', 'compelElemental', { target: 'b' });
+      act(match, 'a', 'endTurn');
+      match.advance();
+      return match;
+    };
+    const match = play(1);
+    expect([seat(match), value(match, 'b', 'conditions')]).toEqual(['a', ['charmed']]);
+    act(match, 'a', 'attack', { target: 'c', weapon: 'club' });
+    expect(fields(match, 'c').hp).toBeLessThan(value(match, 'c', 'hpMax'));
+    act(match, 'a', 'endTurn');
+    match.advance();
+    expect([seat(match), fields(match, 'b').seat, fields(match, 'b').side]).toEqual(['c', 'b', 'y']);
+    act(match, 'c', 'endTurn');
+    match.advance();
+    expect(value(match, 'b', 'conditions')).toEqual([]);
+    expect(seat(play(20))).toBe('b');
+    expect(seat(play(1, { conditionImmunities: ['charmed'] }))).toBe('b');
+  });
+
+  it('compels nothing else, and nothing farther than 60 feet away', () => {
+    const near = (at: [number, number], creatureType: string) => offers(bearing([ring('air')], {}, { at, fields: { creatureType } })).includes('compelElemental');
+    expect([near([13, 2], 'elemental'), near([14, 2], 'elemental'), near([3, 2], 'fiend')]).toEqual([true, false, false]);
+  });
+
+  it('gives what the plane it is linked to does', () => {
+    const with_ = (plane: string) => bearing([ring(plane)]);
+    expect(['air', 'earth', 'fire', 'water'].map((plane) => [value(with_(plane), 'a', 'languagesFromItems')[0], ...stats(with_(plane))])).toEqual([
+      ['auran', 30, true, 0, false], ['terran', 0, false, 0, false], ['ignan', 0, false, 0, false], ['aquan', 0, false, 60, true],
+    ]);
+    expect([value(with_('air'), 'a', "resisting['lightning']"), value(with_('earth'), 'a', "resisting['acid']"), value(with_('fire'), 'a', "immuneTo['fire']")]).toEqual([true, true, true]);
+  });
+
+  const HOLE = { legend: { '.': {}, '#': { terrain: 'rock' }, d: { terrain: 'difficult', made: 'earth' }, s: { terrain: 'difficult', made: 'ice' }, i: { ice: true }, x: { terrain: 'difficult' } }, levels: 2 };
+  const across = (row: string, items: string[], more: Partial<Who> = {}) => bearing(items, { at: [1, 0, 1], ...more }, { at: [row.length - 1, 0, 1] }, { space: { ...HOLE, rows: [['#'.repeat(row.length)], [row]] } });
+  const paid = (row: string, items: string[]) => {
+    const match = across(row, items);
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 2, y: 0, z: 1 } });
+    return 30 - fields(match, 'a').movement;
+  };
+
+  it('makes ground of rubble, rocks or dirt no Difficult Terrain, and boots of winter ground of ice or snow', () => {
+    const costs = (items: string[]) => ['..d...', '..s...', '..i...', '..x...'].map((row) => paid(row, items));
+    expect([costs([]), costs([ring('earth')]), costs(['boots-of-the-winterlands'])]).toEqual([[10, 10, 10, 10], [5, 10, 10, 10], [10, 5, 5, 10]]);
+  });
+
+  it('goes through solid rock as Difficult Terrain, and is shunted out where it stops in it', () => {
+    const row = '..##....';
+    const go = (match: Match, x: number, mode = 'burrow') => act(match, 'a', 'move', { mode, to: { x, y: 0, z: 1 } });
+    const where = (match: Match) => [(fields(match, 'a').pos as { x: number }).x, fields(match, 'a').movement];
+    const through = across(row, [ring('earth')]);
+    for (const x of [2, 3, 4]) go(through, x);
+    expect(where(through)).toEqual([4, 5]);
+    const stopped = across(row, [ring('earth')]);
+    go(stopped, 2);
+    act(stopped, 'a', 'endTurn');
+    stopped.advance();
+    expect(where(stopped)[0]).toBe(1);
+    expect(() => go(across(row, []), 2)).toThrow();
+  });
+
+  it('casts the spells of its plane for their charges, with a save DC of 18, and regains 1d4 + 1 at dawn', () => {
+    const SPELLS: Record<string, Record<string, number>> = {
+      air: { 'chain-lightning': 3, 'feather-fall': 0, 'gust-of-wind': 2, 'wind-wall': 1 },
+      earth: { earthquake: 5, 'stone-shape': 2, stoneskin: 3, 'wall-of-stone': 3 },
+      fire: { 'burning-hands': 1, fireball: 2, 'fire-storm': 4, 'wall-of-fire': 3 },
+      water: { 'create-or-destroy-water': 1, 'ice-storm': 2, tsunami: 5, 'wall-of-ice': 3, 'water-walk': 2 },
+    };
+    for (const [plane, costs] of Object.entries(SPELLS)) {
+      const lent = (charges: number) => {
+        const id = ring(plane);
+        const match = table([{ id: 'a', fields: { attuned: [id] } }, { id: 'b' }], { entities: [{ id, from: id, fields: { charges } }, ...Object.keys(costs).map((spell) => ({ from: spell }))], links: [{ rel: 'holds', from: 'a', to: id }] });
+        return match.request().reports.itemSpell.map((r) => r.key.split('/')[1]).sort();
+      };
+      expect(lent(5)).toEqual(Object.keys(costs).sort());
+      expect(lent(2)).toEqual(Object.keys(costs).filter((spell) => costs[spell] <= 2).sort());
+    }
+    const id = ring('fire');
+    const match = bearing([id], {}, { at: [10, 2] }, { entities: [{ from: 'fireball' }], rolls: [1, 1, 1, 1, 1, 1, 1, 1, 15] });
+    act(match, 'a', 'castAt', { spell: 'fireball', via: id, mark: 'b' });
+    expect([match.state.entities[id].fields.charges, signals(match, 'save.rolled').map((s) => [s.dc, s.saved])]).toEqual([3, [[18, false]]]);
+    rule(match, 'a', 'dawn');
+    expect(match.state.entities[id].fields.charges).toBe(5);
+  });
 });
 
 describe('Dimensional Shackles', () => {

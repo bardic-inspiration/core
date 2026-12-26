@@ -14,7 +14,7 @@ entries:
     fields: { classes: [bard, sorcerer, wizard], name: Sleep, level: 1, school: enchantment, form: area, shape: sphere, size: 5, range: 60, material: true, chooses: true, save: wis, applies: incapacitated, drowses: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
   sleet-storm:
     kind: spell
-    fields: { classes: [druid, sorcerer, wizard], name: Sleet Storm, level: 3, school: conjuration, form: area, shape: cylinder, size: 20, height: 40, range: 150, material: true, shroud: heavy, leaves: difficult, douses: true, onAppear: false, triggers: [enter, startTurn], save: dex, applies: prone, stays: true, breaksFocus: true, concentration: true, lasts: 60 }
+    fields: { classes: [druid, sorcerer, wizard], name: Sleet Storm, level: 3, school: conjuration, form: area, shape: cylinder, size: 20, height: 40, range: 150, material: true, shroud: heavy, leaves: difficult, leavesOf: ice, douses: true, onAppear: false, triggers: [enter, startTurn], save: dex, applies: prone, stays: true, breaksFocus: true, concentration: true, lasts: 60 }
   slow:
     kind: spell
     fields: { classes: [bard, sorcerer, wizard], name: Slow, level: 3, school: transmutation, form: area, shape: cube, size: 40, range: 120, material: true, chooses: true, atMost: 6, save: wis, halvesSpeed: true, acBonus: -2, saveBonus: -2, saveBonusTo: [dex], noReactions: true, oneOf: true, oneAttack: true, somaticFails: 25, resaveEnd: true, concentration: true, lasts: 60 }

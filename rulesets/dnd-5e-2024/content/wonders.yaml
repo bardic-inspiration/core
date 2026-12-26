@@ -11,7 +11,7 @@ entries:
     fields: { name: Boots of Striding and Springing, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, wonders: [striding] }
   boots-of-the-winterlands:
     kind: item
-    fields: { name: Boots of the Winterlands, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, resists: [cold], coldImmune: true }
+    fields: { name: Boots of the Winterlands, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, resists: [cold], coldImmune: true, wonders: [winterStride] }
   horseshoes-of-speed:
     kind: item
     fields: { name: Horseshoes of Speed, category: wondrous, rarity: rare, wonders: [horseshoes] }
@@ -27,9 +27,23 @@ entries:
   robe-of-the-archmagi:
     kind: item
     fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, classes: [sorcerer, warlock, wizard], magicResistance: true, wonders: [archmage] }
-  ring-of-elemental-command:
+  # Each is linked to one of the four Elemental Planes, which the GM chooses.
+  ring-of-elemental-command-air:
     kind: item
-    fields: { name: Ring of Elemental Command, attunement: true, category: ring, rarity: legendary, slot: ring, wonders: [elementalBane] }
+    fields: { name: Ring of Elemental Command (air), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: auran, resists: [lightning], wonders: [elementalBane, aloft],
+      spells: [chain-lightning, feather-fall, gust-of-wind, wind-wall], spellCost: { chain-lightning: 3, feather-fall: 0, gust-of-wind: 2, wind-wall: 1 } }
+  ring-of-elemental-command-earth:
+    kind: item
+    fields: { name: Ring of Elemental Command (earth), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: terran, resists: [acid], wonders: [elementalBane, earthen],
+      spells: [earthquake, stone-shape, stoneskin, wall-of-stone], spellCost: { earthquake: 5, stone-shape: 2, stoneskin: 3, wall-of-stone: 3 } }
+  ring-of-elemental-command-fire:
+    kind: item
+    fields: { name: Ring of Elemental Command (fire), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: ignan, immune: [fire], wonders: [elementalBane],
+      spells: [burning-hands, fireball, fire-storm, wall-of-fire], spellCost: { burning-hands: 1, fireball: 2, fire-storm: 4, wall-of-fire: 3 } }
+  ring-of-elemental-command-water:
+    kind: item
+    fields: { name: Ring of Elemental Command (water), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: aquan, waterBreathing: true, wonders: [elementalBane, tidal],
+      spells: [create-or-destroy-water, ice-storm, tsunami, wall-of-ice, water-walk], spellCost: { create-or-destroy-water: 1, ice-storm: 2, tsunami: 5, wall-of-ice: 3, water-walk: 2 } }
   arrow-catching-shield:
     kind: armor
     fields: { name: Arrow-Catching Shield, base: shield-armor, attunement: true, category: shield, rarity: rare, weight: 6, catches: true, wonders: [arrowCatching] }

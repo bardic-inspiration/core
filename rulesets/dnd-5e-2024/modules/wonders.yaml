@@ -7,7 +7,7 @@ requires: [core, equipment, combat, magic, characters, gear, item-powers, spells
 
 enums:
   wonder:
-    [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
+    [swift, striding, winterStride, horseshoes, archery, bareBracers, archmage, elementalBane, aloft, earthen, tidal, arrowCatching, feathered, lastBreath, pearl,
      berserker, oathbow, holyAura, withering, wounding, beheading]
 
 globals:
@@ -42,11 +42,29 @@ kinds:
 
   creature:
     fields:
+      lentSeat: { type: string, default: "", carry: true, doc: "Its own seat, while another plays its turn." }
+      lentSide: { type: string, default: "", carry: true }
+      clearAt: { type: list<cell>, default: [], carry: true, doc: Where it was before it went into solid ground it moves through. }
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
       hoofed: { type: bool, default: false, doc: "It takes horseshoes, for one with no stat block that says so." }
       headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
     derived:
       hooved: { type: bool, value: "self.shaped ? self.wears[0].form.hooved : self.hoofed || (self.statBlock.size() > 0 && self.statBlock[0].hooved)" }
+      footingOn:
+        sources:
+          wonders: >-
+            self.holds.size() > 0 && self.activeItems.exists(i, (m == 'ice' && 'winterStride' in i.wonders) || (m == 'earth' && 'earthen' in i.wonders))
+      curFly: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders) ? self.curSpeed : 0" } }
+      canHover: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders)" } }
+      curSwim: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'tidal' in i.wonders) ? 60 : 0" } }
+      # Not `activeItems`, which asks where an Antimagic Field is, and so how much room its bearer takes.
+      earthen:
+        type: bool
+        doc: It moves through solid earth and rock as Difficult Terrain, by a ring.
+        value: "self.attuned.size() > 0 && !self.shaped && self.holds.exists(i, 'earthen' in i.wonders && i.id in self.attuned && !(i.id in self.doffed) && !i.mundane)"
+      curBurrow: { sources: { wonders: "self.earthen ? self.curSpeed : 0" } }
+      passesRock: { sources: { wonders: self.earthen } }
+      plods: { sources: { wonders: self.earthen } }
       drawsArrows:
         type: bool
         doc: It wields an Arrow-Catching Shield it is attuned to.
@@ -86,6 +104,7 @@ kinds:
 
   effect:
     fields:
+      obeys: { type: bool, default: false, carry: true, doc: Its source determines what the one it is on does on its next turn. }
       wounding: { type: bool, default: false, carry: true, doc: Its bearer regains no Hit Points. }
       withered: { type: bool, default: false, carry: true, doc: Disadvantage on Strength and Constitution checks and saves. }
 
@@ -97,6 +116,9 @@ reactions:
       - if: "target.magicType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - let: { advantage: true }
+      - if: "attacker.magicType == 'elemental' && target.holds.size() > 0 && target.activeItems.exists(i, 'elementalBane' in i.wonders)"
+        then:
+          - let: { disadvantage: true }
       - if: "ranged && target.drawsArrows"
         then:
           - let: { bonus: "bonus - 2" }
@@ -173,6 +195,56 @@ reactions:
     do:
       - let: { first: "first < 10 ? 10 : first", second: "mode != 0 && second < 10 ? 10 : second" }
 
+  - on: turn.start
+    doc: A compelled Elemental's turn is its compeller's to play. It has its move and its action, and no Bonus Action.
+    when: "actor.effects.size() > 0 && actor.effects.exists(e, e.obeys)"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.obeys)"
+        do:
+          - set: { order.obeys: false }
+          - if: "!order.source.defeated && actor.lentSeat == ''"
+            then:
+              - set: { actor.lentSeat: string(actor.seat), actor.lentSide: actor.side, actor.bonus: 0 }
+              - set: { actor.seat: order.source.seat, actor.side: order.source.side }
+  - on: turn.end
+    when: "actor.lentSeat != ''"
+    do:
+      - set: { actor.seat: actor.lentSeat, actor.side: actor.lentSide }
+      - set: { actor.lentSeat: "''", actor.lentSide: "''" }
+  - on: creature.entered
+    doc: Where one goes into solid ground from is where it comes back to if it stops there.
+    when: "creature.earthen && !spaceAt(from, creature.takes).exists(c, filled(c)) && spaceAt(creature.pos, creature.takes).exists(c, filled(c))"
+    do:
+      - set: { creature.clearAt: "[from]" }
+  - on: turn.end
+    doc: One that ends its turn in solid earth or rock is shunted to the nearest free space to where it last was in the open.
+    when: "actor.clearAt.size() > 0"
+    do:
+      - if: "spaceAt(actor.pos, actor.takes).exists(c, filled(c)) && !actor.passesObjects"
+        then:
+          - let: { left: actor.pos, back: "actor.clearAt[0]", side: actor.squares }
+          - let:
+              free: >-
+                cellsWithin(back, 30).filter(p, spaceAt(p, side).all(c, !filled(c))
+                  && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
+          - if: "free.size() > 0"
+            then:
+              - set: { actor.pos: "sortBy(free, free.map(p, distance(back, p))).first()" }
+              - emit: creature.entered
+                with: { creature: actor, from: left }
+              - call: settle
+      - set: { actor.clearAt: "[]" }
+
+  - on: creature.told
+    doc: Whether what it wears can compel an Elemental.
+    when: "who.holds.size() > 0 && who.holds.exists(i, 'elementalBane' in i.wonders)"
+    do:
+      - withdraw: { to: who, report: compels }
+      - if: "who.activeItems.exists(i, 'elementalBane' in i.wonders)"
+        then:
+          - observe: { to: who, report: compels, key: who.id, with: { feet: 60 } }
+
   - on: creature.told
     doc: Which of its Oathbows has no sworn enemy living.
     when: "who.attuned.size() > 0 && who.held.exists(w, 'oathbow' in w.wonders) && !who.sworn.exists(e, !e.dead)"
@@ -213,6 +285,39 @@ reactions:
                 sets: "who.holds.filter(i, 'horseshoes' in i.wonders && (on.size() == 0 || on[0].item == i.id) && shoesOn(i) < 4).map(i, i.id)"
 
 intents:
+  compelElemental:
+    doc: >-
+      A Magic action compels an Elemental it sees within 60 feet. One that fails a DC 18 Wisdom save is Charmed until the
+      start of its compeller's next turn, and what it does with its move and action on its own next turn is the
+      compeller's to say.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.compels.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.creatureType == 'elemental'
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 60).map(c, c.key)
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: victim
+        in: "targets(target).filter(c, c.magicType == 'elemental')"
+        do:
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: victim, ability: "'wis'", dc: 18 }
+            as: { held: saved }
+          - if: "!held && !victim.immuneToCondition['charmed']"
+            then:
+              - create: { kind: effect, as: order, fields: { condition: "'charmed'", source: actor, ends: "'sourceTurnStart'", obeys: true } }
+              - link: { rel: affects, from: order, to: victim }
+              - emit: condition.gained
+                with: { target: victim, condition: "'charmed'" }
+      - call: refresh
+        with: { who: actor }
+
   affixShoe:
     doc: >-
       A Magic action puts one horseshoe of a set on a hoof of a horse or a creature like one. The fourth leaves nothing of
@@ -312,10 +417,11 @@ intents:
         with: { who: actor }
 
 reports:
+  compels: { recall: false, fields: { feet: int } }
   oaths: { fields: { free: bool } }
   pearls: { fields: { item: string, levels: list<int> } }
   # A creature with hooves beside it: how many magic horseshoes are on, and which of its sets has one that may go on.
   hooves: { recall: false, fields: { who: string, on: int, sets: list<string> } }
 
 menus:
-  turn: [affixShoe, removeShoe, swearEnemy, drawPearl]
+  turn: [compelElemental, affixShoe, removeShoe, swearEnemy, drawPearl]

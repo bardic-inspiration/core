@@ -563,7 +563,7 @@ reactions:
                       - if: "inBounds(spot)"
                         then:
                           - at: spot
-                            set: { terrain: "'difficult'" }
+                            set: { terrain: "'difficult'", made: "'earth'" }
                       - observe: { to: actor, report: danger, key: "'fissure'", with: { kind: "'a crack with no depth to fall into: Difficult Terrain'" } }
 
   # ---- Enlarge/Reduce ------------------------------------------------------------------------------------------
