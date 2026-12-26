@@ -148,7 +148,8 @@ generated artifacts match their sources without modifying files:
 - **Published package:** [`scripts/package-check.ts`](../scripts/package-check.ts)
   builds, packs (`npm pack`), and installs `@bardic-inspiration/core` into a
   temporary directory outside the repository without writing anything inside
-  the repo; verifies the tarball contents; imports every entry point in plain
+  the repo; verifies the tarball contents, and that each page of licensed text
+  has its notice ([`NOTICE.md`](../NOTICE.md)); imports every entry point in plain
   `node` (no type stripping, no bundler) to play a shipped scenario and run
   `simulateInWorkers`; plays a shipped scenario through the `consume` example
   ([`scripts/consume.ts`](../scripts/consume.ts)), restoring and replaying it

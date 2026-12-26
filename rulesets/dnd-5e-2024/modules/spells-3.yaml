@@ -66,14 +66,18 @@ kinds:
       leapt: { type: bool, default: false, carry: true, doc: It has made its jump this turn. }
       drainMark: { type: int, default: 0, doc: Its Hit Points and Temporary Hit Points before a draining spell. }
     derived:
+      pinnedDown: { sources: { laughing: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.laughs))" } }
       springFeet:
         type: int
-        value: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
+        combine: max
+        doc: Feet it may jump once a turn for 10 feet of movement. A module that gives such a jump adds a source.
+        sources:
+          boons: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
       guarded:
         type: bool
         doc: An aura of its own side guards it.
         value: >-
-          game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && allied(w.caster, self)
+          game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && !w.quelled && !keptOff(w, self.pos, self.takes) && allied(w.caster, self)
             && atFeet(w.caster, self, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, self.pos, self.takes))
       attackedWithDisadvantage: { sources: { aura: "self.guarded" } }
       ac:
@@ -138,7 +142,7 @@ procedures:
       - create:
           kind: effect
           as: mark
-          fields: { source: caster, condition: condition, stops: stops, untilTurnEnd: true }
+          fields: { source: caster, condition: condition, apart: true, stops: stops, untilTurnEnd: true }
       - link: { rel: affects, from: mark, to: target }
       - if: "condition != 'none'"
         then:
@@ -160,7 +164,7 @@ reactions:
           - call: grantAction
             with: { who: actor, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
       - each: brave
-        in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.fortifies))"
         do:
           - call: grantTemp
             with:
@@ -224,7 +228,7 @@ reactions:
       - each: held
         in: "target.effects.filter(e, e.gives.exists(s, s.laughs))"
         do:
-          - set: { game.saveEdge: 1, game.saveMagic: true }
+          - set: { game.saveEdge: 1, game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: target, ability: held.save, dc: held.dc }
             as: { saved: saved }
@@ -251,7 +255,7 @@ reactions:
     doc: One that dances has Disadvantage on Dexterity saving throws.
     when: "test == 'save' && ability == 'dex' && roller.effects.size() > 0"
     do:
-      - if: "roller.effects.exists(e, e.gives.exists(s, s.dances))"
+      - if: "roller.inForce.exists(e, e.gives.exists(s, s.dances))"
         then:
           - let: { disadvantage: true }
 
@@ -314,14 +318,22 @@ reactions:
               - set: { casting.heated: one }
           - let: { thing: casting.heated, times: "max(0, casting.level - spell.level)" }
           - each: holder
-            in: "all.creature.filter(c, !c.defeated && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
+            in: "all.creature.filter(c, !c.defeated && !keptOff(casting, c.pos, c.takes) && !parted(caster, c) && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
             do:
-              - roll: { as: heat, n: "spell.dice + spell.dicePerLevel * times", d: spell.die }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: casting.level, n: "spell.dice + spell.dicePerLevel * times", die: spell.die, damageType: spell.damageType, heals: false }
+                as: { heat: total }
               - call: harm
                 with: { by: caster, target: holder, amount: heat, damageType: spell.damageType }
-              - if: "!holder.defeated"
+                as: { burnt: dealt }
+              - if: "burnt > 0 && holder.effects.size() > 0"
                 then:
-                  - set: { game.saveMagic: true }
+                  - emit: spell.hurt
+                    with: { caster: caster, target: holder, critical: false }
+              # One that takes none of the damage has nothing to let go for.
+              - if: "burnt > 0 && !holder.defeated"
+                then:
+                  - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
                   - call: savingThrow
                     with: { creature: holder, ability: "'con'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -389,9 +401,10 @@ reactions:
                     with: { caster: caster, spell: spell, level: level, target: hurt, amount: amount }
                   - let: { pool: "pool - amount", healed: "healed + [hurt.id]" }
                   - each: ail
-                    in: "hurt.effects.filter(e, e.condition in ['blinded', 'deafened', 'poisoned'])"
+                    in: "['blinded', 'deafened', 'poisoned']"
                     do:
-                      - destroy: ail
+                      - call: liftCondition
+                        with: { target: hurt, condition: ail }
 
   # Heroes' Feast.
   - on: spell.aimed
@@ -439,10 +452,10 @@ reactions:
       - if: "target.guarded"
         then:
           - each: work
-            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
+            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && !w.quelled && !keptOff(w, attacker.pos, attacker.takes) && !parted(w.caster, attacker) && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - let: { by: work.caster, spell: work.spell }
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: by.id, game.saveSpell: spell.id }
               - call: savingThrow
                 with: { creature: attacker, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
@@ -529,15 +542,18 @@ reactions:
               - link: { rel: affects, from: web, to: target }
 
   - on: creature.told
-    doc: What a creature under one of these spells, or near their berries, can do with it.
-    when: "game.ongoings > 0 || who.effects.size() > 0"
+    doc: The jump it may make this turn, by a spell or what it wears.
     do:
       - if: "who.springFeet > 0 && !who.leapt"
         then:
           - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.springFeet } }
         else:
           - withdraw: { to: who, report: leaper, key: "'leaper'" }
-      - if: "who.effects.exists(e, e.gives.exists(s, s.dances))"
+  - on: creature.told
+    doc: What a creature under one of these spells, or near their berries, can do with it.
+    when: "game.ongoings > 0 || who.effects.size() > 0"
+    do:
+      - if: "who.inForce.exists(e, e.gives.exists(s, s.dances))"
         then:
           - observe: { to: who, report: dancing, key: "'dancing'", with: { dc: "who.effects.filter(e, e.gives.exists(s, s.dances))[0].dc" } }
         else:
@@ -580,7 +596,7 @@ intents:
       - each: held
         in: "actor.effects.filter(e, e.gives.exists(s, s.dances))"
         do:
-          - set: { game.saveMagic: true }
+          - set: { game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: actor, ability: held.save, dc: held.dc }
             as: { saved: saved }
@@ -594,8 +610,8 @@ intents:
 
   leap:
     doc: >-
-      The jump of the Jump spell, once a turn: a jump of up to its feet for 10 feet of movement, which `jump` then makes,
-      or `holdJump` lets pass.
+      The jump of the Jump spell, or of Boots of Striding and Springing, once a turn: a jump of up to its feet for 10 feet
+      of movement, which `jump` then makes, or `holdJump` lets pass.
     actor: creature
     gate: >-
       reports.leaper.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.prone
@@ -643,7 +659,7 @@ intents:
       - call: takeBonus
         with: { who: actor }
       - each: foe
-        in: "targets(target)"
+        in: "targets(target).filter(c, flows(actor, c))"
         do:
           - call: savingThrow
             with: { creature: foe, ability: "'con'", dc: "actor.raisedBy[0].spellDc" }

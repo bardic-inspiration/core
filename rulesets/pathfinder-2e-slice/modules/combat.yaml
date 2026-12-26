@@ -3,7 +3,7 @@
 # damage, and what each creature is told.
 format: 4
 module: { id: combat, title: Combat }
-ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: [core, conditions]
 
 uses:
@@ -22,12 +22,14 @@ uses:
         pos: c.pos
         able: c.able
         hurt: "c.hp < c.hpFull"
+        badly: "c.hp * 2 <= c.hpFull"
         prone: "c.cond['prone'] > 0"
         frightened: "c.cond['frightened']"
         dying: "c.cond['dying']"
         shieldRaised: "c.cond['shieldRaised'] > 0"
       same: >-
         r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
+          && r.fields.badly == (c.hp * 2 <= c.hpFull)
           && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
           && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0)
 
@@ -40,16 +42,16 @@ tables:
 kinds:
   creature:
     fields:
-      str: { type: int, default: 0, doc: Added to melee damage. }
-      freeHand: { type: bool, default: true, doc: Trip needs a hand free. }
-      reactiveStrike: { type: bool, default: false }
-      shieldBonus: { type: int, default: 0 }
-      shieldHardness: { type: int, default: 0 }
-      resist: { type: "map<string,int>", default: {} }
-      weak: { type: "map<string,int>", default: {} }
-      movement: { type: int, default: 0, doc: Feet left of the Stride under way. }
-      diagonals: { type: int, default: 0, doc: Squares moved diagonally this turn. }
-      attacks: { type: int, default: 0, doc: Attacks made this turn. }
+      str: { type: int, default: 0, visible: "viewer == self", doc: Added to melee damage. }
+      freeHand: { type: bool, default: true, visible: "viewer == self", doc: Trip needs a hand free. }
+      reactiveStrike: { type: bool, default: false, visible: "viewer == self" }
+      shieldBonus: { type: int, default: 0, visible: "viewer == self" }
+      shieldHardness: { type: int, default: 0, visible: "viewer == self" }
+      resist: { type: "map<string,int>", default: {}, visible: "viewer == self" }
+      weak: { type: "map<string,int>", default: {}, visible: "viewer == self" }
+      movement: { type: int, default: 0, visible: "viewer == self", doc: Feet left of the Stride under way. }
+      diagonals: { type: int, default: 0, visible: "viewer == self", doc: Squares moved diagonally this turn. }
+      attacks: { type: int, default: 0, visible: "viewer == self", doc: Attacks made this turn. }
     derived:
       reach: { type: int, value: "self.wields.exists(w, !w.ranged) ? 5 : 0" }
     checks:
@@ -58,6 +60,7 @@ kinds:
 
   weapon:
     public: true
+    content: shared
     fields:
       name: { type: string, public: true }
       dice: { type: int, default: 1, public: true }
@@ -92,11 +95,12 @@ reports:
       prone: bool
       frightened: int
       shieldRaised: bool
-  # What anyone at the table can see of a creature. Its Hit Points, attacks
-  # and reactions are its own.
+  # What anyone at the table can see of a creature: `hurt` at all, and `badly`
+  # at half its Hit Points or fewer. Their number, its attacks and its
+  # reactions are its own.
   contact:
     subject: creature
-    fields: { side: string, pos: cell, able: bool, hurt: bool, prone: bool, frightened: int, dying: int, shieldRaised: bool }
+    fields: { side: string, pos: cell, able: bool, hurt: bool, badly: bool, prone: bool, frightened: int, dying: int, shieldRaised: bool }
   # Whom it has already tried to Demoralize, by contact key.
   cowed:
     fields: { who: string }
@@ -459,16 +463,18 @@ intents:
         with: { who: actor }
 
   stand:
-    doc: Stand up from prone. It is a move, so it can draw a Reactive Strike.
+    doc: >-
+      Stand up from prone. It is a move that leaves no square, so a Reactive
+      Strike at it comes at its end, once the creature is up.
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.prone && reports.me[0].fields.actions > 0"
     effects:
       - call: spend
         with: { who: actor, actions: 1 }
-      - call: provoke
-        with: { mover: actor, manipulate: false }
       - call: lift
         with: { target: actor, condition: "'prone'" }
+      - call: provoke
+        with: { mover: actor, manipulate: false }
       - call: refresh
         with: { who: actor }
 

@@ -19,6 +19,10 @@ import {
   assertBrowserBundleClean,
   collectRuntimeDeps,
   expectedRecordedHash,
+  orcNotice,
+  SRD_ATTRIBUTION,
+  unwrapped,
+  validateNotices,
   validateTarballContents,
 } from '../scripts/package-check.ts';
 import { verifyReleaseVersion } from '../scripts/release-check.ts';
@@ -68,8 +72,8 @@ describe('package.json metadata and layout', () => {
     });
   });
 
-  it('ships only dist, schemas, docs, README.md, CHANGELOG.md, and LICENSE', () => {
-    expect(pkg.files).toEqual(['dist', 'schemas', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE']);
+  it('ships only dist, schemas, docs, README.md, CHANGELOG.md, LICENSE, and NOTICE.md', () => {
+    expect(pkg.files).toEqual(['dist', 'schemas', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE.md']);
   });
 
   it('keeps ajv in devDependencies and only runtime dependencies in dependencies', () => {
@@ -133,6 +137,7 @@ describe('package-check guards', () => {
     'README.md',
     'CHANGELOG.md',
     'LICENSE',
+    'NOTICE.md',
     'docs/api.md',
     'dist/index.js',
     'dist/index.d.ts',
@@ -154,6 +159,27 @@ describe('package-check guards', () => {
     expect(() => validateTarballContents([...validTarball, 'data/matches/checkers.jsonl'])).toThrow(/must not contain/);
     expect(() => validateTarballContents([...validTarball, 'dist/extra.js'])).toThrow(/missing declaration/);
     expect(() => validateTarballContents([...validTarball, 'dist/extra.ts'])).toThrow(/TypeScript source/);
+  });
+
+  it('refuses a package whose licensed text lacks its notice', () => {
+    const read = (file: string) => readFileSync(join(REPO_ROOT, file), 'utf8');
+    const files = [...validTarball, 'docs/rulesets/dnd-5e-2024.md', 'docs/rulesets/pathfinder-2e-slice.md'];
+    const without = (file: string, words: string) => (f: string) => (f === file ? read(f).replace(words, '') : read(f));
+    expect(() => validateTarballContents(validTarball.filter((f) => f !== 'NOTICE.md'))).toThrow(/NOTICE\.md/);
+    expect(() => validateNotices(files, read)).not.toThrow();
+    for (const file of ['README.md', 'NOTICE.md', 'docs/rulesets/dnd-5e-2024.md']) {
+      expect(() => validateNotices(files, without(file, 'https://www.dndbeyond.com/srd')), file).toThrow(/attribution of the SRD/);
+    }
+    expect(() => validateNotices(files, without('docs/rulesets/pathfinder-2e-slice.md', 'Logan Bonner'))).toThrow(/ORC Notice/);
+    expect(() => validateNotices(files, without('NOTICE.md', '**Attribution:**'))).toThrow(/Attribution/);
+  });
+
+  it('has the same notices in the rulesets, which are not in the package', () => {
+    const read = (file: string) => unwrapped(readFileSync(join(REPO_ROOT, 'rulesets', file), 'utf8'));
+    for (const file of ['ruleset.yaml', 'ledger.yaml', 'content/heroes.yaml']) {
+      expect(read(`dnd-5e-2024/${file}`), file).toContain(SRD_ATTRIBUTION);
+    }
+    expect(read('pathfinder-2e-slice/ORC-NOTICE.md')).toContain(orcNotice(readFileSync(join(REPO_ROOT, 'NOTICE.md'), 'utf8')));
   });
 
   it('checks browser bundles for new Function, eval, require, and node: built-ins (INV-5)', () => {

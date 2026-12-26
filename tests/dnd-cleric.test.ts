@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exportEntities, loadContent, loadScenario, Match } from '../src/index.ts';
 import { readContent, readYaml } from '../src/load.ts';
 import { classRegistry, hero, random, type Pick } from './dnd-build.ts';
-import { d20s, fields, offers, registry, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offering, offers, registry, rule, signals, table, type Table, targets, value, type Who } from './dnd-table.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
@@ -21,7 +21,7 @@ const blade = { id: 'mace', kind: 'weapon', fields: { name: 'mace', dice: 1, die
 
 /** A Cleric of a level with Wisdom 16, so a modifier of +3, and 8 Hit Points a level. */
 const cleric = (level: number, spells: string[] = [], more: Record<string, unknown> = {}) => ({
-  clericLevel: level, classOrder: ['cleric'], hpBase: 8 * level, hitDice: level, statedAc: 0,
+  ownClericLevel: level, classOrder: ['cleric'], hpBase: 8 * level, hitDice: level, statedAc: 0,
   ability: { str: 10, dex: 10, con: 10, int: 10, wis: 16, cha: 10 },
   castingAs: { cleric: 'wis' }, sourceClass: { cleric: 'cleric' }, preparedBy: { cleric: spells }, learnedBy: { cleric: spells.filter((id) => id === 'sacred-flame') }, ...more,
 });
@@ -339,6 +339,14 @@ describe('Disciple of Life with a spell that heals by rules of its own', () => {
     // 4d12 of 1s and Wisdom 3, then 2 and the slot's level.
     expect(fields(match, 'b').hp).toBe(1 + 4 + 3 + 2 + 7);
   });
+
+  it('gives the light of a Conjure Celestial pillar its most with Supreme Healing', () => {
+    const match = pair(17, { spells: [real('conjure-celestial')], entities: [real('conjure-celestial-light')], b: { side: 'a', fields: { hp: 1 } }, far: 3 });
+    act(match, 'a', 'castAt', { spell: 'conjure-celestial', mark: 'b' });
+    act(match, 'a', 'nameKind', { kind: 'healing' });
+    // 4d12 at their highest and Wisdom 3, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 48 + 3 + 2 + 7);
+  });
 });
 
 describe('Disciple of Life later on the turn of the casting', () => {
@@ -401,7 +409,8 @@ describe('Divine Intervention', () => {
 
   it('may choose Wish from level 20, and then returns only after 2d4 Long Rests', () => {
     expect(casts((() => { const m = rite(19); act(m, 'a', 'clericIntervention'); return m; })())).not.toContain('wish');
-    const match = rite(20, { entities: [big, great, swift, wish, spell('rays', { form: 'attack', count: 1, range: 120 })], rolls: [1, 2, 15, 3, 3] });
+    const rays = spell('rays', { form: 'attack', count: 1, range: 120 });
+    const match = rite(20, { entities: [big, great, swift, wish, rays, ...offering([rays]).entities], links: offering([rays]).links, rolls: [1, 2, 15, 3, 3] });
     act(match, 'a', 'clericIntervention');
     act(match, 'a', 'castWish');
     act(match, 'a', 'wishSpell', { spell: 'rays' });
@@ -470,13 +479,14 @@ describe('creating a Cleric', () => {
     real('guidance'), spell('sacred-flame', { level: 0 }), spell('thaumaturgy', { level: 0 }), spell('bless'), real('guiding-bolt'), real('shield-of-faith'),
   ];
   const PACK = ['holy-symbol-amulet', 'blanket', 'holy-water', 'lamp', 'robe'];
-  const catalogue = () => [{ id: 'armory', from: 'armory' }, ...PACK.map((id) => ({ id, from: id })), ...stand];
+  const catalogue = () => [{ id: 'armory', from: 'armory' }, ...PACK.map((id) => ({ id, from: id })), ...stand, ...offering(stand).entities];
+  const links = offering(stand).links;
 
   /** Builds a Cleric of a level: the class whenever asked, and whatever else at random. */
   const built = (level: number, seed: number, first: Pick[] = []) => {
     const match = new Match(reg, loadScenario(reg, scene('creation', {
       build: true,
-      entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
+      links, entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
     }), { content }), seed);
     const pick = random(seed);
     const left = [...first];
@@ -499,15 +509,15 @@ describe('creating a Cleric', () => {
   it('is built at every level from 1 to 20 by random seats, passing every check, and exports and imports', () => {
     for (let level = 1; level <= 20; level++) {
       const match = built(level, level * 31);
-      expect([level, hero(match).clericLevel]).toEqual([level, level]);
+      expect([level, hero(match).ownClericLevel]).toEqual([level, level]);
       expect(() => exportEntities(match, ['hero'])).not.toThrow();
     }
     const doc = exportEntities(built(20, 7), ['hero']);
     const match = new Match(reg, loadScenario(reg, scene('playing', {
-      entities: catalogue(), slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
+      links, entities: catalogue(), slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     }), { content, entrants: { hero: doc } }), 1);
     match.advance();
-    expect(hero(match).clericLevel).toBe(20);
+    expect(hero(match).ownClericLevel).toBe(20);
   }, 60_000);
 
   it('has a d8 Hit Die and Wisdom as its primary ability, and the feats of its levels', () => {
@@ -565,7 +575,7 @@ describe('creating a Cleric', () => {
     const library = loadContent(two, ['characters', 'weapons', 'armor', 'gear', 'armory'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
     const match = new Match(two, loadScenario(two, scene('creation', {
       build: true,
-      entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
+      links, entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
     }), { content: library }), 1);
     let taken = 0;
     // Strength and Wisdom of 13 or more, which each class asks.
@@ -578,7 +588,7 @@ describe('creating a Cleric', () => {
       match.submit(at >= 0 ? at : score >= 0 ? score : Math.max(0, decision.options.findIndex((option) => option.intent === 'doneShopping' || option.intent === 'fixedHitPoints')));
     }
     expect(hero(match).classOrder).toEqual(['veteran', 'cleric']);
-    expect([hero(match).saves, hero(match).clericLevel]).toEqual([[], 1]);
+    expect([hero(match).saves, hero(match).ownClericLevel]).toEqual([[], 1]);
     expect(hero(match).armorTraining).toEqual(expect.arrayContaining(['light', 'medium', 'shield']));
   });
 });

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 import { act, BLUE, cast, duel, effects, fields, has, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
-import { offers, rule, table, targets, withModule } from './dnd-table.ts';
+import { offers, rule, table, targets, withModule, type Table } from './dnd-table.ts';
 
 /** The referee calls on `a`, who urges `b` with the skill. */
 const influence = (match: Match, skill: string) => {
@@ -14,6 +14,11 @@ const influence = (match: Match, skill: string) => {
   match.advance();
 };
 /** The dice rolled since the two for Initiative. */
+/** The spells an intent is offered for. */
+const offered = (match: Match, intent: string) => {
+  rollSaves(match);
+  return match.request().options.filter((option) => option.intent === intent).map((option) => option.params.spell);
+};
 const dice = (match: Match) => match.log.filter((event: any) => event.t === 'roll').map((event: any) => event.values[0]).slice(2);
 
 describe('the spells-5 module', () => {
@@ -274,6 +279,14 @@ describe('Spike Growth', () => {
     expect(lost(match, 'b')).toBe(7);
   });
 
+  it('leaves one that flies over it alone, at no cost to it', () => {
+    const match = duel(['spike-growth'], [3, 4], { at: [9, 2, 1], fields: { ...BLUE, flySpeed: 30, hold: 'flying' } });
+    act(match, 'a', 'castAtPoint', { spell: 'spike-growth', at: { x: 5, y: 2, z: 0 } });
+    passTurn(match, 'a');
+    act(match, 'b', 'move', { to: { x: 8, y: 2, z: 1 }, mode: 'fly' });
+    expect([lost(match, 'b'), fields(match, 'b').movement]).toEqual([0, 25]);
+  });
+
   it('is noticed by one who did not see it cast only on a search', () => {
     const known = (match: Match) => read(match.registry, match.scenario, match.state, "recallOf(all.creature.filter(c, c.id == 'b')[0]).glyphs.size()");
     const match = duel(['spike-growth'], [20], { at: [8, 2], has: 'blinded' });
@@ -291,8 +304,41 @@ describe('Spirit Guardians', () => {
   it("deals Necrotic damage for an evil caster", () => {
     const match = duel(['spirit-guardians', 'spirit-guardians-fiend'], [1, 3, 3, 3], { at: [2, 2] }, { fields: { castsAs: 5, morals: 'evil' } });
     act(match, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });
+    passTurn(match, 'a');
+    passTurn(match, 'b');
     const types = match.log.filter((event) => event.t === 'signal' && event.name === 'wound.taken').map((event: any) => event.args.damageType);
     expect(types).toContain('necrotic');
+  });
+});
+
+describe('where Spirit Guardians reaches', () => {
+  it('can be cast with no one near, and hurts whom it then comes upon', () => {
+    const match = duel(['spirit-guardians', 'spirit-guardians-fiend'], [3, 3, 3, 1], { at: [7, 2] });
+    act(match, 'a', 'castAtPoint', { spell: 'spirit-guardians', slot: 3 });
+    act(match, 'a', 'move', { to: { x: 2, y: 2, z: 0 }, mode: 'walk' });
+    act(match, 'a', 'move', { to: { x: 3, y: 2, z: 0 }, mode: 'walk' });
+    expect(lost(match, 'b')).toBe(0);
+    act(match, 'a', 'move', { to: { x: 4, y: 2, z: 0 }, mode: 'walk' });
+    expect(lost(match, 'b')).toBe(9);
+  });
+
+  it('hurts no one as it is cast, and one that ends its turn there once', () => {
+    const match = duel(['spirit-guardians', 'spirit-guardians-fiend'], [3, 3, 3, 1], { at: [2, 2] });
+    act(match, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });
+    expect([lost(match, 'b'), value(match, 'b', 'pace')]).toEqual([0, 15]);
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    expect(lost(match, 'b')).toBe(9);
+  });
+
+  it('leaves alone those its caster designates, of any side, near or far', () => {
+    const match = duel(['spirit-guardians', 'spirit-guardians-fiend'], [1, 3, 3, 3], { at: [12, 2] });
+    match.advance();
+    choose(match, 'a', 'castAtPoint', { spell: 'spirit-guardians', slot: 3 });
+    match.advance();
+    choose(match, 'a', 'include', { take: false });
+    match.advance();
+    expect(read(match.registry, match.scenario, match.state, 'all.ongoing[0].spared')).toEqual(['a', 'b']);
   });
 });
 
@@ -402,6 +448,22 @@ describe('True Strike', () => {
   });
 });
 
+describe('what True Strike takes', () => {
+  const holding = (wields: string[], x: number) =>
+    duel(['true-strike'], [10, 3], { at: [x, 2] }, { wields, fields: { castsAs: 1, attacksPerAction: 1 } }, { entities: [{ id: 'dirk', kind: 'weapon', fields: { name: 'dirk', dice: 1, die: 4, damageType: 'piercing' } }] });
+  it('is cast with a weapon in each hand, as the weapon is its component', () => {
+    const match = holding(['club', 'dirk'], 2);
+    expect(offered(match, 'cast')).toContain('true-strike');
+    expect(offered(holding([], 2), 'cast')).not.toContain('true-strike');
+  });
+
+  it('is over at once, with no one in reach to strike', () => {
+    const match = holding(['club'], 5);
+    cast(match, 'true-strike', 'a');
+    expect([effects(match).length, read(match.registry, match.scenario, match.state, 'all.ongoing.size()')]).toEqual([0, 0]);
+  });
+});
+
 describe('Vampiric Touch', () => {
   it('gives its caster back half the Necrotic damage it deals, and is used again', () => {
     const match = duel(['vampiric-touch'], [15, 4, 4, 4, 15, 2, 2, 2], { at: [2, 2] }, { fields: { castsAs: 5, hp: 4 } });
@@ -415,11 +477,20 @@ describe('Vampiric Touch', () => {
 });
 
 describe('Warding Bond', () => {
+  const ringed: Table = {
+    entities: [{ id: 'rings', kind: 'item', fields: { name: 'platinum rings', componentFor: 'warding-bond' } }],
+    links: [{ rel: 'holds', from: 'a', to: 'rings' }],
+  };
   const bonded = () => {
-    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] });
+    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] }, {}, ringed);
     cast(match, 'warding-bond');
     return match;
   };
+  it('takes a pair of rings of its own', () => {
+    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] });
+    expect(offered(match, 'cast')).not.toContain('warding-bond');
+    expect(offered(duel(['warding-bond'], [], { side: 'red', at: [2, 2] }, {}, ringed), 'cast')).toContain('warding-bond');
+  });
   it('gives the bonded creature 1 more on its saves and Armor Class, and Resistance to all damage', () => {
     const match = bonded();
     expect([value(match, 'b', 'armorClass'), value(match, 'b', "resisting['fire']")]).toEqual([11, true]);
@@ -434,7 +505,7 @@ describe('Warding Bond', () => {
   });
 
   it("deals the caster its share as the same type, which its own Resistance halves", () => {
-    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] }, { fields: { castsAs: 5, resists: ['fire'] } });
+    const match = duel(['warding-bond'], [], { side: 'red', at: [2, 2] }, { fields: { castsAs: 5, resists: ['fire'] } }, ringed);
     cast(match, 'warding-bond');
     rule(match, 'b', 'hurt', { amount: 8, damageType: 'fire' });
     rollSaves(match);
@@ -446,7 +517,7 @@ describe('Warding Bond', () => {
       { id: 'a', side: 'red', at: [1, 2], knows: ['warding-bond'], fields: { castsAs: 5, noMaterial: true } },
       { id: 'b', side: 'red', at: [2, 2] },
       { id: 'c', side: 'red', at: [1, 3] },
-    ], { initiative: [20, 1, 1], entities: spellEntities(['warding-bond']) });
+    ], { initiative: [20, 1, 1], entities: [...spellEntities(['warding-bond']), ...ringed.entities!], links: ringed.links });
     act(match, 'a', 'cast', { spell: 'warding-bond', target: 'b' });
     ['a', 'b', 'c'].forEach((seat) => passTurn(match, seat));
     act(match, 'a', 'cast', { spell: 'warding-bond', target: 'c' });
@@ -458,7 +529,7 @@ describe('Warding Bond', () => {
     rule(down, 'a', 'hurt', { amount: 100, damageType: 'fire' });
     expect(value(down, 'b', "resisting['fire']")).toBe(false);
     // b starts 5 feet from a and walks to 65 feet off.
-    const parted = duel(['warding-bond'], [], { side: 'red', at: [2, 2], fields: { speed: 70 } });
+    const parted = duel(['warding-bond'], [], { side: 'red', at: [2, 2], fields: { speed: 70 } }, {}, ringed);
     cast(parted, 'warding-bond');
     passTurn(parted, 'a');
     for (let x = 3; x <= 14; x++) act(parted, 'b', 'move', { to: { x, y: 2, z: 0 }, mode: 'walk' });
@@ -514,6 +585,43 @@ describe('Web', () => {
   });
 });
 
+describe('a Web on fire', () => {
+  it('lets go of one whose square has burned away', () => {
+    const match = duel(['web'], [1, 2, 3], { at: [8, 2] });
+    act(match, 'a', 'castAt', { spell: 'web', mark: 'b' });
+    passTurn(match, 'a');
+    expect(has(match, 'b', 'restrained')).toBe(true);
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    passTurn(match, 'b');
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    expect(has(match, 'b', 'restrained')).toBe(false);
+  });
+
+  it('burns for a round from when it was lit, so whoever has had its turn is hurt on its next', () => {
+    const match = duel(['web'], [20, 20, 2, 3], { at: [8, 2] });
+    act(match, 'a', 'castAt', { spell: 'web', mark: 'b' });
+    passTurn(match, 'a');
+    // Lit on its own turn, after that turn has started.
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    passTurn(match, 'b');
+    passTurn(match, 'a');
+    expect(lost(match, 'b')).toBe(6);
+  });
+
+  it('is lit by any square of a larger creature', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [0, 2], knows: ['web'], fields: { castsAs: 5, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [2, 2], fields: { size: 'large' } },
+      { id: 'c', side: 'blue', at: [8, 2] },
+    ], { initiative: [20, 1, 1], entities: spellEntities(['web']) });
+    act(match, 'a', 'castAtPoint', { spell: 'web', at: { x: 4, y: 2, z: 0 } });
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    const burning = read(match.registry, match.scenario, match.state, 'all.ongoing[0].ablaze') as { x: number }[];
+    expect([burning.length > 0, burning.every((p) => p.x === 3)]).toEqual([true, true]);
+  });
+});
+
 describe('Weird', () => {
   it('deals 5d10 Psychic damage on each failed save and ends on a success', () => {
     const match = duel(['weird'], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20], { at: [8, 2] }, { fields: { castsAs: 17 } });
@@ -524,6 +632,18 @@ describe('Weird', () => {
     passTurn(match, 'a');
     passTurn(match, 'b');
     expect(has(match, 'b', 'frightened')).toBe(false);
+  });
+});
+
+describe('Protection from Energy and Symbol', () => {
+  it('keep what they were cast for, with no action to change it', () => {
+    const shielding = ['protection-from-energy', 'protection-from-energy-fire', 'protection-from-energy-cold'];
+    const match = duel(shielding, [], { side: 'red', at: [2, 2] }, { knows: ['protection-from-energy'] });
+    cast(match, 'protection-from-energy');
+    act(match, 'a', 'pickOption', { choice: 'protection-from-energy-fire' });
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    expect(offers(match)).not.toContain('switchOption');
   });
 });
 

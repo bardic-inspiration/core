@@ -1,6 +1,6 @@
 format: 4
 scenario: { id: to-100, title: A game to 100 }
-ruleset: { id: gin-rummy, version: 0.1.1 }
+ruleset: { id: gin-rummy, version: 0.1.2 }
 
 seats:
   north: { behavior: knocker }

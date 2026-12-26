@@ -45,49 +45,71 @@ functions:
     value: "!all.patch.exists(g, g.cells.exists(x, overlaps(at, side, x, 1)))"
 
 procedures:
-  pull:
-    doc: Draws a creature straight toward another along the level, up to `feet`, stopping beside it.
-    params: { by: creature, target: creature, feet: int }
+  runAmok:
+    doc: >-
+      The turn of a creature that attacks whatever is nearest to it, friend or foe, that it sees or hears: it moves as close
+      as it can and takes the Attack action, with a weapon of `arms` where it can use one. `prey` is whom it is after, which
+      it leaves only when that one is dead or lost to it, and '' for no one yet. A turn that reaches no one is over.
+    params: { who: creature, arms: list<weapon>, prey: string }
+    returns: { prey: string }
     do:
-      - each: rider
-        in: target.riders
+      - let: { going: "!who.defeated && who.able", struck: false }
+      - while: going
         do:
-          - call: unseat
-            with: { rider: rider, save: true }
-      - let:
-          dx: "sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes))"
-          dy: "sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes))"
-          side: target.takes
-          moved: false
-      - let: { held: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
-        do:
-          - let: { next: "target.pos.offset(dx, dy, 0)" }
-          - call: feel
-            with: { who: target, cells: "forceOn(target.pos, next, side)" }
-          - if: "game.ongoings > 0"
+          - let: { going: false, about: "all.creature.filter(c, c.id != who.id && !c.defeated && knowsOf(who, c))" }
+          - if: "about.size() > 0 && !about.exists(c, c.id == prey)"
             then:
-              - emit: creature.shoved
-                with: { target: target, from: target.pos, to: next, barred: "false" }
-                as: { no: barred }
-              - let: { held: no }
-          - if: >-
-              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, side)
-                && inRope(target.anchor, next, side)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
-      - if: moved
+              - let: { least: "about.map(c, feetBetween(who.pos, who.takes, c.pos, c.takes)).min()" }
+              - let: { nearest: "about.filter(c, feetBetween(who.pos, who.takes, c.pos, c.takes) == least)", pick: 1 }
+              - if: "nearest.size() > 1"
+                then:
+                  - roll: { as: chance, d: "nearest.size()" }
+                  - let: { pick: chance }
+              - let: { prey: "nearest[pick - 1].id" }
+          - each: victim
+            in: "about.filter(c, c.id == prey)"
+            do:
+              - call: drive
+                with: { who: who, from: victim, toward: true }
+              - let:
+                  blades: "who.shaped ? [] : arms.filter(w, who.wields.exists(o, o.id == w.id) && !(w.id in who.hilts) && !(bothHands(w, who.mounted) && who.shieldHeld))"
+                  own: "who.attacks.filter(a, !a.ranged)"
+                  barred: "who.inForce.exists(e, e.condition == 'charmed' && 'charmed' in who.conditions && e.source == victim)"
+              - let: { reach: "blades.size() > 0 ? blades[0].meleeReach : own.size() > 0 ? own[0].reach : 5" }
+              - if: >-
+                  !who.defeated && who.able && !victim.defeated && !barred && atFeet(who, victim, reach)
+                    && clearLine(who.pos, who.takes, victim.pos, victim.takes)
+                    && (who.attacksLeft > 0 || who.routine.size() > 0 || mayAct(who, 'attack'))
+                then:
+                  - let: { going: true, struck: true }
+                  - call: payAttack
+                    with: { who: who, parts: "blades.size() > 0 ? [blades[0].id, 'weapon'] : own.size() > 0 ? [own[0].id, 'own'] : ['unarmed']" }
+                    as: { paid: paid }
+                  - if: "!paid"
+                    then:
+                      - let: { going: false }
+                    else:
+                      - if: "blades.size() > 0"
+                        then:
+                          - call: ready
+                            with: { who: who, weapon: "blades[0]" }
+                          - call: strike
+                            with: { attacker: who, weapon: "blades[0]", target: victim, bare: false }
+                        else:
+                          - if: "own.size() > 0"
+                            then:
+                              - call: maul
+                                with: { attacker: who, attack: "own[0]", target: victim }
+                            else:
+                              - call: unarmedStrike
+                                with: { attacker: who, target: victim }
+      - if: "all.creature.exists(c, c.id == prey && !c.defeated)"
         then:
-          - call: carry
-            with: { mount: target }
-          - call: settle
+          - set: { who.movement: 0 }
+      - set: { who.action: 0, who.attacksLeft: 0 }
+      - if: "!struck"
+        then:
+          - set: { who.bonus: 0 }
 
   drive:
     doc: >-
@@ -157,36 +179,33 @@ reactions:
   - on: spell.aimed
     when: "hit && spell.push != 0 && !target.defeated && target.id != caster.id"
     do:
-      - if: "spell.push > 0"
-        then:
-          - call: thrust
-            with: { by: caster, target: target, feet: spell.push }
-        else:
-          - call: pull
-            with: { by: caster, target: target, feet: "-spell.push" }
+      - call: thrust
+        with: { by: caster, target: target, feet: spell.push }
   - on: spell.aimed
     doc: What moves or speeds it for a while is left on it.
     when: "hit && !target.defeated && lasting(spell.compels != 'none' && spell.compelsAt == 'turn', spell.doublesSpeed, spell.halvesSpeed, spell.stops, spell.grantsFly, spell.grantsSwim, spell.grantsClimb, spell.grantsHover)"
     do:
-      - create:
-          kind: effect
-          as: mark
-          fields:
-            source: caster
-            ends: spell.ends
-            save: spell.save
-            dc: caster.spellDc
-            doublesSpeed: spell.doublesSpeed
-            halvesSpeed: spell.halvesSpeed
-            stops: spell.stops
-            grantsFly: spell.grantsFly
-            grantsSwim: spell.grantsSwim
-            grantsClimb: spell.grantsClimb
-            grantsHover: spell.grantsHover
-            compels: "spell.compelsAt == 'turn' ? spell.compels : 'none'"
-      - call: uphold
-        with: { caster: caster, spell: spell, mark: mark }
-      - link: { rel: affects, from: mark, to: target }
+      # It is on the effect the spell has left already, so that whatever ends the one ends the other. With a condition
+      # kept off, there is none, and nothing for this to hang on.
+      - if: "(spell.applies == 'none' || spell.apart) && !target.effects.exists(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        then:
+          - create: { kind: effect, as: made, fields: { source: caster, ends: spell.ends, save: spell.save, dc: caster.spellDc } }
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: made }
+          - link: { rel: affects, from: made, to: target }
+      - let: { marks: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))" }
+      - each: mark
+        in: "marks.size() > 0 ? [marks[0]] : marks"
+        do:
+          - set:
+              mark.doublesSpeed: spell.doublesSpeed
+              mark.halvesSpeed: spell.halvesSpeed
+              mark.stops: "mark.stops || spell.stops"
+              mark.grantsFly: spell.grantsFly
+              mark.grantsSwim: spell.grantsSwim
+              mark.grantsClimb: spell.grantsClimb
+              mark.grantsHover: spell.grantsHover
+              mark.compels: "spell.compelsAt == 'turn' ? spell.compels : 'none'"
   - on: spell.aimed
     when: "hit && spell.compels != 'none' && spell.compelsAt == 'now' && target.able && target.reaction > 0"
     do:
@@ -216,10 +235,10 @@ reactions:
               - let: { took: "took + [one]", n: "n + 1" }
   - on: turn.start
     doc: A compelled creature spends its movement on getting away or closer.
-    when: "actor.effects.exists(e, e.compels != 'none')"
+    when: "actor.inForce.exists(e, e.compels != 'none')"
     do:
       - each: order
-        in: "actor.effects.filter(e, e.compels != 'none')"
+        in: "actor.inForce.filter(e, e.compels != 'none')"
         do:
           - call: drive
             with: { who: actor, from: order.source, toward: "order.compels == 'toward'" }

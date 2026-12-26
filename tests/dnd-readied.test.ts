@@ -41,6 +41,39 @@ describe('a readied spell', () => {
   });
 });
 
+describe('what a readied spell may be released on', () => {
+  const NAMED = ['haste', 'blindness-deafness', 'cure-wounds', 'fireball'];
+  /** `a` readies a spell with a friend `c` beside it, and the enemy `b` comes within its reach. */
+  const readied = (spell: string, rolls: number[] = [], c: Record<string, unknown> = {}) => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: NAMED, fields: { castsAs: 9, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [4, 2] },
+      { id: 'c', side: 'red', at: [1, 1], fields: c },
+    ], { initiative: [20, 1, 10], entities: NAMED.map((from) => ({ from })), rolls });
+    act(match, 'a', 'readySpell', { spell, trigger: 'approach' });
+    act(match, 'a', 'endTurn');
+    act(match, 'c', 'endTurn');
+    for (const x of [3, 2]) act(match, 'b', 'move', { mode: 'walk', to: { x, y: 2, z: 0 } });
+    return match;
+  };
+
+  it('helps a friend when an enemy sets it off, and not that enemy alone', () => {
+    const match = readied('haste');
+    act(match, 'a', 'releaseSpell', { target: 'c' });
+    expect([value(match, 'c', 'pace'), value(match, 'b', 'pace')]).toEqual([60, 30]);
+    const healed = readied('cure-wounds', [8, 8], { hp: 3 });
+    act(healed, 'a', 'releaseSpell', { target: 'c' });
+    expect(value(healed, 'c', 'hp')).toBeGreaterThan(3);
+  });
+
+  it('asks its caster for the choice the spell leaves', () => {
+    const match = readied('blindness-deafness', [1]);
+    act(match, 'a', 'releaseSpell', { target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'blindness-deafness-blinded' });
+    expect(value(match, 'b', 'conditions')).toContain('blinded');
+  });
+});
+
 describe('a glyph', () => {
   const glyph = spell('glyph', {
     level: 1, lasts: 86400, triggers: ['enter'], springs: true, designates: true, hidden: true, save: 'dex', dice: 2, die: 8,

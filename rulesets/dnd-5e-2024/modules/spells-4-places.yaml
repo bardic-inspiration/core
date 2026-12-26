@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-4-places, title: "Spells, Mending to Shillelagh: places" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
+requires: [core, equipment, combat, magic, gear, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
 
 globals:
   prisms: { type: int, default: 0, doc: How many Prismatic Walls stand. }
@@ -28,6 +28,7 @@ kinds:
       halfway: { type: bool, default: false, carry: true, doc: It is in the space a rope leads to. }
     derived:
       seesEthereal: { sources: { sight: "self.boons.exists(b, b.grantsSeeEthereal)" } }
+      noShift: { sources: { moonbeam: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'moonbeam'))" } }
       heldUp: { sources: { reversed: "self.effects.size() > 0 && self.effects.exists(e, e.upended)" } }
 
   effect:
@@ -112,10 +113,6 @@ reactions:
     do:
       - call: endShape
         with: { creature: target }
-  - on: form.taking
-    when: "creature.effects.size() > 0 && creature.effects.exists(e, e.gives.exists(s, s.id == 'moonbeam'))"
-    do:
-      - let: { refused: true }
 
   # Mislead's double.
   - on: spell.aimed
@@ -235,18 +232,48 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'reverse-gravity' && !target.defeated"
     do:
-      - if: "hit || !range(9).exists(i, i != 4 && solid(target.pos.offset(i % 3 - 1, floorDiv(i, 3) - 1, 0)))"
+      - if: "hit || !holdNear(target)"
         then:
           - each: work
             in: "all.ongoing.filter(w, w.spell.id == 'reverse-gravity' && w.caster == caster)"
             do:
               - call: fallUp
                 with: { who: target, work: work }
+  - on: spell.area
+    doc: One that comes into it falls up too, unless it catches hold.
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'reverse-gravity' && !target.defeated"
+    do:
+      - let: { holds: false }
+      - if: "holdNear(target)"
+        then:
+          - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'dex'", dc: work.spellDc }
+            as: { saved: saved }
+          - let: { holds: saved }
+      - each: still
+        in: "[work]"
+        do:
+          - if: "!holds && !target.defeated"
+            then:
+              - call: fallUp
+                with: { who: target, work: still }
+  - on: creature.entered
+    doc: One that held on and has let go, with nothing fixed left in reach, falls up as well.
+    when: "game.ongoings > 0 && creature.hold != 'flying' && !creature.defeated"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.id == 'reverse-gravity' && takesIn(w, creature)
+            && zoneHolds(w, w.origin, w.aim, from, creature.takes) && !creature.effects.exists(e, e.upended) && !holdNear(creature))
+        do:
+          - call: fallUp
+            with: { who: creature, work: work }
   - on: spell.ended
     when: "spell.id == 'reverse-gravity'"
     do:
-      # A fall as it ends calls for no save to keep it up.
-      - set: { work.concentration: false }
+      # A fall as it ends calls for no save to keep it up, and lifts no one again.
+      - set: { work.concentration: false, work.placed: false }
       - each: mark
         in: work.upholds
         do:
@@ -262,7 +289,7 @@ reactions:
           - call: endSpell
             with: { work: work }
         else:
-          - set: { work.layers: "['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet']", game.prisms: "game.prisms + 1" }
+          - set: { work.layers: "['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet']", game.prisms: "game.prisms + 1", game.spellWards: "game.spellWards + 1" }
           - let: { near: "cellsWithin(work.aim, 40 * 5).filter(p, inBounds(p))" }
           - call: noteGround
             with: { cells: near }
@@ -272,7 +299,7 @@ reactions:
   - on: spell.ended
     when: "spell.id == 'prismatic-wall' && work.layers.size() > 0"
     do:
-      - set: { game.prisms: "max(0, game.prisms - 1)" }
+      - set: { game.prisms: "max(0, game.prisms - 1)", game.spellWards: "max(0, game.spellWards - 1)" }
       - let: { near: work.lit }
       - call: noteGround
         with: { cells: near }
@@ -286,9 +313,9 @@ reactions:
       - each: layer
         in: work.layers
         do:
-          - if: "!target.defeated && target.plane == caster.plane"
+          - if: "!target.defeated"
             then:
-              - set: { game.saveMagic: true, game.saveBy: caster.id }
+              - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
@@ -305,13 +332,29 @@ reactions:
       - call: dazzle
         with: { who: creature }
   - on: attack.prepare
-    when: "game.prisms > 0 && ranged && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && (magical ? 'orange' : 'red') in w.layers && lineCells(attacker.pos, target.pos).exists(c, c in w.cells))"
+    when: "game.prisms > 0 && ranged && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && (magical || magicShot(attacker, using) ? 'orange' : 'red') in w.layers && lineCells(attacker.pos, target.pos).exists(c, c in w.cells))"
     do:
       - let: { lost: true }
   - on: spell.reaching
-    when: "game.prisms > 0 && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && 'orange' in w.layers && lineCells(caster.pos, target.pos).exists(c, c in w.cells))"
+    when: "game.prisms > 0 && all.ongoing.exists(w, prismBars(w, spotOf(caster), target.pos))"
     do:
       - let: { stopped: true, shows: "'barrier'" }
+  - on: spell.placed
+    doc: Nor is a lasting area cast to the other side.
+    when: >-
+      all.ongoing.exists(w, w.id == work.id) && game.prisms > 0 && !spell.follows && spell.id != 'prismatic-wall'
+        && all.ongoing.exists(w, prismBars(w, castPoint(work), work.aim))
+    do:
+      - call: endSpell
+        with: { work: work }
+  - on: spell.touching
+    doc: >-
+      Nor does one spread through it, or come to be beyond it. An area that stood there already goes on.
+    when: >-
+      game.prisms > 0 && !blocked && all.ongoing.exists(w, prismBars(w, origin, target.pos)
+        || (prismBars(w, from, origin) && !all.ongoing.exists(o, o.placed && o.caster == caster && o.spell.id == spell.id)))
+    do:
+      - let: { blocked: true, shows: "'barrier'" }
 
   # Rope Trick.
   - on: spell.lasting
@@ -343,16 +386,38 @@ reactions:
         do:
           - withdraw: { to: who, report: rope, key: work.id }
 
+functions:
+  holdNear:
+    doc: Whether there is something fixed beside a creature that it could catch hold of.
+    params: { who: creature }
+    type: bool
+    value: >-
+      range((who.takes + 2) * (who.takes + 2) * who.takes).exists(i, solid(who.pos.offset(i % (who.takes + 2) - 1,
+        floorDiv(i, who.takes + 2) % (who.takes + 2) - 1, floorDiv(i, (who.takes + 2) * (who.takes + 2)))))
+  magicShot:
+    doc: Whether what a creature fires or throws is magic, by its weapon or by the piece of ammunition.
+    params: { who: creature, using: string }
+    type: bool
+    value: >-
+      !who.itemsNulled && all.weapon.exists(w, w.id == using && (w.magical || (w.ammunition != 'none'
+        && who.holds.exists(i, i.id == who.nocked && i.ammunitionKind == w.ammunition && i.pieces > 0))))
+  prismBars:
+    doc: Whether a Prismatic Wall whose indigo layer stands lies between two cells, as no spell goes through that layer.
+    params: { work: ongoing, from: cell, to: cell }
+    type: bool
+    value: "work.spell.id == 'prismatic-wall' && 'indigo' in work.layers && !(from in work.cells) && lineCells(from, to).exists(c, c in work.cells)"
+
 procedures:
   fallUp:
     doc: A creature falls to the top of the reversed gravity, striking what is in the way as in a fall, and stays there.
     params: { who: creature, work: ongoing }
     do:
       - let: { at: who.pos, feet: 0, top: "work.aim.z + floorDiv(work.spell.height, 5) - 1", side: who.takes }
-      - while: "at.z < top && spaceAt(at.offset(0, 0, 1), side).all(c, onMap(c) && !solid(c))"
+      - while: "at.z < top && spaceAt(at.offset(0, 0, 1), side).all(c, onMap(c) && !solid(c) && !cellAt(c).barrier)"
         do:
           - let: { at: "at.offset(0, 0, 1)", feet: "feet + 5" }
-      - let: { struck: "at.z < top", by: work.caster }
+      # Past the top of the map is the open sky.
+      - let: { struck: "at.z < top && spaceAt(at.offset(0, 0, 1), side).exists(c, onMap(c) && (solid(c) || cellAt(c).barrier))", by: work.caster }
       - create:
           kind: effect
           as: mark
@@ -379,7 +444,7 @@ procedures:
           - let: { by: work.caster }
           - if: "!who.defeated && !who.blinded && work.cells.exists(c, distance(c, who.pos) <= 20 && clearLine(who.pos, who.takes, c, 1))"
             then:
-              - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+              - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: who, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
@@ -391,13 +456,16 @@ procedures:
   climbOut:
     params: { who: creature, work: ongoing }
     do:
-      - set: { work.inside: "work.inside.filter(i, i != who.id)", who.halfway: false, who.plane: "'material'" }
+      - let: { out: work.origin }
+      - set: { work.inside: "work.inside.filter(i, i != who.id)", who.halfway: false }
+      - call: shiftPlane
+        with: { who: who, plane: "'material'", forced: false }
       - each: mark
         in: "who.effects.filter(e, e.upheldBy.exists(w, w.id == work.id))"
         do:
           - destroy: mark
       - call: arrive
-        with: { who: who, to: work.origin }
+        with: { who: who, to: out }
 
 intents:
   excludePlants:
@@ -421,7 +489,7 @@ intents:
     params:
       to: { type: cell, in: "!reports.sustained.exists(r, r.fields.spell == 'mislead') ? [] : cellsWithin(reports.me[0].fields.pos, 2 * reports.known[0].fields.speed).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.sustained.exists(r, r.fields.spell == 'mislead')
     effects:
       - each: work
@@ -491,13 +559,23 @@ intents:
                       - let:
                           modifier: >-
                             {'secondhand': 5, 'firsthand': 0, 'familiar': -5}[known] + {'nothing': 0, 'likeness': -2, 'garment': -4, 'body': -10}[holding]
-                      - set: { game.saveMagic: true, game.saveBy: actor.id }
-                      - call: savingThrow
-                        with: { creature: who, ability: "'wis'", dc: "actor.spellDc - modifier" }
-                        as: { saved: saved }
+                      # The sensor appears by it, and crosses nothing on the way.
+                      - call: touch
+                        with: { caster: actor, spell: spell, level: spell.level, target: who, from: spotOf(actor), side: spotTakes(actor), origin: who.pos }
+                        as: { shut: stopped }
+                      - let: { saved: shut }
+                      - if: "!shut"
+                        then:
+                          - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: spell.id }
+                          - call: savingThrow
+                            with: { creature: who, ability: "'wis'", dc: "actor.spellDc - modifier" }
+                            as: { resisted: saved }
+                          - let: { saved: resisted }
                       - if: saved
                         then:
-                          - set: { "actor.scryBlocked[who.id]": 86400 }
+                          - if: "!shut"
+                            then:
+                              - set: { "actor.scryBlocked[who.id]": 86400 }
                           - each: work
                             in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'scrying')"
                             do:
@@ -582,7 +660,7 @@ intents:
     actor: creature
     params:
       way: { type: string, in: "!reports.sustained.exists(r, r.fields.spell == 'secret-chest') ? [] : ['recall', 'send']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'secret-chest')"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'secret-chest')"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'secret-chest')"
@@ -603,7 +681,7 @@ intents:
     params:
       at: { type: string, contact: contact, in: "!reports.sustained.exists(r, r.fields.spell == 'move-earth') ? [] : reports.contact.map(c, c.key)" }
       way: { type: string, in: "['raise', 'lower']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'move-earth')"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'move-earth')"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'move-earth' && w.pending == 0)"
@@ -704,7 +782,8 @@ intents:
         do:
           - if: "tables.sizeRank[actor.curSize] <= 2 && feetBetween(actor.pos, actor.takes, work.origin, 1) <= 5"
             then:
-              - set: { work.inside: "work.inside + [actor.id]", actor.halfway: true, actor.plane: "'ethereal'", actor.pos: work.origin }
+              - set: { work.inside: "work.inside + [actor.id]", actor.halfway: true }
+              - set: { actor.pos: work.origin }
               - create:
                   kind: effect
                   as: mark
@@ -712,6 +791,8 @@ intents:
               - call: uphold
                 with: { caster: work.caster, spell: work.spell, mark: mark }
               - link: { rel: affects, from: mark, to: actor }
+              - call: shiftPlane
+                with: { who: actor, plane: "'ethereal'", forced: false }
       - call: refresh
         with: { who: actor }
 
@@ -753,14 +834,18 @@ intents:
         then:
           - let:
               beside: >-
-                all.creature.filter(c, c.id != actor.id && !c.defeated && c.side == actor.side && c.plane == actor.plane
-                  && atFeet(actor, c, 5))
+                all.creature.filter(c, c.id != actor.id && !c.defeated && !c.planeBound && c.side == actor.side
+                  && c.plane == actor.plane && atFeet(actor, c, 5))
           - each: n
             in: "range(min(8, beside.size()))"
             do:
               - let: { gone: "beside[n]" }
-              - set: { gone.plane: "'away'" }
-          - set: { actor.plane: "'away'" }
+              - call: depart
+                with: { who: gone, forced: false }
+          - if: "!actor.planeBound"
+            then:
+              - call: depart
+                with: { who: actor, forced: false }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

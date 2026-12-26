@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, registry, rule, table, type Table, value, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -54,7 +54,7 @@ interface Cast extends Table {
 /** `a`, a caster of level 17 who knows `spells` from content and goes first, and `b` four squares off. */
 function cast(spells: string | string[], { a = {}, b = {}, others = [], also = [], items = [], rolls = [], entities = [], links = [], ...more }: Cast = {}): Match {
   const ids = [spells].flat();
-  const loaded = from(...ids, ...also);
+  const loaded = from(...also, ...ids);
   const gear = [...ids.map((id) => ({ id: `${id}-component`, fields: { componentFor: id }, by: 'a' })), ...items];
   return table([
     { id: 'a', side: 'red', at: [1, 2], knows: ids, ...a, fields: { castsAs: 17, noMaterial: true, ...a.fields } },
@@ -200,7 +200,10 @@ describe('saves that lay something on a creature', () => {
   });
 
   it('Enthrall takes 10 from Perception, and one the caster’s side is fighting succeeds', () => {
-    const match = cast('enthrall', { others: [{ id: 'c', side: 'blue', at: [2, 2] }], rolls: [1, 1] });
+    const match = cast('enthrall', { a: { wields: ['bow'] }, others: [{ id: 'c', side: 'green', at: [2, 2] }], rolls: [2, 1, 1] });
+    // Blows have passed with c's side, and none with b's.
+    act(match, 'a', 'attack', { target: 'c', weapon: 'bow' });
+    end(match, 'a', 'b', 'c');
     const before = value(match, 'b', "passive['perception']");
     at(match, 'enthrall', 2);
     act(match, 'a', 'aim', { target: 'c' });
@@ -294,19 +297,19 @@ describe('spells with a rule of their own', () => {
   });
 
   it('Animal Shapes turns each willing creature into a Beast, which may end it for itself, and ends with its Temporary Hit Points', () => {
-    const match = cast('animal-shapes', { b: { at: [2, 2], side: 'red' }, also: ['wolf-stats'] });
+    const match = cast('animal-shapes', { b: { at: [2, 2], side: 'red' }, also: ['wolf-stats', 'lion-roar'] });
     at(match, 'animal-shapes', 8, 'a');
     act(match, 'a', 'aim', { target: 'b' });
     done(match);
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     expect([value(match, 'a', 'shaped'), value(match, 'b', 'shaped'), fields(match, 'b').tempHp]).toEqual([true, true, 11]);
     end(match, 'a');
     act(match, 'b', 'shedBeast', { which: match.request().options.find((o) => o.intent === 'shedBeast')!.params.which });
     expect([value(match, 'b', 'shaped'), fields(match, 'b').tempHp, value(match, 'a', 'shaped')]).toEqual([false, 0, true]);
     end(match, 'b');
     act(match, 'a', 'reshapeBeasts', { which: offered(match, 'reshapeBeasts')[0]!.which });
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     act(match, 'a', 'dismiss', { which: offered(match, 'dismiss')[0]!.which });
     expect([value(match, 'a', 'shaped'), fields(match, 'a').tempHp]).toEqual([false, 0]);
   });

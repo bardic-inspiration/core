@@ -188,6 +188,7 @@ export function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): str
 export function checkStatic(
   registry: Registry,
   derivedReads: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
+  initReads: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
   issue: Report,
 ): void {
   // 0. A ruleset with a `prompt` effect must declare at least one agent kind.
@@ -222,6 +223,18 @@ export function checkStatic(
     }
     for (const cycle of findCycles(graph)) {
       issue('cycle', `kinds.${kindName}.derived.${cycle[0]}`, `derived value cycle: ${cycle.join(' -> ')}`);
+    }
+  }
+
+  // A circle of `init`s, each read by the last, straight or through derived values: none of them can have a value first.
+  for (const [kindName, readsByField] of initReads) {
+    const derived = derivedReads.get(kindName);
+    const graph = new Map([...readsByField, ...(derived ?? [])].filter(([name]) => readsByField.has(name) || !registry.kinds.get(kindName)!.fields.has(name)));
+    for (const cycle of findCycles(graph)) {
+      const at = cycle.findIndex((name) => readsByField.has(name));
+      if (at < 0) continue;
+      const round = [...cycle.slice(at, -1), ...cycle.slice(0, at), cycle[at]];
+      issue('cycle', `kinds.${kindName}.fields.${cycle[at]}.init`, `init cycle: ${round.join(' -> ')}, so none of them can be worked out first`);
     }
   }
 

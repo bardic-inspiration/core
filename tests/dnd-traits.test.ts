@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves, until } from './helpers.ts';
-import { fields, inflict, offers, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const at = (x: number, y = 2, z = 0) => ({ x, y, z });
 /** A creature of a level without a class, and one that can be asked for a saving throw against a condition. */
@@ -39,7 +39,7 @@ const offered = (match: Match, intent: string) => offers(match).includes(intent)
 
 describe('a species’ saving throws', () => {
   const edge = (species: string, of: string, ability: string) => {
-    const match = pair({ species }, [2, 3]);
+    const match = pair({ ownSpecies: species }, [2, 3]);
     rule(match, 'a', 'against', { of, ability });
     rollSaves(match);
     return rolls(match, 20) - 2;
@@ -56,7 +56,7 @@ describe('a species’ saving throws', () => {
 });
 
 describe('a Dragonborn’s Breath Weapon', () => {
-  const dragon = { species: 'dragonborn', lineage: 'red' };
+  const dragon = { ownSpecies: 'dragonborn', lineage: 'red' };
   const breathe = (match: Match, shape: string) => choose(match, 'a', 'breathWeapon', { shape, mark: 'b', at: at(3) });
 
   it('replaces an attack with a Cone or a Line, chosen each time, saved against with Dexterity for half', () => {
@@ -70,6 +70,18 @@ describe('a Dragonborn’s Breath Weapon', () => {
     breathe(saved, 'line');
     rollSaves(saved);
     expect(lost(saved, 'b')).toBe(3);
+  });
+
+  it('gives one behind cover its bonus to the Dexterity save', () => {
+    const save = (cover: number) => {
+      const match = play([{ id: 'a', at: [1, 2], fields: dragon }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }],
+        { rolls: [7, 7], space: { legend: { '.': {}, h: { cover } }, rows: [['......', '......', '..h...']], levels: 1 } });
+      choose(match, 'a', 'breathWeapon', { shape: 'cone', mark: 'b', at: at(3) });
+      rollSaves(match);
+      return signals(match, 'save.rolled').at(-1)!.saved as boolean;
+    };
+    // 7 and Dexterity 2 miss DC 11, and half cover's 2 make it.
+    expect([save(0), save(2)]).toEqual([false, true]);
   });
 
   it('is used Proficiency Bonus times, and one of several attacks each time', () => {
@@ -92,7 +104,7 @@ describe('a Dragonborn’s Breath Weapon', () => {
 });
 
 describe('Draconic Flight', () => {
-  const dragon = { species: 'dragonborn', lineage: 'gold', testLevel: 5 };
+  const dragon = { ownSpecies: 'dragonborn', lineage: 'gold', testLevel: 5 };
 
   it('is a Fly Speed equal to Speed, once, from level 5', () => {
     expect(offered(pair({ ...dragon, testLevel: 4 }), 'draconicFlight')).toBe(false);
@@ -116,7 +128,7 @@ describe('Draconic Flight', () => {
 
 describe('Stonecunning', () => {
   const room = { legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['.....#..', '........', '........']], levels: 4 };
-  const dwarf = (cell: [number, number]) => play([{ id: 'a', at: cell, fields: { species: 'dwarf' } }, { id: 'z', at: [7, 2] }], { space: room });
+  const dwarf = (cell: [number, number]) => play([{ id: 'a', at: cell, fields: { ownSpecies: 'dwarf' } }, { id: 'z', at: [7, 2] }], { space: room });
 
   it('gives 60 feet of Tremorsense while on stone, Proficiency Bonus times', () => {
     expect(offered(dwarf([0, 2]), 'stonecunning')).toBe(false);
@@ -131,10 +143,10 @@ describe('Stonecunning', () => {
 
 describe('an Elf’s Trance', () => {
   it('is a Long Rest of 4 hours, awake', () => {
-    const match = pair({ species: 'elf' });
+    const match = pair({ ownSpecies: 'elf' });
     rule(match, 'a', 'startRest', { kind: 'long' });
     expect([after(match, 'a').restLeft, read(match, 'a', 'unconscious')]).toEqual([14400, false]);
-    const other = pair({ species: 'orc' });
+    const other = pair({ ownSpecies: 'orc' });
     rule(other, 'a', 'startRest', { kind: 'long' });
     expect([after(other, 'a').restLeft, read(other, 'a', 'unconscious')]).toEqual([28800, true]);
   });
@@ -143,7 +155,7 @@ describe('an Elf’s Trance', () => {
 describe('an Elf and magical sleep', () => {
   const drowse = { id: 'drowse', kind: 'spell', fields: { name: 'drowse', level: 1, form: 'save', range: 60, save: 'wis', applies: 'unconscious', slumber: true, lasts: 60 } };
   it.each([['orc', true], ['elf', false]])('leaves an %s unconscious: %s', (species, out) => {
-    const match = pair({ species }, [], {}, { entities: [drowse] });
+    const match = pair({ ownSpecies: species }, [], {}, { entities: [drowse] });
     // `b` casts it on `a`.
     match.advance();
     rule(match, 'b', 'doze');
@@ -152,7 +164,7 @@ describe('an Elf and magical sleep', () => {
 });
 
 describe('Giant Ancestry', () => {
-  const giant = (lineage: string) => ({ species: 'goliath', lineage });
+  const giant = (lineage: string) => ({ ownSpecies: 'goliath', lineage });
 
   it('adds Fire’s Burn’s 1d10 to a hit, Proficiency Bonus times', () => {
     // 15 to hit, 3 of the club's d6, 8 of the d10.
@@ -163,6 +175,12 @@ describe('Giant Ancestry', () => {
     const spent = pair({ ...giant('fire'), usesSpent: { giant: 2 } }, [15, 3]);
     attack(spent, 'a', 'b');
     expect([lost(spent, 'b'), offered(spent, 'useGiant')]).toEqual([6, false]);
+  });
+
+  it('offers no Fire’s Burn on a hit that deals no damage', () => {
+    const match = pair(giant('fire'), [15, 3], { immune: ['bludgeoning'] });
+    attack(match, 'a', 'b');
+    expect(offered(match, 'useGiant')).toBe(false);
   });
 
   it('adds Frost’s Chill’s 1d6 and takes 10 feet of Speed until its next turn', () => {
@@ -192,6 +210,16 @@ describe('Giant Ancestry', () => {
     expect([lost(match, 'a'), after(match, 'a').reaction]).toEqual([10 - 4 - 1, 0]);
   });
 
+  it('takes Stone’s Endurance off all of a hit of two damage types, once', () => {
+    const brand = { id: 'brand', kind: 'weapon', fields: { name: 'brand', dice: 1, die: 8, damageType: 'slashing', extraDice: 1, extraDie: 6, extraType: 'fire' } };
+    const match = play([{ id: 'a', at: [2, 2], wields: ['brand'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20, ...giant('stone') } }],
+      { rolls: [15, 2, 3, 9], entities: [brand] });
+    choose(match, 'a', 'attack', { target: 'b', weapon: 'brand' });
+    choose(match, 'b', 'useGiant');
+    // 2 and Strength's 3, then 3 of Fire: 8, against 9 and Constitution 1.
+    expect([lost(match, 'b'), after(match, 'b').reaction]).toEqual([0, 0]);
+  });
+
   it('answers damage from within 60 feet with Storm’s Thunder’s 1d8, as a Reaction', () => {
     const match = pair({}, [15, 3, 5], giant('storm'));
     attack(match, 'a', 'b');
@@ -208,7 +236,7 @@ describe('Giant Ancestry', () => {
 });
 
 describe('a Goliath', () => {
-  const goliath = { species: 'goliath', lineage: 'hill', testLevel: 5 };
+  const goliath = { ownSpecies: 'goliath', lineage: 'hill', testLevel: 5 };
 
   it('is Large for 10 minutes with Large Form, once, where there is room, with 10 feet more Speed', () => {
     expect(offered(pair({ ...goliath, testLevel: 4 }), 'largeForm')).toBe(false);
@@ -238,7 +266,7 @@ describe('a Goliath', () => {
 });
 
 describe('a Halfling', () => {
-  const halfling = { species: 'halfling', size: 'small' };
+  const halfling = { ownSpecies: 'halfling', size: 'small' };
 
   it('rerolls a 1 on a D20 Test, and uses the new roll', () => {
     const match = pair(halfling, [1, 15, 3]);
@@ -249,7 +277,7 @@ describe('a Halfling', () => {
   it('moves through the space of a creature a size larger', () => {
     const hall = { legend: { '.': {} }, rows: [['........']], levels: 1 };
     const through = (species: string) => {
-      const match = play([{ id: 'a', at: [2, 0], fields: { ...halfling, species } }, { id: 'b', at: [3, 0] }], { space: hall });
+      const match = play([{ id: 'a', at: [2, 0], fields: { ...halfling, ownSpecies: species } }, { id: 'b', at: [3, 0] }], { space: hall });
       rollSaves(match);
       return match.request().options.some((o) => o.intent === 'move' && JSON.stringify(o.params.to) === JSON.stringify(at(3, 0)));
     };
@@ -257,22 +285,22 @@ describe('a Halfling', () => {
   });
 
   it('can Hide behind a creature a size larger', () => {
-    const may = (species: string) => read(play([{ id: 'a', at: [1, 2], fields: { ...halfling, species } }, { id: 'ally', side: 'a', at: [2, 2] }, { id: 'b', at: [6, 2] }]), 'a', 'lurks');
-    const hides = (species: string) => offered(play([{ id: 'a', at: [1, 2], fields: { ...halfling, species } }, { id: 'ally', side: 'a', at: [2, 2] }, { id: 'b', at: [6, 2] }]), 'hide');
+    const may = (species: string) => read(play([{ id: 'a', at: [1, 2], fields: { ...halfling, ownSpecies: species } }, { id: 'ally', side: 'a', at: [2, 2] }, { id: 'b', at: [6, 2] }]), 'a', 'lurks');
+    const hides = (species: string) => offered(play([{ id: 'a', at: [1, 2], fields: { ...halfling, ownSpecies: species } }, { id: 'ally', side: 'a', at: [2, 2] }, { id: 'b', at: [6, 2] }]), 'hide');
     expect([may('halfling'), hides('halfling'), hides('orc')]).toEqual([true, true, false]);
   });
 });
 
 describe('a Human', () => {
   it('gains Heroic Inspiration on finishing a Long Rest', () => {
-    const match = pair({ species: 'human' });
+    const match = pair({ ownSpecies: 'human' });
     rule(match, 'a', 'longRest');
     expect(after(match, 'a').inspiration).toBe(true);
   });
 });
 
 describe('an Orc', () => {
-  const orc = { species: 'orc' };
+  const orc = { ownSpecies: 'orc' };
 
   it('Dashes as a Bonus Action for Temporary Hit Points, Proficiency Bonus times a Short Rest', () => {
     const match = pair(orc);
@@ -303,7 +331,7 @@ describe('an Orc', () => {
 });
 
 describe('Alert', () => {
-  const alert = { feats: ['alert'], testLevel: 5 };
+  const alert = { ownFeats: ['alert'], testLevel: 5 };
 
   it('adds the Proficiency Bonus to Initiative', () => {
     const match = pair(alert, [], {}, { initiative: [10, 10] });
@@ -320,7 +348,7 @@ describe('Alert', () => {
 
 describe('Savage Attacker', () => {
   it('rolls a weapon’s damage dice again, once a turn, and uses either', () => {
-    const match = pair({ feats: ['savageAttacker'], attacksPerAction: 2 }, [15, 2, 5, 15, 2]);
+    const match = pair({ ownFeats: ['savageAttacker'], attacksPerAction: 2 }, [15, 2, 5, 15, 2]);
     attack(match, 'a', 'b');
     choose(match, 'a', 'savageReroll');
     expect(lost(match, 'b')).toBe(5 + 3);
@@ -329,8 +357,16 @@ describe('Savage Attacker', () => {
   });
 });
 
+describe('Savage Attacker and an Unarmed Strike', () => {
+  it('rolls nothing again, since no weapon is used', () => {
+    const match = play([{ id: 'a', at: [2, 2], fields: { ownFeats: ['savageAttacker'], ownMonkLevel: 1, classOrder: ['monk'], statedAc: 0 } }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 2] });
+    punch(match);
+    expect(offered(match, 'savageReroll')).toBe(false);
+  });
+});
+
 describe('Grappler', () => {
-  const grappler = { feats: ['grappler'] };
+  const grappler = { ownFeats: ['grappler'] };
 
   it('both damages and grapples with an Unarmed Strike of the Attack action, once a turn', () => {
     const match = pair({ ...grappler, attacksPerAction: 2 }, [15, 2]);
@@ -343,6 +379,16 @@ describe('Grappler', () => {
     expect(offered(match, 'grabToo')).toBe(false);
   });
 
+  it('has no Punch and Grab with an Unarmed Strike of a Bonus Action', () => {
+    const match = play([{ id: 'a', at: [2, 2], fields: { ...grappler, ownMonkLevel: 1, classOrder: ['monk'], statedAc: 0 } }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [2, 15, 2] });
+    // The Attack action's strike misses, and the Bonus Action's hits.
+    punch(match);
+    match.advance();
+    choose(match, 'a', 'bonusStrike');
+    punch(match);
+    expect(offered(match, 'grabToo')).toBe(false);
+  });
+
   it('has Advantage on attack rolls against a creature it has Grappled', () => {
     const match = play([{ id: 'a', at: [2, 2], fields: grappler, wields: ['club'] }, { id: 'b', at: [3, 2], has: 'grappled', by: 'a' }], { initiative: [20, 1], rolls: [2, 15, 3] });
     attack(match, 'a', 'b');
@@ -351,7 +397,7 @@ describe('Grappler', () => {
 
   it('drags a creature its size or smaller at no extra cost', () => {
     const left = (feats: string[]) => {
-      const match = play([{ id: 'a', at: [2, 2], fields: { feats } }, { id: 'b', at: [3, 2], has: 'grappled', by: 'a' }], { initiative: [20, 1] });
+      const match = play([{ id: 'a', at: [2, 2], fields: { ownFeats: feats } }, { id: 'b', at: [3, 2], has: 'grappled', by: 'a' }], { initiative: [20, 1] });
       choose(match, 'a', 'move', { mode: 'walk', to: at(1) });
       return after(match, 'a').movement;
     };
@@ -362,7 +408,7 @@ describe('Grappler', () => {
 describe('a Fighting Style feat', () => {
   it('Archery adds 2 to attack rolls with Ranged weapons', () => {
     const shot = (feats: string[]) => {
-      const match = play([{ id: 'a', at: [0, 2], fields: { feats }, wields: ['bow'] }, { id: 'b', at: [8, 2], fields: { statedAc: 14 } }], { rolls: [9, 3] });
+      const match = play([{ id: 'a', at: [0, 2], fields: { ownFeats: feats }, wields: ['bow'] }, { id: 'b', at: [8, 2], fields: { statedAc: 14 } }], { rolls: [9, 3] });
       choose(match, 'a', 'attack', { target: 'b', weapon: 'bow' });
       return lost(match, 'b') > 0;
     };
@@ -373,7 +419,7 @@ describe('a Fighting Style feat', () => {
   it('Great Weapon Fighting counts a 1 or 2 as 3 for a weapon held in two hands', () => {
     const maul = { id: 'maul', kind: 'weapon', fields: { name: 'maul', properties: ['twoHanded'], dice: 2, die: 6, damageType: 'bludgeoning' } };
     const dealt = (feats: string[]) => {
-      const match = play([{ id: 'a', at: [2, 2], fields: { feats }, wields: ['maul'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 1, 2], entities: [maul] });
+      const match = play([{ id: 'a', at: [2, 2], fields: { ownFeats: feats }, wields: ['maul'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 1, 2], entities: [maul] });
       choose(match, 'a', 'attack', { target: 'b', weapon: 'maul' });
       return lost(match, 'b');
     };
@@ -383,7 +429,7 @@ describe('a Fighting Style feat', () => {
   it('Two-Weapon Fighting adds the ability modifier to the Light weapon’s extra attack', () => {
     const knife = (id: string) => ({ id, kind: 'weapon', fields: { name: id, properties: ['light'], dice: 1, die: 4, damageType: 'piercing' } });
     const dealt = (feats: string[]) => {
-      const match = play([{ id: 'a', at: [2, 2], fields: { feats }, wields: ['knife', 'shiv'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 2, 15, 2], entities: [knife('knife'), knife('shiv')] });
+      const match = play([{ id: 'a', at: [2, 2], fields: { ownFeats: feats }, wields: ['knife', 'shiv'] }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 2, 15, 2], entities: [knife('knife'), knife('shiv')] });
       choose(match, 'a', 'attack', { target: 'b', weapon: 'knife' });
       choose(match, 'a', 'offHandAttack', { target: 'b', weapon: 'shiv' });
       return lost(match, 'b');
@@ -394,14 +440,14 @@ describe('a Fighting Style feat', () => {
   it('Defense adds 1 to Armor Class while armor is worn', () => {
     const suit = { id: 'mail', kind: 'armor', fields: { name: 'mail', category: 'medium', ac: 13 } };
     const worn = (feats: string[], links: Record<string, unknown>[]) =>
-      read(play([{ id: 'a', fields: { feats } }, { id: 'b' }], { entities: [suit], links }), 'a', 'armorClass') as number;
+      read(play([{ id: 'a', fields: { ownFeats: feats } }, { id: 'b' }], { entities: [suit], links }), 'a', 'armorClass') as number;
     const dons = [{ rel: 'dons', from: 'a', to: 'mail' }];
     expect([worn(['defense'], dons) - worn([], dons), worn(['defense'], []) - worn([], [])]).toEqual([1, 0]);
   });
 });
 
 describe('an Epic Boon', () => {
-  const boon = (name: string, extra: Record<string, unknown> = {}) => ({ feats: [name], testLevel: 19, ...extra });
+  const boon = (name: string, extra: Record<string, unknown> = {}) => ({ ownFeats: [name], testLevel: 19, ...extra });
 
   it('may raise an ability past 20, to 30', () => {
     expect(read(pair(boon('boonTruesight', { boonRaised: ['str'] })), 'a', 'abilityCap["str"]')).toBe(30);

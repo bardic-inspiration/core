@@ -22,6 +22,8 @@ behaviors:
       monsterSwallow: "friend(target) ? -5 : 180"
       monsterPry: "friend(target) ? 45 : -1"
       monsterDetach: -1
+      monsterSever: "target == reports.known[0].fields.self ? 90 : friend(target) ? 45 : -1"
+      monsterKindle: -1
       monsterCharge: "near(reports.me[0].fields.pos) > reports.known[0].fields.reach ? 1100 - gap(reports.me[0].fields.pos, target) : -1"
       monsterRampage: "friend(target) ? -5 : 85 + (bloodied(target) ? 25 : 0)"
       monsterLeap: "near(reports.me[0].fields.pos) > reports.known[0].fields.reach + reports.me[0].fields.movement ? 1010 : -1"

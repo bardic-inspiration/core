@@ -2,7 +2,7 @@
 # reaction, the d20 and the four degrees of success, and the measure of range.
 format: 4
 module: { id: core, title: Core rules }
-ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: []
 
 uses:
@@ -45,18 +45,23 @@ globals:
 
 kinds:
   creature:
+    # An engine's view of a creature has what `contact` tells of another and no more: its numbers are its own.
+    visible: "viewer == self || lineOfSight(viewer.pos, self.pos)"
     agent: { seat: seat }
     fields:
+      hp: { type: int, visible: "viewer == self" }
+      actions: { type: int, visible: "viewer == self" }
+      reaction: { type: int, visible: "viewer == self" }
       name: string
       seat: seat
       side: string
-      hpFull: int
-      ac: int
-      speed: int
+      hpFull: { type: int, visible: "viewer == self" }
+      ac: { type: int, visible: "viewer == self" }
+      speed: { type: int, visible: "viewer == self" }
       pos: cell
-      base: { type: "map<stat,int>", doc: The modifiers its stat block or sheet gives. }
+      base: { type: "map<stat,int>", visible: "viewer == self", doc: The modifiers its stat block or sheet gives. }
       hero: { type: bool, default: false, doc: "Falls dying at 0 Hit Points, where anything else dies." }
-      initiative: { type: int, default: 0 }
+      initiative: { type: int, default: 0, visible: "viewer == self" }
       defeated: { type: bool, default: false }
     derived:
       statusPenalty:

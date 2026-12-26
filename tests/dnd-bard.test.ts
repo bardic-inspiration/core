@@ -26,7 +26,7 @@ function duel(level: number, { a = {}, b = {}, others = [], rolls = [], spells =
     {
       id: 'a', at: [1, 2], knows: ids, wields: ['club'], ...a,
       fields: {
-        ability: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 16 }, hitDice: 20, hpBase: 100, bardLevel: level, bardPath: level >= 3 ? 'lore' : 'none',
+        ability: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 16 }, hitDice: 20, hpBase: 100, ownBardLevel: level, bardPath: level >= 3 ? 'lore' : 'none',
         classOrder: ['bard'], castingAs: { bard: 'cha' }, sourceClass: { bard: 'bard' }, preparedBy: { bard: ids }, learnedBy: { bard: ids }, ...a.fields,
       },
     },
@@ -452,7 +452,7 @@ describe('a Bard built', () => {
   });
 
   it('gains feats at levels 4, 8, 12, 16 and 19', () => {
-    expect(hero(quick(19)).feats.length).toBeGreaterThanOrEqual(5);
+    expect(hero(quick(19)).ownFeats.length).toBeGreaterThanOrEqual(5);
   });
 
   it('is built from level 1 to 20 by random seats, and exports and imports', () => {

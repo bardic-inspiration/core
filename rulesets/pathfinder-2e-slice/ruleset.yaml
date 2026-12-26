@@ -5,5 +5,5 @@
 # This folder is under the ORC License, not the repository's MIT license:
 # see ORC-NOTICE.md.
 format: 4
-ruleset: { id: pathfinder-2e-slice, version: 0.1.0, title: Pathfinder 2e encounter slice }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.0, title: Pathfinder 2e encounter slice }
 modules: [core, conditions, combat, magic]

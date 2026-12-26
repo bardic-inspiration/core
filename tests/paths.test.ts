@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile, compileExpression, createGridHost, loadScenario, Match, type Registry, type Scenario, type SpaceHost, type State } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { MAX_PATH_NODES } from '../src/runtime/path.ts';
 import { refusal } from './helpers.ts';
 
 type Point = { x: number; y: number; z?: number };
@@ -322,6 +323,7 @@ describe('the ruleset', () => {
     ['route with no state', (p: any) => { p.walk.cost = 'route'; }, /space\.paths\.walk\.cost/],
     ['state of another type', (p: any) => { p.alternating.state = { type: 'bool', init: true }; }, /space\.paths\.alternating\.state\.type/],
     ['an init of the wrong type', (p: any) => { p.phased.state.init = 'both'; }, /space\.paths\.phased\.state\.init/],
+    ['a least that is no whole number above 0', (p: any) => { p.walk.least = 0; }, /space\.paths\.walk\.least/],
     ['a param named to', (p: any) => { p.walk.params = { to: 'int' }; }, /space\.paths\.walk\.params\.to/],
   ])('refuses %s', (_name, change, message) => {
     expect(refused(change)).toMatch(message);
@@ -357,6 +359,59 @@ describe('the ruleset', () => {
   });
 });
 
+describe('a target far from the start', () => {
+  const least = (vertical: boolean) => build(vertical, (d) => { for (const path of ['walk', 'alternating']) d.space.paths[path].least = 5; });
+  /** A map with walls and dear ground, large enough that the search all targets share stops short of most of it. */
+  const wild = (seed: number, size: Omit<Field, 'cells'>): Field => {
+    let state = seed;
+    const draw = (n: number) => { state = (state * 48271) % 2147483647; return state % n; };
+    const cells: Cells[] = [];
+    for (let z = 0; z < (size.levels ?? 1); z++) for (let y = 0; y < size.height; y++) for (let x = 0; x < size.width; x++) {
+      const at = size.levels ? [x, y, z] : [x, y];
+      if (x + y + z > 3 && draw(4) === 0) cells.push({ at, solid: true });
+      else if (draw(3) === 0) cells.push({ at, price: 5 + draw(12) });
+    }
+    return { ...size, cells };
+  };
+
+  it.each([
+    ['flat', false, { width: 70, height: 60 }], ['vertical', true, { width: 18, height: 18, levels: 8 }],
+  ] as const)('is headed for on a %s map, and answered as the search of all of it answers', (_name, vertical, size) => {
+    const from: Point = vertical ? { x: 0, y: 0, z: 0 } : { x: 0, y: 0 };
+    for (const registry of [vertical ? tall : flat, least(vertical)]) {
+      for (const [seed, path] of [[1, 'walk'], [2, 'alternating'], [3, 'phased']] as const) {
+        const field = wild(seed, size);
+        const [aimed, whole] = [open(registry, field), open(registry, field)];
+        // Asked for all it can reach, the shared search has every cell.
+        const all: Point[] = ask(registry, whole, `reachable('${path}', a, 100000)`, { a: from });
+        expect(all.length).toBeGreaterThan(1500);
+        for (let i = 7; i < all.length; i += Math.floor(all.length / 5)) {
+          const vars = { a: from, b: all[i] };
+          expect(ask(registry, aimed, `pathCells('${path}', a, b)`, vars), `${path} ${i}`).toEqual(ask(registry, whole, `pathCells('${path}', a, b)`, vars));
+          const cost = ask(registry, whole, `pathCost('${path}', a, b)`, vars);
+          expect(ask(registry, aimed, `pathCost('${path}', a, b, n)`, { ...vars, n: cost })).toBe(cost);
+          expect(ask(registry, open(registry, field), `pathCost('${path}', a, b, n)`, { ...vars, n: cost - 1 })).toBe(-1);
+        }
+      }
+    }
+  });
+
+  it('is found by a flyer in the middle of a large map, 60 feet off, with far fewer steps priced than it can reach', () => {
+    const counted = (rules: Registry): [number, number] => {
+      let asked = 0;
+      const on = open(rules, { width: 60, height: 60, levels: 30 }, (inner) => ({ ...inner, adjacent: (at) => { asked += 1; return inner.adjacent(at); } }));
+      return [ask(rules, on, "pathCost('walk', a, b, 60)", { a: { x: 30, y: 30, z: 15 }, b: { x: 42, y: 33, z: 18 } }), asked];
+    };
+    const [cost, asked] = counted(least(true));
+    expect(cost).toBe(60);
+    expect(asked).toBeLessThan(3000);
+    expect(counted(tall)[0]).toBe(60);
+    // All that it can reach is more, and is answered too.
+    const on = open(tall, { width: 60, height: 60, levels: 30 });
+    expect(ask(tall, on, "reachable('walk', a, 60)", { a: { x: 30, y: 30, z: 15 } })).toHaveLength(25 ** 3);
+  });
+});
+
 describe('the rules that stop a match', () => {
   const corner = { x: 0, y: 0 };
   const limit = (code: string) => expect.objectContaining({ code });
@@ -383,13 +438,23 @@ describe('the rules that stop a match', () => {
   });
 
   it('expands MAX_PATH_NODES nodes and not one more', () => {
-    // The last cell is reached, never expanded: 4097 cells in a row take 4096 expansions.
-    expect(ask(flat, row(4097), "pathCost('walk', a, b)", to(4096))).toBe(4096 * 5);
-    expect(() => ask(flat, row(4098), "pathCost('walk', a, b)", to(4097))).toThrow(limit('limit'));
-    expect(ask(flat, row(4098), "reachable('walk', a, n)", { a: corner, n: 4096 * 5 })).toHaveLength(4097);
-    expect(() => ask(flat, row(4098), "reachable('walk', a, n)", { a: corner, n: 4097 * 5 })).toThrow(limit('limit'));
+    // The last cell is reached, never expanded: a row of one cell more takes that many expansions.
+    const [on, past] = [row(MAX_PATH_NODES + 1), row(MAX_PATH_NODES + 2)];
+    expect(ask(flat, on, "pathCost('walk', a, b)", to(MAX_PATH_NODES))).toBe(MAX_PATH_NODES * 5);
+    expect(() => ask(flat, past, "pathCost('walk', a, b)", to(MAX_PATH_NODES + 1))).toThrow(limit('limit'));
+    expect(ask(flat, past, "reachable('walk', a, n)", { a: corner, n: MAX_PATH_NODES * 5 })).toHaveLength(MAX_PATH_NODES + 1);
+    expect(() => ask(flat, past, "reachable('walk', a, n)", { a: corner, n: (MAX_PATH_NODES + 1) * 5 })).toThrow(limit('limit'));
     // A nearer cell of the same search still answers.
-    expect(ask(flat, row(4098), "pathCost('walk', a, b)", to(3))).toBe(15);
+    expect(ask(flat, past, "pathCost('walk', a, b)", to(3))).toBe(15);
+  });
+
+  it('refuses a step that costs less than the path says a cell costs at least', () => {
+    const rules = build(false, (d) => { d.space.paths.walk.least = 5; d.space.paths.slide.least = 1; });
+    const on = open(rules, { width: 5, height: 1, cells: [{ at: [2, 0], price: 4 }] });
+    expect(ask(rules, on, "pathCost('walk', a, b)", to(1))).toBe(5);
+    expect(() => ask(rules, on, "pathCost('walk', a, b)", to(4))).toThrow(/space\.paths\.walk\.cost: a step costs at least 5 for each cell it covers, not 4, from 1,0 to 2,0/);
+    // A step of `slide` covers two cells and costs 1.
+    expect(() => ask(rules, on, "pathCost('slide', a, b)", to(4))).toThrow(limit('invalid-value'));
   });
 
   it('refuses a path that asks for itself', () => {
@@ -492,13 +557,13 @@ describe('a farthest cost', () => {
   });
 
   it('answers past the limit of a search, where a call without one is refused', () => {
-    const on = open(flat, { width: 5000, height: 1 });
-    const vars = { a: corner, b: { x: 4999, y: 0 } };
+    const on = open(flat, { width: MAX_PATH_NODES + 2, height: 1 });
+    const vars = { a: corner, b: { x: MAX_PATH_NODES + 1, y: 0 } };
     expect(ask(flat, on, "pathCost('walk', a, b, 100)", vars)).toBe(-1);
     expect(() => ask(flat, on, "pathCost('walk', a, b)", vars)).toThrow(code('limit'));
     expect(ask(flat, on, "pathCost('walk', a, b, 100)", vars)).toBe(-1);
     // A farthest cost the limit cannot reach is refused too.
-    expect(() => ask(flat, on, "pathCost('walk', a, b, 100000)", vars)).toThrow(code('limit'));
+    expect(() => ask(flat, on, "pathCost('walk', a, b, 1000000)", vars)).toThrow(code('limit'));
   });
 
   it('follows the params of the path named, though another path takes an int there', () => {

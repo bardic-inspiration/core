@@ -86,8 +86,8 @@ export interface State {
   game: Record<string, Value>;
   /** The random stream's position. */
   rng: number;
-  /** Counter for generated entity ids. */
-  nextId: number;
+  /** The highest number that an id core gave has had, by kind, such as 3 after `wolf#3`. */
+  givenIds: Record<string, number>;
   /** How many entities of each kind were ever created, which a public kind's generated ids count. */
   kindIds: Record<string, number>;
   /** Each seat's own random stream, by seat, once that seat has drawn from it. */
@@ -156,7 +156,7 @@ export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: s
 
 /** The state before any entry. */
 export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null,
+  entities: {}, links: {}, game: {}, rng: 0, givenIds: {}, kindIds: {}, streams: {}, ground: {}, ended: null,
   experience: {},
 });
 
@@ -259,7 +259,9 @@ export function apply(state: State, event: Write | Marker): State {
     case 'create': {
       const entities = withKey(state.entities, event.id, freeze({ kind: event.kind, fields: event.fields }, true));
       const kindIds = withKey(state.kindIds, event.kind, (own(state.kindIds, event.kind) ?? 0) + 1);
-      return freeze({ ...state, entities, nextId: state.nextId + 1, kindIds }, true);
+      const number = event.id.startsWith(`${event.kind}#`) ? Number(event.id.slice(event.kind.length + 1)) : 0;
+      const given = Number.isSafeInteger(number) && number > (own(state.givenIds, event.kind) ?? 0);
+      return freeze({ ...state, entities, givenIds: given ? withKey(state.givenIds, event.kind, number) : state.givenIds, kindIds }, true);
     }
     case 'destroy': {
       const links = { ...state.links };
@@ -279,7 +281,7 @@ export function apply(state: State, event: Write | Marker): State {
     case 'global': {
       const value = event.key === undefined ? event.value : put(state.game[event.field] as Record<string, Value>, event.key, event.value);
       if (holds(state.game, event.field, value)) return state;
-      return freeze({ ...state, game: withKey(state.game, event.field, value) }, true);
+      return freeze({ ...state, game: withKey(state.game, event.field, freeze(value, true)) }, true);
     }
     case 'ground': {
       const name = cellKey(event.at);

@@ -80,6 +80,9 @@ describe('a write', () => {
     const copy = structuredClone(before);
     const writes: Write[] = [
       { t: 'set', id: 'a', field: 'list', value: [2] }, { t: 'set', id: 'a', field: 'map', key: 'k', value: 2 }, { t: 'roll', n: 1, d: 6, values: [1], rng: 9 },
+      { t: 'global', field: 'order', value: [{ x: 1, y: 2 }] }, { t: 'global', field: 'piles', key: 'k', value: [2] }, { t: 'global', field: 'turn', value: 1 },
+      { t: 'create', id: 'b', kind: 'token', fields: { list: [1] } }, { t: 'link', rel: 'likes', from: 'a', to: 'a' }, { t: 'destroy', id: 'a' },
+      { t: 'ground', at: { x: 0, y: 0 }, layer: 'height', value: 1 }, { t: 'observe', agent: 'a', report: 'seen', key: 'k', fields: { at: [1] } },
     ];
     const frozen = (value: unknown): boolean => typeof value !== 'object' || value === null || (Object.isFrozen(value) && Object.values(value).every(frozen));
     for (const event of writes) {
@@ -184,7 +187,7 @@ describe('entities and links', () => {
       model.links.push(`e${i} e${i >> 1}`);
       if (i % 40 === 0) check();
     }
-    expect([state.nextId, state.kindIds]).toEqual([201, { token: 100, other: 100 }]);
+    expect([state.givenIds, state.kindIds]).toEqual([{}, { token: 100, other: 100 }]);
     for (let i = 0; i < 200; i += 3) {
       const before = state;
       write({ t: 'destroy', id: `e${i}` });
@@ -197,7 +200,8 @@ describe('entities and links', () => {
     // An id that was used can be again, and it comes last.
     write({ t: 'create', id: 'e0', kind: 'token', fields: {} });
     expect(Object.keys(state.entities).at(-1)).toBe('e0');
-    expect(state.nextId).toBe(202);
+    for (const id of ['token#2', 'token#1', 'token#x', 'other#7']) write({ t: 'create', id, kind: 'token', fields: {} });
+    expect(state.givenIds).toEqual({ token: 2 });
   });
 
   it('take what an entity that is destroyed held of evidence with it', () => {
@@ -259,7 +263,7 @@ describe('the public entities of two rulesets', () => {
       return compile({ base: doc });
     };
     const state = apply(emptyState(), { t: 'create', id: 'a', kind: 'token', fields: { owner: 'p', color: 'red', value: 3 } });
-    expect(publicEntities(shows('value'), state)).toEqual({ token: [{ id: 'a', fields: { value: 3 } }] });
-    expect(publicEntities(shows('color', 'value'), state)).toEqual({ token: [{ id: 'a', fields: { color: 'red', value: 3 } }] });
+    expect(publicEntities(shows('value'), state, new Set())).toEqual({ token: [{ id: 'a', fields: { value: 3 } }] });
+    expect(publicEntities(shows('color', 'value'), state, new Set())).toEqual({ token: [{ id: 'a', fields: { color: 'red', value: 3 } }] });
   });
 });

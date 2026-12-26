@@ -39,7 +39,7 @@ reactions:
     do:
       - set: { work.spared: "[caster.id]" }
       - each: other
-        in: "all.creature.filter(c, c.id != caster.id && !c.defeated && recallOf(caster).contact.exists(r, r.key == c.id))"
+        in: "all.creature.filter(c, c.id != caster.id && !c.defeated && caster.sees.exists(s, s.id == c.id))"
         do:
           - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[other.id]", distinct: true } }
           - prompt:
@@ -109,7 +109,7 @@ reactions:
       - each: work
         in: >-
           all.ongoing.filter(w, w.placed && w.spell.onSound && w.caster != caster
-            && zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+            && takesIn(w, caster))
         do:
           - call: affectArea
             with: { work: work, target: caster, when: "'enter'" }

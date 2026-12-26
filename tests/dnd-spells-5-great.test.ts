@@ -166,6 +166,27 @@ describe('Time Stop', () => {
     expect([turns, fields(match, 'b').reaction]).toEqual([3, 1]);
   });
 
+  it('gives the others back their Reactions when it ends on the turn it was cast', () => {
+    const match = duel(['time-stop', 'fire-bolt'], [3, 15, 4, 4, 4, 4], { at: [6, 2] }, { fields: { castsAs: 17, action: 2 } });
+    act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+    expect(fields(match, 'b').reaction).toBe(0);
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    match.adjudicate('referee', 'a', 'punch', { target: 'b' });
+    match.advance();
+    expect([fields(match, 'a').stoppedTurns, fields(match, 'b').reaction]).toEqual([0, 1]);
+  });
+
+  it('ends when its caster grapples somebody, whether or not it holds', () => {
+    for (const roll of [1, 20]) {
+      const match = duel(['time-stop'], [3, roll], { at: [2, 2] }, { fields: { castsAs: 17 } });
+      act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+      passTurn(match, 'a');
+      act(match, 'a', 'grapple', { target: 'b' });
+      act(match, 'b', 'braceStr');
+      expect(fields(match, 'a').stoppedTurns).toBe(0);
+    }
+  });
+
   it('ends when its caster affects another creature', () => {
     const match = duel(['time-stop', 'fire-bolt'], [3, 15, 4, 4, 4, 4], { at: [6, 2] }, { fields: { castsAs: 17 } });
     act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
@@ -177,8 +198,9 @@ describe('Time Stop', () => {
 
 describe('True Polymorph', () => {
   const changed = (more: Record<string, unknown> = {}) => {
-    const match = duel(['true-polymorph'], [1], { at: [4, 2], fields: more }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats']) });
-    act(match, 'a', 'castShape', { spell: 'true-polymorph', variant: 'wolf-stats', target: 'b' });
+    const match = duel(['true-polymorph'], [1], { at: [4, 2], fields: more }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats']), links: [{ rel: 'calls', from: 'true-polymorph', to: 'wolf-stats' }] });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     return match;
   };
   it('gives a creature a new form that keeps its Hit Points under Temporary ones', () => {
@@ -186,10 +208,10 @@ describe('True Polymorph', () => {
     expect([value(match, 'b', 'shaped'), fields(match, 'b').hp, fields(match, 'b').tempHp > 0]).toEqual([true, 22, true]);
   });
 
-  it('takes the form of any stat block the match has, as the GM names it', () => {
-    const match = duel(['true-polymorph'], [1], { at: [4, 2] }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats', 'guard-stats']) });
-    rule(match, 'a', 'polymorphInto', { via: '', spell: 'true-polymorph', slot: 9, pool: 'slot', variant: 'guard-stats', target: 'b' });
-    rollSaves(match);
+  it('takes the form of any creature its caster has seen', () => {
+    const match = duel(['true-polymorph'], [1], { at: [4, 2], fields: { statBlock: ['guard-stats'] } }, { fields: { castsAs: 17 } }, { blocks: [{ from: 'guard-stats' }] });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'guard-stats' });
     expect(value(match, 'b', 'shaped')).toBe(true);
   });
 
@@ -225,7 +247,8 @@ describe('True Polymorph', () => {
 
   it('turns a creature into an object until the spell ends', () => {
     const match = ready([1], { at: [4, 2] });
-    act(match, 'a', 'castShape', { spell: 'true-polymorph', variant: 'true-polymorph-statue', target: 'b' });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'true-polymorph-statue' });
     expect(fields(match, 'b').plane).toBe('away');
     act(match, 'a', 'dismiss');
     expect(fields(match, 'b').plane).toBe('material');
@@ -258,7 +281,11 @@ describe('Tsunami', () => {
   it('drops 50 feet and loses a die of damage each turn until it ends', () => {
     const match = wave();
     round(match);
-    expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 5]);
+    expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 4]);
+    // Every die is a 1, so each wave's damage is the number of its dice.
+    const waves = () => signals(match, 'hp.lose').filter((lose) => lose.target === 'b').map((lose) => lose.amount);
+    for (let i = 0; i < 4; i++) round(match);
+    expect(waves().slice(-3)).toEqual([3, 2, 1]);
   });
 
   it('ends once, though its caster falls as the water goes and loses Concentration', () => {
@@ -314,5 +341,50 @@ describe('Wind Walk', () => {
     passTurn(flying, 'b');
     act(flying, 'a', 'dismiss');
     expect(fields(flying, 'b').drifting).toBe(true);
+  });
+});
+
+describe('one roll of damage for all an area takes in', () => {
+  const three = (spell: string, rolls: number[], options: Table = {}) =>
+    table([{ id: 'a', side: 'red', at: [1, 4], knows: [spell], fields: { castsAs: 17, noMaterial: true } }, { id: 'b', side: 'blue', at: [6, 4] }, { id: 'c', side: 'blue', at: [6, 5] }],
+      { initiative: [20, 1, 1], rolls, space: { width: 60, height: 9, levels: 4 }, ...options, entities: [...spellEntities([spell]), ...(options.entities ?? [])] });
+  const rolled = (match: Match, n: number, d: number) => match.log.filter((event: any) => event.t === 'roll' && event.n === n && event.d === d).length;
+
+  it('rolls the thunder of a Storm of Vengeance once', () => {
+    const match = three('storm-of-vengeance', ones(60));
+    act(match, 'a', 'castAt', { spell: 'storm-of-vengeance', mark: 'a' });
+    expect([rolled(match, 2, 6), ['b', 'c'].every((id) => lost(match, id) > 0)]).toEqual([1, true]);
+  });
+
+  it('rolls a Tsunami once as the wall appears', () => {
+    const match = three('tsunami', ones(80));
+    act(match, 'a', 'beginCast', { spell: 'tsunami' });
+    for (let i = 0; i < 9; i++) {
+      round(match, ['a', 'b', 'c']);
+      act(match, 'a', 'keepCasting', {});
+    }
+    round(match, ['a', 'b', 'c']);
+    act(match, 'a', 'raiseTsunami', { spell: 'tsunami', way: 'east', cells: 4 });
+    expect([rolled(match, 6, 10), ['b', 'c'].every((id) => lost(match, id) > 0)]).toEqual([1, true]);
+  });
+
+  it('rolls a Symbol of Death once', () => {
+    const match = three('symbol', ones(80), { entities: [...spellEntities(['symbol-death', 'symbol-death-open']), { id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: 'symbol' } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }, { rel: 'knows', from: 'a', to: 'symbol-death' }, { rel: 'knows', from: 'a', to: 'symbol-death-open' }] });
+    act(match, 'a', 'beginCast', { spell: 'symbol' });
+    for (let i = 0; i < 9; i++) {
+      round(match, ['a', 'b', 'c']);
+      act(match, 'a', 'keepCasting', {});
+    }
+    round(match, ['a', 'b', 'c']);
+    act(match, 'a', 'castAt', { spell: 'symbol', mark: 'a' });
+    act(match, 'a', 'pickOption', { choice: 'symbol-death' });
+    act(match, 'a', 'move', { to: { x: 0, y: 4, z: 0 }, mode: 'walk' });
+    passTurn(match, 'a');
+    act(match, 'b', 'move', { to: { x: 5, y: 4, z: 0 }, mode: 'walk' });
+    for (const x of [4, 3, 2]) if (rolled(match, 10, 10) === 0) act(match, 'b', 'move', { to: { x, y: 4, z: 0 }, mode: 'walk' });
+    const log = match.log.filter((e: any) => (e.t === 'roll' && e.d === 10 && e.n === 10) || e.name === 'save.rolled') as any[];
+    const first = log.findIndex((e) => e.t === 'roll');
+    // All three in the Sphere as it lights save against the one roll.
+    expect(log.slice(first, first + 4).map((e) => e.args?.creature ?? 'roll')).toEqual(['roll', 'a', 'b', 'c']);
   });
 });

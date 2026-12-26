@@ -40,11 +40,13 @@ const take = (match: Match, fits: (option: { intent: string; params: Record<stri
   match.submit(at < 0 ? options.length - 1 : at);
   match.advance();
 };
+/** The cells a spell writes at least: one that is a `floor` writes the ground of its area and nothing above it. */
+const many = (spell: string) => (entries[spell].fields.floor ? 70 : 300);
 /** Casts the spell at the caster's own feet with the slot given, and answers what is asked until the ground has changed. */
 function cast(match: Match, spell: string, slot?: number): void {
   take(match, ({ intent, params }) => (intent === 'castAt' || intent === 'cast') && params.spell === spell && (params.mark ?? 'a') === 'a' && (slot === undefined || params.slot === slot));
   for (let asked = 0; asked < 40 && ground(match.log).length === 0; asked++) take(match);
-  expect(ground(match.log).length).toBeGreaterThan(300);
+  expect(ground(match.log).length).toBeGreaterThan(many(spell));
 }
 
 /** Counts, while `run` runs, the entries that change the ground, the sessions made and the cells made for expressions. */
@@ -76,8 +78,8 @@ function garbage(log: readonly GameEvent[]): number {
 }
 
 /** A write starts one session. A cell is made once for what rules ask of it, and again for its checks and for each rule of what blocks. */
-function cheap(work: Work): void {
-  expect(work.writes).toBeGreaterThan(300);
+function cheap(work: Work, least = 300): void {
+  expect(work.writes).toBeGreaterThan(least);
   expect(work.sessions / work.writes).toBeLessThan(1.5);
   expect(work.cells / work.writes).toBeLessThan(8);
 }
@@ -89,8 +91,9 @@ describe('a spell that changes many cells', () => {
   ])('%s, cast with a slot of level %i, does no more for each than write to it', (spell, slot) => {
     const match = yard(spell);
     const work = counted(match, () => cast(match, spell, slot));
-    cheap(work);
-    expect(garbage(match.log)).toBeLessThan(500);
+    cheap(work, many(spell));
+    // What a write leaves whatever has been written is shared by fewer cells where few are.
+    expect(garbage(match.log)).toBeLessThan((500 * 300) / many(spell));
   });
 
   it.each(['cloudkill', 'incendiary-cloud'])('%s, moving, does no more for each than write to it', (spell) => {

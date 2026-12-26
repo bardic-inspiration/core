@@ -2,7 +2,7 @@
 # a raised shield, and dying and wounded with the recovery check.
 format: 4
 module: { id: conditions, title: Conditions }
-ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: [core]
 
 enums:
@@ -12,12 +12,14 @@ enums:
 
 kinds:
   effect:
+    # Whoever sees a creature sees its conditions, but for how often it has been wounded.
+    visible: "self.affects.exists(c, c.id == viewer.id || (self.condition != 'wounded' && lineOfSight(viewer.pos, c.pos)))"
     fields:
       condition: condition
       value: { type: int, default: 1 }
       source: creature
       ends: { type: expiry, default: never }
-      acBonus: { type: int, default: 0 }
+      acBonus: { type: int, default: 0, visible: "self.affects.exists(c, c.id == viewer.id)" }
   creature:
     derived:
       cond:

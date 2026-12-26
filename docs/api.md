@@ -120,7 +120,8 @@ A gate that reads a derived value is shown the calls behind that value. Every
 gate is evaluated, also past the first that fails; one that cannot be
 evaluated then (it relied on an earlier gate holding) is an `error` with its
 message. The legal candidates are exactly the decision's options, in order.
-Explaining changes nothing in the match.
+A binding that names a [catalogue](format.md#catalogues) entry the agent has not
+been told of is left out, and isn't counted in the domain's size. Explaining changes nothing in the match.
 
 ### Explaining a choice
 
@@ -179,6 +180,10 @@ bloodied.evaluate(fold(log.slice(0, seq)), scenario);                // at any p
 const big = compileExpression(registry, 'amount >= target.hpMax / 2', { vars: { target: 'creature', amount: 'int' }, expect: 'bool' });
 big.evaluate(state, scenario, { vars: { target: 'worg', amount: 14 } });   // e.g. a signal's args
 ```
+
+A state of your own may be edited in place between two questions: the answer is for
+the state as it is. Frozen states, as a match, `fold` and `apply` give, are quicker,
+since what was worked out on one is kept for as long as it lives.
 
 The expression gets the checks a ruleset's own get, and is refused with a
 `CompileError`. `vars` declares extra variables by type; a signal's arguments
@@ -303,7 +308,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 |---|---|
 | `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
 | `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
-| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
+| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields (of a [catalogue](format.md#catalogues), those the agent has been told of or is offered), the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 A request carries evidence alone: nothing hidden reaches a driver
@@ -487,8 +492,8 @@ by `src/index.ts` or `src/kit.ts`):
 - `fold(log)` is the state a log, or any prefix of one, gives (`INV-4`).
   `apply(state, entry)` is one step of it, from `emptyState()`.
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
-  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`, `kindIds` (how many
-  entities of each kind were created),
+  `links`, `game` (the globals), `rng` (the rules' dice), `givenIds` (the highest
+  number in an id core gave, by kind), `kindIds` (how many entities of each kind were created),
   `streams` (each seat's), `ground`, `ended`, and `experience` (each agent's reports). Every value in it is a
   `Value`: plain JSON data.
 - A `GameEvent` is one log entry ([`format.md`](format.md) "The log").

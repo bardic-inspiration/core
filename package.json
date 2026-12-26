@@ -37,7 +37,8 @@
     "docs",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE.md"
   ],
   "scripts": {
     "build": "node --experimental-strip-types --no-warnings scripts/build.ts",

@@ -20,12 +20,13 @@ Bonus Action, which lasts until a Long Rest. Sorcerous Restoration is asked when
 ## Metamagic
 
 `metamagic` picks an option, and `transmute` picks Transmuted Spell with its damage type. The next spell it applies to
-pays for it and uses it. One it does nothing for keeps it, unpaid, and `dropMetamagic` takes it back. An option for a
+pays for it and uses it. One it does nothing for keeps it, unpaid, and `dropMetamagic` takes it back. Nothing else
+spends the points a picked option is waiting on. An option for a
 Reaction is picked on the Sorcerer's own turn. Careful and Heightened Spell then ask whom. Empowered Spell is asked when
 damage is rolled, and rolls the lowest dice again, as many as the Sorcerer says. Seeking Spell is asked when a spell
 attack misses. Both go beside another option.
 
-Sorcery Incarnate allows two options a spell while Innate Sorcery is on. Arcane Apotheosis pays for the dearest option
+Sorcery Incarnate allows two options a spell while Innate Sorcery is on; once it ends, only the first picked applies. Arcane Apotheosis pays for the dearest option
 of the first payment on each of the Sorcerer's turns.
 
 ## Draconic Sorcery

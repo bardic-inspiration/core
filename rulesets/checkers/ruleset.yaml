@@ -3,7 +3,7 @@
 # board is public, so an offer reads the board directly; the one thing an agent
 # is told is the piece that must keep jumping.
 format: 4
-ruleset: { id: checkers, version: 0.4.1, title: Checkers (English draughts) }
+ruleset: { id: checkers, version: 0.5.0, title: Checkers (English draughts) }
 
 seats: [red, black]
 
@@ -25,10 +25,17 @@ uses:
       shared: two pieces cannot share a square
   - { pattern: quietCount }
   - { pattern: blocked }
+  # A position is whose move it is, then each piece and the square it is on.
+  - pattern: repetition
+    with:
+      kind: piece
+      head: "next == 'red' ? 'r' : 'b'"
+      text: "(q.owner == 'red' ? (q.king ? 'R' : 'r') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)"
 
 globals:
   chain: { type: string, default: "", doc: "The piece that must keep jumping, if any." }
-  quiet: { type: int, default: 0, doc: King moves since the last capture or man move. }
+  quiet: { type: int, default: 0, doc: "King moves since the last capture or man move, each player's counted." }
+  repeats: { type: int, default: 0, doc: How often the position on the board has stood. }
 
 kinds:
   piece:
@@ -78,6 +85,8 @@ intents:
         then:
           - set: { piece.king: true, game.chain: "''" }
           - withdraw: { to: actor, report: chain }
+          - call: endMove
+            with: { player: actor }
           - done: true
         else:
           - if: "piece.jumps.size() > 0"
@@ -87,6 +96,8 @@ intents:
             else:
               - set: { game.chain: "''" }
               - withdraw: { to: actor, report: chain }
+              - call: endMove
+                with: { player: actor }
               - done: true
 
   step:
@@ -105,10 +116,31 @@ intents:
       - if: "!piece.king && to.y == piece.farRow"
         then:
           - set: { piece.king: true }
+      - call: endMove
+        with: { player: actor }
       - done: true
+
+procedures:
+  stamp:
+    doc: Counts the position as it stands, with `next` to move.
+    params: { next: seat }
+    do:
+      - call: countPosition
+        with: { next: next }
+        as: { count: count }
+      - set: { game.repeats: count }
+
+  endMove:
+    doc: Ends a player's turn.
+    params: { player: player }
+    do:
+      - call: stamp
+        with: { next: "seats.filter(s, s != player.seat).first()" }
 
 flow:
   - call: seatPlayers
+  - call: stamp
+    with: { next: seats.first() }
   - while: true
     do:
       - each: player

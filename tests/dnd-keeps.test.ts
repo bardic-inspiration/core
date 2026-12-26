@@ -383,7 +383,7 @@ describe('what keeps a creature from dropping', () => {
       kinds: { creature: { fields: { charmed: { type: 'bool', default: true } }, derived: { dropWard: { sources: { charm: 'self.charmed' } } } } },
       reactions: [{ on: 'hp.dropping', when: 'keeps == 0 && target.charmed', do: [{ set: { 'target.charmed': false } }, { let: { keeps: 1 } }] }],
     });
-    const orc = () => table([{ id: 'a', fields: { species: 'orc' } }, { id: 'b' }], { reg: two });
+    const orc = () => table([{ id: 'a', fields: { ownSpecies: 'orc' } }, { id: 'b' }], { reg: two });
     // The Orc declines, so the charm saves it, and its trait is there for the next blow.
     const match = orc();
     hurt(match, 25);
@@ -404,7 +404,7 @@ describe('what keeps a creature from dropping', () => {
 
   it('holds for the whole hit, the other damage of it too, and not for the next', () => {
     const brand = { id: 'brand', kind: 'weapon', fields: { name: 'brand', die: 6, damageType: 'slashing', extraDice: 1, extraDie: 6, extraType: 'fire' } };
-    const match = table([{ id: 'b', at: [2, 2], wields: ['brand'], fields: { attacksPerAction: 2 } }, { id: 'a', at: [1, 2], fields: { species: 'orc', hp: 4 } }],
+    const match = table([{ id: 'b', at: [2, 2], wields: ['brand'], fields: { attacksPerAction: 2 } }, { id: 'a', at: [1, 2], fields: { ownSpecies: 'orc', hp: 4 } }],
       { entities: [brand], rolls: [15, 6, 6, 15, 6, 6] });
     const strike = () => {
       choose(match, 'b', 'attack', { target: 'a', weapon: 'brand' });
@@ -491,7 +491,7 @@ describe('Turn Undead, as a Cleric would have it', () => {
 
 describe('the Boon of Fate', () => {
   const told = (a: Partial<Who>, rolls: number[], act: (match: Match) => void, b: Partial<Who> = {}) => {
-    const match = table([{ id: 'a', at: [1, 2], wields: ['club'], ...a }, { id: 'b', at: [3, 2], ...b, fields: { feats: ['boonFate'], ...b.fields } }], { rolls });
+    const match = table([{ id: 'a', at: [1, 2], wields: ['club'], ...a }, { id: 'b', at: [3, 2], ...b, fields: { ownFeats: ['boonFate'], ...b.fields } }], { rolls });
     act(match);
     match.advance();
     const decision = match.request();
@@ -516,7 +516,7 @@ describe('the Boon of Fate', () => {
 
   it('says nothing of a creature it doesn’t know is there', () => {
     const hidden = { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', hiding: true, dc: 25, source: 'a' } };
-    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { feats: ['boonFate'] } }],
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { ownFeats: ['boonFate'] } }],
       { rolls: [15], initiative: [20, 1, 1], entities: [hidden], links: [{ rel: 'affects', from: 'cloak', to: 'a' }] });
     check('a')(match);
     match.advance();
@@ -526,7 +526,7 @@ describe('the Boon of Fate', () => {
   /** What `b` is given at each of its decisions, once `a` has acted, passing up the boon. */
   const given = (rolls: number[], act: (match: Match) => void, hidden = false) => {
     const cloak = { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', hiding: true, dc: 25, source: 'a' } };
-    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { feats: ['boonFate'] } }],
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { ownFeats: ['boonFate'] } }],
       { rolls, initiative: hidden ? [20, 1, 1] : [20, 1], ...(hidden ? { entities: [cloak], links: [{ rel: 'affects', from: 'cloak', to: 'a' }] } : {}) });
     act(match);
     const seen: CapturedDecision[] = [];

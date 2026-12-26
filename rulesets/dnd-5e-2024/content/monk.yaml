@@ -1,5 +1,41 @@
-# The Monk has no entries of its own: its rules are in modules/monk.yaml, and a Monk of level 5 in heroes.yaml.
+# The Monk's choice of tool: the Artisan's Tools of the SRD that gear.yaml has not got. An instrument is one of the Bard's
+# supplies. Its rules are in modules/monk.yaml. Needs content/gear.yaml.
 format: 4
 content: { id: monk, version: 0.1.0, title: Monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  alchemists-supplies: { kind: item, fields: { name: "Alchemist's Supplies", tool: alchemists, weight: 8, price: 5000 } }
+  brewers-supplies: { kind: item, fields: { name: "Brewer's Supplies", tool: brewers, weight: 9, price: 2000 } }
+  carpenters-tools: { kind: item, fields: { name: "Carpenter's Tools", tool: carpenters, weight: 6, price: 800 } }
+  cartographers-tools: { kind: item, fields: { name: "Cartographer's Tools", tool: cartographers, weight: 6, price: 1500 } }
+  cooks-utensils: { kind: item, fields: { name: "Cook's Utensils", tool: cooks, weight: 8, price: 100 } }
+  glassblowers-tools: { kind: item, fields: { name: "Glassblower's Tools", tool: glassblowers, weight: 5, price: 3000 } }
+  jewelers-tools: { kind: item, fields: { name: "Jeweler's Tools", tool: jewelers, weight: 2, price: 2500 } }
+  leatherworkers-tools: { kind: item, fields: { name: "Leatherworker's Tools", tool: leatherworkers, weight: 5, price: 500 } }
+  masons-tools: { kind: item, fields: { name: "Mason's Tools", tool: masons, weight: 8, price: 1000 } }
+  painters-supplies: { kind: item, fields: { name: "Painter's Supplies", tool: painters, weight: 5, price: 1000 } }
+  potters-tools: { kind: item, fields: { name: "Potter's Tools", tool: potters, weight: 3, price: 1000 } }
+  tinkers-tools: { kind: item, fields: { name: "Tinker's Tools", tool: tinkers, weight: 10, price: 5000 } }
+  weavers-tools: { kind: item, fields: { name: "Weaver's Tools", tool: weavers, weight: 5, price: 100 } }
+  woodcarvers-tools: { kind: item, fields: { name: "Woodcarver's Tools", tool: woodcarvers, weight: 5, price: 100 } }
+  monk-supplies:
+    kind: catalogue
+    fields: { name: Artisan's Tools }
+    links:
+      - { rel: offersItems, to: calligraphers-supplies }
+      - { rel: offersItems, to: cobblers-tools }
+      - { rel: offersItems, to: smiths-tools }
+      - { rel: offersItems, to: alchemists-supplies }
+      - { rel: offersItems, to: brewers-supplies }
+      - { rel: offersItems, to: carpenters-tools }
+      - { rel: offersItems, to: cartographers-tools }
+      - { rel: offersItems, to: cooks-utensils }
+      - { rel: offersItems, to: glassblowers-tools }
+      - { rel: offersItems, to: jewelers-tools }
+      - { rel: offersItems, to: leatherworkers-tools }
+      - { rel: offersItems, to: masons-tools }
+      - { rel: offersItems, to: painters-supplies }
+      - { rel: offersItems, to: potters-tools }
+      - { rel: offersItems, to: tinkers-tools }
+      - { rel: offersItems, to: weavers-tools }
+      - { rel: offersItems, to: woodcarvers-tools }

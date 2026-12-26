@@ -65,6 +65,18 @@ export interface Table {
   space?: Record<string, unknown>;
 }
 
+/**
+ * A catalogue that offers each spell, weapon, armor and stat block of `entities`, to spread into a table: what a creature
+ * may be offered to choose is what a catalogue offers, or its own already.
+ */
+export function offering(entities: Record<string, unknown>[]): { entities: Record<string, unknown>[]; links: Record<string, unknown>[] } {
+  const rels: Record<string, string> = { spell: 'offersSpells', weapon: 'offersWeapons', armor: 'offersArmor', statBlock: 'offers' };
+  return {
+    entities: [{ id: 'on-offer', kind: 'catalogue', fields: { name: 'on offer' } }],
+    links: entities.filter((one) => (one.kind as string) in rels).map((one) => ({ rel: rels[one.kind as string], from: 'on-offer', to: one.id })),
+  };
+}
+
 /** A match where the first of `who` takes its turn first, unless it has no turn to take. `rolls` follow Initiative. */
 export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [], space = { width: 16, height: 5, levels: 4 } }: Table = {}): Match {
   const scenario = loadScenario(reg, {

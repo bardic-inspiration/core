@@ -68,8 +68,8 @@ describe('changing a spell that lasts', () => {
   it('swaps the option it took for another with a Magic action', () => {
     const match = duel([
       spell('pick', { form: 'special', options: ['other-a', 'other-b'], unwillingSave: false, applies: 'none' }),
-      spell('other-a', { form: 'special', applies: 'prone' }),
-      spell('other-b', { form: 'special', applies: 'blinded' }),
+      spell('other-a', { form: 'special', applies: 'prone', switches: true }),
+      spell('other-b', { form: 'special', applies: 'blinded', switches: true }),
     ]);
     act(match, 'a', 'cast', { spell: 'pick', target: 'b' });
     act(match, 'a', 'pickOption', { choice: 'other-a' });
@@ -146,12 +146,13 @@ describe('areas that are moved, slowed and drawn on things', () => {
 
   it('costs more feet to move through', () => {
     const match = caster(orb({ drag: 2 }));
-    expect(read(match, 'stepCost(cell(6, 2, 0), cell(7, 2, 0), "walk", 1, false, false, false, false, false, false)')).toBe(15);
-    expect(read(match, 'stepCost(cell(1, 2, 0), cell(2, 2, 0), "walk", 1, false, false, false, false, false, false)')).toBe(5);
+    expect(read(match, 'stepCost(cell(6, 2, 0), cell(7, 2, 0), "walk", 1, false, false, false, false, false, false, [])')).toBe(15);
+    expect(read(match, 'stepCost(cell(1, 2, 0), cell(2, 2, 0), "walk", 1, false, false, false, false, false, false, [])')).toBe(5);
   });
 
   it('is moved at no cost once a turn, where it says so', () => {
     const match = caster(orb({ movesFree: true }));
+    act(match, 'a', 'move', { to: { x: 1, y: 1, z: 0 } });
     act(match, 'a', 'moveSpell', { to: { x: 7, y: 2, z: 0 } });
     expect(value(match, 'a', 'bonus')).toBe(1);
     expect(() => choose(match, 'a', 'moveSpell', {})).toThrow();

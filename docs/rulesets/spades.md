@@ -1,7 +1,7 @@
 # Spades
 
 What the shipped ruleset at [`rulesets/spades/`](../../rulesets/spades/) models
-and tells its agents (`spades@0.1.1`). Its behavior set, map and scenario carry
+and tells its agents (`spades@0.2.0`). Its behavior set, map and scenario carry
 the ruleset's version. The format is [`format.md`](../format.md).
 
 ## What it models
@@ -48,7 +48,9 @@ led, whether spades are broken and the house rules are
 [public globals](../format.md#public-globals), so offers read them directly.
 
 A player's cards are told to that player alone (`hand`, key `'hand'`,
-`recall: false`), and again after each card they play or pass. Cards set aside
+`recall: false`), and again after each card they play or pass. Until then a
+[view](../format.md#visibility) of the player's seat hides them too, so one who
+may still bid nil blind can't look. Cards set aside
 for a partner are private until both have chosen.
 
 When a trick ends, every player is told its cards in the order played
@@ -60,7 +62,7 @@ withdrawn and forgotten when the hand is scored.
 
 | Behavior | Plays |
 |---|---|
-| `counter` | Bids its aces, kings and long spades, and nil with a hand that has none. Wins only what its side owes, and leads a card that nothing still out can beat, worked out from the tricks it recalls. |
-| `bold` | Bids one more than it counts. One of the pair bids blind nil when 300 behind. Takes every trick it can, and recalls nothing. |
+| `counter` | Bids its aces, kings and long spades, and nil with a hand that has none. Wins only what its side owes, throws its lowest card on a trick its partner is taking, and leads a card that nothing still out can beat, worked out from the tricks it recalls. |
+| `bold` | Bids what it counts, and never nil once it has seen its cards. One of the pair bids blind nil when 300 behind. Takes every trick it can, and recalls nothing. |
 
 The scenario `partnership` seats `counter` north and south against `bold`.

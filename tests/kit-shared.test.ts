@@ -229,7 +229,7 @@ const SHARED: Record<string, string[]> = {
   onePerSquare: ['checkers', 'chess', 'international-draughts', 'junkyard'],
   quietCount: ['checkers', 'chess', 'international-draughts'],
   blocked: ['checkers', 'chess', 'international-draughts'],
-  repetition: ['chess', 'international-draughts'],
+  repetition: ['checkers', 'chess', 'international-draughts'],
   chairs: ['gin-rummy', 'holdem', 'seven-card-stud', 'spades'],
   showdown: ['holdem', 'seven-card-stud'],
   contacts: ['dnd-5e-2024', 'pathfinder-2e-slice'],

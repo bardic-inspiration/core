@@ -1,7 +1,7 @@
 # Hold 'em
 
 What the shipped ruleset at [`rulesets/holdem/`](../../rulesets/holdem/) models and tells its
-agents (`holdem@0.6.0`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`holdem@0.7.0`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 The deck, the chairs, the record of what others did, the betting round, the hand
@@ -41,6 +41,27 @@ a showdown, and never the deck.
   `at: hand`. The last hand of a freeze-out therefore ends the match with
   no prompt to follow, and its log runs from the cards shown through the
   payout and the withdrawals to the `end`.
+
+## The table's rules
+
+- **Blinds and button.** The button passes to the next player with chips. With
+  two left it posts the small blind and acts first before the flop. As a match
+  comes down to two, the button goes to whoever had the big blind last, so no
+  one has it twice running.
+- **Raising.** A raise is at least the size of the last full one. An all-in for
+  less doesn't reopen the betting to those who have acted, and short all-ins
+  that add up to a full raise do. Both follow the
+  [Tournament Directors Association](https://www.pokertda.com/view-poker-tda-rules/)'s
+  rules (rule 47, and the button in heads-up play).
+
+It leaves out:
+
+- turning the hands up when everyone left is all in: they are told at the
+  showdown, once the board has run out;
+- burn cards, antes, and blinds that rise;
+- a dead button: the button never stops at an empty chair, so when a player
+  leaves, another may miss a blind;
+- showing or mucking by choice, and players who buy in or leave.
 
 ## The players
 

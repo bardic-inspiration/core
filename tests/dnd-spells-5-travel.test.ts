@@ -57,6 +57,19 @@ describe('Telekinesis', () => {
     expect([has(match, 'b', 'restrained'), has(match, 'c', 'restrained')]).toEqual([false, true]);
   });
 
+  it('releases the old target though the new one saves', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 4], knows: ['telekinesis'], fields: { castsAs: 17, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [6, 4] },
+      { id: 'c', side: 'blue', at: [6, 6] },
+    ], { initiative: [20, 1, 1], entities: spellEntities(['telekinesis']), rolls: [1, 20], space: wide });
+    act(match, 'a', 'cast', { spell: 'telekinesis', target: 'b' });
+    heaving(match, 1, 0);
+    ['a', 'b', 'c'].forEach((seat) => passTurn(match, seat));
+    act(match, 'a', 'useAgain', { target: 'c' });
+    expect([has(match, 'b', 'restrained'), has(match, 'c', 'restrained')]).toEqual([false, false]);
+  });
+
   it('moves an unattended object, and pulls a weapon from one who fails to hold it', () => {
     const match = duel(['telekinesis'], [20, 1], { at: [6, 4], wields: ['club'] }, mage(), { space: wide, entities: [{ id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', lies: [[3, 4, 0]] } }] });
     act(match, 'a', 'cast', { spell: 'telekinesis', target: 'b' });
@@ -74,7 +87,10 @@ describe('Telekinesis', () => {
 
 describe('Teleport', () => {
   const gone = (known: string, rolls: number[]) => {
-    const match = duel(['teleport'], rolls, { side: 'red', at: [2, 4] }, mage(), { space: wide });
+    // `c` stays, or nobody would be left to have a turn.
+    const match = table([
+      { id: 'a', side: 'red', knows: ['teleport'], ...mage({ noMaterial: true }) }, { id: 'b', side: 'red', at: [2, 4] }, { id: 'c', side: 'red', at: [20, 4] }, { id: 'd', side: 'blue', at: [22, 4] },
+    ], { initiative: [20, 15, 10, 5], rolls, entities: spellEntities(['teleport']), space: wide });
     rule(match, 'a', 'teleport', { via: '', spell: 'teleport', slot: 7, pool: 'slot', known });
     act(match, 'a', 'takeAlong', { target: 'b' });
     return match;
@@ -82,6 +98,13 @@ describe('Teleport', () => {
   it('takes its caster and willing creatures off the map', () => {
     const match = gone('veryFamiliar', [80]);
     expect([fields(match, 'a').plane, fields(match, 'b').plane]).toEqual(['away', 'away']);
+  });
+
+  it('gives those who are gone no more turns', () => {
+    const match = gone('veryFamiliar', [80]);
+    const turns: string[] = [];
+    for (let i = 0; i < 4; i++) { const seat = match.advance()!.seat; turns.push(seat); passTurn(match, seat); }
+    expect(turns).toEqual(['c', 'd', 'c', 'd']);
   });
 
   const arrivals = (match: Match) => match.log.filter((event: any) => event.t === 'observe' && event.report === 'arrival').map((event: any) => event.fields);

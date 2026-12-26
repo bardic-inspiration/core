@@ -1,0 +1,85 @@
+# What a creature loses while a form replaces its class features, feats and species traits, as every form but Wild Shape's
+# does. The features stop by themselves, since each asks a level, a feat or a species that is not there in the form
+# (`featureless` in modules/core.yaml). What this adds is that nobody goes on being told of them, or offered one by what it was
+# told. A module that tells a creature of a feature of its own lists the report here.
+format: 4
+module: { id: forms, title: What a form takes away }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, characters, feats, origins, spells-2, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard]
+
+reactions:
+  - on: form.taken
+    when: "creature.featureless && (creature.characterLevel > 0 || creature.ownFeats.size() > 0 || creature.ownSpecies != 'none')"
+    do:
+      # A Rage lasts only as long as a Barbarian keeps it up.
+      - call: endRage
+        with: { who: creature }
+      # Whatever its classes share
+      - withdraw: { to: creature, report: featureLeft }
+      # Feats and species
+      - withdraw: { to: creature, report: initiativeAllies }
+      - withdraw: { to: creature, report: fateRoll }
+      - withdraw: { to: creature, report: damageRoll }
+      - withdraw: { to: creature, report: featState }
+      - withdraw: { to: creature, report: traits }
+      # Barbarian
+      - withdraw: { to: creature, report: fury }
+      - withdraw: { to: creature, report: brutalOptions }
+      - withdraw: { to: creature, report: avenging }
+      # Bard
+      - withdraw: { to: creature, report: uninspired }
+      - withdraw: { to: creature, report: bardicChance }
+      - withdraw: { to: creature, report: bardFont }
+      - withdraw: { to: creature, report: bardChoice }
+      # Cleric
+      - withdraw: { to: creature, report: lifeDomain }
+      - withdraw: { to: creature, report: preserving }
+      # What only one that can cast has a use for. A form that casts is told again at once.
+      - withdraw: { to: creature, report: beasts }
+      - withdraw: { to: creature, report: corpses }
+      # Druid
+      - withdraw: { to: creature, report: druidForms }
+      - withdraw: { to: creature, report: druidState }
+      - withdraw: { to: creature, report: druidPick }
+      # Fighter
+      - withdraw: { to: creature, report: surged }
+      - withdraw: { to: creature, report: fighterFailed }
+      # Monk
+      - withdraw: { to: creature, report: monkState }
+      - withdraw: { to: creature, report: deflected }
+      # Paladin
+      - withdraw: { to: creature, report: touchable }
+      - withdraw: { to: creature, report: cleansing }
+      - withdraw: { to: creature, report: divined }
+      - withdraw: { to: creature, report: abjuring }
+      - withdraw: { to: creature, report: blessed }
+      # Ranger
+      - withdraw: { to: creature, report: rangerQuarry }
+      - withdraw: { to: creature, report: rangerLore }
+      - withdraw: { to: creature, report: hordePick }
+      - withdraw: { to: creature, report: spillPick }
+      - withdraw: { to: creature, report: wardPick }
+      # Rogue
+      - withdraw: { to: creature, report: rogue }
+      - withdraw: { to: creature, report: rogueStrike }
+      - withdraw: { to: creature, report: rogueLuck }
+      # Sorcerer
+      - withdraw: { to: creature, report: sorcery }
+      - withdraw: { to: creature, report: metaChoice }
+      - withdraw: { to: creature, report: empowering }
+      # Warlock
+      - withdraw: { to: creature, report: pact }
+      - withdraw: { to: creature, report: cunning }
+      - withdraw: { to: creature, report: warlockDice }
+      - withdraw: { to: creature, report: warlockChoice }
+      - withdraw: { to: creature, report: warlockPet }
+      # Wizard
+      - withdraw: { to: creature, report: wizardRecovery }
+      # These two are told once, so they are forgotten as well, to be told again in its own form.
+      - forget: { to: creature, report: lifeDomain }
+      - forget: { to: creature, report: pact }
+  - on: form.taken
+    doc: A Wild Shape keeps all of it but the species.
+    when: "!creature.featureless && creature.ownSpecies != 'none'"
+    do:
+      - withdraw: { to: creature, report: traits }

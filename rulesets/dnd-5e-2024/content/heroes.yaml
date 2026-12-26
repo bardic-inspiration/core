@@ -1,8 +1,9 @@
 # Twelve characters of level 5, one of each class, for the scenarios: each is what the class's preset makes of a
 # Human Soldier, with ability scores that suit the class and only the spells it would cast in a fight. See docs/rulesets/dnd-5e-2024.md.
 #
-# This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC,
-# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under CC-BY-4.0.
+# This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC,
+# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0
+# International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
 format: 4
 content: { id: heroes, version: 0.22.0, title: Pregenerated characters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -30,10 +31,10 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ barbarian ]
       hpBase: 40
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      barbarianLevel: 5
+      ownBarbarianLevel: 5
       hp: 50
     links:
       - { rel: wields, to: greataxe }
@@ -67,10 +68,10 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ bard ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      bardLevel: 5
+      ownBardLevel: 5
       bardPath: lore
       hp: 38
     links:
@@ -116,10 +117,10 @@ entries:
       alwaysBy: { cleric: [ aid, bless, cure-wounds, lesser-restoration, mass-healing-word, revivify ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ cleric ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      clericLevel: 5
+      ownClericLevel: 5
       divineOrder: protector
       hp: 38
     links:
@@ -169,10 +170,10 @@ entries:
       alwaysBy: { druid: [], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ druid ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      druidLevel: 5
+      ownDruidLevel: 5
       druidOrder: warden
       druidPath: land
       druidLand: temperate
@@ -248,11 +249,11 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ fighter ]
       hpBase: 34
-      feats: [ defense, alert, savageAttacker, magicInitiateCleric ]
+      ownFeats: [ defense, alert, savageAttacker, magicInitiateCleric ]
       styleFeature: true
-      species: human
+      ownSpecies: human
       background: soldier
-      fighterLevel: 5
+      ownFighterLevel: 5
       fighterStyle: defense
       hp: 44
     links:
@@ -285,10 +286,10 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ monk ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      monkLevel: 5
+      ownMonkLevel: 5
       monkPath: openHand
       hp: 38
     links:
@@ -320,11 +321,11 @@ entries:
       alwaysBy: { paladin: [ divine-smite, protection-from-evil-and-good, shield-of-faith, aid ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ paladin ]
       hpBase: 34
-      feats: [ alert, savageAttacker, defense, magicInitiateCleric ]
+      ownFeats: [ alert, savageAttacker, defense, magicInitiateCleric ]
       styleFeature: true
-      species: human
+      ownSpecies: human
       background: soldier
-      paladinLevel: 5
+      ownPaladinLevel: 5
       paladinStyle: feat
       hp: 44
     links:
@@ -367,11 +368,11 @@ entries:
       alwaysBy: { ranger: [ hunters-mark ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ ranger ]
       hpBase: 34
-      feats: [ alert, savageAttacker, archery, magicInitiateCleric ]
+      ownFeats: [ alert, savageAttacker, archery, magicInitiateCleric ]
       styleFeature: true
-      species: human
+      ownSpecies: human
       background: soldier
-      rangerLevel: 5
+      ownRangerLevel: 5
       rangerPrey: colossus
       hp: 44
     links:
@@ -410,10 +411,10 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ rogue ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      rogueLevel: 5
+      ownRogueLevel: 5
       rogueSubclass: thief
       hp: 38
     links:
@@ -447,10 +448,10 @@ entries:
       alwaysBy: { sorcerer: [ chromatic-orb, command, dragons-breath, fear, fly ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ sorcerer ]
       hpBase: 22
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      sorcererLevel: 5
+      ownSorcererLevel: 5
       sorcererMetamagic: [ careful, distant ]
       hp: 37
     links:
@@ -502,10 +503,10 @@ entries:
       alwaysBy: { warlock: [ burning-hands, command, scorching-ray, suggestion, fireball, stinking-cloud ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ warlock ]
       hpBase: 28
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      warlockLevel: 5
+      ownWarlockLevel: 5
       warlockPath: fiend
       invocations: [ pactOfTheTome, agonizingBlast:eldritch-blast, devilsSight, armorOfShadows, repellingBlast:eldritch-blast ]
       hp: 38
@@ -577,10 +578,10 @@ entries:
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ wizard ]
       hpBase: 22
-      feats: [ alert, savageAttacker, magicInitiateCleric ]
-      species: human
+      ownFeats: [ alert, savageAttacker, magicInitiateCleric ]
+      ownSpecies: human
       background: soldier
-      wizardLevel: 5
+      ownWizardLevel: 5
       wizardPath: evoker
       hp: 32
     links:

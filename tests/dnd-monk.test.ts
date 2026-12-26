@@ -10,7 +10,7 @@ import { fields, offers, registry, rule, signals, table, targets, value, type Ta
 /** Strength +0, Dexterity +3, Wisdom +2. */
 const ABILITY = { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 };
 const monk = (level: number, more: Record<string, unknown> = {}) => ({
-  classOrder: ['monk'], monkLevel: level, monkPath: level >= 3 ? 'openHand' : 'none', hitDice: level, hpBase: 100, statedAc: 0,
+  classOrder: ['monk'], ownMonkLevel: level, monkPath: level >= 3 ? 'openHand' : 'none', hitDice: level, hpBase: 100, statedAc: 0,
   ability: ABILITY, ...more,
 });
 const tough = { hitDice: 30 };
@@ -206,6 +206,18 @@ describe('Deflect Attacks', () => {
     expect(targets(match, 'monkRedirect')).toEqual(['b']);
   });
 
+  it('gives one behind cover its bonus to the save against what is turned on it', () => {
+    const saved = (cover: number) => {
+      const walled = { legend: { '.': {}, h: { cover } }, rows: [['........', '........', '.....h..']], levels: 1 };
+      const match = table([{ id: 'b', at: [7, 2], fields: tough, wields: ['bow'] }, { id: 'a', at: [2, 2], fields: monk(3) }], { rolls: [19, 6, 10, 8, 4, 5], space: walled });
+      act(match, 'b', 'attack', { weapon: 'bow', target: 'a' });
+      act(match, 'a', 'monkYes');
+      act(match, 'a', 'monkRedirect', { target: 'b' });
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    };
+    expect([saved(0), saved(2)]).toEqual([false, true]);
+  });
+
   it('works on any damage type only from level 13, as Deflect Energy', () => {
     const fire = { id: 'torch', kind: 'weapon', fields: { name: 'torch', dice: 1, die: 6, damageType: 'fire' } };
     const early = table([{ id: 'b', fields: tough, wields: ['torch'] }, { id: 'a', fields: monk(12) }], { rolls: [15, 6], entities: [fire] });
@@ -214,6 +226,18 @@ describe('Deflect Attacks', () => {
     const late = table([{ id: 'b', fields: tough, wields: ['torch'] }, { id: 'a', fields: monk(13) }], { rolls: [15, 6, 1], entities: [fire] });
     act(late, 'b', 'attack', { weapon: 'torch', target: 'a' });
     expect(offers(late)).toContain('monkYes');
+  });
+});
+
+describe('a readied Unarmed Strike', () => {
+  it('lets a bare-handed Monk strike, grapple or shove what sets it off', () => {
+    const match = table([{ id: 'a', at: [1, 2], fields: monk(1) }, { id: 'b', at: [3, 2], fields: tough }], { rolls: [15, 3] });
+    act(match, 'a', 'ready', { trigger: 'approach', response: 'attack' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 2, y: 2, z: 0 } });
+    expect(offers(match)).toEqual(expect.arrayContaining(['readyUnarmed', 'readyGrapple', 'readyShove']));
+    act(match, 'a', 'readyUnarmed', { target: 'b' });
+    expect([lost(match, 'b'), fields(match, 'a').reaction]).toEqual([3 + 3, 0]);
   });
 });
 
@@ -466,9 +490,25 @@ describe('building a Monk', () => {
     expect(value(match, 'hero', "martialWith['light']")).toBe(true);
   });
 
+  it('starts with the tool it chose, or its preset’s', () => {
+    const supplies = loadContent(reg, ['characters', 'weapons', 'armor', 'armory', 'gear', 'monk'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
+    const scene = loadScenario(reg, {
+      format: 4, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+      space: { width: 4, height: 4, levels: 2 }, build: true, end: [], limits: { maxDecisions: 2000 },
+      entities: [{ id: 'armory', from: 'armory' }, { id: 'kit', from: 'monk-supplies' },
+        { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
+    } as never, { content: supplies });
+    const held = (picks: Pick[]) => {
+      const match = build(new Match(reg, scene, 1), picks);
+      return (match.state.links.holds ?? []).filter(([from]) => from === 'hero').map(([, to]) => to.split('/').pop());
+    };
+    expect(held([['quickMonk']])).toContain('woodcarvers-tools');
+    expect(held([['takeClass', { cls: 'monk' }], ['monkKit', { kit: 'arms' }], ['monkTool', { tool: 'smiths' }]])).toContain('smiths-tools');
+  });
+
   it('has a preset that makes every choice, the subclass at 3 among them', () => {
     const match = made(Array(3).fill(['quickMonk']), 3);
-    expect([hero(match).monkLevel, hero(match).monkPath, hero(match).skills.includes('acrobatics')]).toEqual([3, 'openHand', true]);
+    expect([hero(match).ownMonkLevel, hero(match).monkPath, hero(match).skills.includes('acrobatics')]).toEqual([3, 'openHand', true]);
   });
 
   it('is proficient in every save from level 14, and raises Dexterity and Wisdom at 20', () => {

@@ -4,6 +4,7 @@
 
 import type { ExtensionDoc, KitDoc, ModuleDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
 import { own } from '../runtime/state.ts';
+import { body as sections } from '../schemas/ruleset.ts';
 import { refuse, type Issue } from '../validate.ts';
 import { mergeModules, orderModules, refuseUnsourced, type Ownership } from './modules.ts';
 
@@ -42,8 +43,11 @@ const define = (target: Record<string, Json>, key: string, value: Json): void =>
 
 const equal = (a: Json, b: Json): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** A call gives arguments by position, so the params of a function or a path are one list: merging two would reorder it. */
-const POSITIONAL = /^(functions|space\.paths)\.[^.]+\.params$/;
+/**
+ * Lists read by position, which merging two would reorder or lengthen: the params of a function or a path, which a
+ * call's arguments follow, and the bounds of a size.
+ */
+const POSITIONAL = /^((functions|space\.paths)\.[^.]+\.params|space\.size\.(min|max))$/;
 
 /**
  * Merges `source` into `target` within one layer. Maps merge by key, lists of
@@ -112,6 +116,18 @@ function isOpen(open: string[], path: string, change: Change): boolean {
     if (change === 'add') return matches(parent, at.slice(0, -1));
     return change === 'append' && matches(parent, at);
   });
+}
+
+/**
+ * Whether a base declares what an `open` path names, where `*` stands for any key that leads on. An entry that names
+ * nothing opens nothing that was meant.
+ */
+function namesSomething(said: Json | undefined, parts: string[]): boolean {
+  const [part, ...rest] = parts;
+  if (part === undefined) return true;
+  if (!isObject(said)) return false;
+  const under = part === '*' ? Object.values(said) : [own(said, part)];
+  return under.some((value) => value !== undefined && namesSomething(value, rest));
 }
 
 const isComposed = (declaration: Record<string, Json>, path: string): boolean =>
@@ -256,6 +272,16 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   const { body: merged, ownership } = ordered.length > 0
     ? mergeModules(base, baseBody, ordered, kit, issues)
     : { body: expandPatterns(baseBody, kit, 'ruleset', issues, 'ruleset') as Record<string, Json>, ownership: undefined };
+  // Held to the whole base, before any extension adds to it.
+  open.forEach((entry, index) => {
+    const parts = entry.split('.');
+    // A section's name alone also opens adding that section, where the base has none.
+    if (parts.length === 1 && Object.hasOwn(sections, parts[0])) return;
+    if (parts[parts.length - 1] === '+') parts.pop();
+    if (!namesSomething(merged, parts)) {
+      issues.push({ code: 'unknown', path: `ruleset.open.${index}`, message: `"${entry}" names nothing the base ruleset declares` });
+    }
+  });
   const layers = [{ id: ruleset.id, version: ruleset.version }];
   // `mergeModules` has asked each module for its own sources.
   const unsourced = new Set<string>();

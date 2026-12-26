@@ -127,6 +127,26 @@ describe('the betting round pattern', () => {
     expect(offered(back)).toEqual(['call', 'fold']);
   });
 
+  it('reopens the betting to a player who faces a full raise made of short all-ins', () => {
+    // A raise of 30, all in for 45, all in for 60: each 15 is short of the 30, and the two are not.
+    const { match } = seated(betting(), [45, 60, 200, 200]);
+    take(match, 'raise', 30);
+    take(match, 'call');
+    take(match, 'allIn');
+    const again = take(match, 'allIn');
+    expect(again.agent).toBe('p2');
+    expect(offered(again)).toEqual(['call', 'fold', 'raise']);
+    // The least raise is still the size of the last full one.
+    expect(to(again)).toMatchObject({ min: 90 });
+  });
+
+  it('takes how much a player who has acted must face to raise again', () => {
+    const { match } = seated(betting({ reopens: '15' }), [100, 45, 100]);
+    take(match, 'raise', 30);
+    take(match, 'call');
+    expect(offered(take(match, 'allIn'))).toEqual(['call', 'fold', 'raise']);
+  });
+
   it('takes a fixed limit, a step and a cap', () => {
     const limited = betting(
       {

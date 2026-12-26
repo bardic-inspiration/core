@@ -8,7 +8,7 @@
 # the `trick` report, and what a player remembers of the cards gone is what
 # they recall of it.
 format: 4
-ruleset: { id: spades, version: 0.1.1, title: Spades (partnership) }
+ruleset: { id: spades, version: 0.2.0, title: Spades (partnership) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 space:
@@ -63,7 +63,8 @@ kinds:
       cards:
         type: list<int>
         default: []
-        visible: "viewer == self"
+        visible: "viewer == self && self.told"
+      told: { type: bool, default: false, doc: The player has been told this hand's cards. A blind nil is asked for before. }
       passing: { type: list<int>, default: [], visible: "viewer == self", doc: Cards set aside for the partner. }
       bid: { type: int, default: -1, public: true, doc: "Tricks bid, 0 for nil, -1 before bidding." }
       blind: { type: bool, default: false, public: true }
@@ -102,7 +103,7 @@ procedures:
       - each: player
         in: order
         do:
-          - set: { player.cards: "[]", player.bid: -1, player.blind: false, player.tricks: 0, player.played: -1 }
+          - set: { player.cards: "[]", player.told: false, player.bid: -1, player.blind: false, player.tricks: 0, player.played: -1 }
       - each: round
         in: range(13)
         do:
@@ -120,6 +121,7 @@ procedures:
           - if: "all.side.exists(s, s != player.side && s.score - player.side.score >= game.blindDeficit)"
             then:
               - prompt: { agent: player, offer: [blindNil, look] }
+          - set: { player.told: true }
           - observe: { to: player, report: hand, key: "'hand'", with: { cards: "bySuit(player.cards)" } }
           - if: "player.bid < 0"
             then:

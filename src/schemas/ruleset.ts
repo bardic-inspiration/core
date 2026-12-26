@@ -38,7 +38,7 @@ const space = closed({
   levels: { type: 'integer', minimum: 1 },
   // A route the ruleset prices, which `pathCost`, `reachable`, and `pathCells` search.
   paths: named(closed({
-    params: $typeMap, step: $expr, cost: $expr, passable: $expr, nextState: $expr,
+    params: $typeMap, step: $expr, cost: $expr, least: { type: 'integer', minimum: 1 }, passable: $expr, nextState: $expr,
     state: closed({ type: { type: 'string' }, init: {} }, ['type', 'init']),
     doc: { type: 'string' },
   }, ['cost'])),

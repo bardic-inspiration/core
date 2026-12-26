@@ -6,6 +6,10 @@ Monk, levels 1 to 20, with the Warrior of the Open Hand.
 [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickMonk` is its
 [preset](../dnd-5e-2024.md#presets).
 
+It starts with the tool it chose, where the match has it: the artisan's tools from `monk-supplies` in
+[`content/monk.yaml`](../../../rulesets/dnd-5e-2024/content/monk.yaml) and `content/gear.yaml`, an instrument from
+`content/bard.yaml`.
+
 A creature with `monkLevel` has its features. `monkState` tells it what they allow now.
 
 ## In play
@@ -22,7 +26,7 @@ A creature with `monkLevel` has its features. `monkState` tells it what they all
 | Acrobatic Movement | On its turn it has a Climb Speed equal to its Speed and stands on a liquid's surface, so a wall with no grip and water cost it nothing extra. When the turn ends it falls from a wall with no grip, and is in the water. A wall with a grip still holds it, as it does any climber. |
 | Heightened Step of the Wind | `windBring` asks a creature of its side within 5 feet, which then moves with it until the turn ends, with no Opportunity Attacks on it. |
 | Self-Restoration | `monkRestore` at the end of its turn. Going without food or drink never exhausts it. |
-| Disciplined Survivor | One reroll of a failed save that had dice. |
+| Disciplined Survivor | One reroll of a failed save that had dice, a Death Saving Throw included, which its proficiency in every saving throw adds to. |
 | Superior Defense | Asked at the start of its turn. |
 | Open Hand Technique | Asked on each Flurry of Blows hit: `openHand`, with `addle`, `push` or `topple`. |
 | Fleet Step | Right after another Bonus Action, and the attacks it gives, Step of the Wind is offered for nothing. A step, an action or another attack is too late. |

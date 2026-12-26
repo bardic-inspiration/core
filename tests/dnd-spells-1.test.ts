@@ -16,6 +16,7 @@ const referee = withModule({
     testDispel: { actor: 'creature', effects: [{ each: 'work', in: 'all.ongoing', do: [{ call: 'dispelWork', with: { work: 'work' } }] }] },
     testCarry: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(39, 2, 0)]' } }, effects: [{ set: { 'actor.pos': 'to' } }] },
     testEnter: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(9, 2, 0)]' } }, effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }] },
+    testHurl: { actor: 'creature', params: { to: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } }, effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }] },
     testSleep: { actor: 'creature', effects: [{ create: { kind: 'effect', as: 'nap', fields: { condition: "'unconscious'", source: 'actor', asleep: 'true' } } }, { link: { rel: 'affects', from: 'nap', to: 'actor' } }] },
     testReady: { actor: 'creature', effects: [{ set: { 'actor.action': '1' } }, { call: 'refresh', with: { who: 'actor' } }] },
     testTake: { actor: 'creature', effects: [{ each: 'thing', in: 'actor.holds', do: [{ unlink: { rel: 'holds', from: 'actor', to: 'thing' } }] }] },
@@ -121,6 +122,16 @@ describe('attacks', () => {
     act(match, 'a', 'orbType', { kind: 'cold' });
     act(match, 'a', 'leapTo', { target: 'c' });
     expect([lost(match, 'b'), lost(match, 'c')]).toEqual([11, 12]);
+  });
+
+  it('an orb’s damage takes what a feature adds to a spell’s roll, once a casting', () => {
+    const acid = { fields: { ownSorcererLevel: 6, sorcererElement: 'acid', ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } } };
+    const match = cast('chromatic-orb', { a: acid, others: [{ id: 'c', side: 'blue', at: [7, 2] }], rolls: [15, 3, 3, 5, 15, 2, 4, 6] });
+    act(match, 'a', 'cast', { spell: 'chromatic-orb', slot: 1, target: 'b' });
+    act(match, 'a', 'orbType', { kind: 'acid' });
+    act(match, 'a', 'leapTo', { target: 'c' });
+    // Charisma's 3, to the first roll alone.
+    expect([lost(match, 'b'), lost(match, 'c')]).toEqual([11 + 3, 12]);
   });
 
   it('an orb leaps no more times than its slot level and hits each creature once', () => {
@@ -722,6 +733,7 @@ describe('conjured things', () => {
   it('a Conjure Elemental spirit that holds no one may Restrain a creature by it', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1)] });
     act(match, 'a', 'pickType', { kind: 'fire' });
+    end(match, 'a');
     act(match, 'a', 'include', { take: true });
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([8, ['restrained']]);
   });
@@ -729,8 +741,9 @@ describe('conjured things', () => {
   it('what the spirit holds saves each turn, taking damage on a failure and freed on a success', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1), 1, 1, 2, 2, 2, 2, 20, 20] });
     act(match, 'a', 'pickType', { kind: 'cold' });
-    act(match, 'a', 'include', { take: true });
     end(match, 'a');
+    act(match, 'a', 'include', { take: true });
+    end(match, 'b', 'a');
     rollSaves(match);
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([16, ['restrained']]);
     end(match, 'b', 'a');
@@ -753,6 +766,15 @@ describe('conjured things', () => {
     end(match, 'a', 'b', 'c');
     act(match, 'a', 'feySpiritStep', { target: 'c' });
     expect([lost(match, 'c') > 0, fields(match, 'a').bonus]).toEqual([true, 0]);
+  });
+
+  it('a Conjure Woodland Beings aura hurts only the creature whose turn ends in it', () => {
+    const match = cast('conjure-woodland-beings', { b: { at: [3, 2] }, others: [{ id: 'c', side: 'blue', at: [2, 3] }], rolls: [1, 1, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 'conjure-woodland-beings', slot: 4, target: 'a' });
+    end(match, 'a');
+    act(match, 'b', 'endTurn', {});
+    while (match.advance()!.options.some((o) => o.intent === 'include')) act(match, 'a', 'include', { take: true });
+    expect([lost(match, 'b') > 0, lost(match, 'c')]).toEqual([true, 0]);
   });
 
   it('the caster of Conjure Woodland Beings can Disengage as a Bonus Action', () => {
@@ -945,8 +967,8 @@ describe('away from a fight', () => {
   });
 
   it('Animate Dead raises a Skeleton from bones or a Zombie from a corpse under the caster’s control', () => {
-    const match = later('animate-dead', 3, 60, { also: ['skeleton-stats', 'raised-zombie-stats'] });
-    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'raised-zombie-stats', to: cell(2, 1) });
+    const match = later('animate-dead', 3, 60, { also: ['skeleton-stats', 'zombie-stats'] });
+    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'zombie-stats', to: cell(2, 1) });
     expect([read(match, "all.creature.filter(c, c.statBlock.size() > 0).map(c, c.statBlock[0].name)"), read(match, "all.creature.filter(c, c.statBlock.size() > 0).map(c, c.side)")]).toEqual([['Zombie'], ['red']]);
   });
 
@@ -1017,6 +1039,16 @@ describe('away from a fight', () => {
     const body = Object.keys(match.state.entities).find((id) => (match.state.entities[id].fields as any).bodyOf === 'c')!;
     return { match, body };
   };
+
+  it('takes nobody that is bound to its plane, as by Dimensional Shackles', () => {
+    const match = later('astral-projection', 9, 3600, {
+      b: { at: [12, 2] }, others: [{ id: 'c', side: 'red', at: [2, 2] }],
+      entities: [{ id: 'tie', kind: 'effect', fields: { source: 'a', bond: true, bindsPlanes: true } }], links: [{ rel: 'affects', from: 'tie', to: 'c' }],
+    });
+    act(match, 'a', 'cast', { spell: 'astral-projection', slot: 9, target: 'c' });
+    if (offered(match, 'stopAiming').length) act(match, 'a', 'stopAiming');
+    expect([fields(match, 'c').plane, Object.values(match.state.entities).some((e) => (e.fields as any).bodyOf === 'c')]).toEqual(['material', false]);
+  });
 
   it('the body stays behind Unconscious while the astral form travels', () => {
     const { match, body } = projected();
@@ -1124,6 +1156,13 @@ describe('away from a fight', () => {
     expect(wet(match, 1)).toBe('open');
   });
 
+  it('puts back what one effect did to the water before it does another', () => {
+    const match = water('flood');
+    end(match, 'a', 'b');
+    act(match, 'a', 'switchOption', { option: 'control-water-part' });
+    expect([wet(match, 1), wet(match, 0)]).toEqual(['open', 'open']);
+  });
+
   it('a Flood ends once, though its caster falls as the water goes and loses Concentration', () => {
     const match = water('flood', { space: { ...pool, rows: [...pool.rows, ...Array(6).fill(pool.rows[1])] }, rolls: Array(20).fill(1) });
     rule(match, 'a', 'testPerch', { at: cell(6, 1, 4) });
@@ -1153,6 +1192,17 @@ describe('away from a fight', () => {
     const match = water('whirlpool', { rolls: [1, 3, 3] });
     end(match, 'a', 'b');
     expect(lost(match, 'b')).toBeGreaterThan(0);
+  });
+
+  it('a whirlpool harms one that comes into it only the first time on a turn', () => {
+    const match = water('whirlpool', { rolls: Array(12).fill(1) });
+    const { x, y, z } = fields(match, 'b').pos;
+    const before = match.log.filter((e: any) => e.t === 'signal' && e.name === 'save.rolled').length;
+    for (const to of [cell(x + 6, y, z), cell(x, y, z), cell(x + 6, y, z), cell(x, y, z)]) {
+      rule(match, 'b', 'testHurl', { to });
+      rollSaves(match);
+    }
+    expect(match.log.filter((e: any) => e.t === 'signal' && e.name === 'save.rolled').length - before).toBe(1);
   });
 
   it('swimming out of a whirlpool takes an action and an Athletics check', () => {

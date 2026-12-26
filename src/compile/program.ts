@@ -278,6 +278,8 @@ export interface PathSpec {
   /** Absent for a path that steps to `neighbors(from)`. */
   step?: Compiled;
   cost: Compiled;
+  /** The least a step costs for each cell it covers, when the path says so. */
+  least?: number;
   passable?: Compiled;
   /** The small state a route carries, read as `route`. */
   state?: { type: ValueType; init: Value };

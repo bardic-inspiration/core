@@ -22,7 +22,8 @@ tables:
 kinds:
   creature:
     fields:
-      barbarianLevel: { type: int, default: 0 }
+      ownBarbarianLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
+      primalRoll: { type: bool, default: false, carry: true, doc: Primal Knowledge has made the check being rolled a Strength check. }
       barbarianQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
       # What its turn has seen, cleared as its next one starts.
       attackedYet: { type: bool, default: false, carry: true, doc: It has made its first attack roll of the turn. }
@@ -33,7 +34,8 @@ kinds:
       brutalHit: { type: string, default: "", carry: true }
       relentlessUses: { type: int, default: 0, carry: true, doc: "Uses of Relentless Rage since its last rest, which raise the DC." }
     derived:
-      classLevels: { sources: { barbarian: "c == 'barbarian' ? self.barbarianLevel : 0" } }
+      barbarianLevel: { type: int, value: "self.featureless ? 0 : self.ownBarbarianLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { barbarian: "c == 'barbarian' ? self.ownBarbarianLevel : 0" } }
       classHitDie: { sources: { barbarian: "c == 'barbarian' ? 12 : 0" } }
       classPrimary: { sources: { barbarian: "c == 'barbarian' && self.ability['str'] >= 13" } }
       # A Rage is on while its effect is, and no Heavy armor is.
@@ -56,15 +58,15 @@ kinds:
       masteryMax:
         sources:
           barbarian: >-
-            c != 'barbarian' || self.barbarianLevel == 0 ? 0
-              : tables.barbarianMasteries[self.barbarianLevel >= 10 ? '10' : self.barbarianLevel >= 4 ? '4' : '1']
+            c != 'barbarian' || self.ownBarbarianLevel == 0 ? 0
+              : tables.barbarianMasteries[self.ownBarbarianLevel >= 10 ? '10' : self.ownBarbarianLevel >= 4 ? '4' : '1']
       masterySwaps: { sources: { barbarian: "c == 'barbarian' ? 1 : 0" } }
       masteryMelee: { sources: { barbarian: "c == 'barbarian'" } }
       ac: { sources: { barbarian: "self.barbarianLevel > 0 && self.bare ? 10 + self.mod['dex'] + self.mod['con'] : 0" } }
       ownAttacksPerAction: { sources: { barbarian: "self.barbarianLevel >= 5 ? 2 : 0" } }
       speedExtra: { sources: { barbarian: "self.barbarianLevel >= 5 && !self.suit.exists(a, a.category == 'heavy') ? 10 : 0" } }
       quickToAct: { sources: { barbarian: "self.barbarianLevel >= 7" } }
-      abilityCap: { sources: { barbarian: "self.barbarianLevel >= 20 && a in ['str', 'con'] ? 25 : 20" } }
+      abilityCap: { sources: { barbarian: "self.ownBarbarianLevel >= 20 && a in ['str', 'con'] ? 25 : 20" } }
       resisting: { sources: { barbarian: "self.raging && t in ['bludgeoning', 'piercing', 'slashing']" } }
       muted: { sources: { barbarian: "self.raging" } }
       immuneToCondition: { sources: { barbarian: "self.barbarianLevel >= 6 && c in ['charmed', 'frightened'] && self.raging" } }
@@ -106,12 +108,10 @@ procedures:
       - if: "who.barbarianLevel >= 6"
         then:
           - each: calmed
-            in: "who.effects.filter(e, e.condition == 'charmed' || e.condition == 'frightened')"
+            in: "['charmed', 'frightened'].filter(c, who.effects.exists(e, e.condition == c || e.also == c))"
             do:
-              - let: { was: calmed.condition }
-              - destroy: calmed
-              - emit: condition.ended
-                with: { target: who, condition: was }
+              - call: liftCondition
+                with: { target: who, condition: calmed }
       - create:
           kind: effect
           as: fury
@@ -181,7 +181,7 @@ reactions:
     doc: A level of Barbarian. The level is set first, then what that level brings.
     when: "cls == 'barbarian'"
     do:
-      - set: { creature.barbarianLevel: level }
+      - set: { creature.ownBarbarianLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves
@@ -250,6 +250,21 @@ reactions:
     do:
       - call: endRage
         with: { who: target }
+
+  # Where an attack may use Strength or another ability, the higher is taken, and the choice is asked only where Strength
+  # would bring Rage Damage or Reckless Attack with it.
+  - on: weapon.gripped
+    when: >-
+      attacker.barbarianLevel > 0
+        && (attacker.raging || (attacker.barbarianLevel >= 2
+          && (attacker.effects.exists(e, e.reckless) || (attacker.acting && !attacker.attackedYet))))
+        && (weapon == '' || all.weapon.exists(w, w.id == weapon && (!w.ranged || 'finesse' in w.properties)))
+        && !attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))
+    do:
+      - prompt: { agent: attacker, offer: [strongly, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - let: { ability: "'str'" }
 
   # Reckless Attack is decided at the first attack roll of the turn, and gives and takes Advantage until the next one.
   - on: attack.prepare
@@ -379,6 +394,10 @@ reactions:
   # Primal Knowledge: a check made with Strength instead. Where Strength is the worse score, only the creature can say
   # whether the Advantage is worth it.
   - on: d20.prepare
+    when: "roller.primalRoll"
+    do:
+      - set: { roller.primalRoll: false }
+  - on: d20.prepare
     when: >-
       test == 'check' && ability != 'str' && roller.barbarianLevel >= 3 && roller.raging
         && skills.exists(s, s in ['acrobatics', 'intimidation', 'perception', 'stealth', 'survival'])
@@ -390,12 +409,13 @@ reactions:
           - let: { primal: chose }
       - if: primal
         then:
+          - set: { roller.primalRoll: true }
           - let: { bonus: "bonus + roller.mod['str'] - roller.mod[ability]", advantage: true }
 
   # Indomitable Might.
   - on: d20.rolled
     when: >-
-      roller.barbarianLevel >= 18 && ability == 'str' && (test == 'check' || test == 'save')
+      roller.barbarianLevel >= 18 && (ability == 'str' || roller.primalRoll) && (test == 'check' || test == 'save')
         && standing(mode, first, second, bonus) < roller.curAbility['str']
     do:
       - let: { bonus: "roller.curAbility['str'] - counted(mode, first, second)" }
@@ -550,6 +570,12 @@ intents:
 
   recklessly:
     doc: "Attack recklessly: Advantage on your Strength attack rolls until your next turn, and on every attack roll against you."
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  strongly:
+    doc: Make this attack with Strength.
     actor: creature
     returns: { yes: bool }
     effects:

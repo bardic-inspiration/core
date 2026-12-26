@@ -1,7 +1,7 @@
 # The table. Nothing in the rules reads a position.
 format: 4
 map: { id: table, title: Card table }
-ruleset: { id: spades, version: 0.1.1 }
+ruleset: { id: spades, version: 0.2.0 }
 
 width: 12
 height: 8

@@ -1,7 +1,7 @@
 # Three spells and the slots they take: Electric Arc, Fear and Heal.
 format: 4
 module: { id: magic, title: Spells }
-ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: [core, conditions, combat]
 
 enums:
@@ -12,6 +12,7 @@ enums:
 kinds:
   spell:
     public: true
+    content: shared
     fields:
       name: { type: string, public: true }
       form: { type: spellForm, public: true }
@@ -24,8 +25,8 @@ kinds:
       aims: { type: int, default: 1, public: true, doc: How many creatures it can be aimed at. }
   creature:
     fields:
-      slots: { type: int, default: 0 }
-      font: { type: int, default: 0 }
+      slots: { type: int, default: 0, visible: "viewer == self" }
+      font: { type: int, default: 0, visible: "viewer == self" }
 
 relations:
   knows: { from: creature, to: spell, inverse: casters }

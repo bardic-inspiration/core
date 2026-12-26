@@ -19,7 +19,7 @@ const SCORES = { str: 16, dex: 14, con: 12, int: 10, wis: 13, cha: 16 };
 
 /** A Paladin of a level, with 8 Hit Points a level before Constitution. */
 const paladin = (level: number, more: Record<string, unknown> = {}) => ({
-  paladinLevel: level, classOrder: ['paladin'], hpBase: 8 * level, hitDice: level, ability: SCORES,
+  ownPaladinLevel: level, classOrder: ['paladin'], hpBase: 8 * level, hitDice: level, ability: SCORES,
   castingAs: { paladin: 'cha' }, sourceClass: { paladin: 'paladin' },
   ...(level >= 2 ? { alwaysBy: { paladin: ['divine-smite'] }, perDay: { 'paladin/divine-smite': 1 } } : {}), ...more,
 });
@@ -157,6 +157,17 @@ describe('the Paladin spellcaster', () => {
     expect(value(match, 'a', 'freeCasts')).not.toContain('divine-smite');
     rest(match, 'long');
     expect(value(match, 'a', 'freeCasts')).toContain('divine-smite');
+  });
+});
+
+describe('a smite on a thrown weapon', () => {
+  it('follows a Melee weapon thrown, as it follows one swung', () => {
+    const javelin = { id: 'javelin', kind: 'weapon', fields: { name: 'javelin', dice: 1, die: 6, damageType: 'piercing', properties: ['thrown'], range: 30, longRange: 120 } };
+    const match = pair(2, [15, 3, 4, 4], { a: { wields: ['javelin'] }, b: { at: [5, 2] }, entities: [javelin] });
+    act(match, 'a', 'attack', { weapon: 'javelin', target: 'b' });
+    while (offers(match).includes('holdReaction') && !offers(match).includes('castRider')) act(match, 'a', 'holdReaction');
+    act(match, 'a', 'castRider', { spell: 'divine-smite', pool: 'free' });
+    expect(lost(match)).toBe(3 + 3 + 8);
   });
 });
 
@@ -568,7 +579,7 @@ describe('creating a Paladin', () => {
   // One case a level, so that each is timed by itself.
   it.each(Array.from({ length: 20 }, (_, i) => i + 1))('is built at level %i by random seats, passing every check', (level) => {
     const match = built(level, level * 37);
-    expect(hero(match).paladinLevel).toBe(level);
+    expect(hero(match).ownPaladinLevel).toBe(level);
     expect(() => exportEntities(match, ['hero'])).not.toThrow();
   });
 
@@ -578,7 +589,7 @@ describe('creating a Paladin', () => {
       entities: stock, slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     }), { content: library, entrants: { hero: doc } }), 1);
     match.advance();
-    expect(hero(match).paladinLevel).toBe(20);
+    expect(hero(match).ownPaladinLevel).toBe(20);
   });
 
   it('has a d10 Hit Die, Strength and Charisma as its primary abilities, its saving throws and the feats of its levels', () => {
@@ -590,7 +601,7 @@ describe('creating a Paladin', () => {
   it('has a preset that makes its choices of levels 1 and 2', () => {
     const match = built(2, 3, [['quickPaladin']]);
     expect(hero(match).skills).toEqual(expect.arrayContaining(['athletics', 'persuasion']));
-    expect(hero(match).feats).toContain('defense');
+    expect(hero(match).ownFeats).toContain('defense');
     expect(hero(match).masteredBy.paladin).toEqual(['longsword', 'javelin']);
     expect(mine(match, 'wields.map(w, w.id)')).toEqual(expect.arrayContaining(['longsword']));
     expect(mine(match, 'dons.map(a, a.id)')).toEqual(expect.arrayContaining(['chain-mail', 'shield-armor']));
@@ -637,7 +648,7 @@ describe('creating a Paladin', () => {
       ['takeClass', { cls: 'paladin' }],
     ];
     const match = created({ startLevel: 2 }, picks, 1, undefined, two);
-    expect([hero(match).classOrder, hero(match).paladinLevel]).toEqual([['veteran', 'paladin'], 1]);
+    expect([hero(match).classOrder, hero(match).ownPaladinLevel]).toEqual([['veteran', 'paladin'], 1]);
     expect(hero(match).saves).not.toContain('cha');
     expect(hero(match).weaponTraining).toContain('martial');
     expect(hero(match).armorTraining).not.toContain('heavy');

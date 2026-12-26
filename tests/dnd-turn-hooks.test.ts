@@ -93,7 +93,7 @@ describe('an additional action that allows some kinds', () => {
   it('ends what lasts until its creature acts, once spent and not when it goes unused', () => {
     const dark = { legend: { d: { light: 'dark' } }, rows: [['dddddddd']], levels: 1 };
     for (const spent of [true, false]) {
-      const match = pair({ at: [1, 0], fields: { feats: ['boonNightSpirit'] } }, { at: [6, 0] }, { space: dark });
+      const match = pair({ at: [1, 0], fields: { ownFeats: ['boonNightSpirit'] } }, { at: [6, 0] }, { space: dark });
       act(match, 'surge');
       act(match, 'mergeShadows');
       if (spent) act(match, 'dash');

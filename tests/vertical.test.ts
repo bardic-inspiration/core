@@ -166,8 +166,18 @@ describe('a vertical map', () => {
     expect(issues(() => loadMap(tower, doc()))).toMatch(message);
   });
 
-  it('does not check an entry that no picture draws', () => {
-    for (const levels of [0, 1.5, 'tall', 99]) expect(issues(() => loadMap(tower, heights([['.']], { '#': levels }))), String(levels)).toBe('');
+  it.each<[string, () => any, RegExp]>([
+    ['a height of 0', () => heights([['.']], { '#': 0 }), /map\.legend\.#\.levels: 0 is not a whole number of 1 or more/],
+    ['a height that is not a number', () => heights([['.']], { '#': 'tall' }), /map\.legend\.#\.levels: "tall" is not a whole number/],
+    ['a height in an entry that names no layer', () => heights([['#']], { '.': 2 }), /map\.legend\.\.\.levels: names no layer/],
+    ['a layer the ruleset does not declare', () => { const d = drawn([['#']]); d.legend.x = { soild: true }; return d; }, /map\.legend\.x\.soild: the ruleset declares no such cell layer/],
+    ['a value of the wrong type', () => { const d = drawn([['#']]); d.legend.x = { solid: 3 }; return d; }, /map\.legend\.x\.solid: /],
+  ])('refuses %s in an entry that no picture draws (INV-2)', (_name, doc, message) => {
+    expect(issues(() => loadMap(tower, doc()))).toMatch(message);
+  });
+
+  it('takes an entry that no picture draws and is sound, however many levels it fills', () => {
+    expect(issues(() => loadMap(tower, heights([['.']], { '#': 99 })))).toBe('');
   });
 
   it('reports a wrong height once, however often its symbol is drawn', () => {

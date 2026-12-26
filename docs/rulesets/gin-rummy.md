@@ -1,7 +1,7 @@
 # Gin rummy
 
 What the shipped ruleset at [`rulesets/gin-rummy/`](../../rulesets/gin-rummy/) models and tells
-its agents (`gin-rummy@0.1.1`). Its behavior set, map and scenario carry the
+its agents (`gin-rummy@0.1.2`). Its behavior set, map and scenario carry the
 ruleset's version. The format is [`format.md`](../format.md).
 
 ## What it models
@@ -58,7 +58,7 @@ of cards, so a behavior asks whether the pile's card would lower its deadwood
 | `knocker` | Takes a card that lowers its deadwood, discards to the least deadwood, and knocks as soon as it may. |
 | `hunter` | The same, but knocks only for gin, unless six cards or fewer are left in the stock. |
 
-Both lay off every card they can. The scenario `to-100` seats one of each.
+Both lay off every card that leaves them less deadwood, and never break a meld to do it. The scenario `to-100` seats one of each.
 
 ## What it leaves out
 

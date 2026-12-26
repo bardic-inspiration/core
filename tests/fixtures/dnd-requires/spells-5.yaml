@@ -3,4 +3,4 @@ spells-5: [core, equipment, combat, magic, lasting, zones, walls, spell-move, sp
 spells-5-walls: [core, equipment, combat, magic, lasting, zones, walls, spells-5]
 spells-5-travel: [core, equipment, combat, magic, lasting, zones, spell-move, summons, item-powers, spells-5]
 spells-5-great: [core, equipment, combat, magic, lasting, zones, summons, senses, spell-move, spells-5]
-spells-5-wish: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
+spells-5-wish: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-2, spells-5]

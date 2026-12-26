@@ -25,6 +25,7 @@ import { captureBinding, contactKeys, resolveBinding, type Binding } from './rec
 import { FORMAT_VERSION } from '../format.ts';
 import { checkMetadata } from './metadata.ts';
 import { apply, emptyState, fold, heldOf, own, recalled, sameFacts, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { optionNames, toldEntries, untoldEntries, withoutUntold } from './told.ts';
 
 /**
  * Refuses a snapshot that is not the match it claims to be, before anything runs: its format, its seed
@@ -234,7 +235,7 @@ export interface Candidate {
 export interface DomainTrace {
   param: string;
   given: Record<string, Value>;
-  /** How many values the domain held. */
+  /** How many values the domain held, leaving out each that names a catalogue entry the agent has not been told of. */
   size: number;
   /** True when evaluating the domain read something hidden from the deciding agent. */
   hidden?: boolean;
@@ -451,7 +452,12 @@ export class Match {
       throw new RuleError('missing', `seat "${seat}" does not exist in this match`);
     }
     if (this.scenario.doc.seats[seat]?.referee) return this.state;
-    return viewOf(this.registry, this.state, this.scenario.world, seat);
+    const agents = Object.keys(this.state.entities).filter((id) => {
+      const { kind, fields } = this.state.entities[id];
+      const agent = this.registry.kinds.get(kind)!.agent;
+      return agent !== undefined && fields[agent.seat] === seat;
+    });
+    return withoutUntold(this.registry, viewOf(this.registry, this.state, this.scenario.world, seat), this.toldTo(agents));
   }
 
   /** What `agentId` may know: the state without entities, links, fields, and globals hidden from that agent. */
@@ -461,7 +467,13 @@ export class Match {
     if (!this.registry.kinds.get(entity.kind)?.agent) {
       throw new RuleError('invalid-value', `"${agentId}" (${entity.kind}) is not an agent`);
     }
-    return agentViewOf(this.registry, this.state, this.scenario.world, agentId);
+    return withoutUntold(this.registry, agentViewOf(this.registry, this.state, this.scenario.world, agentId), this.toldTo([agentId]));
+  }
+
+  /** The catalogue entries that `agents` have been told of, or that `options` or an offer to one of them that is pending names. */
+  private toldTo(agents: readonly string[], options: readonly Option[] = []): ReadonlySet<string> {
+    const offered = this.pending && this.pending.options !== options && agents.includes(this.pending.agent) ? this.pending.options : [];
+    return toldEntries(this.registry, this.state, agents, [...offered, ...options]);
   }
 
   /**
@@ -725,7 +737,7 @@ export class Match {
     const game = publicGlobals(this.registry, this.state);
     return freeze({
       ...evidenceOf(this.registry, this.state, decision.agent),
-      entities: publicEntities(this.registry, this.state),
+      entities: publicEntities(this.registry, this.state, this.toldTo([decision.agent])),
       ...(kind.public ? { actor: decision.agent } : {}),
       ...(game ? { game } : {}),
       ...(map ? { map: publicMapOf(this.registry, map) } : {}),
@@ -756,7 +768,8 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
+  /** The session `agent` of `seat`, or the seat itself, weighs `options` in: it holds no catalogue entry that a request would leave out. */
+  private behaviorContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
     let agentId = agent;
     if (agentId !== undefined) {
       const resolved = this.resolveAgent(agentId, where);
@@ -768,14 +781,17 @@ export class Match {
     } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
-    const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
+    const known = agentId === undefined && this.scenario.doc.seats[seat]?.referee
+      ? this.state : withoutUntold(this.registry, this.state, this.toldTo(agentId === undefined ? [] : [agentId], options));
+    const session = known !== this.state ? new Session(this.registry, known, this.scenario.world, this.registry.secrets ? agentId : undefined)
+      : agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     return { session, evidence: (agentId !== undefined && this.registry.evidenceFor(session, agentId)) || {}, agentId };
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
     this.requireOwn(behavior);
-    const { session, varsOf } = this.scoringContext(seat, agent, 'scores');
+    const { session, varsOf } = this.scoringContext(seat, agent, 'scores', options);
     return scoreOptions(behavior, session, options, varsOf);
   }
 
@@ -783,7 +799,7 @@ export class Match {
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
     this.requireOwn(behavior);
     if (!option?.ranges) return {};
-    const { session, varsOf } = this.scoringContext(seat, agent, 'chooseParams');
+    const { session, varsOf } = this.scoringContext(seat, agent, 'chooseParams', [option]);
     return chooseValues(behavior, session, option, () => varsOf(option));
   }
 
@@ -795,7 +811,7 @@ export class Match {
     this.requireOwn(behavior);
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
-    const { session, varsOf } = this.scoringContext(decision.seat, decision.agent, 'explainChoice');
+    const { session, varsOf } = this.scoringContext(decision.seat, decision.agent, 'explainChoice', decision.options);
     const predictions: Predictions = new Map();
     const asked = new Map<string, PredictionAsked>();
     const parts = explainScores(behavior, session, decision.options, varsOf, predictions, (prediction) => {
@@ -819,8 +835,8 @@ export class Match {
   }
 
   /** The session a behavior's expressions run in for `seat`'s agent, and the variables each option gives them. */
-  private scoringContext(seat: string, agent: string | undefined, where: string): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, where);
+  private scoringContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
+    const { session, evidence, agentId } = this.behaviorContext(seat, agent, where, options);
     return {
       session,
       varsOf: (option) => ({
@@ -833,14 +849,25 @@ export class Match {
    * Why the pending decision offers what it does: every candidate binding of
    * every offered intent, legal or not, with each gate's result and every
    * question put to the space host along the way. It changes nothing, and
-   * its legal candidates are the decision's options, in order.
+   * its legal candidates are the decision's options, in order. A binding that
+   * names a catalogue entry the agent has not been told of is left out.
    */
   explain(): Explanation {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const intents: IntentExplanation[] = [];
-    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, decision.agent, intents);
+    const drawn = new Map<DomainTrace, readonly Value[]>();
+    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, decision.agent, intents, undefined, drawn);
+    const hidden = untoldEntries(this.registry, this.state, this.toldTo([decision.agent]));
+    if (hidden.size > 0) {
+      for (const explained of intents) {
+        const names = (params: Record<string, Value>) => [...optionNames(this.registry, [{ intent: explained.intent, params }])].some((id) => hidden.has(id));
+        explained.candidates = explained.candidates.filter(({ params }) => !names(params));
+        explained.domains = explained.domains.filter(({ given }) => !names(given));
+        for (const domain of explained.domains) domain.size -= (drawn.get(domain) ?? []).filter((value) => names({ [domain.param]: value })).length;
+      }
+    }
     return { seat: decision.seat, agent: decision.agent, intents };
   }
 
@@ -1300,7 +1327,7 @@ export class Match {
    * With `explain`, every binding is reported there, legal or not, in a
    * session of its own with the host's answers traced.
    */
-  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[], offered?: Record<string, Binding>[]): Option[] {
+  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[], offered?: Record<string, Binding>[], drawn?: Map<DomainTrace, readonly Value[]>): Option[] {
     const session = explain
       ? new Session(this.registry, this.state, this.scenario.world, this.registry.secrets ? agent : undefined)
       : this.sessionFor(agent);
@@ -1425,7 +1452,11 @@ export class Match {
           }
           throw error;
         }
-        report?.domains.push({ param: param.name, given: bound(), size: domain.value.length, calls: domain.calls });
+        if (report) {
+          const trace: DomainTrace = { param: param.name, given: bound(), size: domain.value.length, calls: domain.calls };
+          report.domains.push(trace);
+          drawn?.set(trace, domain.value.map(dehydrate));
+        }
         for (const candidate of domain.value) {
           context[param.name] = candidate;
           if (param.contact) {

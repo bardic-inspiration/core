@@ -15,6 +15,17 @@ describe('the spells-4 modules', () => {
   });
 });
 
+describe('a Death Ward', () => {
+  it('stops Power Word Kill, and is used up', () => {
+    const match = duel(['power-word-kill'], [], { knows: ['death-ward'], fields: { hp: 10, castsAs: 9 } });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'cast', { spell: 'death-ward', target: 'b' });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'power-word-kill', target: 'b' });
+    expect([fields(match, 'b').hp, fields(match, 'b').dead, Object.values(match.state.entities).filter((e) => e.kind === 'effect').length]).toEqual([10, false, 0]);
+  });
+});
+
 /** A field of each effect that has one set. */
 const marks = (match: Match, field: string) => Object.values(match.state.entities).map((e: any) => e.fields?.[field]).filter(Boolean);
 
@@ -343,6 +354,14 @@ describe('Prismatic Spray', () => {
     const match = spray([20, 4, ...Array(12).fill(1)]);
     expect(value(match, 'b', 'hp')).toBe(22 - 6);
     expect(signals(match, 'spell.aimed')).toHaveLength(1);
+  });
+
+  it('a ray’s damage takes what a feature adds to a spell’s roll', () => {
+    const poison = { ownSorcererLevel: 6, sorcererElement: 'poison', ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } };
+    const match = duel(['prismatic-spray'], [20, 4, ...Array(12).fill(1)], {}, { fields: { slots: { '7': 1 }, castsAs: 0, ...poison } });
+    act(match, 'a', 'castAt', { spell: 'prismatic-spray', mark: 'b' });
+    // Half of 12 and Charisma's 3.
+    expect(value(match, 'b', 'hp')).toBe(22 - 7);
   });
 
   it('strikes with two rays on an 8', () => {

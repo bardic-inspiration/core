@@ -21,3 +21,13 @@ relation, and an agent cannot read one. The clock is `game.tick`, which starts a
 advanced at the end of the tick, followed by `validate: true` and
 `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
 at the end of every tick, even when no machine acts.
+
+It is a game of this repository's own, so there is no rulebook to fall short of.
+It leaves out:
+
+- a winner: the shipped scenario ends by a count of what stands after so many
+  ticks;
+- hidden information, but for what a machine's own brains want;
+- jobs for most pairs of a flow and a role: a part whose pair the `jobs` table
+  doesn't list is junk, until an extension gives it one;
+- trade, talk and alliances between seats.

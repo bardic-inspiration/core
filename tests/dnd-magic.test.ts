@@ -269,9 +269,16 @@ describe('a spell’s saving throw', () => {
   it('has Disadvantage for the types named, and Advantage while the caster’s side fights the target', () => {
     expect(d20s(run({ disadvantaged: ['humanoid'] }))).toBe(4);
     expect(d20s(run({ advantageInFight: true }))).toBe(3);
-    const match = duel([spell('s', { advantageInFight: true })], {}, { at: [2, 2] }, { rolls: [1, 1, 1, 1] });
+    // Near is not in a fight: one is, once blows have passed.
+    const near = duel([spell('s', { advantageInFight: true })], {}, { at: [2, 2] }, { rolls: [1, 1, 1, 1] });
+    act(near, 'a', 'cast', { spell: 's', slot: 1 });
+    expect(d20s(near)).toBe(3);
+    const match = duel([spell('s', { advantageInFight: true })], { wields: ['bow'] }, {}, { rolls: [2, 1, 1, 1, 1] });
+    act(match, 'a', 'attack', { target: 'b', weapon: 'bow' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
     act(match, 'a', 'cast', { spell: 's', slot: 1 });
-    expect(d20s(match)).toBe(4);
+    expect(d20s(match)).toBe(5);
   });
 
   it('gets nothing from cover where the spell says so', () => {
@@ -583,6 +590,21 @@ describe('the shipped spells that differ from a simpler version', () => {
     expect(condition(match, 'b', 'prone')).toBe(true);
   });
 
+  it('Grease catches one each time it comes into it, and again as it ends its turn there', () => {
+    // b saves as it appears, then coming back in, coming back in again, and at the end of the turn, which fails.
+    const match = knows('grease', { rolls: [20, 20, 20, 1] });
+    act(match, 'a', 'castAt', options(match, 'castAt').find((o) => o.mark === 'b')!);
+    act(match, 'a', 'endTurn');
+    const walk = (x: number) => act(match, 'b', 'move', { to: { x, y: 2, z: 0 } });
+    walk(4);
+    walk(5);
+    walk(4);
+    walk(5);
+    expect([throwsSaves(match).length, condition(match, 'b', 'prone')]).toEqual([3, false]);
+    act(match, 'b', 'endTurn');
+    expect(condition(match, 'b', 'prone')).toBe(true);
+  });
+
   it('Sacred Flame takes no help from cover', () => {
     const total = (more: Who[]) => {
       const match = table([{ id: 'a', at: [1, 2], knows: ['sacred-flame'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [5, 2] }, ...more], { entities: [from('sacred-flame')], rolls: [4, 4] });
@@ -592,10 +614,18 @@ describe('the shipped spells that differ from a simpler version', () => {
     expect(total([{ id: 'c', at: [3, 2], side: 'a' }])).toBe(total([]));
   });
 
+  it('Shield is offered against a natural 20, which still hits, and lasts the round', () => {
+    const match = table([{ id: 'a', at: [1, 2], wields: ['club'] }, { id: 'b', at: [2, 2], knows: ['shield'], fields: { castsAs: 1 } }],
+      { entities: [from('shield')], rolls: [20, 1, 1] });
+    act(match, 'a', 'attack', { target: 'b' });
+    act(match, 'b', 'castWard', { spell: 'shield' });
+    expect([value(match, 'b', 'hp') < (value(match, 'b', 'hpMax') as number), value(match, 'b', 'shielded')]).toEqual([true, true]);
+  });
+
   it('Spirit Guardians halves the Speed of others in it, and of no ally', () => {
     const match = table(
       [{ id: 'a', at: [1, 2], knows: ['spirit-guardians'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2], side: 'a' }],
-      { entities: [from('spirit-guardians')], rolls: [2, 2, 2, 10] });
+      { entities: [from('spirit-guardians')] });
     act(match, 'a', 'castAt', { spell: 'spirit-guardians', slot: 3 });
     while (offers(match).includes('include')) {
       const about = match.request().reports.aiming[0].fields.chosen as string[];
