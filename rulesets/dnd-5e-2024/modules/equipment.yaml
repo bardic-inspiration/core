@@ -301,10 +301,20 @@ kinds:
       longRange: { type: int, default: 0 }
       advantageDie: { type: int, default: 0, doc: An extra damage die of this many sides when the attack roll had Advantage. }
       exposes: { type: bool, default: false, doc: "On a hit, the next attack roll against the target before the attacker's next turn has Advantage." }
-      knocksProne: { type: bool, default: false, doc: "A Large or smaller target it hits has the Prone condition." }
+      thrown: { type: bool, default: false, doc: "A Melee or Ranged Attack Roll: a melee attack within `reach`, and a ranged one past it." }
+      knocksProne: { type: bool, default: false, doc: "A target it hits, no larger than `proneUpTo`, has the Prone condition." }
+      proneUpTo: { type: size, default: large }
+      moreDice: { type: int, default: 0, doc: Dice of a second type of damage it deals. }
+      moreDie: { type: int, default: 0 }
+      moreFlat: { type: int, default: 0 }
+      moreType: { type: damageType, default: fire }
+    derived:
+      maxRange: { type: int, value: "self.ranged || self.thrown ? self.longRange : self.reach" }
     checks:
       - { that: "(self.dice >= 1 && self.die >= 2) || (self.dice == 0 && self.flat >= 1)", message: an attack rolls at least one die or deals fixed damage }
-      - { that: "!self.ranged || (self.range > 0 && self.longRange >= self.range)", message: a ranged attack needs a normal and a long range }
+      - { that: "!(self.ranged || self.thrown) || (self.range > 0 && self.longRange >= self.range)", message: a ranged attack needs a normal and a long range }
+      - { that: "!(self.ranged && self.thrown)", message: an attack that is melee or ranged by the distance is not ranged alone }
+      - { that: "self.moreDice == 0 || self.moreDie >= 2", message: dice of a second type need sides }
 
   armor:
     doc: A suit of armor or a Shield in the catalogue.

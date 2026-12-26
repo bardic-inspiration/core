@@ -161,27 +161,41 @@ procedures:
     returns: { leapt: bool }
     do:
       - let: { leapt: false }
-      - set: { game.spellRoll: "true" }
-      - call: attackRoll
-        with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "true", normalRange: "spell.range", unwieldy: false }
-        as: { landed: hit, crit: critical }
-      - set: { game.spellRoll: "false" }
+      - call: rollAttack
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+            ranged: "true", normalRange: "spell.range", unwieldy: false, opportunity: false }
+        as: { landed: hit, critical: critical, edge: edge, natural: natural }
       - if: landed
         then:
           - let: { rolled: "[0]" }
           - each: i
-            in: "range((spell.dice + spell.dicePerLevel * max(0, level - spell.level)) * (crit ? 2 : 1))"
+            in: "range((spell.dice + spell.dicePerLevel * max(0, level - spell.level)) * (critical ? 2 : 1))"
             do:
               - roll: { as: face, d: spell.die }
               - let: { rolled: "rolled + [face]" }
-          - set: { game.critical: crit }
-          - call: harm
-            with: { by: caster, target: target, amount: "rolled.sum()", damageType: kind }
           - let: { leapt: "rolled.exists(v, v > 0 && rolled.filter(u, u == v).size() > 1)" }
+          - call: openBlow
+            with: { target: target }
+            as: { opened: opened, held: held, before: before }
+          - call: tallyHit
+            with:
+              { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: "true",
+                critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, kind)",
+                amount: "rolled.sum() + (natural == 20 ? caster.overwhelm : 0)", more: 0, moreType: "turned(caster.castTurns, spell.moreType)" }
+            as: { amount: total }
+          - set: { game.critical: critical }
+          - call: wound
+            with: { caster: caster, spell: spell, target: target, amount: amount, more: 0, damageType: kind }
+            as: { dealt: dealt, dealtMore: dealtMore }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
-                with: { attacker: caster, target: target, ranged: "true", critical: crit, weapon: false }
+                with:
+                  { attacker: caster, target: target, form: "'spell'", using: spell.id, ranged: "true", critical: critical, edge: edge,
+                    weapon: false, dealt: dealt, dealtMore: dealtMore }
+          - call: closeBlow
+            with: { by: caster, target: target, opened: opened, held: held, before: before }
 
   s1Mark:
     doc: Leaves a mark of a spell on a creature.

@@ -1267,7 +1267,9 @@ procedures:
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
     params: { caster: creature, spell: spell, target: creature, amount: int, more: int, damageType: damageType }
+    returns: { dealt: int, dealtMore: int }
     do:
+      - let: { dealt: 0, dealtMore: 0 }
       # One blow, so its second type is not taken for a second one.
       - let: { crit: game.critical, first: "spell.dice > 0 || spell.flat > 0" }
       - if: first
@@ -1275,23 +1277,27 @@ procedures:
           - set: { game.anotherType: "spell.moreDice > 0" }
           - call: harm
             with: { by: caster, target: target, amount: amount, damageType: "turned(caster.castTurns, damageType)" }
+            as: { dealt: dealt }
       - if: "spell.moreDice > 0 && !target.defeated"
         then:
           - set: { game.critical: crit, game.sameHit: first }
           - call: harm
             with: { by: caster, target: target, amount: more, damageType: "turned(caster.castTurns, spell.moreType)" }
+            as: { dealtMore: dealt }
+          - let: { dealt: "dealt + dealtMore" }
 
   strikeAttack:
     doc: The attack part. One spell attack roll, its damage and its effect.
     params: { caster: creature, spell: spell, level: int, target: creature, damageType: damageType }
     returns: { hit: bool }
     do:
-      - set: { game.spellRoll: "true" }
-      - call: attackRoll
-        with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "spell.reach == 'feet' && spell.range > 5", normalRange: "max(5, spell.range)", unwieldy: false }
-        as: { landed: hit, critical: critical, natural: natural }
-      - set: { game.spellRoll: "false" }
-      - let: { hit: landed }
+      - let: { ranged: "spell.reach == 'feet' && spell.range > 5" }
+      - call: rollAttack
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+            ranged: ranged, normalRange: "max(5, spell.range)", unwieldy: false, opportunity: false }
+        as: { landed: hit, critical: critical, edge: edge, natural: natural }
+      - let: { hit: landed, dealt: 0, dealtMore: 0 }
       - if: hit
         then:
           - call: rollDamage
@@ -1300,15 +1306,24 @@ procedures:
           - call: openBlow
             with: { target: target }
             as: { opened: opened, held: held, before: before }
+          - call: tallyHit
+            with:
+              { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged,
+                critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, damageType)",
+                amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, moreType: "turned(caster.castTurns, spell.moreType)" }
+            as: { amount: total }
           - set: { game.critical: critical }
           - call: wound
-            with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, damageType: damageType }
+            with: { caster: caster, spell: spell, target: target, amount: amount, more: more, damageType: damageType }
+            as: { dealt: dealt, dealtMore: dealtMore }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"
             then:
               - emit: blow.landed
-                with: { attacker: caster, target: target, ranged: "spell.reach == 'feet' && spell.range > 5", critical: critical, weapon: false }
+                with:
+                  { attacker: caster, target: target, form: "'spell'", using: spell.id, ranged: ranged, critical: critical, edge: edge,
+                    weapon: false, dealt: dealt, dealtMore: dealtMore }
           - call: closeBlow
             with: { by: caster, target: target, opened: opened, held: held, before: before }
         else:
@@ -1320,6 +1335,11 @@ procedures:
                 as: { total: total, more: more }
               - call: wound
                 with: { caster: caster, spell: spell, target: target, amount: "floorDiv(total + spell.flat, 2)", more: "floorDiv(more, 2)", damageType: damageType }
+                as: { dealt: dealt, dealtMore: dealtMore }
+      - if: caster.followsAttacks
+        then:
+          - emit: attack.over
+            with: { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: dealtMore, opportunity: false }
 
   strikeSave:
     doc: >-
