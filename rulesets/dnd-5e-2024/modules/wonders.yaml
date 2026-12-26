@@ -56,7 +56,7 @@ kinds:
           archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
       swaysAttacks:
         sources:
-          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders) || self.drawsArrows"
+          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || ('swift' in i.wonders && i.active)) || self.drawsArrows"
       weighsAttacks:
         sources:
           wonders: "self.attuned.size() > 0 && self.held.exists(w, ('berserker' in w.wonders || 'oathbow' in w.wonders) && w.id in self.attuned)"
@@ -65,12 +65,17 @@ kinds:
     fields:
       wounding: { type: bool, default: false, carry: true, doc: Its bearer regains no Hit Points. }
       withered: { type: bool, default: false, carry: true, doc: Disadvantage on Strength and Constitution checks and saves. }
+    derived:
+      magical: { sources: { wonders: "self.wounding || self.withered" } }
 
 reactions:
   - on: attack.prepare
-    doc: A ring against Elementals, and a shield that draws arrows.
+    doc: A ring against Elementals, boots that outrun an Opportunity Attack, and a shield that draws arrows.
     when: "attacker.holds.size() > 0 || target.attuned.size() > 0"
     do:
+      - if: "opportunity && target.holds.size() > 0 && target.activeItems.exists(i, 'swift' in i.wonders && i.active)"
+        then:
+          - let: { disadvantage: true }
       - if: "target.magicType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - let: { advantage: true }
@@ -113,7 +118,7 @@ reactions:
             else:
               - call: die
                 with: { creature: target }
-      - if: "!target.defeated && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
+      - if: "!target.defeated && 'wounding' in weapon.wonders"
         then:
           - set: { game.saveMagic: true, game.saveBy: attacker.id }
           - call: savingThrow
@@ -121,7 +126,25 @@ reactions:
             as: { held: saved }
           - if: "!held"
             then:
-              - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, wounding: "'wounding' in weapon.wonders", withered: "'withering' in weapon.wonders" } }
+              # One wound of its kind is saved against, the latest.
+              - each: old
+                in: "target.effects.filter(e, e.wounding)"
+                do:
+                  - destroy: old
+              - create:
+                  kind: effect
+                  as: wound
+                  fields: { source: attacker, timeLeft: 3600, wounding: true, ends: "'saveAtTurnEnd'", save: "'con'", dc: 15 }
+              - link: { rel: affects, from: wound, to: target }
+      - if: "!target.defeated && 'withering' in weapon.wonders"
+        then:
+          - set: { game.saveMagic: true, game.saveBy: attacker.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: "15" }
+            as: { held: saved }
+          - if: "!held"
+            then:
+              - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, withered: true } }
               - link: { rel: affects, from: mark, to: target }
 
   - on: d20.prepare

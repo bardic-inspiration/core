@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, offers, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, offers, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const from = (...ids: string[]) => ids.map((id) => ({ id, from: id }));
@@ -33,6 +33,48 @@ describe('speed', () => {
     expect(speed(match)).toBe(30);
     act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
     expect(speed(match)).toBe(60);
+  });
+
+  it('gives Disadvantage on Opportunity Attacks against the wearer of active Boots of Speed, and on no others', () => {
+    const fled = (active: boolean) => {
+      const match = bearing(['boots-of-speed'], {}, { wields: ['club'] }, { rolls: [...(active ? [15] : []), 15, 2, 15, 2] });
+      if (active) act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 0, y: 2, z: 0 } });
+      act(match, 'b', 'opportunityAttack', { target: 'a', weapon: 'club' });
+      const first = signals(match, 'attack.rolled').at(-1)!.edge;
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 2, z: 0 } });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'attack', { target: 'a', weapon: 'club' });
+      return [first, signals(match, 'attack.rolled').at(-1)!.edge];
+    };
+    expect([fled(false), fled(true)]).toEqual([[0, 0], [-1, 0]]);
+  });
+
+  it('runs Boots of Speed for 10 minutes in all, until a Long Rest', () => {
+    const match = bearing(['boots-of-speed']);
+    const boots = () => match.state.entities['boots-of-speed']!.fields as Record<string, unknown>;
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    const round = () => ['a', 'b'].forEach((who) => act(match, who, 'endTurn'));
+    round();
+    rule(match, 'a', 'advanceTime', { seconds: 234 });
+    act(match, 'a', 'endEffect', { item: 'boots-of-speed' });
+    expect([boots().active, boots().durationLeft, value(match, 'a', 'holds[0].ready')]).toEqual([false, 360, true]);
+    round();
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    rule(match, 'a', 'advanceTime', { seconds: 360 });
+    expect([boots().active, value(match, 'a', 'holds[0].ready'), speed(match)]).toEqual([false, false, 30]);
+    rule(match, 'a', 'shortRest');
+    expect(value(match, 'a', 'holds[0].ready')).toBe(false);
+    rule(match, 'a', 'longRest');
+    expect([boots().durationLeft, value(match, 'a', 'holds[0].ready')]).toEqual([600, true]);
+  });
+
+  it('is doubled no more once Boots of Speed come off', () => {
+    const match = bearing(['boots-of-speed']);
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    rule(match, 'a', 'removeItem', { item: 'boots-of-speed' });
+    rule(match, 'a', 'wearItem', { item: 'boots-of-speed' });
+    expect([speed(match), match.state.entities['boots-of-speed']!.fields.active]).toEqual([30, false]);
   });
 
   it('is at least 30 in Boots of Striding and Springing', () => {
@@ -100,7 +142,7 @@ describe('weapons', () => {
   });
 
   it('stops healing after a failed save against a Sword of Wounding', () => {
-    const match = bearing([], {}, {}, { rolls: [15, 1, 1] }, ['sword-of-wounding']);
+    const match = bearing([], {}, {}, { rolls: [15, 1, 1, 1, 1] }, ['sword-of-wounding']);
     act(match, 'a', 'attack', { target: 'b', weapon: 'sword-of-wounding' });
     const hurt = fields(match, 'b').hp;
     rule(match, 'b', 'mend', { amount: 5 });

@@ -734,7 +734,7 @@ reactions:
       - each: back
         in: "creature.holds.filter(i, i.recharge == 'shortRest' || (long && i.recharge == 'longRest'))"
         do:
-          - set: { back.used: false }
+          - set: { back.used: false, back.durationLeft: back.durationMax }
 
   - on: time.passed
     doc: What waits on an item counts down, or up.
@@ -1097,7 +1097,8 @@ procedures:
           - if: "still.durationMax > 0"
             then:
               - set: { still.active: true }
-          - if: "still.recharge != 'none'"
+          # One that runs for a time in all is used up when that is, not by being started.
+          - if: "still.recharge != 'none' && still.durationMax == 0"
             then:
               - set: { still.used: "still.recharge != 'cooldown'", still.readyIn: "still.recharge == 'cooldown' ? still.cooldown : 0" }
           - if: "still.chargesMax > 0"
@@ -2429,6 +2430,10 @@ intents:
       - if: "actor.holds.exists(i, i.id == item) && !(item in actor.doffed)"
         then:
           - set: { actor.doffed: "actor.doffed + [item]" }
+          - each: running
+            in: "actor.holds.filter(i, i.id == item && i.active)"
+            do:
+              - set: { running.active: false }
           - each: over
             in: "all.effect.filter(e, e.item == item && e.onRemoval)"
             do:

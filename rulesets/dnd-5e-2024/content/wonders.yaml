@@ -5,7 +5,7 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   boots-of-speed:
     kind: item
-    fields: { name: Boots of Speed, attunement: true, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, wonders: [swift] }
+    fields: { name: Boots of Speed, attunement: true, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, recharge: longRest, wonders: [swift] }
   boots-of-striding-and-springing:
     kind: item
     fields: { name: Boots of Striding and Springing, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, wonders: [striding] }
@@ -62,7 +62,7 @@ entries:
     fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4, attunement: true, magical: true, rarity: rare, wonders: [withering] }
   sword-of-wounding:
     kind: weapon
-    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: rare, wonders: [wounding] }
+    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: rare, extraDice: 2, extraType: necrotic, wonders: [wounding] }
   vorpal-sword:
     kind: weapon
     fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, bonus: 3, wonders: [beheading] }
