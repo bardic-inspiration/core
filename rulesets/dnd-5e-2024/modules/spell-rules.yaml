@@ -106,7 +106,6 @@ reactions:
         then:
           - call: liftCurse
             with: { target: target }
-          - set: { target.attuned: "target.attuned.filter(i, !target.holds.exists(j, j.id == i && j.cursed))" }
       - if: "spell.applies != 'none' && spell.escapes"
         then:
           - each: held

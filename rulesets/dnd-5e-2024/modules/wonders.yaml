@@ -18,11 +18,19 @@ kinds:
     fields:
       wonders: { type: list<wonder>, default: [], public: true }
 
+  armor:
+    fields:
+      wonders: { type: list<wonder>, default: [], public: true }
+
   creature:
     fields:
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
       headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
     derived:
+      drawsArrows:
+        type: bool
+        doc: It wields an Arrow-Catching Shield it is attuned to.
+        value: "self.attuned.size() > 0 && self.shieldHeld && !self.itemsNulled && self.dons.exists(a, 'arrowCatching' in a.wonders && a.id in self.attuned && !(a.id in self.doffed))"
       speedExtra:
         sources:
           swift: "self.holds.size() > 0 && self.activeItems.exists(i, 'swift' in i.wonders && i.active) ? self.curSpeed : 0"
@@ -48,7 +56,7 @@ kinds:
           archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
       swaysAttacks:
         sources:
-          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || 'arrowCatching' in i.wonders)"
+          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders) || self.drawsArrows"
       weighsAttacks:
         sources:
           wonders: "self.attuned.size() > 0 && self.held.exists(w, ('berserker' in w.wonders || 'oathbow' in w.wonders) && w.id in self.attuned)"
@@ -61,12 +69,12 @@ kinds:
 reactions:
   - on: attack.prepare
     doc: A ring against Elementals, and a shield that draws arrows.
-    when: "attacker.holds.size() > 0 || target.holds.size() > 0"
+    when: "attacker.holds.size() > 0 || target.attuned.size() > 0"
     do:
       - if: "target.ownCreatureType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - let: { advantage: true }
-      - if: "ranged && target.holds.size() > 0 && target.activeItems.exists(i, 'arrowCatching' in i.wonders)"
+      - if: "ranged && target.drawsArrows"
         then:
           - let: { bonus: "bonus - 2" }
 

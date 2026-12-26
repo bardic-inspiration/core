@@ -49,6 +49,18 @@ globals:
   aidHelped: { type: bool, default: false }
 
 functions:
+  strays:
+    doc: >-
+      Whether what a creature is attuned to is more than 100 feet from it: where the GM says so, or where all that lie or are
+      carried on the map are that far off.
+    params: { who: creature, id: string }
+    type: bool
+    value: >-
+      !who.wields.exists(w, w.id == id) && !who.dons.exists(a, a.id == id) && !who.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id))
+        && (id in who.leftBehind || cel.bind(places,
+          all.creature.filter(c, c.id != who.id && (c.wields.exists(w, w.id == id) || c.dons.exists(a, a.id == id) || c.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id)))).map(c, feetBetween(c.pos, c.takes, who.pos, who.takes))
+            + all.loose.filter(l, l.weapon.exists(w, w.id == id) || l.item.exists(i, i.id == id)).map(l, feetBetween(l.pos, 1, who.pos, who.takes)),
+          places.size() > 0 && places.all(f, f > 100)))
   lootable:
     doc: Whether what a creature has on it can be taken with no more than a hand, as from the dead and the Unconscious.
     params: { c: creature }
@@ -190,8 +202,6 @@ kinds:
       coatDie: { type: int, default: 4 }
       coatShots: { type: int, default: 3 }
       coatLasts: { type: int, default: 60 }
-      apart: { type: int, default: 0, carry: true, doc: Seconds it has been more than 100 feet from whoever is attuned to it. }
-      away: { type: bool, default: false, carry: true, doc: The GM has it more than 100 feet off. }
       curseDisadvantage: { type: list<d20Kind>, default: [], doc: "Tests a cursed one hampers for as long as its bearer is attuned, on or off." }
       language: { type: string, default: "", doc: A language it lets its bearer know. }
       catches: { type: bool, default: false, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
@@ -229,6 +239,10 @@ kinds:
     checks:
       - { that: "self.charges >= 0 && self.charges <= self.chargesMax", message: an item's charges run from none to all }
       - { that: "!(self.sentient && (self.consumable || self.category in ['potion', 'scroll']))", message: a single-use item is never sentient }
+
+  armor:
+    fields:
+      catches: { type: bool, default: false, public: true, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
 
   effect:
     fields:
@@ -272,6 +286,12 @@ kinds:
       abilityScore:
         sources:
           study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
+      catchesShots:
+        type: bool
+        doc: It may take a ranged attack aimed at one within 5 feet.
+        value: >-
+          self.activeItems.exists(i, i.catches)
+            || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
       rifles: { type: "list<string>", default: [], carry: true, doc: "The keys of what it is told lies open to its hand on a body." }
@@ -586,7 +606,7 @@ reactions:
           - each: bearer
             in: >-
               all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
-                && c.activeItems.exists(i, i.catches) && atFeet(c, target, 5) && knowsOf(c, target))
+                && c.catchesShots && atFeet(c, target, 5) && knowsOf(c, target))
             do:
               - if: "redirected == ''"
                 then:
@@ -637,7 +657,7 @@ reactions:
             then:
               - call: exhaust
                 with: { creature: target, levels: weapon.naturalExhaustion }
-      - if: "weapon.onHitDc > 0 && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
+      - if: "weapon.onHitDc > 0 && bonded(attacker, weapon) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
           - set: { game.saveAgainst: weapon.onHitCondition, game.saveBy: attacker.id }
           - call: savingThrow
@@ -659,7 +679,7 @@ reactions:
                 then:
                   - call: impose
                     with: { target: target, condition: weapon.onHitCondition, source: attacker, ends: "'never'", lasts: weapon.onHitLasts, knockedOut: false, asleep: false }
-      - if: "weapon.destroysAtHp > 0 && !target.defeated && target.hp <= weapon.destroysAtHp"
+      - if: "weapon.destroysAtHp > 0 && bonded(attacker, weapon) && !target.defeated && target.hp <= weapon.destroysAtHp"
         then:
           - call: die
             with: { creature: target }
@@ -687,14 +707,26 @@ reactions:
       - each: owner
         in: "all.creature.filter(c, c.attuned.size() > 0)"
         do:
-          - each: it
-            in: "all.item.filter(i, i.id in owner.attuned)"
+          - each: id
+            in: owner.attuned
             do:
-              - let: { far: "!owner.holds.exists(h, h.id == it.id) && !owner.holds.exists(h, h.contains.exists(j, j.id == it.id)) && (it.away || all.creature.exists(c, c.holds.exists(h, h.id == it.id) && !atFeet(c, owner, 100)))" }
-              - set: { it.apart: "far ? it.apart + seconds : 0" }
-              - if: "it.apart >= 86400 || !meetsAttunement(owner, it)"
+              - let: { fit: "all.item.filter(i, i.id == id).all(i, meetsAttunement(owner, i.classes, i.spellcasters)) && all.weapon.filter(w, w.id == id).all(w, meetsAttunement(owner, w.classes, w.spellcasters)) && all.armor.filter(a, a.id == id).all(a, meetsAttunement(owner, a.classes, a.spellcasters))", far: "strays(owner, id)" }
+              - if: "far || (id in owner.strayed && owner.strayed[id] > 0)"
                 then:
-                  - set: { owner.attuned: "owner.attuned.filter(i, i != it.id)", it.apart: "0" }
+                  - set: { "owner.strayed[id]": "far ? (id in owner.strayed ? owner.strayed[id] : 0) + seconds : 0" }
+              - if: "!fit || (far && owner.strayed[id] >= 86400)"
+                then:
+                  - call: endAttunement
+                    with: { who: owner, id: id }
+
+  - on: attunement.ended
+    doc: An Ioun Stone in orbit falls as if dropped.
+    do:
+      - each: stone
+        in: "who.holds.filter(i, i.id == id && i.orbiting)"
+        do:
+          - call: letGoItem
+            with: { from: who, item: stone, at: who.pos }
 
   - on: rest.finished
     doc: A Short Rest spent on an item's properties teaches them, but never its curse.
@@ -889,8 +921,11 @@ procedures:
       - each: owner
         in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
         do:
-          - call: partWith
-            with: { who: owner, item: item }
+          - each: still
+            in: "[item]"
+            do:
+              - call: partWith
+                with: { who: owner, item: still }
       - each: left
         in: "all.loose.filter(l, l.item.exists(i, i.id == item.id))"
         do:
@@ -898,7 +933,8 @@ procedures:
       - each: bound
         in: "all.creature.filter(c, item.id in c.attuned)"
         do:
-          - set: { bound.attuned: "bound.attuned.filter(i, i != item.id)" }
+          - call: endAttunement
+            with: { who: bound, id: item.id }
       - destroy: item
 
   give:
@@ -1289,12 +1325,12 @@ intents:
       - let: { take: false }
 
   identify:
-    doc: A Short Rest in contact with an item, to learn its properties. It is not the rest that attunes.
+    doc: A Short Rest in contact with an item or a weapon, to learn its properties. It is not the rest that attunes.
     actor: creature
     params:
       item: { type: string, in: "['']" }
     effects:
-      - if: "actor.holds.exists(i, i.id == item)"
+      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item) || actor.dons.exists(a, a.id == item)"
         then:
           - let: { idle: "actor.resting == 'none'" }
           - call: beginRest
@@ -1314,16 +1350,13 @@ intents:
           - set: { actor.identified: "actor.identified + [item]" }
 
   farOff:
-    doc: The item is more than 100 feet off, or back within it.
+    doc: An item or a weapon it is attuned to is more than 100 feet off, or back within it.
     actor: creature
     params:
       item: { type: string, in: "['']" }
       away: { type: bool, in: "[false, true]" }
     effects:
-      - each: it
-        in: "all.item.filter(i, i.id == item)"
-        do:
-          - set: { it.away: away }
+      - set: { actor.leftBehind: "actor.leftBehind.filter(i, i != item) + (away ? [item] : [])" }
 
   nock:
     doc: Fire a magic piece of ammunition it holds, or none.
@@ -1448,12 +1481,12 @@ intents:
             do:
               - call: d20Test
                 with:
-                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + blade.bonus",
+                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + (bonded(actor, blade) ? blade.bonus : 0)",
                     advantage: false, disadvantage: false, dc: it.armorClass }
                 as: { natural: natural, success: success }
               - if: "natural != 1 && (natural == 20 || success)"
                 then:
-                  - let: { damage: "blade.flat + actor.mod['str'] + blade.bonus" }
+                  - let: { damage: "blade.flat + actor.mod['str'] + (bonded(actor, blade) ? blade.bonus : 0)" }
                   - if: "blade.dice > 0"
                     then:
                       - let: { rolled: "blade.dice * blade.die" }

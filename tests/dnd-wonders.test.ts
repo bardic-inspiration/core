@@ -129,7 +129,7 @@ describe('attacks', () => {
   it('takes 2 from a ranged attack against an Arrow-Catching Shield', () => {
     // Armor Class 10: an 8 and the bow's +4 would hit.
     const shot = table([{ id: 'a', wields: ['bow'], fields: ARROWS }, { id: 'b', at: [6, 2], fields: { hitDice: 20, attuned: ['arrow-catching-shield'] } }],
-      { entities: from('arrow-catching-shield'), links: [{ rel: 'holds', from: 'b', to: 'arrow-catching-shield' }], rolls: [7, 3] });
+      { entities: [{ from: 'arrow-catching-shield' }], links: [{ rel: 'dons', from: 'b', to: 'arrow-catching-shield' }], rolls: [7, 3] });
     act(shot, 'a', 'attack', { target: 'b', weapon: 'bow' });
     expect(fields(shot, 'b').hp).toBe(value(shot, 'b', 'hpMax'));
   });

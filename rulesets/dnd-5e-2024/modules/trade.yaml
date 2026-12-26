@@ -27,9 +27,17 @@ kinds:
   weapon:
     fields:
       rarity: { type: rarity, default: mundane, public: true }
+    derived:
+      basePrice: { type: int, doc: "Its price in Copper Pieces, or that of the plain weapon a magic one is built on.", value: "self.price > 0 || self.base == '' ? self.price : ([0] + all.weapon.filter(w, w.id == self.base).map(w, w.price)).max()" }
+      value: { type: int, doc: "What it is worth in Copper Pieces, as an item is. -1 for an Artifact, which is priceless.", value: "self.rarity == 'artifact' ? -1 : tables.rarityValue[self.rarity] + self.basePrice" }
+      makers: { type: list<toolKind>, doc: The tools that make it., value: "self.craftTool != 'none' || !all.weapon.exists(w, w.id == self.base) ? [self.craftTool] + self.otherCraftTools : cel.bind(w, all.weapon.filter(w, w.id == self.base)[0], [w.craftTool] + w.otherCraftTools)" }
   armor:
     fields:
       rarity: { type: rarity, default: mundane, public: true }
+    derived:
+      basePrice: { type: int, doc: "Its price in Copper Pieces, or that of the plain armor a magic one is built on.", value: "self.fullPrice > 0 || self.base == '' ? self.fullPrice : ([0] + all.armor.filter(a, a.id == self.base).map(a, a.fullPrice)).max()" }
+      value: { type: int, doc: "What it is worth in Copper Pieces, as an item is. -1 for an Artifact, which is priceless.", value: "self.rarity == 'artifact' ? -1 : tables.rarityValue[self.rarity] + self.basePrice" }
+      maker: { type: toolKind, doc: The tool that makes it., value: "self.craftTool != 'none' || !all.armor.exists(a, a.id == self.base) ? self.craftTool : all.armor.filter(a, a.id == self.base)[0].craftTool" }
   item:
     fields:
       scrollSpell: { type: string, default: "", doc: "The id of the spell a scroll holds." }
@@ -262,34 +270,22 @@ intents:
               - call: discard
                 with: { item: goods }
       - each: blade
-        in: "actor.wields.filter(w, w.id == thing && !actor.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
+        in: "actor.wields.filter(w, w.id == thing && w.value >= 0 && !(w.id in actor.clings) && !actor.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
         do:
           - call: takeCoins
-            with: { who: actor, cp: "floorDiv(blade.price, 2)" }
+            with: { who: actor, cp: "floorDiv(blade.value, 2)" }
           # One copy goes: a stowed one first.
           - if: "blade.id in actor.stowed"
             then:
               - call: takeOut
                 with: { who: actor, weapon: blade }
-          - if: "blade.id in actor.extra"
-            then:
-              - let: { kept: "actor.extra.filter(i, false)", taken: false }
-              - each: copy
-                in: actor.extra
-                do:
-                  - if: "!taken && copy == blade.id"
-                    then:
-                      - let: { taken: true }
-                    else:
-                      - let: { kept: "kept + [copy]" }
-              - set: { actor.extra: kept }
-            else:
-              - unlink: { rel: wields, from: actor, to: blade }
+          - call: giveUp
+            with: { who: actor, weapon: blade }
       - each: suit
-        in: "actor.dons.filter(a, a.id == thing)"
+        in: "actor.dons.filter(a, a.id == thing && a.value >= 0)"
         do:
           - call: takeCoins
-            with: { who: actor, cp: "floorDiv(suit.fullPrice, 2)" }
+            with: { who: actor, cp: "floorDiv(suit.value, 2)" }
           - set: { actor.doffed: "actor.doffed.filter(i, i != suit.id)" }
           - unlink: { rel: dons, from: actor, to: suit }
 
@@ -423,27 +419,46 @@ intents:
       - each: blade
         in: "all.weapon.filter(w, w.id == thing && (w.rarity == 'mundane' || actor.materialsIn == 0))"
         do:
+          # The plain weapon a magic one is built on is made already, or paid for whole.
+          - let: { magic: "blade.rarity != 'mundane'", started: "all.work.exists(w, w.maker == actor.id && w.product == blade.id)" }
+          - let: { supplied: "magic && base == blade.base && actor.wields.exists(w, w.id == base)" }
           - call: beginWork
             with:
               maker: actor
               makes: "'weapon'"
               product: blade.id
-              tool: blade.craftTool
-              arcana: "blade.rarity != 'mundane'"
-              days: "blade.rarity != 'mundane' ? tables.magicDays[blade.rarity] : ceilDiv(blade.price, 1000)"
-              cost: "blade.rarity != 'mundane' ? tables.magicCp[blade.rarity] + blade.price : floorDiv(blade.price, 2)"
+              tool: "cel.bind(mine, blade.makers.filter(k, k in actor.ownTools && actor.holds.exists(i, i.tool == k)), mine.size() > 0 ? mine[0] : blade.makers[0])"
+              arcana: magic
+              days: "magic ? tables.magicDays[blade.rarity] : ceilDiv(blade.price, 1000)"
+              cost: "magic ? tables.magicCp[blade.rarity] + (supplied ? 0 : blade.basePrice) : floorDiv(blade.price, 2)"
+          - if: "supplied && !started && all.work.exists(w, w.maker == actor.id && w.product == blade.id)"
+            then:
+              - each: used
+                in: "actor.wields.filter(w, w.id == base)"
+                do:
+                  - call: giveUp
+                    with: { who: actor, weapon: used }
       - each: suit
         in: "all.armor.filter(a, a.id == thing && (a.rarity == 'mundane' || actor.materialsIn == 0))"
         do:
+          - let: { magic: "suit.rarity != 'mundane'", started: "all.work.exists(w, w.maker == actor.id && w.product == suit.id)" }
+          - let: { supplied: "magic && base == suit.base && actor.dons.exists(a, a.id == base)" }
           - call: beginWork
             with:
               maker: actor
               makes: "'armor'"
               product: suit.id
-              tool: suit.craftTool
-              arcana: "suit.rarity != 'mundane'"
-              days: "suit.rarity != 'mundane' ? tables.magicDays[suit.rarity] : ceilDiv(suit.fullPrice, 1000)"
-              cost: "suit.rarity != 'mundane' ? tables.magicCp[suit.rarity] + suit.fullPrice : floorDiv(suit.fullPrice, 2)"
+              tool: suit.maker
+              arcana: magic
+              days: "magic ? tables.magicDays[suit.rarity] : ceilDiv(suit.fullPrice, 1000)"
+              cost: "magic ? tables.magicCp[suit.rarity] + (supplied ? 0 : suit.basePrice) : floorDiv(suit.fullPrice, 2)"
+          - if: "supplied && !started && all.work.exists(w, w.maker == actor.id && w.product == suit.id)"
+            then:
+              - each: used
+                in: "actor.dons.filter(a, a.id == base)"
+                do:
+                  - set: { actor.doffed: "actor.doffed.filter(i, i != used.id)" }
+                  - unlink: { rel: dons, from: actor, to: used }
 
   scribe:
     doc: >-

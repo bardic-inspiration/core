@@ -14,19 +14,19 @@ entries:
     fields: { name: Ioun Stone of Strength, category: wondrous, rarity: veryRare, attunement: true, orbits: true, raisesAbility: str, raisesBy: 2 }
   ring-of-warmth:
     kind: item
-    fields: { name: Ring of Warmth, attunement: true, reducesTypes: [cold], reducesDice: 2, reducesDie: 8, coldImmune: true }
+    fields: { name: Ring of Warmth, category: ring, rarity: uncommon, slot: ring, attunement: true, reducesTypes: [cold], reducesDice: 2, reducesDie: 8, coldImmune: true }
   periapt-of-proof-against-poison:
     kind: item
-    fields: { name: Periapt of Proof against Poison, attunement: true, immune: [poison], conditionImmunities: [poisoned] }
+    fields: { name: Periapt of Proof against Poison, category: wondrous, rarity: rare, attunement: true, immune: [poison], conditionImmunities: [poisoned] }
   cloak-of-elvenkind:
     kind: item
-    fields: { name: Cloak of Elvenkind, attunement: true, checkAdvantage: [stealth], eludes: true }
+    fields: { name: Cloak of Elvenkind, category: wondrous, rarity: uncommon, slot: cloak, attunement: true, checkAdvantage: [stealth], eludes: true }
   stone-of-good-luck:
     kind: item
     fields: { name: Stone of Good Luck, category: wondrous, rarity: uncommon, attunement: true, saveBonus: 1, checkBonus: 1 }
   gloves-of-thievery:
     kind: item
-    fields: { name: Gloves of Thievery, checkBonus: 5, checkBonusSkills: [sleightOfHand] }
+    fields: { name: Gloves of Thievery, category: wondrous, rarity: uncommon, slot: gloves, checkBonus: 5, checkBonusSkills: [sleightOfHand] }
   cloak-of-displacement:
     kind: item
-    fields: { name: Cloak of Displacement, attunement: true, hampersAttacks: true }
+    fields: { name: Cloak of Displacement, category: wondrous, rarity: rare, slot: cloak, attunement: true, hampersAttacks: true }

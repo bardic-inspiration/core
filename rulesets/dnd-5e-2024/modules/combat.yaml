@@ -3251,15 +3251,13 @@ procedures:
 
   takeUp:
     doc: >-
-      An item comes into a creature's hands, left off where something is worn in its place already. The weapon it also is
-      comes with it, stowed where both hands are full.
+      An item comes into a creature's hands. One that is worn is not put on by that, which `wearItem` does. The weapon it
+      also is comes with it, stowed where both hands are full.
     params: { who: creature, item: item }
     do:
-      - if: "item.slot != 'none' && item.slot != 'ring' && who.holds.exists(j, j.id != item.id && j.slot == item.slot && !(j.id in who.doffed))"
+      - if: "item.slot != 'none' && !(item.id in who.doffed)"
         then:
-          - if: "!(item.id in who.doffed)"
-            then:
-              - set: { who.doffed: "who.doffed + [item.id]" }
+          - set: { who.doffed: "who.doffed + [item.id]" }
       - link: { rel: holds, from: who, to: item }
       - each: also
         in: item.doubles
@@ -3382,6 +3380,7 @@ procedures:
             'finesse' in weapon.properties ? (attacker.mod['dex'] > attacker.mod['str'] ? 'dex' : 'str')
               : (weapon.ranged ? 'dex' : 'str')
           unlocked: "weapon.id in attacker.masteries"
+          woken: "bonded(attacker, weapon)"
       - let:
           modifier: "attacker.mod[ability]"
           proficiency: "weapon.category != 'improvised' && (attacker.weaponTrained[weapon.category] || (weapon.category == 'martial' && weapon.properties.exists(p, attacker.martialWith[p]))) ? attacker.pb : 0"
@@ -3421,7 +3420,7 @@ procedures:
               form: "'weapon'"
               using: weapon.id
               ability: ability
-              bonus: "proficiency + modifier + weapon.bonus + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
+              bonus: "proficiency + modifier + (woken ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
               normalRange: "ranged ? weapon.range : weapon.meleeReach"
               unwieldy: >-
@@ -3445,13 +3444,13 @@ procedures:
                     attacker.dieFloor > 0 && !ranged && ('twoHanded' in weapon.properties
                       || ('versatile' in weapon.properties && die == weapon.versatileDie)) ? attacker.dieFloor : 0
                 as: { rolled: total }
-              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + weapon.bonus" }
+              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + (woken ? weapon.bonus : 0)" }
           - let: { extra: 0 }
           - if: "edge > 0 && weapon.advantageDie > 0"
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "woken && weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }

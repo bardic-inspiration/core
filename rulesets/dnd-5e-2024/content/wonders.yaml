@@ -26,13 +26,13 @@ entries:
     fields: { name: Bracers of Defense, attunement: true, category: wondrous, rarity: rare, slot: bracers, wonders: [bareBracers] }
   robe-of-the-archmagi:
     kind: item
-    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, spellcasters: true, magicResistance: true, wonders: [archmage] }
+    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, classes: [sorcerer, warlock, wizard], magicResistance: true, wonders: [archmage] }
   ring-of-elemental-command:
     kind: item
     fields: { name: Ring of Elemental Command, attunement: true, category: ring, rarity: legendary, slot: ring, wonders: [elementalBane] }
   arrow-catching-shield:
-    kind: item
-    fields: { name: Arrow-Catching Shield, attunement: true, category: armor, rarity: rare, wonders: [arrowCatching] }
+    kind: armor
+    fields: { name: Arrow-Catching Shield, base: shield-armor, attunement: true, category: shield, rarity: rare, weight: 6, catches: true, wonders: [arrowCatching] }
   ring-of-feather-falling:
     kind: item
     fields: { name: Ring of Feather Falling, attunement: true, category: ring, rarity: rare, slot: ring, wonders: [feathered] }
@@ -50,19 +50,19 @@ entries:
     fields: { name: Dimensional Shackles, category: wondrous, rarity: rare, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: athletics, escapeDc: 30, burstDc: 30, shackles: true, bindsUpTo: large, bindsFrom: small, weight: 6 }
   berserker-axe:
     kind: weapon
-    fields: { name: Berserker Axe, base: greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, bonus: 1, weight: 7, attunement: true, magical: true, wonders: [berserker] }
+    fields: { name: Berserker Axe, base: greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, bonus: 1, weight: 7, attunement: true, cursed: true, rarity: rare, magical: true, wonders: [berserker] }
   oathbow:
     kind: weapon
-    fields: { name: Oathbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2, attunement: true, magical: true, base: longbow, wonders: [oathbow] }
+    fields: { name: Oathbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2, attunement: true, magical: true, rarity: veryRare, base: longbow, wonders: [oathbow] }
   holy-avenger:
     kind: weapon
-    fields: { name: Holy Avenger, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, bonus: 3, wonders: [holyAura], extraDice: 2, extraDie: 10, extraType: radiant, extraAgainst: [fiend, undead] }
+    fields: { name: Holy Avenger, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, classes: [paladin], bonus: 3, wonders: [holyAura], extraDice: 2, extraDie: 10, extraType: radiant, extraAgainst: [fiend, undead] }
   staff-of-withering:
     kind: weapon
-    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4, attunement: true, magical: true, wonders: [withering] }
+    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4, attunement: true, magical: true, rarity: rare, wonders: [withering] }
   sword-of-wounding:
     kind: weapon
-    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, wonders: [wounding] }
+    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: rare, wonders: [wounding] }
   vorpal-sword:
     kind: weapon
-    fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, bonus: 3, wonders: [beheading] }
+    fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, bonus: 3, wonders: [beheading] }
