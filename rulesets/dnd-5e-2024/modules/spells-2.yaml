@@ -1487,7 +1487,7 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
@@ -1532,14 +1532,14 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: askSpellPlace
-        with: { caster: actor, spell: spell, via: via, needs: "['sight']" }
+        with: { caster: actor, spell: spell, via: via, needs: "['face']" }
         as: { at: where, went: went }
       - if: went
         then:

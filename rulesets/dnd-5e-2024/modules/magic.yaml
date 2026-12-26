@@ -30,8 +30,8 @@ enums:
   # What a place asked for (`placing`) has to be: in `sight`, `open` and not solid, on ground that `rests` a cell there,
   # where the creature itself `fits`, `free` of every creature it knows of, `beside` one it knows of, within 30 feet of
   # itself (`near`), or where nothing but `rock` and earth would stop a thing on its way. A place that may `rise` has a
-  # height above it, up to 100 feet.
-  placeNeed: [sight, open, rests, fits, free, beside, near, rock, rise]
+  # height above it, up to 100 feet. What need only have one `face` in sight may be solid, as a wall of stone is.
+  placeNeed: [face, sight, open, rests, fits, free, beside, near, rock, rise]
 
 tables:
   # The Multiclass Spellcaster table: the slots of levels 1 to 9 at each caster level.
@@ -174,7 +174,8 @@ functions:
     value: >-
       needs == 'none' || ((!spell.verbal || who.castsBare || !('silenced' in who.conditions))
         && (needs == 'immaterial' || !spell.component || spell.id in who.immaterial || !who.castsShaped)
-        && (who.freeHand || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component || spell.id in who.immaterial
+        && (!spell.strikesWith || who.wields.size() > 0)
+        && (who.freeHand || spell.strikesWith || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component || spell.id in who.immaterial
           : !(spell.somatic || (spell.material && needs == 'all' && !who.noMaterial && !(spell.id in who.immaterial))))))
   rangeFor:
     doc: >-
@@ -340,12 +341,26 @@ functions:
     doc: The squares across that it takes up where it arrives, or 0 when it hasn't been told.
     type: int
     value: "cel.bind(g, reports.gait.filter(g, g.key == 'self'), g.size() == 0 ? 0 : g[0].fields.squares)"
+  faces:
+    doc: The cells of the map that share a side with one.
+    params: { p: cell }
+    type: list<cell>
+    value: >-
+      [p.offset(1, 0, 0), p.offset(-1, 0, 0), p.offset(0, 1, 0), p.offset(0, -1, 0), p.offset(0, 0, 1), p.offset(0, 0, -1)]
+        .filter(q, onMap(q))
+  solidWithin:
+    doc: The filled cells of the map within `feet` of one, which `cellsWithin` leaves out.
+    params: { from: cell, feet: int }
+    type: list<cell>
+    value: >-
+      range(space.width * space.height * space.levels).map(i, cell(i % space.width, floorDiv(i, space.width) % space.height,
+        floorDiv(i, space.width * space.height))).filter(p, distance(from, p) <= feet && solid(p))
   suits:
     doc: Whether a cell within `feet` of `from` is a place that has what it `needs`.
     params: { p: cell, from: cell, feet: int, needs: list<placeNeed> }
     type: bool
     value: >-
-      onMap(p) && inBounds(p) && distance(from, p) <= feet
+      onMap(p) && (inBounds(p) || 'face' in needs) && distance(from, p) <= feet
         && (!('open' in needs) || !solid(p))
         && (!('rests' in needs) || rests(p, 1))
         && (!('fits' in needs) || (ownSquares() > 0 && fits(p, ownSquares(), reports.gait.exists(g, g.key == 'self' && g.fields.digs))))
@@ -354,6 +369,7 @@ functions:
         && (!('near' in needs) || feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, p, 1) <= 30)
         && (!('rock' in needs) || (p != from && lineCells(from, p).all(q, q == from || !(cellAt(q).terrain in ['rock', 'earth']))))
         && (!('sight' in needs) || lineOfSight(from, p))
+        && (!('face' in needs) || lineOfSight(from, p) || (solid(p) && faces(p).exists(q, lineOfSight(from, q))))
   somewhere:
     doc: Whether there is any such place, so that what needs one is offered only where it can be done.
     params: { from: cell, feet: int, needs: list<placeNeed> }
@@ -633,6 +649,7 @@ kinds:
       material: { type: bool, default: false, public: true }
       component: { type: bool, default: false, public: true, doc: "It has a Material component with a cost or one it consumes, which must be at hand." }
       consumesComponent: { type: bool, default: false, public: true }
+      strikesWith: { type: bool, default: false, public: true, doc: "Its caster makes one attack with a weapon using its spellcasting ability. The weapon is its Material component, and the hand that holds it makes its gestures." }
       symbolWorth: { type: int, default: 0, public: true, doc: "Its component is a Holy Symbol worth at least this many Copper Pieces, or 0." }
       reach: { type: spellReach, default: feet, public: true, doc: "`touch` is within 5 feet, and `self` the caster alone." }
       range: { type: int, default: 0, public: true }
@@ -836,10 +853,11 @@ reports:
     recall: false
     subject: creature
     fields: { shielded: bool }
-  # The attack roll that just hit the creature, told before it is asked for a warding spell.
+  # The attack roll that just hit the creature, told before it is asked for a warding spell. One that is `sure`, a natural
+  # 20, hits whatever its Armor Class.
   incoming:
     recall: false
-    fields: { total: int }
+    fields: { total: int, sure: bool }
   # A spell being cast within sight of the creature, told before it is asked for a Counterspell.
   casting:
     recall: false
@@ -1057,12 +1075,12 @@ reactions:
     do:
       - call: refresh
         with: { who: target }
-      - observe: { to: target, report: incoming, key: "'hit'", with: { total: total } }
+      - observe: { to: target, report: incoming, key: "'hit'", with: { total: total, sure: sure } }
       - prompt:
           agent: target
           offer: [ward]
       - withdraw: { to: target, report: incoming, key: "'hit'" }
-      - let: { hit: "total >= target.armorClass" }
+      - let: { hit: "sure || total >= target.armorClass" }
   - on: rest.finished
     doc: A Long Rest gives back every slot, and any rest the Pact Magic slots.
     do:
@@ -2122,7 +2140,7 @@ procedures:
         then:
           - call: refresh
             with: { who: target }
-          - observe: { to: target, report: incoming, key: "'hit'", with: { total: 0 } }
+          - observe: { to: target, report: incoming, key: "'hit'", with: { total: 0, sure: false } }
           - prompt:
               agent: target
               offer: [ward]
@@ -2644,14 +2662,15 @@ intents:
   castAtPoint:
     doc: >-
       Cast an area spell that does something with nobody in it (`placeable`) on a point chosen for where it is rather
-      than whom it catches: the caster's own cell, or half way to an enemy the caster recalls. `castAt` offers the
+      than whom it catches: the caster's own cell, or half way to an enemy the caster recalls. An Emanation comes from its
+      caster alone. `castAt` offers the
       points that catch each different set of creatures.
     actor: creature
     params:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.form == 'area' && s.placeable && s.reach != 'self' && mayCast(s))
+          all.spell.filter(s, s.form == 'area' && s.placeable && (s.reach != 'self' || s.shape == 'emanation') && mayCast(s))
       via: *areaVia
       slot: *areaSlot
       pool: *areaPool
@@ -2659,7 +2678,7 @@ intents:
         type: cell
         in: >-
           cel.bind(spot, castPos(),
-            cel.bind(points, [spot] + recall.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c,
+            cel.bind(points, [spot] + recall.contact.filter(c, spell.reach != 'self' && c.fields.side != reports.known[0].fields.side).map(c,
                 cell(floorDiv(spot.x + c.fields.pos.x, 2), floorDiv(spot.y + c.fields.pos.y, 2), floorDiv(spot.z + c.fields.pos.z, 2))),
               range(points.size()).filter(i, !range(i).exists(j, points[j] == points[i])).map(i, points[i])
                 .filter(p, inBounds(p) && distance(spot, p) <= castFeet(spell, via) && lineOfSight(spot, p))))
@@ -2729,7 +2748,7 @@ intents:
         type: cell
         in: >-
           cel.bind(r, reports.placing[0].fields,
-            cellsWithin(r.from, r.feet).filter(p, suitsAsked(p) && ('rise' in r.needs || !suitsAsked(p.offset(0, 0, -1)))))
+            (cellsWithin(r.from, r.feet) + ('face' in r.needs ? solidWithin(r.from, r.feet) : [])).filter(p, suitsAsked(p) && ('rise' in r.needs || !suitsAsked(p.offset(0, 0, -1)))))
       up:
         type: int
         range:

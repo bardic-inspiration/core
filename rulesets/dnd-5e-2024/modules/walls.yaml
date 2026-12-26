@@ -18,6 +18,7 @@ kinds:
       length: { type: int, default: 0, public: true, doc: "The longest a wall may be, in feet." }
       ring: { type: int, default: 0, public: true, doc: "The widest ring a wall may make, in feet across, or 0 for none." }
       tall: { type: int, default: 5, public: true, doc: "How high a wall is, in feet." }
+      ringTall: { type: int, default: 0, public: true, doc: "How high a ring of it is, in feet, where that differs." }
       wallAc: { type: int, default: 0, public: true }
       wallHp: { type: int, default: 0, public: true, doc: "The Hit Points of each 10 feet of it, or 0 for one that can't be damaged." }
       wallMaterial: { type: material, default: stone, public: true }
@@ -256,7 +257,7 @@ procedures:
       - let: { line: "wallLine(spell, at, run).filter(p, inBounds(p))" }
       - let:
           cells: >-
-            range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
+            range(line.size() * max(1, floorDiv(run == 'ring' && spell.ringTall > 0 ? spell.ringTall : spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
               .filter(p, inBounds(p))
       - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.course: run, work.damageType: spell.damageType }
       - let: { shoved: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }

@@ -592,10 +592,18 @@ describe('the shipped spells that differ from a simpler version', () => {
     expect(total([{ id: 'c', at: [3, 2], side: 'a' }])).toBe(total([]));
   });
 
+  it('Shield is offered against a natural 20, which still hits, and lasts the round', () => {
+    const match = table([{ id: 'a', at: [1, 2], wields: ['club'] }, { id: 'b', at: [2, 2], knows: ['shield'], fields: { castsAs: 1 } }],
+      { entities: [from('shield')], rolls: [20, 1, 1] });
+    act(match, 'a', 'attack', { target: 'b' });
+    act(match, 'b', 'castWard', { spell: 'shield' });
+    expect([value(match, 'b', 'hp') < (value(match, 'b', 'hpMax') as number), value(match, 'b', 'shielded')]).toEqual([true, true]);
+  });
+
   it('Spirit Guardians halves the Speed of others in it, and of no ally', () => {
     const match = table(
       [{ id: 'a', at: [1, 2], knows: ['spirit-guardians'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [3, 2] }, { id: 'c', at: [2, 2], side: 'a' }],
-      { entities: [from('spirit-guardians')], rolls: [2, 2, 2, 10] });
+      { entities: [from('spirit-guardians')] });
     act(match, 'a', 'castAt', { spell: 'spirit-guardians', slot: 3 });
     while (offers(match).includes('include')) {
       const about = match.request().reports.aiming[0].fields.chosen as string[];

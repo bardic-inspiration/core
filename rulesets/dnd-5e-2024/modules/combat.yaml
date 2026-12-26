@@ -1465,9 +1465,9 @@ signals:
     params: { attacker: creature, target: creature, hit: bool, critical: bool, edge: int }
     doc: Any attack roll against a creature, a weapon's or not, is over.
   attack.landing:
-    params: { attacker: creature, target: creature, form: attackForm, ranged: bool, total: int }
+    params: { attacker: creature, target: creature, form: attackForm, ranged: bool, total: int, sure: bool }
     returns: { hit: bool }
-    doc: An attack roll that is not a natural 20 is about to hit. A reaction may turn it into a miss.
+    doc: An attack roll is about to hit. A reaction may turn it into a miss, unless it is `sure` to hit, as a natural 20 is.
   attack.struck:
     params: { attacker: creature, target: creature }
     returns: { hit: bool }
@@ -2982,7 +2982,7 @@ procedures:
     doc: >-
       One attack roll against a creature's Armor Class, with whatever gives
       Advantage or Disadvantage. A hit that is not a natural
-      20 is announced by `attack.landing`, and a reaction may turn it into a miss. `edge` is 1 when the roll had
+      20 is announced by `attack.landing`, and a reaction may turn it into a miss. A natural 20 is announced as `sure`. `edge` is 1 when the roll had
       Advantage, -1 when it had Disadvantage and 0 when it had neither or both.
     params:
       { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, bonus: int, ranged: bool,
@@ -3099,12 +3099,13 @@ procedures:
             with: { attacker: attacker, target: target, hit: false }
             as: { turned: hit }
           - let: { hit: turned }
-      - if: "hit && natural != 20 && total >= target.armorClass + shelter"
+      # One that hits by the die alone is announced too, for what the answer does until the next turn.
+      - if: "hit && (natural == 20 || total >= target.armorClass + shelter)"
         then:
           - emit: attack.landing
-            with: { attacker: attacker, target: target, form: form, ranged: ranged, total: total - shelter, hit: true }
+            with: { attacker: attacker, target: target, form: form, ranged: ranged, total: total - shelter, sure: "natural == 20", hit: true }
             as: { stands: hit }
-          - let: { hit: stands }
+          - let: { hit: "stands || natural == 20" }
       - if: "hit && target.effects.size() > 0"
         then:
           - emit: attack.struck

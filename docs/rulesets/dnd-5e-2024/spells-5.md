@@ -30,6 +30,8 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.
 - **Simulacrum** copies only an original with a stat block.
+- **Warding Bond** takes a pair of rings of its own, and that both go on wearing them is the GM's to see to.
+- **Web** burns away a square at a time, each a round after it was lit: when the creature on whose turn that was starts its next.
 - **Telekinesis** pulls away weapons, and no other held object. It is cast at a creature: an object is moved on a later
   turn.
 - **Speak with Plants** can't tell what plants make from other Difficult Terrain.

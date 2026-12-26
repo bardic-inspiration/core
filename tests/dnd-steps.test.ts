@@ -83,7 +83,14 @@ describe('the second step', () => {
     const match = duel(['dispel-magic'], { at: [13, 6, 2] }, { space: gatehouse }, { at: [3, 5, 2] });
     begin(match, 'castDispelArea');
     const legal = read(match, "cellsWithin(cell(3, 5, 2), 120).filter(p, lineOfSight(cell(3, 5, 2), p))") as Cell[];
-    expect(text(places(match))).toEqual(text(legal));
+    // And every solid cell with a side in sight, as a wall that a spell raised is.
+    const every = 'range(space.width * space.height * space.levels).map(i, cell(i % space.width, floorDiv(i, space.width) % space.height, floorDiv(i, space.width * space.height)))';
+    const key = (c: Cell) => `${c.x},${c.y},${c.z}`;
+    const seen = new Set((read(match, `${every}.filter(p, lineOfSight(cell(3, 5, 2), p))`) as Cell[]).map(key));
+    const walls = (read(match, `${every}.filter(p, solid(p) && distance(p, cell(3, 5, 2)) <= 120)`) as Cell[])
+      .filter((c) => [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([x, y, z]) => seen.has(key({ x: c.x + x, y: c.y + y, z: c.z + z }))));
+    expect(walls.length).toBeGreaterThan(0);
+    expect(text(places(match))).toEqual(text([...legal, ...walls]));
     expect(options(match, 'placeAt').length).toBeLessThan(legal.length / 3);
   });
 
@@ -135,7 +142,8 @@ describe('what the steps tell', () => {
 
   it('offers Dispel Magic at a place with nothing to dispel', () => {
     const match = duel(['dispel-magic']);
-    expect(options(match, 'castDispelArea')).toHaveLength(1);
+    // Once for each level of slot from the spell's own to 9.
+    expect(options(match, 'castDispelArea').map((o) => o.params.slot)).toEqual([3, 4, 5, 6, 7, 8, 9]);
     begin(match, 'castDispelArea');
     expect(places(match)).toHaveLength(16 * 5 * 4);
   });

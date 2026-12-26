@@ -38,7 +38,7 @@ entries:
     fields: { classes: [sorcerer, warlock, wizard], name: Spider Climb, willing: true, level: 2, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsSpiderClimb: true, concentration: true, lasts: 3600 }
   spike-growth:
     kind: spell
-    fields: { classes: [druid, ranger], name: Spike Growth, level: 2, school: transmutation, form: area, shape: sphere, size: 20, range: 150, material: true, leaves: difficult, onAppear: false, hidden: true, stepDice: 2, die: 4, damageType: piercing, concentration: true, lasts: 600 }
+    fields: { classes: [druid, ranger], name: Spike Growth, level: 2, school: transmutation, form: area, shape: sphere, size: 20, range: 150, material: true, leaves: difficult, onAppear: false, hidden: true, floor: true, stepDice: 2, die: 4, damageType: piercing, concentration: true, lasts: 600 }
   stone-shape:
     kind: spell
     fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: own, reach: touch, material: true }
@@ -64,13 +64,13 @@ entries:
     fields: { classes: [cleric, druid], name: True Resurrection, level: 9, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, longCast: true, deadWithin: 6311520000, raisesUndead: true, needsBody: false, restoresParts: true, neutralizesPoison: true, curesContagion: true, removesCurse: true }
   true-strike:
     kind: spell
-    fields: { classes: [bard, sorcerer, warlock, wizard], name: True Strike, level: 0, school: divination, form: special, reach: self, verbal: false, strikesWith: true, lasts: 6 }
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: True Strike, level: 0, school: divination, form: special, reach: self, verbal: false, material: true, strikesWith: true, lasts: 6 }
   vampiric-touch:
     kind: spell
     fields: { classes: [sorcerer, warlock, wizard], name: Vampiric Touch, level: 3, school: necromancy, form: attack, reach: touch, range: 5, dice: 3, die: 6, dicePerLevel: 1, damageType: necrotic, again: action, watched: true, drains: true, concentration: true, lasts: 60 }
   warding-bond:
     kind: spell
-    fields: { classes: [cleric, paladin], name: Warding Bond, willing: true, level: 2, school: abjuration, form: bestow, reach: touch, material: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }
+    fields: { classes: [cleric, paladin], name: Warding Bond, willing: true, level: 2, school: abjuration, form: bestow, reach: touch, material: true, component: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }
   water-breathing:
     kind: spell
     fields: { classes: [druid, ranger, sorcerer, wizard], name: Water Breathing, willing: true, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, breathesWater: true, ritual: true, lasts: 86400 }
@@ -88,13 +88,13 @@ entries:
     fields: { classes: [bard, cleric, paladin], name: Zone of Truth, level: 2, school: enchantment, form: area, shape: sphere, size: 15, range: 60, onAppear: false, triggers: [enter, startTurn], save: cha, truth: true, whileInside: true, lasts: 600 }
   wall-of-fire:
     kind: spell
-    fields: { classes: [druid, sorcerer, wizard], name: Wall of Fire, level: 4, school: evocation, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 20, shroud: heavy, sided: true, burnsSide: 10, triggers: [enter, endTurn], save: dex, dice: 5, die: 8, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
+    fields: { classes: [druid, sorcerer, wizard], name: Wall of Fire, level: 4, school: evocation, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 20, shroud: heavy, sided: true, burnsSide: 10, saveOnce: true, triggers: [enter, endTurn], save: dex, dice: 5, die: 8, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
   wall-of-ice:
     kind: spell
     fields: { classes: [wizard], name: Wall of Ice, level: 6, school: evocation, form: wall, range: 120, material: true, length: 100, ring: 20, tall: 10, leaves: rock, wallHp: 30, wallAc: 12, wallMaterial: ice, wallVulnerable: [fire], wallImmune: [cold], hurtsPushed: true, save: dex, dice: 10, die: 6, dicePerLevel: 2, damageType: cold, half: true, chills: 5, concentration: true, lasts: 600 }
   wall-of-thorns:
     kind: spell
-    fields: { classes: [druid], name: Wall of Thorns, level: 6, school: conjuration, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 10, leaves: difficult, drag: 2, shroud: heavy, triggers: [enter, endTurn], save: dex, dice: 7, die: 8, dicePerLevel: 1, damageType: piercing, lingerTypes: [slashing], half: true, concentration: true, lasts: 600 }
+    fields: { classes: [druid], name: Wall of Thorns, level: 6, school: conjuration, form: wall, range: 120, material: true, length: 60, ring: 20, tall: 10, ringTall: 20, leaves: difficult, drag: 2, shroud: heavy, triggers: [enter, endTurn], save: dex, dice: 7, die: 8, dicePerLevel: 1, damageType: piercing, lingerTypes: [slashing], half: true, concentration: true, lasts: 600 }
   wind-wall:
     kind: spell
     fields: { classes: [druid, ranger], name: Wind Wall, level: 3, school: evocation, form: wall, range: 120, material: true, length: 50, tall: 15, gale: true, save: str, dice: 4, die: 8, damageType: bludgeoning, half: true, concentration: true, lasts: 60 }

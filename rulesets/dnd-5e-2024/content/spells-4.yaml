@@ -99,7 +99,7 @@ entries:
     fields: { classes: [wizard], name: Rope Trick, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, lasts: 3600 }
   plant-growth:
     kind: spell
-    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, drag: 3, lasts: 31536000 }
+    fields: { classes: [bard, druid, ranger], name: Plant Growth, level: 3, school: transmutation, form: area, shape: sphere, size: 100, range: 150, onAppear: false, floor: true, undispellable: true, drag: 3, lasts: 31536000 }
   private-sanctum:
     kind: spell
     fields: { classes: [wizard], name: Private Sanctum, level: 4, school: abjuration, form: area, shape: cube, size: 100, sizePerLevel: 100, range: 120, material: true, onAppear: false, seals: true,
@@ -146,7 +146,7 @@ entries:
       onAppear: false, moveFeet: 60, moveTime: action, concentration: true, lasts: 86400 }
   reverse-gravity:
     kind: spell
-    fields: { classes: [druid, sorcerer, wizard], name: Reverse Gravity, level: 7, school: transmutation, form: area, shape: cylinder, size: 50, height: 100, range: 100, material: true, save: dex,
+    fields: { classes: [druid, sorcerer, wizard], name: Reverse Gravity, level: 7, school: transmutation, form: area, shape: cylinder, size: 50, height: 100, range: 100, material: true, save: dex, triggers: [enter], whileInside: true,
       concentration: true, lasts: 60 }
   prismatic-wall:
     kind: spell

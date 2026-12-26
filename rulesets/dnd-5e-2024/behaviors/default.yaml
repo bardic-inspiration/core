@@ -604,7 +604,7 @@ behaviors:
       placeAt: "placedWell(at)"
       # Nothing has changed since it began, so it would only begin again.
       takeBack: -1000
-      castWard: "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
+      castWard: "cel.bind(total, reports.incoming[0].fields.total, !reports.incoming[0].fields.sure && (total == 0 || total < reports.me[0].fields.armorClass + 5) ? 300 : -1)"
       counterspell: "reports.casting[0].fields.level >= 2 ? 50 + reports.casting[0].fields.level * 20 - slot * slot * 2 : -1"
       holdCasting: 0
       # A further ray, dart or target goes to one that is Bloodied, if there is one, and else to one it has aimed at already.

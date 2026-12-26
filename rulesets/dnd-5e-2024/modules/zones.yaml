@@ -28,6 +28,8 @@ kinds:
       darkens: { type: bool, default: false, public: true, doc: Fills the area with Darkness. }
       moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
+      floor: { type: bool, default: false, public: true, doc: "It is the ground of its area, and takes in nothing above that." }
+      saveOnce: { type: bool, default: false, public: true, doc: "Only as it appears does it allow a saving throw. Later it deals its damage whole." }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
       gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
       daylight: { type: bool, default: false, public: true, doc: Its light no magical darkness of a lower level puts out. }
@@ -69,6 +71,9 @@ functions:
     type: bool
     value: >-
       work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
+        : work.spell.floor && (side > 1 || !rests(at, 1))
+          ? side > 1 && range(side * side).exists(i, cel.bind(c, at.offset(i % side, floorDiv(i, side), 0),
+              rests(c, 1) && areaCell(work.spell.shape, from, aim, zoneSize(work), work.spell.height, c)))
         : catches(work.spell.shape, beamFrom(work.spell.shape, from, work.caster.takes, aim), aim, zoneSize(work),
           work.spell.shape == 'cylinder' ? work.spell.height : (work.spell.shape == 'line' ? work.spell.width : work.caster.takes),
           at, side)
@@ -290,9 +295,16 @@ procedures:
                         with: { caster: caster, spell: spell, level: level, times: 1 }
                         as: { one: total, second: more }
                       - let: { rolled: true, total: one, more: second }
-                  - call: strikeSave
-                    with: { caster: caster, spell: spell, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
-                    as: { saved: saved }
+                  - let: { saved: false }
+                  - if: "spell.saveOnce && when != 'appear'"
+                    then:
+                      - call: wound
+                        with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
+                    else:
+                      - call: strikeSave
+                        with: { caster: caster, spell: spell, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
+                        as: { made: saved }
+                      - let: { saved: made }
                   # Nothing keeps up what a casting that has ended left behind.
                   - if: "spell.lasts > 0 && !all.ongoing.exists(w, w.id == id)"
                     then:
