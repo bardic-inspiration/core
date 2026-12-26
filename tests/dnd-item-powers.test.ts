@@ -122,6 +122,12 @@ describe('a talisman', () => {
     expect(lost(match, 'a')).toBe(8);
   });
 
+  it('reads the alignment chosen for a character', () => {
+    const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2] }], { entities: [item('t', { opposes: 'evil' })], links: [holds('a', 't')] });
+    rule(match, 'a', 'setAlignment', { ethics: 'lawful', morals: 'evil' });
+    expect([fields(match, 'a').ethics, fields(match, 'a').morals]).toEqual(['lawful', 'evil']);
+  });
+
   it('opens a fissure under one, which dies on a failed save or takes Psychic damage', () => {
     const run = (rolls: number[]) => {
       const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { morals: 'evil' } }],
