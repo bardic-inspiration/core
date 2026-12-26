@@ -37,7 +37,7 @@ reports:
 reactions:
   - on: creature.told
     doc: One who can bring back the dead is told of the bodies it sees.
-    when: "who.prepared.exists(s, s.form == 'revive') || recallOf(who).itemSpell.size() > 0"
+    when: "who.prepared.exists(s, s.form == 'revive') || who.lent.size() > 0"
     do:
       - each: body
         in: all.creature
@@ -117,40 +117,29 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.form == 'revive' && !s.longCast && reports.remains.size() > 0 && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped
-            && (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)))
+          reports.remains.size() == 0 ? [] : all.spell.filter(s, s.form == 'revive' && mayCast(s))
       via:
         type: string
-        in: >-
-          (spell.id in reports.spellbook[0].fields.spells && hasTime(spell.time, reports.me[0].fields.action, reports.me[0].fields.bonus)
-            ? reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id) : [])
-            + reports.itemSpell.filter(r, r.fields.spell == spell.id && (hasTime(r.fields.time, reports.me[0].fields.action, reports.me[0].fields.bonus) || (r.fields.time == 'action' && 'magicItem' in reports.me[0].fields.may))).map(r, r.fields.item)
+        # One that takes longer than a fight is cast here only as something lends it.
+        in: "castWays(spell).filter(v, !spell.longCast || (v != '' && !(v in reports.magicState[0].fields.sources)))"
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, (via == '' || via in m.sources) ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level)
-                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            (via == '' || via in m.sources) ? poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot) : ['item'])
+        in: "castPools(spell, via, slot)"
       body:
         type: string
         contact: remains
         in: >-
-          reports.remains.filter(r, feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, r.fields.pos, 1)
-            <= (spell.reach == 'feet' ? spell.range : 5)).map(r, r.key)
+          reports.remains.filter(r, feetBetween(castPos(), castTakes(), r.fields.pos, 1) <= castFeet(spell, via)).map(r, r.key)
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spendFrom
-        with: { caster: actor, via: via, time: time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -171,25 +160,20 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.form == 'revive' && s.id in reports.spellbook[0].fields.spells)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "ownWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       body: { type: string, contact: remains, in: "reports.remains.map(r, r.key)" }
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -205,3 +189,4 @@ intents:
 
 menus:
   turn: [castRevive]
+  casting: [castRevive]

@@ -118,32 +118,20 @@ intents:
       spell:
         type: spell
         in: >-
-          cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
-              && !me.blinded && s.form == 'wall'))
+          all.spell.filter(s, s.form == 'wall' && !reports.me[0].fields.blinded && mayCast(s))
       via:
         type: string
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
-              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
+        in: "castWays(spell)"
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
-              : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels)
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot)) : ['item'])
+        in: "castPools(spell, via, slot)"
       at:
         type: cell
         in: >-
-          cel.bind(me, reports.me[0].fields,
-            cellsWithin(me.pos, spell.range).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(me.pos, q)))
+          cellsWithin(castPos(), castFeet(spell, via)).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(castPos(), q))
       up: { type: int, range: { min: 0, max: 100, step: 5 } }
     gate: "!reports.me[0].fields.crowded"
     effects:
@@ -254,3 +242,6 @@ procedures:
           - set: { who.pos: "sortBy(free, free.map(p, distance(from, p))).first()" }
           - emit: creature.entered
             with: { creature: who, from: from }
+
+menus:
+  casting: [castWall]
