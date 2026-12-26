@@ -173,9 +173,10 @@ procedures:
             with: { who: who, item: kept }
 
   letFall:
-    doc: What a creature holds is dropped where it is.
+    doc: All a creature wields, stowed or in hand, is dropped where it is.
     params: { who: creature }
     do:
+      - set: { who.stowed: "who.stowed.filter(i, false)", who.extra: "who.extra.filter(i, false)" }
       - each: blade
         in: who.wields
         do:
@@ -416,6 +417,7 @@ reactions:
           - each: blade
             in: "target.wields.filter(w, !w.magical)"
             do:
+              - set: { target.stowed: "target.stowed.filter(i, i != blade.id)", target.extra: "target.extra.filter(i, i != blade.id)" }
               - unlink: { rel: wields, from: target, to: blade }
           - call: letFall
             with: { who: target }
@@ -683,11 +685,17 @@ reactions:
         do:
           - set: { work.spared: "work.spared + [target.id]" }
   - on: spell.aimed
-    doc: A creature Fear takes drops what it holds.
+    doc: A creature Fear takes drops what it holds, and keeps what it has stowed.
     when: "hit && spell.id == 'fear' && !target.defeated"
     do:
-      - call: letFall
-        with: { who: target }
+      - each: blade
+        in: target.held
+        do:
+          - each: copy
+            in: "range(1 + target.extra.filter(i, i == blade.id).size() - target.stowed.filter(i, i == blade.id).size())"
+            do:
+              - call: letGo
+                with: { from: target, weapon: blade, at: target.pos }
   - on: turn.start
     doc: A creature driven off takes the Dash action, moving again by the same way.
     when: "actor.effects.size() > 0"
