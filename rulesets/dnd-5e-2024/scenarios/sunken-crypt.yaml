@@ -1,5 +1,5 @@
-# A Barbarian, a Cleric, a Rogue and a Wizard of level 5 break into a crypt where the dead stand watch, two of them
-# with bows drawn on a gallery above: maps/sunken-crypt.yaml.
+# A Barbarian, a Cleric, a Rogue and a Wizard of level 5 break into a crypt where two vampires keep the dead on watch, some of
+# them along the walls and two with bows drawn on a gallery above: maps/sunken-crypt.yaml.
 format: 4
 scenario: { id: sunken-crypt, title: The sunken crypt }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -30,6 +30,11 @@ entities:
   - { id: skeleton-b, from: skeleton, fields: { seat: archers, side: undead, pos: [12, 6, 3] } }
   - { id: specter, from: specter, fields: { seat: dead, side: undead, pos: [10, 8, 1] } }
   - { id: zombie, from: zombie, fields: { seat: husk, side: undead, pos: [7, 5, 1] } }
+  - { id: spawn-a, from: vampire-spawn, fields: { seat: dead, side: undead, pos: [12, 4, 3] } }
+  - { id: spawn-b, from: vampire-spawn, fields: { seat: dead, side: undead, pos: [6, 0, 1] } }
+  - { id: ghost, from: ghost, fields: { seat: dead, side: undead, pos: [6, 9, 1] } }
+  - { id: ghast-b, from: ghast, fields: { seat: ghouls, side: undead, pos: [9, 6, 1] } }
+  - { id: mummy-b, from: mummy, fields: { seat: dead, side: undead, pos: [10, 1, 1] } }
 
 end:
   - when: game.truce
