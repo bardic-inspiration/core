@@ -66,9 +66,9 @@ describe('walls', () => {
     const match = duel(force);
     cast(match, { spell: 'force', at: { x: 6, y: 2, z: 0 }, run: 'south', side: 1 });
     expect(read(match, 'cellAt(cell(6, 2, 0)).barrier')).toBe(true);
-    expect(read(match, 'inBounds(cell(6, 2, 0))')).toBe(false);
+    expect(read(match, 'walledStep(cell(7, 2, 0), cell(6, 2, 0), 1)')).toBe(true);
     expect(read(match, 'lineOfSight(cell(1, 2, 0), cell(7, 2, 0))')).toBe(true);
-    expect(read(match, 'coverFrom(cell(1, 2, 0), 1, cell(7, 2, 0), 1, [], [])')).toBe(3);
+    expect(read(match, 'cutOff(cell(1, 2, 0), 1, cell(7, 2, 0), 1)')).toBe(true);
   });
 
   it('affects a creature in it as it appears', () => {

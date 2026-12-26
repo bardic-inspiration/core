@@ -275,10 +275,15 @@ describe('Spike Growth', () => {
   });
 
   it('is noticed by one who did not see it cast only on a search', () => {
-    const match = duel(['spike-growth'], [20], { at: [9, 2] });
-    act(match, 'a', 'castAt', { spell: 'spike-growth', mark: 'b' });
-    rule(match, 'b', 'searchGlyph', { at: { x: 9, y: 2, z: 0 } });
-    expect(read(match.registry, match.scenario, match.state, "recallOf(all.creature.filter(c, c.id == 'b')[0]).glyphs.size()")).toBe(1);
+    const known = (match: Match) => read(match.registry, match.scenario, match.state, "recallOf(all.creature.filter(c, c.id == 'b')[0]).glyphs.size()");
+    const match = duel(['spike-growth'], [20], { at: [8, 2], has: 'blinded' });
+    act(match, 'a', 'castAt', { spell: 'spike-growth', mark: 'a' });
+    expect(known(match)).toBe(0);
+    rule(match, 'b', 'searchGlyph', { at: { x: 5, y: 2, z: 0 } });
+    expect(known(match)).toBe(1);
+    const seen = duel(['spike-growth'], [], { at: [8, 2] });
+    act(seen, 'a', 'castAt', { spell: 'spike-growth', mark: 'a' });
+    expect(known(seen)).toBe(1);
   });
 });
 
