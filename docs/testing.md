@@ -36,7 +36,8 @@ it can't talk its way past.
 ## What a run costs
 
 Playing matches takes most of the time, and loading and compiling the big
-rulesets most of the rest. Five things keep a run short, and
+rulesets most of the rest. GitHub splits a run into
+[shares](ci.md#shares). Five things keep a run short, and
 [`vitest.config.ts`](../vitest.config.ts) sets the last four:
 
 - **A ruleset is loaded through [`src/load.ts`](../src/load.ts).**
@@ -52,8 +53,9 @@ rulesets most of the rest. Five things keep a run short, and
 - **Long files start first.** A run can't be shorter than its longest
   file. Split a file that takes more than about a minute into files that run
   side by side, as the `determinism-*.test.ts` files do with the cases in
-  [`tests/determinism.ts`](../tests/determinism.ts), and add the long ones to
-  the list in the config.
+  [`tests/determinism.ts`](../tests/determinism.ts), and give the long ones
+  their seconds in [`tests/sequencer.ts`](../tests/sequencer.ts), which orders
+  them and weighs the shares by them.
 - **A file that starts threads or processes of its own** (`node`, `batch`,
   `batch-stats`) runs after the rest, one at a time: beside a worker on every
   core it is starved, and its cases take several times as long.

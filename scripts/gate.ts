@@ -1,7 +1,10 @@
 // `npm run check`, the gate: the typecheck, then scripts/check.ts and the tests side by side. The checks take one
 // core and the tests take the rest, so neither waits for the other. The tests' output is held until the checks have
 // printed theirs. Both always run to the end, so one run shows every failure.
+// GitHub runs it in shares, each a job of its own (.github/workflows/ci.yml): every share typechecks and runs its part
+// of the tests, and the first runs scripts/check.ts too. All the shares together are `npm run check`.
 //   npm run check
+//   npm run check -- --shard=2/4
 
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -54,16 +57,25 @@ export async function sideBySide(stages: Stage[], write: (chunk: Buffer) => unkn
   return stages.filter((_, index) => codes[index] !== 0).map(({ name }) => name);
 }
 
+/** What runs once the code typechecks: all of it, or the part of it that one share of `count` holds. */
+export function stages(args: string[]): Stage[] {
+  const share = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(args[0] ?? '');
+  // An argument not understood must not quietly run less, or other, than was asked.
+  if (args.length > 0 && (args.length > 1 || !share || Number(share[1]) > Number(share[2]))) {
+    throw new Error(`npm run check takes nothing, or --shard=<share>/<count>, not "${args.join(' ')}"`);
+  }
+  const checks = { name: 'checks', args: ['--experimental-strip-types', '--no-warnings', 'scripts/check.ts'] };
+  const tests = { name: 'tests', args: [join(root, 'node_modules', 'vitest/vitest.mjs'), 'run', ...args] };
+  return !share || share[1] === '1' ? [checks, tests] : [tests];
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const bin = (path: string) => join(root, 'node_modules', path);
+  const after = stages(process.argv.slice(2));
   const write = (chunk: Buffer) => process.stdout.write(chunk);
-  let failed = await sideBySide([{ name: 'types', args: [bin('typescript/bin/tsc'), '--noEmit'] }], write);
+  let failed = await sideBySide([{ name: 'types', args: [join(root, 'node_modules', 'typescript/bin/tsc'), '--noEmit'] }], write);
   // Nothing else is worth running on code that does not typecheck.
   if (failed.length === 0) {
-    failed = await sideBySide([
-      { name: 'checks', args: ['--experimental-strip-types', '--no-warnings', 'scripts/check.ts'] },
-      { name: 'tests', args: [bin('vitest/vitest.mjs'), 'run'] },
-    ], write);
+    failed = await sideBySide(after, write);
   }
   if (failed.length > 0) console.log(`\nFailed: ${failed.join(', ')}.`);
   process.exitCode = failed.length > 0 ? 1 : 0;
