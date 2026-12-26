@@ -138,10 +138,12 @@ entries:
     fields: { name: Longsword +1, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, weight: 3 }
   flame-tongue:
     kind: weapon
-    fields: { name: Flame Tongue, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3 }
+    fields: { name: Flame Tongue, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3,
+      attunement: true, command: true, brightRadius: 40, dimRadius: 40 }
   dragon-slayer:
     kind: weapon
     fields: { name: Dragon Slayer, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, extraDice: 3, extraType: slashing, extraAgainst: [dragon], weight: 3 }
   sun-blade:
     kind: weapon
-    fields: { name: Sun Blade, base: longsword, category: martial, properties: [finesse, versatile], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3 }
+    fields: { name: Sun Blade, base: longsword, category: martial, properties: [finesse, versatile], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3,
+      attunement: true, command: true, needsBlade: true, sunlight: true, brightRadius: 15, dimRadius: 15, extraDice: 1, extraDie: 8, extraType: radiant, extraAgainst: [undead] }

@@ -78,6 +78,9 @@ kinds:
 
   creature:
     fields:
+      displacementLost: { type: bool, default: false, carry: true, doc: It has taken damage since its turn started. }
+      ablaze: { type: "list<string>", default: [], carry: true, doc: "Ids of the weapons whose magic it has commanded." }
+      sunSpread: { type: int, default: 0, carry: true, doc: "Feet its blade of sunlight is widened by, or narrowed." }
       statedAc:
         type: int
         default: 0
@@ -237,7 +240,7 @@ kinds:
       haulLimit:
         type: int
         doc: "The most it can drag, lift or push: twice its capacity, and a hoist such as a Block and Tackle multiplies it."
-        value: "max(self.carryCapacity * 2, self.carryCapacity * ([0] + self.holds.map(i, i.hoists)).max())"
+        value: "self.carryCapacity * 2 * max(1, ([0] + self.holds.map(i, i.hoists)).max())"
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
       classed:
         type: "map<className,bool>"
@@ -246,6 +249,11 @@ kinds:
         doc: The classes it is a member of. Each class module adds a source.
         sources: { none: "false" }
       spellcaster: { type: bool, combine: any, sources: { none: "false" }, doc: "It casts at least one spell by its traits or features." }
+      hilts:
+        type: list<string>
+        doc: The weapons it carries whose blade is not there.
+        value: "self.wields.filter(w, w.needsBlade && !(w.id in self.ablaze)).map(w, w.id)"
+      elusive: { type: bool, value: "self.activeItems.exists(i, i.eludes)" }
       activeItems:
         type: list<item>
         doc: "The items that work for it. One that needs Attunement works only once attuned, and in a form only those the form wears."
@@ -323,6 +331,12 @@ kinds:
       destroysAtHp: { type: int, default: 0, public: true, doc: A target left with this many Hit Points or fewer dies. 0 for none. }
       price: { type: int, default: 0, public: true, doc: Its price in Copper Pieces. }
       craftTool: { type: toolKind, default: none, public: true }
+      attunement: { type: bool, default: false, public: true, doc: "Its magic is commanded only by one attuned to it." }
+      command: { type: bool, default: false, public: true, doc: "A Bonus Action starts and ends its magic: its extra dice and its light." }
+      needsBlade: { type: bool, default: false, public: true, doc: "It is a hilt with no blade, and attacks nothing, until commanded." }
+      brightRadius: { type: int, default: 0, public: true, doc: "Feet of Bright Light it sheds while commanded." }
+      dimRadius: { type: int, default: 0, public: true, doc: Feet of Dim Light beyond that. }
+      sunlight: { type: bool, default: false, public: true, doc: "Its light is sunlight, and its bearer may widen and narrow it." }
     derived:
       sort: { type: string, doc: "The kind of weapon it is, by the id of the plain one.", value: "self.base == '' ? self.id : self.base" }
       meleeReach: { type: int, value: "self.reach + ('reach' in self.properties ? 5 : 0)" }
@@ -403,6 +417,7 @@ kinds:
       checkAdvantage: { type: list<skill>, default: [] }
       resists: { type: list<damageType>, default: [] }
       immune: { type: list<damageType>, default: [] }
+      eludes: { type: bool, default: false, doc: Wisdom (Perception) checks to perceive its bearer have Disadvantage. }
       conditionImmunities: { type: list<condition>, default: [] }
       grantsSkills: { type: list<skill>, default: [] }
       grantsArmor: { type: list<armorCategory>, default: [] }
@@ -433,12 +448,23 @@ kinds:
       immuneDamage: { type: list<damageType>, default: [], doc: "Damage types it, as an object, is not harmed by, beyond Poison and Psychic." }
       reducesTypes: { type: list<damageType>, default: [], doc: Damage types it takes some of away from. }
       reducesDie: { type: int, default: 0, doc: "The die rolled for how much, or 0 for none." }
-      hampersAttacks: { type: bool, default: false, doc: Attack rolls against its bearer have Disadvantage. }
+      reducesDice: { type: int, default: 1, doc: How many of that die. }
+      hampersAttacks:
+        type: bool
+        default: false
+        doc: >-
+          Attack rolls against its bearer have Disadvantage, until the bearer takes damage (and then not until its next
+          turn starts), and not while its Speed is 0.
 
     derived:
-      heft: { type: int, value: "self.weight + (self.extradimensional ? 0 : ([0] + self.contains.map(i, i.weight)).sum())" }
+      heft:
+        type: int
+        doc: "Its weight with all that is in it, a bag in it with what that holds. What an extradimensional one holds weighs nothing."
+        value: >-
+          self.weight + (self.extradimensional ? 0 : ([0] + self.contains.map(i, i.weight
+            + (i.extradimensional ? 0 : ([0] + i.contains.map(j, j.weight)).sum()))).sum())
     checks:
-      - { that: "self.extradimensional || self.holdsWeight == 0 || ([0] + self.contains.map(i, i.weight)).sum() <= self.holdsWeight", message: a container holds no more than its weight }
+      - { that: "self.extradimensional || self.holdsWeight == 0 || self.heft - self.weight <= self.holdsWeight", message: a container holds no more than its weight }
       - { that: "self.holdsVolume == 0 || ([0] + self.contains.map(i, i.volume)).sum() <= self.holdsVolume", message: a container holds no more than its volume }
 
   shape:
@@ -467,7 +493,7 @@ reactions:
       - each: guard
         in: "target.activeItems.filter(i, i.reducesDie > 0 && damageType in i.reducesTypes)"
         do:
-          - roll: { as: off, d: guard.reducesDie }
+          - roll: { as: off, n: guard.reducesDice, d: guard.reducesDie }
           - let: { amount: "max(0, amount - off)" }
   - on: d20.prepare
     doc: Armor without training hampers every Strength and Dexterity test, and a Sap the next attack.
@@ -503,6 +529,16 @@ reactions:
                     do:
                       - set: { other.attuned: "other.attuned.filter(i, i != thing.id)" }
                   - set: { creature.attuned: "creature.attuned + [thing.id]" }
+      - each: blade
+        in: "creature.wields.filter(w, w.id == creature.focus && w.attunement)"
+        do:
+          - if: "blade.id in creature.attuned"
+            then:
+              - set: { creature.attuned: "creature.attuned.filter(i, i != blade.id)", creature.ablaze: "creature.ablaze.filter(i, i != blade.id)" }
+            else:
+              - if: "creature.attuned.size() < 3"
+                then:
+                  - set: { creature.attuned: "creature.attuned + [blade.id]" }
       - set: { creature.focus: "''" }
   - on: rest.interrupted
     do:
@@ -633,7 +669,7 @@ intents:
     params:
       item: { type: string, in: "['']" }
     effects:
-      - if: "actor.holds.exists(i, i.id == item)"
+      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item && w.attunement)"
         then:
           # A rest already under way can't be spent on it.
           - let: { idle: "actor.resting == 'none'" }

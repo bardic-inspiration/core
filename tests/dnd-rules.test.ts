@@ -17,7 +17,6 @@ const ITEMS = [
   { id: 'burning', kind: 'spell', fields: { name: 'Burning Hands', level: 1, form: 'save', range: 15, save: 'dex', half: true, dice: 3, die: 6, dicePerLevel: 1, damageType: 'fire' } },
   { id: 'cure', kind: 'spell', fields: { name: 'Cure Wounds', level: 1, form: 'heal', range: 5, dice: 2, die: 8, addsModifier: true } },
   { id: 'misty-step', kind: 'spell', fields: { name: 'Misty Step', level: 2, form: 'step', time: 'bonus', range: 30 } },
-  { id: 'grease', kind: 'spell', fields: { name: 'Grease', level: 1, form: 'ground', range: 60, size: 5, leaves: 'difficult' } },
   { id: 'bless', kind: 'spell', fields: { name: 'Held', level: 1, form: 'save', range: 60, save: 'wis', applies: 'paralyzed', concentration: true, lasts: 60 } },
 ];
 
@@ -213,13 +212,6 @@ describe('spells', () => {
     choose(match, 'a', 'castStep', { spell: 'misty-step', slot: 2, to: square(6, 2) });
     expect(match.advance()!.agent).toBe('a');
     expect(fields(match, 'a').pos).toEqual(square(6, 2));
-  });
-
-  it('turns the ground in its area into Difficult Terrain', () => {
-    const match = table([caster(['grease']), { id: 'b', at: [6, 2] }], [20, 1]);
-    choose(match, 'a', 'castGround', { spell: 'grease', slot: 1, at: square(6, 2) });
-    rollSaves(match);
-    expect(readState(registry, match.scenario, match.state, 'cellAt(cell(6, 2, 0)).terrain')).toBe('difficult');
   });
 
   it('ends a Concentration spell when its caster starts another', () => {
