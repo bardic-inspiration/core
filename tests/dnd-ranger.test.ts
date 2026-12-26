@@ -280,8 +280,8 @@ describe('Defensive Tactics', () => {
 
 describe('Superior Hunter’s Prey', () => {
   it("deals the mark's extra damage to a second creature within 30 feet, once a turn", () => {
-    // To hit, the club, the spill, then the mark's own die on the first; then a second hit with no spill.
-    const match = hunt(11, [15, 3, 4, 5, 15, 3, 2], {}, {}, [beside('c', [3, 2])]);
+    // To hit, the club, the mark's own die on the first, then the spill; then a second hit with no spill.
+    const match = hunt(11, [15, 3, 5, 4, 15, 3, 2], {}, {}, [beside('c', [3, 2])]);
     mark(match);
     swing(match);
     expect(targets(match, 'rangerSpill')).toEqual(['c']);
