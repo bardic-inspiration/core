@@ -7,7 +7,7 @@ import { bindSeats, Match, UtilitySeat } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
 import { behaviorsFor, loadScenario } from './helpers.ts';
 import { loadScenarioFile, readContent } from '../src/load.ts';
-import { NAME, registry, signals, table, value, type Who } from './dnd-table.ts';
+import { fields, NAME, registry, signals, table, value, type Who } from './dnd-table.ts';
 
 const behaviors = behaviorsFor(registry);
 const words = (text: string) => text.trim().split(/\s+/);
@@ -144,6 +144,23 @@ describe('a caster', () => {
 });
 
 describe('a creature in the space of another', () => {
+  it('closes in on a place that is free, not one a friend has', () => {
+    const match = table([
+      { id: 'a', side: 'us', at: [1, 2], wields: ['club'] },
+      { id: 'friend', side: 'us', at: [3, 2] },
+      { id: 'b', side: 'them', at: [4, 2] },
+    ]);
+    const seat = new UtilitySeat(behaviors.byName.get('reckless')!);
+    for (let i = 0; i < 4 && match.advance()!.agent === 'a'; i++) {
+      const choice = seat.choose(match.request());
+      const index = typeof choice === 'number' ? choice : choice.index;
+      if (match.request().options[index].intent !== 'move') break;
+      match.submit(index);
+      expect(fields(match, 'a').pos).not.toEqual({ x: 3, y: 2, z: 0 });
+    }
+    expect(fields(match, 'a').pos.x).toBe(3);
+  });
+
   it('steps out of it, and gives up nothing of its own', () => {
     // An enemy that is down can be walked over, but not stood on.
     const match = table([

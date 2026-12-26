@@ -164,6 +164,13 @@ helpers:
     value: >-
       reports.contact.exists(c, c.key == target && lineCells(reports.me[0].fields.pos, c.fields.pos).exists(x, x in reports.force[0].fields.cells))
 
+  taken:
+    doc: Whether a creature it knows of is in the space it would take up at a cell.
+    params: { to: cell }
+    type: bool
+    value: >-
+      reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(to, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
+
   # ── Where to go ──
   onward:
     doc: "With no enemy in mind, toward the middle of the map."
@@ -181,14 +188,15 @@ helpers:
   charge:
     doc: >-
       A step that brings it within its reach of its prey. It comes before the action when it can get there this turn. With no
-      way straight on, a step aside may find one. Out of another's space, where it can't stop, any step will do.
+      way straight on, a step aside may find one. It doesn't close in on a place that somebody has, and steps out of one,
+      where it couldn't stop.
     params: { mode: moveMode, to: cell, mark: string }
     type: int
     value: >-
-      reports.me[0].fields.crowded ? 2 : mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
+      reports.me[0].fields.crowded ? (mark == '' ? 2 : taken(to) ? 1 : 1000 - way(to, mark)) : mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
-            : there < here ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
+            : there < here && (there > reach || !taken(to)) ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
             : there == here && mode != 'climb' && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
             : there == here && mode == 'walk' && me.action > 0 ? 5
             : -1))))
