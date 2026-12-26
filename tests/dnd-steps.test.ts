@@ -113,10 +113,14 @@ describe('what the steps tell', () => {
     begin(match, intent);
     return [first, captureDecision(match)];
   };
-  it('is the same with an unseen creature there or a hidden wall of force', () => {
+  it('is the same with a creature it cannot see there, or a hidden wall of force', () => {
     const force = { id: 'force', kind: 'spell', fields: { name: 'force', level: 1, form: 'wall', barrier: true, length: 25, tall: 10, range: 60, lasts: 600 } };
-    const run = (intent: string, spell: string, hide: (match: Match) => void) => {
-      const match = duel([spell], {}, { entities: [force] }, {});
+    const run = (intent: string, spell: string, hide: (match: Match) => void, at: [number, number] = [12, 4]) => {
+      const match = table([
+        { id: 'a', side: 'red', at: [1, 2], knows: [spell], fields: { castsAs: 20, noMaterial: true } },
+        { id: 'b', side: 'blue', at: [6, 2] },
+        { id: 'c', side: 'blue', at, fields: { plane: 'ethereal' } },
+      ], { initiative: [20, 2, 1], entities: [entity(spell), force] });
       hide(match);
       return asked(match, intent);
     };
@@ -124,6 +128,8 @@ describe('what the steps tell', () => {
       const plain = run(intent, spell, () => {});
       const walled = run(intent, spell, (match) => match.author('referee', [{ ground: { at: [4, 2, 0], layer: 'barrier', value: true } }]));
       expect([intent, firstDifference(walled, plain)]).toEqual([intent, null]);
+      const lurking = run(intent, spell, () => {}, [4, 2]);
+      expect([intent, firstDifference(lurking, plain)]).toEqual([intent, null]);
     }
   });
 
