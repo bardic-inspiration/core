@@ -42,7 +42,6 @@ kinds:
       quickenedTurn: { type: bool, default: false, carry: true }
       spellAiming: { type: bool, default: false, carry: true, doc: The attack roll under way is a spell's. }
       affinityOn: { type: list<string>, default: [], carry: true, doc: Spells whose casting has had its Elemental Affinity. }
-      dragonUnbound: { type: bool, default: false, carry: true, doc: Its next Summon Dragon takes no Concentration. }
     derived:
       classLevels: { sources: { sorcerer: "c == 'sorcerer' ? self.sorcererLevel : 0" } }
       classHitDie: { sources: { sorcerer: "c == 'sorcerer' ? 6 : 0" } }
@@ -345,16 +344,13 @@ reactions:
       - if: "spell.level > 0"
         then:
           - set: { caster.leveledCast: true }
-      - if: "caster.dragonUnbound && spell.id == 'summon-dragon'"
-        then:
-          - set: { game.unheld: true }
 
   - on: spell.lasting
     when: "caster.sorcererLevel > 0"
     do:
-      - if: "caster.dragonUnbound && spell.id == 'summon-dragon'"
+      - if: "caster.unheldFor == 'summon-dragon' && spell.id == 'summon-dragon'"
         then:
-          - set: { work.left: 60, game.unheld: false, caster.dragonUnbound: false }
+          - set: { work.left: 60, caster.unheldFor: "''" }
       - if: "'extended' in caster.metaLive && caster.metaFor == spell.id && work.left > 0"
         then:
           - set: { work.left: "min(86400, 2 * work.left)", work.extended: true }
@@ -709,7 +705,7 @@ intents:
     actor: creature
     gate: "reports.featureLeft.exists(r, r.key == 'dragonCompanion')"
     effects:
-      - set: { actor.dragonUnbound: "!actor.dragonUnbound" }
+      - set: { actor.unheldFor: "actor.unheldFor == '' ? 'summon-dragon' : ''" }
 
 menus:
   levelStart: [quickSorcerer]

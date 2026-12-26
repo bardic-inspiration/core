@@ -94,6 +94,11 @@ functions:
         && sameSpell(other.gives[0], one.gives[0])
         && cel.bind(more, (other.upheldBy.size() > 0 ? other.upheldBy[0].level : 0) - (one.upheldBy.size() > 0 ? one.upheldBy[0].level : 0),
           more > 0 || (more == 0 && who.effects.filter(e, e.id == one.id || e.id == other.id)[0].id == one.id))
+  holdsTo:
+    doc: Whether the casting a creature is making takes its Concentration, which an item or a feature may spare it.
+    params: { caster: creature, spell: spell, level: int }
+    type: bool
+    value: "concentrates(spell, level) && !game.unheld && caster.unheldFor != spell.id"
   hasTime:
     doc: Whether a creature with `action` and `bonus` left has the casting time `time` on its turn.
     params: { time: castTime, action: int, bonus: int }
@@ -424,6 +429,7 @@ kinds:
       castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
       castFrom: { type: string, default: "", carry: true, doc: "The source of the casting under way, whose ability it uses." }
+      unheldFor: { type: string, default: "", carry: true, doc: "The id of a spell whose next casting takes none of its Concentration, as a feature may have it." }
       castRange: { type: int, default: -1, carry: true, doc: "The feet the casting under way reaches, or -1 for the spell's own." }
       castRaise: { type: int, default: 0, carry: true, doc: "How many levels higher than its slot the casting under way counts as." }
       castSpared: { type: bool, default: false, carry: true, doc: "The casting under way takes no Material component, so it consumes none." }
@@ -1223,6 +1229,11 @@ procedures:
           - set: { caster.slotSpent: true }
       - call: tellDeed
         with: { by: caster, did: "'cast'" }
+      # Concentration is lost the moment another spell that needs it is begun, whatever comes of that one.
+      - if: "!game.inert && holdsTo(caster, spell, cast)"
+        then:
+          - call: breakConcentration
+            with: { who: caster }
       - emit: spell.cast
         with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
         as: { stopped: countered, botched: spoiled }
@@ -1284,8 +1295,8 @@ procedures:
             do:
               - call: endSpell
                 with: { work: old }
-      # A new Concentration spell ends the old one.
-      - if: "!game.inert && concentrates(spell, level) && !game.unheld"
+      # A new Concentration spell ends the old one, and one that takes effect with no casting of its own hasn't yet.
+      - if: "!game.inert && holdsTo(caster, spell, level)"
         then:
           - call: breakConcentration
             with: { who: caster }
@@ -1300,7 +1311,7 @@ procedures:
                 level: level
                 pool: pool
                 left: "spanOf(spell, level)"
-                concentration: "concentrates(spell, level) && !game.unheld"
+                concentration: "holdsTo(caster, spell, level)"
                 castDc: caster.castDc
                 castAttack: caster.castAttack
                 castMod: caster.castMod

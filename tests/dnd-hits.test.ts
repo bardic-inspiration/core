@@ -180,6 +180,32 @@ describe('damage in parts', () => {
   });
 });
 
+describe('beginning a Concentration spell', () => {
+  const veil = spell('veil', { form: 'bestow', reach: 'self', concentration: true, lasts: 60, dice: 0 });
+  const other = spell('other', { level: 1, form: 'bestow', reach: 'self', concentration: true, lasts: 60, dice: 0 });
+  const plain = spell('plain', { level: 1, form: 'bestow', reach: 'self', lasts: 60, dice: 0 });
+  const countered = (id: string) => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['veil', 'other', 'plain'], fields: CASTER },
+      { id: 'b', side: 'blue', at: [6, 2], knows: ['counterspell'], fields: CASTER },
+    ], { rolls: [1], entities: [veil, other, plain, ...spellEntities(['counterspell'])] });
+    act(match, 'a', 'cast', { spell: 'veil', target: 'a' });
+    act(match, 'b', 'holdReaction');
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    expect(value(match, 'a', 'concentrating')).toBe(true);
+    act(match, 'a', 'cast', { spell: id, slot: 1, target: 'a' });
+    act(match, 'b', 'counterspell', { spell: 'counterspell' });
+    return value(match, 'a', 'concentrating');
+  };
+  it('ends the one before, though the new one is countered', () => {
+    expect(countered('other')).toBe(false);
+  });
+  it('and a spell that takes none leaves it, countered or not', () => {
+    expect(countered('plain')).toBe(true);
+  });
+});
+
 describe('a melee spell attack of a spell’s own', () => {
   it('sets off a Fire Shield, by a Flame Blade', () => {
     const match = duel(['flame-blade'], [15, 1, 1, 1, 6, 5], { at: [2, 2], knows: ['fire-shield'], fields: { ...TOUGH, ...CASTER } }, { fields: { ...TOUGH, castsAs: 9 } },
