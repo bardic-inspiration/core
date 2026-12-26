@@ -127,7 +127,7 @@ kinds:
       bulky: { sources: { powerful: "self.species == 'goliath'" } }
       dropWard: { sources: { relentless: "self.species == 'orc' && !('relentless' in self.usesSpent && self.usesSpent['relentless'] > 0)" } }
       enlarged: { sources: { largeForm: "self.effects.exists(e, e.large)" } }
-      curTremorsense: { sources: { stonecunning: "self.effects.exists(e, e.tremor > 0) && onStone(self) ? 60 : 0" } }
+      ownTremorsense: { sources: { stonecunning: "self.effects.exists(e, e.tremor > 0) && onStone(self) ? 60 : 0" } }
 
   effect:
     fields:

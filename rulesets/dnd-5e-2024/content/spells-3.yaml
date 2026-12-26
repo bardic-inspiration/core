@@ -41,6 +41,14 @@ entries:
   greater-restoration:
     kind: spell
     fields: { classes: [bard, cleric, druid, paladin, ranger], name: Greater Restoration, level: 5, school: abjuration, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, options: [restore-exhaustion, restore-charmed, restore-petrified, restore-curse, restore-ability, restore-maximum, restore-stress] }
+    links:
+      - { rel: forms, to: restore-exhaustion }
+      - { rel: forms, to: restore-charmed }
+      - { rel: forms, to: restore-petrified }
+      - { rel: forms, to: restore-curse }
+      - { rel: forms, to: restore-ability }
+      - { rel: forms, to: restore-maximum }
+      - { rel: forms, to: restore-stress }
   restore-exhaustion:
     kind: spell
     fields: { name: Greater Restoration (Exhaustion), level: 5, school: abjuration, form: special, reach: touch, friendly: true, removesExhaustion: 1 }
@@ -112,9 +120,14 @@ entries:
   glyph-of-warding:
     kind: spell
     fields: { classes: [bard, cleric, wizard], name: Glyph of Warding, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, material: true, component: true, consumesComponent: true, castSeconds: 3600, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, options: [glyph-explosive-rune, glyph-spell] }
+    links:
+      - { rel: forms, to: glyph-explosive-rune }
+      - { rel: forms, to: glyph-spell }
   glyph-explosive-rune:
     kind: spell
     fields: { name: Glyph of Warding (explosive rune), level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, damageTypes: [acid, cold, fire, lightning, thunder], bursts: glyph-burst, springs: true }
+    links:
+      - { rel: forms, to: glyph-burst }
   glyph-burst:
     kind: spell
     fields: { name: Explosive rune, level: 3, school: abjuration, form: area, shape: sphere, size: 20, save: dex, dice: 5, die: 8, dicePerLevel: 1, half: true }
@@ -130,6 +143,9 @@ entries:
   magic-circle:
     kind: spell
     fields: { classes: [cleric, paladin, warlock, wizard], name: Magic Circle, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, material: true, component: true, consumesComponent: true, castSeconds: 60, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, options: [magic-circle-keeping-out, magic-circle-keeping-in] }
+    links:
+      - { rel: forms, to: magic-circle-keeping-out }
+      - { rel: forms, to: magic-circle-keeping-in }
   magic-circle-keeping-out:
     kind: spell
     fields: { name: Magic Circle, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, wardTypes: [celestial, elemental, fey, fiend, undead], wardsTeleport: true }
@@ -139,6 +155,17 @@ entries:
   hallow:
     kind: spell
     fields: { classes: [cleric], name: Hallow, level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, material: true, component: true, consumesComponent: true, castSeconds: 86400, lasts: 1000000000, onAppear: false, consecrates: true, options: [hallow-courage, hallow-darkness, hallow-daylight, hallow-peaceful-rest, hallow-fear, hallow-resistance, hallow-silence, hallow-vulnerability, hallow-interference, hallow-tongues] }
+    links:
+      - { rel: forms, to: hallow-courage }
+      - { rel: forms, to: hallow-darkness }
+      - { rel: forms, to: hallow-daylight }
+      - { rel: forms, to: hallow-peaceful-rest }
+      - { rel: forms, to: hallow-fear }
+      - { rel: forms, to: hallow-resistance }
+      - { rel: forms, to: hallow-silence }
+      - { rel: forms, to: hallow-vulnerability }
+      - { rel: forms, to: hallow-interference }
+      - { rel: forms, to: hallow-tongues }
   hallow-courage:
     kind: spell
     fields: { name: Hallow (Courage), level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: courage }
@@ -177,6 +204,12 @@ entries:
   imprisonment:
     kind: spell
     fields: { classes: [warlock, wizard], name: Imprisonment, level: 9, school: abjuration, form: special, range: 30, material: true, component: true, castSeconds: 60, lasts: 1000000000, options: [imprison-burial, imprison-chaining, imprison-hedged, imprison-containment, imprison-slumber] }
+    links:
+      - { rel: forms, to: imprison-burial }
+      - { rel: forms, to: imprison-chaining }
+      - { rel: forms, to: imprison-hedged }
+      - { rel: forms, to: imprison-containment }
+      - { rel: forms, to: imprison-slumber }
   imprison-burial:
     kind: spell
     fields: { name: Imprisonment (Burial), level: 9, school: abjuration, form: special, range: 30, save: wis, unwillingSave: true, prison: burial, immunizes: imprisonment, lasts: 1000000000, undispellable: true }

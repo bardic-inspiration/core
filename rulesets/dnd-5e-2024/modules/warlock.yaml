@@ -134,17 +134,15 @@ kinds:
           warlock: "self.warlockLevel > 0 && (self.warlockLevel >= 9 || self.invocations.exists(i, i.startsWith('agonizingBlast:') || i == 'fiendishVigor'))"
       fitsSpells: { sources: { warlock: "self.warlockLevel > 0 && (self.gazeOn != '' || self.farther.size() > 0)" } }
       resisting: { sources: { fiend: "self.fiendResists != '' && self.fiendResists == string(t)" } }
-      # Devil's Sight, Witch Sight, and what Gaze of Two Minds borrows.
-      curDarkvision:
-        sources:
-          devil: "warlockHas(self, 'devilsSight') ? 120 : 0"
-          gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.curDarkvision)).max()"
+      # Devil's Sight and Witch Sight.
+      ownDarkvision: { sources: { devil: "warlockHas(self, 'devilsSight') ? 120 : 0" } }
+      ownTruesight: { sources: { witch: "warlockHas(self, 'witchSight') ? 30 : 0" } }
       gloomSight: { sources: { warlock: "warlockHas(self, 'devilsSight') ? 120 : 0" } }
-      curBlindsight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.curBlindsight)).max()" } }
-      curTruesight:
-        sources:
-          witch: "warlockHas(self, 'witchSight') ? 30 : 0"
-          gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.curTruesight)).max()"
+      # What Gaze of Two Minds borrows: the other's own senses, never what it borrows in turn.
+      curDarkvision: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownDarkvision)).max()" } }
+      curBlindsight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownBlindsight)).max()" } }
+      curTremorsense: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownTremorsense)).max()" } }
+      curTruesight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownTruesight)).max()" } }
       curSwim:
         sources:
           depths: "warlockHas(self, 'giftOfTheDepths') ? self.curSpeed : 0"
