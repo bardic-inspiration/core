@@ -549,7 +549,11 @@ reactions:
                 then:
                   - create: { kind: effect, as: hold, fields: { source: attacker, condition: "'incapacitated'", ends: "'never'", hurled: true } }
                   - link: { rel: affects, from: hold, to: target }
-                  - set: { target.plane: "'away'", target.hurledBy: attacker.id, target.hurlFresh: attacker.acting }
+                  - set: { target.hurledBy: attacker.id, target.hurlFresh: attacker.acting }
+                  - call: shiftPlane
+                    with: { who: target, plane: "'away'", forced: true }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'incapacitated'" }
 
   - on: turn.end
     doc: "A creature hurled through Hell returns at the end of its hurler's next turn."
@@ -564,6 +568,15 @@ reactions:
             else:
               - call: warlockReturn
                 with: { who: gone }
+
+  - on: creature.departed
+    doc: One that has left for another plane has no next turn to wait for, as a dead one has none.
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.hurledBy == who.id)"
+        do:
+          - call: warlockReturn
+            with: { who: gone }
 
   - on: hp.dropping
     doc: Gift of the Protectors.
@@ -617,7 +630,7 @@ reactions:
 
   - on: creature.summoned
     doc: Investment of the Chain Master gives a familiar a Fly or a Swim Speed.
-    when: "work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
     do:
       - prompt: { agent: work.caster, offer: [aerialFamiliar, aquaticFamiliar], as: { chose: speed }, default: { speed: "'fly'" } }
       - set: { creature.chainSpeed: chose }
@@ -888,7 +901,9 @@ procedures:
           - if: "free.size() > 0"
             then:
               - set: { who.pos: "sortBy(free, free.map(p, distance(p, who.pos)))[0]" }
-      - set: { who.plane: "'material'", who.hurledBy: "''" }
+      - set: { who.hurledBy: "''" }
+      - call: shiftPlane
+        with: { who: who, plane: "'material'", forced: false }
 
   familiarStrike:
     doc: One attack of a familiar, made on its master's word, with the master's save DC under Investment of the Chain Master.

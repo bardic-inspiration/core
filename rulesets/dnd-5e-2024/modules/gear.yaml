@@ -1049,7 +1049,6 @@ procedures:
                     then:
                       - create: { kind: effect, as: stopped, fields: { source: creature, ends: "'sourceTurnStart'", speedBonus: -1000 } }
                       - link: { rel: affects, from: stopped, to: creature }
-                      - set: { creature.movement: "min(0, creature.movement)" }
                   - if: patch.tethers
                     then:
                       - create:
@@ -1065,7 +1064,6 @@ procedures:
                             othersFree: true
                             item: "patch.lays.size() > 0 ? patch.lays[0].id : ''"
                       - link: { rel: affects, from: caught, to: creature }
-                      - set: { creature.movement: "min(0, creature.movement)" }
                       - destroy: patch
 
   harmItem:

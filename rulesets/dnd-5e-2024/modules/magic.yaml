@@ -783,6 +783,7 @@ kinds:
       choices: { type: "list<string>", default: [], doc: The other effects its spell left to the caster. }
       held: { type: bool, default: false, carry: true, doc: It was readied and waits for its trigger. }
       placed: { type: bool, default: false, doc: It has an area on the map. }
+      plane: { type: plane, init: self.caster.plane, doc: "The plane it was cast on, where its area stays unless it surrounds the caster." }
       origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
       aim: { type: cell, default: [0, 0] }
       damageType: { type: damageType, default: force, doc: The damage type chosen at the casting. }
@@ -1788,6 +1789,10 @@ procedures:
             do:
               - emit: creature.growing
                 with: { creature: grown, size: grown.curSize, refused: false }
+          # What it held aloft falls.
+          - if: "all.creature.exists(c, !c.heldUp && touched.exists(t, t.exists(o, o.id == c.id)))"
+            then:
+              - call: settle
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.
@@ -1804,7 +1809,7 @@ procedures:
     doc: Leaves a spell's lasting effect on a creature, replacing the same effect from the same caster.
     params: { caster: creature, spell: spell, target: creature }
     do:
-      - if: "(spell.applies != 'none' || spell.lasts > 0) && !(spell.slumber && target.sleepless) && !target.defeated && caster.plane == target.plane"
+      - if: "(spell.applies != 'none' || spell.lasts > 0) && !(spell.slumber && target.sleepless) && !target.defeated && (caster.plane == target.plane || game.leftBehind)"
         then:
           - each: old
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
@@ -2452,18 +2457,21 @@ procedures:
           - let:
               free: >-
                 cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && !walled(p, side) && cellAt(p).sealed == cellAt(who.pos).sealed
-                  && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && c.plane == who.plane && overlaps(p, side, c.pos, c.takes)))
           - if: "free.size() > 0"
             then:
               - let: { spot: "sortBy(free, free.map(p, distance(to, p))).first()" }
-              - each: beast
-                in: who.rides
+              - each: rider
+                in: "[who] + who.riders"
                 do:
-                  - unlink: { rel: rides, from: who, to: beast }
+                  - if: rider.riding
+                    then:
+                      - call: comeOff
+                        with: { rider: rider }
               - let: { from: who.pos }
               # What it was roped to is left behind.
               - set: { who.anchor: "[]" }
-              - set: { who.pos: spot, who.mounted: false, who.steering: false, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
+              - set: { who.pos: spot, who.hold: "who.hold == 'flying' ? 'flying' : 'ground'" }
               - emit: creature.entered
                 with: { creature: who, from: from }
               - call: settle

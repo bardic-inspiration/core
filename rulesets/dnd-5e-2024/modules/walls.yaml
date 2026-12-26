@@ -192,7 +192,7 @@ reactions:
       - let:
           screens: >-
             blocked ? [] : all.ongoing.filter(w, w.placed && screenOf(w) >= level
-              && zoneHolds(w, w.origin, w.aim, target.pos, target.takes)
+              && areaPlane(w) == target.plane && zoneHolds(w, w.origin, w.aim, target.pos, target.takes)
               && (w.spell.nullifies ? !spell.defiesNull : !zoneHolds(w, w.origin, w.aim, from, side)))
       - if: "screens.size() > 0"
         then:

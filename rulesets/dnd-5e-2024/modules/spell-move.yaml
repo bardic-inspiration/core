@@ -45,50 +45,6 @@ functions:
     value: "!all.patch.exists(g, g.cells.exists(x, overlaps(at, side, x, 1)))"
 
 procedures:
-  pull:
-    doc: Draws a creature straight toward another along the level, up to `feet`, stopping beside it.
-    params: { by: creature, target: creature, feet: int }
-    do:
-      - each: rider
-        in: target.riders
-        do:
-          - call: unseat
-            with: { rider: rider, save: true }
-      - let:
-          dx: "sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes))"
-          dy: "sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes))"
-          side: target.takes
-          moved: false
-      - let: { held: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
-        do:
-          - let: { next: "target.pos.offset(dx, dy, 0)" }
-          - call: feel
-            with: { who: target, cells: "forceOn(target.pos, next, side)" }
-          - if: "game.ongoings > 0"
-            then:
-              - emit: creature.shoved
-                with: { target: target, from: target.pos, to: next, barred: "false" }
-                as: { no: barred }
-              - let: { held: no }
-          - if: >-
-              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, side)
-                && inRope(target.anchor, next, side)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
-      - if: moved
-        then:
-          - call: carry
-            with: { mount: target }
-          - call: settle
-
   drive:
     doc: >-
       Moves a creature as far from another as its movement takes it, or as near to it, by the cheapest way there that
@@ -157,13 +113,8 @@ reactions:
   - on: spell.aimed
     when: "hit && spell.push != 0 && !target.defeated && target.id != caster.id"
     do:
-      - if: "spell.push > 0"
-        then:
-          - call: thrust
-            with: { by: caster, target: target, feet: spell.push }
-        else:
-          - call: pull
-            with: { by: caster, target: target, feet: "-spell.push" }
+      - call: thrust
+        with: { by: caster, target: target, feet: spell.push }
   - on: spell.aimed
     doc: What moves or speeds it for a while is left on it.
     when: "hit && !target.defeated && lasting(spell.compels != 'none' && spell.compelsAt == 'turn', spell.doublesSpeed, spell.halvesSpeed, spell.stops, spell.grantsFly, spell.grantsSwim, spell.grantsClimb, spell.grantsHover)"

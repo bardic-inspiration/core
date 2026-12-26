@@ -37,5 +37,6 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
 - **Speak with Plants** can't tell what plants make from other Difficult Terrain.
 - **Silence** deafens and silences those wholly inside, and stops no sound that crosses the Sphere from outside.
 - **Tiny Hut** is not opaque from outside.
-- **Teleport** takes creatures, not an unattended object instead of them.
+- **Teleport** takes creatures, not an unattended object instead of them. Whoever it takes, or a circle or a plant whose
+  other end is off the map, has left the match (`depart`).
 - **Wind Wall** lifts no loose objects, and **Thunderwave**'s boom tells no one anything.

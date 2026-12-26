@@ -370,8 +370,9 @@ reactions:
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
           - roll: { as: total, n: "12 + max(0, work.level - 7) + work.beadDice", d: burst.die }
+          - set: { game.leftBehind: true }
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
+            in: "all.creature.filter(c, !c.defeated && c.plane == areaPlane(work) && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
             do:
               - call: touch
                 with: { caster: caster, spell: spell, level: work.level, target: caught, from: castPoint(work), side: caster.takes, origin: work.aim }
@@ -380,6 +381,7 @@ reactions:
                 then:
                   - call: strikeSave
                     with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
+          - set: { game.leftBehind: false }
           - emit: spell.swept
             with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
           - call: takeNumbers
@@ -510,7 +512,8 @@ reactions:
                 with: { target: target, condition: "'stunned'", source: caster, ends: "'never'", lasts: 3600, knockedOut: false, asleep: false }
       - if: "!target.defeated && target.magicType in ['celestial', 'elemental', 'fey', 'fiend']"
         then:
-          - set: { target.plane: "'away'" }
+          - call: depart
+            with: { who: target, forced: true }
 
   # ---- Earthquake ----------------------------------------------------------------------------------------------
   - on: spell.aimed
@@ -527,7 +530,7 @@ reactions:
           # The shaking may break its caster's Concentration. Whoever is shaken with it still saves, and nothing more opens.
           - let: { dc: work.spellDc, magical: work.spell.magical, middle: work.aim }
           - each: shaken
-            in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && takesIn(work, c))"
+            in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && takesIn(work, c))"
             do:
               - call: forcedSave
                 with: { target: shaken, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
@@ -667,7 +670,7 @@ reactions:
         in: "actor.inForce.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
         do:
           - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
-          - call: harm
+          - call: harmStill
             with: { by: vines.source, target: actor, amount: thorns, damageType: "'piercing'" }
   - on: turn.end
     doc: Vines that no longer hold anyone end their spell.
@@ -769,7 +772,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound' && w.caster == actor && !nulledAt(w, w.aim))"
         do:
-          - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == actor.plane && feetBetween(work.aim, 1, c.pos, c.takes) <= 5 && !keptOff(work, c.pos, c.takes) && !cutOff(work.aim, 1, c.pos, c.takes) && !parted(actor, c))" }
+          - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == areaPlane(work) && feetBetween(work.aim, 1, c.pos, c.takes) <= 5 && !keptOff(work, c.pos, c.takes) && !cutOff(work.aim, 1, c.pos, c.takes) && !parted(actor, c))" }
           - if: "near.size() > 0"
             then:
               - each: prey
@@ -781,7 +784,7 @@ reactions:
                   - if: "!dodged"
                     then:
                       - roll: { as: bite, n: 4, d: 8 }
-                      - call: harm
+                      - call: harmStill
                         with: { by: actor, target: prey, amount: bite, damageType: "'force'" }
   - on: creature.entered
     doc: The hound barks at one who comes near without the password, and ends when its caster goes too far.
@@ -1028,7 +1031,7 @@ reactions:
 
   # ---- Servants: familiar, steed and dragon -----------------------------------------------------------------
   - on: creature.summoned
-    when: "work.spell.id == 'find-familiar'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar'"
     do:
       - set: { creature.turned: "[work.kindred]" }
       - create: { kind: effect, as: bond, fields: { source: work.caster } }
@@ -1042,7 +1045,7 @@ reactions:
       - observe: { to: creature, report: mindlink, key: work.caster.id, with: { with: work.caster.id, starter: "true" } }
       - observe: { to: work.caster, report: mindlink, key: creature.id, with: { with: creature.id, starter: "false" } }
   - on: creature.summoned
-    when: "work.spell.id == 'find-steed'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-steed'"
     do:
       - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level } }
       - link: { rel: gives, from: bond, to: work.spell }
@@ -1050,7 +1053,7 @@ reactions:
       - set: { creature.mountable: true, creature.trained: true }
   - on: creature.summoned
     doc: Its caster chooses the damage its Breath Weapon deals, and the Resistance they share.
-    when: "work.spell.id == 'summon-dragon'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'summon-dragon'"
     do:
       - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level } }
       - link: { rel: gives, from: bond, to: work.spell }
@@ -1186,7 +1189,7 @@ reactions:
       - observe: { to: who, report: corpses, key: "'corpses'", with: { ids: "all.creature.filter(c, corpseFor(who, c)).map(c, c.id)" } }
   - on: creature.summoned
     doc: A raised undead's blows deal Necrotic damage besides.
-    when: "work.spell.id == 'create-undead'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'create-undead'"
     do:
       - create: { kind: effect, as: taint, fields: { source: work.caster, rot: "{'Ghoul': 1, 'Ghast': 2, 'Wight': 1, 'Mummy': 3}[creature.name]", rotDie: "{'Ghoul': 6, 'Ghast': 8, 'Wight': 8, 'Mummy': 6}[creature.name]" } }
       - link: { rel: gives, from: taint, to: work.spell }
@@ -1487,7 +1490,8 @@ intents:
                     as: { stays: saved }
                   - if: "!stays"
                     then:
-                      - set: { outsider.plane: "'away'" }
+                      - call: depart
+                        with: { who: outsider, forced: true }
           - call: endSpell
             with: { work: work }
       - call: refresh
@@ -2055,7 +2059,7 @@ intents:
         type: cell
         in: >-
           reports.granted.exists(r, 'gaseous-form' in r.fields.what) ? cel.bind(at, reports.me[0].fields.pos, cel.bind(n, reports.me[0].fields.takes,
-            cellsWithin(at, 5 * n + 5).filter(p, inBounds(p) && p != at
+            cellsWithin(at, 5 * n + 5).filter(p, inBounds(p) && p != at && !nearsFear(p, n)
               && [p.x - at.x, p.y - at.y, p.z - at.z].all(d, d == 0 || abs(d) == n + 1)
               && cellAt(at.offset(p.x > at.x ? n : (p.x < at.x ? -1 : 0), p.y > at.y ? n : (p.y < at.y ? -1 : 0),
                 p.z > at.z ? n : (p.z < at.z ? -1 : 0))).terrain == 'bars'))) : []
@@ -2493,7 +2497,8 @@ intents:
                   - call: endSpell
                     with: { work: work }
             else:
-              - set: { pet.plane: "'away'" }
+              - call: shiftPlane
+                with: { who: pet, plane: "'away'", forced: false }
       - call: refresh
         with: { who: actor }
   recallFamiliar:
@@ -2510,7 +2515,9 @@ intents:
           - each: pet
             in: "all.creature.filter(c, c.plane == 'away' && !c.defeated && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
             do:
-              - set: { actor.action: "actor.action - 1", pet.plane: "actor.plane" }
+              - set: { actor.action: "actor.action - 1" }
+              - call: shiftPlane
+                with: { who: pet, plane: actor.plane, forced: false }
               - call: arrive
                 with: { who: pet, to: to }
           - call: refresh
@@ -2520,16 +2527,23 @@ intents:
   slipFree:
     doc: With Freedom of Movement, 5 feet of movement ends a grapple or a restraint that no magic made.
     actor: creature
-    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what)"
+    gate: "reports.granted.exists(r, 'freedom-of-movement' in r.fields.what) && (reports.me[0].fields.heldAtStart || reports.me[0].fields.movement >= 5)"
     effects:
       - if: "granting(actor, ['freedom-of-movement'])"
         then:
           - each: bond
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
-              - destroy: bond
               # One that was held as its turn started pays out of what it gets back once it is free.
-              - set: { actor.movement: "actor.heldAtStart ? actor.movement - 5 : max(0, actor.movement - 5)" }
+              - if: "actor.heldAtStart || actor.movement >= 5"
+                then:
+                  - set: { actor.movement: "actor.movement - 5" }
+                  - if: "bond.condition == 'grappled'"
+                    then:
+                      - call: freeFrom
+                        with: { target: actor, grip: bond }
+                    else:
+                      - destroy: bond
       - call: refresh
         with: { who: actor }
   holdGlobe:

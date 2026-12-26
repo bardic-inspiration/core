@@ -26,7 +26,7 @@ kinds:
       contingent: { type: string, default: "", carry: true, doc: The id of the spell a Contingency holds for it. }
       contingentLevel: { type: int, default: 0, carry: true }
     derived:
-      inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && w.spell.nullifies && (w.caster == self || zoneHolds(w, w.origin, w.aim, self.pos, self.takes)))" }
+      inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && w.spell.nullifies && (w.caster == self || (areaPlane(w) == self.plane && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))))" }
       muted: { sources: { antimagic: "self.inNull" } }
       barsMagic: { sources: { antimagic: "self.inNull" } }
       itemsNulled: { sources: { antimagic: "self.inNull" } }
@@ -211,7 +211,8 @@ reactions:
             then:
               - create: { kind: effect, as: gone, fields: { source: actor, s1Tag: "'blinked'", s1Cell: "[actor.pos]" } }
               - link: { rel: affects, from: gone, to: actor }
-              - set: { actor.plane: "'ethereal'" }
+              - call: shiftPlane
+                with: { who: actor, plane: "'ethereal'", forced: false }
   - on: turn.start
     when: "actor.effects.exists(e, e.s1Tag == 'blinked')"
     do:
@@ -240,9 +241,8 @@ reactions:
             do:
               - if: "gone.magicType in spell.noReturn"
                 then:
-                  - set: { gone.plane: "'away'" }
-                  - create: { kind: effect, as: kept, fields: { condition: "'incapacitated'", source: gone, stops: "true" } }
-                  - link: { rel: affects, from: kept, to: gone }
+                  - call: depart
+                    with: { who: gone, forced: true }
 
   # ---- Antipathy/Sympathy ---------------------------------------------------------------------------------------------
   - on: spell.aimed
@@ -364,7 +364,8 @@ procedures:
           as: winked
           fields: { condition: "'incapacitated'", source: gone, stops: "true", s1Tag: "'winked'", s1Text: string(gone.plane) }
       - link: { rel: affects, from: winked, to: gone }
-      - set: { gone.plane: "'away'" }
+      - call: shiftPlane
+        with: { who: gone, plane: "'away'", forced: true }
 
   hush:
     doc: >-
@@ -378,13 +379,18 @@ procedures:
           - call: winkOut
             with: { gone: gone }
       - each: back
-        in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.s1Tag == 'winked') && !c.inNull)"
+        # One that is winked out is on no plane, so it is asked whether a field is where it was.
+        in: >-
+          all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.s1Tag == 'winked' && !all.ongoing.exists(w,
+            w.placed && w.spell.nullifies && string(areaPlane(w)) == e.s1Text && zoneHolds(w, w.origin, w.aim, c.pos, c.takes))))
         do:
           - each: winked
             in: "back.effects.filter(e, e.s1Tag == 'winked')"
             do:
-              - set: { back.plane: "winked.s1Text == 'ethereal' ? 'ethereal' : 'material'" }
+              - let: { to: "winked.s1Text == 'ethereal' ? 'ethereal' : 'material'" }
               - destroy: winked
+              - call: shiftPlane
+                with: { who: back, plane: to, forced: false }
       - let: { sizes: "all.creature.map(c, c.id + '/' + string(c.squares))", changed: false }
       - each: whom
         in: "all.creature.filter(c, c.effects.size() > 0 && c.inNull)"
@@ -434,7 +440,8 @@ procedures:
         in: "who.effects.filter(e, e.s1Tag == 'blinked')"
         do:
           - let: { left: "gone.s1Cell[0]" }
-          - set: { who.plane: "'material'" }
+          - call: shiftPlane
+            with: { who: who, plane: "'material'", forced: false }
           - observe: { to: who, report: blinking, key: "'blink'", with: { left: left } }
           - prompt:
               agent: who

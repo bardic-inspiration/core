@@ -283,7 +283,7 @@ reactions:
       - each: layer
         in: work.layers
         do:
-          - if: "!target.defeated && target.plane == caster.plane"
+          - if: "!target.defeated"
             then:
               - set: { game.saveMagic: true, game.saveBy: caster.id }
               - call: savingThrow
@@ -418,13 +418,16 @@ procedures:
   climbOut:
     params: { who: creature, work: ongoing }
     do:
-      - set: { work.inside: "work.inside.filter(i, i != who.id)", who.halfway: false, who.plane: "'material'" }
+      - let: { out: work.origin }
+      - set: { work.inside: "work.inside.filter(i, i != who.id)", who.halfway: false }
+      - call: shiftPlane
+        with: { who: who, plane: "'material'", forced: false }
       - each: mark
         in: "who.effects.filter(e, e.upheldBy.exists(w, w.id == work.id))"
         do:
           - destroy: mark
       - call: arrive
-        with: { who: who, to: work.origin }
+        with: { who: who, to: out }
 
 intents:
   excludePlants:
@@ -741,7 +744,8 @@ intents:
         do:
           - if: "tables.sizeRank[actor.curSize] <= 2 && feetBetween(actor.pos, actor.takes, work.origin, 1) <= 5"
             then:
-              - set: { work.inside: "work.inside + [actor.id]", actor.halfway: true, actor.plane: "'ethereal'", actor.pos: work.origin }
+              - set: { work.inside: "work.inside + [actor.id]", actor.halfway: true }
+              - set: { actor.pos: work.origin }
               - create:
                   kind: effect
                   as: mark
@@ -749,6 +753,8 @@ intents:
               - call: uphold
                 with: { caster: work.caster, spell: work.spell, mark: mark }
               - link: { rel: affects, from: mark, to: actor }
+              - call: shiftPlane
+                with: { who: actor, plane: "'ethereal'", forced: false }
       - call: refresh
         with: { who: actor }
 
@@ -796,8 +802,10 @@ intents:
             in: "range(min(8, beside.size()))"
             do:
               - let: { gone: "beside[n]" }
-              - set: { gone.plane: "'away'" }
-          - set: { actor.plane: "'away'" }
+              - call: depart
+                with: { who: gone, forced: false }
+          - call: depart
+            with: { who: actor, forced: false }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

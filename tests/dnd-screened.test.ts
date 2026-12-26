@@ -102,6 +102,21 @@ describe('an Antimagic Field and what spells go on doing', () => {
     expect([run(false), run(true)]).toEqual([true, false]);
   });
 
+  it('does nothing to one that stands there on another plane', () => {
+    const run = (plane: string) => {
+      const match = field([mage('a', [1, 2], 'red', ['gift']), mage('f', [3, 2], 'red', [NULL]), { id: 'b', side: 'red', at: [2, 2] }], {
+        entities: [{ id: 'gift', kind: 'spell', fields: { name: 'gift', level: 1, form: 'bestow', range: 30, acBonus: 2, lasts: 600 } }],
+      });
+      act(match, 'a', 'cast', { spell: 'gift', slot: 1, target: 'b' });
+      end(match, 'a');
+      if (plane !== 'material') match.author('referee', [{ set: { id: 'b', field: 'plane', value: plane } }] as never);
+      ward(match, 'f');
+      return [value(match, 'b', 'inNull'), value(match, 'b', 'inForce.size()')];
+    };
+    expect(run('material')).toEqual([true, 0]);
+    expect(run('ethereal')).toEqual([false, 1]);
+  });
+
   it('has what it held off run out in its time', () => {
     const match = field([mage('a', [1, 2], 'red', ['bless-1', NULL]), { id: 'b', side: 'red', at: [2, 2] }], {
       entities: [{ id: 'bless-1', kind: 'spell', fields: { name: 'bless-1', level: 1, form: 'bestow', range: 30, acBonus: 2, lasts: 60 } }],
@@ -372,7 +387,7 @@ describe('an aura or a burst of a monster', () => {
 describe('every rule by which a spell affects a creature', () => {
   // The rules as they are written, for a compiled reaction has no name of its own. One is named here by its module, its
   // kind and its name, or the signal and the condition it reacts to.
-  const PARTS = ['strikeSave', 'strikeAttack', 'wound', 'saveAgainstSpell', 'afflict', 'healBySpell', 'lingeringSave', 'forcedSave', 'savingThrow', 'harm', 'attackRoll', 'rollAttack', 'impose', 'heal', 'thrust', 'spellBlow'];
+  const PARTS = ['strikeSave', 'strikeAttack', 'wound', 'saveAgainstSpell', 'afflict', 'healBySpell', 'lingeringSave', 'forcedSave', 'savingThrow', 'harm', 'harmStill', 'attackRoll', 'rollAttack', 'impose', 'heal', 'thrust', 'spellBlow'];
   const ASKS = /"call":"(touch|reach|meet)"|\b(takesIn|keptOff|flows|parted|lends|sealedIn|itemsNulled|empowered)\b/;
   const SPELLS = /^(magic|lasting|zones|walls|wards|summons|readied|granted|ice-knife|wonders|item-|spell)/;
   /** Why each of these needs not ask. */

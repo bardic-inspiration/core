@@ -91,7 +91,7 @@ reactions:
                     in: still.upheldBy
                     do:
                       - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
-                      - call: harm
+                      - call: harmStill
                         with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
 
   # ---- Conjure Animals ------------------------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ reactions:
                         with: { caster: caster, spell: spell, variant: "it.huge ? 'animated-object-huge' : (it.size == 'large' ? 'animated-object-large' : 'animated-object-medium')", to: "it.lies[0]" }
                       - set: { game.s1Animating: "''" }
   - on: creature.summoned
-    when: "work.spell.id == 'animate-objects' && game.s1Animating != ''"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'animate-objects' && game.s1Animating != ''"
     do:
       - set:
           creature.animatedFrom: game.s1Animating

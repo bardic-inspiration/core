@@ -263,7 +263,8 @@ reactions:
       - link: { rel: affects, from: away, to: target }
       - call: uphold
         with: { caster: caster, spell: spell, mark: away }
-      - set: { target.plane: "'away'" }
+      - call: shiftPlane
+        with: { who: target, plane: "'away'", forced: false }
       - call: introduce
         with: { who: body }
   - on: hp.empty
@@ -559,7 +560,9 @@ procedures:
             in: "who.effects.filter(e, e.s1Tag == 'astral')"
             do:
               - destroy: held
-          - set: { who.plane: "'material'", who.hp: "fallen ? 0 : min(who.hpMax, body.hp)", body.bodyOf: "''" }
+          - call: shiftPlane
+            with: { who: who, plane: "'material'", forced: false }
+          - set: { who.hp: "fallen ? 0 : min(who.hpMax, body.hp)", body.bodyOf: "''" }
           - set: { body.plane: "'away'", body.defeated: "true", body.hp: "0", body.dead: "true" }
           - set: { who.successes: "0", who.failures: "0" }
           - if: "who.hp > 0"

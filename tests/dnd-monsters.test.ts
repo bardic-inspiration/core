@@ -907,7 +907,7 @@ describe('what an action of a stat block asks of its target', () => {
   it("pulls a creature toward a Merrow with its Harpoon", () => {
     const match = battle([{ id: 'a', from: 'merrow', at: [3, 4] }, { id: 'b', from: 'guard', at: [8, 4] }], { rolls: [19, 1, 1] });
     act(match, 'a', 'useAttack', { attack: 'merrow-harpoon', target: 'b' });
-    expect(fields(match, 'b').pos).toEqual({ x: 5, y: 5, z: 0 });
+    expect(fields(match, 'b').pos).toEqual({ x: 5, y: 4, z: 0 });
   });
 });
 
@@ -1024,6 +1024,12 @@ describe('a Legendary Action that calls for a save', () => {
     expect([fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual(['material', false]);
   });
 
+  it('brings back whom a Gold Dragon sent away when the dragon dies', () => {
+    const match = legend('adult-gold-dragon', 'gold-banishment', 'gold-banish', [1, 1, 1, 1]);
+    hurt(match, 'a', 1000);
+    expect([fields(match, 'a').dead, fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual([true, 'material', false]);
+  });
+
   it('has more uses in its lair', () => {
     const match = battle([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'a', from: 'adult-white-dragon', at: [8, 4], fields: { inLair: true, legendsUsed: 3 } }], { space: { width: 30, height: 9, levels: 5 } });
     act(match, 'b', 'endTurn');
@@ -1095,6 +1101,14 @@ describe('a grapple that does more', () => {
     const before = hp(match, 'b');
     act(match, 'a', 'useAttack', { attack: 'croc-tail', target: 'b' });
     expect(hp(match, 'b')).toBe(before);
+  });
+
+  it("lets go of a Giant Crocodile's Restraint the moment its grapple is broken", () => {
+    const match = beside('giant-crocodile', 'troll', [15, 1, 1, 1, 20], 3);
+    act(match, 'a', 'useAttack', { attack: 'croc-bite', target: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'breakGrapple', { grappler: 'a', skill: 'athletics' });
+    expect([has(match, 'b').includes('grappled'), has(match, 'b').includes('restrained')]).toEqual([false, false]);
   });
 
   it('gags, restrains, drowns and crushes in a Water Elemental, until one beside it pulls the creature out', () => {

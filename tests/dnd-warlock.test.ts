@@ -514,6 +514,13 @@ describe('the Fiend', () => {
       expect([fields(match, 'b').plane, fields(match, 'b').pos, conditions(match, 'b')]).toEqual(['material', { x: 2, y: 2, z: 0 }, []]);
     });
 
+    it('brings it back at once when its hurler dies', () => {
+      const match = hurled([15, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1]);
+      act(match, 'a', 'hurl');
+      rule(match, 'a', 'hurt', { amount: 500, damageType: 'fire' });
+      expect([fields(match, 'a').dead, fields(match, 'b').plane, conditions(match, 'b')]).toEqual([true, 'material', []]);
+    });
+
     it('is once a Long Rest, or a Pact slot', () => {
       const match = hurled([15, 1, 20], {}, 0, { hurlThroughHell: 1 });
       act(match, 'a', 'hurl');

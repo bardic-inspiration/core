@@ -723,9 +723,11 @@ intents:
               - call: abilityTest
                 with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: grip.dc, advantage: false, disadvantage: false }
                 as: { success: success }
-              - if: success
-                then:
-                  - destroy: grip
+              - each: still
+                in: "success ? [grip] : []"
+                do:
+                  - call: freeFrom
+                    with: { target: stuck, grip: still }
           - if: "stuck.attachedTo != ''"
             then:
               - call: abilityTest
@@ -1101,8 +1103,8 @@ reactions:
                     with: { by: attacker, target: target, feet: hit.pushes }
               - if: "hit.pulls > 0"
                 then:
-                  - call: pullToward
-                    with: { by: attacker, target: target, feet: hit.pulls }
+                  - call: thrust
+                    with: { by: attacker, target: target, feet: "-hit.pulls" }
           - if: "hit.drains && dealtMore + dealt > 0"
             then:
               - set: { target.hpDrain: "target.hpDrain + dealt", target.hp: "min(target.hp, target.hpMax)" }
@@ -1180,6 +1182,13 @@ reactions:
           - withdraw: { to: who, report: blow, key: stuck.id }
 
   # --- What a grapple does ----------------------------------------------------------------------------------------
+  - on: grapple.ended
+    do:
+      - call: loosen
+  - on: condition.ended
+    when: "condition == 'grappled'"
+    do:
+      - call: loosen
   - on: turn.start
     when: "game.gripping > 0"
     do:
@@ -1266,16 +1275,41 @@ reactions:
 
   # --- Banished -----------------------------------------------------------------------------------------------------
   - on: turn.start
-    when: "game.banishing > 0 && all.creature.exists(c, c.effects.exists(e, e.banished && e.source == actor))"
+    when: "game.banishing > 0"
     do:
-      - each: gone
-        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == actor))"
+      - call: bringBack
+        with: { by: actor }
+  - on: creature.died
+    doc: Its next turn never comes, so whom it banished is back now.
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: creature }
+  - on: creature.departed
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: who }
+
+  # --- Another plane ------------------------------------------------------------------------------------------------
+  - on: plane.changed
+    doc: One that is swallowed or attached doesn't go along, and whoever goes leaves behind what is in it or on it.
+    do:
+      - each: host
+        in: "all.creature.filter(c, who.swallowedBy == c.id && c.plane != who.plane)"
         do:
-          - set: { gone.plane: "'material'" }
-          - each: exile
-            in: "gone.effects.filter(e, e.banished && e.source == actor)"
-            do:
-              - destroy: exile
+          - call: letOut
+            with: { by: host, who: who }
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == who.id && c.plane != who.plane)"
+        do:
+          - call: spewOut
+            with: { by: who, who: inside }
+      - each: stuck
+        in: "all.creature.filter(c, c.attachedTo != '' && (c.id == who.id || c.attachedTo == who.id))"
+        do:
+          - call: monsterUnstick
+            with: { who: stuck }
 
   # --- A curse, and Concentration shaken -------------------------------------------------------------------------
   - on: d20.prepare
@@ -1763,7 +1797,8 @@ procedures:
       - each: hold
         in: "prey.effects.filter(e, e.condition == 'grappled' && e.source == by)"
         do:
-          - destroy: hold
+          - call: freeFrom
+            with: { target: prey, grip: hold }
       - set: { prey.swallowedBy: by.id, prey.swallowFresh: true, prey.pos: by.pos, game.swallowed: "game.swallowed + 1" }
       - each: what
         in: "['blinded', 'restrained']"
@@ -1772,8 +1807,24 @@ procedures:
             with: { target: prey, condition: what, source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
       - withdraw: { to: by, report: deeds, key: prey.id }
 
-  spewOut:
-    doc: A swallowed creature comes out, Prone.
+  bringBack:
+    doc: Whom a monster banished comes back, where it left or in the nearest free space.
+    params: { by: creature }
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == by))"
+        do:
+          - each: exile
+            in: "gone.effects.filter(e, e.banished && e.source == by)"
+            do:
+              - destroy: exile
+          - call: shiftPlane
+            with: { who: gone, plane: "'material'", forced: false }
+          - call: arrive
+            with: { who: gone, to: gone.pos }
+
+  letOut:
+    doc: A creature is no longer inside the one that swallowed it.
     params: { by: creature, who: creature }
     do:
       - set: { who.swallowedBy: "''", game.swallowed: "game.swallowed - 1" }
@@ -1781,6 +1832,13 @@ procedures:
         in: "who.effects.filter(e, e.source == by && (e.condition == 'blinded' || e.condition == 'restrained'))"
         do:
           - destroy: hold
+
+  spewOut:
+    doc: A swallowed creature comes out, Prone.
+    params: { by: creature, who: creature }
+    do:
+      - call: letOut
+        with: { by: by, who: who }
       - call: impose
         with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
@@ -1843,8 +1901,8 @@ procedures:
                 with: { creature: target, levels: aura.exhausts }
           - if: "!passed && aura.pulls > 0"
             then:
-              - call: pullToward
-                with: { by: owner, target: target, feet: aura.pulls }
+              - call: thrust
+                with: { by: owner, target: target, feet: "-aura.pulls" }
           - if: >-
               !passed && aura.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in owner.grapplees)
                 && atFeet(owner, target, owner.grappleReach)
@@ -1859,34 +1917,8 @@ procedures:
             then:
               - create: { kind: effect, as: exile, fields: { condition: "'incapacitated'", source: owner, banished: true } }
               - link: { rel: affects, from: exile, to: target }
+              - set: { game.banishing: "game.banishing + 1" }
+              - call: shiftPlane
+                with: { who: target, plane: "'away'", forced: true }
               - emit: condition.gained
                 with: { target: target, condition: "'incapacitated'" }
-              - set: { target.plane: "'away'", game.banishing: "game.banishing + 1" }
-
-  pullToward:
-    doc: >-
-      Pulls a creature straight toward another, along the level, up to `feet`, stopping where the next space is taken or
-      doesn't fit it.
-    params: { by: creature, target: creature, feet: int }
-    do:
-      - let: { moved: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
-        do:
-          - let:
-              next: >-
-                target.pos.offset(sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes)),
-                  sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes)), 0)
-          - if: >-
-              !atFeet(by, target, 5) && fits(next, target.takes, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, target.takes)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(next, target.takes, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
-      - if: moved
-        then:
-          - call: settle

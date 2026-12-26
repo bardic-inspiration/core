@@ -62,13 +62,6 @@ functions:
     type: bool
     value: "zoneHolds(work, work.origin, work.aim, at, side) || spaceAt(at, side).exists(c, c == work.origin)"
 
-procedures:
-  away:
-    doc: A creature leaves the map for a place off it.
-    params: { who: creature }
-    do:
-      - set: { who.plane: "'away'" }
-
 reactions:
   # ---- Telekinesis ----
   - on: spell.aimed
@@ -222,8 +215,8 @@ reactions:
           - call: arrive
             with: { who: target, to: "work.leadsTo[0]" }
         else:
-          - call: away
-            with: { who: target }
+          - call: depart
+            with: { who: target, forced: false }
   - on: creature.told
     when: "game.ongoings > 0"
     do:
@@ -245,7 +238,7 @@ reactions:
 
   # ---- Unseen Servant ----
   - on: creature.summoned
-    when: "work.spell.servant"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.servant"
     do:
       - set: { creature.hpDrain: "max(0, creature.hpMax - 1)" }
       - set: { creature.hp: creature.hpMax }
@@ -410,8 +403,8 @@ intents:
                     in: "all.creature.filter(c, c.id in party && !c.defeated)"
                     do:
                       - observe: { to: traveller, report: arrival, key: "'arrival'", with: { outcome: how, miles: miles, direction: way } }
-                      - call: away
-                        with: { who: traveller }
+                      - call: depart
+                        with: { who: traveller, forced: false }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
@@ -496,8 +489,8 @@ intents:
               - call: arrive
                 with: { who: actor, to: "work.leadsTo[0]" }
             else:
-              - call: away
-                with: { who: actor }
+              - call: depart
+                with: { who: actor, forced: false }
       - call: refresh
         with: { who: actor }
 

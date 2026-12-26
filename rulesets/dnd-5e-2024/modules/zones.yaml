@@ -66,6 +66,11 @@ kinds:
       spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
 
 functions:
+  areaPlane:
+    doc: The plane an area is on, the caster's where it goes about with the caster.
+    params: { work: ongoing }
+    type: plane
+    value: "work.spell.follows ? work.caster.plane : work.plane"
   zoneSize:
     params: { work: ongoing }
     type: int
@@ -86,7 +91,7 @@ functions:
     params: { ward: ongoing, work: ongoing }
     type: bool
     value: >-
-      ward.placed && ward.id != work.id && (ward.spell.nullifies ? !work.spell.defiesNull && !work.spell.instant
+      ward.placed && ward.id != work.id && areaPlane(ward) == areaPlane(work) && (ward.spell.nullifies ? !work.spell.defiesNull && !work.spell.instant
         : screenOf(ward) >= work.level && !zoneHolds(ward, ward.origin, ward.aim, castPoint(work), work.caster.takes))
   keptOff:
     doc: Whether something keeps a lasting area out of the space of `side` squares at `at`.
@@ -111,7 +116,7 @@ functions:
       and not `zoneHolds`, which says only where the area lies.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "zoneHolds(work, work.origin, work.aim, who.pos, who.takes) && !work.quelled && !keptOff(work, who.pos, who.takes)"
+    value: "who.plane == areaPlane(work) && zoneHolds(work, work.origin, work.aim, who.pos, who.takes) && !work.quelled && !keptOff(work, who.pos, who.takes)"
   zoneCells:
     doc: The cells a lasting area takes in.
     params: { work: ongoing }
@@ -349,7 +354,9 @@ procedures:
         with: { work: work, targets: "[target.id]", when: when }
 
   affectAll:
-    doc: A lasting area affects several creatures at once, each once a turn at most, with one roll of its damage.
+    doc: >-
+      A lasting area affects several creatures on its plane at once, each once a turn at most, with one roll of its damage. It
+      does so wherever its caster is.
     params: { work: ongoing, targets: "list<string>", when: areaWhen }
     do:
       # Its damage may end the spell, as when its caster fails to keep Concentration. Those it caught at once still take
@@ -360,8 +367,10 @@ procedures:
       - call: takeCasting
         with: { work: work }
         as: { was: was, had: had }
+      - let: { where: areaPlane(work), behind: game.leftBehind }
+      - set: { game.leftBehind: true }
       - each: target
-        in: "all.creature.filter(c, c.id in targets)"
+        in: "all.creature.filter(c, c.id in targets && c.plane == where)"
         do:
           - let: { caught: "!sprung && !target.defeated" }
           - each: still
@@ -408,6 +417,7 @@ procedures:
                   - emit: spell.aimed
                     with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
               - let: { sprung: spell.springs }
+      - set: { game.leftBehind: behind }
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
       - if: sprung

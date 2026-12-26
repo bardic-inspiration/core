@@ -351,7 +351,7 @@ reactions:
             with: { who: caster, pool: "caster.slotsLeft[level] > 0 ? 'slot' : 'pact'", level: level }
           - set: { caster.slotSpent: true }
   - on: creature.summoned
-    when: "work.spell.id == 'find-familiar' && work.caster.druidCompanion"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar' && work.caster.druidCompanion"
     do:
       - set: { creature.turned: "['fey']", creature.druidBound: true }
       - each: caller

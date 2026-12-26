@@ -313,6 +313,65 @@ functions:
       of.halted || of.still || of.speeds[i] == 0 ? 0
         : of.leg < 0 ? of.movement + of.speeds[i] - of.pace : min(of.leg, of.speeds[i]) + of.movement - of.leg
   # Jumps.
+  nearsFear:
+    doc: Whether a space is closer than where the creature deciding is, or its mount, to something it knows of and fears.
+    params: { to: cell, side: int }
+    type: bool
+    value: >-
+      reports.me[0].fields.fears.size() > 0 && reports.contact.exists(c, c.key in reports.me[0].fields.fears
+        && feetBetween(to, side, c.fields.pos, c.fields.takes) < feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
+  burdens:
+    doc: Whether dragging or carrying one it holds costs a creature a foot more for each foot.
+    params: { by: creature, other: creature }
+    type: bool
+    value: >-
+      tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[by.curSize] - 1
+        && !(by.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[by.curSize])
+  towedBy:
+    doc: Whom a creature holds that a step there would leave out of its grapples' reach.
+    params: { by: creature, to: cell }
+    type: list<creature>
+    value: >-
+      by.grapplees.size() == 0 ? [] : cel.bind(room, max(1, roomAt(to, by.squares, by.digs)),
+        all.creature.filter(c, c.id in by.grapplees && feetBetween(to, room, c.pos, c.takes) > by.grappleReach))
+  tollFor:
+    doc: The feet more that a step there costs a grappler as far as it can tell, for those it would drag (`tow`).
+    params: { tow: "list<string>", reach: int, to: cell, room: int }
+    type: int
+    value: >-
+      tow.exists(t, !reports.contact.exists(c, c.key == t && feetBetween(to, room, c.fields.pos, c.fields.takes) <= reach)) ? 5 : 0
+  bears:
+    doc: Whether a creature is held up by its own flying or climbing, with whomever it holds.
+    params: { c: creature }
+    type: bool
+    value: >-
+      !c.defeated && !c.incapacitated && (c.hold == 'climbing' || (c.hold == 'flying'
+        && (c.canHover || (c.curFly > 0 && !c.halted && !c.prone))))
+  # Force.
+  headOn:
+    doc: >-
+      How far along one axis the middle of a second space is from that of a first, in half squares, or 0 where the two
+      are level with each other there.
+    params: { a: int, sideA: int, b: int, sideB: int }
+    type: int
+    value: "a < b + sideB && b < a + sideA ? 0 : 2 * b + sideB - 2 * a - sideA"
+  awayFrom:
+    doc: >-
+      The way straight from one space to another along the level, as an x and a y. Two that stand side by side are level
+      with each other, whatever their sizes, and two that share a space part by their middles.
+    params: { a: cell, sideA: int, b: cell, sideB: int }
+    type: list<int>
+    value: >-
+      cel.bind(x, headOn(a.x, sideA, b.x, sideB), cel.bind(y, headOn(a.y, sideA, b.y, sideB),
+        x == 0 && y == 0 ? [2 * b.x + sideB - 2 * a.x - sideA, 2 * b.y + sideB - 2 * a.y - sideA] : [x, y]))
+  squaresAlong:
+    doc: Where `i` squares along a way from a cell comes to, or against the way where `i` is below 0.
+    params: { from: cell, way: list<int>, i: int }
+    type: cell
+    value: >-
+      cel.bind(far, max(abs(way[0]), abs(way[1])), far == 0 ? from
+        : from.offset(sign(way[0]) * sign(i) * floorDiv(2 * abs(way[0]) * abs(i) + far, 2 * far),
+          sign(way[1]) * sign(i) * floorDiv(2 * abs(way[1]) * abs(i) + far, 2 * far), 0))
   jumpSteps:
     doc: The places a jump passes.
     params: { from: cell, to: cell }
@@ -1005,6 +1064,9 @@ kinds:
       saddle: { type: saddle, default: none, carry: true }
       steering: { type: bool, default: false, carry: true, doc: Controls the mount it rides. }
       movement: { type: int, carry: true }
+      paced: { type: int, default: 0, carry: true, doc: "The Speed that what is left of its movement was counted from." }
+      ledIn: { type: int, default: -1, carry: true, doc: "The round in which it last had its turn as a controlled mount, on its rider's." }
+      ledBy: { type: string, default: "", carry: true, doc: "The rider on whose turn it is having its turn, or ''." }
       action: { type: int, carry: true }
       bonus: { type: int, carry: true }
       reaction: { type: int, carry: true }
@@ -1036,6 +1098,7 @@ kinds:
       beamX: { type: int, default: 1, carry: true, doc: "The way a lantern that sheds a Cone points, in cells." }
       beamY: { type: int, default: 0, carry: true }
       beamZ: { type: int, default: 0, carry: true }
+      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       surrendered: { type: bool, default: false, carry: true }
       fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
@@ -1096,6 +1159,7 @@ kinds:
               s <= 0 || self.halted ? 0 : cel.bind(now, max(0, s + self.speedNow - self.curSpeed),
                 cel.bind(cut, self.speedHalved ? floorDiv(now, 2) : now, self.overCapacity ? min(5, cut) : cut)))
       pacifist: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't attack, so it is offered no attack, grapple or shove. A module that stops it adds a source." }
+      pinnedDown: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't end the Prone condition on itself. A module that keeps it down adds a source." }
       flyOnly: { type: bool, combine: any, sources: { none: "false" }, doc: "It moves only by flying. A module that has it so adds a source." }
       riding: { type: bool, value: "self.rides.size() > 0" }
       squares:
@@ -1177,6 +1241,10 @@ kinds:
           flying: "self.hold == 'flying' && !self.defeated && (self.canHover || (self.curFly > 0 && !self.halted && !self.incapacitated && !self.prone))"
           jumping: "self.hold == 'jumping' && !self.defeated"
           riding: "self.riding"
+          # The Ethereal Plane is moved about in any direction, and off the map there is nothing to fall to.
+          elsewhere: "self.plane != 'material'"
+          # By one that flies or climbs with it. One that stands on the ground lets it down.
+          carried: "self.effects.exists(e, e.condition == 'grappled' && 'grappled' in self.conditions && e.source != self && bears(e.source))"
           roped: "!inRope(self.anchor, self.pos.offset(0, 0, -1), self.takes)"
           drifting: "self.drifting"
           embedded: "self.passesSolid && spaceAt(self.pos, self.takes).exists(c, filled(c))"
@@ -1292,7 +1360,10 @@ reports:
       pos: cell
       hp: int
       movement: int
+      pace: int
+      rises: bool
       halted: bool
+      heldAtStart: bool
       blinded: bool
       shaped: bool
       # Whether it may take a Magic action.
@@ -1374,6 +1445,8 @@ reports:
       high: int
       fare: int
       toward: string
+      tow: "list<string>"
+      towReach: int
   # Told only to one that may move where others can't, under the key of the gait it goes with: `sharers` are the
   # creatures it sees that let another into their space.
   passing:
@@ -1467,6 +1540,9 @@ signals:
       (`weapon` ''). A reaction may change what the attack uses and deals. A `die` of 0 is the weapon's own, and no
       `dice` for an Unarmed Strike is its flat 1. `mastery` is the property this attack uses, if the attacker can use the
       weapon's.
+  grapple.ended: { params: { target: creature, source: creature }, doc: "A grapple of `source` on `target` is over, however it ended." }
+  plane.changed: { params: { who: creature, from: plane }, doc: "A creature is on another plane than it was, and has let go of all it held there." }
+  creature.departed: { params: { who: creature }, doc: A creature has left the match for another plane. }
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1628,6 +1704,24 @@ reactions:
     when: "test == 'save' && ability == 'dex' && game.saveCover > 0"
     do:
       - let: { bonus: "bonus + game.saveCover" }
+  - on: condition.ended
+    doc: One cured of being Grappled may have been held up by it.
+    when: "condition == 'grappled'"
+    do:
+      - call: settle
+  - on: effects.faded
+    do:
+      - call: settle
+  - on: creature.died
+    doc: What the dead held they let go of, and what flew falls.
+    do:
+      - call: settle
+  - on: creature.entered
+    doc: A mount takes its rider along, whatever moves it.
+    when: "creature.riders.size() > 0"
+    do:
+      - call: carry
+        with: { mount: creature }
   - on: hp.empty
     doc: A rider whose mount drops falls off, and one that drops falls too.
     when: "target.riding || target.riders.size() > 0"
@@ -1649,7 +1743,7 @@ reactions:
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
-      - set: { actor.gripped: false, actor.runUp: 0 }
+      - set: { actor.gripped: false, actor.runUp: 0, actor.paced: actor.pace }
       - call: clearTurn
         with: { who: actor }
       - if: actor.drifting
@@ -1688,15 +1782,10 @@ reactions:
               || (e.ends == 'targetTurnStart' && (e.affects.exists(c, c == actor) || e.stills.exists(c, c == actor)))))
       - if: "lapsed.size() > 0"
         then:
-          # Its movement for the turn was given while they still held it back, or sped it up.
-          - let: { given: actor.movementMax }
           - each: expired
             in: lapsed
             do:
               - destroy: expired
-          - if: "actor.movementMax != given"
-            then:
-              - set: { actor.movement: "max(0, actor.movement + actor.movementMax - given)" }
       # One that ends with this turn, and was there before it.
       - each: due
         in: >-
@@ -1826,10 +1915,99 @@ procedures:
     do:
       - emit: turn.start
         with: { actor: creature }
+      # Its movement for the turn was given while what has just ended still held it back, or sped it up.
+      - call: repace
+        with: { who: creature }
       - if: "creature.hp == 0 && creature.waitsAtZero && !creature.character && !creature.dead"
         then:
           - call: die
             with: { creature: creature }
+
+  repace:
+    doc: >-
+      Keeps what a creature has left to move in step with its Speed: when that changes in the middle of its turn, what it
+      has moved comes out of the new one. A move apart from the turn's is as long as it was given.
+    params: { who: creature }
+    do:
+      - if: "who.acting && who.leg < 0 && who.pace != who.paced"
+        then:
+          # One that was held as its turn started is given its Speed's movement whole, when it is free.
+          - set: { who.movement: "who.heldAtStart ? who.movement : who.movement + who.pace - who.paced", who.paced: who.pace }
+
+  freeFrom:
+    doc: The one way a grapple ends on a creature. What lasted while it did ends with it.
+    params: { target: creature, grip: effect }
+    do:
+      - let: { source: grip.source }
+      - destroy: grip
+      - emit: grapple.ended
+        with: { target: target, source: source }
+
+  shiftPlane:
+    doc: >-
+      The one way a creature leaves its plane for another, or comes back. It lets go of whom it has Grappled and is let go
+      by who has Grappled it, and rider and mount part: where it is `forced`, a mount's rider first saves, or lands Prone.
+      Whatever makes it Incapacitated says so by `condition.gained`, which ends its Concentration. One that comes back
+      then `arrive`s.
+    params: { who: creature, plane: plane, forced: bool }
+    do:
+      - if: "who.plane != plane"
+        then:
+          - if: "forced && who.riders.size() > 0"
+            then:
+              - each: rider
+                in: who.riders
+                do:
+                  - call: unseat
+                    with: { rider: rider, save: true }
+          - let: { from: who.plane }
+          - set: { who.plane: plane }
+          - each: rider
+            in: "[who] + who.riders"
+            do:
+              - if: rider.riding
+                then:
+                  - call: comeOff
+                    with: { rider: rider }
+          - call: settle
+          - emit: plane.changed
+            with: { who: who, from: from }
+
+  depart:
+    doc: >-
+      A creature leaves for another plane, and the match. What was to last until its next turn is over, as it has none here.
+    params: { who: creature, forced: bool }
+    do:
+      - call: shiftPlane
+        with: { who: who, plane: "'away'", forced: forced }
+      - set: { who.departed: true, who.defeated: true, who.movement: 0 }
+      - each: lapsed
+        in: "all.effect.filter(e, e.source == who && e.ends in ['sourceTurnStart', 'sourceTurnEnd'])"
+        do:
+          - destroy: lapsed
+      - call: settle
+      - emit: creature.departed
+        with: { who: who }
+
+  comeOff:
+    doc: A rider is no longer on its mount.
+    params: { rider: creature }
+    do:
+      - each: mount
+        in: rider.rides
+        do:
+          - unlink: { rel: rides, from: rider, to: mount }
+      - set: { rider.mounted: false, rider.steering: false, rider.hold: "rider.hold == 'flying' ? 'flying' : 'ground'" }
+
+  takeReins:
+    doc: >-
+      A controlled mount has its turn, on its rider's. It is over when the rider's is, whether or not it is still ridden,
+      and it has no other in the round.
+    params: { rider: creature, mount: creature }
+    do:
+      - set: { mount.ledIn: game.round, mount.ledBy: rider.id }
+      - call: startTurn
+        with: { creature: mount }
 
   introduce:
     doc: >-
@@ -1900,23 +2078,33 @@ procedures:
           - if: "spots.size() > 0"
             then:
               - set: { who.pos: "spots[0]" }
+              - call: carry
+                with: { mount: who }
             else:
               - let: { fit: false }
 
   settle:
     doc: >-
-      Puts right what a change of place or condition leaves: a grapple whose grappler is Incapacitated or too far off
-      ends, and whatever nothing holds up falls. The rules call it after anything moves and after a condition is gained.
+      Puts right what a change of place, plane or condition leaves: a grapple whose grappler is Incapacitated or too far
+      off ends, a rider that is not where its mount is has come off it, and whatever nothing holds up falls. The rules call
+      it after anything moves and after a condition is gained.
     do:
+      - each: rider
+        in: "all.creature.filter(c, c.riding && (c.pos != c.rides[0].pos || c.plane != c.rides[0].plane))"
+        do:
+          - call: comeOff
+            with: { rider: rider }
       - each: held
         in: all.creature
         do:
           - each: grip
             in: >-
               held.effects.filter(e, e.condition == 'grappled' && e.source != held
-                && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? e.source.grappleReach : 1000)))
+                && (e.source.incapacitated || e.source.defeated || e.source.plane != held.plane
+                  || !atFeet(e.source, held, e.dc > 0 ? e.source.grappleReach : 1000)))
             do:
-              - destroy: grip
+              - call: freeFrom
+                with: { target: held, grip: grip }
       # An enemy with a plain view of one who hides finds it if its Passive Perception meets the DC.
       - each: hider
         in: "all.creature.filter(c, c.hidden)"
@@ -1927,13 +2115,20 @@ procedures:
             then:
               - call: reveal
                 with: { who: hider }
-      - each: loose
-        in: all.creature
+      # One that falls may have held up another.
+      - let: { again: true }
+      - while: again
         do:
-          - if: "!loose.heldUp"
-            then:
-              - call: fall
-                with: { who: loose }
+          - let: { again: false }
+          - each: loose
+            in: all.creature
+            do:
+              - if: "!loose.heldUp"
+                then:
+                  - let: { from: loose.pos }
+                  - call: fall
+                    with: { who: loose }
+                  - let: { again: "again || loose.pos != from" }
 
   carry:
     doc: A rider's space is its mount's.
@@ -2079,11 +2274,16 @@ procedures:
                 with: { who: mover, cells: "hit" }
 
   forced:
-    doc: Whether something bars force from moving a creature (`creature.shoved`).
+    doc: Whether something bars force from moving a creature (`creature.shoved`). Its rider first saves or falls off.
     params: { target: creature, to: cell }
     returns: { stopped: bool }
     do:
       - let: { stopped: false }
+      - each: rider
+        in: target.riders
+        do:
+          - call: unseat
+            with: { rider: rider, save: true }
       - if: "game.ongoings > 0"
         then:
           - emit: creature.shoved
@@ -2631,6 +2831,12 @@ procedures:
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
               snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
                 || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely)
+      # Whom it holds and would leave behind comes along, where it has the feet for that. Else its hold is broken.
+      - let: { behind: "towedBy(mover, to)" }
+      - let: { toll: "behind.exists(c, burdens(mover, c)) ? 5 : 0" }
+      - if: "price + toll > feetLeft(mover, tables.modeRank[string(mode)])"
+        then:
+          - let: { toll: 0, behind: "behind.filter(c, !burdens(mover, c))" }
       # Force it could not see stops it. It walks up to it, and knows now where it met it.
       - if: stop
         then:
@@ -2672,56 +2878,67 @@ procedures:
                 with: { creature: mover, ability: "'str'", skills: "['athletics']", dc: 15, advantage: false, disadvantage: false }
                 as: { held: success }
               - let: { slipped: "!held" }
-          - let: { caught: "mover.grapplees", dragged: false }
+          - let: { caught: "behind.map(c, c.id)", dragged: false }
           - if: "!slipped"
             then:
               - let: { dx: "to.x - from.x", dy: "to.y - from.y", dz: "to.z - from.z" }
-              - set: { mover.pos: to }
-              - call: carry
-                with: { mount: mover }
-              - each: other
-                in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
-                do:
-                  - let: { left: other.pos, trail: "other.pos.offset(dx, dy, dz)" }
-                  - let: { spot: other.pos }
-                  - if: "fits(trail, other.takes, other.digs) && !walled(trail, other.takes) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
-                    then:
-                      - let: { spot: trail }
-                    else:
-                      - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
-                        then:
-                          - let: { spot: from }
-                  - if: "spot != other.pos"
-                    then:
-                      - call: forced
-                        with: { target: other, to: spot }
-                        as: { no: stopped }
-                      - if: "!no"
-                        then:
-                          - set: { other.pos: spot }
-                  - if: >-
-                      tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[mover.curSize] - 1
-                        && !(mover.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[mover.curSize])
-                    then:
-                      - let: { dragged: true }
-                  - call: carry
-                    with: { mount: other }
-                  - if: "other.pos != left"
-                    then:
-                      - emit: creature.entered
-                        with: { creature: other, from: left }
               - let: { stamp: "string(mover.action) + '/' + string(mover.bonus) + '/' + string(mover.attacksLeft)" }
               # What it does between two steps breaks its run.
               - set:
-                  mover.hold: "mode == 'fly' ? 'flying' : (mode == 'climb' && !rests(to, mover.takes) ? 'climbing' : 'ground')"
+                  mover.pos: to
+                  mover.hold: "mode == 'fly' ? 'flying' : (mode == 'climb' && !rests(to, max(1, roomAt(to, mover.squares, mover.digs))) ? 'climbing' : 'ground')"
                   mover.runUp: "mode == 'walk' && dz == 0 ? (mover.runStamp == stamp ? mover.runUp : 0) + 5 : 0"
                   mover.runStamp: stamp
-          - set: { mover.movement: "mover.movement - price - (dragged ? 5 : 0)" }
+              - call: carry
+                with: { mount: mover }
+              - call: drag
+                with: { mover: mover, from: from, to: to, caught: caught }
+                as: { hauled: dragged }
+              - let: { dragged: hauled }
+          - set: { mover.movement: "mover.movement - price - (dragged ? toll : 0)" }
           - if: "mover.pos != from"
             then:
               - emit: creature.entered
                 with: { creature: mover, from: from }
           - call: settle
+
+  drag:
+    doc: >-
+      Brings along those a creature holds that its going from `from` to `to`, where it is now, has left out of its grapples'
+      reach. `dragged` is whether one of them is a burden.
+    params: { mover: creature, from: cell, to: cell, caught: "list<string>" }
+    returns: { dragged: bool }
+    do:
+      - let: { dragged: false }
+      - each: other
+        in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
+        do:
+          - let: { left: other.pos, trail: "other.pos.offset(to.x - from.x, to.y - from.y, to.z - from.z)" }
+          - let: { spot: other.pos }
+          - if: "fits(trail, other.takes, other.digs) && !walled(trail, other.takes) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
+            then:
+              - let: { spot: trail }
+            else:
+              - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
+                then:
+                  - let: { spot: from }
+          - if: "spot != other.pos"
+            then:
+              - call: forced
+                with: { target: other, to: spot }
+                as: { no: stopped }
+              - if: "!no"
+                then:
+                  - set: { other.pos: spot }
+          - if: "burdens(mover, other)"
+            then:
+              - let: { dragged: true }
+          - call: carry
+            with: { mount: other }
+          - if: "other.pos != left"
+            then:
+              - emit: creature.entered
+                with: { creature: other, from: left }
 
   moveUpTo:
     doc: >-
@@ -2803,10 +3020,11 @@ procedures:
                           && !walled(p, rider.squares)
                           && !overlaps(p, rider.squares, mount.pos, mount.takes)
                           && feetBetween(mount.pos, mount.takes, p, rider.squares) <= 5
-                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated
+                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated && c.plane == rider.plane
                             && overlaps(p, rider.squares, c.pos, c.takes)))
-                  - unlink: { rel: rides, from: rider, to: mount }
-                  - set: { rider.mounted: false, rider.steering: false, rider.hold: "'ground'" }
+                  - call: comeOff
+                    with: { rider: rider }
+                  - set: { rider.hold: "'ground'" }
                   - if: "spots.size() > 0"
                     then:
                       - set: { rider.pos: "spots[0]" }
@@ -2897,6 +3115,8 @@ procedures:
             high: "of.leapFeet > 0 ? of.leapFeet : max(0, running ? of.highJump : of.highStanding) * of.jumpFactor"
             fare: "of.leapFeet > 0 ? of.leapCost : -1"
             toward: of.legToward
+            tow: "all.creature.filter(c, c.id in of.grapplees && burdens(of, c)).map(c, c.id)"
+            towReach: of.grappleReach
 
   refresh:
     doc: >-
@@ -2907,6 +3127,11 @@ procedures:
       comes, after each thing it does, and before it is asked for a reaction.
     params: { who: creature }
     do:
+      - each: one
+        in: "[who] + who.rides"
+        do:
+          - call: repace
+            with: { who: one }
       - call: introduce
         with: { who: who }
       - if: "who.acting && who.heldAtStart && !who.halted"
@@ -2940,8 +3165,11 @@ procedures:
             pos: who.pos
             hp: who.hp
             # One held during its turn keeps what it had left, and has none to use until it is free.
-            movement: "who.halted ? 0 : who.movement"
+            movement: "who.halted ? 0 : max(0, who.movement)"
+            pace: who.pace
+            rises: "who.pace > 0 && !who.halted && !who.pinnedDown"
             halted: who.halted
+            heldAtStart: who.heldAtStart
             blinded: who.blinded
             shaped: who.shaped
             handless: "who.effects.size() > 0 && who.flyOnly"
@@ -3593,9 +3821,10 @@ procedures:
 
   thrust:
     doc: >-
-      Pushes a creature straight away from another, along the level, up to `feet`, stopping at the first place where the
-      space it has doesn't fit or another creature stands. Its rider saves or falls off. A push is not movement of its
-      own, so it gives no Opportunity Attack.
+      Pushes a creature straight away from another, along the level, up to `feet`, or pulls it straight toward it where
+      `feet` is below 0. It stops at the first place where the space it has doesn't fit or another creature stands. Its
+      rider saves or falls off, and a rider that is moved itself leaves its mount. It is not movement of the creature's own,
+      so it gives no Opportunity Attack.
     params: { by: creature, target: creature, feet: int }
     do:
       - each: rider
@@ -3604,39 +3833,58 @@ procedures:
           - call: unseat
             with: { rider: rider, save: true }
       - let:
-          dx: "sign((2 * target.pos.x + target.takes) - (2 * by.pos.x + by.takes))"
-          dy: "sign((2 * target.pos.y + target.takes) - (2 * by.pos.y + by.takes))"
-          side: target.takes
+          way: "awayFrom(by.pos, by.takes, target.pos, target.takes)"
+          side: "target.riding ? target.squares : target.takes"
+          pushed: "feet > 0"
           moved: false
-      - let: { held: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
+          held: false
+      # A rider goes from the edge of its mount's space that the force takes it over.
+      - let:
+          start: >-
+            !target.riding ? target.pos : cel.bind(room, target.takes - side, cel.bind(on, feet > 0 ? 1 : -1, target.pos.offset(
+              way[0] * on > 0 ? room : (way[0] * on < 0 ? 0 : clamp(by.pos.x - target.pos.x, 0, room)),
+              way[1] * on > 0 ? room : (way[1] * on < 0 ? 0 : clamp(by.pos.y - target.pos.y, 0, room)), 0)))
+      - let: { at: start }
+      - each: i
+        in: "range(floorDiv(abs(feet), 5))"
         do:
-          - let: { next: "target.pos.offset(dx, dy, 0)" }
-          - call: feel
-            with: { who: target, cells: "forceOn(target.pos, next, side)" }
-          - if: "game.ongoings > 0"
+          - if: "!held"
             then:
-              - emit: creature.shoved
-                with: { target: target, from: target.pos, to: next, barred: "false" }
-                as: { no: barred }
-              - let: { held: no }
-          - if: >-
-              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, side)
-                && inRope(target.anchor, next, side)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
+              - let:
+                  next: "pushed ? squaresAlong(start, way, i + 1) : squaresAlong(at, awayFrom(by.pos, by.takes, at, side), -1)"
+              - call: feel
+                with: { who: target, cells: "forceOn(at, next, side)" }
+              - if: "game.ongoings > 0"
+                then:
+                  - emit: creature.shoved
+                    with: { target: target, from: at, to: next, barred: "false" }
+                    as: { no: barred }
+                  - let: { held: no }
+              - if: >-
+                  !held && squarely(at, next, side, target.digs) && fits(next, side, target.digs) && next != at
+                    && !walledStep(at, next, side)
+                    && inRope(target.anchor, next, side)
+                    && !all.creature.exists(c, c.id != target.id && !c.defeated && c.plane == target.plane && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
+                then:
+                  - let: { left: target.pos, at: next, moved: true }
+                  - if: target.riding
+                    then:
+                      - call: comeOff
+                        with: { rider: target }
+                  - set: { target.pos: next }
+                  - call: carry
+                    with: { mount: target }
+                  - emit: creature.entered
+                    with: { creature: target, from: left }
+                  # What it came into may have moved it.
+                  - if: "target.pos != next"
+                    then:
+                      - let: { held: true }
+                else:
+                  - let: { held: true }
       - if: moved
         then:
           - set: { target.hold: "target.hold == 'flying' ? 'flying' : 'ground'" }
-          - call: carry
-            with: { mount: target }
           - call: settle
 
 intents:
@@ -3663,8 +3911,8 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= 15
-              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+            g.left[tables.modeRank[string(mode)]] >= (g.tow.size() > 0 ? 20 : 15)
+              || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
                   || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
@@ -3679,10 +3927,8 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
-        reports.me[0].fields.fears.size() == 0 ||
-        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-          !reports.contact.exists(c, c.key in reports.me[0].fields.fears
-            && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+        reports.me[0].fields.fears.size() == 0
+          || cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !nearsFear(to, max(1, roomAt(to, g.squares, g.digs))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
       # A move that must bring it closer to someone does so at each step.
       - &toward >-
@@ -3716,8 +3962,8 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= 15
-              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+            g.left[tables.modeRank[string(mode)]] >= (g.tow.size() > 0 ? 20 : 15)
+              || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
                   || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
@@ -3732,10 +3978,8 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
-        reports.me[0].fields.fears.size() == 0 ||
-        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-          !reports.contact.exists(c, c.key in reports.me[0].fields.fears
-            && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+        reports.me[0].fields.fears.size() == 0
+          || cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !nearsFear(to, max(1, roomAt(to, g.squares, g.digs))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - each: mount
@@ -3773,6 +4017,10 @@ intents:
               && (p == to || !(c.fields.side == kn.side || c.key in kn.allies || !c.fields.able || c.fields.rank == 0
                 || abs(kn.rank - c.fields.rank) >= 2))))))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
+      # Nor does it pass closer to what it fears.
+      - >-
+        reports.me[0].fields.fears.size() == 0 || cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+          range(jumpSteps(g.pos, to)).all(i, cel.bind(p, jumpPlace(g.pos, to, i + 1), !nearsFear(p, max(1, roomAt(p, g.squares, g.digs))))))
       - *toward
     effects:
       - let:
@@ -3782,6 +4030,9 @@ intents:
           cleared: false
           stopped: false
           fare: "actor.leapFeet > 0"
+          tolled: false
+      # It carries whom it holds, where it has the feet for that besides the jump's own. Else its hold is broken.
+      - let: { hauls: "actor.movement >= (fare ? 2 * actor.leapCost : jumpCost(from, to, actor.squares, actor.digs, actor.squeezesFreely) + 5 * count)" }
       # What bars a step bars the whole jump, which then costs nothing.
       - if: "game.ongoings > 0 || actor.effects.size() > 0"
         then:
@@ -3807,6 +4058,7 @@ intents:
         in: range(count)
         do:
           - let: { place: "jumpPlace(from, to, i + 1)", last: actor.pos }
+          - let: { caught: "towedBy(actor, place).filter(c, hauls || !burdens(actor, c)).map(c, c.id)" }
           - if: "!stopped && walledStep(last, place, actor.takes)"
             then:
               - call: feel
@@ -3838,6 +4090,15 @@ intents:
                           actor.movement: "actor.movement - (fare ? 0 : roomAt(place, actor.squares, actor.digs) < actor.squares ? 10 : 5)"
                           actor.pos: place
                           actor.hold: "'jumping'"
+                      - if: "caught.size() > 0"
+                        then:
+                          - call: drag
+                            with: { mover: actor, from: last, to: place, caught: caught }
+                            as: { hauled: dragged }
+                          - if: "hauled && !(fare && tolled)"
+                            then:
+                              - set: { actor.movement: "actor.movement - (fare ? actor.leapCost : 5)" }
+                              - let: { tolled: true }
                 else:
                   - let: { stopped: true }
       - let: { landed: "actor.pos == to" }
@@ -3866,7 +4127,7 @@ intents:
     actor: creature
     gate: >-
       !reports.me[0].fields.defeated && !reports.me[0].fields.prone && !reports.me[0].fields.halted && reports.me[0].fields.riding == ''
-        && reports.known[0].fields.speed > 0 && !reports.me[0].fields.crowded
+        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded
     effects:
       - call: impose
         with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
@@ -3898,10 +4159,11 @@ intents:
       control: { type: control, in: "reports.contact.exists(c, c.key == steed && c.fields.trained) ? ['controlled', 'independent'] : ['independent']" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-        me.able && me.riding == '' && me.yoked.size() == 0 && !me.prone && !me.halted && !me.crowded
+        !me.defeated && me.riding == '' && me.yoked.size() == 0 && !me.prone && !me.halted && !me.crowded
           && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() == 0
-          && me.movement >= ceilDiv(kn.speed, 2)
+          && me.movement >= floorDiv(me.pace, 2)
           && reports.contact.exists(c, c.key == steed && c.fields.rank >= kn.rank + 1
+            && !nearsFear(c.fields.pos, c.fields.takes)
             && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5)))
     effects:
       - each: beast
@@ -3935,12 +4197,16 @@ intents:
             then:
               - call: busy
                 with: { who: actor }
-              - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+              - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
               - link: { rel: rides, from: actor, to: beast }
               - set: { actor.pos: beast.pos, actor.mounted: true, actor.steering: "control == 'controlled'", actor.hold: "'ground'" }
               - if: actor.steering
                 then:
-                  - set: { beast.initiative: actor.initiative, beast.movement: beast.pace, beast.action: 1, beast.disengaged: false }
+                  - set: { beast.initiative: actor.initiative }
+                  - if: "beast.ledIn != game.round"
+                    then:
+                      - call: takeReins
+                        with: { rider: actor, mount: beast }
       - call: refresh
         with: { who: actor }
 
@@ -3952,13 +4218,13 @@ intents:
     gate:
       - >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields, cel.bind(side, tables.squaresBySize[kn.rank == 0 ? 'tiny' : (kn.rank == 1 ? 'small' : (kn.rank == 2 ? 'medium' : (kn.rank == 3 ? 'large' : (kn.rank == 4 ? 'huge' : 'gargantuan'))))],
-          me.able && me.riding != '' && me.movement >= ceilDiv(kn.speed, 2) && to.z == me.pos.z && fits(to, side, false)
+          !me.defeated && me.riding != '' && !me.halted && me.movement >= floorDiv(me.pace, 2) && !nearsFear(to, side) && to.z == me.pos.z && fits(to, side, false)
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
       - call: busy
         with: { who: actor }
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
       - if: "walled(to, actor.squares)"
         then:
           # Force it could not see is in the way, and it stays on.
@@ -3970,12 +4236,10 @@ intents:
             as: { no: stopped }
           - if: "!no"
             then:
-              - each: beast
-                in: actor.rides
-                do:
-                  - unlink: { rel: rides, from: actor, to: beast }
+              - call: comeOff
+                with: { rider: actor }
               - let: { from: actor.pos }
-              - set: { actor.pos: to, actor.mounted: false, actor.steering: false }
+              - set: { actor.pos: to }
               - emit: creature.entered
                 with: { creature: actor, from: from }
               - call: settle
@@ -4140,9 +4404,12 @@ intents:
                     advantage: false, disadvantage: false }
                 as: { free: success }
               - set: { game.saveAgainst: "'none'" }
-              - if: free
-                then:
-                  - destroy: held
+              - each: still
+                in: "free ? [held] : []"
+                do:
+                  - call: freeFrom
+                    with: { target: actor, grip: still }
+      - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -4159,7 +4426,9 @@ intents:
           - each: held
             in: "victim.effects.filter(e, e.condition == 'grappled' && e.source == actor)"
             do:
-              - destroy: held
+              - call: freeFrom
+                with: { target: victim, grip: held }
+      - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -4655,11 +4924,11 @@ intents:
         with: { who: actor }
 
   standUp:
-    doc: End the Prone condition, for half of Speed.
+    doc: End the Prone condition, for half of the Speed it has now. An Incapacitated creature may too.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.prone && !reports.me[0].fields.halted
-        && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)
+      !reports.me[0].fields.defeated && !reports.me[0].fields.crowded && reports.me[0].fields.prone && reports.me[0].fields.rises
+        && reports.me[0].fields.movement >= floorDiv(reports.me[0].fields.pace, 2)
     effects:
       - each: down
         in: "actor.effects.filter(e, e.condition == 'prone')"
@@ -4667,7 +4936,7 @@ intents:
           - destroy: down
       - call: busy
         with: { who: actor }
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
       - call: refresh
         with: { who: actor }
 
@@ -4938,6 +5207,10 @@ flow:
             - call: introduce
               with: { who: combatant }
         - emit: initiative.set
+        - each: beast
+          in: "all.creature.filter(c, c.ledIn >= 0)"
+          do:
+            - set: { beast.ledIn: -1, beast.ledBy: "''" }
         # What a scenario places with nothing under it falls before anything is decided.
         - call: settle
         - while: true
@@ -4952,16 +5225,17 @@ flow:
                   all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex']))
                     + all.creature.filter(c, c.secondTurn >= 0).map(c, c.secondTurn * 10000 - (c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))
               do:
-                # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
-                - if: "!actor.defeated && !actor.led"
+                # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too. One
+                # that got rid of its rider since has had its turn this round.
+                - if: "!actor.defeated && !actor.led && actor.ledIn != game.round"
                   then:
                     - call: startTurn
                       with: { creature: actor }
                     - each: beast
                       in: "actor.steering ? actor.rides : []"
                       do:
-                        - call: startTurn
-                          with: { creature: beast }
+                        - call: takeReins
+                          with: { rider: actor, mount: beast }
                     # An incapacitated creature has a turn, and can still move if nothing holds it.
                     - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
                       then:
@@ -4975,8 +5249,9 @@ flow:
                     - emit: turn.end
                       with: { actor: actor }
                     - each: beast
-                      in: "actor.steering ? actor.rides : []"
+                      in: "all.creature.filter(c, c.ledBy == actor.id)"
                       do:
+                        - set: { beast.ledBy: "''" }
                         - emit: turn.end
                           with: { actor: beast }
             # A round is 6 seconds.
