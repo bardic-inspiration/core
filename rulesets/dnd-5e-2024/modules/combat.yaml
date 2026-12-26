@@ -385,6 +385,17 @@ functions:
     value: >-
       cel.bind(was, max(1, roomAt(from, squares, digs)),
         spaceAt(to, max(1, roomAt(to, squares, digs))).exists(c, onMap(c) && cellAt(c).snag && !within(c, from, was)))
+  firstForce:
+    doc: The nearest cell of force on the line from one cell to another, if there is one.
+    params: { a: cell, b: cell }
+    type: list<cell>
+    value: "cel.bind(f, forceBetween(a, b), f.filter(x, x == f[0]))"
+  underForce:
+    doc: The cells of force right under a space, which holds it up.
+    params: { at: cell, side: int }
+    type: list<cell>
+    value: >-
+      range(side * side).map(i, at.offset(i % side, floorDiv(i, side), -1)).filter(c, onMap(c) && cellAt(c).barrier)
   cutOff:
     doc: Whether force, which can be seen through, lies on every line from one space to another.
     params: { a: cell, sideA: int, b: cell, sideB: int }
@@ -645,11 +656,12 @@ functions:
   originAt:
     doc: >-
       Where an area put at a point comes into being: there, or at the last cell the line reaches, when the caster has no
-      line to it.
+      clear path to it, for what blocks sight or for force.
     params: { from: cell, at: cell }
     type: cell
     value: >-
-      lineOfSight(from, at) ? at : cel.bind(seen, lineCells(from, at).filter(x, lineOfSight(from, x) && !solid(x)),
+      lineOfSight(from, at) && forceBetween(from, at).size() == 0 && !walled(at, 1) ? at
+        : cel.bind(seen, lineCells(from, at).filter(x, lineOfSight(from, x) && !solid(x) && !walled(x, 1) && forceBetween(from, x).size() == 0),
         seen.size() == 0 ? from : seen[seen.size() - 1])
   blocksAbout:
     doc: The lowest corner of each block of `n` cells on a side that touches a space of `side` with a face.
@@ -1440,10 +1452,10 @@ reactions:
       - if: actor.drifting
         then:
           - let: { was: actor.pos, at: actor.pos, sunk: 0 }
-          - while: "sunk < 60 && !rests(at, actor.takes) && !waterUnder(at, actor.takes) && inRope(actor.anchor, at.offset(0, 0, -1), actor.takes)"
+          - while: "sunk < 60 && !rests(at, actor.takes) && !waterUnder(at, actor.takes) && underForce(at, actor.takes).size() == 0 && inRope(actor.anchor, at.offset(0, 0, -1), actor.takes)"
             do:
               - let: { at: "at.offset(0, 0, -1)", sunk: "sunk + 5" }
-          - set: { actor.pos: at, actor.drifting: "!rests(at, actor.takes) && !waterUnder(at, actor.takes)" }
+          - set: { actor.pos: at, actor.drifting: "!rests(at, actor.takes) && !waterUnder(at, actor.takes) && underForce(at, actor.takes).size() == 0" }
           - call: carry
             with: { mount: actor }
           - if: "actor.pos != was"
@@ -1717,9 +1729,12 @@ procedures:
     params: { who: creature }
     do:
       - let: { side: who.takes, at: who.pos, start: who.pos, feet: 0 }
-      - while: "!rests(at, side) && !waterUnder(at, side) && inRope(who.anchor, at.offset(0, 0, -1), side)"
+      - while: "!rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0 && inRope(who.anchor, at.offset(0, 0, -1), side)"
         do:
           - let: { at: "at.offset(0, 0, -1)", feet: "feet + 5" }
+      # Force it lands on, or stands on, it can feel.
+      - call: feel
+        with: { who: who, cells: "underForce(at, side)" }
       - if: "feet == 0"
         then:
           - set: { who.hold: "'ground'" }
@@ -1731,10 +1746,10 @@ procedures:
           - if: slowed
             then:
               - let: { at: who.pos, sunk: 0 }
-              - while: "sunk < 60 && !rests(at, side) && !waterUnder(at, side) && inRope(who.anchor, at.offset(0, 0, -1), side)"
+              - while: "sunk < 60 && !rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0 && inRope(who.anchor, at.offset(0, 0, -1), side)"
                 do:
                   - let: { at: "at.offset(0, 0, -1)", sunk: "sunk + 5" }
-              - set: { who.pos: at, who.drifting: "!rests(at, side) && !waterUnder(at, side)" }
+              - set: { who.pos: at, who.drifting: "!rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0" }
               - call: carry
                 with: { mount: who }
               - if: "who.pos != start"
@@ -3509,7 +3524,23 @@ intents:
       - each: beast
         in: "targets(steed)"
         do:
-          - if: "beast.riders.size() == 0"
+          # Force in the way, as past a corner, stops it as it would a step.
+          - let:
+              barred: >-
+                !spaceAt(actor.pos, actor.takes).exists(p, spaceAt(beast.pos, beast.takes).exists(q,
+                  feetBetween(p, 1, q, 1) <= 5 && !walledStep(p, q, 1)))
+          - if: barred
+            then:
+              - each: from
+                in: "spaceAt(actor.pos, actor.takes)"
+                do:
+                  - each: to
+                    in: "spaceAt(beast.pos, beast.takes).filter(q, feetBetween(from, 1, q, 1) <= 5)"
+                    do:
+                      - call: feel
+                        with: { who: actor, cells: "forceOn(from, to, 1)" }
+              - set: { actor.movement: "actor.movement - 5", actor.runUp: 0 }
+          - if: "!barred && beast.riders.size() == 0"
             then:
               - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
               - link: { rel: rides, from: actor, to: beast }

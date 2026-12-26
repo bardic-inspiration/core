@@ -290,26 +290,30 @@ procedures:
       - let: { willing: "target.side == caster.side", taken: false }
       - call: shapeCasting
         with: { caster: caster, spell: spell, level: caster.castSlot, damageType: spell.damageType, targets: "[target.id]" }
-      - if: "!willing"
+      - call: reach
+        with: { caster: caster, spell: spell, level: "caster.castSlot", target: target, only: true }
+        as: { struck: struck, stopped: stopped }
+      - let: { willing: "struck.side == caster.side" }
+      - if: "!stopped && !willing"
         then:
           - call: saveAgainstSpell
-            with: { caster: caster, spell: spell, target: target }
+            with: { caster: caster, spell: spell, target: struck }
             as: { saved: saved }
           - let: { willing: "!saved" }
       - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - each: block
         in: >-
-          (spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant && willing && (!spell.crLimit || tables.crEighths[b.cr]
-            <= (target.characterLevel > 0 ? 8 * target.characterLevel : tables.crEighths[target.ownCr])))
+          (spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant && willing && !stopped && (!spell.crLimit || tables.crEighths[b.cr]
+            <= (struck.characterLevel > 0 ? 8 * struck.characterLevel : tables.crEighths[struck.ownCr])))
         do:
           - call: takeShape
-            with: { creature: target, form: block, keeps: spell.shapeKeeps, temporary: blockHp(block), lasts: 0 }
-          - if: "mine.size() > 0 && target.shaped"
+            with: { creature: struck, form: block, keeps: spell.shapeKeeps, temporary: blockHp(block), lasts: 0 }
+          - if: "mine.size() > 0 && struck.shaped"
             then:
-              - link: { rel: changes, from: "mine[mine.size() - 1]", to: "target.wears[0]" }
+              - link: { rel: changes, from: "mine[mine.size() - 1]", to: "struck.wears[0]" }
               - let: { taken: true }
               - emit: spell.aimed
-                with: { caster: caster, spell: spell, level: "mine[mine.size() - 1].level", target: target, hit: true }
+                with: { caster: caster, spell: spell, level: "mine[mine.size() - 1].level", target: struck, hit: true }
       - if: "!taken && mine.size() > 0"
         then:
           - call: endSpell
