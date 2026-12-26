@@ -43,7 +43,7 @@ entries:
   scout-stats:
     kind: statBlock
     fields:
-      { name: Scout, size: medium, cr: "1/2", hitDice: 3, ac: 13, speed: 30, ability: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }, attacksPerAction: 2 }
+      { name: Scout, size: medium, cr: "1/2", hitDice: 3, ac: 13, speed: 30, ability: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }, multiattack: [[[shortsword, longbow], [shortsword, longbow]]] }
   scout:
     kind: creature
     fields: { name: Scout, statBlock: [scout-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }

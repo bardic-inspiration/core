@@ -67,7 +67,7 @@ kinds:
       leapt: { type: bool, default: false, carry: true, doc: It has made its jump this turn. }
       drainMark: { type: int, default: 0, doc: Its Hit Points and Temporary Hit Points before a draining spell. }
     derived:
-      leapFeet:
+      springFeet:
         type: int
         value: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
       guarded:
@@ -532,9 +532,9 @@ reactions:
           - observe: { to: who, report: quickened, key: "'quickened'", with: { left: who.spare } }
         else:
           - withdraw: { to: who, report: quickened, key: "'quickened'" }
-      - if: "who.leapFeet > 0 && !who.leapt"
+      - if: "who.springFeet > 0 && !who.leapt"
         then:
-          - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.leapFeet } }
+          - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.springFeet } }
         else:
           - withdraw: { to: who, report: leaper, key: "'leaper'" }
       - if: "who.effects.exists(e, e.gives.exists(s, s.dances))"

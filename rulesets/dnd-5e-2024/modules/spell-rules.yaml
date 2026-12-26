@@ -158,7 +158,7 @@ reactions:
 
   - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
-    when: "weapon && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
     do:
       - if: "!target.defeated"
         then:
@@ -232,17 +232,13 @@ intents:
         in: >-
           all.spell.filter(s, s.form == 'rider' && s.id in reports.spellbook[0].fields.spells
             && (!reports.aiming[0].fields.distinct || !s.meleeRider))
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "ownWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       victim: { type: string, contact: contact, in: "[reports.aiming[0].fields.chosen[1]]" }
       roll: { type: string, in: "[reports.aiming[0].fields.spell]" }
     gate: "reports.me[0].fields.bonus > 0"
@@ -252,7 +248,7 @@ intents:
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -304,7 +300,7 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "all.spell.filter(s, s.atObjects && s.form == 'attack' && s.id in reports.spellbook[0].fields.spells)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "ownWays(spell)" }
       thing: { type: string, in: "['']" }
     effects:
       - call: source
@@ -339,9 +335,10 @@ intents:
     actor: creature
     params:
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - call: abilityTest
         with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: 15, advantage: false, disadvantage: false }
         as: { known: success }
@@ -364,20 +361,14 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.form == 'locate' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.shaped && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, s.form == 'locate' && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       name:
         type: string
         in: "spell.seeks == '' ? recall.contact.map(c, c.key) : [spell.seeks]"
@@ -385,10 +376,10 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -396,7 +387,7 @@ intents:
               found: >-
                 all.creature.filter(c, !c.defeated && c.id != actor.id && !c.hiddenFromDivination
                   && (spell.seeks == '' ? c.id == name : string(c.ownCreatureType) == name)
-                  && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range && sensedThrough(actor.pos, c.pos))
+                  && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= (spell.reach == 'feet' ? castReach(actor, spell) : spell.range) && sensedThrough(actor.pos, c.pos))
           - if: "found.size() > 0"
             then:
               - let: { near: "sortBy(found, found.map(c, feetBetween(actor.pos, actor.takes, c.pos, c.takes))).first()" }
@@ -419,3 +410,4 @@ intents:
 
 menus:
   turn: [moveMark, locate]
+  casting: [locate]

@@ -59,6 +59,8 @@ kinds:
       questionedWait: { type: int, default: 0, carry: true, doc: "Seconds before Speak with Dead can question its corpse again." }
     derived:
       noOpportunity: { sources: { struck: "self.effects.size() > 0 && self.effects.exists(e, e.hobbled)" } }
+      eitherAct: { sources: { slowed: "self.boons.exists(b, b.oneOf)" } }
+      oneAttack: { sources: { slowed: "self.boons.exists(b, b.oneAttack)" } }
       beastSpeech: { sources: { spells: "self.boons.exists(b, b.speaksBeasts)" } }
       breathesWater: { sources: { spells: "self.boons.exists(b, b.breathesWater)" } }
       surfaceWalker: { sources: { spells: "self.effects.size() > 0 && !self.effects.exists(e, e.dipped) && self.boons.exists(b, b.walksWater)" } }
@@ -88,17 +90,6 @@ reports:
     fields: { who: string, questions: int }
 
 procedures:
-  turnOneOf:
-    doc: One under a spell that leaves it an action or a Bonus Action, and has spent one, loses the other.
-    params: { who: creature }
-    do:
-      - if: "who.boons.exists(b, b.oneOf) && (who.action < 1 || who.bonus < 1)"
-        then:
-          - set: { who.action: 0, who.bonus: 0 }
-      - if: "who.attacksLeft > 0 && who.boons.exists(b, b.oneAttack)"
-        then:
-          - set: { who.attacksLeft: 0 }
-
   hushAll:
     doc: >-
       Gives Deafened and silence to those wholly inside an area of silence, and takes it from those no longer. `gone` is
@@ -230,11 +221,6 @@ reactions:
         in: "roller.boons.filter(b, b.saveBonus != 0 && (b.saveBonusTo.size() == 0 || ability in b.saveBonusTo))"
         do:
           - let: { bonus: "bonus + boon.saveBonus" }
-  - on: creature.told
-    when: "who.effects.size() > 0 && who.acting"
-    do:
-      - call: turnOneOf
-        with: { who: who }
   - on: spell.cast
     doc: A gesture made too slowly loses the spell. An item's spell needs no gesture of its holder.
     when: "spell.somatic && pool != 'item' && caster.effects.size() > 0"
@@ -597,32 +583,28 @@ intents:
       questioned in the past 10 days.
     actor: creature
     params:
-      spell: { type: spell, in: "reports.spellbook.exists(b, 'speak-with-dead' in b.fields.spells) ? all.spell.filter(s, s.id == 'speak-with-dead') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      spell: { type: spell, in: "!hasSpell('speak-with-dead') ? [] : all.spell.filter(s, s.id == 'speak-with-dead' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       body: { type: string, in: "['']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - set: { actor.action: "actor.action - 1" }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
           - each: dead
-            in: "all.creature.filter(c, c.id == body && c.dead && atFeet(actor, c, spell.range))"
+            in: "all.creature.filter(c, c.id == body && c.dead && feetBetween(spotOf(actor), spotTakes(actor), c.pos, c.takes) <= castReach(actor, spell))"
             do:
               - if: "dead.ownCreatureType != 'undead' && dead.questionedWait == 0"
                 then:
@@ -664,30 +646,26 @@ intents:
       stone.
     actor: creature
     params:
-      spell: { type: spell, in: "reports.spellbook.exists(b, 'stone-shape' in b.fields.spells) ? all.spell.filter(s, s.id == 'stone-shape') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      spell: { type: spell, in: "!hasSpell('stone-shape') ? [] : all.spell.filter(s, s.id == 'stone-shape' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       dx: { type: int, in: "[-1, 0, 1]" }
       dy: { type: int, in: "[-1, 0, 1]" }
       dz: { type: int, in: "[-1, 0, 1]" }
       seal: { type: bool, in: "[true, false]" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - set: { actor.action: "actor.action - 1" }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - let: { at: "actor.pos.offset(dx, dy, dz)" }
       - if: >-
@@ -709,17 +687,13 @@ intents:
     actor: creature
     params:
       spell: { type: spell, in: "reports.spellbook.exists(b, 'true-resurrection' in b.fields.spells) ? all.spell.filter(s, s.id == 'true-resurrection') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "ownWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       name: { type: string, in: "['']" }
       to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 10).filter(p, onMap(p) && !solid(p))" }
     effects:
@@ -727,7 +701,7 @@ intents:
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -748,3 +722,4 @@ intents:
 
 menus:
   turn: [waterDip, tendPlants, shapeStone]
+  casting: [shapeStone]

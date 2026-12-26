@@ -227,7 +227,8 @@ describe('a jump against what guards a place', () => {
   it('stops an ordinary Long Jump into a ward too', () => {
     // Rough ground at x = 6 makes the jump over it worth offering.
     const row = '......D.........';
-    const match = circled({ at: [7, 2] }, { legend: { '.': { terrain: 'open' }, D: { terrain: 'difficult' } }, rows: [[row, row, row, row, row]] });
+    const strong = { creatureType: 'fiend', ability: { str: 20, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } };
+    const match = circled({ at: [7, 2], fields: strong }, { legend: { '.': { terrain: 'open' }, D: { terrain: 'difficult' } }, rows: [[row, row, row, row, row]] });
     act(match, 'b', 'jump', { to: { x: 5, y: 2, z: 0 } });
     expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 7, y: 2, z: 0 }, 30]);
   });

@@ -101,7 +101,7 @@ procedures:
             do:
               - set: { shine.pos: "spots[0]" }
 
-  follow:
+  trackSought:
     doc: Tells a Locate spell's caster where what it follows is, when it can be found.
     params: { work: ongoing }
     do:
@@ -351,7 +351,7 @@ reactions:
         in: "all.ongoing.filter(w, named != '' && !w.casting && w.caster == caster && w.spell.id == spell.id && w.sought == '')"
         do:
           - set: { work.sought: named }
-          - call: follow
+          - call: trackSought
             with: { work: work }
   - on: spell.aimed
     when: "spell.does == 'mansion'"
@@ -424,7 +424,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.sought != '' && w.caster == who)"
         do:
-          - call: follow
+          - call: trackSought
             with: { work: work }
       - each: work
         in: "all.ongoing.filter(w, w.spell.does == 'hand' && w.caster == who && !w.held && !w.casting)"
@@ -548,7 +548,7 @@ intents:
         in: "all.ongoing.filter(w, w.caster == actor && w.sought != '')"
         do:
           - set: { work.screened: there }
-          - call: follow
+          - call: trackSought
             with: { work: work }
 
   enterDoor:

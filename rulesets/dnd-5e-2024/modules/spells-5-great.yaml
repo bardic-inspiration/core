@@ -133,7 +133,7 @@ procedures:
           - while: "bolts < 6"
             do:
               - call: pickMore
-                with: { caster: caster, spell: spell, chosen: struck, distinct: true }
+                with: { caster: caster, spell: spell, chosen: struck, distinct: true, near: "''" }
                 as: { next: picked }
               - if: "next == ''"
                 then:
@@ -516,33 +516,29 @@ intents:
       the GM names, of any kind the match has. One of another side saves against it.
     actor: creature
     params:
-      spell: { type: spell, in: "reports.spellbook.exists(b, 'true-polymorph' in b.fields.spells) ? all.spell.filter(s, s.id == 'true-polymorph') : []" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       target: { type: string, in: "['']" }
       variant: { type: string, in: "['']" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - each: victim
         in: >-
-          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range
-            && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(spotOf(actor), spotTakes(actor), c.pos, c.takes) <= castReach(actor, spell)
+            && clearLine(spotOf(actor), spotTakes(actor), c.pos, c.takes))
         do:
-          - set: { actor.action: "actor.action - 1" }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
           - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: works
             then:
@@ -559,18 +555,14 @@ intents:
       it, of Challenge Rating 9 or lower, on the caster's side.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, s.id == 'true-polymorph-object' && s.id in reports.spellbook[0].fields.spells)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      spell: { type: spell, in: "!hasSpell('true-polymorph-object') ? [] : all.spell.filter(s, s.id == 'true-polymorph-object' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
       variant: { type: string, in: "['']" }
     effects:
@@ -583,9 +575,10 @@ intents:
             && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
               && tables.crEighths[b.cr] <= tables.crEighths['9']))
         do:
-          - set: { actor.action: "actor.action - 1" }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
           - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: works
             then:
@@ -607,7 +600,7 @@ intents:
       spell:
         type: spell
         in: "reports.magicState.exists(m, 'tsunami' in m.fields.ready) ? all.spell.filter(s, s.id == 'tsunami') : []"
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      via: { type: string, in: "[reports.magicState[0].fields.readyVia]" }
       way: { type: string, in: "['north', 'east', 'south', 'west']" }
       cells: { type: int, range: { min: 1, max: 1000 } }
     effects:
@@ -619,9 +612,9 @@ intents:
         do:
           - let: { slot: casting.level, pool: casting.pool }
           - call: payCasting
-            with: { caster: actor, spell: spell, via: via, time: spell.time }
+            with: { caster: actor, spell: spell, via: via, time: time }
           - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
           - if: works
             then:
