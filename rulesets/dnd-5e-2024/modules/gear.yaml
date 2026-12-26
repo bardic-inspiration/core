@@ -292,6 +292,7 @@ kinds:
         value: >-
           self.activeItems.exists(i, i.catches)
             || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
+      addsToHits: { sources: { ammunition: "self.nocked != ''" } }
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
@@ -614,6 +615,18 @@ reactions:
                       - set: { bearer.reaction: "bearer.reaction - 1" }
                       - let: { redirected: bearer.id }
 
+  - on: blow.dealing
+    doc: Magic ammunition adds its bonus to the damage.
+    when: "ranged && form == 'weapon' && attacker.nocked != ''"
+    do:
+      - each: bow
+        in: "all.weapon.filter(w, w.id == using && w.ammunition != 'none')"
+        do:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == bow.ammunition && i.pieces > 0)"
+            do:
+              - let: { amount: "amount + quiver.ammunitionBonus" }
+
   - on: attack.dealt
     doc: What a magic weapon does on a hit, and magic ammunition that has taken effect is spent.
     do:
@@ -622,10 +635,6 @@ reactions:
           - each: quiver
             in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == weapon.ammunition && i.pieces > 0)"
             do:
-              - if: "quiver.ammunitionBonus > 0 && !target.defeated"
-                then:
-                  - call: harm
-                    with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
               - each: still
                 in: "[quiver]"
                 do:
@@ -634,21 +643,10 @@ reactions:
                     then:
                       - call: discard
                         with: { item: still }
-      - if: "natural == 20 && !target.defeated"
+      - if: "natural == 20 && !target.defeated && weapon.naturalExhaustion > 0 && bonded(attacker, weapon)"
         then:
-          - let: { more: weapon.naturalFlat }
-          - if: "weapon.naturalDice > 0"
-            then:
-              - roll: { as: rolled, n: weapon.naturalDice, d: weapon.naturalDie }
-              - let: { more: "more + rolled" }
-          - if: "more > 0"
-            then:
-              - call: harm
-                with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
-          - if: "weapon.naturalExhaustion > 0"
-            then:
-              - call: exhaust
-                with: { creature: target, levels: weapon.naturalExhaustion }
+          - call: exhaust
+            with: { creature: target, levels: weapon.naturalExhaustion }
       - if: "weapon.onHitDc > 0 && bonded(attacker, weapon) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
           - set: { game.saveAgainst: weapon.onHitCondition, game.saveBy: attacker.id }

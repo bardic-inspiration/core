@@ -3447,7 +3447,15 @@ procedures:
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
-              - let: { magic: charged }
+              # Dice of the attack's own type are part of the one damage roll.
+              - let: { magic: "weapon.extraType == kind ? 0 : charged", extra: "extra + (weapon.extraType == kind ? charged : 0)", laden: "weapon.extraType != kind" }
+          - if: "natural == 20 && woken"
+            then:
+              - let: { extra: "extra + weapon.naturalFlat" }
+              - if: "weapon.naturalDice > 0"
+                then:
+                  - roll: { as: keen, n: "weapon.naturalDice * (critical ? 2 : 1)", d: weapon.naturalDie }
+                  - let: { extra: "extra + keen" }
           - call: openBlow
             with: { target: victim }
             as: { opened: opened, held: held, before: before }
