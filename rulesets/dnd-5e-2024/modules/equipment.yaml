@@ -8,7 +8,7 @@ requires: [core]
 uses:
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorClass, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
+    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
 
 enums:
   weaponCategory: [simple, martial, improvised]
@@ -249,6 +249,9 @@ kinds:
         doc: The classes it is a member of. Each class module adds a source.
         sources: { none: "false" }
       spellcaster: { type: bool, combine: any, sources: { none: "false" }, doc: "It casts at least one spell by its traits or features." }
+      armorClass: { type: int, value: "max(self.armorSum, self.acFloor)" }
+      acFloor: { type: int, combine: max, sources: { none: "0" }, doc: "The lowest its Armor Class is while something holds it up." }
+      itemsNulled: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic items' properties don't work for it, an Artifact's aside." }
       hilts:
         type: list<string>
         doc: The weapons it carries whose blade is not there.
@@ -258,7 +261,7 @@ kinds:
         type: list<item>
         doc: "The items that work for it. One that needs Attunement works only once attuned, and in a form only those the form wears."
         value: >-
-          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && (!self.itemsNulled || i.rarity == 'artifact') && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
             && (i.pair == '' || self.holds.filter(j, j.pair == i.pair && !(j.id in self.doffed)).size() >= 2))
       abilityScore:
         sources:
@@ -442,6 +445,10 @@ kinds:
       tool: { type: toolKind, default: none, doc: "The tool or listed gear it is, whose tasks it does." }
       hoists: { type: int, default: 0, doc: "Times what its user can lift that it hoists, or 0." }
       holdsWeight: { type: int, default: 0, doc: "Pounds it holds, or 0 when it is no container." }
+      arcaneLocked: { type: bool, default: false, carry: true, doc: Magic holds a container shut. }
+      opensFor: { type: list<string>, default: [], carry: true, doc: Ids of those who open it despite a magic lock. }
+      password: { type: string, default: "", carry: true, doc: The words that unlock it for a time. }
+      unlockedFor: { type: int, default: 0, carry: true, doc: Seconds a spoken password leaves it unlocked. }
       holdsVolume: { type: int, default: 0, doc: Cubic inches it holds. }
       volume: { type: int, default: 0, doc: Cubic inches it takes up. }
       extradimensional: { type: bool, default: false, doc: Its own weight is all it weighs whatever is in it. }

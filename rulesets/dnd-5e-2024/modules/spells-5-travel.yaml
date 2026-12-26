@@ -115,8 +115,8 @@ reactions:
         with: { target: target, condition: "'restrained'" }
       - if: "dest.size() > 0"
         then:
-          - call: crossing
-            with: { mover: target, from: target.pos, to: "dest[0]", was: target.takes, side: target.takes, own: false }
+          - call: forced
+            with: { target: target, to: "dest[0]" }
             as: { no: stopped }
           - if: "!no"
             then:
@@ -165,6 +165,14 @@ reactions:
           - let:
               barred: true
               met: "met + spaceAt(to, side).filter(c, zoneHolds(work, work.origin, work.aim, c, 1))"
+  - on: creature.shoved
+    doc: Nor does force carry one through it.
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.hut && !(target.id in w.spared)
+            && hutHolds(w, from, target.takes) != hutHolds(w, to, target.takes))
+        then:
+          - let: { barred: true }
   - on: spell.ended
     when: "spell.hut"
     do:

@@ -384,7 +384,7 @@ intents:
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - each: model
         in: >-
-          all.creature.filter(c, c.id == original && c.statBlock.size() > 0 && c.ownCreatureType in ['beast', 'humanoid']
+          all.creature.filter(c, c.id == original && c.statBlock.size() > 0 && c.magicType in ['beast', 'humanoid']
             && atFeet(actor, c, 10))
         do:
           - call: declare

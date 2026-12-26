@@ -119,6 +119,13 @@ reactions:
               - let:
                   barred: true
                   met: "met + spaceAt(to, side).filter(p, p in work.cells)"
+  - on: creature.shoved
+    doc: Nor is one carried through it by force.
+    do:
+      - if: >-
+          windStops(target) && all.ongoing.exists(w, w.placed && w.spell.gale && spaceAt(to, target.takes).exists(p, p in w.cells))
+        then:
+          - let: { barred: true }
   - on: spell.ended
     when: "spell.gale"
     do:

@@ -1,3 +1,69 @@
 # Spells, Gate to Meld into Stone
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #327 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). Their entries are in
+[`content/spells-3.yaml`](../../../rulesets/dnd-5e-2024/content/spells-3.yaml), and Light on a creature, Magic Missile and
+Ice Knife in `content/spells.yaml`. The ledger says of each rule whether it is modelled or the GM's.
+
+| Module | Requires | Holds |
+|---|---|---|
+| [`spells-3`](../../../rulesets/dnd-5e-2024/modules/spells-3.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `toolbox`, `spell-move`, `spell-rules`, `spellcraft` | What a spell helps, hinders or heals |
+| [`spells-3-wards`](../../../rulesets/dnd-5e-2024/modules/spells-3-wards.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `gear`, `spell-move`, `wards`, `spells-3` | Glyph of Warding, Guardian of Faith, Gust of Wind, Hallow, Magic Circle and the Globe of Invulnerability |
+| [`spells-3-prisons`](../../../rulesets/dnd-5e-2024/modules/spells-3-prisons.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `senses`, `item-powers`, `spell-rules`, `spellcraft`, `spells-3`, `spells-3-wards`, `spells-3-objects` | Gate, Imprisonment, Levitate, Magic Jar, Maze and Meld into Stone |
+| [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `revival`, `spells-3`, `spells-3-wards` | Objects, remains, doors and finding |
+
+The `spells-3` behavior set, laid over the default, scores the intents these modules add.
+
+## Casting
+
+A spell that has a question of its own asks it with `choosePart`, one answer at a time, `''` for no more. So Mass Heal
+divides its Hit Points, Magic Circle and Hallow take their creature types, Gate its place, size and facing, and
+Magnificent Mansion the guests who may pass its door.
+
+Spells with variants are chosen with `pickOption`, as Greater Restoration, Imprisonment, Glyph of Warding, Magic Circle
+and Hallow are. Levitate is three spells: `levitate` on an unwilling creature, `levitate-willing`, and `levitate-object`
+on a loose object of 500 pounds or less. A `thing` that is `fixed` is not loose.
+
+## What the spells add to a turn
+
+| Intent | From |
+|---|---|
+| `collectSelf` | Irresistible Dance |
+| `leap`, then `jump` | Jump: 30 feet for 10 of movement, along one of the eight directions or up, as other jumps go |
+| `eatBerry` | Goodberry |
+| `spew` | A Giant Insect centipede |
+| `turnWind` | Gust of Wind |
+| `seekExit`, `leaveStone` | Maze, Meld into Stone |
+| `haulAlong`, `shiftHeight` | Levitate |
+| `jarPossess`, `jarLeave`, `jarReturn` | Magic Jar: the soul has one action a turn in the jar |
+| `moveHand` | Mage Hand |
+| `crushSapphire` | Instant Summons |
+| `enterDoor`, `leaveDoor` | Magnificent Mansion |
+
+Haste gives its action with `grantAction` at the start of each turn: one attack, or a Dash, Disengage, Hide or Utilize.
+
+## Wards and movement
+
+- A Magic Circle or Hallow bars its kinds from going in willingly: a step, a jump and Jump's leap. A push or a pull takes
+  them in.
+- A Magic Circle cast in reverse keeps them from leaving by any of these.
+- Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport.
+
+## What the GM rules
+
+`coverLight` (something opaque over a lit object), `breakStone` (the stone one is merged with), `breakJar` (a Magic Jar's
+container) and `leadBetween` (lead between a Locate spell and what it seeks). Heat Metal takes a weapon or armor whose
+`metal` is true, which it is by default.
+
+## Where a spell is simpler than at a table
+
+- Magic Jar: the body possessed has the caster's Intelligence, Wisdom, Charisma, spells and slots; one with a stat block
+  keeps its own spellcasting ability. The host's trapped soul has no seat and is not given the Incapacitated condition,
+  and the caster's body has no movement, action or Reaction instead of a condition. A soul that returns to the jar before
+  its body's turn in the same round has that turn's action too.
+- Gate opens only due north, east, south or west of its caster.
+- Magnificent Mansion's door appears beside its caster, and is always open.
+- Holy Aura guards all of its caster's side inside it, rather than those chosen.
+- Imprisonment's prisoner still counts days without food if the GM ends one for it.
+- Dispel Magic cast from a level 9 slot opens every Imprisonment to dispelling until the next spell is cast.
+- Greater Restoration also offers to end mental stress, the Toolbox's rule.
+- Heroes' Feast is cast over 70 minutes, its casting time and the feast's hour together.

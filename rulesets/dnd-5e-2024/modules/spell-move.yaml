@@ -59,28 +59,30 @@ procedures:
           dy: "sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes))"
           side: target.takes
           moved: false
+      - let: { held: false }
       - each: pace
         in: "range(floorDiv(feet, 5))"
         do:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
           - call: feel
             with: { who: target, cells: "forceOn(target.pos, next, side)" }
+          - if: "game.ongoings > 0"
+            then:
+              - emit: creature.shoved
+                with: { target: target, from: target.pos, to: next, barred: "false" }
+                as: { no: barred }
+              - let: { held: no }
           - if: >-
-              squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
                 && !walledStep(target.pos, next, side)
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
-              - call: crossing
-                with: { mover: target, from: target.pos, to: next, was: side, side: side, own: false }
-                as: { no: stopped }
-              - if: "!no"
-                then:
-                  - let: { left: target.pos }
-                  - set: { target.pos: next }
-                  - emit: creature.entered
-                    with: { creature: target, from: left }
-                  - let: { moved: true }
+              - let: { left: target.pos }
+              - set: { target.pos: next }
+              - emit: creature.entered
+                with: { creature: target, from: left }
+              - let: { moved: true }
       - if: moved
         then:
           - call: carry

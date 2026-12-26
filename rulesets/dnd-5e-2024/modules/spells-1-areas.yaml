@@ -1,0 +1,517 @@
+# The spells from Acid Arrow to Create Food and Water that set up a place or a lasting state about creatures: auras that
+# keep out or protect, walls that give cover, and spells that wait for something to happen.
+format: 4
+module: { id: spells-1-areas, title: "Spells to Create Food and Water, auras and wards" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, walls, senses, spell-move, spellcraft, summons, spells-1]
+
+globals:
+  nulls: { type: int, default: 0, doc: How many Antimagic Fields are up. }
+  lifeAuras: { type: int, default: 0, doc: How many Auras of Life are up. }
+  bars: { type: int, default: 0, doc: How many Antilife Shells are up. }
+  bladeWalls: { type: int, default: 0, doc: How many walls that give cover are up. }
+
+kinds:
+  spell:
+    fields:
+      nullifies: { type: bool, default: false, public: true, doc: No magic works within its area. }
+      selfArea: { type: bool, default: false, public: true, doc: "An aura about its caster, which it may put up with no one near." }
+      lifeAura: { type: bool, default: false, public: true, doc: "Its caster's side in it resists Necrotic damage and can't have its Hit Point maximum reduced." }
+      barsLiving: { type: bool, default: false, public: true, doc: Creatures other than Constructs and Undead can't pass or reach through its edge. }
+      wallCover: { type: int, default: 0, public: true, doc: "The cover its wall gives: 1 for Half, 2 for Three-Quarters." }
+      blinks: { type: bool, default: false, public: true, doc: One it is on may slip to the Ethereal Plane at the end of its turns. }
+      noReturn: { type: list<creatureType>, default: [], public: true, doc: "Creature types that don't come back once sent away for a full minute." }
+
+  creature:
+    fields:
+      contingent: { type: string, default: "", carry: true, doc: The id of the spell a Contingency holds for it. }
+      contingentLevel: { type: int, default: 0, carry: true }
+    derived:
+      inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && w.spell.nullifies && (w.caster == self || zoneHolds(w, w.origin, w.aim, self.pos, self.takes)))" }
+      muted: { sources: { antimagic: "self.inNull" } }
+      itemsNulled: { sources: { antimagic: "self.inNull" } }
+      inLifeAura: { type: bool, value: "game.lifeAuras > 0 && all.ongoing.exists(w, w.placed && w.spell.lifeAura && allied(w.caster, self) && (w.caster == self || zoneHolds(w, w.origin, w.aim, self.pos, self.takes)))" }
+      resisting: { sources: { lifeAura: "t == 'necrotic' && self.inLifeAura" } }
+      drainProof: { sources: { lifeAura: "self.inLifeAura" } }
+
+  effect:
+    fields:
+      s1Cell: { type: list<cell>, default: [], carry: true }
+      s1Hushed: { type: bool, default: false, carry: true, doc: An Antimagic Field suppresses it. }
+
+  ongoing:
+    fields:
+      s1Begun: { type: int, default: 0, carry: true, doc: The time it was cast. }
+
+reports:
+  # The cells a Blinking creature may come back to are those near where it left.
+  blinking:
+    recall: false
+    fields: { left: cell }
+  # What a caster may choose for a Contingency.
+  s1Store:
+    recall: false
+    fields: { spells: "list<string>" }
+
+reactions:
+  - on: spell.aimed
+    when: "spell.selfArea && hit"
+    do:
+      - call: spellArea
+        with: { caster: caster, spell: spell, level: level, from: caster.pos, aim: caster.pos, damageType: spell.damageType }
+
+  # ---- Antimagic Field ------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.nullifies"
+    do:
+      - set: { game.nulls: "game.nulls + 1" }
+      - call: hush
+  - on: spell.ended
+    when: "spell.nullifies && work.placed"
+    do:
+      - set: { game.nulls: "game.nulls - 1", work.placed: "false" }
+      - call: hush
+  - on: creature.entered
+    when: "game.nulls > 0"
+    do:
+      - call: hush
+  - on: turn.start
+    when: "game.nulls > 0"
+    do:
+      - call: hush
+  - on: spell.aimed
+    when: "game.nulls > 0"
+    do:
+      - call: hush
+  - on: creature.summoned
+    when: "game.nulls > 0"
+    do:
+      - call: hush
+  - on: spell.arriving
+    doc: No teleport or planar travel crosses into or out of the field.
+    when: "game.nulls > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.nullifies && (zoneHolds(w, w.origin, w.aim, from, who.takes) || zoneHolds(w, w.origin, w.aim, to, who.takes)))"
+        then:
+          - let: { stopped: true }
+
+  # ---- Aura of Life ---------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.lifeAura"
+    do:
+      - set: { game.lifeAuras: "game.lifeAuras + 1" }
+  - on: spell.ended
+    when: "spell.lifeAura && work.placed"
+    do:
+      - set: { game.lifeAuras: "game.lifeAuras - 1" }
+  - on: turn.start
+    when: "game.lifeAuras > 0 && actor.hp == 0 && !actor.dead"
+    do:
+      - if: "actor.inLifeAura"
+        then:
+          - call: heal
+            with: { target: actor, amount: "1" }
+
+  # ---- Antilife Shell -------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.barsLiving"
+    do:
+      - set: { game.bars: "game.bars + 1" }
+  - on: spell.ended
+    when: "spell.barsLiving && work.placed"
+    do:
+      - set: { game.bars: "game.bars - 1" }
+  - on: creature.stepping
+    when: "game.bars > 0 && !(mover.magicType in ['construct', 'undead'])"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.barsLiving && w.caster != mover
+            && zoneHolds(w, w.origin, w.aim, to, mover.takes) && !zoneHolds(w, w.origin, w.aim, from, mover.takes))
+        then:
+          - let: { barred: true }
+  - on: attack.prepare
+    doc: Nothing reaches through the barrier with a weapon that has no Reach.
+    when: "game.bars > 0 && !ranged && !magical && !(attacker.magicType in ['construct', 'undead'])"
+    do:
+      - if: >-
+          feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 5 && all.ongoing.exists(w, w.placed && w.spell.barsLiving
+            && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) != zoneHolds(w, w.origin, w.aim, attacker.pos, attacker.takes))
+        then:
+          - let: { lost: true }
+  - on: creature.entered
+    doc: A shell carried so that a barred creature would pass through it ends. `zones` has moved it by now.
+    when: "game.bars > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.barsLiving && w.caster == creature)"
+        do:
+          - if: >-
+              all.creature.exists(c, c.id != creature.id && !c.defeated && !(c.magicType in ['construct', 'undead'])
+                && zoneHolds(work, work.origin, work.aim, c.pos, c.takes) && !zoneHolds(work, from, from, c.pos, c.takes))
+            then:
+              - call: endSpell
+                with: { work: work }
+
+  # ---- Blade Barrier: a wall that gives cover -------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.wallCover > 0"
+    do:
+      - set: { game.bladeWalls: "game.bladeWalls + 1" }
+  - on: spell.ended
+    when: "spell.wallCover > 0 && work.placed"
+    do:
+      - set: { game.bladeWalls: "game.bladeWalls - 1" }
+  - on: attack.prepare
+    when: "game.bladeWalls > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.wallCover > cover
+            && lineCells(from, target.pos).exists(p, p != from && p != target.pos && p in w.cells))
+        do:
+          - let: { cover: work.spell.wallCover }
+  - on: cover.sheltering
+    when: "game.bladeWalls > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.wallCover > cover
+            && lineCells(from, target.pos).exists(p, p != from && p != target.pos && p in w.cells))
+        do:
+          - let: { cover: work.spell.wallCover }
+
+  # ---- Blink ----------------------------------------------------------------------------------------------------------
+  - on: spell.lasting
+    doc: It ends at once on one already there.
+    when: "spell.blinks && caster.plane == 'ethereal'"
+    do:
+      - call: endSpell
+        with: { work: work }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - if: "actor.plane == 'material' && !actor.defeated && actor.boons.exists(b, b.blinks)"
+        then:
+          - roll: { as: face, d: 6 }
+          - if: "face >= 4"
+            then:
+              - create: { kind: effect, as: gone, fields: { source: actor, s1Tag: "'blinked'", s1Cell: "[actor.pos]" } }
+              - link: { rel: affects, from: gone, to: actor }
+              - set: { actor.plane: "'ethereal'" }
+  - on: turn.start
+    when: "actor.effects.exists(e, e.s1Tag == 'blinked')"
+    do:
+      - call: blinkBack
+        with: { who: actor }
+  - on: spell.ended
+    when: "spell.blinks"
+    do:
+      - call: blinkBack
+        with: { who: caster }
+
+  # ---- Banishment -----------------------------------------------------------------------------------------------------
+  - on: spell.lasting
+    when: "spell.noReturn.size() > 0"
+    do:
+      - set: { work.s1Begun: "game.time" }
+  - on: spell.ended
+    doc: One of another plane, sent away for the full minute, stays there. It runs after `senses` has brought it back.
+    when: "spell.noReturn.size() > 0 && game.time - work.s1Begun >= 60"
+    do:
+      - each: held
+        in: work.upholds
+        do:
+          - each: gone
+            in: held.affects
+            do:
+              - if: "gone.magicType in spell.noReturn"
+                then:
+                  - set: { gone.plane: "'away'" }
+                  - create: { kind: effect, as: kept, fields: { condition: "'incapacitated'", source: gone, stops: "true" } }
+                  - link: { rel: affects, from: kept, to: gone }
+
+  # ---- Antipathy/Sympathy ---------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: The caster names the kind of creature, and the target gives off the aura from then on.
+    when: "spell.id in ['antipathy', 'sympathy'] && hit && !target.defeated"
+    do:
+      - observe:
+          to: caster
+          report: s1Ask
+          key: "'ask'"
+          with:
+            spell: spell.id
+            target: target.id
+            ids: >-
+              (all.creature.map(c, string(c.magicType))
+                + all.creature.filter(c, c.ownTags.size() > 0).map(c, c.ownTags[0])).distinct()
+      - prompt:
+          agent: caster
+          offer: [nameKind]
+          as: { kind: one }
+          default: { one: "'humanoid'" }
+      - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+      - create: { kind: effect, as: aura, fields: { source: caster, s1Tag: "spell.id", s1Text: kind } }
+      - link: { rel: affects, from: aura, to: target }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: aura }
+      - set: { aura.dc: caster.spellDc }
+      - call: sway
+  - on: creature.entered
+    when: "game.ongoings > 0"
+    do:
+      - call: sway
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - call: sway
+  - on: damage.landed
+    doc: One drawn to the target and harmed by it may shake the draw off.
+    when: "target.effects.exists(e, e.s1Tag == 'drawn' && e.source == by)"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.s1Tag == 'drawn' && e.source == by)"
+        do:
+          - call: shakeOff
+            with: { who: target, held: held }
+  - on: turn.end
+    when: "actor.effects.exists(e, e.s1Tag == 'drawn' || e.s1Tag == 'repelled')"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, (e.s1Tag == 'drawn' || e.s1Tag == 'repelled') && !atFeet(actor, e.source, 120))"
+        do:
+          - call: shakeOff
+            with: { who: actor, held: held }
+  - on: creature.stepping
+    doc: One within 5 feet of what draws it can't willingly leave it.
+    when: "mover.effects.size() > 0"
+    do:
+      - if: >-
+          mover.effects.exists(e, e.s1Tag == 'drawn' && atFeet(mover, e.source, 5)
+            && feetBetween(to, mover.takes, e.source.pos, e.source.takes) > 5)
+        then:
+          - let: { barred: true }
+
+  # ---- Contingency ----------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: The caster casts the spell it stores, which waits, spending a slot for it too.
+    when: "spell.id == 'contingency' && hit"
+    do:
+      - observe:
+          to: caster
+          report: s1Store
+          key: "'store'"
+          with:
+            spells: >-
+              caster.prepared.filter(s, s.level >= 1 && s.level <= 5 && s.time == 'action' && s.id != 'contingency'
+                && s.form in ['bestow', 'heal', 'temporary', 'special'] && s.id in caster.castable
+                && caster.slotLevels.exists(l, l >= s.level)).map(s, s.id)
+      - prompt:
+          agent: caster
+          offer: [storeSpellFor, holdReaction]
+          as: { stored: one }
+          default: { one: "''" }
+      - withdraw: { to: caster, report: s1Store, key: "'store'" }
+      - if: "stored != ''"
+        then:
+          - each: kept
+            in: "all.spell.filter(s, s.id == stored)"
+            do:
+              - let: { at: "caster.slotLevels.filter(l, l >= kept.level).min()" }
+              - if: "caster.slotsLeft[at] > 0"
+                then:
+                  - set: { "caster.slotsSpent[string(at)]": "1 + (string(at) in caster.slotsSpent ? caster.slotsSpent[string(at)] : 0)" }
+                else:
+                  - set: { caster.pactSpent: "caster.pactSpent + 1" }
+              - set: { caster.contingent: kept.id, caster.contingentLevel: at }
+  - on: spell.ended
+    when: "spell.id == 'contingency'"
+    do:
+      - set: { caster.contingent: "''" }
+  - on: turn.start
+    doc: It ends once the statuette is not on its person.
+    when: "actor.contingent != ''"
+    do:
+      - if: "!actor.holds.exists(i, i.componentFor == 'contingency')"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'contingency')"
+            do:
+              - call: endSpell
+                with: { work: work }
+
+procedures:
+  hush:
+    doc: >-
+      Suppresses what lasting spells have left on a creature an Antimagic Field takes in, and winks out one a spell
+      brought, and gives both back outside.
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.raisedBy.size() > 0 && !c.defeated && c.plane != 'away' && c.inNull)"
+        do:
+          - create:
+              kind: effect
+              as: winked
+              fields: { condition: "'incapacitated'", source: gone, stops: "true", s1Tag: "'winked'", s1Text: string(gone.plane) }
+          - link: { rel: affects, from: winked, to: gone }
+          - set: { gone.plane: "'away'" }
+      - each: back
+        in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.s1Tag == 'winked') && !c.inNull)"
+        do:
+          - each: winked
+            in: "back.effects.filter(e, e.s1Tag == 'winked')"
+            do:
+              - set: { back.plane: "winked.s1Text == 'ethereal' ? 'ethereal' : 'material'" }
+              - destroy: winked
+      - each: held
+        in: "all.effect.filter(e, e.upheldBy.size() > 0 && !e.upheldBy[0].spell.nullifies && e.affects.size() > 0 && e.affects[0].inNull && !e.s1Hushed)"
+        do:
+          - set: { held.s1Hushed: "true", held.suppressedFor: "1000000000" }
+      - each: held
+        in: "all.effect.filter(e, e.s1Hushed && (game.nulls == 0 || !e.affects.exists(c, c.inNull)))"
+        do:
+          - set: { held.s1Hushed: "false", held.suppressedFor: "0" }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && !w.spell.nullifies)"
+        do:
+          - set: { work.hushed: "game.nulls == 0 ? [] : all.creature.filter(c, c.inNull).map(c, c.id)" }
+
+  blinkBack:
+    doc: A Blinking creature comes back to a space it chooses within 10 feet of the one it left.
+    params: { who: creature }
+    do:
+      - each: gone
+        in: "who.effects.filter(e, e.s1Tag == 'blinked')"
+        do:
+          - let: { left: "gone.s1Cell[0]" }
+          - set: { who.plane: "'material'" }
+          - observe: { to: who, report: blinking, key: "'blink'", with: { left: left } }
+          - prompt:
+              agent: who
+              offer: [blinkTo, holdReaction]
+              as: { spot: one }
+              default: { one: left }
+          - withdraw: { to: who, report: blinking, key: "'blink'" }
+          - destroy: gone
+          - call: arrive
+            with: { who: who, to: spot }
+
+  sway:
+    doc: Each creature of the named kind that comes near the target of Antipathy or Sympathy saves against it.
+    do:
+      - each: aura
+        in: "all.effect.filter(e, (e.s1Tag == 'antipathy' || e.s1Tag == 'sympathy') && e.affects.size() > 0)"
+        do:
+          - each: whom
+            in: aura.affects
+            do:
+              - each: c
+                in: >-
+                  all.creature.filter(c, c.id != whom.id && !c.defeated && c.plane == whom.plane
+                    && (string(c.magicType) == aura.s1Text || aura.s1Text in c.ownTags) && atFeet(c, whom, 120)
+                    && !c.effects.exists(e, e.source == whom && e.s1Tag in ['drawn', 'repelled', 'swayProof']))
+                do:
+                  - call: savingThrow
+                    with: { creature: c, ability: "'wis'", dc: aura.dc }
+                    as: { saved: saved }
+                  - if: saved
+                    then:
+                      - create: { kind: effect, as: proofed, fields: { source: whom, s1Tag: "'swayProof'", timeLeft: "60" } }
+                      - link: { rel: affects, from: proofed, to: c }
+                    else:
+                      - create:
+                          kind: effect
+                          as: held
+                          fields:
+                            source: whom
+                            condition: "aura.s1Tag == 'antipathy' ? 'frightened' : 'charmed'"
+                            compels: "aura.s1Tag == 'antipathy' ? 'away' : 'toward'"
+                            s1Tag: "aura.s1Tag == 'antipathy' ? 'repelled' : 'drawn'"
+                            dc: aura.dc
+                      - link: { rel: affects, from: held, to: c }
+                      - each: work
+                        in: aura.upheldBy
+                        do:
+                          - link: { rel: upholds, from: work, to: held }
+                      - emit: condition.gained
+                        with: { target: c, condition: "held.condition" }
+
+  shakeOff:
+    doc: A Wisdom save that ends the hold of Antipathy or Sympathy and leaves the creature proof against it for a minute.
+    params: { who: creature, held: effect }
+    do:
+      - call: savingThrow
+        with: { creature: who, ability: "'wis'", dc: held.dc }
+        as: { saved: saved }
+      - if: saved
+        then:
+          - create: { kind: effect, as: proofed, fields: { source: held.source, s1Tag: "'swayProof'", timeLeft: "60" } }
+          - link: { rel: affects, from: proofed, to: who }
+          - destroy: held
+
+intents:
+  blinkTo:
+    doc: Choose the space to come back to.
+    actor: creature
+    returns: { one: cell }
+    params:
+      to:
+        type: cell
+        in: >-
+          cel.bind(at, reports.blinking[0].fields.left,
+            cellsWithin(at, 10).filter(p, inBounds(p) && !solid(p) && rests(p, 1) && lineOfSight(at, p)
+              && !reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(p, 1, c.fields.pos, c.fields.takes))))
+    effects:
+      - let: { one: to }
+
+  nameKind:
+    doc: Name the kind of creature the spell works on.
+    actor: creature
+    returns: { one: string }
+    params:
+      kind: { type: string, in: "reports.s1Ask[0].fields.ids" }
+    effects:
+      - let: { one: kind }
+
+  storeSpellFor:
+    doc: Choose the spell a Contingency holds.
+    actor: creature
+    returns: { one: string }
+    params:
+      spell: { type: string, in: "reports.s1Store[0].fields.spells" }
+    effects:
+      - let: { one: spell }
+
+  triggerContingency:
+    doc: Ruled by the GM. What the Contingency waits for has happened, so the stored spell takes effect on its caster.
+    actor: creature
+    gate: "reports.magicState.size() > 0"
+    effects:
+      - each: kept
+        in: "all.spell.filter(s, s.id == actor.contingent)"
+        do:
+          - let: { level: actor.contingentLevel }
+          # It takes the numbers of what its caster has the stored spell from.
+          - call: source
+            with: { caster: actor, via: "''", spell: kept }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - if: "kept.lasts > 0"
+            then:
+              - create:
+                  kind: ongoing
+                  as: work
+                  fields: { spell: kept, caster: actor, level: level, left: "spanOf(kept, level)", concentration: "false", castFrom: actor.castFrom }
+              - set: { game.ongoings: "game.ongoings + 1" }
+              - emit: spell.lasting
+                with: { work: work, caster: actor, spell: kept, level: level }
+          - call: resolveSpell
+            with: { caster: actor, spell: kept, level: level, target: actor }
+          - call: finish
+            with: { caster: actor, via: "''", was: was, had: had }
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'contingency')"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }

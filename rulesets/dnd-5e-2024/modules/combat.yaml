@@ -499,7 +499,7 @@ functions:
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
               && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
-                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
+                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes) && (!(e in watcher.duskSensors) || distance(e, target.pos) <= 30 || lightOn(target.pos) > 0)))))))
   fools:
     doc: Whether an image at a cell looks real to a creature, which has not seen through it and has no sense that does.
     params: { watcher: creature, c: cell }
@@ -819,6 +819,7 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
   spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
@@ -873,6 +874,7 @@ kinds:
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
       castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
+      duskSensors: { type: list<cell>, default: [], doc: "Those of them that make out nothing in Darkness past 30 feet." }
       seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
       feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
       bars: { type: list<cell>, default: [], carry: true, doc: "The cells where it knows something bars its step, as a hut or a wind does." }
@@ -882,6 +884,7 @@ kinds:
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
       anchor: { type: list<cell>, default: [], carry: true, doc: "Where it is roped to, as with a Climber's Kit, or nowhere." }
       gripped: { type: bool, default: false, carry: true, doc: Has climbed a surface hard to hold this turn. }
+      balked: { type: list<string>, default: [], carry: true, doc: Keys of the `balked` reports it holds. }
       mountable: { type: bool, default: false, doc: "Its anatomy suits a rider, and it is willing." }
       trained: { type: bool, default: false, doc: "Trained to take a rider, so that it can be controlled." }
       saddle: { type: saddle, default: none, carry: true }
@@ -1258,6 +1261,10 @@ reports:
   leaving:
     recall: false
     fields: { who: string }
+  # A cell something barred it from moving to, which it isn't offered again before its next turn.
+  balked:
+    recall: false
+    fields: { to: cell }
   # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
   loot:
     recall: false
@@ -1279,7 +1286,7 @@ reports:
 
 signals:
   attack.prepare:
-    params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, magical: bool, opportunity: bool }
+    params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, magical: bool, opportunity: bool, from: cell }
     returns: { advantage: bool, disadvantage: bool, bonus: int, cover: int, lost: bool }
     doc: >-
       An attack roll is about to be made. A reaction may give it Advantage or Disadvantage, change its bonus, raise the
@@ -1296,13 +1303,23 @@ signals:
     params: { who: creature, cells: list<cell> }
     doc: A creature comes upon camouflaged ground in some cells, by entering it or being stopped short of it.
   creature.stepping:
-    params: { mover: creature, from: cell, to: cell, was: int, side: int, own: bool }
+    params: { mover: creature, from: cell, to: cell, was: int, side: int }
     returns: { barred: bool, met: list<cell>, spent: int }
     doc: >-
-      A creature of space `was` at `from` is about to pass to `to`, as one of space `side`: by a step of its own (`own`),
-      or by a jump, onto or off a mount, or by force. A teleport doesn't ask. A reaction may bar it. It stays where it
-      is, it knows its way is barred at the cells the reaction adds to `met`, and a step of its own takes `spent` feet of
-      its movement with it.
+      A creature of space `was` at `from` is about to pass to `to`, as one of space `side`, of its own will: by a step, a
+      jump over a cell, or getting onto or off a mount. A teleport doesn't ask, and force is `creature.shoved`. A reaction
+      may bar it. A barred step leaves it where it is, `spent` feet of its movement are gone, and it knows its way is
+      barred at the cells the reaction adds to `met`. A barred jump costs nothing.
+  creature.shoved:
+    params: { target: creature, from: cell, to: cell }
+    returns: { barred: bool }
+    doc: >-
+      Force, such as a push, a pull or a wave, is about to move a creature, which is no movement of its own. A reaction may bar it. Told
+      only while a lasting spell is up.
+  cover.sheltering:
+    params: { from: cell, target: creature }
+    returns: { cover: int }
+    doc: A saving throw is about to be made against what comes from `from`, with `cover` in the way. A reaction may raise it.
   weapon.striking:
     params: { attacker: creature, target: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType, mastery: mastery }
@@ -1480,6 +1497,14 @@ reactions:
           - call: unseat
             with: { rider: rider, save: false }
       - call: settle
+  - on: turn.start
+    when: "actor.balked.size() > 0"
+    do:
+      - each: there
+        in: actor.balked
+        do:
+          - withdraw: { to: actor, report: balked, key: there }
+      - set: { actor.balked: "[]" }
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
@@ -1829,6 +1854,19 @@ procedures:
               - call: crowdedOut
                 with: { who: who }
 
+  balk:
+    doc: Tells a creature that moves, and its riders, that it may not move to a cell, so that it isn't offered again.
+    params: { mover: creature, to: cell }
+    do:
+      - let: { there: "string(to.x) + ',' + string(to.y) + ',' + string(to.z)" }
+      - each: who
+        in: "[mover] + mover.riders"
+        do:
+          - observe: { to: who, report: balked, key: there, with: { to: to } }
+          - if: "!(there in who.balked)"
+            then:
+              - set: { who.balked: "who.balked + [there]" }
+
   feel:
     doc: A creature meets a barrier of force, and it and whoever rides with it know of the cells it met.
     params: { who: creature, cells: list<cell> }
@@ -1852,21 +1890,34 @@ procedures:
               - set: { one.bars: "one.bars + cells.filter(c, !(c in one.bars))" }
 
   crossing:
-    doc: Whether something bars a creature's passage (`creature.stepping`), and the feet a step of its own would waste on it.
-    params: { mover: creature, from: cell, to: cell, was: int, side: int, own: bool }
+    doc: Whether something bars a creature's own passage (`creature.stepping`), and the feet a step would waste on it.
+    params: { mover: creature, from: cell, to: cell, was: int, side: int }
     returns: { stopped: bool, cost: int }
     do:
       - let: { stopped: false, cost: 5 }
       - if: "game.ongoings > 0 || mover.effects.size() > 0"
         then:
           - emit: creature.stepping
-            with: { mover: mover, from: from, to: to, was: was, side: side, own: own, barred: "false", met: "[to].filter(c, false)", spent: "5" }
+            with: { mover: mover, from: from, to: to, was: was, side: side, barred: "false", met: "[to].filter(c, false)", spent: "5" }
             as: { no: barred, hit: met, feet: spent }
           - let: { stopped: no, cost: feet }
           - if: stopped
             then:
               - call: heed
                 with: { who: mover, cells: "hit" }
+
+  forced:
+    doc: Whether something bars force from moving a creature (`creature.shoved`).
+    params: { target: creature, to: cell }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: false }
+      - if: "game.ongoings > 0"
+        then:
+          - emit: creature.shoved
+            with: { target: target, from: target.pos, to: to, barred: "false" }
+            as: { no: barred }
+          - let: { stopped: no }
 
   tellBar:
     doc: >-
@@ -1925,6 +1976,12 @@ procedures:
           screens: "all.creature.filter(c, c.id != target.id && !c.defeated && !within(c.pos, from, side))"
       - let:
           cover: "coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))"
+      - if: "game.ongoings > 0"
+        then:
+          - emit: cover.sheltering
+            with: { from: from, target: target, cover: cover }
+            as: { behind: cover }
+          - let: { cover: behind }
       - set: { game.saveCover: "cover == 1 ? 2 : (cover == 2 ? 5 : 0)" }
 
   clearTurn:
@@ -2326,12 +2383,16 @@ procedures:
       - if: "!stop && (game.ongoings > 0 || mover.effects.size() > 0)"
         then:
           - call: crossing
-            with: { mover: mover, from: from, to: to, was: was, side: was, own: true }
+            with: { mover: mover, from: from, to: to, was: was, side: was }
             as: { no: stopped, cost: cost }
           - if: "no"
             then:
               - set: { mover.movement: "mover.movement - cost", mover.runUp: 0 }
           - let: { stop: no }
+          - if: stop
+            then:
+              - call: balk
+                with: { mover: mover, to: to }
       - if: "!stop"
         then:
           - call: leaveReach
@@ -2368,8 +2429,8 @@ procedures:
                           - let: { spot: from }
                   - if: "spot != other.pos"
                     then:
-                      - call: crossing
-                        with: { mover: other, from: other.pos, to: spot, was: other.takes, side: other.takes, own: false }
+                      - call: forced
+                        with: { target: other, to: spot }
                         as: { no: stopped }
                       - if: "!no"
                         then:
@@ -2776,22 +2837,28 @@ procedures:
         normalRange: int, unwieldy: bool, opportunity: bool }
     returns: { hit: bool, critical: bool, edge: int, natural: int }
     do:
-      # A spell may be cast as if from another creature's space, and then that is where it is measured from.
-      - let: { spot: attacker.pos, across: attacker.takes, there: "''" }
-      - if: "form == 'spell' && attacker.castSpace != ''"
+      # A spell may be cast as if from another creature's space, and what attacks from somewhere else, as a spirit does,
+      # does so from there. Range and cover are measured from where the attack comes from.
+      - let: { apart: "game.attackFrom.size() > 0", from: attacker.pos, side: attacker.takes, there: "''" }
+      - if: apart
         then:
-          - each: other
-            in: "all.creature.filter(c, c.id == attacker.castSpace)"
-            do:
-              - let: { spot: other.pos, across: other.takes, there: other.id }
+          - let: { from: "game.attackFrom[0]", side: 1 }
+          - set: { game.attackFrom: "[]" }
+        else:
+          - if: "form == 'spell' && attacker.castSpace != ''"
+            then:
+              - each: other
+                in: "all.creature.filter(c, c.id == attacker.castSpace)"
+                do:
+                  - let: { from: other.pos, side: other.takes, there: other.id }
       - let:
-          span: "feetBetween(spot, across, target.pos, target.takes)"
+          span: "feetBetween(from, side, target.pos, target.takes)"
           screens: >-
-            all.creature.filter(c, c.id != attacker.id && c.id != target.id && c.id != there && !c.defeated && !yoked(attacker, c)
-              && !yoked(target, c))
+            all.creature.filter(c, (apart || c.id != attacker.id) && c.id != target.id && c.id != there && !c.defeated
+              && (apart || !yoked(attacker, c)) && !yoked(target, c))
       - let:
           cover: >-
-            coverFrom(spot, across, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
+            coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
       - let:
           advantage: >-
@@ -2806,7 +2873,7 @@ procedures:
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
-              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(spot, across, c.pos, c.takes) <= 5))))
+              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0, edge: 0 }
@@ -2822,6 +2889,7 @@ procedures:
               ranged: ranged
               magical: "form == 'spell'"
               opportunity: opportunity
+              from: from
               advantage: advantage
               disadvantage: disadvantage
               bonus: bonus
@@ -3328,28 +3396,30 @@ procedures:
           dy: "sign((2 * target.pos.y + target.takes) - (2 * by.pos.y + by.takes))"
           side: target.takes
           moved: false
+      - let: { held: false }
       - each: pace
         in: "range(floorDiv(feet, 5))"
         do:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
           - call: feel
             with: { who: target, cells: "forceOn(target.pos, next, side)" }
+          - if: "game.ongoings > 0"
+            then:
+              - emit: creature.shoved
+                with: { target: target, from: target.pos, to: next, barred: "false" }
+                as: { no: barred }
+              - let: { held: no }
           - if: >-
-              squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
                 && !walledStep(target.pos, next, side)
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
-              - call: crossing
-                with: { mover: target, from: target.pos, to: next, was: side, side: side, own: false }
-                as: { no: stopped }
-              - if: "!no"
-                then:
-                  - let: { left: target.pos }
-                  - set: { target.pos: next }
-                  - emit: creature.entered
-                    with: { creature: target, from: left }
-                  - let: { moved: true }
+              - let: { left: target.pos }
+              - set: { target.pos: next }
+              - emit: creature.entered
+                with: { creature: target, from: left }
+              - let: { moved: true }
       - if: moved
         then:
           - set: { target.hold: "target.hold == 'flying' ? 'flying' : 'ground'" }
@@ -3401,6 +3471,7 @@ intents:
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
       # A move that must bring it closer to someone does so at each step.
       - &toward >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, g.toward == '' || cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
@@ -3453,6 +3524,7 @@ intents:
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key in reports.me[0].fields.fears
             && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - each: mount
         in: actor.rides
@@ -3488,6 +3560,7 @@ intents:
               && overlaps(p, room, c.fields.pos, c.fields.takes)
               && (p == to || !(c.fields.side == kn.side || c.key in kn.allies || !c.fields.able || c.fields.rank == 0
                 || abs(kn.rank - c.fields.rank) >= 2))))))))
+      - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
       - *toward
     effects:
       - let:
@@ -3497,7 +3570,21 @@ intents:
           cleared: false
           stopped: false
           fare: "actor.leapFeet > 0"
-      - if: fare
+      # What bars a step bars the whole jump, which then costs nothing.
+      - if: "game.ongoings > 0 || actor.effects.size() > 0"
+        then:
+          - each: i
+            in: range(count)
+            do:
+              - call: crossing
+                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", was: actor.takes, side: actor.takes }
+                as: { no: stopped }
+              - let: { stopped: "stopped || no" }
+          - if: stopped
+            then:
+              - call: balk
+                with: { mover: actor, to: to }
+      - if: "fare && !stopped"
         then:
           - set: { actor.movement: "actor.movement - actor.leapCost" }
       - each: i
@@ -3510,15 +3597,6 @@ intents:
                 with: { who: actor, cells: "forceOn(last, place, actor.takes)" }
               - set: { actor.movement: "actor.movement - (fare ? 0 : 5)" }
               - let: { stopped: true }
-          - if: "!stopped"
-            then:
-              - call: crossing
-                with: { mover: actor, from: last, to: place, was: actor.takes, side: actor.takes, own: false }
-                as: { no: stopped }
-              - if: "no"
-                then:
-                  - set: { actor.movement: "actor.movement - (fare ? 0 : 5)" }
-                  - let: { stopped: true }
           - if: "!stopped && !actor.defeated && !actor.halted && !actor.prone"
             then:
               - call: leaveReach
@@ -3631,7 +3709,7 @@ intents:
           - if: "!barred"
             then:
               - call: crossing
-                with: { mover: actor, from: actor.pos, to: beast.pos, was: actor.takes, side: beast.takes, own: false }
+                with: { mover: actor, from: actor.pos, to: beast.pos, was: actor.takes, side: beast.takes }
                 as: { no: stopped }
               - let: { barred: "no" }
           - if: barred
@@ -3668,7 +3746,7 @@ intents:
             with: { who: actor, cells: "spaceAt(to, actor.squares).filter(c, onMap(c) && cellAt(c).barrier)" }
         else:
           - call: crossing
-            with: { mover: actor, from: actor.pos, to: to, was: actor.takes, side: actor.squares, own: false }
+            with: { mover: actor, from: actor.pos, to: to, was: actor.takes, side: actor.squares }
             as: { no: stopped }
           - if: "!no"
             then:

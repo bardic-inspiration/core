@@ -125,7 +125,7 @@ describe('what is not a step', () => {
     const match = hut([7, 4], { fields: { leapFeet: 10, leapCost: 10 } });
     driver(match);
     act(match, 'b', 'jump', { to: cell(5) });
-    expect([x(match, 'b'), value(match, 'b', 'movement')]).toEqual([6, 20]);
+    expect([x(match, 'b'), value(match, 'b', 'movement')]).toEqual([7, 30]);
     expect(told(match).flatMap((r) => r.fields.cells)).toContainEqual(cell(5));
   });
 
