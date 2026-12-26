@@ -2126,9 +2126,10 @@ intents:
                           - destroy: rope
                   - destroy: tie
                 else:
-                  - if: "tie.burstEvery > 0"
-                    then:
-                      - set: { tie.burstAfter: "game.time + tie.burstEvery" }
+                  - each: still
+                    in: "[tie]"
+                    do:
+                      - set: { still.burstAfter: "still.burstEvery > 0 ? game.time + still.burstEvery : 0" }
       - call: refresh
         with: { who: actor }
 
