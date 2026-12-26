@@ -1,0 +1,206 @@
+# Magic items whose effect takes a rule of its own (SRD 5.2 "Magic Items A-Z"). An item or a weapon names its rules in
+# `wonders`. Every rule looks first for what its bearer holds or is attuned to, so others pay nothing for it.
+format: 4
+module: { id: wonders, title: Wondrous items }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, characters, gear, item-powers]
+
+enums:
+  wonder:
+    [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
+     berserker, oathbow, holyAura, withering, wounding, beheading]
+
+kinds:
+  item:
+    fields:
+      wonders: { type: list<wonder>, default: [] }
+  weapon:
+    fields:
+      wonders: { type: list<wonder>, default: [], public: true }
+
+  creature:
+    fields:
+      sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
+      headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
+    derived:
+      speedExtra:
+        sources:
+          swift: "self.holds.size() > 0 && self.activeItems.exists(i, 'swift' in i.wonders && i.active) ? self.curSpeed : 0"
+          striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? max(0, 30 - self.curSpeed) + self.armorSlow : 0"
+          horseshoes: "self.holds.size() > 0 && self.activeItems.exists(i, 'horseshoes' in i.wonders) ? 30 : 0"
+      acExtra:
+        sources:
+          bracers: "self.holds.size() > 0 && self.suit.size() == 0 && !self.shieldHeld && self.activeItems.exists(i, 'bareBracers' in i.wonders) ? 2 : 0"
+      ac:
+        sources:
+          archmage: "self.holds.size() > 0 && self.suit.size() == 0 && !self.shaped && self.activeItems.exists(i, 'archmage' in i.wonders) ? 15 + self.mod['dex'] : 0"
+      spellDcBonus:
+        sources:
+          archmage: "self.holds.size() > 0 && self.activeItems.exists(i, 'archmage' in i.wonders) ? 2 : 0"
+      hpBoost:
+        sources:
+          berserker: "self.attuned.size() > 0 && self.held.exists(w, 'berserker' in w.wonders && w.id in self.attuned) ? max(1, self.characterLevel) : 0"
+      unhealable:
+        sources:
+          wounding: "self.effects.size() > 0 && self.effects.exists(e, e.wounding) ? self.hpMax - self.hp : 0"
+      addsToHits:
+        sources:
+          archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
+      swaysAttacks:
+        sources:
+          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || 'arrowCatching' in i.wonders)"
+      weighsAttacks:
+        sources:
+          wonders: "self.attuned.size() > 0 && self.held.exists(w, ('berserker' in w.wonders || 'oathbow' in w.wonders) && w.id in self.attuned)"
+
+  effect:
+    fields:
+      wounding: { type: bool, default: false, carry: true, doc: Its bearer regains no Hit Points. }
+      withered: { type: bool, default: false, carry: true, doc: Disadvantage on Strength and Constitution checks and saves. }
+
+reactions:
+  - on: attack.prepare
+    doc: A ring against Elementals, and a shield that draws arrows.
+    when: "attacker.holds.size() > 0 || target.holds.size() > 0"
+    do:
+      - if: "target.ownCreatureType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
+        then:
+          - let: { advantage: true }
+      - if: "ranged && target.holds.size() > 0 && target.activeItems.exists(i, 'arrowCatching' in i.wonders)"
+        then:
+          - let: { bonus: "bonus - 2" }
+
+  - on: attack.weighed
+    doc: Disadvantage with any other weapon, and Advantage against a sworn enemy.
+    when: "attacker.attuned.size() > 0"
+    do:
+      - if: >-
+          form == 'weapon' && attacker.held.exists(w, w.id != using && w.id in attacker.attuned
+            && ('berserker' in w.wonders || ('oathbow' in w.wonders && attacker.sworn.exists(e, !e.dead))))
+        then:
+          - let: { disadvantage: true }
+      - if: "target in attacker.sworn && attacker.held.exists(w, w.id == using && 'oathbow' in w.wonders && w.id in attacker.attuned)"
+        then:
+          - let: { advantage: true }
+
+  - on: blow.dealing
+    doc: Bracers of Archery add to a bow's damage.
+    when: "attacker.holds.size() > 0"
+    do:
+      - if: >-
+          attacker.activeItems.exists(i, 'archery' in i.wonders) && attacker.held.exists(w, w.id == using && w.sort in ['longbow', 'shortbow'])
+        then:
+          - let: { amount: "amount + 2" }
+
+  - on: attack.dealt
+    doc: "What a hit with a sword, a staff or a blade does besides."
+    when: "attacker.attuned.size() > 0 && weapon.wonders.size() > 0 && weapon.id in attacker.attuned && !target.defeated"
+    do:
+      - if: "'beheading' in weapon.wonders && natural == 20"
+        then:
+          - if: target.headless
+            then:
+              - call: harm
+                with: { by: attacker, target: target, amount: "30", damageType: "'slashing'" }
+            else:
+              - call: die
+                with: { creature: target }
+      - if: "!target.defeated && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
+        then:
+          - set: { game.saveMagic: true, game.saveBy: attacker.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: "15" }
+            as: { held: saved }
+          - if: "!held"
+            then:
+              - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, wounding: "'wounding' in weapon.wonders", withered: "'withering' in weapon.wonders" } }
+              - link: { rel: affects, from: mark, to: target }
+
+  - on: d20.prepare
+    doc: What withers a creature, and the aura of a Holy Avenger.
+    when: "roller.effects.size() > 0 || (test == 'save' && game.saveMagic)"
+    do:
+      - if: "(test == 'save' || test == 'check') && ability in ['str', 'con'] && roller.effects.size() > 0 && roller.effects.exists(e, e.withered)"
+        then:
+          - let: { disadvantage: true }
+      - if: >-
+          test == 'save' && game.saveMagic && all.creature.exists(c, c.attuned.size() > 0 && !c.defeated && c.side == roller.side
+            && c.held.exists(w, 'holyAura' in w.wonders && w.id in c.attuned)
+            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= ('paladin' in c.classOrder && c.classLevels['paladin'] >= 17 ? 30 : 10))
+        then:
+          - let: { advantage: true }
+
+  - on: creature.falling
+    doc: A Ring of Feather Falling.
+    when: "who.holds.size() > 0 && who.activeItems.exists(i, 'feathered' in i.wonders)"
+    do:
+      - let: { slowed: true }
+
+  - on: d20.rolled
+    doc: A Periapt of Wound Closure turns a Death Saving Throw of 9 or lower into 10.
+    when: "test == 'death' && roller.holds.size() > 0 && roller.activeItems.exists(i, 'lastBreath' in i.wonders)"
+    do:
+      - let: { first: "first < 10 ? 10 : first", second: "mode != 0 && second < 10 ? 10 : second" }
+
+  - on: creature.told
+    doc: Which of its Oathbows has no sworn enemy living.
+    when: "who.attuned.size() > 0 && who.held.exists(w, 'oathbow' in w.wonders) && !who.sworn.exists(e, !e.dead)"
+    do:
+      - observe: { to: who, report: oaths, key: who.id, with: { free: true } }
+
+  - on: creature.told
+    doc: Which pearls can give back a spell slot.
+    when: "who.holds.size() > 0 && who.holds.exists(i, 'pearl' in i.wonders)"
+    do:
+      - each: thing
+        in: "who.activeItems.filter(i, 'pearl' in i.wonders && !i.used)"
+        do:
+          - if: "['1', '2', '3'].exists(l, l in who.slotsSpent && who.slotsSpent[l] > 0)"
+            then:
+              - observe:
+                  to: who
+                  report: pearls
+                  key: thing.id
+                  with: { item: thing.id, levels: "[1, 2, 3].filter(l, string(l) in who.slotsSpent && who.slotsSpent[string(l)] > 0)" }
+
+intents:
+  swearEnemy:
+    doc: Name the sworn enemy of the Oathbow it wields, as it may while no sworn enemy of its own lives.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.me[0].fields.able && reports.oaths.size() > 0
+            ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key) : []
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - set: { actor.sworn: "targets(target)" }
+      - call: refresh
+        with: { who: actor }
+
+  drawPearl:
+    doc: A Magic action draws one spent slot of level 3 or lower back from a Pearl of Power, once a day.
+    actor: creature
+    params:
+      item: { type: string, contact: gear, in: "reports.pearls.map(r, r.fields.item)" }
+      level: { type: int, in: "reports.pearls.size() == 0 ? [] : reports.pearls[0].fields.levels" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: thing
+        in: "targets(item).filter(i, 'pearl' in i.wonders && !i.used)"
+        do:
+          - set: { "actor.slotsSpent[string(level)]": "max(0, actor.slotsSpent[string(level)] - 1)" }
+          - set: { thing.used: true }
+      - call: refresh
+        with: { who: actor }
+
+reports:
+  oaths: { fields: { free: bool } }
+  pearls: { fields: { item: string, levels: list<int> } }
+
+menus:
+  turn: [swearEnemy, drawPearl]
