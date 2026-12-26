@@ -161,7 +161,7 @@ kinds:
 reports:
   # What a Warlock's invocations let it do.
   pact:
-    fields: { has: "list<string>" }
+    fields: { has: "list<string>", conjured: string }
   openBook:
     fields: { open: bool }
   warlockDice:
@@ -572,9 +572,11 @@ reactions:
 
   - on: creature.told
     doc: A Warlock is told its invocations.
-    when: "who.warlockLevel > 0 && !recallOf(who).pact.exists(r, r.fields.has == who.invocations)"
+    when: >-
+      who.warlockLevel > 0 && !recallOf(who).pact.exists(r, r.fields.has == who.invocations
+        && r.fields.conjured == (who.pactConjured ? who.pactWeapon : ''))
     do:
-      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations } }
+      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, conjured: "who.pactConjured ? who.pactWeapon : ''" } }
 
   - on: creature.told
     doc: A Warlock's allies who see it are told of the Book of Shadows it would let them write in.
@@ -831,6 +833,7 @@ procedures:
       - each: blade
         in: "all.weapon.filter(w, w.id == creature.pactWeapon && creature.pactConjured)"
         do:
+          - set: { creature.stowed: "creature.stowed.filter(i, i != blade.id)", creature.extra: "creature.extra.filter(i, i != blade.id)" }
           - unlink: { rel: wields, from: creature, to: blade }
       - set: { creature.pactWeapon: "''", creature.pactConjured: false, creature.pactDamage: "'normal'" }
 
@@ -1052,7 +1055,13 @@ intents:
     actor: creature
     params:
       weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && (w.bonus == 0 || w.id in reports.known[0].fields.weapons)) : []" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    # A weapon not already in hand needs a free one, which a conjured weapon it replaces leaves.
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && (weapon.id in reports.me[0].fields.held
+          || handCost(weapon, reports.me[0].fields.held.filter(i, !reports.pact.exists(r, r.fields.conjured == i)),
+            reports.me[0].fields.hands - (reports.pact.exists(r, r.fields.conjured in reports.me[0].fields.held) ? 1 : 0),
+            reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 1)
     effects:
       - if: "weapon.bonus == 0 || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
         then:

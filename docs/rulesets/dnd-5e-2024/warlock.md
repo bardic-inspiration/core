@@ -26,7 +26,7 @@ Rest, when the book is conjured anew.
 | Feature | How it is played |
 |---|---|
 | Magical Cunning | `magicalCunning`, with no enemy in sight. The minute it takes is not counted. |
-| Pact of the Blade | `conjurePact` bonds a Melee weapon. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
+| Pact of the Blade | `conjurePact` bonds a Melee weapon; one not already in hand needs a free hand, which a conjured weapon it replaces leaves. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
 | Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. Each is not asked about a target the hit drops. |
 | Pact of the Chain | `pactStrike` gives up an attack for the familiar's, with its Reaction. `commandFamiliar` is Quick Attack. A special form's attacks are made only this way. |
 | Gaze of Two Minds | `gazeConnect` connects and holds. `gazeOrigin` casts from the other's space. The special senses borrowed are the other's own, never what it borrows in turn. |
