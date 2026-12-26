@@ -23,6 +23,7 @@ kinds:
       disadvantageOn: { type: list<d20Kind>, default: [], public: true }
       abilities: { type: list<ability>, default: [], public: true, doc: "The abilities whose tests `bonusDie`, `advantageOn` and `disadvantageOn` change, or all when empty." }
       skills: { type: list<skill>, default: [], public: true, doc: "The skills whose checks they and `checkBonus` change, or all when empty." }
+      auraCheck: { type: int, default: 0, public: true, doc: "A bonus to checks with `skills` for the caster's side within `size` feet of the caster, while the spell lasts." }
       checkBonus: { type: int, default: 0, public: true, doc: "A flat bonus or penalty to checks with `skills`, passive scores among them." }
       attackers: { type: attackEdge, default: none, public: true, doc: What attack rolls against the creature have. }
       once: { type: bool, default: false, public: true, doc: "It changes one attack roll, by the creature or against it, and is then gone." }
@@ -86,7 +87,14 @@ kinds:
       spider: { sources: { spells: "self.boons.exists(b, b.grantsSpiderClimb)" } }
       acExtra: { sources: { spells: "([0] + self.boons.map(b, b.acBonus)).sum()" } }
       speedExtra: { sources: { spells: "([0] + self.boons.map(b, b.speed)).sum()" } }
-      skillExtra: { sources: { spells: "([0] + self.boons.filter(b, b.skills.size() == 0 || s in b.skills).map(b, b.checkBonus)).sum()" } }
+      skillExtra:
+        sources:
+          spells: "([0] + self.boons.filter(b, b.skills.size() == 0 || s in b.skills).map(b, b.checkBonus)).sum()"
+          # An aura helps the caster's side while they are inside it, and goes where the caster goes.
+          auras: >-
+            game.ongoings == 0 ? 0 : ([0] + all.ongoing.filter(w, !w.casting && w.spell.auraCheck > 0 && s in w.spell.skills
+              && w.caster.side == self.side && feetBetween(self.pos, self.takes, w.caster.pos, w.caster.takes) <= w.spell.size)
+              .map(w, w.spell.auraCheck)).max()
       # Each spell counts once, at the most any casting of it gives.
       hpBoost:
         sources:

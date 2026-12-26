@@ -394,3 +394,20 @@ describe('spells with rules already shared', () => {
     expect(match.log.filter((e: any) => e.t === 'roll' && e.d === 20 && e.override).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('Pass without Trace', () => {
+  it('is an aura whose bonus follows its caster', () => {
+    const match = party(['pass-without-trace'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()]);
+    const bonus = (id: string) => value(match, id, 'skillExtra["stealth"]');
+    act(match, 'a', 'cast', { spell: 'pass-without-trace', target: 'a' });
+    expect([bonus('a'), bonus('c'), bonus('b')]).toEqual([10, 10, 0]);
+    act(match, 'a', 'dismiss');
+    expect([bonus('a'), bonus('c')]).toEqual([0, 0]);
+  });
+
+  it('leaves one more than 30 feet away', () => {
+    const match = party(['pass-without-trace'], [{ id: 'c', side: 'red', at: [9, 2] }, foe({ at: [3, 2] })]);
+    act(match, 'a', 'cast', { spell: 'pass-without-trace', target: 'a' });
+    expect(value(match, 'c', 'skillExtra["stealth"]')).toBe(0);
+  });
+});

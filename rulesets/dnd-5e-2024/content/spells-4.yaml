@@ -162,7 +162,7 @@ entries:
     fields: { classes: [cleric, druid, paladin], name: Purify Food and Drink, level: 1, school: transmutation, form: own, range: 10, ritual: true }
   pass-without-trace:
     kind: spell
-    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: feet, range: 30, targets: 99, friendly: true, material: true, checkBonus: 10, skills: [stealth],
+    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: self, size: 30, material: true, auraCheck: 10, skills: [stealth],
       concentration: true, lasts: 3600 }
   prayer-of-healing:
     kind: spell
