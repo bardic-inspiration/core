@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-1-conjure, title: "Spells to Create Food and Water, conjured things" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, spell-rules, summons, gear, spells-1, spells-1-areas]
+requires: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, summons, gear, spells-1, spells-1-areas]
 
 enums:
   handDeed: [fist, forceful, grasping, crush, interposing]
@@ -56,25 +56,24 @@ reactions:
         with: { work: work, target: target }
 
   # ---- Conjure Elemental ----------------------------------------------------------------------------------------------
-  - on: spell.caught
-    when: "spell.holds && !target.defeated"
+  - on: creature.entered
+    doc: Coming into the spirit's space.
+    when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.holds && overlaps(w.aim, w.spell.bulk, creature.pos, creature.takes)
+            && !overlaps(w.aim, w.spell.bulk, from, creature.takes))
         do:
           - call: elementalSeize
-            with: { work: work, target: target }
-  - on: spell.area
-    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.holds"
-    do:
-      - call: elementalSeize
-        with: { work: work, target: target }
+            with: { work: work, target: creature }
   - on: turn.start
-    doc: What the spirit holds saves again.
-    when: "actor.effects.exists(e, e.s1Tag == 'elemental')"
+    doc: What the spirit holds saves again, and another that starts its turn within 5 feet of it may be seized.
+    when: "game.ongoings > 0"
     do:
+      - let: { bound: "actor.effects.filter(e, e.s1Tag == 'elemental')" }
       - each: held
-        in: "actor.effects.filter(e, e.s1Tag == 'elemental')"
+        in: bound
         do:
           - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
@@ -95,13 +94,25 @@ reactions:
                         as: { hurtBy: total }
                       - call: harmStill
                         with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
+      - if: "bound.size() == 0"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.placed && w.spell.holds && feetBetween(w.aim, w.spell.bulk, actor.pos, actor.takes) <= 5)"
+            do:
+              - call: meet
+                with: { work: work, target: actor, origin: work.aim }
+                as: { shut: stopped }
+              - if: "!shut"
+                then:
+                  - call: elementalSeize
+                    with: { work: work, target: actor }
 
   # ---- Conjure Animals ------------------------------------------------------------------------------------------------
   - on: d20.prepare
     doc: Its caster has Advantage on Strength saving throws beside the pack.
     when: "test == 'save' && ability == 'str' && game.ongoings > 0"
     do:
-      - if: "all.ongoing.exists(w, w.placed && w.spell.id == 'conjure-animals' && w.caster == roller && feetBetween(roller.pos, roller.takes, w.aim, 2) <= 5)"
+      - if: "all.ongoing.exists(w, w.placed && w.spell.id == 'conjure-animals' && w.caster == roller && feetBetween(roller.pos, roller.takes, w.aim, w.spell.bulk) <= 5)"
         then:
           - let: { advantage: true }
 
@@ -145,7 +156,7 @@ reactions:
                 statedAc: "20"
                 handOf: work.id
                 lies: "[caster.pos]"
-          - set: { game.hands: "game.hands + 1" }
+          - set: { game.hands: "game.hands + 1", work.thing: hand.id }
           - observe: { to: caster, report: s1Spirit, key: work.id, with: { at: caster.pos, spell: spell.id, reach: 120 } }
           - prompt:
               agent: caster
@@ -191,6 +202,11 @@ reactions:
             && lineCells(from, target.pos).exists(p, p != target.pos && p == t.lies[0]))
         then:
           - let: { cover: 1 }
+  - on: creature.entered
+    doc: One carried off more than 5 feet from the hand that grapples it is free.
+    when: "game.hands > 0 && creature.effects.exists(e, e.s1Tag == 'grasped')"
+    do:
+      - call: loseGrip
   - on: creature.entered
     doc: "Its space is Difficult Terrain for its caster's enemies, so coming into it costs 5 feet more."
     when: "game.hands > 0 && creature.acting"
@@ -310,7 +326,7 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - let: { caster: work.caster, level: work.level, origin: work.origin }
-      - if: "!target.dead"
+      - if: "!target.dead && sees(caster, target)"
         then:
           - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: work.spell.id, target: target.id, ids: "['healing', 'searing', 'none']" } }
           - prompt:
@@ -339,16 +355,16 @@ procedures:
                     with: { caster: caster, spell: light, level: level, times: 1 }
                     as: { total: total, more: more }
                   - call: strikeSave
-                    with: { caster: caster, spell: light, target: target, from: origin, side: 1, total: total, more: more, damageType: "'radiant'" }
+                    with: { caster: caster, spell: light, level: level, target: target, from: origin, side: 1, total: total, more: more, damageType: "'radiant'" }
                     as: { saved: saved }
 
   elementalSeize:
-    doc: A spirit that holds no one may be made to Restrain a creature.
+    doc: A spirit that holds no one may be made to Restrain a creature its caster can see.
     params: { work: ongoing, target: creature }
     do:
       - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, dice: "8 + max(0, work.level - 5)", damageType: work.damageType }
-      - if: "!all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
+      - if: "!target.defeated && sees(caster, target) && !all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
         then:
           - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: work.spell.id, chosen: "[target.id]", distinct: "true" } }
           - prompt:
@@ -359,9 +375,10 @@ procedures:
           - withdraw: { to: caster, report: aiming, key: "'aiming'" }
           - if: chose
             then:
+              - let: { dc: "work.castDc > 0 ? work.castDc : caster.spellDc" }
               - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
-                with: { creature: target, ability: "'dex'", dc: caster.spellDc }
+                with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
               - if: "!saved"
                 then:
@@ -372,11 +389,21 @@ procedures:
                     with: { by: caster, target: target, amount: hurtBy, damageType: damageType }
                   - if: "all.ongoing.exists(w, w.id == work.id) && !target.defeated"
                     then:
-                      - create: { kind: effect, as: held, fields: { condition: "'restrained'", source: caster, s1Tag: "'elemental'", dc: caster.spellDc } }
+                      - create: { kind: effect, as: held, fields: { condition: "'restrained'", source: caster, s1Tag: "'elemental'", dc: dc } }
                       - link: { rel: affects, from: held, to: target }
                       - link: { rel: upholds, from: work, to: held }
                       - emit: condition.gained
                         with: { target: target, condition: "'restrained'" }
+
+  loseGrip:
+    doc: An Arcane Hand grapples nothing that is more than 5 feet from it.
+    do:
+      - each: held
+        in: >-
+          all.effect.filter(e, e.s1Tag == 'grasped' && e.affects.size() > 0 && !all.thing.exists(t, t.lies.size() > 0
+            && e.upheldBy.exists(u, u.id == t.handOf) && feetBetween(t.lies[0], 1, e.affects[0].pos, e.affects[0].takes) <= 5))
+        do:
+          - destroy: held
 
   spiritHit:
     doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
@@ -436,6 +463,7 @@ procedures:
             in: "all.thing.filter(t, t.handOf == work.id)"
             do:
               - set: { hand.lies: "[to]", hand.deed: string(deed) }
+              - call: loseGrip
               - if: "!shut && deed == 'fist'"
                 then:
                   - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
@@ -473,7 +501,7 @@ procedures:
                   - if: "all.ongoing.exists(w, w.id == work.id) && !saved && !target.immuneToCondition['grappled']"
                     then:
                       - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
-                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }
+                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.escapeEither: true, held.bond: "true" }
                       - link: { rel: affects, from: held, to: target }
                       - link: { rel: upholds, from: work, to: held }
                       - emit: condition.gained
@@ -485,6 +513,8 @@ procedures:
                     as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
+                  - emit: spell.hurt
+                    with: { caster: caster, target: target, critical: false }
           - call: takeNumbers
             with: { caster: caster, from: was, numbers: had }
 

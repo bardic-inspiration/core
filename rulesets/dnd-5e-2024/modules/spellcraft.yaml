@@ -15,11 +15,16 @@ kinds:
       again: { type: castTime, default: reaction, public: true, doc: "What using it again on a later turn takes, `action` or `bonus`, or `reaction` for never." }
       sunMote: { type: int, default: 0, public: true, doc: "Feet of sunlight a mote above its caster sheds while the spell lasts." }
       atThing: { type: bool, default: false, public: true, doc: "What it uses again strikes from the thing it conjured, within 5 feet of it." }
+      onCaster: { type: bool, default: false, public: true, doc: "It is on its caster, whomever it affects from there." }
       undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
+      lightsThing: { type: bool, default: false, public: true, doc: The object it is on sheds its light. }
+      switches: { type: bool, default: false, public: true, doc: "A Magic action swaps the option it took for another." }
       permanentAfter: { type: int, default: 0, public: true, doc: "Cast on the same place or creature this many days, it lasts until ended." }
 
   ongoing:
     fields:
+      thing: { type: string, default: "", carry: true, doc: The id of the object or item the spell works on. }
+      stands: { type: bool, default: false, carry: true, doc: "What it conjured is one thing, at `aim`." }
       sundered: { type: bool, default: false, carry: true, doc: "It can be dispelled for now, undispellable or not, as a strong enough Dispel Magic is being cast." }
 
   creature:
@@ -45,10 +50,20 @@ kinds:
       due: { type: bool, default: false, carry: true, doc: Its creature has begun the turn at whose end the later damage comes. }
 
 functions:
+  dispellable:
+    doc: Whether Dispel Magic can end a casting. One that was Instantaneous is over already.
+    params: { work: ongoing }
+    type: bool
+    value: "!work.spell.instant && (!work.spell.undispellable || work.sundered)"
   atFeetOf:
     params: { a: cell, b: cell, feet: int }
     type: bool
     value: "distance(a, b) <= feet"
+
+signals:
+  light.shed:
+    params: { work: ongoing }
+    doc: A spell's light is somewhere it was not, on an object or from a point.
 
 reactions:
   - on: damage.landed
@@ -141,7 +156,7 @@ procedures:
     doc: "Ends a spell that is dispelled, unless it can't be, or was Instantaneous and so is over already."
     params: { work: ongoing }
     do:
-      - if: "all.ongoing.exists(w, w.id == work.id && !w.spell.instant && (!w.spell.undispellable || w.sundered))"
+      - if: "all.ongoing.exists(w, w.id == work.id && dispellable(w))"
         then:
           - call: endSpell
             with: { work: work }
@@ -203,10 +218,10 @@ intents:
         with: { who: actor }
 
   switchOption:
-    doc: Take a Magic action to swap the option a lasting spell took for another.
+    doc: Take a Magic action to swap the option a lasting spell took for another, where the spell says it `switches`.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting).map(r, r.key)" }
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.switches)).map(r, r.key)" }
       option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
@@ -217,14 +232,26 @@ intents:
           - each: form
             in: "all.spell.filter(s, s.id == option)"
             do:
-              - let: { held: "work.upholds.map(e, e.affects[0].id)" }
+              - let: { held: "work.upholds.map(e, e.affects[0].id)", from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]", before: work.spell, kept: work.concentration, spread: work.placed }
               - each: old
                 in: work.upholds
                 do:
                   - destroy: old
-              - set: { work.spell: form }
+              # What an area does to its ground is undone, and the new choice does its own.
+              - if: spread
+                then:
+                  - emit: spell.ended
+                    with: { work: work, caster: actor, spell: before }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.spell: form, still.concentration: kept }
+                  - if: spread
+                    then:
+                      - emit: spell.placed
+                        with: { work: still, caster: actor, spell: form, level: still.level }
               - call: takeNumbers
-                with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                with: { caster: actor, from: from, numbers: numbers }
                 as: { was: was, had: had }
               - each: who
                 in: "all.creature.filter(c, c.id in held)"

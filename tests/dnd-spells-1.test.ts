@@ -732,6 +732,7 @@ describe('conjured things', () => {
   it('a Conjure Elemental spirit that holds no one may Restrain a creature by it', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1)] });
     act(match, 'a', 'pickType', { kind: 'fire' });
+    end(match, 'a');
     act(match, 'a', 'include', { take: true });
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([8, ['restrained']]);
   });
@@ -739,8 +740,9 @@ describe('conjured things', () => {
   it('what the spirit holds saves each turn, taking damage on a failure and freed on a success', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1), 1, 1, 2, 2, 2, 2, 20, 20] });
     act(match, 'a', 'pickType', { kind: 'cold' });
-    act(match, 'a', 'include', { take: true });
     end(match, 'a');
+    act(match, 'a', 'include', { take: true });
+    end(match, 'b', 'a');
     rollSaves(match);
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([16, ['restrained']]);
     end(match, 'b', 'a');
@@ -1141,6 +1143,13 @@ describe('away from a fight', () => {
     expect(wet(match, 1)).toBe('water');
     act(match, 'a', 'dismiss');
     expect(wet(match, 1)).toBe('open');
+  });
+
+  it('puts back what one effect did to the water before it does another', () => {
+    const match = water('flood');
+    end(match, 'a', 'b');
+    act(match, 'a', 'switchOption', { option: 'control-water-part' });
+    expect([wet(match, 1), wet(match, 0)]).toEqual(['open', 'open']);
   });
 
   it('a Flood ends once, though its caster falls as the water goes and loses Concentration', () => {

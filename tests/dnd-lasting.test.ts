@@ -681,10 +681,10 @@ describe('the spells in content', () => {
     expect([offered(100), offered(500)]).toEqual([false, true]);
   });
 
-  it('Light makes what it touches shine', () => {
+  it('Light makes what its caster holds shine', () => {
     const match = knowing('light');
-    act(match, 'a', 'cast', { spell: 'light', target: 'c' });
-    expect([value(match, 'c', 'shineBright'), value(match, 'c', 'shineReach')]).toEqual([20, 40]);
+    act(match, 'a', 'cast', { spell: 'light', target: 'a' });
+    expect([value(match, 'a', 'shineBright'), value(match, 'a', 'shineReach')]).toEqual([20, 40]);
   });
 
   it('Bless takes up to three, and Invisibility hides until its target attacks', () => {
@@ -747,9 +747,15 @@ describe('the spells in content', () => {
   it('Spirit Guardians surrounds its caster, and Polymorph turns a creature into a Wolf', () => {
     const aura = knowing('spirit-guardians', [], { b: { at: [4, 2] } }, [2, 2, 2, 1]);
     act(aura, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });
-    act(aura, 'a', 'include', { take: false });
-    act(aura, 'a', 'include', { take: true });
-    expect(fields(aura, 'b').hp).toBe((value(aura, 'b', 'hpMax') as number) - 6);
+    for (let left = offers(aura); left.includes('include'); left = offers(aura)) {
+      act(aura, 'a', 'include', { take: (aura.request().reports.aiming[0].fields.chosen as string[])[0] === 'b' });
+    }
+    const hurt = () => (value(aura, 'b', 'hpMax') as number) - fields(aura, 'b').hp;
+    expect(hurt()).toBe(0);
+    act(aura, 'a', 'endTurn');
+    for (let seat = aura.advance()!.seat; seat !== 'b'; seat = aura.advance()!.seat) act(aura, seat, 'endTurn');
+    act(aura, 'b', 'endTurn');
+    expect(hurt()).toBe(6);
     const wolf = knowing('polymorph', ['deer-stats', 'deer-ram', 'wolf-stats', 'wolf-bite', 'lion-roar', 'lion-stats', 'lion-rend', 'croc-held', 'giant-crocodile-stats', 'croc-bite', 'croc-tail'], { c: { at: [2, 2], fields: { cr: '1' } } });
     act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'c' });
     act(wolf, 'a', 'pickShape', { form: 'wolf-stats' });

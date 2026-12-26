@@ -10,7 +10,7 @@ the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says whic
 | [`spells-3`](../../../rulesets/dnd-5e-2024/modules/spells-3.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `toolbox`, `spell-move`, `spell-rules`, `spellcraft` | What a spell helps, hinders or heals |
 | [`spells-3-wards`](../../../rulesets/dnd-5e-2024/modules/spells-3-wards.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `gear`, `spell-move`, `wards`, `spells-3` | Glyph of Warding, Guardian of Faith, Gust of Wind, Hallow, Magic Circle and the Globe of Invulnerability |
 | [`spells-3-prisons`](../../../rulesets/dnd-5e-2024/modules/spells-3-prisons.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `senses`, `item-powers`, `spell-rules`, `spellcraft`, `spells-3`, `spells-3-wards`, `spells-3-objects` | Gate, Imprisonment, Levitate, Magic Jar, Maze and Meld into Stone |
-| [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `revival`, `spells-3`, `spells-3-wards` | Objects, remains, doors and finding |
+| [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `spellcraft`, `revival`, `spells-3`, `spells-3-wards` | Objects, remains, doors and finding |
 
 The behavior set [`spells`](../../../rulesets/dnd-5e-2024/behaviors/spells.yaml) scores the intents these modules add.
 
@@ -50,7 +50,17 @@ Haste gives its action with `grantAction` at the start of each turn: one attack,
 - A Magic Circle cast in reverse keeps them from leaving by any of these.
 - A Globe of Invulnerability keeps out what is cast at a creature inside or reaches it later. A spell already on a creature
   that walks in stays on it.
-- Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport.
+- Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport. It fills four squares, and
+  reaches 10 feet from each side of them.
+- Hallow's Extradimensional Interference asks which creature types it is for, and stops one of those that teleports
+  across its edge. It doesn't stop travel to another plane.
+- A Gust of Wind blows from wherever its caster is, the way it was turned, and disperses gas and vapor that come into it
+  later.
+
+## Light
+
+Light goes on an object. `light-object` is the spell on a loose one, and `light` goes on something the caster itself holds, whose
+light goes where the caster goes (`ownThing`). So it is offered on no other creature.
 
 ## What the GM rules
 

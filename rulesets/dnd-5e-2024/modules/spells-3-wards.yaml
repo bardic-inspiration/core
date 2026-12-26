@@ -22,7 +22,7 @@ kinds:
       reversed: { type: bool, default: false, public: true, doc: It keeps them in rather than out. }
       wardsTeleport: { type: bool, default: false, public: true, doc: "A warded creature saves to teleport across, and attacks into it with Disadvantage." }
       consecrates: { type: bool, default: false, public: true, doc: No two overlap. }
-      inside: { type: string, default: "", public: true, doc: "What it does besides to those inside: `courage`, `fear`, `silence`, `resistance` or `vulnerability`." }
+      inside: { type: string, default: "", public: true, doc: "What it does besides to those inside: `courage`, `fear`, `silence`, `resistance`, `vulnerability` or `interference`." }
       peaceful: { type: bool, default: false, public: true, doc: The dead inside it can't be made Undead. }
       guardDamage: { type: int, default: 0, public: true, doc: "Damage a spectral guardian deals to one who fails the save, half on a success." }
       guardPool: { type: int, default: 0, public: true, doc: The damage after which the guardian is gone. }
@@ -147,6 +147,18 @@ procedures:
                 do:
                   - destroy: old
 
+  airOut:
+    doc: Every wind that blows disperses the gas and vapor in it.
+    do:
+      - each: wind
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts)"
+        do:
+          - each: cloud
+            in: "all.ongoing.filter(w, w.placed && w.spell.disperses && zoneCells(wind).exists(p, zoneHolds(w, w.origin, w.aim, p, 1)))"
+            do:
+              - call: endSpell
+                with: { work: cloud }
+
   blow:
     doc: "The wind disperses gas and vapor and puts out the flames it reaches, a protected one half the time."
     params: { work: ongoing }
@@ -214,7 +226,7 @@ reactions:
                 in: "[work]"
                 do:
                   - set: { still.warded: kinds }
-          - if: "spell.inside in ['courage', 'fear', 'resistance', 'vulnerability']"
+          - if: "spell.inside in ['courage', 'fear', 'resistance', 'vulnerability', 'interference']"
             then:
               - call: chooseKinds
                 with:
@@ -295,6 +307,15 @@ reactions:
         then:
           - let: { stopped: true }
   - on: spell.arriving
+    doc: Hallow's interference keeps the types its caster chose from teleporting in or out.
+    when: "game.wardings > 0"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.inside == 'interference' && !w.quelled && who.magicType in w.favoured
+            && zoneHolds(w, w.origin, w.aim, from, who.takes) != zoneHolds(w, w.origin, w.aim, to, who.takes))
+        then:
+          - let: { stopped: true }
+  - on: spell.arriving
     doc: A warded creature saves to teleport across a Magic Circle.
     when: "game.wardings > 0"
     do:
@@ -335,18 +356,6 @@ reactions:
               || (feetBetween(work.origin, caster.takes, p, 1) <= zoneSize(work) && clearLine(work.origin, caster.takes, p, 1))))
 
   # Guardian of Faith.
-  - on: spell.placed
-    doc: It appears in an unoccupied space, the nearest to where it was aimed.
-    when: "spell.guardDamage > 0"
-    do:
-      - let:
-          free: >-
-            cellsWithin(work.aim, 15).filter(p, fits(p, 2, false) && rests(p, 2)
-              && !all.creature.exists(c, !c.defeated && overlaps(p, 2, c.pos, c.takes)))
-      - if: "free.size() > 0"
-        then:
-          - let: { spot: "sortBy(free, free.map(p, distance(work.aim, p))).first()" }
-          - set: { work.aim: spot, work.origin: spot }
   - on: creature.stepping
     doc: The guardian occupies its space, which no one enters.
     when: "game.ongoings > 0"
@@ -366,6 +375,27 @@ reactions:
     when: "spell.gusts && work.placed"
     do:
       - set: { game.winds: "game.winds - 1" }
+  - on: creature.entered
+    doc: The wind blasts from its caster, so it goes where its caster goes, and blows the same way.
+    when: "game.winds > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts && w.caster == creature)"
+        do:
+          - set:
+              work.aim: "creature.pos.offset(work.aim.x - work.origin.x, work.aim.y - work.origin.y, work.aim.z - work.origin.z)"
+              work.origin: creature.pos
+          - call: blow
+            with: { work: work }
+  - on: spell.placed
+    doc: Gas and vapor that come into a wind that is already blowing are gone.
+    when: "game.winds > 0 && spell.disperses"
+    do:
+      - call: airOut
+  - on: spell.shifted
+    when: "game.winds > 0 && all.ongoing.exists(w, w.id == work.id) && work.spell.disperses"
+    do:
+      - call: airOut
   - on: creature.entered
     doc: Each foot moved toward the caster through the wind costs two.
     when: "game.winds > 0"
@@ -476,10 +506,13 @@ reactions:
                 as: { works: works }
               - if: works
                 then:
+                  - call: choose
+                    with: { caster: caster, spell: spell }
+                    as: { form: picked }
                   - if: "spell.form == 'area'"
                     then:
                       - call: spellArea
-                        with: { caster: caster, spell: spell, level: at, from: target.pos, aim: target.pos, damageType: spell.damageType }
+                        with: { caster: caster, spell: form, level: at, from: target.pos, aim: target.pos, damageType: form.damageType }
                     else:
                       - if: "spell.form == 'summon'"
                         then:
@@ -489,7 +522,7 @@ reactions:
                                 with: { caster: caster, spell: spell, variant: "spell.variants[0]", to: target.pos }
                         else:
                           - call: resolveSpell
-                            with: { caster: caster, spell: spell, level: at, target: target }
+                            with: { caster: caster, spell: form, level: at, target: target }
               - set: { game.unheld: false }
               - call: takeNumbers
                 with: { caster: caster, from: was, numbers: had }

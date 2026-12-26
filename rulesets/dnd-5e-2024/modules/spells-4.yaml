@@ -721,7 +721,7 @@ intents:
               - if: "!shut"
                 then:
                   - call: strikeSave
-                    with: { caster: actor, spell: spell, target: caught, from: "from[0]", side: 1, total: total, more: more2, damageType: spell.damageType }
+                    with: { caster: actor, spell: spell, level: slot, target: caught, from: "from[0]", side: 1, total: total, more: more2, damageType: spell.damageType }
                     as: { saved: saved }
                   - emit: spell.aimed
                     with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }

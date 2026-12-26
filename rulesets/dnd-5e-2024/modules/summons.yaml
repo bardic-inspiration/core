@@ -21,6 +21,7 @@ kinds:
   creature:
     fields:
       fresh: { type: bool, default: false, carry: true, doc: "Summoned this turn, with no turn of its own yet." }
+      ordered: { type: bool, default: false, carry: true, doc: It has an order from its summoner to follow. }
     derived:
       acExtra: { sources: { summoned: "self.raisedBy.size() > 0 ? self.raisedBy[0].spell.acPerSlot * self.raisedBy[0].level : 0" } }
       hpBoost:
@@ -38,6 +39,8 @@ kinds:
       casterAttack: { type: bool, default: false, public: true, doc: "A summoned creature attacks with its caster's spell attack bonus." }
       shapeKeeps: { type: shapeKind, default: polymorph, public: true, doc: What a shape it gives keeps. }
       commandCosts: { type: bool, default: false, public: true, doc: "Commanding the summoned creature takes a Bonus Action, without which it Dodges." }
+      commandFeet: { type: int, default: 0, public: true, doc: "How near its caster a creature it brought has to be to hear a command, or 0 for any distance." }
+      orderHolds: { type: bool, default: false, public: true, doc: "What it brought goes on with an order it has been given while a foe is left standing." }
       outlives: { type: bool, default: false, public: true, doc: "The creature stays, out of control, when the spell ends." }
       bringsPerLevel: { type: int, default: 0, public: true, doc: "Creatures more it brings or reasserts for each slot level above its own." }
       reasserts: { type: int, default: 0, public: true, doc: "The creatures it brought whose time a casting of it at its own level starts again, or 0 for none." }
@@ -137,7 +140,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == who && w.spell.commandCosts && w.raises.size() > 0)"
         do:
-          - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id } }
+          - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id, hears: "work.raises.exists(b, !b.defeated && (work.spell.commandFeet == 0 || atFeet(who, b, work.spell.commandFeet)))" } }
   - on: creature.told
     doc: One with a spell that gives a shape remembers the forms it has seen.
     when: "who.knows.exists(s, s.form == 'shape' || s.shapeTypes.size() > 0)"
@@ -164,10 +167,13 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.raises.size() > 0)"
         do:
-          - set: { work.kept: false }
+          - each: beast
+            in: "work.raises.filter(b, b.ordered && (!work.spell.orderHolds || !all.creature.exists(c, !c.defeated && enemies(b, c))))"
+            do:
+              - set: { beast.ordered: false }
       - if: >-
           actor.raisedBy.size() > 0 && (!actor.raisedBy[0].caster.able
-            || (actor.raisedBy[0].spell.commandCosts && !actor.raisedBy[0].kept))
+            || (actor.raisedBy[0].spell.commandCosts && !actor.ordered))
         then:
           - set: { actor.dodging: true, actor.action: 0, actor.bonus: 0 }
   - on: turn.end
@@ -347,18 +353,21 @@ intents:
         with: { who: actor }
 
   command:
-    doc: Command a creature it summoned, which takes a Bonus Action where the spell says so.
+    doc: Take a Bonus Action to command every creature it has from one spell, over all its castings, that is near enough to hear.
     actor: creature
     params:
-      which: { type: string, in: "reports.servants.map(r, r.key)" }
+      which: { type: string, in: "reports.servants.filter(r, r.fields.hears && !reports.servants.exists(o, o.key < r.key && o.fields.hears && o.fields.spell == r.fields.spell)).map(r, r.key)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - call: takeBonus
         with: { who: actor }
       - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        in: "all.ongoing.filter(w, w.caster == actor && all.ongoing.exists(o, o.id == which && o.spell.id == w.spell.id))"
         do:
-          - set: { work.kept: true }
+          - each: beast
+            in: "work.raises.filter(b, !b.defeated && (work.spell.commandFeet == 0 || atFeet(actor, b, work.spell.commandFeet)))"
+            do:
+              - set: { beast.ordered: true }
       - call: refresh
         with: { who: actor }
 
@@ -400,10 +409,10 @@ reports:
   shapes:
     recall: false
     fields: { creature: string, forms: "list<string>" }
-  # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id.
+  # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id, and whether any it brought `hears`.
   servants:
     recall: false
-    fields: { spell: string }
+    fields: { spell: string, hears: bool }
 
 procedures:
   summon:

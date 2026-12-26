@@ -11,7 +11,7 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true, instant: true }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, commandFeet: 120, orderHolds: true, outlives: true, instant: true }
     links:
       - { rel: calls, to: ghoul-stats }
       - { rel: calls, to: ghast-stats }
@@ -205,19 +205,19 @@ entries:
   eyebite-asleep:
     kind: spell
     fields:
-      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, slumber: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, slumber: true, endsOn: [anyDamage, shaken], onCaster: true, concentration: true, lasts: 60 }
   eyebite-panicked:
     kind: spell
     fields:
-      { name: Eyebite (panicked), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: frightened, compels: away, concentration: true, lasts: 60 }
+      { name: Eyebite (panicked), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: frightened, compels: away, onCaster: true, concentration: true, lasts: 60 }
   eyebite-sickened:
     kind: spell
     fields:
-      { name: Eyebite (sickened), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: poisoned, concentration: true, lasts: 60 }
+      { name: Eyebite (sickened), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: poisoned, onCaster: true, concentration: true, lasts: 60 }
   eyebite:
     kind: spell
     fields:
-      { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], concentration: true, lasts: 60 }
+      { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], onCaster: true, concentration: true, lasts: 60 }
     links:
       - { rel: forms, to: eyebite-asleep }
       - { rel: forms, to: eyebite-panicked }
@@ -265,7 +265,7 @@ entries:
   find-the-path:
     kind: spell
     fields:
-      { classes: [bard, cleric, druid], name: Find the Path, level: 6, school: divination, form: special, reach: self, material: true, castSeconds: 60, concentration: true, lasts: 86400 }
+      { classes: [bard, cleric, druid], name: Find the Path, level: 6, school: divination, form: special, reach: self, material: true, component: true, castSeconds: 60, concentration: true, lasts: 86400 }
   find-traps:
     kind: spell
     fields:
@@ -302,7 +302,7 @@ entries:
   flaming-sphere:
     kind: spell
     fields:
-      { classes: [druid, sorcerer, wizard], name: Flaming Sphere, level: 2, school: conjuration, form: area, shape: sphere, size: 5, range: 60, material: true, onAppear: false, triggers: [endTurn], save: dex, dice: 2, die: 6, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
+      { classes: [druid, sorcerer, wizard], name: Flaming Sphere, level: 2, school: conjuration, form: area, shape: sphere, size: 5, bulk: 1, grounded: true, range: 60, material: true, onAppear: false, triggers: [endTurn], save: dex, dice: 2, die: 6, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
   flesh-to-stone:
     kind: spell
     fields:
@@ -369,7 +369,7 @@ entries:
   familiar-cat:
     kind: statBlock
     fields:
-      { name: Cat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60, skills: [perception, stealth] }
+      { name: Cat, size: tiny, creatureType: beast, cr: "0", hitDice: 1, ac: 12, speed: 40, ability: { str: 3, dex: 15, con: 10, int: 3, wis: 12, cha: 7 }, climb: 40, darkvision: 60, saves: [dex], skills: [perception, stealth], longLeap: 15, highLeap: 5 }
     links:
       - { rel: strikes, to: familiar-cat-scratch }
   familiar-frog-bite:

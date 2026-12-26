@@ -23,7 +23,8 @@ kinds:
       extraDice: { type: int, default: 0, public: true, doc: "While it lasts, the caster's hits on its target deal this many dice more." }
       extraDie: { type: int, default: 6, public: true }
       extraType: { type: damageType, default: force, public: true }
-      movesMark: { type: bool, default: false, public: true, doc: "When the marked creature drops, a Bonus Action moves the mark to another." }
+      movesMark: { type: bool, default: false, public: true, doc: "When the marked creature drops, a Bonus Action moves the mark to another its caster sees in range." }
+      movesLater: { type: bool, default: false, public: true, doc: "The Bonus Action that moves its mark is one of a later turn than the one the creature dropped on." }
       meleeRider: { type: bool, default: true, public: true, doc: "A `rider` follows a melee hit only, or else a ranged one too." }
       fickle: { type: bool, default: false, public: true, doc: "Each casting after the first before a Long Rest has a further 25% chance of no answer." }
       seeks: { type: string, default: "", public: true, doc: "A `locate` spell finds creatures of this kind, or the one named where empty." }
@@ -36,6 +37,7 @@ kinds:
       extraDie: { type: int, default: 6 }
       extraType: { type: damageType, default: force }
       movesMark: { type: bool, default: false }
+      waits: { type: bool, default: false, carry: true, doc: Its mark can't be moved until its caster's next turn. }
       veils: { type: bool, default: false, doc: "What it is on can't be targeted or found by Divination." }
 
   creature:
@@ -50,9 +52,9 @@ signals:
     doc: A spell cast on a hit has done its damage to the creature hit, before it leaves its lasting effect.
 
 reports:
-  # A mark of its own whose creature dropped, which it may move.
+  # A mark of its own whose creature dropped, which it may move to one it sees within `feet`.
   looseMark:
-    fields: { loose: bool }
+    fields: { loose: bool, feet: int }
   # The direction and distance to what a creature sought.
   bearing:
     fields: { of: string, x: int, y: int, z: int, feet: int }
@@ -166,7 +168,20 @@ reactions:
         in: "target.effects.filter(e, e.extraDice > 0 && e.movesMark)"
         do:
           - unlink: { rel: affects, from: mark, to: target }
-          - observe: { to: mark.source, report: looseMark, key: mark.id, with: { loose: true } }
+          - if: "mark.source.acting && all.spell.exists(s, s.id == mark.spell && s.movesLater)"
+            then:
+              - set: { mark.waits: true }
+            else:
+              - observe: { to: mark.source, report: looseMark, key: mark.id, with: { loose: true, feet: "all.spell.filter(s, s.id == mark.spell)[0].range" } }
+  - on: turn.start
+    doc: A mark that had to wait for a later turn may be moved.
+    when: "game.ongoings > 0"
+    do:
+      - each: mark
+        in: "all.effect.filter(e, e.waits && e.source == actor)"
+        do:
+          - set: { mark.waits: false }
+          - observe: { to: actor, report: looseMark, key: mark.id, with: { loose: true, feet: "all.spell.filter(s, s.id == mark.spell)[0].range" } }
 
   - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
@@ -331,17 +346,20 @@ intents:
         with: { who: actor }
 
   moveMark:
-    doc: Move a mark whose creature dropped to 0 Hit Points onto another, as a Bonus Action.
+    doc: Move a mark whose creature dropped to 0 Hit Points onto another it sees within the spell's range, as a Bonus Action.
     actor: creature
     params:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)"
+        in: >-
+          cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && !c.fields.down && c.key != reports.known[0].fields.self
+            && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= ([0] + reports.looseMark.map(m, m.fields.feet)).max()
+            && clearLine(me.pos, me.takes, c.fields.pos, c.fields.takes)).map(c, c.key))
     gate: "reports.looseMark.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
     effects:
       - each: mark
-        in: "all.effect.filter(e, e.source == actor && e.movesMark && !all.creature.exists(c, c.effects.exists(x, x == e)))"
+        in: "all.effect.filter(e, e.source == actor && e.movesMark && !e.waits && !all.creature.exists(c, c.effects.exists(x, x == e)))"
         do:
           - each: foe
             in: "targets(target)"

@@ -101,6 +101,23 @@ describe('Passwall', () => {
 });
 
 describe('Plant Growth', () => {
+  it('is instantaneous, so nothing dispels it', () => {
+    const match = scene(['plant-growth', 'dispel-magic']);
+    act(match, 'a', 'castAt', { spell: 'plant-growth', mark: 'a' });
+    act(match, 'a', 'finishGrowth');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'castDispelArea', { spell: 'dispel-magic', at: cell(4) });
+    expect(ask(match, 'cellAt(cell(4, 2, 0)).drag')).toBe(3);
+  });
+
+  it('slows no one that flies over it', () => {
+    const match = scene(['plant-growth']);
+    act(match, 'a', 'castAt', { spell: 'plant-growth', mark: 'a' });
+    act(match, 'a', 'finishGrowth');
+    expect([ask(match, 'cellAt(cell(4, 2, 0)).drag'), ask(match, 'cellAt(cell(4, 2, 1)).drag')]).toEqual([3, 0]);
+  });
+
   it('makes each foot cost 4, with patches left out', () => {
     const match = scene(['plant-growth']);
     act(match, 'a', 'castAt', { spell: 'plant-growth', mark: 'a' });
@@ -311,6 +328,22 @@ describe('Reverse Gravity', () => {
     expect(value(match, 'b', 'pos').z).toBeGreaterThan(0);
   });
 
+  it('takes up one that comes into it later, and lets down one that leaves', () => {
+    const match = scene(['reverse-gravity'], [1], { space: { width: 30, height: 5, levels: 8 } }, { at: [14, 2], fields: { flySpeed: 30 } });
+    act(match, 'a', 'castAtPoint', { spell: 'reverse-gravity', at: cell(1) });
+    act(match, 'a', 'endTurn');
+    expect(value(match, 'b', 'pos').z).toBe(0);
+    for (const x of [13, 12, 11]) act(match, 'b', 'move', { mode: 'walk', to: cell(x) });
+    expect(value(match, 'b', 'pos')).toEqual(cell(11, 2, 7));
+    act(match, 'b', 'move', { mode: 'fly', to: cell(12, 2, 7) });
+    expect(value(match, 'b', 'effects.size()')).toBe(0);
+  });
+
+  it('hurts no one against the open sky', () => {
+    const match = cast([1, 1, 1, 1]);
+    expect(value(match, 'b', 'hp')).toBe(value(match, 'b', 'hpMax'));
+  });
+
   it('drops everything when it ends', () => {
     const match = cast(Array(10).fill(1));
     rule(match, 'a', 'advanceTime', { seconds: 60 });
@@ -318,10 +351,27 @@ describe('Reverse Gravity', () => {
   });
 
   it('lets one that can grab something fixed hold on with a Dexterity save', () => {
-    const match = scene(['reverse-gravity'], [1, 1, 20, 20], { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 4, rows: [['.......#...', '...........', '...........']] } }, { at: [6, 0] });
+    const match = scene(['reverse-gravity'], [1, 20], { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 4, rows: [['.......#...', '...........', '...........']] } }, { at: [6, 0] });
 
     act(match, 'a', 'castAt', { spell: 'reverse-gravity', mark: 'a' });
     expect(value(match, 'b', 'pos').z).toBe(0);
+  });
+
+  it('takes up one that held on, once it goes where nothing fixed is in reach', () => {
+    const match = scene(['reverse-gravity'], [1, 20], { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 4, rows: [['.......#...', '...........', '...........', '...........']] } }, { at: [6, 0] });
+    act(match, 'a', 'castAt', { spell: 'reverse-gravity', mark: 'a' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(6, 1) });
+    expect(value(match, 'b', 'pos').z).toBe(0);
+    act(match, 'b', 'move', { mode: 'walk', to: cell(5, 2) });
+    expect(value(match, 'b', 'pos')).toEqual(cell(5, 2, 3));
+  });
+
+  it('is stopped by force above', () => {
+    const rows = Array(5).fill('..........');
+    const match = scene(['reverse-gravity'], [20, 1, 20, 1, 3], { space: { legend: { '.': {}, '=': { barrier: true } }, levels: 5, rows: [rows, rows, rows, Array(5).fill('=========='), rows] } });
+    act(match, 'a', 'castAt', { spell: 'reverse-gravity', mark: 'a' });
+    expect([value(match, 'b', 'pos').z, value(match, 'b', 'hpMax') - value(match, 'b', 'hp') > 0]).toEqual([2, true]);
   });
 
   it('has one that strikes a ceiling take damage as from a fall', () => {

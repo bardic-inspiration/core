@@ -144,11 +144,11 @@ reactions:
         then:
           - let: { barred: true }
   - on: attack.prepare
-    doc: Nothing reaches through the barrier with a weapon that has no Reach.
+    doc: "Nothing reaches through the barrier but with a Reach weapon. A ranged one and a spell go through."
     when: "game.bars > 0 && !ranged && !magical && !(attacker.magicType in ['construct', 'undead'])"
     do:
       - if: >-
-          feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 5 && all.ongoing.exists(w, w.placed && w.spell.barsLiving
+          !attacker.held.exists(w, w.id == using && 'reach' in w.properties) && all.ongoing.exists(w, w.placed && w.spell.barsLiving
             && takesIn(w, target) != takesIn(w, attacker))
         then:
           - let: { lost: true }
@@ -229,6 +229,9 @@ reactions:
     when: "spell.noReturn.size() > 0"
     do:
       - set: { work.s1Begun: "game.time" }
+  - on: spell.parted
+    do:
+      - set: { part.s1Begun: work.s1Begun }
   - on: spell.ended
     doc: One of another plane, sent away for the full minute, stays there. It runs after `senses` has brought it back.
     when: "spell.noReturn.size() > 0 && game.time - work.s1Begun >= 60"

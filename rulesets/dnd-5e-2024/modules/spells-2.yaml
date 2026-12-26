@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-2, title: "Spells, Create or Destroy Water to Gaseous Form" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses, spells-3]
 
 enums:
   spellForm: [kindle, door, firestorm, dispel, feather, resize]
@@ -35,6 +35,7 @@ kinds:
       pacifist: { sources: { spells2: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id in ['gaseous-form', 'find-familiar']))" } }
       flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
       sharesSpace: { sources: { mist: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
+      unslowed: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.suppressedFor == 0 && e.gives.exists(s, s.id == 'freedom-of-movement'))" } }
       curSwim: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'freedom-of-movement')) ? self.curSpeed : 0" } }
       resisting: { sources: { spirit: "self.effects.size() > 0 && self.effects.exists(e, e.shared == string(t))" } }
       hpBoost:
@@ -56,6 +57,7 @@ kinds:
       beadDice: { type: int, default: 0, carry: true, doc: "Dice a Delayed Blast Fireball's bead has gained." }
       globe: { type: bool, default: false, doc: "A frozen globe held in the hand." }
       thrown: { type: bool, default: false, carry: true }
+      falling: { type: list<string>, default: [], carry: true, doc: Ids of the creatures whose fall it slows. }
       fissured: { type: bool, default: false, carry: true }
       wasSize: { type: size, default: medium }
       kindred: { type: creatureType, default: fey, carry: true, doc: The type a familiar is to have. }
@@ -65,6 +67,10 @@ relations:
   resizes: { from: ongoing, to: thing, inverse: resizedBy, carry: true }
 
 reports:
+  # The magical effects at the cell Dispel Magic is cast on, of which its caster chooses one, keyed by the casting's id.
+  dispellable:
+    recall: false
+    fields: { spell: string, at: cell }
   # What a detecting spell senses, keyed by a creature's id, or by what was sensed.
   sensed:
     recall: false
@@ -96,6 +102,14 @@ reports:
   # What Find Traps tells: what kind of danger is in sight, not where.
   danger:
     fields: { kind: string }
+  # The Cubes of a Fire Storm placed so far, told to its caster as it places the next.
+  stormed:
+    recall: false
+    fields: { cubes: list<cell> }
+  # Where a Flaming Sphere of its own is, keyed by the casting's id.
+  flames:
+    recall: false
+    fields: { at: cell }
   # Told to a creature whose mind is being probed.
   probed:
     fields: { by: string }
@@ -133,6 +147,42 @@ functions:
     params: { who: creature, ids: "list<string>" }
     type: bool
     value: "who.effects.size() > 0 && who.effects.exists(e, e.gives.exists(s, s.id in ids))"
+  lightMeets:
+    doc: Whether the light a casting sheds, over an area, from points, from an object or from who bears it, falls on any of some cells.
+    params: { work: ongoing, cells: list<cell> }
+    type: bool
+    value: >-
+      (work.placed && (work.spell.illumines || work.spell.dims) && zoneCells(work).exists(p, p in cells))
+        || work.lights.exists(g, cells.exists(p, distance(g.pos, p) <= g.reach && lineOfSight(g.pos, p)))
+        || (work.spell.lightsThing && all.glow.exists(g, g.item == work.thing && cells.exists(p, distance(g.pos, p) <= g.reach && lineOfSight(g.pos, p))))
+        || ((work.spell.sheds > 0 || work.spell.shedsDim > 0) && work.upholds.exists(e, e.suppressedFor == 0 && e.affects.exists(c,
+          cells.exists(p, feetBetween(c.pos, c.takes, p, 1) <= work.spell.sheds + work.spell.shedsDim && lineOfSight(c.pos, p)))))
+  bornBy:
+    doc: Whether a casting is on its caster, whomever it affects besides, as an aura or the eyes of Eyebite are.
+    params: { work: ongoing }
+    type: bool
+    value: "work.spell.onCaster || work.spell.follows"
+  isUnder:
+    doc: Whether a creature is under a casting, which holds up an effect on it, shaped it, brought it, slows its fall or is on it as its caster.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: >-
+      work.upholds.exists(e, e.affects.exists(c, c == who)) || work.raises.exists(b, b == who) || who.id in work.falling
+        || work.changes.exists(f, who.wears.exists(x, x == f)) || (bornBy(work) && work.caster == who)
+  spellAt:
+    doc: Whether a casting's effect, or the object it is on or conjured, is at a cell.
+    params: { work: ongoing, at: cell }
+    type: bool
+    value: >-
+      (work.placed && zoneHolds(work, work.origin, work.aim, at, 1)) || work.lights.exists(g, g.pos == at)
+        || ((work.spell.atThing || work.stands) && work.aim == at)
+        || (work.thing != '' && (all.thing.exists(t, t.id == work.thing && at in t.lies)
+          || all.creature.exists(c, overlaps(c.pos, c.takes, at, 1) && c.holds.exists(i, i.id == work.thing))))
+  cubesBeside:
+    doc: The 10-foot Cubes that share a face with one, by the cell each is named by.
+    params: { c: cell }
+    type: list<cell>
+    value: "[c.offset(2, 0, 0), c.offset(-2, 0, 0), c.offset(0, 2, 0), c.offset(0, -2, 0), c.offset(0, 0, 2), c.offset(0, 0, -2)]"
   ringCells:
     doc: The cells one cell thick around a cube of `n` cells on a side whose lowest corner is `at`, over and under it too.
     params: { at: cell, n: int }
@@ -148,6 +198,65 @@ functions:
     value: "within(p, at, n)"
 
 procedures:
+  putOut:
+    doc: Water puts out a creature's fire, and the open flames it carries.
+    params: { who: creature }
+    do:
+      - call: douse
+        with: { creature: who }
+      - each: flame
+        in: "who.holds.filter(i, i.lit && !i.enclosed)"
+        do:
+          - set: { flame.lit: false }
+
+  putOutIn:
+    doc: A lasting area that `douses` puts out the open flames in it.
+    params: { work: ongoing }
+    do:
+      - each: wet
+        in: "all.creature.filter(c, takesIn(work, c))"
+        do:
+          - call: putOut
+            with: { who: wet }
+      - each: ember
+        in: "all.thing.filter(t, t.burning && t.lies.exists(p, zoneHolds(work, work.origin, work.aim, p, 1)))"
+        do:
+          - set: { ember.burning: false }
+
+  catchFalling:
+    doc: >-
+      Feather Fall takes the creatures its caster chooses of those that are falling as it is cast, `first` and up to four
+      more, and is over if there are none.
+    params: { mage: creature, first: "list<string>" }
+    do:
+      - let: { chosen: first }
+      - each: other
+        in: >-
+          all.creature.filter(c, !(c.id in first) && !c.defeated && c.plane == mage.plane && (!c.heldUp || c.drifting) && atFeet(c, mage, 60)
+            && (c.id == mage.id || recallOf(mage).contact.exists(k, k.key == c.id)))
+        do:
+          - if: "chosen.size() < 5"
+            then:
+              - observe: { to: mage, report: aiming, key: "'aiming'", with: { spell: "'feather-fall'", chosen: "[other.id]", distinct: true } }
+              - prompt:
+                  agent: mage
+                  offer: [include]
+                  as: { take: yes }
+                  default: { yes: false }
+              - withdraw: { to: mage, report: aiming, key: "'aiming'" }
+              - if: take
+                then:
+                  - let: { chosen: "chosen + [other.id]" }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.caster == mage && w.falling.size() == 0)"
+        do:
+          - if: "chosen.size() > 0"
+            then:
+              - set: { work.falling: chosen }
+            else:
+              - call: endSpell
+                with: { work: work }
+
   lingeringSave:
     doc: A save a spell forces once its casting is over, against the DC it was cast with.
     params: { work: ongoing, target: creature, ability: ability }
@@ -211,21 +320,81 @@ procedures:
         with: { who: who }
 
   dispelOne:
-    doc: One ongoing spell that Dispel Magic meets, at the slot's level or by a check against 10 plus its level.
-    params: { caster: creature, work: ongoing, level: int }
+    doc: >-
+      One ongoing spell that Dispel Magic meets, at the slot's level or by a check against 10 plus its level. It ends for
+      the creature whose id is `on` alone, or as a whole where that is ''.
+    params: { caster: creature, work: ongoing, level: int, on: string }
     do:
-      - if: "work.level <= max(3, level)"
+      - let: { ends: "work.level <= max(3, level)" }
+      - if: "!ends"
+        then:
+          - call: abilityTest
+            with: { creature: caster, ability: caster.ownCastingAbility, skills: "[]", dc: 10 + work.level, advantage: false, disadvantage: false }
+            as: { ended: success }
+          - let: { ends: ended }
+      - if: "ends && on == ''"
         then:
           - call: dispelWork
             with: { work: work }
         else:
-          - call: abilityTest
-            with: { creature: caster, ability: caster.ownCastingAbility, skills: "[]", dc: 10 + work.level, advantage: false, disadvantage: false }
-            as: { ended: success }
-          - if: ended
+          - each: who
+            in: "all.creature.filter(c, c.id == on && ends)"
+            do:
+              # The check may have ended it by itself.
+              - each: still
+                in: "[work]"
+                do:
+                  - call: endFor
+                    with: { work: still, who: who }
+
+  endFor:
+    doc: >-
+      Ends a casting for one creature, and as a whole when it is on no one else. What it was doing to that creature is
+      made a casting of its own (`spell.parted`) and ended, so that it ends as any spell does.
+    params: { work: ongoing, who: creature }
+    do:
+      - if: "dispellable(work)"
+        then:
+          - if: >-
+              (bornBy(work) && work.caster == who)
+                || (!work.placed && !bornBy(work) && !all.creature.exists(c, c.id != who.id && isUnder(work, c)))
             then:
               - call: dispelWork
                 with: { work: work }
+            else:
+              - create:
+                  kind: ongoing
+                  as: part
+                  fields:
+                    spell: work.spell
+                    caster: work.caster
+                    level: work.level
+                    left: work.left
+                    castDc: work.castDc
+                    castAttack: work.castAttack
+                    castMod: work.castMod
+                    castTier: work.castTier
+                    castFrom: work.castFrom
+                    damageType: work.damageType
+              - set: { game.ongoings: "game.ongoings + 1" }
+              - each: mark
+                in: "work.upholds.filter(e, e.affects.exists(c, c == who))"
+                do:
+                  - unlink: { rel: upholds, from: work, to: mark }
+                  - link: { rel: upholds, from: part, to: mark }
+              - each: worn
+                in: "work.changes.filter(f, who.wears.exists(x, x == f))"
+                do:
+                  - unlink: { rel: changes, from: work, to: worn }
+                  - link: { rel: changes, from: part, to: worn }
+              - if: "work.raises.exists(b, b == who)"
+                then:
+                  - unlink: { rel: raises, from: work, to: who }
+                  - link: { rel: raises, from: part, to: who }
+              - emit: spell.parted
+                with: { work: work, part: part, who: who }
+              - call: endSpell
+                with: { work: part }
 
   dance:
     doc: Puts down the lights of Dancing Lights, up to four, each within 20 feet of another.
@@ -269,6 +438,39 @@ procedures:
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
 
+  singe:
+    doc: Fire touches a cell, and what lies there and is flammable burns.
+    params: { at: cell }
+    do:
+      - each: thing
+        in: "all.thing.filter(t, t.flammable && !t.held && !t.burning && at in t.lies)"
+        do:
+          - set: { thing.burning: true }
+
+  contendLights:
+    doc: >-
+      Darkness ends the light of a spell of level 2 or lower that its area meets, and Daylight magical darkness from one of
+      level 3 or lower, for as long as they last.
+    do:
+      - each: dark
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'darkness')"
+        do:
+          - let: { mine: zoneCells(dark) }
+          - each: other
+            in: "all.ongoing.filter(w, w.id != dark.id && w.level <= 2 && !w.casting && lightMeets(w, mine))"
+            do:
+              - call: dispelWork
+                with: { work: other }
+      - each: sun
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'daylight')"
+        do:
+          - let: { mine: zoneCells(sun) }
+          - each: other
+            in: "all.ongoing.filter(w, w.placed && w.spell.gloom && w.level <= 3 && zoneCells(w).exists(p, p in mine))"
+            do:
+              - call: dispelWork
+                with: { work: other }
+
 reactions:
   # ---- Water ------------------------------------------------------------------------------------------------
   - on: spell.swept
@@ -278,8 +480,8 @@ reactions:
       - each: wet
         in: "all.creature.filter(c, catches(spell.shape, origin, aim, size, extra, c.pos, c.takes))"
         do:
-          - call: douse
-            with: { creature: wet }
+          - call: putOut
+            with: { who: wet }
       - each: ember
         in: "all.thing.filter(t, t.burning && t.lies.exists(p, catches(spell.shape, origin, aim, size, extra, p, 1)))"
         do:
@@ -288,6 +490,32 @@ reactions:
         in: "all.ongoing.filter(w, w.placed && w.spell.disperses && catches(spell.shape, origin, aim, size, extra, w.aim, 1))"
         do:
           - call: endSpell
+            with: { work: work }
+
+  # What lies in sleet or comes into it is soaked, whether its flame was there first or not.
+  - on: spell.placed
+    when: "spell.douses"
+    do:
+      - call: putOutIn
+        with: { work: work }
+  - on: spell.shifted
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.douses"
+    do:
+      - call: putOutIn
+        with: { work: work }
+  - on: creature.entered
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.placed && w.spell.douses && takesIn(w, creature))"
+    do:
+      - call: putOut
+        with: { who: creature }
+  - on: turn.end
+    doc: A flame lit in it since is out by the end of the turn.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.douses)"
+        do:
+          - call: putOutIn
             with: { work: work }
 
   # ---- Creation ----------------------------------------------------------------------------------------------
@@ -311,33 +539,68 @@ reactions:
         do:
           - destroy: light
   - on: spell.placed
-    doc: Darkness ends light from a spell of level 2 or lower that it overlaps.
-    when: "spell.id == 'darkness'"
-    do:
-      - let: { mine: "zoneCells(work)" }
-      - each: other
-        in: >-
-          all.ongoing.filter(w, w.id != work.id && w.level <= 2 && !w.casting && (w.spell.illumines || w.spell.sheds > 0 || w.spell.shedsDim > 0 || w.lights.size() > 0)
-            && ((w.placed && zoneCells(w).exists(p, p in mine)) || w.lights.exists(g, g.pos in mine)
-              || w.upholds.exists(e, e.affects.exists(c, c.pos in mine))))
-        do:
-          - call: dispelWork
-            with: { work: other }
-  - on: spell.placed
-    doc: Daylight's sunlight ends darkness from a spell of level 3 or lower that it overlaps, and sheds Dim Light beyond.
+    doc: Daylight sheds Dim Light beyond its sunlight.
     when: "spell.id == 'daylight'"
     do:
-      - let: { mine: "zoneCells(work)" }
-      - each: other
-        in: "all.ongoing.filter(w, w.placed && w.spell.gloom && w.level <= 3 && zoneCells(w).exists(p, p in mine))"
-        do:
-          - call: dispelWork
-            with: { work: other }
       - each: still
         in: "[work]"
         do:
           - create: { kind: glow, as: sun, fields: { pos: still.aim, bright: 60, reach: 120 } }
           - link: { rel: lights, from: still, to: sun }
+
+  # Whatever brings light and magical darkness together, whichever was there first, has one end the other.
+  - on: spell.placed
+    when: "game.glooms > 0 && (spell.gloom || spell.illumines || spell.dims)"
+    do:
+      - call: contendLights
+  - on: spell.shifted
+    when: "game.glooms > 0 && all.ongoing.exists(w, w.id == work.id) && (work.spell.gloom || work.spell.illumines || work.spell.dims)"
+    do:
+      - call: contendLights
+  - on: light.shed
+    when: "game.glooms > 0"
+    do:
+      - call: contendLights
+  - on: spell.aimed
+    when: "game.glooms > 0 && hit && (spell.sheds > 0 || spell.shedsDim > 0)"
+    do:
+      - call: contendLights
+  - on: creature.entered
+    when: "game.glooms > 0 && creature.effects.size() > 0 && creature.boons.exists(b, b.sheds > 0 || b.shedsDim > 0)"
+    do:
+      - call: contendLights
+
+  # ---- Flaming Sphere -----------------------------------------------------------------------------------------------
+  - on: spell.placed
+    doc: It sheds light, and sets alight what it touches.
+    when: "spell.id == 'flaming-sphere'"
+    do:
+      - create: { kind: glow, as: fire, fields: { pos: work.aim, bright: 20, reach: 40 } }
+      - link: { rel: lights, from: work, to: fire }
+      - call: singe
+        with: { at: work.aim }
+      - emit: light.shed
+        with: { work: work }
+  - on: spell.shifted
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'flaming-sphere'"
+    do:
+      - each: fire
+        in: work.lights
+        do:
+          - set: { fire.pos: work.aim }
+      - emit: light.shed
+        with: { work: work }
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.id == 'flaming-sphere')"
+        do:
+          - observe: { to: who, report: flames, key: work.id, with: { at: work.aim } }
+  - on: spell.ended
+    when: "spell.id == 'flaming-sphere'"
+    do:
+      - withdraw: { to: caster, report: flames, key: work.id }
 
   # ---- Death Ward ---------------------------------------------------------------------------------------------
   - on: hp.dropping
@@ -390,7 +653,7 @@ reactions:
               - if: "!shut"
                 then:
                   - call: strikeSave
-                    with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
+                    with: { caster: caster, spell: burst, level: work.level, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
           - set: { game.leftBehind: false }
           - emit: spell.swept
             with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
@@ -823,16 +1086,12 @@ reactions:
   - on: creature.falling
     when: "!slowed"
     do:
-      - each: work
-        in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.upholds.size() + w.spared.size() < 5 && atFeet(w.caster, who, 60))"
-        do:
-          - if: "!slowed"
-            then:
-              - set: { work.spared: "work.spared + [who.id]" }
-              - let: { slowed: true }
+      - if: "game.ongoings > 0 && all.ongoing.exists(w, who.id in w.falling)"
+        then:
+          - let: { slowed: true }
       - each: mage
         in: >-
-          all.creature.filter(c, !slowed && c.able && c.reaction > 0 && (c.id == who.id || atFeet(c, who, 60)) && c.prepared.size() > 0
+          all.creature.filter(c, !slowed && c.able && c.reaction > 0 && (c.id == who.id || (atFeet(c, who, 60) && sees(c, who))) && c.prepared.size() > 0
             && c.prepared.exists(s, s.form == 'feather' && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0))
         do:
@@ -850,10 +1109,35 @@ reactions:
               - if: soft
                 then:
                   - let: { slowed: true }
-                  - each: work
-                    in: "all.ongoing.filter(w, w.spell.id == 'feather-fall' && w.caster == mage)"
-                    do:
-                      - set: { work.spared: "work.spared + [who.id]" }
+                  - call: catchFalling
+                    with: { mage: mage, first: "[who.id]" }
+  - on: creature.entered
+    doc: The spell ends for one that lands.
+    when: "game.ongoings > 0 && !creature.drifting"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, creature.id in w.falling)"
+        do:
+          - set: { work.falling: "work.falling.filter(i, i != creature.id)" }
+          - if: "work.falling.size() == 0"
+            then:
+              - call: endSpell
+                with: { work: work }
+  - on: spell.parted
+    when: "who.id in work.falling"
+    do:
+      - set: { work.falling: "work.falling.filter(i, i != who.id)", part.falling: "[who.id]" }
+  - on: spell.ended
+    doc: One it still held falls the rest of the way.
+    when: "work.falling.size() > 0"
+    do:
+      - let: { held: work.falling }
+      - set: { work.falling: "held.filter(i, false)" }
+      - each: who
+        in: "all.creature.filter(c, c.id in held && c.drifting)"
+        do:
+          - set: { who.drifting: false }
+      - call: settle
 
   # ---- Fire Shield ----------------------------------------------------------------------------------------------
   - on: blow.landed
@@ -990,7 +1274,7 @@ reactions:
       - if: "granting(target, ['freedom-of-movement'])"
         then:
           - each: held
-            in: "target.effects.filter(e, e.condition == condition && e.gives.size() > 0)"
+            in: "target.effects.filter(e, e.condition == condition && e.magical)"
             do:
               - destroy: held
   - on: spell.aimed
@@ -1000,9 +1284,17 @@ reactions:
       - if: "granting(target, ['freedom-of-movement'])"
         then:
           - each: slowing
-            in: "target.effects.filter(e, e.gives.size() > 0 && (e.speedBonus < 0 || e.halvesSpeed || e.stops || e.gives.exists(s, s.speed < 0)))"
+            in: "target.effects.filter(e, e.magical && (e.speedBonus < 0 || e.halvesSpeed || e.stops || e.gives.exists(s, s.speed < 0)))"
             do:
               - destroy: slowing
+          # Cast on one that magic already holds, it frees it.
+          - if: "spell.id == 'freedom-of-movement'"
+            then:
+              - each: held
+                in: "target.effects.filter(e, e.magical && (e.condition in ['paralyzed', 'restrained'] || e.also in ['paralyzed', 'restrained']))"
+                do:
+                  - destroy: held
+              - call: lapse
 
   # ---- Freezing Sphere ----------------------------------------------------------------------------------------
   - on: spell.swept
@@ -1268,6 +1560,8 @@ intents:
                       - set: { light.pos: spot }
                     else:
                       - destroy: light
+              - emit: light.shed
+                with: { work: work }
           - call: refresh
             with: { who: actor }
 
@@ -1292,11 +1586,11 @@ intents:
           - set: { it.found: "it.found + [actor.id + ':aura']" }
   probeThoughts:
     doc: >-
-      With Detect Thoughts up, a Magic action probes a mind within 30 feet. On a failed Wisdom save the GM says what is
+      With Detect Thoughts up, a Magic action probes a mind within 30 feet that it sees or senses. On a failed Wisdom save the GM says what is
       there; on a success the spell ends. Either way it knows.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'detect-thoughts' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'detect-thoughts' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, (c.fields.seen || reports.sensed.exists(r, r.key == c.key && r.fields.what == 'thoughts')) && c.key != reports.known[0].fields.self && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'detect-thoughts' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1448,7 +1742,7 @@ intents:
     doc: A Magic action frees a creature within 5 feet from such creatures' charm or fear, and ends the spell.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1470,10 +1764,10 @@ intents:
       - call: refresh
         with: { who: actor }
   dismissOutsider:
-    doc: A Magic action sends such a creature within 5 feet home on a failed Charisma save, and ends the spell.
+    doc: A Magic action sends such a creature it sees within 5 feet home on a failed Charisma save, and ends the spell.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? reports.contact.map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what) ? cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.granted.exists(r, 'dispel-evil-and-good' in r.fields.what)"
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -1502,7 +1796,9 @@ intents:
 
   # ---- Dispel Magic -----------------------------------------------------------------------------------------
   castDispel:
-    doc: Cast Dispel Magic on a creature, ending the spells on it, among them one that summoned or shaped it.
+    doc: >-
+      Cast Dispel Magic on a creature, ending the spells on it, among them one that summoned or shaped it. A spell that is
+      on others too goes on for them.
     actor: creature
     params:
       spell:
@@ -1512,7 +1808,7 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
@@ -1539,18 +1835,18 @@ intents:
                 with: { caster: actor, spell: spell, level: slot, target: victim, only: true }
                 as: { held: stopped }
               - each: work
-                in: >-
-                  all.ongoing.filter(w, !held && !w.casting && (w.upholds.exists(e, e.affects.exists(c, c == victim)) || w.raises.exists(b, b == victim)
-                    || w.changes.exists(f, victim.wears.exists(x, x == f))))
+                in: "all.ongoing.filter(w, !held && !w.casting && isUnder(w, victim))"
                 do:
                   - call: dispelOne
-                    with: { caster: actor, work: work, level: slot }
+                    with: { caster: actor, work: work, level: slot, on: victim.id }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   castDispelArea:
-    doc: Cast Dispel Magic on a magical effect at a cell, such as a wall or a cloud.
+    doc: >-
+      Cast Dispel Magic on one magical effect or object at a cell, such as a wall, a cloud, a flame or a locked chest. Its
+      caster is asked which where there are several.
     actor: creature
     params:
       spell:
@@ -1560,14 +1856,14 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: askSpellPlace
-        with: { caster: actor, spell: spell, via: via, needs: "['sight']" }
+        with: { caster: actor, spell: spell, via: via, needs: "['face']" }
         as: { at: where, went: went }
       - if: went
         then:
@@ -1581,11 +1877,31 @@ intents:
             as: { works: works }
           - if: works
             then:
+              - let: { there: "all.ongoing.filter(w, !w.casting && spellAt(w, at))" }
+              # What its caster has not noticed is no choice of its own, and is met only where there is nothing else.
+              - let: { plain: "there.filter(w, !w.spell.hidden || allied(actor, w.caster))" }
+              - let: { met: "(plain.size() > 0 ? plain : there).map(w, w.thing != '' ? w.thing : w.id)" }
+              - let: { met: "range(met.size()).filter(i, !range(i).exists(j, met[j] == met[i])).map(i, met[i])" }
+              - let: { chosen: "met.size() > 0 ? met[0] : ''" }
+              - if: "plain.size() > 0 && met.size() > 1"
+                then:
+                  - each: work
+                    in: "plain.filter(w, w.thing == '')"
+                    do:
+                      - observe: { to: actor, report: dispellable, key: work.id, with: { spell: work.spell.id, at: work.aim } }
+                  - call: ask
+                    with: { who: actor, about: spell.id, options: met }
+                    as: { one: picked }
+                  - let: { chosen: one }
+                  - each: work
+                    in: "plain.filter(w, w.thing == '')"
+                    do:
+                      - withdraw: { to: actor, report: dispellable, key: work.id }
               - each: work
-                in: "all.ongoing.filter(w, !w.casting && w.placed && zoneHolds(w, w.origin, w.aim, at, 1))"
+                in: "all.ongoing.filter(w, !w.casting && (w.id == chosen || (w.thing != '' && w.thing == chosen)))"
                 do:
                   - call: dispelOne
-                    with: { caster: actor, work: work, level: slot }
+                    with: { caster: actor, work: work, level: slot, on: "''" }
           - call: finish
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh
@@ -1750,7 +2066,7 @@ intents:
   # ---- Enlarge/Reduce --------------------------------------------------------------------------------------
   castResize:
     doc: >-
-      Cast Enlarge/Reduce on a creature of either side. One that is not willing makes a Constitution save, and is
+      Cast Enlarge/Reduce on a creature it sees, of either side. One that is not willing makes a Constitution save, and is
       unaffected on a success.
     actor: creature
     params:
@@ -1766,7 +2082,7 @@ intents:
         type: slotPool
         in: "castPools(spell, via, slot)"
       option: { type: string, in: "spell.options" }
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
@@ -1905,12 +2221,12 @@ intents:
 
   # ---- Eyebite --------------------------------------------------------------------------------------------------
   gaze:
-    doc: With Eyebite up, a Magic action targets another creature within 60 feet with one of its effects.
+    doc: With Eyebite up, a Magic action targets another creature it sees within 60 feet with one of its effects.
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.spell.startsWith('eyebite-')).map(r, r.key)" }
       effect: { type: string, in: "['eyebite-asleep', 'eyebite-panicked', 'eyebite-sickened']" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.seen && c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         me.able && me.magic && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60 && clearLine(me.pos, me.takes, there.pos, there.takes)))
@@ -1937,7 +2253,7 @@ intents:
 
   # ---- Feather Fall -------------------------------------------------------------------------------------------
   castFeather:
-    doc: A Reaction as a creature within 60 feet falls slows it, and up to four more while the spell lasts.
+    doc: A Reaction as a creature it sees within 60 feet falls, or it does itself, slows that one and up to four more that are falling then.
     actor: creature
     returns: { caught: bool }
     params:
@@ -2006,15 +2322,15 @@ intents:
                 do:
                   - call: refresh
                     with: { who: actor }
-                  - observe: { to: actor, report: granted, key: "'storm'", with: { what: "cubes.map(c, string(c.x) + ',' + string(c.y))" } }
+                  - observe: { to: actor, report: stormed, key: "'storm'", with: { cubes: cubes } }
                   - prompt:
                       agent: actor
                       offer: [addCube, stopStorm]
                       as: { next: one, go: go }
                       default: { one: "at", go: false }
-                  - withdraw: { to: actor, report: granted, key: "'storm'" }
+                  - withdraw: { to: actor, report: stormed, key: "'storm'" }
                   - let: { more: go }
-                  - if: "go && !(next in cubes) && cubes.exists(c, abs(c.x - next.x) + abs(c.y - next.y) == 2 && (c.x == next.x || c.y == next.y))"
+                  - if: "go && !(next in cubes) && cubes.exists(c, next in cubesBeside(c))"
                     then:
                       - let: { cubes: "cubes + [next]" }
               - call: rollDamage
@@ -2029,7 +2345,7 @@ intents:
                   - if: "!shut"
                     then:
                       - call: strikeSave
-                        with: { caster: actor, spell: spell, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
+                        with: { caster: actor, spell: spell, level: slot, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
               - each: cube
                 in: cubes
                 do:
@@ -2047,9 +2363,9 @@ intents:
       at:
         type: cell
         in: >-
-          cel.bind(laid, reports.granted.filter(g, g.key == 'storm')[0].fields.what,
-            cellsWithin(reports.me[0].fields.pos, 200).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z && !(string(p.x) + ',' + string(p.y) in laid)
-              && [p.offset(2, 0, 0), p.offset(-2, 0, 0), p.offset(0, 2, 0), p.offset(0, -2, 0)].exists(q, string(q.x) + ',' + string(q.y) in laid)))
+          cel.bind(laid, reports.stormed[0].fields.cubes,
+            cel.bind(all_of, range(6 * laid.size()).map(i, cubesBeside(laid[floorDiv(i, 6)])[i % 6]),
+              range(all_of.size()).filter(i, inBounds(all_of[i]) && !(all_of[i] in laid) && !range(i).exists(j, all_of[j] == all_of[i])).map(i, all_of[i])))
     effects:
       - let: { one: at, go: true }
   stopStorm:
@@ -2192,39 +2508,42 @@ intents:
   # ---- Flaming Sphere ----------------------------------------------------------------------------------------
   rollFlames:
     doc: >-
-      A Bonus Action rolls the Flaming Sphere up to 30 feet. It crosses a barrier 5 feet tall and a pit, and stops at a
-      taller one. Rolling into a creature makes it save, and stops the sphere there.
+      A Bonus Action rolls the Flaming Sphere up to 30 feet along the ground, up and down with it. It crosses a barrier 5
+      feet tall and a pit, and stops at a taller one. Rolling into a creature makes it save, and stops the sphere there.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'flaming-sphere').map(r, r.key)" }
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 90).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z)" }
+      which: { type: string, in: "reports.flames.map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(s, reports.flames.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, p != s[0].fields.at && inBounds(p) && !solid(p) && rests(p, 1)))
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && distance(w.aim, to) <= 30)"
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
           - call: takeBonus
             with: { who: actor }
-          - let: { stop: work.aim, going: true, gap: 0 }
+          - let: { stop: work.aim, going: true, gap: 0, flat: "cell(to.x, to.y, work.aim.z)" }
           - each: p
-            in: "lineCells(work.aim, to).filter(x, x != work.aim && x != to) + (to == work.aim ? [] : [to])"
+            in: "lineCells(work.aim, flat).filter(x, x != work.aim && x != flat) + (flat == work.aim ? [] : [flat])"
             do:
-              - if: "going && filled(p) && filled(p.offset(0, 0, 1))"
-                then:
-                  - let: { going: false }
               - if: going
                 then:
-                  # It jumps a pit up to 10 feet wide, two cells, and falls short of a wider one.
-                  - let: { gap: "solid(p) || rests(p, 1) ? 0 : gap + 1" }
-                  - if: "gap > 2"
+                  # The ground there, no more than a step of 5 feet up or down from where it is.
+                  - let: { ground: "[0, 1, -1].map(d, cell(p.x, p.y, stop.z + d)).filter(c, inBounds(c) && !solid(c) && rests(c, 1))" }
+                  - if: "ground.size() > 0"
                     then:
-                      - let: { going: false }
-                  - if: "!solid(p) && rests(p, 1)"
-                    then:
-                      - let: { stop: p }
-                  - if: "all.creature.exists(c, !c.defeated && overlaps(p, 1, c.pos, c.takes))"
-                    then:
-                      - let: { going: false }
+                      - let: { stop: "ground[0]", gap: 0 }
+                      - call: singe
+                        with: { at: stop }
+                      - if: "all.creature.exists(c, !c.defeated && overlaps(stop, 1, c.pos, c.takes))"
+                        then:
+                          - let: { going: false }
+                    else:
+                      # It jumps a pit up to 10 feet wide, two cells, and falls short of a wider one.
+                      - let: { gap: "gap + 1", going: "gap <= 2 && !filled(cell(p.x, p.y, stop.z))" }
           - call: shiftArea
             with: { work: work, to: stop }
           - each: hit
@@ -2458,12 +2777,15 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "lowestOf(castLevels(spell, via))"
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)" }
-      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+      familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, takesSpell(spell, false, c.key, c.fields.side, true)).map(c, c.key)" }
+    gate: >-
+      cel.bind(pet, reports.contact.filter(c, c.key == familiar)[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, pet.pos, pet.takes) <= 100 && feetBetween(pet.pos, pet.takes, there.pos, there.takes) <= 5))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2479,11 +2801,15 @@ intents:
                 with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
                 with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-                as: { works: works }
+                as: { works: works, level: cast }
               - if: works
                 then:
+                  - call: choose
+                    with: { caster: actor, spell: spell }
+                    as: { form: picked }
                   - call: resolveSpell
-                    with: { caster: actor, spell: spell, level: slot, target: touched }
+                    with: { caster: actor, spell: form, level: level, target: touched }
+                  - call: lapse
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
