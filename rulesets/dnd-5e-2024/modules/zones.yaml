@@ -73,6 +73,9 @@ functions:
     value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || (work.spell.spotted && who.invisible)"
 
 signals:
+  spell.shifted:
+    params: { work: ongoing }
+    doc: A lasting area is in a new place, before it affects those it moved onto.
   spell.area:
     params: { work: ongoing, target: creature, when: areaWhen }
     doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
@@ -340,6 +343,8 @@ procedures:
         then:
           - set: { work.origin: to }
       - call: layArea
+        with: { work: work }
+      - emit: spell.shifted
         with: { work: work }
       - if: "'moved' in work.spell.triggers"
         then:

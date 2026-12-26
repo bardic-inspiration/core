@@ -1,0 +1,299 @@
+// What a 5e creature is told, and what it must not be (INV-6): two runs that differ in one hidden fact give its driver
+// the same request until the creature itself has found the fact out (docs/testing.md "Paired runs").
+
+import { describe, expect, it } from 'vitest';
+import type { Match } from '../src/index.ts';
+import { captureDecision, firstDifference } from './experience.ts';
+import { behaviorsFor, choose, read as readState, rollSaves } from './helpers.ts';
+import { registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+
+const spell = (id: string, more: Record<string, unknown> = {}) =>
+  ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'area', shape: 'cube', size: 15, range: 60, lasts: 600, onAppear: false, ...more } });
+/** Everything a request may tell of the spells is told in both runs, so the catalogue is the same. */
+const SPELLS = [
+  spell('image', { illusory: true }),
+  spell('nothing'),
+  spell('force', { form: 'wall', barrier: true, length: 25, tall: 10 }),
+  spell('air', { form: 'wall', length: 25, tall: 10 }),
+  spell('ward', { form: 'wall', seals: true, length: 25, tall: 10 }),
+  { id: 'no', kind: 'spell', fields: { name: 'no', level: 3, form: 'counter', range: 60, save: 'con', time: 'reaction' } },
+  { id: 'dart', kind: 'spell', fields: { name: 'dart', level: 0, form: 'save', range: 120, die: 6, dice: 1, save: 'con' } },
+];
+const read = (match: Match, path: string): any => readState(match.registry, match.scenario, match.state, path);
+const cell = (x: number, y = 2, z = 0) => ({ x, y, z });
+const act = (match: Match, seat: string, intent: string, params: Record<string, unknown> = {}) => {
+  match.advance();
+  rollSaves(match);
+  choose(match, seat, intent, params);
+  match.advance();
+  rollSaves(match);
+};
+/** What `b`'s driver is given now, when it is the one to decide. */
+const driver = (match: Match) => {
+  rollSaves(match);
+  expect(match.advance()!.agent).toBe('b');
+  return captureDecision(match);
+};
+const told = (match: Match, report: string): any[] => (match.request().reports as Record<string, any[]>)[report] ?? [];
+const offered = (match: Match, intent: string) => match.request().options.filter((option) => option.intent === intent);
+
+/** `a` in the west knows every spell, `b` stands in the east. */
+function pair(b: Partial<Who> = {}, a: Partial<Who> = {}, more: Table = {}): Match {
+  return table([
+    { id: 'a', side: 'red', at: [1, 2], knows: ['image', 'nothing', 'force', 'air', 'ward', 'dart'], ...a, fields: { castsAs: 9, ...a.fields } },
+    { id: 'b', side: 'blue', at: [9, 2], ...b },
+  ], { initiative: [20, 1], entities: SPELLS, ...more });
+}
+/** `a` raises a wall of `what` along x = 6 and ends its turn. */
+const wall = (match: Match, what: string, x = 6) => {
+  act(match, 'a', 'castWall', { spell: what, at: cell(x), up: 0 });
+  act(match, 'a', 'runWall', { run: 'south', side: 1 });
+  act(match, 'a', 'endTurn');
+  return match;
+};
+const FORCE = [0, 1, 2, 3, 4].flatMap((y) => [0, 1].map((z) => cell(6, y, z)));
+
+describe('an unseen wall', () => {
+  it('of force, or a ward against teleports, tells a driver nothing until its creature has met it', () => {
+    const none = driver(wall(pair(), 'air'));
+    for (const what of ['force', 'ward']) {
+      const match = wall(pair(), what);
+      expect(read(match, `cellAt(cell(6, 2, 0)).${what === 'force' ? 'barrier' : 'sealed'}`)).toBe(true);
+      expect(firstDifference([driver(match)], [none])).toBeNull();
+    }
+  });
+
+  it('stops a step, which costs the feet to it, and is told to whom it stopped as far as it was met', () => {
+    const match = wall(pair({ at: [7, 2] }), 'force');
+    expect(offered(match, 'move').some((o) => (o.params.to as any).x === 6)).toBe(true);
+    act(match, 'b', 'move', { mode: 'walk', to: cell(6) });
+    expect([value(match, 'b', 'pos.x'), value(match, 'b', 'movement')]).toEqual([7, 25]);
+    expect(told(match, 'force').map((r) => r.fields.cells)).toEqual([[cell(6)]]);
+    // It is still allowed to try again.
+    expect(offered(match, 'move').some((o) => (o.params.to as any).x === 6 && (o.params.to as any).y === 2)).toBe(true);
+  });
+
+  it('stops a step past its corner, and a creature two squares wide', () => {
+    const corner = wall(pair({ at: [7, 4] }), 'force');
+    expect(read(corner, 'walledStep(cell(7, 4, 0), cell(6, 3, 0), 1)')).toBe(true);
+    const big = wall(pair({ at: [8, 1], fields: { size: 'large' } }), 'force');
+    act(big, 'b', 'move', { mode: 'walk', to: cell(7, 1) });
+    expect(value(big, 'b', 'pos.x')).toBe(7);
+    act(big, 'b', 'move', { mode: 'walk', to: cell(6, 1) });
+    expect(value(big, 'b', 'pos.x')).toBe(7);
+    expect(told(big, 'force')[0].fields.cells).toHaveLength(4);
+  });
+
+  it('is told whole to its caster, and to one that sees the Invisible', () => {
+    const match = pair({ fields: { truesight: 60 } });
+    act(match, 'a', 'castWall', { spell: 'force', at: cell(6), up: 0 });
+    act(match, 'a', 'runWall', { run: 'south', side: 1 });
+    expect(told(match, 'force')[0].fields.cells).toHaveLength(FORCE.length);
+    act(match, 'a', 'endTurn');
+    driver(match);
+    expect(told(match, 'force')[0].fields.cells).toEqual(expect.arrayContaining(FORCE));
+  });
+
+  it('is felt to be gone from beside it, and not from afar', () => {
+    for (const [x, left] of [[7, 0], [12, 1]] as const) {
+      const match = wall(pair({ at: [7, 2] }), 'force');
+      act(match, 'b', 'move', { mode: 'walk', to: cell(6) });
+      if (x > 7) match.author('referee', [{ set: { id: 'b', field: 'pos', value: cell(x) } }] as never);
+      rule(match, 'a', 'dismiss', { which: read(match, 'all.ongoing[0].id') });
+      rule(match, 'b', 'dash');
+      expect(told(match, 'force')).toHaveLength(left);
+    }
+  });
+
+  it('stops an attack and a spell, whose attacker is told of it', () => {
+    const bow = wall(pair({ wields: ['bow'], fields: { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } } }), 'force');
+    act(bow, 'b', 'attack', { weapon: 'bow', target: 'a' });
+    expect(value(bow, 'a', 'hp')).toBe(22);
+    expect(told(bow, 'force').map((r) => r.fields.cells)).toEqual([[cell(6)]]);
+    const cast = wall(pair({ knows: ['dart'], fields: { castsAs: 9 } }), 'force');
+    act(cast, 'b', 'cast', { spell: 'dart', target: 'a' });
+    expect(value(cast, 'a', 'hp')).toBe(22);
+    expect([value(cast, 'b', 'action'), told(cast, 'force').length]).toEqual([0, 1]);
+  });
+
+  it('hides no one, as it is seen through', () => {
+    const match = wall(pair(), 'force');
+    driver(match);
+    expect(told(match, 'me')[0].fields.mayHide).toBe(false);
+  });
+});
+
+describe('an illusion', () => {
+  /** The cells of a 15-foot Cube around `x`, as objects that fill them. */
+  const crates = (cells: any[]) => cells.map((at, i) => ({ id: `crate-${i}`, kind: 'thing', fields: { name: 'crate', material: 'wood', size: 'medium', lies: [[at.x, at.y, at.z]] } }));
+  /** `a` casts at a place off the line between the two, along which `b` looks. */
+  const cast = (match: Match, what: string, at = cell(7, 4)) => {
+    rule(match, 'a', 'castAt', { spell: what, via: '', slot: 1, pool: 'slot', mark: 'a', at });
+    act(match, 'a', 'endTurn');
+    return match;
+  };
+  const where = (match: Match) => read(match, 'all.ongoing[0].imaged');
+
+  it('is told to one that sees it as something solid, as the real thing is', () => {
+    const fake = cast(pair(), 'image');
+    const cells = where(fake);
+    expect(cells.length).toBeGreaterThan(1);
+    const real = cast(pair({}, {}, { initiative: [20, 1], entities: [...SPELLS, ...crates(cells)] }), 'nothing');
+    const [left, right] = [driver(fake), driver(real)];
+    expect(told(fake, 'solid')).toHaveLength(1);
+    expect(told(fake, 'solid')).toEqual(told(real, 'solid'));
+    expect(firstDifference([left], [right])).toBeNull();
+  });
+
+  it('is told for what it is to its caster, to Truesight, and to one that has walked into it', () => {
+    const match = pair();
+    rule(match, 'a', 'castAt', { spell: 'image', via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(7, 4) });
+    expect([told(match, 'solid').length, told(match, 'figment').length]).toEqual([0, 1]);
+    const true_ = cast(pair({ fields: { truesight: 120 } }), 'image');
+    driver(true_);
+    expect([told(true_, 'solid').length, told(true_, 'figment').length]).toEqual([0, 1]);
+    const near = cast(pair(), 'image');
+    driver(near);
+    expect([told(near, 'solid').length, told(near, 'figment').length]).toEqual([1, 0]);
+    act(near, 'b', 'move', { mode: 'walk', to: cell(8, 3) });
+    expect(value(near, 'b', 'pos.x')).toBe(8);
+    expect([told(near, 'solid').length, told(near, 'figment').length]).toEqual([0, 1]);
+  });
+
+  it('is told of only while it is in view', () => {
+    const match = cast(pair({ has: 'blinded' }), 'image');
+    driver(match);
+    expect(told(match, 'solid')).toEqual([]);
+  });
+
+  it('is studied by the same action and roll as the real thing', () => {
+    const run = (what: string, more: Table = {}, roll = 1) => {
+      const match = cast(pair({}, {}, { initiative: [20, 1], entities: SPELLS, rolls: [roll], ...more }), what);
+      driver(match);
+      const at = told(match, 'solid')[0].fields.cells[0];
+      act(match, 'b', 'studyIllusion', { at });
+      return match;
+    };
+    const cells = where(run('image'));
+    const [fake, real] = [run('image'), run('nothing', { entities: [...SPELLS, ...crates(cells)] })];
+    const dice = (match: Match) => match.log.filter((e) => e.t === 'roll').length;
+    expect(dice(fake)).toBe(dice(real));
+    expect(told(fake, 'solid')).toEqual(told(real, 'solid'));
+    expect(told(run('image', {}, 20), 'figment')).toHaveLength(1);
+  });
+});
+
+describe('a Counterspell', () => {
+  const counters = { knows: ['no'], fields: { castsAs: 9 } };
+  const asked = (match: Match) => {
+    act(match, 'a', 'cast', { spell: 'dart', target: 'a' === match.advance()!.agent ? 'b' : 'a' });
+    return match.log.some((e: any) => e.t === 'observe' && e.report === 'casting');
+  };
+  it('is offered against a caster that is seen', () => {
+    expect(asked(pair(counters))).toBe(true);
+  });
+  it('is neither offered against nor told of a caster out of sight or on another plane', () => {
+    const fog = { space: { width: 16, height: 5, levels: 4 } };
+    const hidden = pair(counters, {}, { ...fog, initiative: [20, 1], entities: SPELLS });
+    hidden.author('referee', [{ ground: { at: [1, 2, 0], layer: 'obscure', value: 'heavy' } }]);
+    expect(asked(hidden)).toBe(false);
+    expect(asked(pair({ ...counters, has: 'blinded' }))).toBe(false);
+    const away = pair({ ...counters, fields: { castsAs: 9, truesight: 120 } }, { fields: { castsAs: 9, plane: 'ethereal' } });
+    expect(asked(away)).toBe(false);
+  });
+});
+
+describe('what a creature is told of others', () => {
+  /** `b` decides, with `c`, hidden from it, at a place. */
+  const unseen = (at: [number, number]) => {
+    const match = table([
+      { id: 'b', side: 'blue', at: [5, 2] },
+      { id: 'a', side: 'red', at: [12, 2] },
+      { id: 'c', side: 'red', at },
+    ], {
+      initiative: [20, 1, 1, 1],
+      entities: [{ id: 'cloak', kind: 'effect', fields: { condition: 'invisible', source: 'c', hiding: true, dc: 30 } }],
+      links: [{ rel: 'affects', from: 'cloak', to: 'c' }],
+    });
+    rule(match, 'b', 'dash');
+    return driver(match);
+  };
+  it('is not that one it knows nothing of is beside it', () => {
+    expect(firstDifference([unseen([6, 2])], [unseen([14, 4])])).toBeNull();
+  });
+});
+
+describe('a search', () => {
+  it('for a hidden glyph takes the same roll where there is none, and finds one alone', () => {
+    const glyph = spell('glyph', { size: 10, hidden: true, springs: true, triggers: ['enter'] });
+    const search = (what: string, roll: number) => {
+      const match = pair({ at: [12, 2] }, { knows: ['glyph', 'nothing'] }, { initiative: [20, 1], entities: [...SPELLS, glyph], rolls: [roll] });
+      rule(match, 'a', 'castAt', { spell: what, via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(7) });
+      act(match, 'a', 'endTurn');
+      driver(match);
+      rule(match, 'b', 'searchGlyph', { at: cell(7) });
+      return match;
+    };
+    expect(firstDifference([driver(search('glyph', 5))], [driver(search('nothing', 5))])).toBeNull();
+    expect(told(search('glyph', 20), 'glyphs')).toHaveLength(1);
+  });
+});
+
+describe('a readied action', () => {
+  it('is not triggered by one its creature does not perceive', () => {
+    const asked = (hidden: boolean) => {
+      const match = table([
+        { id: 'a', side: 'red', at: [1, 2] },
+        { id: 'b', side: 'blue', at: [4, 2] },
+      ], {
+        initiative: [20, 1, 1],
+        entities: hidden ? [{ id: 'cloak', kind: 'effect', fields: { condition: 'invisible', source: 'b', hiding: true, dc: 30 } }] : [],
+        links: hidden ? [{ rel: 'affects', from: 'cloak', to: 'b' }] : [],
+      });
+      act(match, 'a', 'ready', { trigger: 'approach', response: 'attack' });
+      act(match, 'a', 'endTurn');
+      for (const x of [3, 2]) act(match, 'b', 'move', { mode: 'walk', to: cell(x) });
+      return match.log.some((e: any) => e.t === 'observe' && e.report === 'leaving' && e.agent === 'a');
+    };
+    expect([asked(false), asked(true)]).toEqual([true, false]);
+  });
+});
+
+describe('the shipped behaviors', () => {
+  it('go round what looks solid and the force they have met, and do not attack through it', () => {
+    const [hunter, skirmisher] = ['hunter', 'skirmisher'].map((name) => behaviorsFor(registry).byName.get(name)!);
+    const steps = (match: Match) => {
+      const { request, scores } = captureDecision(match, hunter) as any;
+      return request.options.flatMap((o: any, i: number) => (o.intent === 'move' && scores[i] > 0 ? [`${o.params.to.x},${o.params.to.y}`] : []));
+    };
+    const match = wall(pair({ at: [7, 2] }), 'force');
+    driver(match);
+    expect(steps(match)).toContain('6,2');
+    act(match, 'b', 'move', { mode: 'walk', to: cell(6) });
+    expect(steps(match)).not.toContain('6,2');
+
+    const image = pair({ at: [8, 2] });
+    rule(image, 'a', 'castAt', { spell: 'image', via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(6, 2) });
+    act(image, 'a', 'endTurn');
+    driver(image);
+    expect(offered(image, 'move').some((o) => (o.params.to as any).x === 7 && (o.params.to as any).y === 2)).toBe(true);
+    expect(steps(image)).toEqual([]);
+
+    const bow = wall(pair({ wields: ['bow'], fields: { attacksPerAction: 2, ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } } }), 'force');
+    const shot = () => {
+      const { request, scores } = captureDecision(bow, skirmisher) as any;
+      return scores[request.options.findIndex((o: any) => o.intent === 'attack')];
+    };
+    driver(bow);
+    expect(shot()).toBeGreaterThan(0);
+    act(bow, 'b', 'attack', { weapon: 'bow', target: 'a' });
+    expect(shot()).toBe(0);
+  });
+});
+
+describe('the public layers', () => {
+  it('are those whose every cell anyone who looks may know', () => {
+    const layers = Object.entries(registry.space!.layers).filter(([, layer]) => layer.public).map(([name]) => name).sort();
+    expect(layers).toEqual(['cover', 'drag', 'gloom', 'grip', 'hindering', 'ice', 'light', 'low', 'obscure', 'sunlit', 'terrain']);
+  });
+});

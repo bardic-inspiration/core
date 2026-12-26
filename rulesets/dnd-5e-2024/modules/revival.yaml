@@ -42,7 +42,7 @@ reactions:
       - each: body
         in: all.creature
         do:
-          - if: "body.dead && body.id != who.id && feetBetween(who.pos, who.takes, body.pos, body.takes) <= 120 && clearLine(who.pos, who.takes, body.pos, body.takes)"
+          - if: "body.dead && body.id != who.id && feetBetween(who.pos, who.takes, body.pos, body.takes) <= 120 && sees(who, body)"
             then:
               - observe: { to: who, report: remains, key: body.id, subject: body, with: { pos: body.pos, side: body.side } }
             else:

@@ -125,16 +125,15 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id && w.imaged.size() == 0)"
         do:
-          - set: { work.imaged: "[caster.pos]", work.aim: caster.pos, caster.seesThrough: "caster.seesThrough + [caster.pos]" }
-          - set: { game.illusions: "game.illusions + 1", game.sensing: "game.sensing + 1", caster.sensors: "caster.sensors + [caster.pos]" }
-          - at: caster.pos
-            set: { image: "cellAt(caster.pos).image + 1" }
+          - set: { work.aim: caster.pos, game.sensing: "game.sensing + 1", caster.sensors: "caster.sensors + [caster.pos]" }
+          - call: drawImage
+            with: { work: work, cells: "[caster.pos]", knows: "[caster.id]" }
   - on: spell.ended
     when: "spell.id == 'mislead' && work.imaged.size() > 0"
     do:
-      - set: { game.illusions: "max(0, game.illusions - 1)", game.sensing: "max(0, game.sensing - 1)", caster.sensors: "caster.sensors.filter(p, p != work.imaged[0])" }
-      - at: work.imaged[0]
-        set: { image: "max(0, cellAt(work.imaged[0]).image - 1)" }
+      - set: { game.sensing: "max(0, game.sensing - 1)", caster.sensors: "caster.sensors.filter(p, p != work.imaged[0])" }
+      - call: wipeImage
+        with: { work: work }
 
   # Programmed Illusion.
   - on: time.passed
@@ -146,21 +145,14 @@ reactions:
           - set: { work.pending: "max(0, work.pending - seconds)" }
           - if: "work.pending == 0 && work.imaged.size() > 0"
             then:
-              - each: square
-                in: work.imaged
-                do:
-                  - at: square
-                    set: { image: "max(0, cellAt(square).image - 1)" }
-              - set: { game.illusions: "max(0, game.illusions - 1)", work.imaged: "[]", work.pending: 600 }
+              - call: wipeImage
+                with: { work: work }
+              - set: { work.pending: 600 }
   - on: spell.ended
     when: "spell.id == 'programmed-illusion' && work.imaged.size() > 0"
     do:
-      - each: square
-        in: work.imaged
-        do:
-          - at: square
-            set: { image: "max(0, cellAt(square).image - 1)" }
-      - set: { game.illusions: "max(0, game.illusions - 1)" }
+      - call: wipeImage
+        with: { work: work }
 
   # Scrying.
   - on: time.passed
@@ -334,7 +326,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.spell.id == 'rope-trick')"
         do:
-          - if: "who.id in work.inside || (who.plane == 'material' && clearLine(who.pos, who.takes, work.origin, 1))"
+          - if: "who.id in work.inside || (who.plane == 'material' && spots(who, work.origin))"
             then:
               - observe: { to: who, report: rope, key: work.id, with: { at: work.origin, inside: "who.id in work.inside" } }
             else:
@@ -439,11 +431,12 @@ intents:
           - if: "feetBetween(work.imaged[0], 1, to, 1) <= 2 * actor.curSpeed && !filled(to)"
             then:
               - let: { was: "work.imaged[0]" }
-              - at: was
-                set: { image: "max(0, cellAt(was).image - 1)" }
-              - at: to
-                set: { image: "cellAt(to).image + 1" }
-              - set: { actor.action: "actor.action - 1", actor.sensors: "actor.sensors.filter(p, p != was) + [to]", work.imaged: "[to]", work.aim: to }
+              - let: { knows: "all.creature.filter(c, was in c.seesThrough).map(c, c.id)" }
+              - call: wipeImage
+                with: { work: work }
+              - call: drawImage
+                with: { work: work, cells: "[to]", knows: knows }
+              - set: { actor.action: "actor.action - 1", actor.sensors: "actor.sensors.filter(p, p != was) + [to]", work.aim: to }
       - call: refresh
         with: { who: actor }
 
@@ -455,12 +448,9 @@ intents:
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'programmed-illusion' && w.pending == 0 && w.imaged.size() == 0)"
         do:
           - let: { cells: "zoneCells(work)" }
-          - each: square
-            in: cells
-            do:
-              - at: square
-                set: { image: "cellAt(square).image + 1" }
-          - set: { work.imaged: cells, work.pending: 300, game.illusions: "game.illusions + 1", actor.seesThrough: "actor.seesThrough + cells" }
+          - call: drawImage
+            with: { work: work, cells: cells, knows: "[actor.id]" }
+          - set: { work.pending: 300 }
 
   strikeCopy:
     doc: Ruled by the GM. Project Image's copy takes damage, which ends the spell.

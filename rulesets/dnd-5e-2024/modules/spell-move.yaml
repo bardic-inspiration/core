@@ -57,8 +57,11 @@ procedures:
         in: "range(floorDiv(feet, 5))"
         do:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
+          - call: feel
+            with: { who: target, cells: "forceOn(target.pos, next, side)" }
           - if: >-
               squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+                && !walledStep(target.pos, next, side)
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
@@ -89,6 +92,7 @@ procedures:
               steps: >-
                 cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, mode, who.squares, who.digs, who.spider)
                   && (toward ? feetBetween(p, who.takes, from.pos, from.takes) < away : feetBetween(p, who.takes, from.pos, from.takes) > away)
+                  && !spaceAt(p, who.takes).exists(x, x in who.feels)
                   && !all.patch.exists(g, g.cells.exists(x, overlaps(p, who.takes, x, 1)))
                   && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
           - if: "steps.size() == 0"
@@ -98,9 +102,11 @@ procedures:
               - let:
                   best: "sortBy(steps, steps.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes))).first()"
                   before: who.pos
+                  had: who.movement
               - call: step
                 with: { mover: who, mode: mode, to: best }
-              - if: "who.pos == before"
+              # Stopped by force it did not know of, it looks for another way.
+              - if: "who.pos == before && who.movement == had"
                 then:
                   - let: { going: false }
 

@@ -5,13 +5,31 @@
 # `reports.known`), the creatures it can see (`reports.contact`, each under its
 # key, which is what a `target` is), the damage types it has found a creature
 # to resist (`reports.resist`), what it last saw of a creature that has gone
-# from sight (`recall.contact`), and the public map. A creature that sees no
+# from sight (`recall.contact`), what looks solid (`reports.solid`), the force it
+# has met (`reports.force`), and the public map. A creature that sees no
 # enemy makes for where it last saw one, however far it can shoot, and with none
 # in mind advances on the middle of the map. The spellcasters keep their distance
 # from where they last saw one instead.
 format: 4
 behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+helpers:
+  inTheWay:
+    doc: Whether a step there runs into something that looks solid, or into force the creature knows of, a corner of it too.
+    params: { to: cell }
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields,
+        reports.solid.exists(r, spaceAt(to, me.takes).exists(c, c in r.fields.cells))
+          || reports.force.exists(r, [to, cell(to.x, me.pos.y, to.z), cell(me.pos.x, to.y, to.z)].exists(p,
+            spaceAt(p, me.takes).exists(c, !within(c, me.pos, me.takes) && c in r.fields.cells))))
+  behindForce:
+    doc: Whether force the creature knows of lies between it and another.
+    params: { target: string }
+    type: bool
+    value: >-
+      reports.contact.exists(c, c.key == target && lineCells(reports.me[0].fields.pos, c.fields.pos).exists(x, x in reports.force[0].fields.cells))
 
 behaviors:
   hunter:
@@ -107,6 +125,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   skirmisher:
     doc: Keeps its distance and shoots; fights hand to hand once bloodied.
     scores:
@@ -212,6 +236,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   packHunter:
     doc: >-
       Hunts as a pack. Goes for whoever is down, marked, or already hurt, and
@@ -323,6 +353,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   sniper:
     doc: >-
       Shoots from a distance and favours a target it has an edge on. When an
@@ -429,6 +465,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   defender:
     doc: Holds the line. Fights whoever is closest, and will not stray far from the weakest ally it can see.
     scores:
@@ -528,6 +570,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   medic:
     doc: Heals an ally who is bloodied, the worse off the sooner. Otherwise harries the enemy from behind the line.
     scores:
@@ -628,6 +676,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
 
   # Both spellcasters value a spell the same way: by the damage it should do,
   # in tenths of a hit point, less what the slot is worth. Resistance halves
@@ -763,6 +817,12 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }
   controller:
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
     scores:
@@ -879,3 +939,9 @@ behaviors:
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
+      - name: go round what is in the way
+        when: "(reports.solid.size() > 0 || reports.force.size() > 0) && inTheWay(to)"
+        scale: { move: 0 }
+      - name: not through force
+        when: "reports.force.size() > 0 && behindForce(target)"
+        scale: { attack: 0, useAttack: 0, cast: 0 }

@@ -115,12 +115,11 @@ intents:
     gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
+      # It rolls once whatever is there, so that the roll itself tells nothing.
+      - call: abilityTest
+        with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: 0, advantage: "false", disadvantage: "false" }
+        as: { rolled: total }
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1))"
+        in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1) && rolled >= w.spellDc)"
         do:
-          - call: abilityTest
-            with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
-            as: { found: success }
-          - if: found
-            then:
-              - observe: { to: actor, report: glyphs, key: work.id, with: { at: work.aim } }
+          - observe: { to: actor, report: glyphs, key: work.id, with: { at: work.aim } }

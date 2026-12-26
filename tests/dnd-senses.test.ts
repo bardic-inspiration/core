@@ -48,6 +48,9 @@ describe('illusions', () => {
     act(match, 'b', 'endTurn');
     act(match, 'a', 'moveSpell', { to: { x: 8, y: 2, z: 0 } });
     expect(read(match, 'cellAt(cell(8, 2, 0)).image')).toBe(1);
+    // Nothing of it stays behind, and its caster still knows it for what it is.
+    expect(read(match, 'range(space.width).filter(x, cellAt(cell(x, 2, 0)).image > 0)')).toEqual([7, 8, 9]);
+    expect(read(match, "all.ongoing[0].imaged.all(c, c in all.creature.filter(c, c.id == 'a')[0].seesThrough)")).toBe(true);
   });
 });
 
@@ -169,6 +172,9 @@ describe('what passes through', () => {
     const match = duel([wall as unknown as ReturnType<typeof spell>]);
     act(match, 'a', 'castWall', { at: { x: 8, y: 2, z: 0 }, up: 0 });
     act(match, 'a', 'runWall', { run: 'south', side: 1 });
-    expect(read(match, 'inBounds(cell(8, 2, 0))')).toBe(false);
+    act(match, 'a', 'endTurn');
+    match.author('referee', [{ set: { id: 'b', field: 'plane', value: 'ethereal' } }] as never);
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 8, y: 2, z: 0 } });
+    expect([value(match, 'b', 'plane'), value(match, 'b', 'pos.x')]).toEqual(['ethereal', 9]);
   });
 });

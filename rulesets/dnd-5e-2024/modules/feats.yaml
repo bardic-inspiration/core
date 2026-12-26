@@ -242,7 +242,7 @@ reactions:
       - each: seer
         in: >-
           all.creature.filter(c, !c.fateSpent && 'boonFate' in c.feats && c.able
-            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= 60)
+            && feetBetween(c.pos, c.takes, roller.pos, roller.takes) <= 60 && knowsOf(c, roller))
         do:
           - observe:
               to: seer

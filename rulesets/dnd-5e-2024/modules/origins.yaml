@@ -100,12 +100,12 @@ functions:
   growsAt:
     doc: >-
       The places a creature of one square could stand Large that cover where it is, with rock and no other creature in the
-      way, the place it is first.
-    params: { who: creature }
+      way, the place it is first. With `known`, only the creatures it knows of are in the way.
+    params: { who: creature, known: bool }
     type: list<cell>
     value: >-
-      [who.pos, who.pos.offset(-1, 0, 0), who.pos.offset(0, -1, 0), who.pos.offset(-1, -1, 0)].filter(p, fits(p, 2, who.digs)
-        && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, 2, c.pos, c.takes)))
+      [who.pos, who.pos.offset(-1, 0, 0), who.pos.offset(0, -1, 0), who.pos.offset(-1, -1, 0)].filter(p, fits(p, 2, who.digs) && (known || !walled(p, 2))
+        && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, 2, c.pos, c.takes) && (!known || who.sees.exists(s, s.id == c.id))))
 
 kinds:
   creature:
@@ -345,7 +345,7 @@ reactions:
             stonecunning: "who.species == 'dwarf' ? who.pb - ('stonecunning' in who.usesSpent ? who.usesSpent['stonecunning'] : 0) : 0"
             adrenaline: "who.species == 'orc' ? who.pb - ('adrenaline' in who.usesSpent ? who.usesSpent['adrenaline'] : 0) : 0"
             stone: "who.species == 'dwarf' && onStone(who)"
-            room: "who.species == 'goliath' && growsAt(who).size() > 0"
+            room: "who.species == 'goliath' && growsAt(who, true).size() > 0"
             winged: "who.effects.exists(e, e.wings)"
             large: "who.effects.exists(e, e.large)"
 
@@ -874,7 +874,7 @@ intents:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: spendTrait
         with: { creature: actor, trait: "'largeForm'" }
-      - let: { spots: growsAt(actor) }
+      - let: { spots: "growsAt(actor, false)" }
       - if: "spots.size() > 0"
         then:
           - set: { actor.pos: "spots[0]" }
