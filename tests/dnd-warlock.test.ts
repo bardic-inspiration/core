@@ -526,8 +526,8 @@ describe('the Fiend', () => {
       act(match, 'a', 'hurl');
       expect(held()).toBe(0);
       act(match, 'a', 'endTurn');
-      // With nothing it can do, its turn passes.
-      expect(match.request().options.filter((one) => one.agent === 'b').map((one) => one.intent)).not.toContain('move');
+      // With nothing it can do while it is gone, its turn passes.
+      expect(match.advance()!.seat).toBe('a');
     });
 
     it('does no damage to a Fiend', () => {
@@ -661,7 +661,8 @@ describe('Pact of the Chain', () => {
     const given = (match: Match) => conditions(match, 'b').filter((one) => one !== 'prone' && one !== 'incapacitated').sort();
     expect([given(sting(2)), given(sting(9))]).toEqual([['poisoned', 'unconscious'], ['poisoned']]);
     const match = sting(9);
-    for (const seat of ['a', 'p', 'b', 'a', 'p']) if (match.request().options.some((one) => one.agent === seat)) act(match, seat, 'endTurn');
+    // Past the familiar's next turn, when a poison that lasted only so long would end.
+    for (let turns = 0; turns < 4; turns++) act(match, match.advance()!.seat, 'endTurn');
     expect(conditions(match, 'b')).toEqual(['poisoned']);
     rule(match, 'b', 'advanceTime', { seconds: 3600 });
     expect(conditions(match, 'b')).toEqual([]);
