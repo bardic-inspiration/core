@@ -1208,7 +1208,7 @@ reactions:
           - if: >-
               other.id != actor.id
                 && ((other.attachedTo != '' && atFeet(actor, other, 5) && sees(actor, other))
-                  || other.effects.exists(e, e.condition == 'grappled' && e.source != actor && e.holds.exists(h, h.pullable) && atFeet(actor, e.source, 5)))
+                  || other.effects.exists(e, e.condition == 'grappled' && e.source != actor && e.holds.exists(h, h.pullable) && atFeet(actor, e.source, 5) && sees(actor, e.source)))
             then:
               - observe: { to: actor, report: pryable, key: other.id, with: { yes: true } }
 

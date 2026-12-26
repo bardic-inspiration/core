@@ -1191,17 +1191,18 @@ describe('breath, stone and siege', () => {
 });
 
 describe('corrosion', () => {
-  it("takes 1 from a weapon that hurts a Gray Ooze, until Mending", () => {
+  it("takes 1 from a weapon that hurts a Gray Ooze", () => {
     const match = beside('guard', 'gray-ooze', [15, 1, 15, 1]);
     act(match, 'a', 'attack', { weapon: 'spear', target: 'b' });
     expect(fields(match, 'a').corroded).toEqual({ spear: 1 });
   });
 
   it("takes 1 from the AC of armor a Gray Ooze's Pseudopod hits", () => {
-    const match = battle([{ id: 'a', from: 'gray-ooze', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }], { rolls: [19, 1, 1] });
+    const match = battle([{ id: 'a', from: 'gray-ooze', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }],
+      { rolls: [19, 1, 1], entities: [{ from: 'chain-shirt' }], links: [{ rel: 'dons', from: 'b', to: 'chain-shirt' }] });
     const before = value(match, 'b', 'armorClass') as number;
     act(match, 'a', 'useAttack', { attack: 'gray-pseudopod', target: 'b' });
-    expect(before - (value(match, 'b', 'armorClass') as number)).toBeLessThanOrEqual(1);
+    expect(before - (value(match, 'b', 'armorClass') as number)).toBe(1);
   });
 });
 
