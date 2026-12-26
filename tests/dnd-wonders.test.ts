@@ -135,12 +135,6 @@ describe('weapons', () => {
     expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
   });
 
-  it('beheads on a 20 with a Vorpal Sword', () => {
-    const match = bearing([], {}, {}, { rolls: [20, 1, 1] }, ['vorpal-sword']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'vorpal-sword' });
-    expect(fields(match, 'b').dead).toBe(true);
-  });
-
   it('stops healing after a failed save against a Sword of Wounding', () => {
     const match = bearing([], {}, {}, { rolls: [15, 1, 1, 1, 1] }, ['sword-of-wounding']);
     act(match, 'a', 'attack', { target: 'b', weapon: 'sword-of-wounding' });

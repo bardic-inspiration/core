@@ -905,6 +905,8 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  # What the d20 showed for the weapon attack whose damage is being added up, or 0.
+  natural: { type: int, default: 0 }
   attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
@@ -1500,6 +1502,10 @@ signals:
     doc: >-
       An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
       `dealt` is what the target took of all of it, and `dealtMore` how much of that was of the attack's second type.
+  head.parting:
+    params: { target: creature }
+    returns: { kept: bool }
+    doc: A blade is about to take a creature's head off. A reaction may have it keep the head, and take damage instead.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon, edge: int } }
   attack.over:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, hit: bool, critical: bool, edge: int, dealt: int, dealtMore: int, opportunity: bool }
@@ -3468,13 +3474,14 @@ procedures:
           - let: { open: opened, outer: held, earlier: before }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical, edge: edge }
+          - set: { game.natural: natural }
           - call: tallyHit
             with:
               { attacker: attacker, target: victim, form: "'weapon'", using: weapon.id, ability: ability, ranged: ranged,
                 critical: critical, edge: edge, opportunity: opportunity, damageType: kind,
                 amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", more: magic, moreType: weapon.extraType }
             as: { total: total }
-          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
+          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden, game.natural: 0 }
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: kind }

@@ -117,6 +117,8 @@ globals:
   anotherType: { type: bool, default: false }
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
+  # Whether it ignores Resistance alone.
+  piercing: { type: bool, default: false }
   blow: { type: int, default: 0 }
   spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
@@ -1077,9 +1079,9 @@ procedures:
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
-      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
+      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted, through: game.piercing }
       - let: { held: "same && game.spared == target.id" }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
+      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false, game.piercing: false }
       - if: "game.spared != '' && !held"
         then:
           - set: { game.spared: "''" }
@@ -1094,7 +1096,7 @@ procedures:
           - set: { target.blowSum: sum }
       - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
-      - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
+      - if: "halved && !through && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
           - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
@@ -1188,13 +1190,14 @@ procedures:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
     params: { thing: thing, amount: int, damageType: damageType }
     do:
-      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)" }
+      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)", through: game.piercing }
+      - set: { game.piercing: false }
       # Burning Oil adds 5 to the first Fire damage, before what resists it.
       - if: "damageType == 'fire' && dealt > 0 && thing.oiled > 0"
         then:
           - let: { dealt: "dealt + 5" }
           - set: { thing.oiled: 0 }
-      - if: "damageType in thing.resists"
+      - if: "!through && damageType in thing.resists"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
       - if: "damageType in thing.vulnerable"

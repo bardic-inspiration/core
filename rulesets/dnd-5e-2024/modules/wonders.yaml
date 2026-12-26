@@ -10,6 +10,10 @@ enums:
     [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
      berserker, oathbow, holyAura, withering, wounding, beheading]
 
+globals:
+  # Whose head the hit under way takes off.
+  beheads: { type: string, default: "" }
+
 functions:
   oathShot:
     doc: Whether what an attack is made with is an Oathbow its wielder is attuned to.
@@ -29,13 +33,22 @@ kinds:
     fields:
       wonders: { type: list<wonder>, default: [], public: true }
 
+  statBlock:
+    fields:
+      heads: { type: int, default: 1, doc: "How many heads it has and needs one of, 0 for one that has none or needs none." }
+
   creature:
     fields:
+      headsLost: { type: int, default: 0, carry: true, doc: Heads a blade has taken off. }
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
       swornDawns: { type: int, default: 0, carry: true, doc: The dawns until it is sworn no more. }
       oathWaits: { type: bool, default: false, carry: true, doc: "Its sworn enemy has died, so it may name another only after the next dawn." }
-      headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
+      headless: { type: bool, default: false, doc: "It has no head, needs none, or is too big to lose one, as the GM says, so no blade beheads it." }
     derived:
+      heads:
+        type: int
+        value: >-
+          self.headless ? 0 : max(0, (self.shaped ? self.wears[0].form.heads : self.statBlock.size() > 0 ? self.statBlock[0].heads : 1) - self.headsLost)
       drawsArrows:
         type: bool
         doc: It wields an Arrow-Catching Shield it is attuned to.
@@ -64,6 +77,7 @@ kinds:
         sources:
           archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
           oathbow: "self.sworn.size() > 0"
+          vorpal: "self.attuned.size() > 0 && self.held.exists(w, 'beheading' in w.wonders && w.id in self.attuned)"
       swaysAttacks:
         sources:
           oathbow: "self.sworn.size() > 0"
@@ -151,6 +165,41 @@ reactions:
               - set: { archer.sworn: "[]" }
 
   - on: blow.dealing
+    doc: A Vorpal Sword ignores Resistance, and takes a head off on a 20, or deals 30 more.
+    when: "form == 'weapon' && attacker.attuned.size() > 0"
+    do:
+      - if: "using in attacker.attuned && attacker.held.exists(w, w.id == using && 'beheading' in w.wonders)"
+        then:
+          - set: { game.piercing: "damageType == 'slashing'" }
+          - if: "game.natural == 20"
+            then:
+              - let: { spared: "target.immuneTo['slashing'] || target.heads == 0" }
+              - if: "!spared"
+                then:
+                  - emit: head.parting
+                    with: { target: target, kept: false }
+                    as: { spared: kept }
+              - let: { amount: "amount + (spared ? 30 : 0)" }
+              - set: { game.beheads: "spared ? '' : target.id" }
+  - on: thing.dealing
+    when: "attacker.attuned.size() > 0 && weapon in attacker.attuned && damageType == 'slashing'"
+    do:
+      - set: { game.piercing: "attacker.held.exists(w, w.id == weapon && 'beheading' in w.wonders)" }
+  - on: attack.dealt
+    doc: The head is off.
+    when: "game.beheads != ''"
+    do:
+      - let: { off: "game.beheads == target.id && !target.dead" }
+      - set: { game.beheads: "''" }
+      - if: off
+        then:
+          - set: { target.headsLost: "target.headsLost + 1" }
+          - if: "target.heads == 0"
+            then:
+              - call: die
+                with: { creature: target }
+
+  - on: blow.dealing
     doc: An Oathbow deals its sworn enemy more.
     when: "ranged && target in attacker.sworn && oathShot(attacker, using)"
     do:
@@ -170,15 +219,6 @@ reactions:
     doc: "What a hit with a sword, a staff or a blade does besides."
     when: "attacker.attuned.size() > 0 && weapon.wonders.size() > 0 && weapon.id in attacker.attuned && !target.defeated"
     do:
-      - if: "'beheading' in weapon.wonders && natural == 20"
-        then:
-          - if: target.headless
-            then:
-              - call: harm
-                with: { by: attacker, target: target, amount: "30", damageType: "'slashing'" }
-            else:
-              - call: die
-                with: { creature: target }
       - if: "!target.defeated && 'wounding' in weapon.wonders"
         then:
           - set: { game.saveMagic: true, game.saveBy: attacker.id }

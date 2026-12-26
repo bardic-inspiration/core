@@ -781,20 +781,21 @@ reactions:
       - let: { disadvantage: true }
 
   - on: save.failing
-    when: >-
-      creature.monster.size() > 0 && creature.monster[0].legendaryResistance > 0
-        && (!('legendaryResistance' in creature.usesSpent)
-          || creature.usesSpent['legendaryResistance'] < creature.monster[0].legendaryResistance + (creature.inLair ? creature.monster[0].lairResistance : 0))
+    when: "resistsLegendary(creature)"
     do:
-      - call: refresh
+      - call: keepLegendary
         with: { who: creature }
-      - prompt: { agent: creature, offer: [resistance], as: { chose: use }, default: { use: false } }
+        as: { chose: kept }
       - if: chose
         then:
-          - set:
-              "creature.usesSpent['legendaryResistance']": >-
-                ('legendaryResistance' in creature.usesSpent ? creature.usesSpent['legendaryResistance'] : 0) + 1
           - let: { saved: true }
+  - on: head.parting
+    doc: A use of Legendary Resistance keeps its head on.
+    when: "!kept && resistsLegendary(target)"
+    do:
+      - call: keepLegendary
+        with: { who: target }
+        as: { kept: kept }
 
   # --- Undead Fortitude ------------------------------------------------------------------------------------------
   - on: hp.dropping
@@ -1536,6 +1537,14 @@ reactions:
                 with: { owner: creature, target: near, aura: aura }
 
 functions:
+  resistsLegendary:
+    doc: Whether it has a use of Legendary Resistance left.
+    params: { creature: creature }
+    type: bool
+    value: >-
+      creature.monster.size() > 0 && creature.monster[0].legendaryResistance > 0
+        && (!('legendaryResistance' in creature.usesSpent)
+          || creature.usesSpent['legendaryResistance'] < creature.monster[0].legendaryResistance + (creature.inLair ? creature.monster[0].lairResistance : 0))
   monsterReaches:
     doc: Whether an action of a stat block affects a creature its area or its pick takes in.
     params: { owner: creature, target: creature, deed: monsterAura }
@@ -1548,6 +1557,19 @@ functions:
         && !(owner.id + '/' + deed.id in target.immuneToAuras)
 
 procedures:
+  keepLegendary:
+    doc: Asks a creature whether it spends a use of Legendary Resistance.
+    params: { who: creature }
+    returns: { kept: bool }
+    do:
+      - call: refresh
+        with: { who: who }
+      - prompt: { agent: who, offer: [resistance], as: { kept: use }, default: { use: false } }
+      - if: kept
+        then:
+          - set:
+              "who.usesSpent['legendaryResistance']": >-
+                ('legendaryResistance' in who.usesSpent ? who.usesSpent['legendaryResistance'] : 0) + 1
   tellForms:
     doc: Tells a shape-shifter what it may turn into.
     params: { who: creature }

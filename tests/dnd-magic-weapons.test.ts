@@ -2,8 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
+import { readContent } from '../src/load.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { d20s, fields, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, registry, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const blade = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: 'weapon', fields: { name: id, die: 8, damageType: 'slashing', ...more } });
@@ -238,5 +239,66 @@ describe('an Oathbow', () => {
     act(match, 'c', 'endTurn');
     shoot(match, '', 'c');
     expect(asks(match)).toBe(true);
+  });
+});
+
+describe('a Vorpal Sword', () => {
+  const block = (more: Record<string, unknown>) => ({
+    id: 'beast', kind: 'statBlock',
+    fields: { name: 'Beast', creatureType: 'dragon', size: 'large', cr: '1', hitDice: 20, ac: 10, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, ...more },
+  });
+  /** `a` swings the sword at `b`, of a stat block with these numbers. */
+  const swung = (more: Record<string, unknown>, rolls: number[] = [20, 1, 1], b: Record<string, unknown> = {}) => {
+    const match = table([{ id: 'a', wields: ['vorpal-sword'], fields: { attuned: ['vorpal-sword'], attacksPerAction: 2 } }, { id: 'b', fields: { statBlock: ['beast'], ...b } }],
+      { entities: [{ from: 'vorpal-sword' }], blocks: [block(more)], rolls });
+    rollSaves(match);
+    choose(match, 'a', 'attack', { target: 'b', weapon: 'vorpal-sword' });
+    match.advance();
+    return match;
+  };
+  const EDGE = 2 + 3 + 3;
+
+  it('cuts off the head on a 20, and one with no other dies', () => {
+    expect(fields(swung({}), 'b').dead).toBe(true);
+    const two = swung({ heads: 2 }, [20, 1, 1, 20, 1, 1]);
+    expect([fields(two, 'b').dead, lost(two)]).toEqual([false, EDGE]);
+    strike(two, 'vorpal-sword');
+    expect(fields(two, 'b').dead).toBe(true);
+    expect(fields(swung({}, [19, 1]), 'b').dead).toBe(false);
+  });
+
+  it('deals 30 Slashing more instead to what has or needs no head, and nothing to what is Immune to Slashing', () => {
+    const none = swung({ heads: 0 });
+    expect([fields(none, 'b').dead, lost(none)]).toEqual([false, EDGE + 30]);
+    const ruled = swung({}, [20, 1, 1], { headless: true });
+    expect([fields(ruled, 'b').dead, lost(ruled)]).toEqual([false, EDGE + 30]);
+    const immune = swung({ immune: ['slashing'] });
+    expect([fields(immune, 'b').dead, lost(immune)]).toEqual([false, 0]);
+  });
+
+  it('lets a creature spend a use of Legendary Resistance to keep its head, for the 30', () => {
+    const kept = swung({ legendaryResistance: 1 }, [20, 1, 1, 20, 1, 1]);
+    act(kept, 'b', 'keepSave');
+    expect([fields(kept, 'b').dead, lost(kept), fields(kept, 'b').usesSpent]).toEqual([false, EDGE + 30, { legendaryResistance: 1 }]);
+    strike(kept, 'vorpal-sword');
+    expect(fields(kept, 'b').dead).toBe(true);
+    const lostIt = swung({ legendaryResistance: 1 });
+    act(lostIt, 'b', 'holdReaction');
+    expect(fields(lostIt, 'b').dead).toBe(true);
+  });
+
+  it('ignores Resistance to Slashing, a creature’s and an object’s', () => {
+    expect(lost(swung({ resists: ['slashing'] }, [15, 1]))).toBe(1 + 3 + 3);
+    const match = table([{ id: 'a', wields: ['vorpal-sword'], fields: { attuned: ['vorpal-sword'] } }, { id: 'b' }],
+      { entities: [{ from: 'vorpal-sword' }, { id: 'post', kind: 'thing', fields: { name: 'post', material: 'wood', hp: 40, resists: ['slashing'] } }], rolls: [19, 2] });
+    rule(match, 'a', 'strikeThing', { weapon: 'vorpal-sword', thing: 'post' });
+    expect(match.state.entities.post!.fields.hp).toBe(40 - 8);
+  });
+
+  it('finds no head on an ooze, an elemental, a swarm or an animated object, and two on an Ettin', () => {
+    const { entries } = readContent(registry, 'dnd-5e-2024');
+    const heads = (id: string) => entries.get(id)!.fields.heads;
+    expect(['gray-ooze-stats', 'fire-elemental-stats', 'earth-elemental-stats', 'water-elemental-stats', 'invisible-stalker-stats', 'swarm-of-rats-stats', 'animated-object-medium', 'ettin-stats'].map(heads))
+      .toEqual([0, 0, 0, 0, 0, 0, 0, 2]);
   });
 });
