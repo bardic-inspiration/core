@@ -124,7 +124,8 @@ A `monsterAura` reaches the creatures within `radius` feet: as one of them start
 first time each turn the monster enters its space (`enter`), as the monster's turn ends (`turnEnd`) or as it dies
 (`death`). It may call for a save, deal damage (`dice` of `die`, plus `flat`), inflict a condition, set them burning,
 and make one that saved immune to that monster's for 24 hours (`immunizes`). A monster that can't act has none, but
-for the one as it dies. `unmasked` names a spell that hides what does this, while the monster keeps it up.
+for the one as it dies. Solid rock, force and what encloses a creature stop it, as
+they do the breaths and other areas below (`flows`). `unmasked` names a spell that hides what does this, while the monster keeps it up.
 
 The damage is rolled once for all an aura or an action takes in, and each saves against it. Cover from where it comes
 adds to a Dexterity save, and what stops an area, such as a Wall of Force, stops it.

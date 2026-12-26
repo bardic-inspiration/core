@@ -1219,7 +1219,7 @@ entries:
   # A Beast's or a Humanoid's form alone, with no Temporary Hit Points and no Concentration.
   gold-shapechange:
     kind: spell
-    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, variants: [wolf-stats, lion-stats, noble-stats, mage-stats], crLimit: true, shapeKeeps: shapechange, bareForm: true, lasts: 3600 }
+    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, variants: [wolf-stats, lion-stats, noble-stats, mage-stats], crLimit: true, shapeKeeps: shapechange, bareForm: true, shapeTypes: [beast, humanoid], lasts: 3600 }
     links:
       - { rel: calls, to: wolf-stats }
       - { rel: calls, to: lion-stats }
@@ -1306,7 +1306,7 @@ entries:
     fields: { name: Pounce, moves: true, attack: adult-copper-rend }
   copper-shapechange:
     kind: spell
-    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, variants: [wolf-stats, lion-stats, noble-stats, mage-stats], crLimit: true, shapeKeeps: shapechange, bareForm: true, lasts: 3600 }
+    fields: { name: Shapechange, level: 9, school: transmutation, form: shape, reach: self, variants: [wolf-stats, lion-stats, noble-stats, mage-stats], crLimit: true, shapeKeeps: shapechange, bareForm: true, shapeTypes: [beast, humanoid], lasts: 3600 }
     links:
       - { rel: calls, to: wolf-stats }
       - { rel: calls, to: lion-stats }

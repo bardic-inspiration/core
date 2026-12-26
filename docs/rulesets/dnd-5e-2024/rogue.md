@@ -10,8 +10,10 @@ Thief's by its `rogueSubclass` as well.
 
 The class is chosen at a level as any other is (`takeClass`), or by `quickRogue`, which takes the level with its
 choices made: skills Stealth, Sleight of Hand, Perception and Acrobatics (Stealth alone for a multiclass), Expertise
-in the first two and at level 6 the others, the Thief, and the starting package. It asks Weapon Mastery and feats as
-usual.
+in the first two and at level 6 the others, the Thief, and the starting package, with Abyssal for the other language of
+Thieves’ Cant. It asks Weapon Mastery and feats as usual.
+
+Only a character whose first class is Rogue is proficient with Finesse and Light Martial weapons by it.
 
 The starting package's Leather Armor and weapons come from a catalogue of them, and its Thieves' Tools, Quiver and
 Burglar's Pack from `rogue-kit` in [`content/rogue.yaml`](../../../rulesets/dnd-5e-2024/content/rogue.yaml), which also

@@ -23,16 +23,17 @@ kinds:
   creature:
     fields:
       # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
-      fighterLevel: { type: int, default: 0 }
+      ownFighterLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       fighterStyle: { type: string, default: "", doc: The Fighting Style feat the class's first feature gave. }
       fighterQuick: { type: bool, default: false, doc: Its level 1 choices were made by the preset. }
     derived:
-      classLevels: { sources: { fighter: "c == 'fighter' ? self.fighterLevel : 0" } }
+      fighterLevel: { type: int, value: "self.featureless ? 0 : self.ownFighterLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { fighter: "c == 'fighter' ? self.ownFighterLevel : 0" } }
       classHitDie: { sources: { fighter: "c == 'fighter' ? 10 : 0" } }
       classPrimary: { sources: { fighter: "c == 'fighter' && (self.ability['str'] >= 13 || self.ability['dex'] >= 13)" } }
       masteryMax:
         sources:
-          fighter: "c != 'fighter' || self.fighterLevel == 0 ? 0 : self.fighterLevel >= 16 ? 6 : self.fighterLevel >= 10 ? 5 : self.fighterLevel >= 4 ? 4 : 3"
+          fighter: "c != 'fighter' || self.ownFighterLevel == 0 ? 0 : self.ownFighterLevel >= 16 ? 6 : self.ownFighterLevel >= 10 ? 5 : self.ownFighterLevel >= 4 ? 4 : 3"
       masterySwaps: { sources: { fighter: "c == 'fighter' ? 1 : 0" } }
       featureUses:
         sources:
@@ -76,7 +77,7 @@ reactions:
     doc: A level of Fighter. The level is set first, then what that level brings.
     when: "cls == 'fighter'"
     do:
-      - set: { creature.fighterLevel: level }
+      - set: { creature.ownFighterLevel: level }
       - let: { quick: "level == 1 && creature.fighterQuick" }
       - if: "level == 1 && first"
         then:
@@ -330,7 +331,7 @@ intents:
     params:
       style: { type: feat, in: "reports.stylePick[0].fields.from" }
     effects:
-      - set: { actor.feats: "actor.feats.filter(f, string(f) != actor.fighterStyle) + [style]", actor.fighterStyle: string(style) }
+      - set: { actor.ownFeats: "actor.ownFeats.filter(f, string(f) != actor.fighterStyle) + [style]", actor.fighterStyle: string(style) }
 
   fighterSecondWind:
     doc: Second Wind, a Bonus Action that regains 1d10 plus the Fighter level, and from level 5 a move with it.

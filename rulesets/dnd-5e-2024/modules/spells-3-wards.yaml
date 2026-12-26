@@ -53,17 +53,17 @@ kinds:
         combine: any
         doc: Its remains can't be made Undead.
         sources:
-          rest: "game.wardings > 0 && all.ongoing.exists(w, w.spell.peaceful && w.placed && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
+          rest: "game.wardings > 0 && all.ongoing.exists(w, w.spell.peaceful && w.placed && takesIn(w, self))"
       resisting:
         sources:
           hallowed: >-
             game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'resistance' && w.damageType == t
-              && self.magicType in w.favoured && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))
+              && self.magicType in w.favoured && takesIn(w, self))
       immuneToCondition:
         sources:
           courage: >-
             c == 'frightened' && game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'courage'
-              && self.magicType in w.favoured && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))
+              && self.magicType in w.favoured && takesIn(w, self))
 
 functions:
   crosses:
@@ -71,14 +71,14 @@ functions:
     params: { work: ongoing, who: creature, from: cell, to: cell }
     type: bool
     value: >-
-      who.magicType in work.warded && (work.spell.reversed
+      who.magicType in work.warded && !keptOff(work, work.spell.reversed ? from : to, who.takes) && (work.spell.reversed
         ? zoneHolds(work, work.origin, work.aim, from, who.takes) && !zoneHolds(work, work.origin, work.aim, to, who.takes)
         : !zoneHolds(work, work.origin, work.aim, from, who.takes) && zoneHolds(work, work.origin, work.aim, to, who.takes))
   sheltered:
     doc: Whether a ward protects a creature, one inside it, or outside one that keeps its kinds in.
     params: { work: ongoing, who: creature }
     type: bool
-    value: "zoneHolds(work, work.origin, work.aim, who.pos, who.takes) != work.spell.reversed"
+    value: "!keptOff(work, who.pos, who.takes) && zoneHolds(work, work.origin, work.aim, who.pos, who.takes) != work.spell.reversed"
 
 procedures:
   chooseKinds:
@@ -103,7 +103,7 @@ procedures:
     doc: What one ward does to one creature as it stands now.
     params: { work: ongoing, who: creature }
     do:
-      - let: { inside: "zoneHolds(work, work.origin, work.aim, who.pos, who.takes)" }
+      - let: { inside: "takesIn(work, who)" }
       # A charm or fear from a warded kind doesn't hold on one the ward protects.
       - each: held
         in: >-
@@ -162,7 +162,7 @@ procedures:
         in: "[work]"
         do:
           - each: who
-            in: "all.creature.filter(c, c.id != still.caster.id && zoneHolds(still, still.origin, still.aim, c.pos, c.takes))"
+            in: "all.creature.filter(c, c.id != still.caster.id && takesIn(still, c))"
             do:
               - call: douse
                 with: { creature: who }
@@ -321,7 +321,7 @@ reactions:
     do:
       - if: >-
           all.ongoing.exists(w, w.placed && w.spell.inside == 'vulnerability' && w.damageType == damageType
-            && target.magicType in w.favoured && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))
+            && target.magicType in w.favoured && takesIn(w, target))
             && !(damageType in target.curVulnerable)
         then:
           - let: { amount: "amount * 2" }

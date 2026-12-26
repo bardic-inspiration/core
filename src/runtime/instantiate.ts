@@ -3,8 +3,8 @@
 // that the ruleset does not declare.
 
 import { RuleError, type Registry } from '../compile/program.ts';
-import { Session, dehydrate, invalid, normalize, type World } from './session.ts';
-import { apply, type State, type Value } from './state.ts';
+import { NotYet, Session, dehydrate, invalid, normalize, type World } from './session.ts';
+import { apply, own, type State, type Value } from './state.ts';
 
 /** The complete, validated fields of a new `kind` instance, or a RuleError saying why it cannot exist. */
 export function instantiate(
@@ -27,22 +27,40 @@ export function instantiate(
     else if (spec.default !== undefined) fields[spec.name] = spec.default;
     else if (!spec.init) throw new RuleError('invalid-value', `${kindName} needs "${spec.name}"`);
   }
-  for (const spec of kind.fields.values()) {
-    if (spec.name in fields || !spec.init) continue;
-    const draft = apply(state, { t: 'create', id, kind: kindName, fields: { ...fields } });
-    const session = new Session(registry, draft, world);
-    check(spec.name, dehydrate(session.eval(spec.init, { self: session.handle(id, kindName) })), draft);
-  }
-  return fields;
+  // An init that reads a field with none yet waits for that one, whichever is written first.
+  const start = (name: string, asking: readonly string[]): void => {
+    if (asking.includes(name)) {
+      throw new RuleError('cycle', `${kindName}.${asking[0]}: init cycle: ${[...asking.slice(asking.indexOf(name)), name].join(' -> ')}, so none of them can be worked out first`);
+    }
+    for (;;) {
+      const draft = apply(state, { t: 'create', id, kind: kindName, fields: { ...fields } });
+      const session = new Session(registry, draft, world);
+      let value: Value;
+      try {
+        value = dehydrate(session.eval(kind.fields.get(name)!.init!, { self: session.handle(id, kindName) }));
+      } catch (error) {
+        if (!(error instanceof NotYet) || error.entity !== id) throw error;
+        start(error.field, [...asking, name]);
+        continue;
+      }
+      return check(name, value, draft);
+    }
+  };
+  const waiting = [...kind.fields.values()].filter((spec) => !(spec.name in fields)).map(({ name }) => name);
+  for (const name of waiting) if (!(name in fields)) start(name, []);
+  if (waiting.length < 2) return fields;
+  // What was worked out comes last, in the order written, whichever was first.
+  return Object.fromEntries([...Object.keys(fields).filter((name) => !waiting.includes(name)), ...waiting].map((name) => [name, fields[name]]));
 }
 
 /**
- * The id core gives a new entity of `kind`. A public kind's counts its own kind alone, so a creation nobody can
- * see never moves the id of one everybody can. Any other kind, count every creation. An entrant brings the ids
- * another match gave, so a number already taken is passed over, as is one in `kept`.
+ * The id core gives a new entity of `kind`. A public kind's counts the entities of its kind, which everyone sees.
+ * Any other kind's counts the ids core gave to that kind, so neither what a scenario names nor what is of another
+ * kind moves it: a rule may tell an agent such an id, and what an unseen enemy carries would show in it. An entrant
+ * brings the ids another match gave, so a number already taken is passed over, as is one in `kept`.
  */
 export function newEntityId(registry: Registry, state: State, kind: string, kept?: ReadonlySet<string>): string {
-  let count = registry.kinds.get(kind)?.public ? (state.kindIds[kind] ?? 0) + 1 : state.nextId;
+  let count = registry.kinds.get(kind)?.public ? (own(state.kindIds, kind) ?? 0) + 1 : (own(state.givenIds, kind) ?? 0) + 1;
   while (state.entities[`${kind}#${count}`] || kept?.has(`${kind}#${count}`)) count++;
   return `${kind}#${count}`;
 }

@@ -22,7 +22,7 @@ entries:
     fields: { name: Bite, ability: dex, die: 4, damageType: piercing }
   pact-pseudodragon-sting:
     kind: attack
-    fields: { name: Sting, ability: dex, dice: 2, die: 4, damageType: poison, pactSave: con, pactDc: 12, pactApplies: poisoned, pactSaveOnly: true }
+    fields: { name: Sting, ability: dex, dice: 2, die: 4, damageType: poison, pactSave: con, pactDc: 12, pactApplies: poisoned, pactSaveOnly: true, pactLasts: 3600, pactSleeps: true }
   pact-pseudodragon:
     kind: statBlock
     fields:

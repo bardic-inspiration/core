@@ -1141,7 +1141,7 @@ describe('Forcecage', () => {
   it('traps a creature wholly inside', () => {
     const match = cage('forcecage-box');
     const walls = ongoing(match)[0].cells;
-    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y'))).toBe(false);
+    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y') && c.z === value(match, 'b', 'pos.z'))).toBe(false);
   });
   it('takes a Charisma save to teleport out of', () => {
     const leave = (roll: number) => {
@@ -1249,6 +1249,18 @@ describe('Gaseous Form', () => {
     // The 10 feet came out of its movement, which its Fly Speed gives 20 less than the Speed it walks with.
     expect(seep('bars')).toEqual([4, 20]);
     expect(seep('rock')[0]).toBe(2);
+  });
+  it('does not pass through bars toward what it fears', () => {
+    const row = '...#............';
+    const barred = { space: { legend: { '.': {}, '#': { terrain: 'bars' } }, rows: [[row, row, row, row, row], Array(5).fill('.'.repeat(16))], levels: 2 } };
+    const dread = { entities: [{ id: 'dread', kind: 'effect', fields: { condition: 'frightened', source: 'a' } }], links: [{ rel: 'affects', from: 'dread', to: 'b' }] };
+    const match = duel(['gaseous-form'], {}, { side: 'a', at: [2, 2] }, { ...barred, ...dread });
+    act(match, 'a', 'cast', { spell: 'gaseous-form', target: 'b' });
+    // Its source is now beyond the bars.
+    match.author('referee', [{ set: { id: 'a', field: 'pos', value: { x: 9, y: 2, z: 0 } } }] as never);
+    end(match, 'a');
+    match.advance();
+    expect(offers(match)).not.toContain('seep');
   });
   it('can’t cast or attack, and ends it with a Magic action', () => {
     const match = mist({ wields: ['club'] });

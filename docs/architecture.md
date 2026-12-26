@@ -319,14 +319,20 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —
     **gated** by `check`, which builds the bundle and measures its bytes;
-  - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for a large
-    modular ruleset;
+  - ruleset compile time: ≤ 50 ms for small rulesets, ≤ 500 ms for one of more
+    than 100 intents;
   - scripted decision latency (enumerate + score): mean ≤ 10 ms, p95 ≤ 50 ms;
-  - peak match heap: ≤ 50 MB per match.
+  - the heap a match holds, garbage apart: ≤ 50 MB.
   The three targets measured in time or memory are **reported, not gated**:
   `npm run bench` measures them in Node for every shipped scenario and prints
   each against its target, with how long a match took, and `npm run browser`
   measures them in a browser worker where one is installed.
+  5e alone misses two: it compiles in about 0.8 s on four cloud cores, and in its
+  two largest fights a decision takes 9 to 12 ms. Its compile time is the
+  checking of 750 intents and some 6,000 effect lists, about 70% of it, and the validating and
+  merging of its documents, with no one part left that is large. To halve it takes
+  a compiled form that is saved and loaded, or expressions checked when first run,
+  which would refuse a fault later than `INV-2` allows.
   Why: a gate on wall-clock time fails at random.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions. A behavior gives an
@@ -334,4 +340,4 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   [precedents](format.md#precedents). It
   [predicts](format.md#prediction) at most 16 agents in one decision, each
   with at most 16 candidate intents. A [path](format.md#paths) query expands
-  at most 4096 nodes, and reaches at most 8 values of `route` at one cell.
+  at most 32,768 nodes in each of its two searches, and reaches at most 8 values of `route` at one cell.

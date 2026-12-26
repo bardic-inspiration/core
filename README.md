@@ -73,7 +73,7 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 | [D&D 5e](rulesets/dnd-5e-2024/ruleset.yaml) | The SRD 5.2 in modules: combat in a vertical space, twelve classes to level 20, spells, monsters and characters built by play. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
 | [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss, and which ship it has sunk. |
-| [chess](rulesets/chess/ruleset.yaml) | The full laws of play, with castling, en passant and every draw. |
+| [chess](rulesets/chess/ruleset.yaml) | The moves and draws of the laws of chess, but for [what its page leaves out](docs/rulesets/chess.md#what-it-leaves-out). |
 | [international draughts](rulesets/international-draughts/ruleset.yaml) | Flying kings and a mandatory longest capture. |
 | [gin rummy](rulesets/gin-rummy/ruleset.yaml) | Melds, knocking and laying off. |
 | [Spades](rulesets/spades/ruleset.yaml) | Partnership trick-taking with bidding. |
@@ -182,8 +182,13 @@ person. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) to get set up, and
 
 ## License
 
-[MIT](LICENSE), except `rulesets/pathfinder-2e-slice/` and
-`docs/rulesets/pathfinder-2e-slice.md`, which are under the ORC License
-([notice](rulesets/pathfinder-2e-slice/ORC-NOTICE.md)). The D&D 5e ruleset includes material from the System Reference
-Document 5.2 by Wizards of the Coast LLC, licensed under
-[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).
+[MIT](LICENSE), except the material below. [`NOTICE.md`](NOTICE.md) has the notices in full.
+
+- `rulesets/pathfinder-2e-slice/` and `docs/rulesets/pathfinder-2e-slice.md` are under the ORC License.
+- The D&D 5e ruleset and its pages:
+
+  > This work includes material from the System Reference Document 5.2.1 (“SRD
+  > 5.2.1”) by Wizards of the Coast LLC, available at
+  > https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
+  > Creative Commons Attribution 4.0 International License, available at
+  > https://creativecommons.org/licenses/by/4.0/legalcode.

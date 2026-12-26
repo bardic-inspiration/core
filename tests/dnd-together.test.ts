@@ -25,7 +25,7 @@ describe('a Fighting Style from two classes', () => {
       slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0], building: true, xp: 900, ability: { str: 15, dex: 13, con: 14, int: 8, wis: 10, cha: 15 } } } },
     });
     const match = finish(new Match(reg, loadScenario(reg, doc, { content: library, entrants: { hero: built(library, 'fighter', 1) } }), 1), PRESETS.paladin, 2);
-    const feats = (match.state.entities.hero.fields as Record<string, any>).feats as string[];
+    const feats = (match.state.entities.hero.fields as Record<string, any>).ownFeats as string[];
     expect(feats.filter((feat) => feat === 'defense')).toEqual(['defense']);
     expect(feats.length).toBe(new Set(feats).size);
   });

@@ -11,7 +11,7 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true, instant: true }
     links:
       - { rel: calls, to: ghoul-stats }
       - { rel: calls, to: ghast-stats }
@@ -158,7 +158,7 @@ entries:
   dream:
     kind: spell
     fields:
-      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
+      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, apart: true, stops: true, lasts: 28800 }
   druidcraft:
     kind: spell
     fields:
@@ -241,7 +241,7 @@ entries:
   find-familiar:
     kind: spell
     fields:
-      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000 }
+      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000, instant: true }
     links:
       - { rel: calls, to: familiar-bat }
       - { rel: calls, to: familiar-cat }
@@ -257,7 +257,7 @@ entries:
   find-steed:
     kind: spell
     fields:
-      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
+      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend], instant: true }
     links:
       - { rel: calls, to: steed-celestial }
       - { rel: calls, to: steed-fey }
@@ -456,7 +456,7 @@ entries:
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -465,7 +465,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -474,7 +474,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:
@@ -483,7 +483,7 @@ entries:
   draconic-spirit:
     kind: statBlock
     fields:
-      { name: Draconic Spirit, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
+      { name: Draconic Spirit, noForm: true, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
     links:
       - { rel: strikes, to: dragon-rend }
   wight-sword:

@@ -2,7 +2,7 @@
 # each offer reads it directly and nothing is reported. Legality is one derived
 # value of a piece, `stands`. The scenario declares how the game ends.
 format: 4
-ruleset: { id: chess, version: 0.1.1, title: Chess }
+ruleset: { id: chess, version: 0.1.2, title: Chess }
 
 seats: [white, black]
 

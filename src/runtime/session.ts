@@ -136,6 +136,17 @@ interface Tracker {
   added: Set<Set<string>>;
 }
 
+/** A read of a field of an entity being made, whose `init` has not been worked out yet. `instantiate` works it out first and asks again. */
+export class NotYet extends RuleError {
+  readonly entity: string;
+  readonly field: string;
+  constructor(entity: string, kind: string, field: string) {
+    super('missing', `${kind}.${field} of "${entity}" has no value yet`);
+    this.entity = entity;
+    this.field = field;
+  }
+}
+
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
   private readonly derivedByDep: Map<string, Set<string>> | null;
@@ -374,7 +385,9 @@ export class Session {
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec, id, kind.name)) {
       throw new RuleError('hidden', `${kind.name}.${name} of "${id}" is hidden from agent "${this.viewer}"`);
     }
-    return this.hydrate(entity.fields[name], spec.type);
+    const value = entity.fields[name];
+    if (value === undefined && spec.init) throw new NotYet(id, kind.name, name);
+    return this.hydrate(value, spec.type);
   }
 
   readDerived(id: string, kind: KindSpec, name: string): unknown {

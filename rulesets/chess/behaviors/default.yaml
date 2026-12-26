@@ -1,47 +1,198 @@
-# How the chess AI seats play. Neither looks ahead: each reads the board as it is.
+# How the chess AI seats play. Each looks at the board as its own move would leave it, and no further. Pieces are
+# weighed in tenths of a pawn.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: chess, version: 0.1.1 }
+ruleset: { id: chess, version: 0.1.2 }
 
 helpers:
   lead:
     params: { side: seat }
     type: int
     value: "all.piece.map(p, p.owner == side ? tables.worth[p.type] : -tables.worth[p.type]).sum()"
+  bears:
+    doc: A piece of this kind on `from` bears on `to`, were the board between them empty.
+    params: { kind: pieceType, forward: int, from: cell, to: cell }
+    type: bool
+    value: >-
+      cel.bind(dx, abs(to.x - from.x), cel.bind(dy, abs(to.y - from.y),
+        kind == 'knight' ? dx * dy == 2
+        : kind == 'king' ? max(dx, dy) == 1
+        : kind == 'pawn' ? dx == 1 && to.y - from.y == forward
+        : dx + dy > 0 && ((kind != 'bishop' && dx * dy == 0) || (kind != 'rook' && dx == dy))))
+  open:
+    doc: No square strictly between two in line is one of `board`. Two that are not in line have none between them.
+    params: { from: cell, to: cell, board: "list<cell>" }
+    type: bool
+    value: >-
+      cel.bind(dx, to.x - from.x, cel.bind(dy, to.y - from.y,
+        (dx * dy != 0 && abs(dx) != abs(dy))
+        || range(max(abs(dx), abs(dy)) - 1).all(i, !(from.offset(sign(dx) * (i + 1), sign(dy) * (i + 1)) in board))))
+  after:
+    doc: The squares that are full once a piece has moved.
+    params: { piece: piece, to: cell }
+    type: list<cell>
+    value: "all.piece.filter(q, q.id != piece.id && q.pos != to).map(q, q.pos) + [to]"
+  risk:
+    doc: >-
+      What standing on a square costs, by the one exchange after it: all the piece is worth where nothing holds the
+      square, and otherwise what it is worth above the least piece that can take it.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: int
+    value: >-
+      cel.bind(board, after(piece, to),
+        cel.bind(takers, all.piece.filter(e, e.owner != piece.owner && e.pos != to
+            && bears(e.type, e.forward, e.pos, to) && open(e.pos, to, board)).map(e, e.type == 'king' ? 100 : tables.worth[e.type]),
+          takers.size() == 0 ? 0
+          : all.piece.exists(d, d.owner == piece.owner && d.id != piece.id && bears(d.type, d.forward, d.pos, to) && open(d.pos, to, board))
+            ? max(0, tables.worth[becomes] - takers.min())
+            : tables.worth[becomes]))
+  enemyKing:
+    params: { side: seat }
+    type: cell
+    value: "all.piece.filter(k, k.type == 'king' && k.owner != side)[0].pos"
+  checks:
+    doc: The move gives check with the piece that moves.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: bool
+    value: >-
+      bears(becomes, piece.forward, to, enemyKing(piece.owner)) && open(to, enemyKing(piece.owner), after(piece, to))
+  checked:
+    doc: The move leaves the enemy king in check, from the piece that moves or from one behind it.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: bool
+    value: >-
+      checks(piece, to, becomes) || cel.bind(k, enemyKing(piece.owner), all.piece.exists(a, a.owner == piece.owner && a.id != piece.id
+        && a.type in ['bishop', 'rook', 'queen'] && bears(a.type, a.forward, a.pos, k) && open(a.pos, k, after(piece, to))))
+  flights:
+    doc: How many squares the enemy king could go to after the move.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: int
+    value: >-
+      cel.bind(k, enemyKing(piece.owner), cel.bind(board, after(piece, to).filter(c, c != k),
+        neighbors(k).filter(g, !all.piece.exists(e, e.owner != piece.owner && e.pos == g && g != to)
+          && !(g != to && bears(becomes, piece.forward, to, g) && open(to, g, board))
+          && !all.piece.exists(a, a.owner == piece.owner && a.id != piece.id && a.pos != g
+            && bears(a.type, a.forward, a.pos, g) && open(a.pos, g, board))).size()))
+  othersMove:
+    doc: An enemy piece other than its king has a move that this one leaves it.
+    params: { piece: piece, to: cell }
+    type: bool
+    value: "all.piece.exists(e, e.owner != piece.owner && e.type != 'king' && e.pos != to && e.moves.exists(m, m != to))"
+  parries:
+    doc: An enemy piece other than its king may take the piece that gives check, or stand between.
+    params: { piece: piece, to: cell }
+    type: bool
+    value: >-
+      cel.bind(k, enemyKing(piece.owner), cel.bind(line, [to] + range(max(abs(k.x - to.x), abs(k.y - to.y)) - 1)
+          .map(i, to.offset(sign(k.x - to.x) * (i + 1), sign(k.y - to.y) * (i + 1))),
+        all.piece.exists(e, e.owner != piece.owner && e.type != 'king' && e.pos != to
+          && (e.moves.exists(m, m in line) || (bears(e.type, e.forward, e.pos, to) && open(e.pos, to, after(piece, to)))))))
+  ends:
+    doc: 1 for a move that mates, -1 for one that stalemates, and 0 for any other.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: int
+    value: >-
+      !checked(piece, to, becomes) && (nearlyBare(piece.owner) ? othersMove(piece, to) : true) ? 0
+      : flights(piece, to, becomes) > 0 ? 0
+      : checked(piece, to, becomes) ? (parries(piece, to) ? 0 : 1)
+      : -1
+  nearlyBare:
+    doc: The other side has nothing but its king and pawns.
+    params: { side: seat }
+    type: bool
+    value: "!all.piece.exists(q, q.owner != side && !(q.type in ['king', 'pawn']))"
+  hunting:
+    doc: The other side is nearly bare, and this one has a queen or a rook to mate with.
+    params: { side: seat }
+    type: bool
+    value: "nearlyBare(side) && all.piece.exists(q, q.owner == side && q.type in ['queen', 'rook'])"
+  fence:
+    doc: >-
+      How well a queen or a rook on `at` shuts the enemy king `k` in, on one side of its file or its rank, with its
+      own king `w` on the other. Smaller is better: few files or ranks left to it, the kings two apart across the
+      fence and nearly level, and the piece out of reach. A check drives a king back when the kings face each other.
+    params: { at: cell, w: cell, k: cell, queen: bool }
+    type: number
+    value: >-
+      [[at.x, k.x, w.x, abs(at.y - k.y), abs(w.y - k.y), 0], [at.y, k.y, w.y, abs(at.x - k.x), abs(w.x - k.x), 1]].map(v,
+        cel.bind(across, abs(v[2] - v[1]),
+          v[0] == v[1] ? (across == 2 && v[4] == 0 ? (v[2] > v[1] ? v[1] : 7 - v[1]) : 100)
+          : v[1] < v[0] ? (v[2] >= v[0] ? v[0] : 100)
+          : (v[2] <= v[0] ? 7 - v[0] : 100)) == 100 ? 10000.0
+        : 100.0 * double(v[0] == v[1] ? (v[2] > v[1] ? v[1] : 7 - v[1]) : v[1] < v[0] ? v[0] : 7 - v[0])
+          + double(abs(abs(v[2] - v[1]) - 2)) * (queen ? 9.5 : 7.0)
+          + (v[4] == 0 ? (queen ? 16.0 : 1.0) : double(v[4] - 1) * (queen ? 8.0 : 2.0))
+          + (v[3] < 2 ? (queen ? 18.5 : 6.0) : v[3] < 3 ? (queen ? 1.5 : 0.5) : 0.0)
+          + double(v[5]) * (queen ? 41.0 : 6.0)).min()
+  hunt:
+    doc: >-
+      How near a mate the move comes, against a side that is nearly bare: the enemy king with few squares to go to,
+      fenced in, and its own king near. Higher is better, and 100 is about one file or rank of the fence.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: number
+    value: >-
+      cel.bind(k, enemyKing(piece.owner), cel.bind(mine, all.piece.filter(q, q.owner == piece.owner && q.id != piece.id),
+        cel.bind(w, piece.type == 'king' ? to : mine.filter(q, q.type == 'king')[0].pos,
+          cel.bind(queens, (becomes == 'queen' ? [to] : []) + mine.filter(q, q.type == 'queen').map(q, q.pos),
+            cel.bind(posts, queens.size() > 0 ? queens : (becomes == 'rook' ? [to] : []) + mine.filter(q, q.type == 'rook').map(q, q.pos),
+              (posts.size() == 0 ? -20000.0 : -posts.map(p, fence(p, w, k, queens.size() > 0)).min())
+              - double(flights(piece, to, becomes)) * (queens.size() > 0 ? 111.0 : 2.0)
+              - double(max(abs(w.x - k.x), abs(w.y - k.y))) * (queens.size() > 0 ? 109.0 : 22.0))))))
+  gain:
+    doc: >-
+      The move by the board it leaves, in tenths of a pawn: what it takes and becomes, less what it puts at risk and
+      did not have at risk before.
+    params: { piece: piece, to: cell, becomes: pieceType }
+    type: int
+    value: >-
+      10 * (all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum()
+        + tables.worth[becomes] - tables.worth[piece.type]
+        - risk(piece, to, becomes) + risk(piece, piece.pos, piece.type))
+  push:
+    doc: A pawn's step up the board, worth more the further up it is and the emptier the other side.
+    params: { piece: piece, to: cell }
+    type: int
+    value: "piece.type != 'pawn' ? 0 : nearlyBare(piece.owner) ? 2 + 7 - abs(piece.farRow - to.y) : 0"
 
 behaviors:
   material:
     doc: >-
-      Takes the most valuable piece it can, likes a queen, and would sooner not
-      stand where an enemy bears. Well behind, it asks for a draw, and it takes
-      one unless it is ahead.
+      Takes what it can keep, moves what is attacked, and likes a queen. It mates when it can in one move, never
+      stalemates a side it is ahead of, and hunts down a king left alone. Well behind, it offers a draw at every
+      tenth move, and it takes one unless it is ahead.
     scores:
       move: >-
-        1 + all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum() * 10
-        + (becomes == 'queen' && piece.type == 'pawn' ? 80 : 0)
-        - (all.piece.exists(e, e.owner != piece.owner && e.pos != to && to in e.aim) ? tables.worth[piece.type] : 0)
-      offerDraw: "lead(actor.seat) <= -5 ? 500 : -1000000"
-      claimDraw: "lead(actor.seat) <= 0 ? 1000 : -1000000"
+        cel.bind(end, ends(piece, to, becomes),
+          end > 0 ? 1000000.0
+          : end < 0 && lead(actor.seat) > 0 ? -1000000.0
+          : double(gain(piece, to, becomes) + push(piece, to))
+            + (hunting(actor.seat) ? hunt(piece, to, becomes) / 100.0 : 0.0))
+      offerDraw: "lead(actor.seat) <= -5 && game.fullmove % 10 == 0 ? 500000 : -10000000"
+      claimDraw: "lead(actor.seat) <= 0 ? 900000 : -10000000"
       acceptDraw: "lead(actor.seat) <= 0 ? 1 : -1"
       declineDraw: 0
-      resign: -1000000
+      resign: -20000000
 
   attacker:
     doc: >-
-      Presses toward the enemy king and takes what it meets, with little care for
-      its own pieces. It declines a draw unless it is behind, claims one only
-      then, and resigns when the game is far gone.
+      Presses toward the enemy king and takes what it meets, with half a care for its own pieces. It mates when it
+      can, never stalemates a side it is ahead of, and hunts down a king left alone. It declines a draw unless it is
+      behind, claims one only then, and resigns when the game is far gone.
     scores:
       move: >-
-        4 * all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum()
-        + (becomes == 'queen' && piece.type == 'pawn' ? 40 : 0)
-        + all.piece.filter(k, k.type == 'king' && k.owner != piece.owner)
-          .map(k, max(abs(k.pos.x - piece.pos.x), abs(k.pos.y - piece.pos.y))
-            - max(abs(k.pos.x - to.x), abs(k.pos.y - to.y))).sum()
-        + (piece.type == 'pawn' ? 1 : 0)
-      offerDraw: -1000000
-      claimDraw: "lead(actor.seat) < 0 ? 1000 : -1000000"
+        cel.bind(end, ends(piece, to, becomes),
+          end > 0 ? 1000000.0
+          : end < 0 && lead(actor.seat) > 0 ? -1000000.0
+          : hunting(actor.seat) ? double(gain(piece, to, becomes) + push(piece, to)) * 10.0 + hunt(piece, to, becomes)
+          : double(4 * all.piece.filter(q, q.pos == to).map(q, tables.worth[q.type]).sum()
+              - 2 * risk(piece, to, becomes) + 2 * risk(piece, piece.pos, piece.type)
+              + (becomes == 'queen' && piece.type == 'pawn' ? 40 : 0)
+              + (piece.type == 'pawn' ? 1 : 0)
+              + cel.bind(k, enemyKing(piece.owner),
+                  max(abs(k.x - piece.pos.x), abs(k.y - piece.pos.y)) - max(abs(k.x - to.x), abs(k.y - to.y)))))
+      offerDraw: -10000000
+      claimDraw: "lead(actor.seat) < 0 ? 900000 : -10000000"
       acceptDraw: "lead(actor.seat) < 0 ? 1 : -1000000"
       declineDraw: 0
-      resign: "lead(actor.seat) <= -20 ? 1000 : -1000000"
+      resign: "lead(actor.seat) <= -20 ? 2000000 : -20000000"
     select: { mode: weighted, top: 4, temperature: 1.0 }

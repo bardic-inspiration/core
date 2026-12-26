@@ -263,7 +263,8 @@ reactions:
       - link: { rel: affects, from: away, to: target }
       - call: uphold
         with: { caster: caster, spell: spell, mark: away }
-      - set: { target.plane: "'away'" }
+      - call: shiftPlane
+        with: { who: target, plane: "'away'", forced: false }
       - call: introduce
         with: { who: body }
   - on: hp.empty
@@ -423,7 +424,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) > 25 && distance(actor.pos, w.aim) <= 50)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, actor.pos, actor.takes) && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) > 25 && distance(actor.pos, w.aim) <= 50)"
         do:
           - call: drawnIn
             with: { who: actor, to: work.aim }
@@ -431,7 +432,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) <= 25)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, actor.pos, actor.takes) && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) <= 25)"
         do:
           - call: churn
             with: { work: work, target: actor }
@@ -439,7 +440,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, creature.pos, creature.takes) && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
         do:
           - call: churn
             with: { work: work, target: creature }
@@ -559,7 +560,9 @@ procedures:
             in: "who.effects.filter(e, e.s1Tag == 'astral')"
             do:
               - destroy: held
-          - set: { who.plane: "'material'", who.hp: "fallen ? 0 : min(who.hpMax, body.hp)", body.bodyOf: "''" }
+          - call: shiftPlane
+            with: { who: who, plane: "'material'", forced: false }
+          - set: { who.hp: "fallen ? 0 : min(who.hpMax, body.hp)", body.bodyOf: "''" }
           - set: { body.plane: "'away'", body.defeated: "true", body.hp: "0", body.dead: "true" }
           - set: { who.successes: "0", who.failures: "0" }
           - if: "who.hp > 0"
@@ -588,11 +591,15 @@ procedures:
     doc: 2d8 Bludgeoning damage on a failed Strength save, and half on a success.
     params: { work: ongoing, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { by: work.caster }
+      - set: { game.saveMagic: true, game.saveBy: by.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
-      - roll: { as: hurtBy, n: 2, d: 8 }
+      - call: rollSpell
+        with: { caster: by, spell: wielded, level: slotLevel, n: 2, die: 8, damageType: "'bludgeoning'", heals: false }
+        as: { hurtBy: total }
       - call: harm
         with: { by: by, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }
 
@@ -614,7 +621,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'astral-projection').map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work
