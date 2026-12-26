@@ -198,4 +198,16 @@ describe('divination', () => {
     rule(match, 'a', 'identifySpell', { target: 'b' });
     expect(match.experience('a').reports.identified?.map((r) => r.fields.spell)).toEqual(['mark']);
   });
+
+  it.each([
+    ['one that gives a boon, such as Bless', spell('boon', { form: 'bestow', bonusDie: 4, bonusOn: ['save'], lasts: 60 })],
+    ['one that gives a condition', spell('scare', { form: 'save', save: 'wis', applies: 'frightened', lasts: 60 })],
+  ])('tells of %s, and of none on a failure', (_, cast) => {
+    for (const [die, told] of [[20, [cast.id]], [1, []]] as const) {
+      const match = duel([cast], {}, { side: 'a' }, { rolls: cast.id === 'scare' ? [1, die] : [die] });
+      act(match, 'a', 'cast', { spell: cast.id, target: 'b' });
+      rule(match, 'a', 'identifySpell', { target: 'b' });
+      expect((match.experience('a').reports.identified ?? []).map((r) => r.fields.spell)).toEqual(told);
+    }
+  });
 });
