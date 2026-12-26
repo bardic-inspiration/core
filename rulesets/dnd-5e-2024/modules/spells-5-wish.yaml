@@ -187,14 +187,14 @@ intents:
 
   wishPlace:
     doc: >-
-      Wish's basic use for a spell aimed at a place: what it brings, the wall it raises, the ground it changes or the
+      Wish's basic use for a spell aimed at a place: what it brings, the wall it raises or the
       space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
     actor: creature
     params:
       wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
-        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
+        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'])"
       via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
@@ -226,13 +226,6 @@ intents:
             then:
               - call: putUpWall
                 with: { caster: actor, spell: spell, at: at, up: up }
-          - if: "spell.form == 'ground'"
-            then:
-              - each: square
-                in: "cellsWithin(at, spell.size).filter(p, cellAt(p).terrain == 'open')"
-                do:
-                  - at: square
-                    set: { terrain: spell.leaves }
           - if: "spell.form == 'step' && fits(at, actor.squares, actor.digs)"
             then:
               - call: arrive

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
-import { act, at, duel, has, used } from './dnd-spells-4.ts';
+import { act, at, duel, has, costly, used } from './dnd-spells-4.ts';
 import { fields, offers, rule, table, value, type Who, type Table } from './dnd-table.ts';
 
 const cell = (x: number, y = 2, z = 0) => ({ x, y, z });
@@ -18,7 +18,7 @@ const ongoing = (match: Match) => Object.entries(match.state.entities).filter(([
 function scene(spells: string[], rolls: number[] = [], more: Table = {}, b: Partial<Who> = {}): Match {
   return table(
     [{ id: 'a', side: 'red', at: [1, 2], knows: spells, fields: { castsAs: 20, noMaterial: true } }, { id: 'b', side: 'blue', at: at(6), ...b }],
-    { initiative: [20, 1], rolls, ...more, entities: [...used(spells), ...(more.entities ?? [])] },
+    { initiative: [20, 1], rolls, ...more, entities: [...used(spells), ...costly(spells).items, ...(more.entities ?? [])], links: [...costly(spells).links, ...(more.links ?? [])] },
   );
 }
 /** Open ground with a wall of rock along `x` = 3 and rows `y` 0 to 4. */
@@ -292,7 +292,7 @@ describe('Plane Shift', () => {
   it('takes the caster and willing creatures beside it to another plane', () => {
     const match = table(
       [{ id: 'a', side: 'red', at: [1, 2], knows: ['plane-shift'], fields: { castsAs: 20, noMaterial: true } }, { id: 'c', side: 'red', at: [2, 2] }, { id: 'b', side: 'blue', at: at(8) }],
-      { initiative: [20, 1, 1], entities: used(['plane-shift']) },
+      { initiative: [20, 1, 1], entities: [...used(['plane-shift']), ...costly(['plane-shift']).items], links: costly(['plane-shift']).links },
     );
     act(match, 'a', 'shiftPlanes', { spell: 'plane-shift' });
     expect([value(match, 'a', 'plane'), value(match, 'c', 'plane'), value(match, 'b', 'plane')]).toEqual(['away', 'away', 'material']);

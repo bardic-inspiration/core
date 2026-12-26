@@ -407,6 +407,7 @@ intents:
                   - let: { cost: "cost + goods.price" }
           - if: >-
               (!magic || actor.materialsIn == 0) && goods.imbues.all(s, actor.prepared.exists(k, k.id == s.id))
+              && goods.spells.all(x, actor.prepared.exists(k, k.id == x))
             then:
               - call: beginWork
                 with: { maker: actor, makes: "'item'", product: goods.id, tool: needed, arcana: magic, days: days, cost: cost }
@@ -418,7 +419,7 @@ intents:
                       - call: discard
                         with: { item: used }
       - each: blade
-        in: "all.weapon.filter(w, w.id == thing)"
+        in: "all.weapon.filter(w, w.id == thing && (w.rarity == 'mundane' || actor.materialsIn == 0))"
         do:
           - call: beginWork
             with:
@@ -430,7 +431,7 @@ intents:
               days: "blade.rarity != 'mundane' ? tables.magicDays[blade.rarity] : ceilDiv(blade.price, 1000)"
               cost: "blade.rarity != 'mundane' ? tables.magicCp[blade.rarity] + blade.price : floorDiv(blade.price, 2)"
       - each: suit
-        in: "all.armor.filter(a, a.id == thing)"
+        in: "all.armor.filter(a, a.id == thing && (a.rarity == 'mundane' || actor.materialsIn == 0))"
         do:
           - call: beginWork
             with:
@@ -638,7 +639,7 @@ intents:
                     with: { at: actor.pos }
                 else:
                   - let:
-                      weighs: "([0] + box.contains.map(i, i.weight)).sum() + goods.weight"
+                      weighs: "([0] + box.contains.map(i, i.heft)).sum() + goods.heft"
                       fills: "([0] + box.contains.map(i, i.volume)).sum() + goods.volume"
                   - let: { over: "weighs > box.holdsWeight || (box.holdsVolume > 0 && fills > box.holdsVolume)" }
                   - if: "!over"
@@ -646,6 +647,10 @@ intents:
                       - unlink: { rel: holds, from: actor, to: goods }
                       - link: { rel: contains, from: box, to: goods }
                       - set: { actor.doffed: "actor.doffed.filter(i, i != goods.id)" }
+                      - each: worn
+                        in: "all.effect.filter(e, e.item == goods.id && e.onRemoval)"
+                        do:
+                          - destroy: worn
                     else:
                       - if: box.extradimensional
                         then:

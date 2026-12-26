@@ -319,6 +319,9 @@ describe('Regenerate', () => {
   it('restores 1 Hit Point at the start of each of the target’s turns, and regrows parts after 2 minutes', () => {
     const match = duel(['regenerate'], [1, 1, 1, 1]);
     rule(match, 'a', 'hurt', { amount: 21, damageType: 'fire' });
+    // It takes a minute to cast.
+    act(match, 'a', 'beginCast', { spell: 'regenerate' });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
     act(match, 'a', 'cast', { spell: 'regenerate', target: 'a' });
     expect(value(match, 'a', 'hp')).toBe(20);
     act(match, 'a', 'endTurn');
