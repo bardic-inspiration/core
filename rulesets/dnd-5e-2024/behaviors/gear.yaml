@@ -49,6 +49,8 @@ behaviors:
       openFissure: "friend(target) ? -5 : 100"
       swearEnemy: "friend(target) ? -5 : 1100 - gap(reports.me[0].fields.pos, target)"
       drawPearl: -1
+      swiftStrike: "seen().exists(c, gap(reports.me[0].fields.pos, c) <= 5) ? 60 : -1"
+      coatVenom: "seen().size() > 0 ? 60 : -1"
       affixShoe: -1
       compelElemental: "friend(target) ? -5 : 60"
       removeShoe: -1

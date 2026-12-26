@@ -80,3 +80,28 @@ entries:
   vorpal-sword:
     kind: weapon
     fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, bonus: 3, wonders: [beheading] }
+  scimitar-of-speed:
+    kind: weapon
+    fields: { name: Scimitar of Speed, base: scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: veryRare, bonus: 2, wonders: [swiftStrike] }
+  dagger-of-venom:
+    kind: weapon
+    fields: { name: Dagger of Venom, base: dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, weight: 1, magical: true, rarity: rare, bonus: 1, wonders: [venomous] }
+  # A Weapon of Warning may be any Simple or Martial weapon. This one is a Longsword.
+  longsword-of-warning:
+    kind: weapon
+    fields: { name: Longsword of Warning, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: uncommon, wonders: [warning] }
+  brooch-of-shielding:
+    kind: item
+    fields: { name: Brooch of Shielding, attunement: true, category: wondrous, rarity: uncommon, resists: [force], wonders: [missileProof] }
+  # Its charges are the item's, which doubles the weapon.
+  mace-of-terror:
+    kind: item
+    fields: { name: Mace of Terror, attunement: true, category: weapon, rarity: rare, weight: 0, chargesMax: 3, charges: 3, regainDice: 1, regainDie: 3, itemDc: 15, spells: [wave-of-terror], unheld: [wave-of-terror] }
+    links:
+      - { rel: doubles, to: mace-of-terror-blow }
+  mace-of-terror-blow:
+    kind: weapon
+    fields: { name: Mace of Terror, base: mace, mastery: sap, die: 6, damageType: bludgeoning, weight: 4, magical: true, rarity: rare }
+  wave-of-terror:
+    kind: spell
+    fields: { name: Wave of Terror, level: 0, isTrait: true, school: enchantment, form: area, shape: emanation, reach: self, size: 30, chooses: true, save: wis, applies: frightened, ends: saveAtTurnEnd, routs: true, lasts: 60 }

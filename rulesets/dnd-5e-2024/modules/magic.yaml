@@ -646,6 +646,7 @@ kinds:
       leaves: { type: terrain, default: open, public: true, doc: "The terrain its area turns open squares into, while it lasts." }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
+      isTrait: { type: bool, default: false, public: true, doc: "It stands for magic of a creature's or an item's own, and is no spell, so what helps against spells alone doesn't against it." }
       magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
@@ -1577,6 +1578,7 @@ procedures:
           - set:
               game.saveAgainst: spell.applies
               game.saveMagic: spell.magical
+              game.saveTrait: spell.isTrait
               game.saveBy: caster.id
               game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
               game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"

@@ -292,6 +292,120 @@ describe('spells and bonds', () => {
 
 });
 
+describe('blades and brooches', () => {
+  const lost = (match: Match, id = 'b') => value(match, id, 'hpMax') - fields(match, id).hp;
+
+  it('gives one attack with a Scimitar of Speed as a Bonus Action', () => {
+    const match = bearing([], {}, {}, { rolls: [15, 3, 15, 4], entities: [{ from: 'longsword' }] }, ['scimitar-of-speed']);
+    act(match, 'a', 'swiftStrike', { weapon: 'scimitar-of-speed' });
+    const attacks = () => [...new Set(match.request().options.filter((o) => o.intent === 'attack').map((o) => o.params.weapon))];
+    act(match, 'a', 'attack', { target: 'b', weapon: 'scimitar-of-speed' });
+    expect([lost(match), fields(match, 'a').bonus, fields(match, 'a').action, offers(match).includes('swiftStrike')]).toEqual([3 + 3 + 2, 0, 1, false]);
+    act(match, 'a', 'attack', { target: 'b', weapon: 'scimitar-of-speed' });
+    match.advance();
+    expect([lost(match), attacks()]).toEqual([8 + 9, []]);
+    const strange = bearing([], { fields: { attuned: [] } }, {}, {}, []);
+    expect(offers(strange)).not.toContain('swiftStrike');
+  });
+
+  it('takes no damage from Magic Missile, and half from other Force, with a Brooch of Shielding', () => {
+    const hurt = (spell: string, items: string[]) => {
+      const match = bearing(items, {}, { at: [5, 2], knows: [spell], fields: { castsAs: 5 } }, { rolls: [2, 2, 2], entities: [{ from: 'magic-missile' }, { id: 'jab', kind: 'spell', fields: { name: 'jab', level: 1, form: 'save', range: 60, save: 'dex', flat: 9, damageType: 'force' } }] });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'cast', { spell, target: 'a' });
+      for (let i = 0; i < 4 && match.request().options.some((o) => o.intent === 'aim'); i++) act(match, 'b', 'aim', { target: 'a' });
+      match.advance();
+      return lost(match, 'a');
+    };
+    expect([hurt('magic-missile', []) > 0, hurt('magic-missile', ['brooch-of-shielding'])]).toEqual([true, 0]);
+    expect(value(bearing(['brooch-of-shielding']), 'a', "resisting['force']")).toBe(true);
+  });
+
+  it('coats a Dagger of Venom for a minute or until it hits, once between two dawns', () => {
+    const coated = (rolls: number[]) => {
+      const match = bearing([], {}, {}, { rolls }, ['dagger-of-venom']);
+      act(match, 'a', 'coatVenom', { weapon: 'dagger-of-venom' });
+      return match;
+    };
+    const venom = (match: Match) => value(match, 'a', "effects.exists(e, e.venomBlade != '')");
+    const hit = coated([15, 2, 1, 6, 7]);
+    act(hit, 'a', 'attack', { target: 'b', weapon: 'dagger-of-venom' });
+    expect([lost(hit), value(hit, 'b', 'conditions'), venom(hit), fields(hit, 'a').bonus]).toEqual([2 + 3 + 1 + 13, ['poisoned'], false, 0]);
+    const saved = coated([15, 2, 20]);
+    act(saved, 'a', 'attack', { target: 'b', weapon: 'dagger-of-venom' });
+    expect([lost(saved), value(saved, 'b', 'conditions')]).toEqual([6, []]);
+    const missed = coated([1]);
+    act(missed, 'a', 'attack', { target: 'b', weapon: 'dagger-of-venom' });
+    expect(venom(missed)).toBe(true);
+    act(missed, 'a', 'endTurn');
+    act(missed, 'b', 'endTurn');
+    expect(offers(missed)).not.toContain('coatVenom');
+    rule(missed, 'a', 'advanceTime', { seconds: 60 });
+    expect(venom(missed)).toBe(false);
+    rule(missed, 'a', 'dawn');
+    act(missed, 'a', 'dash');
+    expect(offers(missed)).toContain('coatVenom');
+  });
+
+  it('gives its bearer and allies within 30 feet Advantage on Initiative with a Weapon of Warning', () => {
+    const match = table([{ id: 'a', side: 'x', fields: { attuned: ['longsword-of-warning'] } }, { id: 'c', side: 'x', at: [7, 2] }, { id: 'd', side: 'x', at: [14, 2] }, { id: 'b', at: [3, 2] }],
+      { entities: [{ from: 'longsword-of-warning' }], links: [{ rel: 'wields', from: 'a', to: 'longsword-of-warning' }], initiative: [20, 19, 10, 9, 5, 4] });
+    expect(signals(match, 'd20.rolled').map((s) => [s.roller, s.mode])).toEqual([['a', 1], ['c', 1], ['d', 0], ['b', 0]]);
+  });
+});
+
+describe('a Mace of Terror', () => {
+  const ROW = { space: { width: 40, height: 3, levels: 2 } };
+  /** `a` looses a wave of terror. `b` is an enemy beside it and `c` a friend. */
+  function wave(rolls: number[], b: Partial<Who> = {}, options: Table = {}) {
+    const match = table([{ id: 'a', at: [1, 1], side: 'x', fields: { attuned: ['mace-of-terror'] } }, { id: 'b', at: [3, 1], side: 'y', wields: ['club'], ...b, fields: { hitDice: 20, ...b.fields } }, { id: 'c', at: [1, 2], side: 'x' }], {
+      ...ROW, ...options, rolls, entities: [{ from: 'mace-of-terror-blow' }, ...from('mace-of-terror'), { from: 'wave-of-terror' }, ...(options.entities ?? [])],
+      links: [{ rel: 'holds', from: 'a', to: 'mace-of-terror' }, { rel: 'wields', from: 'a', to: 'mace-of-terror-blow' }, ...(options.links ?? [])],
+    });
+    act(match, 'a', 'castAt', { spell: 'wave-of-terror', via: 'mace-of-terror' });
+    // Asked of each it catches: the enemy, and not the friend.
+    while (match.request().options.some((o) => o.intent === 'include')) {
+      const of = (match.request().reports.aiming[0].fields as { chosen: string[] }).chosen[0];
+      act(match, 'a', 'include', { take: of !== 'c' });
+      match.advance();
+    }
+    return match;
+  }
+  const x = (match: Match, id: string) => (fields(match, id).pos as { x: number }).x;
+
+  it('Frightens enemies within 30 feet who fail a DC 15 Wisdom save, for a charge', () => {
+    const match = wave([1]);
+    expect([value(match, 'b', 'conditions'), value(match, 'c', 'conditions'), match.state.entities['mace-of-terror'].fields.charges, signals(match, 'save.rolled')[0].dc]).toEqual([['frightened'], [], 2, 15]);
+    expect(value(wave([20]), 'b', 'conditions')).toEqual([]);
+  });
+
+  it('has them run and Dash away and do nothing else, with no Opportunity Attacks, until a save at a turn’s end', () => {
+    const match = wave([1, 1, 20]);
+    expect(value(match, 'b', 'noOpportunity')).toBe(true);
+    act(match, 'a', 'endTurn');
+    match.advance();
+    expect([x(match, 'b'), fields(match, 'b').action, fields(match, 'b').movement]).toEqual([15, 0, 0]);
+    act(match, 'b', 'endTurn');
+    expect(value(match, 'b', 'conditions')).toEqual(['frightened']);
+    act(match, 'c', 'endTurn');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    match.advance();
+    expect([x(match, 'b'), value(match, 'b', 'conditions')]).toEqual([27, []]);
+  });
+
+  it('lets one that can move nowhere Dodge, and one held try only to break free', () => {
+    const shut = wave([1], {}, { space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 1, rows: [['#####', '#..b#'.replace('b', '.'), '#..##']] } });
+    act(shut, 'a', 'endTurn');
+    shut.advance();
+    expect([x(shut, 'b'), fields(shut, 'b').dodging]).toEqual([3, true]);
+    const held = wave([1], { at: [2, 1] }, { entities: [{ id: 'grip', kind: 'effect', fields: { condition: 'grappled', source: 'a', dc: 12 } }], links: [{ rel: 'affects', from: 'grip', to: 'b' }] });
+    act(held, 'a', 'endTurn');
+    held.advance();
+    expect(offers(held).filter((intent) => !['endTurn', 'dropItem', 'giveItem', 'dropProne', 'stow'].includes(intent)).filter((v, i, all) => all.indexOf(v) === i)).toEqual(['breakGrapple']);
+  });
+});
+
 describe('a Ring of Elemental Command', () => {
   const ring = (plane: string) => `ring-of-elemental-command-${plane}`;
   const stats = (match: Match) => ['curFly', 'canHover', 'curSwim', 'breathesWater'].map((name) => value(match, 'a', name));

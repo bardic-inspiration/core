@@ -3,12 +3,12 @@
 format: 4
 module: { id: wonders, title: Wondrous items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, characters, gear, item-powers, spells-3]
+requires: [core, equipment, combat, magic, characters, lasting, spell-move, gear, item-powers, item-spells, spells-3]
 
 enums:
   wonder:
     [swift, striding, winterStride, horseshoes, archery, bareBracers, archmage, elementalBane, aloft, earthen, tidal, arrowCatching, feathered, lastBreath, pearl,
-     berserker, oathbow, holyAura, withering, wounding, beheading]
+     berserker, oathbow, holyAura, withering, wounding, beheading, swiftStrike, missileProof, warning, venomous]
 
 globals:
   shoeing: { type: bool, default: false, doc: A magic horseshoe has been put on a hoof. }
@@ -26,6 +26,9 @@ functions:
     value: "who.side == target.side || target.incapacitated"
 
 kinds:
+  spell:
+    fields:
+      routs: { type: bool, default: false, public: true, doc: "One it Frightens can only flee: it Dashes away or breaks free of what holds it, or Dodges where it can't move, and makes no Opportunity Attacks." }
   statBlock:
     fields:
       hooved: { type: bool, default: false, doc: "It is a horse or a creature like one, whose four hooves take shoes." }
@@ -42,6 +45,7 @@ kinds:
 
   creature:
     fields:
+      envenomed: { type: list<string>, default: [], carry: true, doc: Ids of the blades it has coated with their own venom since dawn. }
       lentSeat: { type: string, default: "", carry: true, doc: "Its own seat, while another plays its turn." }
       lentSide: { type: string, default: "", carry: true }
       clearAt: { type: list<cell>, default: [], carry: true, doc: Where it was before it went into solid ground it moves through. }
@@ -65,6 +69,12 @@ kinds:
       curBurrow: { sources: { wonders: "self.earthen ? self.curSpeed : 0" } }
       passesRock: { sources: { wonders: self.earthen } }
       plods: { sources: { wonders: self.earthen } }
+      noOpportunity: { sources: { routed: "self.effects.size() > 0 && self.boons.exists(b, b.routs)" } }
+      quickToAct:
+        sources:
+          warned: >-
+            all.creature.exists(c, c.attuned.size() > 0 && !c.dead && c.side == self.side && feetBetween(c.pos, c.takes, self.pos, self.takes) <= 30
+              && c.wields.exists(w, 'warning' in w.wonders && w.id in c.attuned))
       drawsArrows:
         type: bool
         doc: It wields an Arrow-Catching Shield it is attuned to.
@@ -104,6 +114,7 @@ kinds:
 
   effect:
     fields:
+      venomBlade: { type: string, default: "", carry: true, doc: The id of the blade its creature has coated with the blade's own venom. }
       obeys: { type: bool, default: false, carry: true, doc: Its source determines what the one it is on does on its next turn. }
       wounding: { type: bool, default: false, carry: true, doc: Its bearer regains no Hit Points. }
       withered: { type: bool, default: false, carry: true, doc: Disadvantage on Strength and Constitution checks and saves. }
@@ -195,6 +206,81 @@ reactions:
     do:
       - let: { first: "first < 10 ? 10 : first", second: "mode != 0 && second < 10 ? 10 : second" }
 
+  - on: spell.reaching
+    doc: A Brooch of Shielding takes all of Magic Missile.
+    when: "spell.id == 'magic-missile' && !stopped && target.holds.size() > 0 && target.activeItems.exists(i, 'missileProof' in i.wonders)"
+    do:
+      - let: { stopped: true, shows: "'ward'" }
+  - on: turn.start
+    doc: >-
+      One routed runs as far as its movement and a Dash take it. Its action is that Dash, or the Dodge action where it can
+      move nowhere, or an attempt to break free of what holds it.
+    when: "actor.effects.size() > 0 && actor.able && actor.boons.exists(b, b.routs)"
+    do:
+      - if: actor.halted
+        then:
+          - let: { held: "actor.action > 0" }
+          - call: barActions
+            with: { who: actor }
+          - if: held
+            then:
+              - call: grantAction
+                with: { who: actor, name: "'breakFree'", kinds: "['other']", attacks: 0 }
+        else:
+          - let: { from: actor.pos, may: "actor.action > 0" }
+          - set: { actor.movement: "actor.movement + (may ? actor.pace : 0)" }
+          - each: order
+            in: "actor.effects.filter(e, e.gives.exists(s, s.routs))"
+            do:
+              - call: drive
+                with: { who: actor, from: order.source, toward: false }
+          - if: "may && actor.pos == from && actor.able"
+            then:
+              - set: { actor.dodging: true }
+          - call: barActions
+            with: { who: actor }
+          - set: { actor.movement: 0 }
+  - on: attack.dealt
+    doc: A blade's own venom works on the first creature it hits.
+    when: "attacker.effects.size() > 0 && attacker.effects.exists(e, e.venomBlade != '' && e.venomBlade == weapon.id)"
+    do:
+      - each: venom
+        in: "attacker.effects.filter(e, e.venomBlade == weapon.id)"
+        do:
+          - destroy: venom
+      - if: "!target.defeated"
+        then:
+          - set: { game.saveAgainst: "'poisoned'", game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: 15 }
+            as: { held: saved }
+          - if: "!held"
+            then:
+              - roll: { as: burn, n: 2, d: 10 }
+              - call: harm
+                with: { by: attacker, target: target, amount: burn, damageType: "'poison'" }
+              - if: "!target.defeated"
+                then:
+                  - call: impose
+                    with: { target: target, condition: "'poisoned'", source: attacker, ends: "'never'", lasts: 60, knockedOut: false, asleep: false }
+  - on: dawn.broke
+    doc: A Dagger of Venom may be coated again.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.envenomed.size() > 0)"
+        do:
+          - set: { who.envenomed: "[]" }
+  - on: creature.told
+    doc: What the blades in its hands let it do with a Bonus Action.
+    when: "who.held.exists(w, 'swiftStrike' in w.wonders || 'venomous' in w.wonders)"
+    do:
+      - observe:
+          to: who
+          report: bladeArts
+          key: who.id
+          with:
+            swift: "who.held.filter(w, 'swiftStrike' in w.wonders && bonded(who, w) && !who.itemsNulled).map(w, w.id)"
+            venom: "who.held.filter(w, 'venomous' in w.wonders && !(w.id in who.envenomed) && !who.itemsNulled).map(w, w.id)"
   - on: turn.start
     doc: A compelled Elemental's turn is its compeller's to play. It has its move and its action, and no Bonus Action.
     when: "actor.effects.size() > 0 && actor.effects.exists(e, e.obeys)"
@@ -285,6 +371,35 @@ reactions:
                 sets: "who.holds.filter(i, 'horseshoes' in i.wonders && (on.size() == 0 || on[0].item == i.id) && shoesOn(i) < 4).map(i, i.id)"
 
 intents:
+  swiftStrike:
+    doc: A Bonus Action gives one attack with a Scimitar of Speed.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "reports.bladeArts.size() == 0 ? [] : all.weapon.filter(w, w.id in reports.bladeArts[0].fields.swift && w.id in reports.me[0].fields.held)" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "[weapon.id]", by: "'swiftStrike'" }
+      - call: refresh
+        with: { who: actor }
+
+  coatVenom:
+    doc: A Bonus Action coats a Dagger of Venom with its poison for a minute, or until it hits. It can be done once between two dawns.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "reports.bladeArts.size() == 0 ? [] : all.weapon.filter(w, w.id in reports.bladeArts[0].fields.venom && w.id in reports.me[0].fields.held)" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.envenomed: "actor.envenomed + [weapon.id]" }
+      - create: { kind: effect, as: venom, fields: { source: actor, venomBlade: weapon.id, timeLeft: 60 } }
+      - link: { rel: affects, from: venom, to: actor }
+      - call: refresh
+        with: { who: actor }
+
   compelElemental:
     doc: >-
       A Magic action compels an Elemental it sees within 60 feet. One that fails a DC 18 Wisdom save is Charmed until the
@@ -418,10 +533,11 @@ intents:
 
 reports:
   compels: { recall: false, fields: { feet: int } }
+  bladeArts: { recall: false, fields: { swift: list<string>, venom: list<string> } }
   oaths: { fields: { free: bool } }
   pearls: { fields: { item: string, levels: list<int> } }
   # A creature with hooves beside it: how many magic horseshoes are on, and which of its sets has one that may go on.
   hooves: { recall: false, fields: { who: string, on: int, sets: list<string> } }
 
 menus:
-  turn: [compelElemental, affixShoe, removeShoe, swearEnemy, drawPearl]
+  turn: [swiftStrike, coatVenom, compelElemental, affixShoe, removeShoe, swearEnemy, drawPearl]
