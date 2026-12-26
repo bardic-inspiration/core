@@ -28,6 +28,7 @@ kinds:
   spell:
     fields:
       variants: { type: "list<string>", default: [], public: true, doc: Ids of the stat blocks it calls that its caster may choose. }
+      anyForm: { type: bool, default: false, public: true, doc: "The GM may name any stat block the match has as the form, besides `variants`." }
       hpPerLevel: { type: int, default: 0, public: true, doc: "Hit Points a summoned creature gains for each slot level above the spell's." }
       acPerSlot: { type: int, default: 0, public: true, doc: "Added to a summoned creature's Armor Class for each level of the slot." }
       casterAttack: { type: bool, default: false, public: true, doc: "A summoned creature attacks with its caster's spell attack bonus." }
@@ -246,7 +247,7 @@ procedures:
     do:
       - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - each: block
-        in: "spell.calls.filter(b, b.id == variant)"
+        in: "(spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant)"
         do:
           - let: { side: "tables.squaresBySize[block.size]" }
           - let:
@@ -298,7 +299,7 @@ procedures:
       - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - each: block
         in: >-
-          spell.calls.filter(b, b.id == variant && willing && (!spell.crLimit || tables.crEighths[b.cr]
+          (spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant && willing && (!spell.crLimit || tables.crEighths[b.cr]
             <= (target.characterLevel > 0 ? 8 * target.characterLevel : tables.crEighths[target.ownCr])))
         do:
           - call: takeShape
@@ -307,6 +308,8 @@ procedures:
             then:
               - link: { rel: changes, from: "mine[mine.size() - 1]", to: "target.wears[0]" }
               - let: { taken: true }
+              - emit: spell.aimed
+                with: { caster: caster, spell: spell, level: "mine[mine.size() - 1].level", target: target, hit: true }
       - if: "!taken && mine.size() > 0"
         then:
           - call: endSpell

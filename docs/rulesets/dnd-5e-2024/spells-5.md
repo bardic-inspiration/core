@@ -1,3 +1,37 @@
 # Spells, Shocking Grasp to Zone of Truth
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #329 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). The rules that belong to one spell, or to a few alike, for the spells of this range.
+The [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
+
+| Module | Spells |
+|---|---|
+| [`spells-5`](../../../rulesets/dnd-5e-2024/modules/spells-5.yaml) | The small ones: Shocking Grasp, Silence, Sleep, Slow and others |
+| [`spells-5-walls`](../../../rulesets/dnd-5e-2024/modules/spells-5-walls.yaml) | What the Walls of Fire, Force, Ice, Stone and Thorns and Wind Wall do beyond a wall |
+| [`spells-5-travel`](../../../rulesets/dnd-5e-2024/modules/spells-5-travel.yaml) | Telekinesis, the teleports, Tiny Hut, Tree Stride and Unseen Servant |
+| [`spells-5-great`](../../../rulesets/dnd-5e-2024/modules/spells-5-great.yaml) | Storm of Vengeance, Symbol, Time Stop, True Polymorph, Tsunami and Wind Walk |
+| [`spells-5-wish`](../../../rulesets/dnd-5e-2024/modules/spells-5-wish.yaml) | Wish and Simulacrum |
+
+The spells are in [`content/spells-5.yaml`](../../../rulesets/dnd-5e-2024/content/spells-5.yaml). Silent Image, Spirit
+Guardians, Wall of Force and Wall of Stone are in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+
+## Cast by an intent of its own
+
+A spell of form `own` is not offered by the casting intents. Its rule casts it: `raiseHut`, `raiseTsunami`,
+`questionCorpse`, `shapeStone`, `teleport`, `wordOfRecall`, `animateObject`, `makeSimulacrum` and the Wish intents.
+Some are the GM's to run, who names by id a creature, an object or a stat block that no agent could.
+
+## Where play is simpler than the table's
+
+- **Wish** duplicates a spell aimed at creatures (`wishSpell`) or at a place (`wishPlace`). It does not duplicate a
+  spell of form `own`, `ward` or `counter`. Its immunity is to a spell, not to another magical effect.
+- **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf alone,
+  since an agent reads no stat block. No object is made of a creature turned into one.
+- **Simulacrum** copies only an original with a stat block.
+- **Telekinesis** pulls away weapons, and no other held object. It is cast at a creature: an object is moved on a later
+  turn.
+- **Speak with Plants** can't tell what plants make from other Difficult Terrain.
+- **Silence** deafens and silences those wholly inside, and stops no sound that crosses the Sphere from outside.
+- **Tiny Hut** is not opaque from outside.
+- **Teleport** takes creatures, not an unattended object instead of them.
+- **Wall of Stone** is built of its 6-inch panels only, not the thinner, wider kind.
+- **Wind Wall** lifts no loose objects, and **Thunderwave**'s boom tells no one anything.

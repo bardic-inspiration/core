@@ -122,11 +122,18 @@ functions:
     params: { who: creature }
     type: int
     value: "who.castSpace == '' ? who.takes : (all.creature.filter(c, c.id == who.castSpace) + [who])[0].takes"
+  ownFeet:
+    doc: >-
+      The feet a spell reaches by itself, for a caster whose cantrips are of `tier`. A spell of touch, or of the caster alone,
+      is 5.
+    params: { spell: spell, tier: int }
+    type: int
+    value: "spell.reach != 'feet' ? 5 : spell.range * (spell.rangeByTier ? [1, 2, 4, 8][tier - 1] : 1)"
   castReach:
     doc: The feet the casting under way reaches, for what is worked out once the spell is cast.
     params: { caster: creature, spell: spell }
     type: int
-    value: "caster.castRange >= 0 ? caster.castRange : spell.reach == 'feet' ? spell.range : 5"
+    value: "caster.castRange >= 0 ? caster.castRange : ownFeet(spell, caster.cantripTier)"
   castsAlike:
     doc: Whether it casts what it has from two sources with the same numbers, so that no one could tell which it was.
     params: { who: creature, one: string, other: string }
@@ -163,7 +170,7 @@ functions:
     params: { who: creature, source: string, spell: spell }
     type: int
     value: >-
-      cel.bind(feet, (spell.reach == 'feet' ? spell.range : 5) + (spell.id in who.farther ? who.farther[spell.id] : 0)
+      cel.bind(feet, ownFeet(spell, who.cantripTier) + (spell.id in who.farther ? who.farther[spell.id] : 0)
           + (spell.level == 0 && spell.reach == 'feet' && spell.range >= 10 && source in who.castingAs ? who.cantripsReach[source] : 0),
         !who.castsFar || spell.reach == 'self' ? feet : spell.reach == 'touch' ? 30 : feet >= 5 ? 2 * feet : feet)
   sourcesOf:
@@ -275,7 +282,7 @@ functions:
       cel.bind(lent, reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id),
         lent.size() > 0 ? lent[0].fields.range
           : cel.bind(far, reports.fitted.size() == 0 ? [] : range(reports.fitted[0].fields.keys.size()).filter(i, reports.fitted[0].fields.keys[i] == castKey(via, spell.id)),
-              far.size() > 0 ? reports.fitted[0].fields.feet[far[0]] : spell.reach == 'feet' ? spell.range : 5))
+              far.size() > 0 ? reports.fitted[0].fields.feet[far[0]] : ownFeet(spell, reports.magicState[0].fields.tier)))
   onlySelf:
     doc: Whether a spell cast `via` one of its ways targets the caster alone.
     params: { spell: spell, via: string }
@@ -307,6 +314,7 @@ functions:
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
+  spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
 
 kinds:
@@ -560,6 +568,10 @@ kinds:
       height: { type: int, default: 0, public: true, doc: Of a Cylinder. }
       width: { type: int, default: 5, public: true, doc: Of a Line. }
       chooses: { type: bool, default: false, public: true, doc: The caster picks which creatures in its area it affects. }
+      atMost: { type: int, default: 0, public: true, doc: "The most creatures a spell that `chooses` takes, or 0 for any number." }
+      rangeByTier: { type: bool, default: false, public: true, doc: "A cantrip whose range doubles at caster levels 5, 11 and 17." }
+      ownDice: { type: bool, default: false, public: true, doc: "A rule of its own rolls its damage dice, by `spell.rolling`." }
+      watched: { type: bool, default: false, public: true, doc: "A rule of its own reads what its damage does, by `spell.wounding` and `spell.wounded`." }
       leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
@@ -757,7 +769,7 @@ signals:
     returns: { stopped: bool }
     doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
   spell.touching:
-    params: { caster: creature, level: int, target: creature }
+    params: { caster: creature, spell: spell, level: int, target: creature }
     returns: { blocked: bool }
     doc: A spell is about to affect a creature while some area screens spells out.
   spell.reaching:
@@ -794,8 +806,8 @@ signals:
     params: { caster: creature, spell: spell, level: int, origin: cell, aim: cell, size: int, extra: int, total: int, more: int, damageType: damageType }
     doc: An area has been over the ground, after the creatures in it.
   spell.cast:
-    params: { caster: creature, spell: spell, level: int, heard: bool, shown: bool }
-    returns: { countered: bool }
+    params: { caster: creature, spell: spell, level: int, pool: slotPool, heard: bool, shown: bool }
+    returns: { countered: bool, spoiled: bool }
     doc: >-
       A spell has been cast and has not yet taken effect. A reaction may counter it. `heard` when it has a Verbal
       component, and `shown` when it has any component to be seen casting.
@@ -817,6 +829,16 @@ signals:
     params: { caster: creature, spell: spell }
     returns: { took: "list<string>" }
     doc: A spell is about to teleport its caster. A reaction names the creatures that go along.
+  spell.rolling:
+    params: { caster: creature, spell: spell, dice: int }
+    returns: { faces: "list<int>" }
+    doc: A spell that says `ownDice` is about to roll its damage. Its rule rolls them, and gives what each die came to.
+  spell.wounding:
+    params: { caster: creature, spell: spell, target: creature }
+    doc: A `watched` spell's damage is about to be dealt.
+  spell.wounded:
+    params: { caster: creature, spell: spell, target: creature }
+    doc: And has been.
   spell.countered: { params: { caster: creature, spell: spell, level: int } }
   spell.aimed:
     params: { caster: creature, spell: spell, level: int, target: creature, hit: bool }
@@ -1085,31 +1107,32 @@ procedures:
         then:
           - set: { caster.slotSpent: true }
       - emit: spell.cast
-        with: { caster: caster, spell: spell, level: cast, heard: heard, shown: shown, countered: false }
-        as: { stopped: countered }
-      - let: { works: "!stopped" }
+        with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
+        as: { stopped: countered, botched: spoiled }
+      # A countered spell keeps its slot, and one the caster spoils does not.
+      - let: { works: "!stopped && !botched", spent: "!stopped" }
       - if: "via != '' && !(via in caster.castingAs)"
         then:
           - emit: spell.drawn
             with: { caster: caster, via: via, spell: spell, level: level, countered: stopped, failed: false }
             as: { lost: failed }
-          - let: { works: "works && !lost" }
+          - let: { works: "works && !lost", spent: "spent && !lost" }
       - if: "works && caster.shapesSpells"
         then:
           - set: { caster.castSlot: "slotted ? level : 0" }
-      - if: "!works && slotted"
+      - if: "!spent && slotted"
         then:
           - set: { caster.slotSpent: false }
       - let: { kept: false }
-      - if: "works && slotted && level <= 4 && caster.recalls"
+      - if: "spent && slotted && level <= 4 && caster.recalls"
         then:
           - roll: { as: recall, d: 4 }
           - let: { kept: "recall == level" }
-      - if: "works && slotted && !kept"
+      - if: "spent && slotted && !kept"
         then:
           - call: spendSlot
             with: { who: caster, pool: pool, level: level }
-      - if: "works && pool == 'free'"
+      - if: "spent && pool == 'free'"
         then:
           - let: { key: "castsLeft(caster, castKey(caster.castFrom, spell.id)) ? castKey(caster.castFrom, spell.id) : spell.id" }
           - set: { "caster.usesSpent[key]": "1 + (key in caster.usesSpent ? caster.usesSpent[key] : 0)" }
@@ -1119,7 +1142,18 @@ procedures:
           - if: "used.size() > 0"
             then:
               - destroy: used[0]
-      - if: "works && !game.inert && spell.endsOnRecast"
+      - if: works
+        then:
+          - call: takeHold
+            with: { caster: caster, spell: spell, level: cast, pool: pool }
+
+  takeHold:
+    doc: >-
+      A spell that has been cast, or one that takes effect without a casting of its own, begins to last: the earlier one
+      it replaces ends, and it takes the caster's Concentration.
+    params: { caster: creature, spell: spell, level: int, pool: slotPool }
+    do:
+      - if: "!game.inert && spell.endsOnRecast"
         then:
           - each: old
             in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
@@ -1127,11 +1161,11 @@ procedures:
               - call: endSpell
                 with: { work: old }
       # A new Concentration spell ends the old one.
-      - if: "works && !game.inert && concentrates(spell, cast) && !game.unheld"
+      - if: "!game.inert && concentrates(spell, level) && !game.unheld"
         then:
           - call: breakConcentration
             with: { who: caster }
-      - if: "works && !game.inert && spell.lasts > 0"
+      - if: "!game.inert && spell.lasts > 0"
         then:
           - create:
               kind: ongoing
@@ -1139,10 +1173,10 @@ procedures:
               fields:
                 spell: spell
                 caster: caster
-                level: cast
+                level: level
                 pool: pool
-                left: "spanOf(spell, cast)"
-                concentration: "concentrates(spell, cast) && !game.unheld"
+                left: "spanOf(spell, level)"
+                concentration: "concentrates(spell, level) && !game.unheld"
                 castDc: caster.castDc
                 castAttack: caster.castAttack
                 castMod: caster.castMod
@@ -1153,7 +1187,7 @@ procedures:
               - set: { work.castRange: caster.castRange }
           - set: { game.ongoings: "game.ongoings + 1" }
           - emit: spell.lasting
-            with: { work: work, caster: caster, spell: spell, level: cast }
+            with: { work: work, caster: caster, spell: spell, level: level }
 
   spendSlot:
     doc: Uses up a slot, for a spell or for a feature that takes one.
@@ -1209,7 +1243,7 @@ procedures:
             in: "viasOf(twice, from, spell.id)"
             do:
               - let: { reaches: "rangeFor(who, castSource(who, spell, via), spell)" }
-              - if: "reaches != (spell.reach == 'feet' ? spell.range : 5)"
+              - if: "reaches != ownFeet(spell, who.cantripTier)"
                 then:
                   - let: { keys: "keys + [castKey(via, spell.id)]", feet: "feet + [reaches]" }
       - observe:
@@ -1570,7 +1604,15 @@ procedures:
             (spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice)
               + spell.dicePerLevel * max(0, level - spell.level)
       - let: { total: 0, more: 0 }
-      - if: "n > 0 && !caster.shapesSpells"
+      # A rule that rolls its own dice gives back what each came to.
+      - let: { own: "range(0)" }
+      - if: "n > 0 && spell.ownDice"
+        then:
+          - emit: spell.rolling
+            with: { caster: caster, spell: spell, dice: "n * times", faces: "range(0)" }
+            as: { made: faces }
+          - let: { own: made, total: "made.sum()" }
+      - if: "n > 0 && !spell.ownDice && !caster.shapesSpells"
         then:
           - roll: { as: first, n: "n * times", d: spell.die }
           - let: { total: first }
@@ -1581,9 +1623,9 @@ procedures:
       # One whose features may change the roll has each die apart.
       - if: "caster.shapesSpells && (n > 0 || spell.moreDice > 0)"
         then:
-          - let: { faces: "range(0)", others: "range(0)" }
+          - let: { faces: own, others: "range(0)" }
           - each: i
-            in: "range(n * times)"
+            in: "range(spell.ownDice ? 0 : n * times)"
             do:
               - roll: { as: face, d: spell.die }
               - let: { faces: "faces + [face]" }
@@ -1614,6 +1656,10 @@ procedures:
       - let: { dealt: 0, dealtMore: 0 }
       # One blow, so its second type is not taken for a second one.
       - let: { crit: game.critical, first: "spell.dice > 0 || spell.flat > 0" }
+      - if: spell.watched
+        then:
+          - emit: spell.wounding
+            with: { caster: caster, spell: spell, target: target }
       - if: first
         then:
           - set: { game.anotherType: "spell.moreDice > 0" }
@@ -1627,6 +1673,10 @@ procedures:
             with: { by: caster, target: target, amount: more, damageType: "turned(caster.castTurns, spell.moreType)" }
             as: { dealtMore: dealt }
           - let: { dealt: "dealt + dealtMore" }
+      - if: spell.watched
+        then:
+          - emit: spell.wounded
+            with: { caster: caster, spell: spell, target: target }
 
   strikeAttack:
     doc: The attack part. One spell attack roll, its damage and its effect.
@@ -1759,17 +1809,22 @@ procedures:
             with: { caster: caster, spell: spell, level: level, times: 1 }
             as: { rolled: total, second: more }
           - let: { total: rolled, more: second }
+      - let: { chosen: 0 }
       - each: caught
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
           - let: { take: true }
-          - if: "all.ongoing.exists(w, w.spell.screens >= level)"
+          - if: "all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0"
             then:
               - emit: spell.touching
-                with: { caster: caster, level: level, target: caught, blocked: false }
+                with: { caster: caster, spell: spell, level: level, target: caught, blocked: false }
                 as: { shut: blocked }
               - let: { take: "!shut" }
           # It is asked only about those it knows of, so the question gives no one away.
+          # A spell that takes only so many takes none its caster doesn't know of.
+          - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
+            then:
+              - let: { take: false }
           - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
@@ -1779,7 +1834,10 @@ procedures:
                   as: { chose: yes }
                   default: { yes: true }
               - withdraw: { to: caster, report: aiming, key: "'aiming'" }
-              - let: { take: chose }
+              - let: { take: "chose && (spell.atMost == 0 || chosen < spell.atMost)" }
+              - if: take
+                then:
+                  - let: { chosen: "chosen + 1" }
           - if: take
             then:
               - if: caster.shapesSpells
@@ -1823,10 +1881,10 @@ procedures:
         with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
         as: { no: stopped, turned: back }
       - let: { struck: "turned ? caster : target", stopped: no }
-      - if: "!stopped && all.ongoing.exists(w, w.spell.screens >= level)"
+      - if: "!stopped && (all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0)"
         then:
           - emit: spell.touching
-            with: { caster: caster, level: level, target: target, blocked: false }
+            with: { caster: caster, spell: spell, level: level, target: target, blocked: false }
             as: { shut: blocked }
           - let: { stopped: shut }
 
@@ -2549,7 +2607,7 @@ intents:
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)
-                && feetBetween(castPos(), castTakes(), c.fields.pos, c.fields.takes) <= (reports.stretch.size() > 0 ? reports.stretch[0].fields.feet : spell.reach == 'feet' ? spell.range : 5)
+                && feetBetween(castPos(), castTakes(), c.fields.pos, c.fields.takes) <= (reports.stretch.size() > 0 ? reports.stretch[0].fields.feet : ownFeet(spell, reports.magicState[0].fields.tier))
                 && clearLine(castPos(), castTakes(), c.fields.pos, c.fields.takes)).map(c, c.key)))
     effects:
       - let: { next: target }

@@ -20,10 +20,16 @@ kinds:
       wallAc: { type: int, default: 0, public: true }
       wallHp: { type: int, default: 0, public: true, doc: "The Hit Points of each 10 feet of it, or 0 for one that can't be damaged." }
       wallMaterial: { type: material, default: stone, public: true }
+      wallVulnerable: { type: list<damageType>, default: [], public: true }
+      wallImmune: { type: list<damageType>, default: [], public: true }
+      sided: { type: bool, default: false, public: true, doc: Its caster chooses a side of it though it pushes nothing. }
+      hurtsPushed: { type: bool, default: false, public: true, doc: What it pushes aside as it appears is affected too. }
+      lingerTypes: { type: list<damageType>, default: [], public: true, doc: "The damage type it deals once it has appeared, where that differs." }
 
   ongoing:
     fields:
       facing: { type: int, default: 1, carry: true, doc: "The side of a wall its caster chose, 1 or -1." }
+      course: { type: wallRun, default: east, doc: The way the wall runs. }
 
   thing:
     fields:
@@ -139,26 +145,33 @@ intents:
         as: { works: works }
       - if: works
         then:
-          # Which way it runs, and to which side it pushes, is asked once the casting stands.
-          - observe: { to: actor, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier" } }
-          - prompt:
-              agent: actor
-              offer: [runWall]
-              as: { run: way, side: flank }
-              default: { way: "'south'", flank: "1" }
-          - withdraw: { to: actor, report: raising, key: "'raising'" }
-          - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == actor && w.spell.id == spell.id)" }
-          - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
-          - if: "mine.size() > 0 && inBounds(middle)"
-            then:
-              - call: raiseWall
-                with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+          - call: putUpWall
+            with: { caster: actor, spell: spell, at: at, up: up }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
 procedures:
+  putUpWall:
+    doc: Asks which way a wall that now lasts runs, and raises it.
+    params: { caster: creature, spell: spell, at: cell, up: int }
+    do:
+      # Which way it runs, and to which side it pushes, is asked once the casting stands.
+      - observe: { to: caster, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
+      - prompt:
+          agent: caster
+          offer: [runWall]
+          as: { run: way, side: flank }
+          default: { way: "'south'", flank: "1" }
+      - withdraw: { to: caster, report: raising, key: "'raising'" }
+      - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == caster && w.spell.id == spell.id)" }
+      - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
+      - if: "mine.size() > 0 && inBounds(middle)"
+        then:
+          - call: raiseWall
+            with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+
   raiseWall:
     params: { work: ongoing, at: cell, run: wallRun, side: int }
     do:
@@ -168,7 +181,8 @@ procedures:
           cells: >-
             range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
               .filter(p, inBounds(p))
-      - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.damageType: spell.damageType }
+      - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.course: run, work.damageType: spell.damageType }
+      - let: { shoved: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
       - if: "spell.leaves == 'rock' || spell.barrier"
         then:
           - each: whom
@@ -193,17 +207,25 @@ procedures:
                     size: "'large'"
                     magical: "true"
                     toughness: spell.wallHp
+                    vulnerable: spell.wallVulnerable
+                    immune: spell.wallImmune
                     statedAc: spell.wallAc
                     wallOf: work.id
                     span: part
                     lies: "[part[0]]"
       - if: spell.onAppear
         then:
-          - let: { caught: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
+          - let:
+              caught: >-
+                all.creature.filter(c, !c.defeated && (spaceAt(c.pos, c.takes).exists(p, p in cells)
+                  || spell.hurtsPushed && c.id in shoved)).map(c, c.id)
           - call: shapeCasting
             with: { caster: work.caster, spell: spell, level: work.level, damageType: spell.damageType, targets: caught }
           - call: affectAll
             with: { work: work, targets: caught, when: "'appear'" }
+      - if: "spell.lingerTypes.size() > 0"
+        then:
+          - set: { work.damageType: "spell.lingerTypes[0]" }
 
   pushAside:
     doc: Moves a creature a wall cuts through to the nearest space clear of it on the side chosen. It is not moving, so nothing is provoked.
