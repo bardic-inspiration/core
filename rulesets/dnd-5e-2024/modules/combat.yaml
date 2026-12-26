@@ -1410,6 +1410,8 @@ reports:
       rises: bool
       halted: bool
       heldAtStart: bool
+      # Whether it may only do one of moving, acting and taking a Bonus Action.
+      either: bool
       blinded: bool
       shaped: bool
       # Whether it may take a Magic action.
@@ -1519,6 +1521,10 @@ reports:
   leaving:
     recall: false
     fields: { who: string }
+  # Where it last tried to hide and didn't manage to, and in which round (`at`).
+  exposed:
+    recall: false
+    fields: { pos: cell, at: int }
   # A cell something barred it from moving to, which it isn't offered again before its next turn.
   balked:
     recall: false
@@ -3336,6 +3342,7 @@ procedures:
             rises: "who.pace > 0 && !who.halted && !who.pinnedDown"
             halted: who.halted
             heldAtStart: who.heldAtStart
+            either: "who.effects.size() > 0 && who.oneDeed"
             blinded: who.blinded
             shaped: who.shaped
             handless: "who.effects.size() > 0 && who.flyOnly"
@@ -3636,6 +3643,9 @@ procedures:
         then:
           - create: { kind: effect, as: cloak, fields: { condition: "'invisible'", source: who, hiding: true, dc: rolled } }
           - link: { rel: affects, from: cloak, to: who }
+          - withdraw: { to: who, report: exposed }
+        else:
+          - observe: { to: who, report: exposed, key: "'hide'", with: { pos: who.pos, at: game.round } }
 
   letGo:
     doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.

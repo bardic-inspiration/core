@@ -28,7 +28,8 @@ type Did = { intent: string; params: Record<string, any> };
 function plays(behavior: string, who: Who[], { uses = [], plays: others = {}, pouches = [who[0].id], turns = 1, entities = [], links = [], ...more }: Scene = {}) {
   const match = table(who, {
     space: { width: 30, height: 13, levels: 4 }, ...more,
-    entities: [...uses.map(entry), POUCH, ...entities],
+    blocks: uses.map(entry).filter(({ kind }) => ['statBlock', 'attack'].includes(kind)),
+    entities: [...uses.map(entry).filter(({ kind }) => !['statBlock', 'attack'].includes(kind)), POUCH, ...entities],
     links: [...pouches.map((from) => ({ rel: 'holds', from, to: 'pouch' })), ...links],
   });
   const seats = Object.fromEntries(who.map(({ id }, i) => [id, i === 0 ? behavior : others[id]]).filter(([, name]) => name)
@@ -133,6 +134,93 @@ describe('a defender', () => {
 
   it('goes for one that never comes', () => {
     expect(plays('defender', [guard, foe('x', 14, 6)], { turns: 5 }).of('ready').length).toBeLessThanOrEqual(2);
+  });
+});
+
+/** A Sorcerer of level 9 that knows some Metamagic. */
+const sorcerer = (at: [number, number], knows: string[], sorcererMetamagic: string[], more: Record<string, unknown> = {}): Who => ({ id: 'me', side: 'us', at, knows, fields: {
+  ability: { str: 8, dex: 14, con: 12, int: 10, wis: 12, cha: 18 }, saves: ['cha'], hitDice: 9, cr: '', statedAc: 0, ownSorcererLevel: 9, classOrder: ['sorcerer'], hpBase: 60, ownFeats: ['alert'], sorcererMetamagic,
+  castingAs: { sorcerer: 'cha' }, sourceClass: { sorcerer: 'sorcerer' }, preparedBy: { sorcerer: knows }, learnedBy: { sorcerer: knows }, usesSpent: { innateSorcery: 2, sorceryPoints: 0 }, ...more,
+} });
+
+describe('a Sorcerer', () => {
+  const uses = ['fireball', 'fire-bolt'];
+
+  it('quickens a spell of its slots, and casts a cantrip with its action', () => {
+    const { of, did } = plays('artillery', [sorcerer([2, 6], uses, ['quickened', 'distant']), foe('x', 16, 5), foe('y', 16, 7)], { uses });
+    expect(of('metamagic')).toEqual([{ option: 'quickened' }]);
+    expect(of('castAt')[0]).toMatchObject({ spell: 'fireball' });
+    expect(of('cast')[0]).toMatchObject({ spell: 'fire-bolt' });
+    expect(did.indexOf('castAt')).toBeLessThan(did.indexOf('cast'));
+  });
+
+  it('empowers a poor roll, and lets a good one be', () => {
+    const roll = (face: number) => plays('artillery', [sorcerer([2, 6], uses, ['empowered', 'distant']), foe('x', 16, 5), foe('y', 16, 7)], { uses, rolls: [...Array(8).fill(face), ...Array(40).fill(4)] });
+    expect(roll(1).of('empowerSpell')[0]).toMatchObject({ count: 4 });
+    expect(roll(6).of('empowerSpell')).toEqual([]);
+  });
+});
+
+describe('one that hides without its action', () => {
+  // A pillar in the open, two squares from where the archer stands.
+  const rows = [...Array(5).fill('....................'), '....#...............', '....#...............', ...Array(5).fill('....................')];
+  const space = { levels: 3, legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [rows, rows, rows] };
+  const goblin: Who = { id: 'me', side: 'us', at: [3, 4], wields: ['bow'], fields: { hitDice: 6, nimbleEscape: true, ability: { str: 8, dex: 20, con: 10, int: 10, wis: 10, cha: 8 }, ammo: { none: 0, arrow: 40, bolt: 0, bullet: 0, needle: 0 } } };
+
+  it('shoots, slips out of sight and hides, then shoots again', () => {
+    const { did } = plays('sniper', [goblin, foe('x', 14, 5)], { space, turns: 2 });
+    const [first, second] = [did.slice(0, did.indexOf('endTurn')), did.slice(did.indexOf('endTurn') + 1)];
+    expect(first.indexOf('attack')).toBeGreaterThanOrEqual(0);
+    expect(first.indexOf('nimbleHide')).toBeGreaterThan(first.indexOf('attack'));
+    expect(second).toContain('attack');
+  });
+
+  it("doesn't try again where it has just failed", () => {
+    const clumsy = { ...goblin, fields: { ...goblin.fields, ability: { str: 8, dex: 1, con: 10, int: 10, wis: 10, cha: 8 } } };
+    const { done } = plays('sniper', [{ ...clumsy, at: [3, 6] }, foe('x', 14, 6)], { space, turns: 4 });
+    const places: string[] = [];
+    let at = '3,6';
+    for (const { intent, params } of done) {
+      if (intent === 'move') at = `${params.to.x},${params.to.y}`;
+      if (intent === 'nimbleHide') places.push(at);
+    }
+    for (const [i, place] of places.entries()) expect(place).not.toBe(places[i + 1]);
+  });
+});
+
+describe('an enemy whose wounds close', () => {
+  const troll = (hp: number): Who => ({ id: 'troll', side: 'them', at: [6, 5], fields: { statBlock: ['troll-stats'], hp } });
+  const uses = ['troll-stats', 'troll-rend'];
+  const spark = { id: 'spark', kind: 'spell', fields: { name: 'spark', level: 0, form: 'attack', range: 120, die: 6, dice: 1, damageType: 'fire' } };
+  const links = [{ rel: 'strikes', from: 'troll-stats', to: 'troll-rend' }];
+
+  it('is burned, once that has been seen, and even when it is down', () => {
+    // It takes its first turn before anybody has hurt it further, and closes its wounds.
+    const { of } = plays('artillery', [caster([2, 5], ['bolt', 'spark']), troll(20)], { uses, links, entities: [spark], turns: 2 });
+    expect(of('cast').map(({ spell }) => spell)).toEqual(['bolt', 'spark']);
+  });
+});
+
+describe('Dispel Magic', () => {
+  it('frees a friend that a caster has Paralyzed', () => {
+    const who = [caster([2, 6], ['dispel-magic', 'fire-bolt']), friend('ally', 6, 6), foe('witch', 14, 6, { knows: ['hold'], fields: { castsAs: 9, slots: { 2: 3 } } })];
+    const { of } = plays('controller', who, { uses: ['dispel-magic', 'fire-bolt'], initiative: [1, 1, 20], plays: { witch: 'controller' }, pouches: ['me', 'witch'], rolls: [1, 1, 1, 1], turns: 1 });
+    expect(of('castDispel').map(({ target }) => target)).toEqual(['ally']);
+  });
+});
+
+describe('hands put to use', () => {
+  it('shoves an enemy off a ledge', () => {
+    const high = '..........', low = '####......';
+    const space = { levels: 7, legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [low, low, low, low, high, high, high].map((row) => [row, row, row]) };
+    const { of, match } = plays('defender', [{ id: 'me', side: 'us', at: [2, 1, 4], wields: [], fields: { hitDice: 6 } }, foe('x', 3, 1, { at: [3, 1, 4] })], { space });
+    expect(of('shove')[0]).toMatchObject({ target: 'x', outcome: 'push' });
+    void match;
+  });
+
+  it('helps a friend strike when it has no blow worth the name', () => {
+    const weak: Who = { id: 'me', side: 'us', at: [5, 5], wields: ['club'], fields: { ability: { str: 4, dex: 8, con: 10, int: 10, wis: 10, cha: 10 }, hitDice: 6 } };
+    expect(plays('hunter', [weak, friend('ally', 7, 5), foe('x', 6, 5)]).did).toContain('helpAttack');
   });
 });
 

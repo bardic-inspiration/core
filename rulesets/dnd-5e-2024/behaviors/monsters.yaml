@@ -41,6 +41,6 @@ behaviors:
     intents:
       monsterQuick: >-
         deed == 'disengage' && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1100
-          : deed == 'hide' && seen().size() > 0 && reports.me[0].fields.action == 0 ? 20 : -1
+          : deed == 'hide' && seen().size() == 0 ? stealth() : -1
       monsterTeleport: "beset(reports.me[0].fields.pos) > 0 && haven(reports.deeds.filter(d, d.key == 'teleport')[0].fields.feet, 30) ? 1020 : -1"
       monsterCharge: -1

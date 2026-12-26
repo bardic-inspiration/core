@@ -356,6 +356,10 @@ globals:
 reports:
   pryable:
     fields: { yes: bool }
+  # A creature whose wounds it has seen close by themselves, keyed by the creature's id, and the round it last did (`at`).
+  mending:
+    subject: creature
+    fields: { at: int }
   # A creature beside it that a web holds, or itself.
   webbed:
     fields: { yes: bool }
@@ -926,6 +930,10 @@ reactions:
     do:
       - if: "!actor.regenStopped && (actor.hp > 0 || actor.waitsAtZero)"
         then:
+          - each: watcher
+            in: "actor.hp < actor.hpMax ? all.creature.filter(w, w.side != actor.side && w.able && sees(w, actor)) : []"
+            do:
+              - observe: { to: watcher, report: mending, key: actor.id, subject: actor, with: { at: game.round } }
           - call: heal
             with: { target: actor, amount: "actor.monster[0].regenerates" }
       - set: { actor.regenStopped: false }

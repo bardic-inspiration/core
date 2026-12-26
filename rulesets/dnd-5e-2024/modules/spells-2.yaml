@@ -1834,6 +1834,9 @@ intents:
               - call: reach
                 with: { caster: actor, spell: spell, level: slot, target: victim, only: true }
                 as: { held: stopped }
+              - if: "!held && !all.ongoing.exists(w, !w.casting && isUnder(w, victim))"
+                then:
+                  - observe: { to: actor, report: nothing, key: "victim.id + '/' + spell.id", with: { target: victim.id, spell: spell.id, at: game.round } }
               - each: work
                 in: "all.ongoing.filter(w, !held && !w.casting && isUnder(w, victim))"
                 do:

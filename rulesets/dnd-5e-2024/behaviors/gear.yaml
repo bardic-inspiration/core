@@ -10,7 +10,7 @@ behaviors:
       # What can be given to another is a potion or the like.
       use: >-
         !friend(target) ? -5 : !reports.gear.exists(g, g.key == item && g.fields.administer) ? -1 : down(target) ? 860 : bloodied(target) ? 90 : -1
-      throwItem: "friend(target) ? -5 : 60"
+      throwItem: "friend(target) ? -5 : reports.mending.exists(m, m.key == target) ? (down(target) ? 260 : 100) : down(target) ? -1 : 60"
       escape: "who == reports.known[0].fields.self ? 90 : -1"
       burst: 80
       pickBond: "who == reports.known[0].fields.self ? 90 : -1"

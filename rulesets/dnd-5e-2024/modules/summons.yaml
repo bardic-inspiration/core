@@ -140,7 +140,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == who && w.spell.commandCosts && w.raises.size() > 0)"
         do:
-          - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id, hears: "work.raises.exists(b, !b.defeated && (work.spell.commandFeet == 0 || atFeet(who, b, work.spell.commandFeet)))" } }
+          - observe: { to: who, report: servants, key: work.id, with: { spell: work.spell.id, hears: "work.raises.exists(b, !b.defeated && (work.spell.commandFeet == 0 || atFeet(who, b, work.spell.commandFeet)))", orders: "work.raises.all(b, b.defeated || b.ordered || (work.spell.commandFeet > 0 && !atFeet(who, b, work.spell.commandFeet)))" } }
   - on: creature.told
     doc: One with a spell that gives a shape remembers the forms it has seen.
     when: "who.knows.exists(s, s.form == 'shape' || s.shapeTypes.size() > 0)"
@@ -409,10 +409,11 @@ reports:
   shapes:
     recall: false
     fields: { creature: string, forms: "list<string>" }
-  # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id, and whether any it brought `hears`.
+  # A summoning whose creature takes a Bonus Action to command, keyed by the casting's id, whether any it brought `hears`, and
+  # whether all of those that do are still under `orders`.
   servants:
     recall: false
-    fields: { spell: string, hears: bool }
+    fields: { spell: string, hears: bool, orders: bool }
 
 procedures:
   summon:

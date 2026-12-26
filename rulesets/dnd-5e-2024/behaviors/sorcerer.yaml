@@ -6,8 +6,15 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
   company:
     intents:
-      innateSorcery: "seen().size() > 0 ? 1100 : -1"
-      metamagic: -1
+      # Its points have better uses than a third time.
+      innateSorcery: "seen().size() > 0 && reports.featureLeft.exists(f, f.key == 'innateSorcery' && f.fields.left > 0) ? 1100 : -1"
+      # Two spells in a turn, the first of them with a slot. Or a friend kept out of the fire, or a spell that is to hold.
+      metamagic: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(m, reports.magicState[0].fields, me.action <= 0 || seen().size() == 0 || reports.fitted.exists(f, f.fields.quick) ? -1
+          : option == 'quickened' ? (me.bonus > 0 && m.slotLevels.exists(l, l > 0) && near(me.pos) <= 90 ? 1008 : -1)
+          : option == 'careful' ? (m.slotLevels.exists(l, l >= 2) && seen().filter(f, flanked(f) > 0).size() >= 2 && all.spell.exists(s, s.form == 'area' && s.dice > 0 && s.level >= 2 && s.level <= m.slotLevels.max() && s.id in reports.spellbook[0].fields.spells) ? 1007 : -1)
+          : option == 'heightened' ? (!m.concentrating && reports.sorcery[0].fields.points >= 4 && all.spell.exists(s, s.form == 'save' && s.level > 0 && s.level in m.slotLevels && toll(string(s.applies)) >= 200 && s.id in reports.spellbook[0].fields.spells) ? 1006 : -1)
+          : -1))
       transmute: -1
       dropMetamagic: -1
       convertSlot: -1
@@ -16,7 +23,10 @@ behaviors:
       dragonWings: -1
       foldWings: -1
       unbindDragon: -1
-      empowerSpell: "count > 0 ? 20 : 0"
+      # The dice that came up in their lower half, where there are enough of them to be worth a point.
+      empowerSpell: >-
+        cel.bind(e, reports.empowering[0].fields, cel.bind(low, range(e.dice.size()).filter(i, e.dice[i] * 2 <= e.faces[i]).size(),
+          low * 2 >= min(4, e.dice.size() + 1) && count == min(low, e.most) ? 20 : 0))
       keepRolled: 10
       seekSpell: 30
       holdSeek: 0

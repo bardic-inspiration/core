@@ -237,6 +237,33 @@ helpers:
           : there == here && mode == 'walk' && me.action > 0 ? 5
           : -1)))
 
+  lurks:
+    doc: "Whether it can hide without its action, and hasn't just failed to where it stands."
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields, me.bonus > 0 && !me.hidden && ('hide' in me.may || reports.known[0].fields.nimbleEscape || reports.deeds.exists(d, d.key == 'quick/hide'))
+        && !reports.exposed.exists(e, e.fields.pos == me.pos && game.round - e.fields.at <= 2))
+  nook:
+    doc: The nearest place within 15 feet, and within its movement, where no enemy it knows of has a line to it, if there is one.
+    type: list<cell>
+    value: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(eyes, recall.contact.filter(c, c.key in foes()),
+        cel.bind(spots, cellsWithin(me.pos, min(15, me.movement)).filter(p, p.z == me.pos.z && inBounds(p) && rests(p, 1) && !taken(p)
+            && !eyes.exists(c, clearLine(p, me.takes, c.fields.pos, c.fields.takes))),
+          sortBy(spots, spots.map(p, distance(p, me.pos))))))
+  slip:
+    doc: A step toward a place to hide, for one that has done with its action and can hide without one, or 0 where that isn't what it does.
+    params: { to: cell }
+    type: int
+    value: >-
+      cel.bind(me, reports.me[0].fields,
+        me.action > 0 || me.attacksLeft > 0 || me.movement < 5 || seen().size() == 0 || !lurks() || beset(me.pos) > 0 || nook().size() == 0 ? 0
+          : distance(to, nook()[0]) < distance(me.pos, nook()[0]) && !provokes(to) ? 70 : -1)
+  stealth:
+    doc: The score of hiding. Before it shoots, that gives it Advantage, and afterward it keeps the enemy from shooting back.
+    type: int
+    value: "!lurks() || foes().size() == 0 ? -1 : reports.me[0].fields.action > 0 ? 1004 : 65"
+
   # ── What a blow is worth, in tenths of a Hit Point ──
   odds:
     doc: The chance in a hundred that an attack roll with a bonus hits. A creature isn't told another's Armor Class, so it reckons with 15.
@@ -293,11 +320,25 @@ helpers:
         reports.contact.filter(c, c.key == target).map(c, c.fields).map(t,
           (t.paralyzed && feet <= 5 ? 2 : 0) + (t.marked ? 1 : 0) + (t.prone ? (feet <= 5 ? 1 : -1) : 0) + (t.invisible ? -1 : 0)).sum()
           + (feet > close && beset(at) > 0 ? -2 : 0) + (feet > far ? -1 : 0)))
+  drop:
+    doc: How many cells somebody shoved straight away from it would fall.
+    params: { target: string }
+    type: int
+    value: >-
+      cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.key == target).map(c, c.fields).map(t,
+        cel.bind(p, t.pos.offset(sign(t.pos.x * 2 + t.takes - me.pos.x * 2 - me.takes), sign(t.pos.y * 2 + t.takes - me.pos.y * 2 - me.takes), 0),
+          !fits(p, t.takes, false) || t.hold == 'flying' ? 0 : cel.bind(down, range(12).filter(k, rests(p.offset(0, 0, 0 - k), t.takes)), down.size() == 0 ? 0 : down[0]))).sum())
   flanked:
     doc: How many of its friends are beside an enemy.
     params: { target: string }
     type: int
     value: "mates().filter(m, between(m, target) <= 5).size()"
+
+  quells:
+    doc: Whether damage of a type may keep an enemy's wounds from closing, which it has seen them do. Everyone tries fire and acid.
+    params: { target: string, of: string }
+    type: bool
+    value: "of in ['fire', 'acid'] && reports.mending.exists(m, m.key == target)"
 
   # ── What a spell is worth ──
   misaimed:
@@ -437,8 +478,9 @@ helpers:
     value: >-
       misaimed(spell, target) ? -5 : spoken(spell) || thwarted(spell, slot, target) ? -1
         : cel.bind(value, helps(spell) ? good(spell, slot, target) : harm(spell, slot, target, via),
-            value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot)
-              + (helps(spell) ? 0 : (bloodied(target) ? 25 : 0) + (spell.form == 'attack' ? 15 * edge(target, spell.reach == 'touch' ? 5 : 0, 999) : 0)))
+            // Nobody spends a spell on an enemy that is down, unless that one would get up again.
+            value <= 0 || (!helps(spell) && !spell.anyone && down(target) && !quells(target, string(spell.damageType))) ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot)
+              + (helps(spell) ? 0 : (quells(target, string(spell.damageType)) ? (down(target) ? 250 : 40) : 0) + (bloodied(target) ? 25 : 0) + (spell.form == 'attack' ? 15 * edge(target, spell.reach == 'touch' ? 5 : 0, 999) : 0)))
   caught:
     doc: The creatures it knows of, or remembers, that an area would take in.
     params: { shape: areaShape, at: cell, size: int, extra: int }
@@ -474,7 +516,8 @@ helpers:
             who == reports.known[0].fields.self ? (spell.reach == 'self' || spell.chooses ? 0 : -wrongs(who, each, one))
               : thwarted(spell, slot, who) ? 0
               : friend(who) ? (spared ? 0 : -wrongs(who, each, one))
-              : who in foes() ? one : 0)).sum()))))
+              : who in foes() ? one + (quells(who, string(spell.damageType)) ? 40 : 0)
+              : !friend(who) && quells(who, string(spell.damageType)) ? 150 : 0)).sum()))))
   sweep:
     doc: The score of an area spell. A weapon that floats strikes from beside an enemy.
     params: { spell: spell, slot: int, at: cell }
@@ -765,6 +808,32 @@ behaviors:
       pickResistance: 1
       chooseBane: "take ? 1 : 0"
 
+      # Frees a friend, or itself, from what an enemy who casts may have laid on it, and takes down a ward that has stopped a spell.
+      castDispel: >-
+        cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, cel.bind(own, reports.known[0].fields.self,
+          cel.bind(value, friend(target)
+              ? (!recall.acted.exists(a, string(a.fields.did) == 'cast' && !friend(a.fields.who)) || t.down ? 0
+                  : (target == own ? reports.me[0].fields.conditions.map(c, c in ['restrained', 'blinded', 'frightened', 'charmed'] ? toll(c) : 0).sum()
+                      : t.paralyzed || (!t.able && !t.unconscious) ? 300 : t.restrained ? 130 : t.frightened ? 60 : 0))
+              : reports.stopped.exists(s, s.fields.target == target && s.fields.whole && game.round - s.fields.at < 10) ? 200 : 0,
+            value == 0 || thwarted(spell, slot, target) ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot))))
+      # The dead it raised, or whatever else waits for its word. It says no more while they are at it.
+      command: >-
+        seen().size() > 0 && reports.servants.exists(r, r.fields.hears && !r.fields.orders && reports.servants.exists(o, o.key == which && o.fields.spell == r.fields.spell)) ? 140 : -1
+
+      # ── What it does with its hands ──
+      # Off a ledge of 10 feet or more.
+      shove: >-
+        friend(target) || outcome != 'push' || drop(target) < 2 ? -1
+          : 30 + floorDiv((90 + 35 * floorDiv(drop(target), 2)) * max(10, min(90, (reports.known[0].fields.strMod + reports.known[0].fields.pb) * 5 + 20)) * 3, 400)
+      # One with more attacks to come takes hold of an enemy that would rather be elsewhere.
+      grapple: >-
+        !friend(target) && practised() && reports.known[0].fields.pb >= 3 && reports.me[0].fields.action > 0 && reports.me[0].fields.attacksLeft == 0
+          && (shoots(target) || casts(target) > 0.5) && !bloodied(target) && !down(target) && !reports.contact.exists(c, c.key == target && (c.fields.grappled || !c.fields.able)) ? 110 : -1
+      # For one with no blow worth the name.
+      helpAttack: >-
+        !friend(target) && !down(target) && flanked(target) > 0 && !reports.contact.exists(c, c.key == target && (c.fields.marked || !c.fields.able)) ? 48 : -1
+
       # ── The rest of a turn ──
       rollSave: 1
       # A friend's spell that does it no harm is let through.
@@ -787,7 +856,6 @@ behaviors:
       probeThoughts: -1
       breakEnchantment: -1
       dismissOutsider: -1
-      castDispel: -1
       castDispelArea: -1
       castResize: -1
       retreatDash: -1
@@ -810,14 +878,10 @@ behaviors:
       switchOption: -1
       order: -1
       commandReaction: -1
-      command: -1
       setDown: -1
       takeUp: -1
       draw: -1
       stow: -1
-      grapple: -1
-      shove: -1
-      helpAttack: -1
       release: -1
       jump: -1
       dropProne: -1
@@ -846,6 +910,10 @@ behaviors:
       - name: leave the fallen
         when: "reports.contact.exists(c, c.key == target && (c.fields.unconscious || c.fields.down))"
         scale: { attack: 0.05, useAttack: 0.05, offHandAttack: 0.05, punch: 0.05 }
+      # It acts first, where moving would cost it that.
+      - name: do the one thing that counts
+        when: "reports.me[0].fields.either && reports.me[0].fields.action > 0 && seen().size() > 0"
+        scale: { standUp: 0.02, move: 0.02 }
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
@@ -917,13 +985,16 @@ behaviors:
 
   skirmisher:
     extends: company
-    doc: Keeps its distance and shoots, and fights hand to hand when an enemy has closed in.
+    doc: >-
+      Keeps its distance and shoots, and fights hand to hand when an enemy has closed in. One that can hide without its action
+      slips out of sight once it has shot, and shoots again from hiding.
     intents:
-      move: "keepOff(mode, to, 30, span())"
+      move: "cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 30, span()))"
       dash: -1
+      hide: "stealth()"
       # Slips away once it has struck.
       nimbleEscape: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 && reports.me[0].fields.action == 0 && reports.me[0].fields.attacksLeft == 0 ? 60 : -1"
-      nimbleHide: "seen().size() > 0 && reports.me[0].fields.action == 0 ? 20 : -1"
+      nimbleHide: "stealth()"
 
   sniper:
     extends: skirmisher
@@ -935,7 +1006,7 @@ behaviors:
         terms:
           - { use: clean, weight: 100 }
       nimbleEscape: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1100 : -1"
-      move: "keepOff(mode, to, 40, span())"
+      move: "cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 40, span()))"
 
   cautious:
     extends: skirmisher
