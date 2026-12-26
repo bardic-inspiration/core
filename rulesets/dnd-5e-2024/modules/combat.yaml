@@ -978,6 +978,7 @@ kinds:
       lightThrown: { type: bool, default: false, carry: true, doc: "The `lightWith` weapon has left its hand, so another of the same kind is a different weapon." }
       offHanded: { type: bool, default: false, carry: true, doc: Has made the Light property's extra attack this turn. }
       grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still draw, stow or pick up without an action: one a turn, and one with each attack." }
+      handled: { type: bool, default: false, carry: true, doc: "Its one free interaction with an object this turn is spent. What an attack allows is for a weapon alone." }
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
@@ -1186,12 +1187,15 @@ kinds:
       item: { type: string, default: "", public: true, doc: The id of the item that sheds it. }
 
   loose:
-    doc: A weapon lying on the map, thrown or let fall.
+    doc: A weapon or an item lying on the map, thrown, dropped or let fall.
     content: template
     fields:
-      weapon: weapon
+      weapon: { type: list<weapon>, default: [], doc: "The weapon it is, or none for an item." }
+      item: { type: list<item>, default: [], doc: "The item it is, or none for a weapon." }
       pos: cell
       owner: { type: string, doc: The id of the creature it left. }
+    checks:
+      - { that: "self.weapon.size() + self.item.size() == 1", message: "what lies on the map is one weapon or one item" }
 
 relations:
   exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
@@ -1247,6 +1251,8 @@ reports:
       lightThrown: bool
       pairs: "list<string>"
       grabs: int
+      handled: bool
+      clings: "list<string>"
       offHanded: bool
       mounted: bool
       charmers: "list<string>"
@@ -1335,11 +1341,12 @@ reports:
   balked:
     recall: false
     fields: { to: cell }
-  # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  # A weapon or an item lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  # `weapon` is the id of a weapon, and `name` is empty for a magic item it does not know, of which it sees the `category`.
   loot:
     recall: false
     subject: loose
-    fields: { weapon: string, pos: cell, mine: bool }
+    fields: { weapon: string, name: string, category: itemCategory, weight: int, pos: cell, mine: bool }
   # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id.
   blow:
     recall: false
@@ -1398,6 +1405,9 @@ signals:
       (`weapon` ''). A reaction may change what the attack uses and deals. A `die` of 0 is the weapon's own, and no
       `dice` for an Unarmed Strike is its flat 1. `mastery` is the property this attack uses, if the attacker can use the
       weapon's.
+  item.parted: { params: { who: creature, item: item }, doc: "An item has left a creature: dropped, handed over, taken or lost." }
+  item.landed: { params: { item: item, at: cell }, doc: An item has come to rest on the map. }
+  item.raised: { params: { item: item }, doc: An item that lay on the map has been picked up. }
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1573,7 +1583,7 @@ reactions:
       - set: { actor.balked: "[]" }
   - on: turn.start
     do:
-      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
+      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1, actor.handled: false }
       - set: { actor.gripped: false, actor.runUp: 0 }
       - call: clearTurn
         with: { who: actor }
@@ -2840,6 +2850,8 @@ procedures:
             lightThrown: who.lightThrown
             pairs: "who.held.filter(w, 1 + who.extra.filter(i, i == w.id).size() - who.stowed.filter(i, i == w.id).size() >= 2).map(w, w.id)"
             grabs: who.grabs
+            handled: who.handled
+            clings: who.clings
             offHanded: who.offHanded
             mounted: who.mounted
             # Those it won't be offered to attack: who charmed it, or everyone where it can't attack at all.
@@ -2945,7 +2957,7 @@ procedures:
             then:
               - if: "!who.notices.exists(n, n.id == lost.id)"
                 then:
-                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: lost.weapon.id, pos: lost.pos, mine: "lost.owner == who.id" } }
+                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: "lost.weapon.size() > 0 ? lost.weapon[0].id : ''", name: "lost.weapon.size() > 0 ? lost.weapon[0].name : lost.owner == who.id ? lost.item[0].name : thingName(who, lost.item[0])", category: "lost.weapon.size() > 0 ? 'weapon' : string(lost.item[0].category)", weight: "lost.weapon.size() > 0 ? lost.weapon[0].weight : lost.item[0].heft", pos: lost.pos, mine: "lost.owner == who.id" } }
                   - link: { rel: notices, from: who, to: lost }
             else:
               - withdraw: { to: who, report: loot, key: lost.id }
@@ -3146,29 +3158,118 @@ procedures:
               - link: { rel: affects, from: cloak, to: who }
 
   letGo:
-    doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
+    doc: >-
+      One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up. One that is also an item,
+      as a Torch is, goes as that item.
     params: { from: creature, weapon: weapon, at: cell }
     do:
-      - if: "weapon.id in from.extra"
+      - let: { whole: "from.holds.filter(i, i.doubles.exists(d, d.id == weapon.id))" }
+      - if: "whole.size() > 0"
         then:
-          - let: { kept: "from.extra.filter(i, false)", taken: false }
+          - call: letGoItem
+            with: { from: from, item: "whole[0]", at: at }
+        else:
+          - call: giveUp
+            with: { who: from, weapon: weapon }
+          - call: landing
+            with: { at: at }
+            as: { floor: floor }
+          - create: { kind: loose, as: lost, fields: { weapon: "[weapon]", pos: floor, owner: from.id } }
+
+  letGoItem:
+    doc: An item leaves a creature and lands on a cell, where it may be picked up.
+    params: { from: creature, item: item, at: cell }
+    do:
+      - call: partWith
+        with: { who: from, item: item }
+      - call: landing
+        with: { at: at }
+        as: { floor: floor }
+      - create: { kind: loose, as: lost, fields: { item: "[item]", pos: floor, owner: from.id } }
+      - emit: item.landed
+        with: { item: item, at: floor }
+
+  landing:
+    doc: Where what is let go over a cell comes to rest.
+    params: { at: cell }
+    returns: { floor: cell }
+    do:
+      - let: { floor: at }
+      - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
+        do:
+          - let: { floor: "floor.offset(0, 0, -1)" }
+
+  giveUp:
+    doc: A creature has one less of a weapon, the one in its hand if there is one.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "!who.held.exists(w, w.id == weapon.id)"
+        then:
+          - call: takeOut
+            with: { who: who, weapon: weapon }
+      - if: "weapon.id in who.extra"
+        then:
+          - let: { kept: "who.extra.filter(i, false)", taken: false }
           - each: spare
-            in: from.extra
+            in: who.extra
             do:
               - if: "!taken && spare == weapon.id"
                 then:
                   - let: { taken: true }
                 else:
                   - let: { kept: "kept + [spare]" }
-          - set: { from.extra: kept }
+          - set: { who.extra: kept }
         else:
-          - unlink: { rel: wields, from: from, to: weapon }
-      - set: { from.ablaze: "from.ablaze.filter(i, i != weapon.id)" }
-      - let: { floor: at }
-      - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
+          - unlink: { rel: wields, from: who, to: weapon }
+      - set: { who.ablaze: "who.ablaze.filter(i, i != weapon.id)" }
+
+  takeInHand:
+    doc: A creature has one more of a weapon, in its hand.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "who.wields.exists(w, w.id == weapon.id)"
+        then:
+          - set: { who.extra: "who.extra + [weapon.id]" }
+        else:
+          - link: { rel: wields, from: who, to: weapon }
+
+  partWith:
+    doc: An item leaves a creature, and the weapon it also is goes with it.
+    params: { who: creature, item: item }
+    do:
+      - unlink: { rel: holds, from: who, to: item }
+      - if: "item.id in who.doffed"
+        then:
+          - set: { who.doffed: "who.doffed.filter(i, i != item.id)" }
+      - each: also
+        in: "item.doubles.filter(w, who.wields.exists(o, o.id == w.id))"
         do:
-          - let: { floor: "floor.offset(0, 0, -1)" }
-      - create: { kind: loose, as: lost, fields: { weapon: weapon, pos: floor, owner: from.id } }
+          - call: giveUp
+            with: { who: who, weapon: also }
+      - emit: item.parted
+        with: { who: who, item: item }
+
+  takeUp:
+    doc: >-
+      An item comes into a creature's hands, left off where something is worn in its place already. The weapon it also is
+      comes with it, stowed where both hands are full.
+    params: { who: creature, item: item }
+    do:
+      - if: "item.slot != 'none' && item.slot != 'ring' && who.holds.exists(j, j.id != item.id && j.slot == item.slot && !(j.id in who.doffed))"
+        then:
+          - if: "!(item.id in who.doffed)"
+            then:
+              - set: { who.doffed: "who.doffed + [item.id]" }
+      - link: { rel: holds, from: who, to: item }
+      - each: also
+        in: item.doubles
+        do:
+          - let: { full: "who.handsBusy + (who.shieldHeld ? 1 : 0) >= 2" }
+          - call: takeInHand
+            with: { who: who, weapon: also }
+          - if: full
+            then:
+              - set: { who.stowed: "who.stowed + [also.id]" }
 
   takeOut:
     doc: One stowed copy of a weapon is in its hand.
@@ -3206,7 +3307,18 @@ procedures:
     do:
       - if: "who.grabs > 0"
         then:
-          - set: { who.grabs: "who.grabs - 1" }
+          - set: { who.grabs: "who.grabs - 1", who.handled: "who.handled || who.grabs == 1" }
+        else:
+          - call: takeAction
+            with: { who: who, kind: "'utilize'" }
+
+  handle:
+    doc: An interaction with an object that is no weapon. One a turn is free, and another takes a Utilize action.
+    params: { who: creature }
+    do:
+      - if: "!who.handled"
+        then:
+          - set: { who.handled: true, who.grabs: "who.grabs - 1" }
         else:
           - call: takeAction
             with: { who: who, kind: "'utilize'" }
@@ -4144,6 +4256,7 @@ intents:
         with: { who: actor, parts: "[weapon.id, 'weapon']" }
       # Each attack allows one draw or stow, which readying the weapon may use.
       - set: { actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - if: "'loading' in weapon.properties"
@@ -4221,6 +4334,7 @@ intents:
     effects:
       # A Nick attack is part of the Attack action, so it allows a draw or stow as the others do.
       - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.masteries ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - set: { actor.offHanded: true }
@@ -4386,6 +4500,7 @@ intents:
       - call: payAttack
         with: { who: actor, parts: "[weapon.id, 'weapon']" }
       - set: { actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - let: { there: "all.creature.filter(c, !c.defeated && c.id != actor.id && at in spaceAt(c.pos, c.takes)).map(c, c.id)" }
@@ -4639,31 +4754,40 @@ intents:
 
   pickUp:
     doc: >-
-      Pick up a weapon lying within 5 feet, one's own or not, into a free hand. It costs what drawing one does, and takes
-      no more than the creature can carry.
+      Pick up a weapon or an item lying within 5 feet, one's own or not, into a free hand. A weapon costs what drawing one
+      does, and an item the turn's free interaction or a Utilize action. It takes no more than the creature can carry.
     actor: creature
     params:
       item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2
-          && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5
-            && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
+        !me.crowded && me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5 && l.fields.weight <= me.room
+            && ((l.fields.weapon == '' ? !me.handled : me.grabs > 0) || me.action > 0 || 'utilize' in me.may)))
     effects:
       - each: found
         in: "targets(item)"
         do:
-          - call: interact
-            with: { who: actor }
-          - if: "actor.wields.exists(w, w.id == found.weapon.id)"
-            then:
-              - set: { actor.extra: "actor.extra + [found.weapon.id]" }
-            else:
-              - link: { rel: wields, from: actor, to: found.weapon }
           - each: other
             in: all.creature
             do:
               - withdraw: { to: other, report: loot, key: found.id }
+          - each: blade
+            in: found.weapon
+            do:
+              - call: interact
+                with: { who: actor }
+              - call: takeInHand
+                with: { who: actor, weapon: blade }
+          - each: thing
+            in: found.item
+            do:
+              - call: handle
+                with: { who: actor }
+              - call: takeUp
+                with: { who: actor, item: thing }
+              - emit: item.raised
+                with: { item: thing }
           - destroy: found
       - call: refresh
         with: { who: actor }

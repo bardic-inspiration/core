@@ -29,6 +29,12 @@ behaviors:
       unanchor: -1
       raiseLadder: -1
       throwGrapple: -1
+      dropItem: -1
+      giveItem: -1
+      takeFrom: -1
+      # From a friend it takes what it is handed.
+      acceptItem: "reports.offered.exists(o, friend(o.fields.from)) ? 2 : 0"
+      declineItem: 1
       takeShot: 0
       letShot: 1
       succeedSave: 5

@@ -49,6 +49,26 @@ globals:
   aidHelped: { type: bool, default: false }
 
 functions:
+  lootable:
+    doc: Whether what a creature has on it can be taken with no more than a hand, as from the dead and the Unconscious.
+    params: { c: creature }
+    type: bool
+    value: "c.dead || c.unconscious"
+  handing:
+    doc: What the actor may let go of. A weapon that is also an item goes as the item.
+    params: {}
+    type: list<string>
+    value: >-
+      reports.gear.filter(g, !g.fields.contained).map(g, g.key)
+        + (reports.me[0].fields.held + reports.me[0].fields.stowed.filter(w, !(w in reports.me[0].fields.held)))
+          .filter(w, !(w in reports.me[0].fields.clings) && !reports.gear.exists(g, w in g.fields.doubles))
+  mayHand:
+    doc: Whether the actor has the interaction or the action that letting go of a thing takes.
+    params: { thing: string }
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields, me.action > 0 || 'utilize' in me.may
+        || (reports.gear.exists(g, g.key == thing) ? !me.handled : me.grabs > 0))
   onPatch:
     doc: Whether any cell of a space there is one of the cells.
     params: { at: cell, side: int, cells: list<cell> }
@@ -63,7 +83,7 @@ functions:
     doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
     params: { it: item }
     type: bool
-    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.effect.exists(e, e.bond && e.item == it.id)"
+    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.loose.exists(l, l.item.exists(i, i.id == it.id)) && !all.effect.exists(e, e.bond && e.item == it.id)"
   taskSkills:
     doc: The skill a task is also a check of, so that proficiency in both the tool and it gives Advantage.
     params: { task: toolTask }
@@ -254,7 +274,7 @@ kinds:
           study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
-      identified: { type: "list<string>", default: [], carry: true, doc: Ids of the items whose properties it has learned. }
+      rifles: { type: "list<string>", default: [], carry: true, doc: "The keys of what it is told lies open to its hand on a body." }
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
       studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
       nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
@@ -319,7 +339,17 @@ reports:
       charges: int
       regains: int
       contained: bool
+      doubles: "list<string>"
       holdsWeight: int
+  # What a dead or Unconscious creature beside it has on it, in the open: not what a bag holds. Its key is the body's id and
+  # the thing's. `name` is empty for a magic item it does not know.
+  spoils:
+    recall: false
+    fields: { of: string, thing: string, name: string, category: itemCategory, weight: int }
+  # What another holds out to it, told before it is asked.
+  offered:
+    recall: false
+    fields: { from: string, name: string, category: itemCategory, weight: int }
   # A creature it can see that something binds.
   bound:
     recall: false
@@ -365,6 +395,67 @@ reactions:
                     others: "seen.effects.exists(e, e.bond && e.othersFree)"
             else:
               - withdraw: { to: who, report: bound, key: seen.id }
+
+  - on: creature.told
+    doc: What lies open to its hand on a body beside it.
+    when: "who.rifles.size() > 0 || all.creature.exists(c, lootable(c) && c.id != who.id && atFeet(c, who, 5))"
+    do:
+      - let:
+          bodies: >-
+            who.defeated ? [] : all.creature.filter(c, lootable(c) && c.id != who.id && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos)
+              && c.wields.size() + c.holds.size() > 0)
+          open: "who.rifles.filter(k, false)"
+      - each: body
+        in: bodies
+        do:
+          - each: blade
+            in: "body.wields.filter(w, !body.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
+            do:
+              - let: { open: "open + [body.id + '/' + blade.id]" }
+              - observe: { to: who, report: spoils, key: "body.id + '/' + blade.id", with: { of: body.id, thing: blade.id, name: blade.name, category: "'weapon'", weight: blade.weight } }
+          - each: thing
+            in: body.holds
+            do:
+              - let: { open: "open + [body.id + '/' + thing.id]" }
+              - observe: { to: who, report: spoils, key: "body.id + '/' + thing.id", with: { of: body.id, thing: thing.id, name: "thingName(who, thing)", category: thing.category, weight: thing.heft } }
+      - each: gone
+        in: "who.rifles.filter(k, !(k in open))"
+        do:
+          - withdraw: { to: who, report: spoils, key: gone }
+      - set: { who.rifles: open }
+  - on: item.parted
+    doc: What an item was doing for its bearer ends, and the bearer is told no more of it.
+    do:
+      - withdraw: { to: who, report: gear, key: item.id }
+      - if: "item.active || item.orbiting"
+        then:
+          - set: { item.active: false, item.orbiting: false }
+      - if: "who.nocked == item.id"
+        then:
+          - set: { who.nocked: "''" }
+      - each: over
+        in: "all.effect.filter(e, e.item == item.id && e.onRemoval)"
+        do:
+          - destroy: over
+  - on: item.landed
+    doc: A lit light set down goes on shining where it lies. One that sheds a Cone shines on nothing.
+    when: "item.lit && !item.cone"
+    do:
+      - create:
+          kind: glow
+          as: left
+          fields:
+            pos: at
+            bright: "item.hooded ? 0 : item.brightRadius"
+            reach: "item.hooded ? 5 : item.brightRadius + item.dimRadius"
+            item: item.id
+  - on: item.raised
+    when: "item.lit"
+    do:
+      - each: left
+        in: "all.glow.filter(g, g.item == item.id)"
+        do:
+          - destroy: left
 
   - on: d20.prepare
     doc: Advantage on saves against a condition, what shackles do, and a curse.
@@ -711,6 +802,21 @@ reactions:
                         with: { target: bearer, amount: back }
 
 procedures:
+  handOver:
+    doc: Pays for letting go of a weapon or an item a creature has, and says which it is.
+    params: { who: creature, thing: string }
+    returns: { weapon: list<weapon>, item: list<item> }
+    do:
+      - let: { item: "who.holds.filter(i, i.id == thing)" }
+      - let: { weapon: "item.size() > 0 ? [] : who.wields.filter(w, w.id == thing)" }
+      - if: "weapon.size() > 0"
+        then:
+          - call: interact
+            with: { who: who }
+        else:
+          - call: handle
+            with: { who: who }
+
   tellGear:
     params: { who: creature, item: item, contained: bool }
     do:
@@ -744,6 +850,7 @@ procedures:
             charges: "knows ? item.charges : -1"
             regains: "knows ? item.regainDice * item.regainDie + item.regainFlat : -1"
             contained: contained
+            doubles: "item.doubles.map(w, w.id)"
             holdsWeight: item.holdsWeight
 
   payCost:
@@ -782,23 +889,17 @@ procedures:
       - each: owner
         in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
         do:
-          - withdraw: { to: owner, report: gear, key: item.id }
+          - call: partWith
+            with: { who: owner, item: item }
+      - each: left
+        in: "all.loose.filter(l, l.item.exists(i, i.id == item.id))"
+        do:
+          - destroy: left
       - each: bound
         in: "all.creature.filter(c, item.id in c.attuned)"
         do:
           - set: { bound.attuned: "bound.attuned.filter(i, i != item.id)" }
       - destroy: item
-
-  takeUp:
-    doc: An item comes into a creature's hands, left off where something is worn in its place already.
-    params: { who: creature, item: item }
-    do:
-      - if: "item.slot != 'none' && item.slot != 'ring' && who.holds.exists(j, j.id != item.id && j.slot == item.slot && !(j.id in who.doffed))"
-        then:
-          - if: "!(item.id in who.doffed)"
-            then:
-              - set: { who.doffed: "who.doffed + [item.id]" }
-      - link: { rel: holds, from: who, to: item }
 
   give:
     doc: What an item leaves on a creature, lasting as long as the item says.
@@ -2081,47 +2182,142 @@ intents:
       - call: refresh
         with: { who: actor }
 
-  setDown:
-    doc: "Set a lit light down where it stands, which takes a hand's movement and no action. It goes on shining there."
+  dropItem:
+    doc: >-
+      Let a weapon or an item fall where it stands, as the turn's free interaction or a Utilize action. A lit light goes on
+      shining there.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
-      item:
-        type: string
-        contact: gear
-        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.lit && !g.fields.cone).map(g, g.key) : []"
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
-      - each: flame
-        in: "targets(item)"
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: blade
+        in: weapon
         do:
-          - create:
-              kind: glow
-              as: left
-              fields:
-                pos: actor.pos
-                bright: "flame.hooded ? 0 : flame.brightRadius"
-                reach: "flame.hooded ? 5 : flame.brightRadius + flame.dimRadius"
-                item: flame.id
-          - unlink: { rel: holds, from: actor, to: flame }
-          - withdraw: { to: actor, report: gear, key: flame.id }
+          - call: letGo
+            with: { from: actor, weapon: blade, at: actor.pos }
+      - each: it
+        in: goods
+        do:
+          - call: letGoItem
+            with: { from: actor, item: it, at: actor.pos }
       - call: refresh
         with: { who: actor }
 
-  takeUp:
-    doc: Pick up a light set down within 5 feet, as the free object interaction of a turn.
+  giveItem:
+    doc: >-
+      Hold a weapon or an item out to a creature within 5 feet, as the turn's free interaction or a Utilize action. It is
+      the other's if it takes it, which needs a free hand.
     actor: creature
     params:
-      item: { type: string, in: "all.glow.filter(g, distance(reports.me[0].fields.pos, g.pos) <= 5).map(g, g.item)" }
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.able
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
-      - each: flame
-        in: "all.item.filter(i, i.id == item)"
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: other
+        in: "targets(target)"
         do:
-          - link: { rel: holds, from: actor, to: flame }
-      - each: left
-        in: "all.glow.filter(g, g.item == item)"
+          - let: { heavy: "(weapon.map(w, w.weight) + goods.map(i, i.heft)).sum()" }
+          - call: refresh
+            with: { who: other }
+          - observe:
+              to: other
+              report: offered
+              key: "'offered'"
+              with:
+                from: actor.id
+                name: "weapon.size() > 0 ? weapon[0].name : thingName(other, goods[0])"
+                category: "weapon.size() > 0 ? 'weapon' : string(goods[0].category)"
+                weight: heavy
+          - prompt:
+              agent: other
+              offer: [handed]
+              as: { took: take }
+              default: { take: false }
+          - withdraw: { to: other, report: offered, key: "'offered'" }
+          - if: took
+            then:
+              - each: blade
+                in: weapon
+                do:
+                  - call: giveUp
+                    with: { who: actor, weapon: blade }
+                  - call: takeInHand
+                    with: { who: other, weapon: blade }
+              - each: it
+                in: goods
+                do:
+                  - call: partWith
+                    with: { who: actor, item: it }
+                  - call: takeUp
+                    with: { who: other, item: it }
+              - call: refresh
+                with: { who: other }
+      - call: refresh
+        with: { who: actor }
+
+  acceptItem:
+    doc: Take what is held out into a free hand, if it can carry it.
+    actor: creature
+    returns: { take: bool }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+        && reports.offered.exists(o, o.fields.weight <= me.room))
+    effects:
+      - let: { take: true }
+
+  declineItem:
+    doc: Leave what is held out with its holder.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  takeFrom:
+    doc: >-
+      Take a weapon or an item from the body of a dead or Unconscious creature within 5 feet, into a free hand, as the turn's
+      free interaction or a Utilize action.
+    actor: creature
+    params:
+      item: { type: string, in: "reports.spoils.map(s, s.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        !me.crowded && me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.spoils.exists(s, s.key == item && s.fields.weight <= me.room
+            && ((s.fields.category == 'weapon' ? me.grabs > 0 : !me.handled) || me.action > 0 || 'utilize' in me.may)))
+    effects:
+      - each: body
+        in: "all.creature.filter(c, lootable(c) && atFeet(c, actor, 5) && item.startsWith(c.id + '/'))"
         do:
-          - destroy: left
+          - each: blade
+            in: "body.wields.filter(w, body.id + '/' + w.id == item)"
+            do:
+              - call: interact
+                with: { who: actor }
+              - call: giveUp
+                with: { who: body, weapon: blade }
+              - call: takeInHand
+                with: { who: actor, weapon: blade }
+          - each: thing
+            in: "body.holds.filter(i, body.id + '/' + i.id == item)"
+            do:
+              - call: handle
+                with: { who: actor }
+              - call: partWith
+                with: { who: body, item: thing }
+              - call: takeUp
+                with: { who: actor, item: thing }
       - call: refresh
         with: { who: actor }
 
@@ -2526,4 +2722,6 @@ intents:
                 with: { creature: actor, levels: 1 }
 
 menus:
+  turn: [dropItem, giveItem, takeFrom]
+  handed: [acceptItem, declineItem]
   intercepting: [takeShot, letShot]

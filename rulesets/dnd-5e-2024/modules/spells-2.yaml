@@ -9,16 +9,10 @@ enums:
   spellForm: [kindle, door, firestorm, dispel, feather, resize]
 
 globals:
-  parcels: { type: int, default: 0, doc: How many items lie where a creature left them. }
   swinging: { type: string, default: "", doc: "The creature whose attack is being made, while it has an effect that changes its size." }
   swung: { type: damageType, default: bludgeoning, doc: "The damage type of that attack's last blow." }
 
 kinds:
-  parcel:
-    doc: An item lying on the map.
-    fields:
-      item: item
-      pos: cell
   item:
     fields:
       created: { type: bool, default: false, doc: "Made by Creation, so that no spell can use it as a Material component." }
@@ -83,10 +77,6 @@ reports:
   # A creature that its Faithful Hound barks at.
   bark:
     fields: { at: string }
-  # An item it can see lying where one left it, keyed by the parcel's id.
-  lying:
-    recall: false
-    fields: { name: string, pos: cell }
   # The forms a familiar may take, told to one that knows the spell.
   beasts:
     recall: false
@@ -161,37 +151,31 @@ procedures:
         as: { made: saved }
       - let: { saved: made }
 
-  setDownItem:
-    doc: Leaves an item a creature has on the floor of its space, where it may be gathered up.
-    params: { who: creature, item: item }
-    do:
-      - unlink: { rel: holds, from: who, to: item }
-      - withdraw: { to: who, report: gear, key: item.id }
-      - create: { kind: parcel, as: lying, fields: { item: item, pos: who.pos } }
-      - set: { game.parcels: "game.parcels + 1" }
-
   shed:
     doc: A creature leaves all it wields and carries in its space.
     params: { who: creature }
     do:
-      - call: letFall
-        with: { who: who }
       - each: kept
         in: who.holds
         do:
-          - call: setDownItem
-            with: { who: who, item: kept }
+          - call: letGoItem
+            with: { from: who, item: kept, at: who.pos }
+      - call: letFall
+        with: { who: who }
 
   letFall:
     doc: All a creature wields, stowed or in hand, is dropped where it is.
     params: { who: creature }
     do:
-      - set: { who.stowed: "who.stowed.filter(i, false)", who.extra: "who.extra.filter(i, false)" }
+      - set: { who.stowed: "who.stowed.filter(i, false)" }
       - each: blade
         in: who.wields
         do:
-          - unlink: { rel: wields, from: who, to: blade }
-          - create: { kind: loose, as: lost, fields: { weapon: blade, pos: who.pos, owner: who.id } }
+          - each: copy
+            in: "range(1 + who.extra.filter(i, i == blade.id).size())"
+            do:
+              - call: letGo
+                with: { from: who, weapon: blade, at: who.pos }
 
   shakeGround:
     doc: A creature on the ground loses its footing and its Concentration.
@@ -432,8 +416,8 @@ reactions:
                   - unlink: { rel: holds, from: target, to: lost }
                   - withdraw: { to: target, report: gear, key: lost.id }
                 else:
-                  - call: setDownItem
-                    with: { who: target, item: lost }
+                  - call: letGoItem
+                    with: { from: target, item: lost, at: target.pos }
           - each: blade
             in: "target.wields.filter(w, !w.magical)"
             do:
@@ -1197,17 +1181,6 @@ reactions:
           - call: harm
             with: { by: attacker, target: target, amount: rotting, damageType: "'necrotic'" }
           - set: { game.sameHit: "false" }
-  - on: creature.told
-    when: "game.parcels > 0"
-    do:
-      - each: left
-        in: all.parcel
-        do:
-          - if: "lineOfSight(who.pos, left.pos)"
-            then:
-              - observe: { to: who, report: lying, key: left.id, with: { name: left.item.name, pos: left.pos } }
-            else:
-              - withdraw: { to: who, report: lying, key: left.id }
   - on: creature.told
     doc: One who can see a creature that Ensnaring Strike holds is told, so that it may help.
     when: "game.ongoings > 0"
@@ -2041,32 +2014,6 @@ intents:
       - call: refresh
         with: { who: actor }
 
-  # ---- Items left lying ----
-  gatherItem:
-    doc: Pick up an item left lying within 5 feet, as the one object a turn gives freely or else with an action.
-    actor: creature
-    params:
-      which: { type: string, in: "reports.lying.map(r, r.key)" }
-    gate: >-
-      cel.bind(me, reports.me[0].fields, me.able && !me.crowded && !me.handless && (me.grabs > 0 || me.action > 0)
-        && reports.lying.exists(r, r.key == which && feetBetween(me.pos, me.takes, r.fields.pos, 1) <= 5))
-    effects:
-      - if: "actor.grabs > 0"
-        then:
-          - set: { actor.grabs: "actor.grabs - 1" }
-        else:
-          - set: { actor.action: "actor.action - 1" }
-      - each: left
-        in: "all.parcel.filter(p, p.id == which)"
-        do:
-          - call: takeUp
-            with: { who: actor, item: left.item }
-          - set: { game.parcels: "max(0, game.parcels - 1)" }
-          - withdraw: { to: actor, report: lying, key: which }
-          - destroy: left
-      - call: refresh
-        with: { who: actor }
-
   # ---- Flame Blade --------------------------------------------------------------------------------------------
   slashBlade:
     doc: With Flame Blade in a free hand, a Magic action makes a melee spell attack with it.
@@ -2571,5 +2518,5 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [seep, gatherItem, castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollFlames, spiritBreath, callFamiliar, raiseUndead, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]
+  turn: [seep, castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollFlames, spiritBreath, callFamiliar, raiseUndead, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]
   casting: [castDoor, castDispel, castDispelArea, castResize, castStorm, callFamiliar, raiseUndead, deliverTouch, holdGlobe]

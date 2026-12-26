@@ -678,7 +678,7 @@ behaviors:
       burnFirst: 0
       # An additional action or a Bonus Action goes before the action that may be anything.
       payWith: "way == 'action' ? 0 : 1"
-      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.filter(l, l.key == item)[0].fields.mine ? 170 : -1"
+      pickUp: "reports.me[0].fields.grabs > 0 && reports.loot.exists(l, l.key == item && l.fields.mine && l.fields.weapon != '') ? 170 : -1"
       # Flames do less in a round than a blow does.
       extinguish: 45
       firstAid: "reports.contact.exists(c, c.key == target && c.fields.down && !c.fields.stable) ? 85 : -1"
@@ -704,7 +704,6 @@ behaviors:
       throwGlobe: -1
       endMist: -1
       seep: -1
-      gatherItem: -1
       beginCast: -1
       keepCasting: -1
       dismiss: -1
@@ -714,8 +713,6 @@ behaviors:
       order: -1
       commandReaction: -1
       command: -1
-      setDown: -1
-      takeUp: -1
       draw: -1
       stow: -1
       grapple: -1

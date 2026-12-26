@@ -457,7 +457,7 @@ describe('Attunement', () => {
 
 /** Where the weapons lying on the map are, and which each is. */
 const loose = (match: Match) =>
-  Object.values(match.state.entities).filter((e) => e.kind === 'loose').map((e) => [e.fields.weapon, (e.fields.pos as { x: number }).x]);
+  Object.values(match.state.entities).filter((e) => e.kind === 'loose').map((e) => [(e.fields.weapon as string[])[0], (e.fields.pos as { x: number }).x]);
 const held = (match: Match, id = 'a') => [value(match, id, 'wields.map(w, w.id)'), fields(match, id).extra];
 const pickUps = (match: Match) => match.request().options.filter((o) => o.intent === 'pickUp').map((o) => o.params.item);
 
@@ -523,7 +523,7 @@ describe('a thrown weapon', () => {
 });
 
 /** A weapon lying under `a`. */
-const lying = (id: string, weapon: string) => ({ id, kind: 'loose', fields: { weapon, pos: [1, 2, 0], owner: 'a' } });
+const lying = (id: string, weapon: string) => ({ id, kind: 'loose', fields: { weapon: [weapon], pos: [1, 2, 0], owner: 'a' } });
 
 describe('picking up', () => {
   const two = [lying('one', 'mace'), lying('two', 'mace')];

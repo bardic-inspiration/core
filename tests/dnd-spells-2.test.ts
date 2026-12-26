@@ -266,7 +266,7 @@ describe('Disintegrate', () => {
       links: [{ rel: 'holds', from: 'b', to: 'boots' }, { rel: 'holds', from: 'b', to: 'ring' }],
     });
     act(match, 'a', 'cast', { spell: 'disintegrate', target: 'b' });
-    expect([value(match, 'b', 'holds.size()'), kind(match, 'parcel').map(([, e]: any) => e.fields.item)]).toEqual([0, ['ring']]);
+    expect([value(match, 'b', 'holds.size()'), kind(match, 'loose').flatMap(([, e]: any) => e.fields.item)]).toEqual([0, ['ring']]);
   });
   it('does nothing to one that saves', () => {
     const match = duel(['disintegrate'], {}, { at: [6, 2] }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20] });
@@ -781,13 +781,13 @@ describe('Find Familiar', () => {
       links: [{ rel: 'gives', from: 'bond', to: 'find-familiar' }, { rel: 'affects', from: 'bond', to: 'b' }, { rel: 'holds', from: 'b', to: 'key' }],
     });
     match.advance();
-    expect(offers(match)).not.toContain('gatherItem');
+    expect(offers(match)).not.toContain('pickUp');
     rule(match, 'b', 'hurt', { amount: 500, damageType: 'fire' });
     expect(value(match, 'b', 'holds.size()')).toBe(0);
     end(match, 'a');
-    until(match, 'gatherItem');
-    act(match, 'a', 'gatherItem', { which: kind(match, 'parcel')[0][0] });
-    expect([value(match, 'a', "holds.exists(i, i.id == 'key')"), kind(match, 'parcel')]).toEqual([true, []]);
+    until(match, 'pickUp');
+    act(match, 'a', 'pickUp', { item: kind(match, 'loose')[0][0] });
+    expect([value(match, 'a', "holds.exists(i, i.id == 'key')"), kind(match, 'loose')]).toEqual([true, []]);
   });
   it('talks with its caster by telepathy', () => {
     const match = owl();
