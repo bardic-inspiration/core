@@ -3,7 +3,7 @@
 // that the ruleset does not declare.
 
 import { RuleError, type Registry } from '../compile/program.ts';
-import { Session, dehydrate, invalid, normalize, type World } from './session.ts';
+import { NotYet, Session, dehydrate, invalid, normalize, type World } from './session.ts';
 import { apply, own, type State, type Value } from './state.ts';
 
 /** The complete, validated fields of a new `kind` instance, or a RuleError saying why it cannot exist. */
@@ -27,13 +27,30 @@ export function instantiate(
     else if (spec.default !== undefined) fields[spec.name] = spec.default;
     else if (!spec.init) throw new RuleError('invalid-value', `${kindName} needs "${spec.name}"`);
   }
-  for (const spec of kind.fields.values()) {
-    if (spec.name in fields || !spec.init) continue;
-    const draft = apply(state, { t: 'create', id, kind: kindName, fields: { ...fields } });
-    const session = new Session(registry, draft, world);
-    check(spec.name, dehydrate(session.eval(spec.init, { self: session.handle(id, kindName) })), draft);
-  }
-  return fields;
+  // An init that reads a field with none yet waits for that one, whichever is written first.
+  const start = (name: string, asking: readonly string[]): void => {
+    if (asking.includes(name)) {
+      throw new RuleError('cycle', `${kindName}.${asking[0]}: init cycle: ${[...asking.slice(asking.indexOf(name)), name].join(' -> ')}, so none of them can be worked out first`);
+    }
+    for (;;) {
+      const draft = apply(state, { t: 'create', id, kind: kindName, fields: { ...fields } });
+      const session = new Session(registry, draft, world);
+      let value: Value;
+      try {
+        value = dehydrate(session.eval(kind.fields.get(name)!.init!, { self: session.handle(id, kindName) }));
+      } catch (error) {
+        if (!(error instanceof NotYet) || error.entity !== id) throw error;
+        start(error.field, [...asking, name]);
+        continue;
+      }
+      return check(name, value, draft);
+    }
+  };
+  const waiting = [...kind.fields.values()].filter((spec) => !(spec.name in fields)).map(({ name }) => name);
+  for (const name of waiting) if (!(name in fields)) start(name, []);
+  if (waiting.length < 2) return fields;
+  // What was worked out comes last, in the order written, whichever was first.
+  return Object.fromEntries([...Object.keys(fields).filter((name) => !waiting.includes(name)), ...waiting].map((name) => [name, fields[name]]));
 }
 
 /**

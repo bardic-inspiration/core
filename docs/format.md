@@ -254,6 +254,14 @@ A kind's `content` says what a match makes of a
   shared one in both directions. Content and a scenario's starting
   state are what give a shared entity its fields and links.
 
+A field takes the value its creator gives, or its `default`, or what its
+`init` works out from `self`, once, when the entity is made. An `init` may read any
+field of the entity, given or not, and any derived value: one that reads a field whose own `init` has not
+been worked out waits for it, whichever is written first. A circle of `init`s, each
+read by the last or by itself, straight or through derived values, is refused at compile
+time (`cycle`), whoever might give one of them a value. One that the compiler cannot see, as
+through `all.<kind>`, stops the creation with a `RuleError` (`cycle`) that names the fields.
+
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),

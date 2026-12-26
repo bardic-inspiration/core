@@ -1495,6 +1495,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const initReads = new Map<string, Map<string, Set<string>>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
@@ -1509,7 +1510,9 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
         const fieldType = spec.fields.get(field)!.type;
-        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
+        const reads = new Set<string>();
+        initReads.set(name, (initReads.get(name) ?? new Map<string, Set<string>>()).set(field, reads));
+        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)], issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads));
       }
     }
     const kindReads = new Map<string, Set<string>>();
@@ -2111,7 +2114,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   }
   for (const [name, tableType] of Object.entries(tableTypes)) address(`tables.${name}`, 'table', tableType);
 
-  checkStatic(registry, derivedReads, issue);
+  checkStatic(registry, derivedReads, initReads, issue);
 
   return registry;
 }
