@@ -5,8 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { CompileError, Match, type ExportDoc } from '../src/index.ts';
 import {
-  build, classRegistry, creation, created, exported, hero, levelUp, links, load, playing, random, registry, type Pick,
-  CLASSES,
+  build, CLASSES, classRegistry, creation, created, exported, hero, levelUp, links, load, playing, random, registry, type Pick,
 } from './dnd-build.ts';
 import { read } from './helpers.ts';
 
@@ -183,9 +182,8 @@ describe('multiclassing', () => {
   });
 
   it('asks 13 in the primary ability of the new class and of each it has', () => {
-    // Of the test classes: the ruleset's own are offered too.
-    const second = (picks: Pick[]) => options(until('takeClass', { startLevel: 2 }, [...classes('adept'), ...picks, ['fixedHitPoints']], registry, 2), 'takeClass', 'cls')
-      .filter((name) => CLASSES.includes(name as string));
+    const second = (picks: Pick[]) => options(until('takeClass', { startLevel: 2 }, [...classes('adept'), ...picks, ['fixedHitPoints']], registry, 2), 'takeClass', 'cls').filter((cls) => CLASSES.includes(cls as string));
+    // The test's own classes: the ruleset's are offered beside them.
     // Charisma 8 is short of the Binder, and Wisdom 10 of the Sentry.
     expect(second([])).toEqual(['adept']);
     expect(second(scores('dex', 'str', 'wis', 'con', 'int', 'cha'))).toEqual(['adept', 'sentry']);
