@@ -592,6 +592,8 @@ intents:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: moveUpTo
         with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: true, toward: target }
+      - call: refresh
+        with: { who: actor }
 
   monsterTeleport:
     doc: Teleport to an unoccupied space it can see, as a Bonus Action.

@@ -182,6 +182,13 @@ describe("a Troll's attacks and its Charge", () => {
     act(match, 'a', 'endReadied');
     expect([fields(match, 'a').bonus, fields(match, 'a').movement, offered(match, 'monsterCharge')]).toEqual([0, 30, 0]);
   });
+
+  it('spends the Bonus Action, once, where its Speed is 0', () => {
+    const match = battle([{ id: 'a', from: 'troll', at: [1, 4] }, { id: 'b', from: 'guard', at: [12, 4] }]);
+    rule(match, 'a', 'inflict', { condition: 'restrained', by: '', lasts: 0 });
+    act(match, 'a', 'monsterCharge', { target: 'b' });
+    expect([fields(match, 'a').bonus, offered(match, 'monsterCharge')]).toEqual([0, 0]);
+  });
 });
 
 describe('a charge', () => {
