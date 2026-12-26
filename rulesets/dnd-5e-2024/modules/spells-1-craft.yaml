@@ -589,6 +589,7 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - let: { by: work.caster }
+      - set: { game.saveMagic: true, game.saveBy: by.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }

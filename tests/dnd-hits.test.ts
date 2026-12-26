@@ -270,6 +270,33 @@ describe('Disciplined Survivor on a Death Saving Throw', () => {
   });
 });
 
+describe('Magic Resistance', () => {
+  const resistant = withModule({ kinds: { creature: { derived: { magicResistant: { sources: { test: "self.id == 'b'" } } } } } });
+  it('counts against a magic weapon’s save, and not against another’s', () => {
+    for (const magical of [true, false]) {
+      const sting = weapon('sting', { onHitDc: 15, onHitSave: 'con', onHitCondition: 'poisoned', magical });
+      const match = table([{ id: 'a', side: 'red', wields: ['sting'] }, { id: 'b', side: 'blue', fields: TOUGH }], { reg: resistant, rolls: [15, 1, 1, 1], entities: [sting] });
+      act(match, 'a', 'attack', { weapon: 'sting', target: 'b' });
+      expect(modes(match, 'b')).toEqual([magical ? 1 : 0]);
+    }
+  });
+  it('counts against a Compulsion’s save after each march', () => {
+    const match = duel(['compulsion'], [1, 1, 1, 1, 1], { fields: TOUGH }, { fields: CASTER }, { reg: resistant });
+    cast(match, 'compulsion');
+    act(match, 'a', 'compelDirection', { way: 'east' });
+    passTurn(match, 'a');
+    expect(modes(match, 'b').length).toBeGreaterThan(1);
+    expect(modes(match, 'b').every((mode) => mode === 1)).toBe(true);
+  });
+  it('counts against a curse that takes the turn', () => {
+    const match = duel(['bestow-curse', 'bestow-curse-dodge'], [1, 1, 1, 1], { at: [2, 2] }, { fields: CASTER }, { reg: resistant });
+    cast(match, 'bestow-curse');
+    act(match, 'a', 'pickOption', { choice: 'bestow-curse-dodge' });
+    passTurn(match, 'a');
+    expect(modes(match, 'b')).toEqual([1, 1]);
+  });
+});
+
 describe('a creature held still', () => {
   it('has no movement to use, and has it back that turn if it gets free', () => {
     const match = table([{ id: 'a', side: 'red', at: [3, 2], has: 'grappled', by: 'b' }, { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [20] });

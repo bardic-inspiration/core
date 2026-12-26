@@ -298,6 +298,7 @@ reactions:
         do:
           - if: "actor.able"
             then:
+              - set: { game.saveMagic: true, game.saveBy: held.source.id }
               - call: savingThrow
                 with: { creature: actor, ability: "'wis'", dc: held.dc }
                 as: { saved: saved }
@@ -350,6 +351,7 @@ reactions:
                   - each: still
                     in: "[held]"
                     do:
+                      - set: { game.saveAgainst: still.condition, game.saveMagic: true, game.saveBy: still.source.id }
                       - call: savingThrow
                         with: { creature: whom, ability: still.save, dc: still.dc }
                         as: { saved: saved }
@@ -543,6 +545,7 @@ reactions:
               - each: held
                 in: "actor.effects.filter(e, e.source == master && e.gives.exists(s, s.id == 'compulsion'))"
                 do:
+                  - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: held.source.id }
                   - call: savingThrow
                     with: { creature: actor, ability: "'wis'", dc: held.dc }
                     as: { saved: saved }
@@ -578,6 +581,7 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'contact-other-plane' && !(caster.id in caster.castSpares)"
     do:
+      - set: { game.saveAgainst: "'incapacitated'", game.saveMagic: true }
       - call: savingThrow
         with: { creature: caster, ability: "'int'", dc: 15 }
         as: { saved: saved }

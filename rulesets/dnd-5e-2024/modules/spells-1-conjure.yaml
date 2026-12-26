@@ -76,6 +76,7 @@ reactions:
       - each: held
         in: "actor.effects.filter(e, e.s1Tag == 'elemental')"
         do:
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: held.source.id }
           - call: savingThrow
             with: { creature: actor, ability: "'dex'", dc: held.dc }
             as: { saved: saved }
@@ -353,6 +354,7 @@ procedures:
           - withdraw: { to: caster, report: aiming, key: "'aiming'" }
           - if: chose
             then:
+              - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: caster.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                 as: { saved: saved }
@@ -426,6 +428,7 @@ procedures:
                         with: { caster: caster, target: target, using: "'arcane-hand'", critical: crit, edge: edge, amount: hurtBy, damageType: "'force'" }
               - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveMagic: true, game.saveBy: caster.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'str'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -439,6 +442,7 @@ procedures:
                           - set: { still.lies: "[target.pos]" }
               - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveAgainst: "'grappled'", game.saveMagic: true, game.saveBy: caster.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
