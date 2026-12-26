@@ -130,6 +130,11 @@ functions:
     params: { who: creature }
     type: cell
     value: "who.castSpace == '' ? who.pos : (all.creature.filter(c, c.id == who.castSpace) + [who])[0].pos"
+  lentBy:
+    doc: Whether what a creature casts `via` is lent to it, and so takes no slot.
+    params: { who: creature, via: string }
+    type: bool
+    value: "via != '' && !(via in who.castingAs)"
   spotTakes:
     doc: The squares across of the space it casts from.
     params: { who: creature }
@@ -441,7 +446,6 @@ kinds:
       cantripsGraze: { type: bool, combine: any, sources: { none: "false" }, doc: "Its cantrips deal half their damage on a miss or a successful save." }
       recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
-      magicType: { type: creatureType, doc: "The creature type spells and magical effects take it for.", value: "self.effects.size() > 0 && self.effects.exists(e, e.poses.size() > 0) ? self.effects.filter(e, e.poses.size() > 0)[0].poses[0] : self.ownCreatureType" }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0 || self.castingAs.size() > 0" } }
       ownCastingAbility:
         type: ability
@@ -571,7 +575,7 @@ kinds:
       freeHand:
         type: bool
         doc: A hand free of weapons, Shield and Grapple.
-        value: "self.hands + (self.shieldHeld ? 1 : 0) + self.grapplees.size() < 2"
+        value: "self.handsBusy + (self.shieldHeld ? 1 : 0) < 2"
       castable:
         type: list<string>
         doc: >-
@@ -696,7 +700,6 @@ kinds:
   effect:
     fields:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
-      poses: { type: list<creatureType>, default: [], doc: "The creature type magic takes what it is on for, or none." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
 
@@ -1239,6 +1242,13 @@ procedures:
         then:
           - call: takeHold
             with: { caster: caster, spell: spell, level: cast, pool: pool }
+
+  wardSelf:
+    doc: What a warding spell such as Shield gives its caster.
+    params: { caster: creature }
+    do:
+      - create: { kind: effect, as: ward, fields: { condition: "'shielded'", source: caster, ends: "'sourceTurnStart'", acBonus: 5 } }
+      - link: { rel: affects, from: ward, to: caster }
 
   takeHold:
     doc: >-
@@ -2779,8 +2789,8 @@ intents:
         as: { works: works, level: cast }
       - if: works
         then:
-          - create: { kind: effect, as: ward, fields: { condition: "'shielded'", source: actor, ends: "'sourceTurnStart'", acBonus: 5 } }
-          - link: { rel: affects, from: ward, to: actor }
+          - call: wardSelf
+            with: { caster: actor }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
 

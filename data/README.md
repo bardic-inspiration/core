@@ -48,5 +48,6 @@ didn't start from `main`.
 | `byType` | Log entries by type (`set`, `roll`, `intent`, ...). |
 | `signals` | Signals emitted, by name. |
 | `entities` | How many existed at the `start` and the `end`, and how many were `created` and `destroyed` in play. |
-| `seats` | For each seat: its `driver` (a behavior, or `random`), its `decisions`, and how often it chose each intent. |
-| `logHash` | A hash of the whole event log. |
+| `seats` | For each seat that is not a referee: its `driver` (a behavior, or `random`), its `decisions`, and how often it chose each intent. |
+| `logHash` | A hash of the whole event log, leaving out only the version of core that the first entry names. |
+| `overriddenRolls` | How many rolls were [overridden](../docs/api.md#roll-overrides). Absent when none were. |

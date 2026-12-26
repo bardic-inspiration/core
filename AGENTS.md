@@ -99,4 +99,4 @@ The full statements are in [`docs/architecture.md`](docs/architecture.md#invaria
 
 ## Skills
 
-The shared skills (`write-spec`, `next-subissue`, `sentinel`, `review-build`, `evaluate`, `ask-me`, `grill-me`) come from [agent-kit](https://github.com/bardic-inspiration/agent-kit#install). Skills for this project alone live in `.agents/skills/`, with `.claude/skills` as a link to it.
+The shared skills (`write-spec`, `next-subissue`, `sentinel`, `review-build`, `evaluate`, `ask-me`, `grill-me`) come from [agent-kit](https://github.com/bardic-inspiration/agent-kit#install). A skill for this project alone goes in `.agents/skills/`, with `.claude/skills` as a link to it. There is none yet.

@@ -615,48 +615,48 @@ intents:
       caster in the direction chosen, and moves away from it.
     actor: creature
     params:
-      spell:
-        type: spell
-        in: "reports.magicState.exists(m, 'tsunami' in m.fields.ready) ? all.spell.filter(s, s.id == 'tsunami') : []"
-      via: { type: string, in: "[reports.magicState[0].fields.readyVia]" }
+      spell: { type: spell, in: "!hasSpell('tsunami') ? [] : all.spell.filter(s, s.id == 'tsunami' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
+      slot:
+        type: int
+        in: "castLevels(spell, via)"
+      pool:
+        type: slotPool
+        in: "castPools(spell, via, slot)"
       way: { type: string, in: "['north', 'east', 'south', 'west']" }
       cells: { type: int, range: { min: 1, max: 1000 } }
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - each: casting
-        in: "all.ongoing.filter(w, w.caster == actor && w.casting && w.pending == 0 && w.spell.id == 'tsunami')"
-        do:
-          - let: { slot: casting.level, pool: casting.pool }
-          - call: payCasting
-            with: { caster: actor, spell: spell, via: via, time: time }
-          - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-            as: { works: works }
-          - if: works
-            then:
-              - each: work
-                in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
+            do:
+              - set:
+                  work.origin: actor.pos
+                  work.aim: actor.pos
+                  work.heading: "way == 'north' ? [0, -1] : (way == 'east' ? [1, 0] : (way == 'south' ? [0, 1] : [-1, 0]))"
+                  work.front: cells
+                  work.surge: 300
+                  work.washes: 6
+              - each: who
+                in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
                 do:
-                  - set:
-                      work.origin: actor.pos
-                      work.aim: actor.pos
-                      work.heading: "way == 'north' ? [0, -1] : (way == 'east' ? [1, 0] : (way == 'south' ? [0, 1] : [-1, 0]))"
-                      work.front: cells
-                      work.surge: 300
-                      work.washes: 6
-                  - each: who
-                    in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
-                    do:
-                      - set: { game.saveMagic: true, game.saveBy: actor.id }
-                      - call: savingThrow
-                        with: { creature: who, ability: "'str'", dc: actor.spellDc }
-                        as: { saved: saved }
-                      - roll: { as: crash, n: 6, d: 10 }
-                      - call: harm
-                        with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
-                  - call: soak
+                  - set: { game.saveMagic: true, game.saveBy: actor.id }
+                  - call: savingThrow
+                    with: { creature: who, ability: "'str'", dc: actor.spellDc }
+                    as: { saved: saved }
+                  - roll: { as: crash, n: 6, d: 10 }
+                  - call: harm
+                    with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
+              - call: soak
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
@@ -664,3 +664,4 @@ intents:
 
 menus:
   turn: [raiseTsunami, revertCloud]
+  casting: [raiseTsunami]

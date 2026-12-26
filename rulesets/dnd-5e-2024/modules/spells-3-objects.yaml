@@ -112,7 +112,7 @@ procedures:
               ? all.creature.filter(c, !c.defeated && c.holds.exists(i, i.id == name || i.name == name)
                   && !c.hiddenFromDivination)
               : all.creature.filter(c, !c.defeated && c.id != caster.id && !c.hiddenFromDivination && !c.shaped
-                  && (c.id == name || string(c.creatureType) == name)))
+                  && (c.id == name || string(c.magicType) == name)))
           lying: "spell.findsObjects && !work.screened ? all.thing.filter(t, !t.held && t.lies.size() > 0 && (t.id == name || t.name == name)) : []"
       - let:
           places: >-

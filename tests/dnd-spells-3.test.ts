@@ -562,6 +562,18 @@ describe('Magic Circle', () => {
     step(match, 'b', 6);
     expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([cell(7, 2), 25]);
   });
+  it.each<[string, Partial<Who>, Table]>([
+    ['one that a Mask has magic take for a warded type', { fields: { creatureType: 'humanoid' } },
+      { entities: [{ id: 'mask', kind: 'effect', fields: { source: 'b', poses: ['fiend'] } }], links: [{ rel: 'affects', from: 'mask', to: 'b' }] }],
+    ['one whose stat block says it is of a warded type', { fields: { statBlock: ['imp-block'] }, wields: [] },
+      { blocks: [{ id: 'imp-block', kind: 'statBlock', fields: { name: 'Imp', creatureType: 'fiend', size: 'medium', cr: '1', hitDice: 4, ac: 12, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }] }],
+  ])('keeps out %s', (_, b, more) => {
+    const match = duel(['magic-circle'], { at: [4, 2] }, { at: [7, 2], ...b }, { ...zone, ...more });
+    lay(match, 'magic-circle', 'magic-circle-keeping-out', 'a', 'fiend', '');
+    endTurn(match, 'a');
+    step(match, 'b', 6);
+    expect(fields(match, 'b').pos).toEqual(cell(7, 2));
+  });
   it('keeps it in and protects those outside, cast in reverse', () => {
     const match = circle('magic-circle-keeping-in', {}, [6, 2]);
     endTurn(match, 'a');

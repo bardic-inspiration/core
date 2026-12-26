@@ -639,7 +639,7 @@ intents:
             in: "targets(target)"
             do:
               - if: >-
-                  host.creatureType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
+                  host.magicType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
                     || e.gives.exists(s, s.id == 'protection-from-evil-and-good'))
                     && !all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && sheltered(w, host))
                 then:
