@@ -925,6 +925,8 @@ kinds:
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
+      bonusAt: { type: int, default: -1, carry: true, doc: "The actions it had left at the Bonus Action it has just taken, or -1. Kept for one that `followsBonus`." }
+      bonusBy: { type: string, default: "", carry: true, doc: What that Bonus Action gave it attacks as. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
       curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
@@ -1011,6 +1013,8 @@ kinds:
       # What features change of what it may do on its turn.
       bonusActs: { type: bool, combine: any, sources: { none: "false" }, doc: "It takes some kinds of action as a Bonus Action, those of `bonusTakes`, which are looked at only then." }
       bonusTakes: { type: "map<actionKind,bool>", each: k, combine: any, sources: { none: "false" }, doc: The kinds of action it may take as a Bonus Action. }
+      followsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "Something may come right after a Bonus Action of its own, so `bonus.taken` is emitted and `justBonus` is kept." }
+      justBonus: { type: bool, value: "self.bonusAt >= 0 && self.bonusAt == self.action", doc: "It has taken a Bonus Action and nothing since, neither movement, an action nor an attack that the Bonus Action didn't give." }
       eitherAct: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
       oneDeed: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
       barsActions: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no action, so it is given no additional one, and having none left doesn't mean it took one." }
@@ -1322,6 +1326,7 @@ signals:
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
+  bonus.taken: { params: { who: creature }, doc: "A creature that `followsBonus` takes a Bonus Action, which it has paid for and not yet had." }
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool, edge: int } }
   blow.dealing:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, critical: bool, edge: int, opportunity: bool, damageType: damageType }
@@ -1616,7 +1621,7 @@ reactions:
       The Frightened have Disadvantage on checks and attacks while they can see what they fear. The Grappled have it on
       attacks against anyone but the grappler, which `attackRoll` gives.
     when: >-
-      test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
+      test in ['check', 'attack'] && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
         && sees(roller, e.source))
     do:
       - let: { disadvantage: true }
@@ -1887,6 +1892,27 @@ procedures:
         then:
           - set:
               { who.deed: "''", who.still: false, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]", who.routine: "[]", who.granted: "[]", who.grantedBy: "[]" }
+      - call: busy
+        with: { who: who }
+
+  takeBonus:
+    doc: Pays for a Bonus Action. Whatever takes one pays with it.
+    params: { who: creature }
+    do:
+      - set: { who.bonus: "who.bonus - 1" }
+      - if: who.followsBonus
+        then:
+          - set: { who.bonusAt: who.action, who.bonusBy: "''" }
+          - emit: bonus.taken
+            with: { who: who }
+
+  busy:
+    doc: What a creature does now is not the Bonus Action it has just taken, so nothing comes right after that any more.
+    params: { who: creature }
+    do:
+      - if: "who.bonusAt >= 0"
+        then:
+          - set: { who.bonusAt: -1 }
 
   grantAction:
     doc: >-
@@ -1920,6 +1946,9 @@ procedures:
       - if: "who.attacksLeft == 0 && who.routine.size() == 0"
         then:
           - set: { who.fired: "[]" }
+      - if: "who.justBonus"
+        then:
+          - set: { who.bonusBy: by }
       - set: { who.granted: "who.granted + range(count).map(i, parts)", who.grantedBy: "who.grantedBy + range(count).map(i, by)" }
 
   ration:
@@ -1962,6 +1991,8 @@ procedures:
     returns: { paid: bool, by: string, attacks: int }
     do:
       - let: { paid: false, by: "''", attacks: 0 }
+      - call: busy
+        with: { who: who }
       - if: "who.extras.size() == 0 && !who.bonusActs"
         then:
           - if: "who.action > 0"
@@ -2003,7 +2034,8 @@ procedures:
             else:
               - if: "by == 'bonus'"
                 then:
-                  - set: { who.bonus: "who.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: who }
                 else:
                   - if: paid
                     then:
@@ -2076,6 +2108,10 @@ procedures:
         then:
           - set: { who.attacksLeft: "who.attacksLeft - 1" }
           - let: { paid: true }
+      # An attack that a Bonus Action gave is still part of it.
+      - if: "paid && who.followsBonus"
+        then:
+          - set: { who.bonusAt: "from != '' && from == who.bonusBy ? who.action : -1" }
       - if: "!paid"
         then:
           - call: takeAction
@@ -2252,6 +2288,8 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
+      - call: busy
+        with: { who: mover }
       - let:
           stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))"
           snagged: "snagsOn(from, to, mover.squares, mover.digs)"
@@ -2353,6 +2391,7 @@ procedures:
               leg: who.leg
               modesWere: who.legModes
               towardWas: who.legToward
+              bonusWas: "who.justBonus ? who.bonusAt : -1"
           - set: { who.movement: feet, who.leg: feet, who.legModes: modes, who.legToward: toward, who.disengaged: "free || !provokes" }
           - call: refresh
             with: { who: who }
@@ -2361,6 +2400,10 @@ procedures:
               offer: [readiedMove]
               repeat: true
           - set: { who.movement: had, who.leg: leg, who.legModes: modesWere, who.legToward: towardWas, who.disengaged: free }
+          # A move that a Bonus Action gives is part of it.
+          - if: "bonusWas >= 0"
+            then:
+              - set: { who.bonusAt: bonusWas }
           - call: ration
             with: { who: who, doing: "who.pos != from ? 'move' : ''" }
           - call: refresh
@@ -3424,6 +3467,8 @@ intents:
           cleared: false
           stopped: false
           fare: "actor.leapFeet > 0"
+      - call: busy
+        with: { who: actor }
       - if: fare
         then:
           - set: { actor.movement: "actor.movement - actor.leapCost" }
@@ -3533,6 +3578,8 @@ intents:
         do:
           - if: "beast.riders.size() == 0"
             then:
+              - call: busy
+                with: { who: actor }
               - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
               - link: { rel: rides, from: actor, to: beast }
               - set: { actor.pos: beast.pos, actor.mounted: true, actor.steering: "control == 'controlled'", actor.hold: "'ground'" }
@@ -3554,6 +3601,8 @@ intents:
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - if: "walled(to, actor.squares)"
         then:
@@ -3877,7 +3926,8 @@ intents:
       - set: { actor.offHanded: true }
       - if: "!(weapon.mastery == 'nick' && weapon.id in actor.masteries)"
         then:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
       - each: victim
         in: "targets(target)"
         do:
@@ -3974,7 +4024,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0
         && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: tryHide
         with: { who: actor }
       - call: refresh
@@ -4232,7 +4283,9 @@ intents:
     actor: creature
     gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0 && !reports.me[0].fields.disengaged"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: true }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.disengaged: true }
       - call: refresh
         with: { who: actor }
 
@@ -4247,6 +4300,8 @@ intents:
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - call: refresh
         with: { who: actor }

@@ -12,6 +12,15 @@ kinds:
       quietBy: { sources: { flyby: "m == 'fly' && 'flyby' in self.gifts" } }
       # A Swarm
       barsTempHp: { sources: { swarm: "'swarm' in self.gifts" } }
+      # Self-Restoration
+      fasts: { sources: { restored: "'fasting' in self.gifts" } }
+
+reactions:
+  # Reliable Talent
+  - on: d20.rolled
+    when: "test == 'check' && 'reliable' in roller.gifts && game.tool != '' && roller.ownTools.exists(t, string(t) == game.tool)"
+    do:
+      - let: { first: "max(first, 10)", second: "mode == 0 ? second : max(second, 10)" }
 
 intents:
   # Shape-Shift

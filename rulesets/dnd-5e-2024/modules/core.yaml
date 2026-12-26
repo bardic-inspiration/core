@@ -95,6 +95,7 @@ globals:
   near: { type: bool, default: true }
   # Which sense the check the GM calls for needs, so that a creature without it fails.
   sense: { type: sense, default: none }
+  tool: { type: string, default: "", doc: "The kind of tool the check being made uses, or '' for none." }
   # The condition the saving throw being made is to avoid or end, so that what helps against it can tell.
   # Whoever calls for a saving throw sets these first, and `savingThrow` puts them back.
   saveAgainst: { type: condition, default: none }
@@ -322,6 +323,7 @@ kinds:
               : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
+      fasts: { type: bool, combine: any, sources: { none: "false" }, doc: "Going without food and drink gives it no Exhaustion. A module that lets it adds a source." }
       barsTempHp: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't gain Temporary Hit Points. A module that stops it adds a source." }
       dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
       waitsAtZero:
@@ -721,6 +723,12 @@ signals:
       The dice are down and the result is not yet read. `mode` is 1 with Advantage, -1 with Disadvantage and 0 with
       neither, when `second` is 0. A reaction may replace one die, never both, or change the bonus. `total` is what the
       dice made as first rolled: `standing` gives what they make now, and `passes` whether that succeeds.
+  thing.dealing:
+    params: { attacker: creature, ability: ability, weapon: string, critical: bool, damageType: damageType }
+    returns: { amount: int }
+    doc: >-
+      An attack roll against an object has hit, and nothing is dealt yet. A reaction may add to the amount. `weapon` is the
+      id of what it is made with, or '' where the GM doesn't say.
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.failing:
     params: { creature: creature, by: string, ability: ability, dc: int, total: int }
@@ -803,7 +811,7 @@ reactions:
       - if: "roller.exhaustion > 0"
         then:
           - let: { bonus: "bonus - 2 * roller.exhaustion" }
-      - if: "test != 'save' && roller.poisoned"
+      - if: "test in ['check', 'attack'] && roller.poisoned"
         then:
           - let: { disadvantage: true }
       - if: "test == 'attack' && (roller.restrained || roller.prone)"
@@ -1430,8 +1438,8 @@ procedures:
 
   deathSave:
     doc: >-
-      A dying character's saving throw, tied to no ability: 10 or higher succeeds. A natural 1 is two failures and a
-      natural 20 restores 1 Hit Point. The third success makes it Stable and the third failure kills it.
+      A dying character's saving throw, tied to no ability: 10 or higher succeeds. A natural 1 is two failures whatever is
+      added to it, and a natural 20 restores 1 Hit Point. The third success makes it Stable and the third failure kills it.
     params: { creature: creature }
     do:
       - if: creature.dying
@@ -1452,7 +1460,7 @@ procedures:
               - call: heal
                 with: { target: creature, amount: "1" }
             else:
-              - if: success
+              - if: "success && natural != 1"
                 then:
                   - set: { creature.successes: "creature.successes + 1" }
                 else:
@@ -1565,13 +1573,14 @@ procedures:
     doc: >-
       A saving throw against a DC, which the effect that calls for it sets. The creature may fail it without rolling. A
       Paralyzed, Petrified, Stunned or Unconscious one fails Strength and Dexterity saves. What the caller said of it
-      (`saveAgainst`, `saveBy` and the rest) is used up.
+      (`saveAgainst`, `saveBy` and the rest) is used up. The dead roll none, and count as saved, so that nothing more comes
+      of it.
     params: { creature: creature, ability: ability, dc: int }
     returns: { saved: bool, margin: int }
     do:
-      - let: { saved: false, gaveUp: false, margin: 0, reached: 0, by: game.saveBy }
+      - let: { saved: creature.dead, gaveUp: false, margin: 0, reached: 0, by: game.saveBy }
       - let: { doomed: "creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex')" }
-      - if: "!doomed"
+      - if: "!doomed && !creature.dead"
         then:
           - prompt:
               agent: creature
@@ -1579,7 +1588,7 @@ procedures:
               as: { chose: fails }
               default: { fails: false }
           - let: { gaveUp: chose }
-      - let: { open: "!gaveUp", rolls: "!doomed", added: 0, tilt: 0 }
+      - let: { open: "!gaveUp && !creature.dead", rolls: "!doomed", added: 0, tilt: 0 }
       - while: open
         do:
           - if: rolls
@@ -1607,8 +1616,10 @@ procedures:
                 then:
                   - let: { margin: 0 }
       - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveEdge: 0, game.saveHindered: false }
-      - emit: save.rolled
-        with: { creature: creature, ability: ability, dc: dc, saved: saved, by: by }
+      - if: "!creature.dead"
+        then:
+          - emit: save.rolled
+            with: { creature: creature, ability: ability, dc: dc, saved: saved, by: by }
 
   resave:
     doc: The saving throw that may end an effect, made as the first one was - against the same condition, magic and creature.
@@ -1873,7 +1884,7 @@ intents:
       food: { type: int, range: { min: 0, max: 10000 } }
     effects:
       - let: { thirsty: "tables.waterNeed[actor.ownSize]", hungry: "tables.foodNeed[actor.ownSize]" }
-      - if: "water * 2 < thirsty"
+      - if: "water * 2 < thirsty && !actor.fasts"
         then:
           - call: exhaust
             with: { creature: actor, levels: 1 }
@@ -1882,8 +1893,8 @@ intents:
         then:
           - set: { actor.thirst: 0 }
       - set: { actor.daysUnfed: "food == 0 ? actor.daysUnfed + 1 : 0" }
-      - let: { starves: "food == 0 && actor.daysUnfed >= 5" }
-      - if: "food > 0 && food * 2 < hungry"
+      - let: { starves: "food == 0 && actor.daysUnfed >= 5 && !actor.fasts" }
+      - if: "food > 0 && food * 2 < hungry && !actor.fasts"
         then:
           - call: savingThrow
             with: { creature: actor, ability: "'con'", dc: 10 }
@@ -2030,8 +2041,11 @@ intents:
             as: { natural: natural, success: success }
           - if: "natural != 1 && (natural == 20 || success)"
             then:
+              - emit: thing.dealing
+                with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
+                as: { dealt: amount }
               - call: harmThing
-                with: { thing: it, amount: amount, damageType: damageType }
+                with: { thing: it, amount: dealt, damageType: damageType }
 
   breakFragile:
     doc: Breaks a fragile object that isn't magical, with no roll.

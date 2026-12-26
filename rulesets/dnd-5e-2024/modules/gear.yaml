@@ -738,7 +738,8 @@ procedures:
       - let: { paid: "cost != 'bonus' || who.bonus > 0" }
       - if: "paid && cost == 'bonus'"
         then:
-          - set: { who.bonus: "who.bonus - 1" }
+          - call: takeBonus
+            with: { who: who }
       - if: "cost == 'magic' || cost == 'utilize'"
         then:
           - call: takeAction
@@ -1077,6 +1078,7 @@ procedures:
       - let:
           skilled: "skills.size() > 0 ? skills.map(s, who.skillProficiency[s]).max() : 0"
           both: "tool in who.ownTools && skills.exists(s, who.proficiencyHalves[s] >= 2)"
+      - set: { game.tool: string(tool) }
       - call: d20Test
         with:
           roller: who
@@ -1088,6 +1090,7 @@ procedures:
           disadvantage: false
           dc: dc
         as: { total: total, success: success }
+      - set: { game.tool: "''" }
       - call: answer
         with: { creature: who, total: total, dc: dc, success: success }
 
@@ -1317,8 +1320,11 @@ intents:
                           - roll: { as: dealt, n: blade.dice, d: blade.die }
                           - let: { rolled: dealt }
                       - let: { damage: "damage + rolled" }
+                  - emit: thing.dealing
+                    with: { attacker: actor, ability: "'str'", weapon: blade.id, critical: "natural == 20", damageType: blade.damageType, amount: damage }
+                    as: { full: amount }
                   - call: harmThing
-                    with: { thing: it, amount: damage, damageType: blade.damageType }
+                    with: { thing: it, amount: full, damageType: blade.damageType }
 
   improvise:
     doc: >-
@@ -1743,8 +1749,11 @@ intents:
             as: { natural: natural, success: success }
           - if: "natural != 1 && (natural == 20 || success)"
             then:
+              - emit: thing.dealing
+                with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
+                as: { dealt: amount }
               - call: harmItem
-                with: { item: it, amount: amount, damageType: damageType }
+                with: { item: it, amount: dealt, damageType: damageType }
 
   utilize:
     doc: One task with a tool or piece of gear it holds, as a Utilize action.
@@ -1831,7 +1840,9 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", lamp.hooded: "!lamp.hooded" }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { lamp.hooded: "!lamp.hooded" }
       - call: refresh
         with: { who: actor }
 
@@ -1863,7 +1874,9 @@ intents:
         do:
           - if: "actor.bonus > 0 && flame.burnSeconds > 0 && actor.holds.exists(i, i.lightsFire)"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", flame.lit: true }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { flame.lit: true }
       - call: refresh
         with: { who: actor }
 
@@ -1948,7 +1961,8 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: takeBonus
+                with: { who: actor }
               - create:
                   kind: effect
                   as: venom
@@ -2048,8 +2062,9 @@ intents:
       - if: "actor.bonus > 0 && weapon.command && actor.held.exists(w, w.id == weapon.id) && weapon.id in actor.attuned"
         then:
           - let: { on: "!(weapon.id in actor.ablaze)" }
+          - call: takeBonus
+            with: { who: actor }
           - set:
-              actor.bonus: "actor.bonus - 1"
               actor.ablaze: "on ? actor.ablaze + [weapon.id] : actor.ablaze.filter(i, i != weapon.id)"
               actor.sunSpread: "weapon.sunlight ? 0 : actor.sunSpread"
       - call: refresh
@@ -2156,7 +2171,9 @@ intents:
       !reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() > 0
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.anchor: "[]" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.anchor: "[]" }
       # What the rope alone held up falls.
       - call: settle
       - call: refresh

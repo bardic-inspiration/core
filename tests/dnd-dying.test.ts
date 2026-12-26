@@ -71,6 +71,22 @@ describe('Death Saving Throws', () => {
     expect(saves(pass(match, 1))).toEqual([1, 1, false, false]);
   });
 
+  it('are saving throws, so being Poisoned or Frightened does not hinder them', () => {
+    for (const has of ['poisoned', 'frightened']) {
+      const match = fight([12, 3], { has, by: 'a' });
+      hurt(match, 22);
+      expect([has, saves(pass(match, 1))]).toEqual([has, [1, 0, false, false]]);
+    }
+  });
+
+  it('take a natural 1 as two failures whatever is added to it', () => {
+    const reg = withModule({ reactions: [{ on: 'd20.prepare', when: "test == 'death'", do: [{ let: { bonus: 'bonus + 9' } }] }] });
+    const match = fight([1, 2], {}, { reg });
+    hurt(match, 22);
+    expect(saves(pass(match, 1))).toEqual([0, 2, false, false]);
+    expect(saves(pass(match, 1))).toEqual([1, 2, false, false]);
+  });
+
   it('leave it Stable at the third success and kill it at the third failure, in any order', () => {
     const lives = fight([10, 2, 11, 3, 12, 2]);
     hurt(lives, 22);

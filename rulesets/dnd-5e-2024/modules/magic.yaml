@@ -1493,7 +1493,8 @@ procedures:
     do:
       - if: "time == 'bonus'"
         then:
-          - set: { caster.bonus: "caster.bonus - 1" }
+          - call: takeBonus
+            with: { who: caster }
       - if: "time == 'action'"
         then:
           - set: { caster.action: "caster.action - 1" }

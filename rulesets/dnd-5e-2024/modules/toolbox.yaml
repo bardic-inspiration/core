@@ -1169,7 +1169,8 @@ intents:
             then:
               - if: actor.acting
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: actor }
               - create: { kind: effect, as: coat, fields: { source: actor, toxin: "vial.toxin", onWeapon: on } }
               - link: { rel: affects, from: coat, to: actor }
               - call: discard

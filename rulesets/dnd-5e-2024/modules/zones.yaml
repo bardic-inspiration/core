@@ -461,7 +461,8 @@ intents:
             else:
               - if: "work.spell.moveTime == 'bonus'"
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: actor }
                 else:
                   - set: { actor.action: "actor.action - 1" }
           - call: shiftArea

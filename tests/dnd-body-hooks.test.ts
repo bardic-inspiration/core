@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, fixture, rollSaves } from './helpers.ts';
-import { fields, inflict, offers, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const reg = withModule(fixture('dnd-body-hooks'));
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
@@ -132,5 +132,51 @@ describe('Temporary Hit Points barred', () => {
       rule(match, 'a', 'grantTempHp', { amount: 5 });
       expect(fields(match, 'a').tempHp).toBe(held);
     }
+  });
+});
+
+describe('going without food and drink', () => {
+  const starve = (gifts: string[]) => {
+    const match = pair({ fields: { gifts } });
+    for (let i = 0; i < 6; i++) rule(match, 'a', 'endDay', { water: 0, food: 0 });
+    return match;
+  };
+
+  it('exhausts a creature, and not one whose Self-Restoration has it need neither', () => {
+    expect(fields(starve([]), 'a').dead).toBe(true);
+    const monk = starve(['fasting']);
+    expect(['exhaustion', 'dead', 'hunger', 'thirst'].map((name) => fields(monk, 'a')[name])).toEqual([0, false, 0, 0]);
+  });
+
+  it('rolls no save for a day of too little food', () => {
+    const match = pair({ fields: { gifts: ['fasting'] } });
+    rule(match, 'a', 'endDay', { water: 4, food: 1 });
+    expect([signals(match, 'save.rolled').length, fields(match, 'a').exhaustion]).toEqual([0, 0]);
+  });
+});
+
+describe('the tool a check uses', () => {
+  const lock = (more: Record<string, unknown>) => {
+    const match = table([{ id: 'a', at: [1, 2], fields: { gifts: ['reliable'], toolTraining: ['thieves'], ...more } }, { id: 'b', at: [2, 2], has: 'grappled', by: 'a' }], {
+      reg, rolls: [15, 2, 2], entities: ['manacles', 'thieves-tools'].map((id) => ({ id, from: id })), links: ['manacles', 'thieves-tools'].map((to) => ({ rel: 'holds', from: 'a', to })),
+    });
+    act(match, 'bind', { item: 'manacles', target: 'b', legs: false });
+    act(match, 'endTurn');
+    act(match, 'endTurn', {}, 'b');
+    act(match, 'pickBond', { who: 'b' });
+    return signals(match, 'check.rolled').at(-1)!.total;
+  };
+
+  it('is told as the die is rolled, so Reliable Talent counts one it is proficient with', () => {
+    // Dexterity +2 and Proficiency +2, with a 2 that counts as 10.
+    expect(lock({})).toBe(14);
+    expect(lock({ toolTraining: [] })).toBe(4);
+  });
+
+  it('is none for a check that uses no tool', () => {
+    const match = pair({ fields: { gifts: ['reliable'], toolTraining: ['thieves'] } });
+    rule(match, 'a', 'skillCheck', { skill: 'stealth', ability: 'dex' });
+    rollSaves(match);
+    expect(signals(match, 'check.rolled').at(-1)!.total).toBe(4);
   });
 });

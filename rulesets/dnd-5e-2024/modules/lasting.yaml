@@ -259,7 +259,8 @@ intents:
     effects:
       - if: "spell.throwOffTime == 'bonus'"
         then:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
         else:
           - call: takeAction
             with: { who: actor, kind: "'other'" }

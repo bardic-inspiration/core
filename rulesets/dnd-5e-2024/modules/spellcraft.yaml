@@ -161,7 +161,8 @@ intents:
                 then:
                   - if: "spell.again == 'bonus'"
                     then:
-                      - set: { actor.bonus: "actor.bonus - 1" }
+                      - call: takeBonus
+                        with: { who: actor }
                     else:
                       - set: { actor.action: "actor.action - 1" }
                   - if: "spell.form == 'area'"
