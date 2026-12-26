@@ -25,10 +25,6 @@ reports:
   # What Mind Spike's caster always knows of the creature it struck, keyed by the creature's id.
   quarry:
     fields: { at: cell }
-  # The phantasm a creature perceives, keyed by the casting's id.
-  phantasm:
-    fields: { at: cell }
-
 functions:
   afflictedBy:
     doc: Whether a creature has an effect the spell `id` left.
@@ -124,7 +120,7 @@ reactions:
         in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
         do:
           - set: { work.aim: target.pos }
-          - observe: { to: target, report: phantasm, key: work.id, with: { at: target.pos } }
+          - set: { target.imagines: "target.imagines + [target.pos]" }
   - on: spell.aimed
     doc: A save against these leaves nothing to concentrate on.
     when: "!hit && (spell.id == 'phantasmal-force' || spell.id == 'phantasmal-killer' || spell.id == 'mind-spike' || spell.id == 'modify-memory')"
@@ -160,7 +156,16 @@ reactions:
           - each: prey
             in: mark.affects
             do:
-              - withdraw: { to: prey, report: phantasm, key: work.id }
+              - set: { prey.imagines: "prey.imagines.filter(c, c != work.aim)" }
+  - on: illusion.studied
+    doc: One that sees through its phantasm is free of it.
+    when: "who.imagines.size() > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'phantasmal-force' && w.aim == at && total >= w.spellDc && w.upholds.exists(e, e.affects.exists(c, c.id == who.id)))"
+        do:
+          - call: endSpell
+            with: { work: work }
 
   # Phantasmal Killer.
   - on: turn.end
@@ -630,28 +635,6 @@ intents:
     actor: creature
     effects: []
 
-  studyPhantasm:
-    doc: Take the Study action to examine a phantasm, which an Investigation check sees through, ending the spell.
-    actor: creature
-    params:
-      which: { type: string, in: "reports.phantasm.map(r, r.key)" }
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
-    effects:
-      - call: takeAction
-        with: { who: actor, kind: "'study'" }
-      - each: work
-        in: "all.ongoing.filter(w, w.id == which)"
-        do:
-          - call: abilityTest
-            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
-            as: { found: success }
-          - if: found
-            then:
-              - call: endSpell
-                with: { work: work }
-      - call: refresh
-        with: { who: actor }
-
   castSwarm:
     doc: >-
       Cast Meteor Swarm on the spaces of creatures the caster knows of, up to four of them. A creature in several of the
@@ -721,5 +704,5 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [studyPhantasm, castSwarm]
+  turn: [castSwarm]
   casting: [castSwarm]

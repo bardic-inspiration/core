@@ -547,7 +547,7 @@ kinds:
       name: { type: string, public: true }
       level: { type: int, public: true, doc: "0 for a cantrip, which needs no slot." }
       options: { type: list<string>, default: [], public: true, doc: "The ids of the spells whose effect its caster chooses among." }
-      barrier: { type: bool, default: false, public: true, doc: "A force barrier, which stops movement, attacks and effects and can be seen through." }
+      barrier: { type: bool, default: false, public: true, doc: "An Invisible barrier of force, which stops movement, attacks and effects." }
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
@@ -1070,22 +1070,21 @@ reactions:
       - each: c
         in: all.creature
         do:
-          - if: "c.shielded && who.sees.exists(s, s.id == c.id)"
+          - if: "c.shielded && sees(who, c)"
             then:
               - observe: { to: who, report: warded, key: c.id, subject: c, with: { shielded: true } }
             else:
               - withdraw: { to: who, report: warded, key: c.id }
   - on: spell.cast
     doc: >-
-      Each enemy who can see the spell cast and counter it is told of it and
+      Each enemy who sees the caster, on its own plane, and can counter the spell is told of it and
       asked, in turn, until one does. A Counterspell is itself a spell, so the
       reactions to it nest.
     do:
       - each: foe
         in: >-
           all.creature.filter(c, shown && c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && (c.prepared.size() > 0 || c.itemCounter)
-            && !c.blinded && !c.formMute && (!caster.invisible || c.seesInvisible)
-            && clearLine(c.pos, c.takes, caster.pos, caster.takes)
+            && !c.formMute && c.plane == caster.plane && sees(c, caster)
             && (c.itemCounter || c.prepared.exists(s, s.form == 'counter' && (c.fitsSpells || atFeet(c, caster, s.range)) && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0)))
         do:
@@ -1825,7 +1824,7 @@ procedures:
       - let:
           inside: >-
             all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
-              && (!all.ongoing.exists(w, w.spell.barrier) || coverFrom(spot, side, c.pos, c.takes, [], []) < 3))
+              && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes)))
       - call: shapeCasting
         with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: "inside.map(c, c.id)" }
       - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
@@ -2143,7 +2142,7 @@ procedures:
           - let: { side: "tables.squaresBySize[who.curSize]" }
           - let:
               free: >-
-                cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && cellAt(p).sealed == cellAt(who.pos).sealed
+                cellsWithin(to, 30).filter(p, fits(p, side, who.digs) && !walled(p, side) && cellAt(p).sealed == cellAt(who.pos).sealed
                   && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
           - if: "free.size() > 0"
             then:
@@ -2345,7 +2344,7 @@ intents:
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
           !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
-            && clearLine(castPos(), castTakes(), there.pos, there.takes) && !barredBetween(castPos(), there.pos)))
+            && clearLine(castPos(), castTakes(), there.pos, there.takes)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }

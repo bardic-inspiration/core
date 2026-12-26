@@ -680,13 +680,17 @@ intents:
         in: >-
           cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
             s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, p != s[0].fields.at && inBounds(p)
-              && lineCells(s[0].fields.at, p).all(q, q == s[0].fields.at || !(cellAt(q).terrain in ['rock', 'earth']) && !cellAt(q).barrier)))
+              && lineCells(s[0].fields.at, p).all(q, q == s[0].fields.at || !(cellAt(q).terrain in ['rock', 'earth']))))
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
+          # A barrier it could not know of stops it where it is.
+          - if: "lineCells(work.aim, to).exists(q, q != work.aim && cellAt(q).barrier)"
+            then:
+              - let: { to: work.aim }
           - set: { actor.sensors: "actor.sensors.filter(p, p != work.aim) + [to]", actor.duskSensors: "actor.duskSensors.filter(p, p != work.aim) + [to]" }
           - set: { work.aim: to, work.origin: to, work.imaged: "[to]" }
           - observe: { to: actor, report: s1Spirit, key: work.id, with: { at: to, spell: work.spell.id, reach: 30 } }

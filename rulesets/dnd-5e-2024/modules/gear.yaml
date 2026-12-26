@@ -340,7 +340,7 @@ reactions:
       - each: seen
         in: all.creature
         do:
-          - if: "seen.effects.exists(e, e.bond) && who.sees.exists(s, s.id == seen.id)"
+          - if: "seen.effects.exists(e, e.bond) && sees(who, seen)"
             then:
               - observe:
                   to: who
@@ -474,7 +474,7 @@ reactions:
           - each: bearer
             in: >-
               all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
-                && c.activeItems.exists(i, i.catches) && atFeet(c, target, 5))
+                && c.activeItems.exists(i, i.catches) && atFeet(c, target, 5) && knowsOf(c, target))
             do:
               - if: "redirected == ''"
                 then:

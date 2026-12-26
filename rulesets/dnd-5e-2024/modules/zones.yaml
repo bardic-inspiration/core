@@ -23,6 +23,7 @@ kinds:
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
       gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
+      hidden: { type: bool, default: false, public: true, doc: It is noticed only by a Perception check against the save DC. }
       sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
       drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
       movesFree: { type: bool, default: false, public: true, doc: Its caster may move it at no cost once on each of its turns. }
@@ -80,8 +81,13 @@ functions:
     type: terrain
     value: >-
       cellAt(p).underTerrain != 'open' ? cellAt(p).underTerrain
-        : cel.bind(made, over.filter(w, w.spell.leaves != 'open' || w.icy),
+        : cel.bind(made, over.filter(w, (w.spell.leaves != 'open' && !w.spell.hidden) || w.icy),
           made.size() == 0 ? 'open' : (made[0].spell.leaves != 'open' ? made[0].spell.leaves : 'difficult'))
+  groundSnag:
+    doc: Whether open ground is rough and camouflaged, by a hidden area over it.
+    params: { over: "list<ongoing>", p: cell }
+    type: bool
+    value: "cellAt(p).underSnag || (over.exists(w, w.spell.hidden && w.spell.leaves != 'open') && groundTerrain(over, p) == 'open')"
   groundObscure:
     params: { over: "list<ongoing>", p: cell }
     type: obscure
@@ -106,6 +112,9 @@ functions:
     value: "(work.spell.chooses && allied(work.caster, who)) || who.id in work.spared || who.id in work.hushed || (work.spell.spotted && who.invisible)"
 
 signals:
+  spell.shifted:
+    params: { work: ongoing }
+    doc: A lasting area is in a new place, before it affects those it moved onto.
   spell.area:
     params: { work: ongoing, target: creature, when: areaWhen }
     doc: A lasting area affects a creature. A spell with a rule of its own for that reacts to this.
@@ -333,6 +342,7 @@ procedures:
               underObscure: "cellAt(square).obscure == groundObscure(over, square) ? cellAt(square).underObscure : cellAt(square).obscure"
               underLight: "cellAt(square).light == groundLight(over, prisms, square) ? cellAt(square).underLight : cellAt(square).light"
               underBarrier: "cellAt(square).barrier == (cellAt(square).underBarrier || over.exists(w, w.spell.barrier)) ? cellAt(square).underBarrier : cellAt(square).barrier"
+              underSnag: "cellAt(square).snag == groundSnag(over, square) ? cellAt(square).underSnag : cellAt(square).snag"
               underSealed: "cellAt(square).sealed == (cellAt(square).underSealed || over.exists(w, w.spell.seals)) ? cellAt(square).underSealed : cellAt(square).sealed"
               underGloom: "cellAt(square).gloom == (cellAt(square).underGloom || over.exists(w, w.spell.gloom)) ? cellAt(square).underGloom : cellAt(square).gloom"
               underSunlit: "cellAt(square).sunlit == (cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)) ? cellAt(square).underSunlit : cellAt(square).sunlit"
@@ -357,6 +367,7 @@ procedures:
               obscure: "groundObscure(over, square)"
               light: "groundLight(over, prisms, square)"
               barrier: "cellAt(square).underBarrier || over.exists(w, w.spell.barrier)"
+              snag: "groundSnag(over, square)"
               sealed: "cellAt(square).underSealed || over.exists(w, w.spell.seals)"
               gloom: "cellAt(square).underGloom || over.exists(w, w.spell.gloom)"
               sunlit: "cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)"
@@ -401,6 +412,8 @@ procedures:
         then:
           - set: { work.origin: to }
       - call: layArea
+        with: { work: work }
+      - emit: spell.shifted
         with: { work: work }
       - call: settle
       # Whoever fell as the ground changed may have ended it.

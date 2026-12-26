@@ -50,7 +50,7 @@ reports:
   # A destination a traveller is told of: how a Teleport came out, and how far off it landed.
   arrival:
     fields: { outcome: outcomeOfTeleport, miles: int, direction: string }
-  # A linked plant near enough to step into, keyed by the casting's id.
+  # A linked plant in view and near enough to step into, keyed by the casting's id.
   plantways:
     recall: false
     fields: { at: cell }
@@ -200,10 +200,20 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: >-
-          all.ongoing.filter(w, w.placed && w.spell.plantLink && feetBetween(w.aim, 1, who.pos, who.takes) <= 5)
+        in: "all.ongoing.filter(w, w.placed && w.spell.plantLink)"
         do:
-          - observe: { to: who, report: plantways, key: work.id, with: { at: work.aim } }
+          - if: "feetBetween(work.aim, 1, who.pos, who.takes) <= 5 && spots(who, work.aim)"
+            then:
+              - observe: { to: who, report: plantways, key: work.id, with: { at: work.aim } }
+            else:
+              - withdraw: { to: who, report: plantways, key: work.id }
+  - on: spell.ended
+    when: "spell.plantLink"
+    do:
+      - each: who
+        in: all.creature
+        do:
+          - withdraw: { to: who, report: plantways, key: work.id }
 
   # ---- Unseen Servant ----
   - on: creature.summoned
