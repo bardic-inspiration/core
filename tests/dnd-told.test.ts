@@ -356,6 +356,27 @@ describe('a linked plant', () => {
   });
 });
 
+describe('a power a spell lends', () => {
+  it('is told of only until the spell ends', () => {
+    const lent = [['wading', 'walksWater'], ['vaporous', 'cloud']] as const;
+    const entities = lent.flatMap(([id, power]) => [
+      { id, kind: 'spell', fields: { name: id, level: 3, form: 'bestow', range: 30, lasts: 600, [power]: true } },
+      { id: `${id}-on-b`, kind: 'effect', fields: { source: 'a' } },
+    ]);
+    const match = pair({}, {}, {
+      initiative: [20, 1],
+      entities: [...SPELLS, ...entities],
+      links: lent.flatMap(([id]) => [{ rel: 'gives', from: `${id}-on-b`, to: id }, { rel: 'affects', from: `${id}-on-b`, to: 'b' }]),
+    });
+    act(match, 'a', 'endTurn');
+    driver(match);
+    expect(lent.map(([id]) => told(match, id).length)).toEqual([1, 1]);
+    match.author('referee', lent.map(([id]) => ({ destroy: `${id}-on-b` })) as never);
+    rule(match, 'b', 'dash');
+    expect(lent.map(([id]) => told(match, id).length)).toEqual([0, 0]);
+  });
+});
+
 describe('a readied action', () => {
   it('is not triggered by one its creature does not perceive', () => {
     const asked = (hidden: boolean) => {

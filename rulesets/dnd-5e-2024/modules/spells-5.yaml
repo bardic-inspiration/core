@@ -514,12 +514,13 @@ reactions:
           - link: { rel: upholds, from: work, to: oath }
           - link: { rel: affects, from: oath, to: target }
   - on: creature.told
-    when: "who.effects.size() > 0"
     do:
-      - each: held
-        in: "who.effects.filter(e, e.gives.exists(s, s.walksWater))"
-        do:
-          - observe: { to: who, report: wading, key: "'wading'", with: { dipped: held.dipped } }
+      - let: { walks: "who.effects.filter(e, e.gives.exists(s, s.walksWater))" }
+      - if: "walks.size() > 0"
+        then:
+          - observe: { to: who, report: wading, key: "'wading'", with: { dipped: "walks[0].dipped" } }
+        else:
+          - withdraw: { to: who, report: wading, key: "'wading'" }
       - if: "who.effects.exists(e, e.honest)"
         then:
           - observe: { to: who, report: oathBound, key: "'bound'", with: { bound: true } }
