@@ -119,7 +119,7 @@ intents:
       it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
     actor: creature
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))\" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: >-
@@ -189,7 +189,7 @@ intents:
       space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
     actor: creature
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))\" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
@@ -247,7 +247,7 @@ intents:
       Greater Restoration ends is ended.
     actor: creature
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))\" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
@@ -292,7 +292,7 @@ intents:
     doc: "Wish for Resistance: up to ten creatures it can see gain Resistance to a damage type for good."
     actor: creature
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))\" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       via: { type: string, in: "castWays(wish)" }
       slot:
         type: int
@@ -329,7 +329,7 @@ intents:
     doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
     actor: creature
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))\" }
+      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       via: { type: string, in: "castWays(wish)" }
       slot:
         type: int

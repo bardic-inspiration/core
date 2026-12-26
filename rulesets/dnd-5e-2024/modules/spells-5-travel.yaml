@@ -309,7 +309,7 @@ intents:
       how it comes out, and they are gone from the map.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('teleport') ? [] : all.spell.filter(s, s.id == 'teleport' && mayCast(s))\" }
+      spell: { type: spell, in: "!hasSpell('teleport') ? [] : all.spell.filter(s, s.id == 'teleport' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
@@ -372,7 +372,7 @@ intents:
       creatures within 5 feet. With no sanctuary it does nothing.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('word-of-recall') ? [] : all.spell.filter(s, s.id == 'word-of-recall' && mayCast(s))\" }
+      spell: { type: spell, in: "!hasSpell('word-of-recall') ? [] : all.spell.filter(s, s.id == 'word-of-recall' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int

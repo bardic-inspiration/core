@@ -516,7 +516,7 @@ intents:
       the GM names, of any kind the match has. One of another side saves against it.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))\" }
+      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int

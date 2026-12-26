@@ -597,7 +597,7 @@ intents:
       questioned in the past 10 days.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('speak-with-dead') ? [] : all.spell.filter(s, s.id == 'speak-with-dead' && mayCast(s))\" }
+      spell: { type: spell, in: "!hasSpell('speak-with-dead') ? [] : all.spell.filter(s, s.id == 'speak-with-dead' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
@@ -660,7 +660,7 @@ intents:
       stone.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('stone-shape') ? [] : all.spell.filter(s, s.id == 'stone-shape' && mayCast(s))\" }
+      spell: { type: spell, in: "!hasSpell('stone-shape') ? [] : all.spell.filter(s, s.id == 'stone-shape' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int

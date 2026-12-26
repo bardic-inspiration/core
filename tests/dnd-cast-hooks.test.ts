@@ -568,8 +568,15 @@ describe('a stat block’s Spellcasting', () => {
 });
 
 describe('every way to cast', () => {
-  const modules = Object.values(readProject('rulesets/dnd-5e-2024').modules) as { intents?: Record<string, unknown>; menus?: { casting?: string[] } }[];
-  const intents = modules.flatMap((one) => Object.entries(one.intents ?? {})).filter(([, one]) => JSON.stringify(one).includes('"payCasting"')).map(([id]) => id);
+  const docs = readProject('rulesets/dnd-5e-2024');
+  const modules = [docs.ruleset, ...Object.values(docs.modules)] as { intents?: Record<string, unknown>; menus?: { casting?: string[]; turn?: string[] } }[];
+  const turn = new Set(modules.flatMap((one) => one.menus?.turn ?? []));
+  const casts = modules.flatMap((one) => Object.entries(one.intents ?? {})).filter(([, one]) => JSON.stringify(one).includes('"call":"source"'));
+  const intents = casts.filter(([id, one]) => turn.has(id) && JSON.stringify(one).includes('castWays(')).map(([id]) => id);
+  it('pays its casting time where a feature can change it', () => {
+    // These two take the action whatever the spell's own time is.
+    expect(casts.filter(([, one]) => /actor\.action - 1/.test(JSON.stringify(one))).map(([id]) => id).sort()).toEqual(['beginCast', 'readySpell']);
+  });
   it('is one `castNow` offers', () => {
     expect(intents).toContain('castWall');
     expect(modules.flatMap((one) => one.menus?.casting ?? []).sort()).toEqual([...intents].sort());
@@ -585,6 +592,37 @@ describe('every way to cast', () => {
     };
     expect([reach(wall, 'castWall', 'at', false), reach(wall, 'castWall', 'at', true)]).toEqual([6, 12]);
     expect([reach(beast, 'castSummon', 'to', false), reach(beast, 'castSummon', 'to', true)]).toEqual([1, 10]);
+  });
+
+  it('is doubled by Distant Spell on top of a cantrip’s own growth', () => {
+    const spare = spell('spare', { level: 0, form: 'special', range: 15, rangeByTier: true });
+    const at = (far: number, option?: string) => {
+      const match = duel('sorcerer', [spare], { far });
+      if (option) act(match, 'a', 'prime', { option });
+      return offered(match).length;
+    };
+    // `a` casts at level 9, so it reaches 30 feet.
+    expect([at(6), at(7), at(12, 'distant'), at(13, 'distant')]).toEqual([1, 0, 1, 0]);
+  });
+
+  it('may be lent a spell with an intent of its own', () => {
+    const match = duel('intervenes', [], {
+      entities: ['stone-shape', 'speak-with-dead'].map((id) => spell(id, { classes: ['cleric'], level: 4, form: 'special', dice: 0, material: true, component: true })), a: { fields: from({ cleric: [] }) },
+    });
+    act(match, 'a', 'intervene');
+    act(match, 'a', 'shapeStone', { via: 'intervention', seal: true, dx: 1, dy: 0, dz: 0 });
+    expect(signals(match, 'spell.cast')).toMatchObject([{ level: 4, pool: 'item' }]);
+    expect(fields(match, 'a').action).toBe(0);
+  });
+
+  it('casts Wish as Greater Divine Intervention does, and holds the spell it copies to that spell’s range', () => {
+    const match = duel('sorcerer', [spell('wish', { level: 9, form: 'special', reach: 'self', dice: 0 })], {
+      a: { fields: { castsAs: 17 } }, far: 20, rolls: [15, 3, 3, 15, 2, 2], entities: [spell('rays', { form: 'attack', count: 2, range: 120 })],
+    });
+    act(match, 'a', 'prime', { option: 'quickened' });
+    act(match, 'a', 'wishSpell', { spell: 'rays', target: 'b' });
+    act(match, 'a', 'aim', { target: 'b' });
+    expect([lost(match, 'b'), fields(match, 'a').action, fields(match, 'a').bonus]).toEqual([10, 1, 0]);
   });
 
   it('holds a readied spell for its longer range', () => {
