@@ -1,5 +1,92 @@
-# Empty: #236 fills it.
+# Beasts a Druid may take as Wild Shape forms (SRD 5.2.1, "Animals"), beside those other content has: the Wolf of
+# monsters.yaml and the familiars of spells-2.yaml. `druid-beasts` brings them into a match.
 format: 4
 content: { id: druid, version: 0.1.0, title: Druid }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  riding-horse-stats:
+    kind: statBlock
+    fields:
+      { name: Riding Horse, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 60, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
+    links:
+      - { rel: strikes, to: riding-horse-hooves }
+  riding-horse-hooves:
+    kind: attack
+    fields: { name: Hooves, die: 8, damageType: bludgeoning }
+  panther-stats:
+    kind: statBlock
+    fields:
+      { name: Panther, creatureType: beast, size: medium, cr: "1/4", hitDice: 3, ac: 13, speed: 50, climb: 40, darkvision: 60, nimbleEscape: true, skills: [perception, stealth], expertise: [stealth], ability: { str: 14, dex: 16, con: 10, int: 3, wis: 14, cha: 7 } }
+    links:
+      - { rel: strikes, to: panther-rend }
+  panther-rend:
+    kind: attack
+    fields: { name: Rend, ability: dex, die: 6, damageType: slashing }
+  black-bear-stats:
+    kind: statBlock
+    fields:
+      name: Black Bear
+      creatureType: beast
+      size: medium
+      cr: "1/2"
+      hitDice: 3
+      ac: 11
+      speed: 30
+      climb: 30
+      swim: 30
+      darkvision: 60
+      skills: [perception]
+      expertise: [perception]
+      ability: { str: 15, dex: 12, con: 14, int: 2, wis: 12, cha: 7 }
+      multiattack: [[[black-bear-rend], [black-bear-rend]]]
+    links:
+      - { rel: strikes, to: black-bear-rend }
+  black-bear-rend:
+    kind: attack
+    fields: { name: Rend, die: 6, damageType: slashing }
+  brown-bear-stats:
+    kind: statBlock
+    fields:
+      name: Brown Bear
+      creatureType: beast
+      size: large
+      cr: "1"
+      hitDice: 3
+      ac: 11
+      speed: 40
+      climb: 30
+      darkvision: 60
+      skills: [perception]
+      ability: { str: 17, dex: 12, con: 15, int: 2, wis: 13, cha: 7 }
+      multiattack: [[[brown-bear-bite], [brown-bear-claw]]]
+    links:
+      - { rel: strikes, to: brown-bear-bite }
+      - { rel: strikes, to: brown-bear-claw }
+  brown-bear-bite:
+    kind: attack
+    fields: { name: Bite, die: 8, damageType: piercing }
+  brown-bear-claw:
+    kind: attack
+    fields: { name: Claw, die: 4, damageType: slashing, knocksProne: true }
+  dire-wolf-stats:
+    kind: statBlock
+    fields:
+      { name: Dire Wolf, creatureType: beast, size: large, cr: "1", hitDice: 3, ac: 14, speed: 50, darkvision: 60, packTactics: true, skills: [perception, stealth], expertise: [perception], ability: { str: 17, dex: 15, con: 15, int: 3, wis: 12, cha: 7 } }
+    links:
+      - { rel: strikes, to: dire-wolf-bite }
+  dire-wolf-bite:
+    kind: attack
+    fields: { name: Bite, die: 10, damageType: piercing, knocksProne: true }
+  druid-beasts:
+    kind: catalogue
+    fields: { name: Beast forms }
+    links:
+      - { rel: offers, to: familiar-rat }
+      - { rel: offers, to: familiar-spider }
+      - { rel: offers, to: familiar-owl }
+      - { rel: offers, to: wolf-stats }
+      - { rel: offers, to: riding-horse-stats }
+      - { rel: offers, to: panther-stats }
+      - { rel: offers, to: black-bear-stats }
+      - { rel: offers, to: brown-bear-stats }
+      - { rel: offers, to: dire-wolf-stats }
