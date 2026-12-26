@@ -72,9 +72,9 @@ procedures:
 reactions:
   # ---- Telekinesis ----
   - on: spell.aimed
-    when: "hit && spell.kinetic && !target.defeated && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+    doc: A new target releases the old one, whether or not it saves.
+    when: "spell.kinetic"
     do:
-      # A new target releases the old one.
       - each: held
         in: >-
           all.creature.filter(c, c.id != target.id && c.effects.exists(e, e.source == caster && e.gives.exists(s, s.kinetic)))
@@ -83,6 +83,10 @@ reactions:
             in: "held.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
             do:
               - destroy: grip
+          - call: settle
+  - on: spell.aimed
+    when: "hit && spell.kinetic && !target.defeated && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+    do:
       - each: old
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
         do:

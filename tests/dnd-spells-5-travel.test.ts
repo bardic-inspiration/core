@@ -57,6 +57,19 @@ describe('Telekinesis', () => {
     expect([has(match, 'b', 'restrained'), has(match, 'c', 'restrained')]).toEqual([false, true]);
   });
 
+  it('releases the old target though the new one saves', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 4], knows: ['telekinesis'], fields: { castsAs: 17, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [6, 4] },
+      { id: 'c', side: 'blue', at: [6, 6] },
+    ], { initiative: [20, 1, 1], entities: spellEntities(['telekinesis']), rolls: [1, 20], space: wide });
+    act(match, 'a', 'cast', { spell: 'telekinesis', target: 'b' });
+    heaving(match, 1, 0);
+    ['a', 'b', 'c'].forEach((seat) => passTurn(match, seat));
+    act(match, 'a', 'useAgain', { target: 'c' });
+    expect([has(match, 'b', 'restrained'), has(match, 'c', 'restrained')]).toEqual([false, false]);
+  });
+
   it('moves an unattended object, and pulls a weapon from one who fails to hold it', () => {
     const match = duel(['telekinesis'], [20, 1], { at: [6, 4], wields: ['club'] }, mage(), { space: wide, entities: [{ id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', lies: [[3, 4, 0]] } }] });
     act(match, 'a', 'cast', { spell: 'telekinesis', target: 'b' });
