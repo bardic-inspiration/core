@@ -211,7 +211,7 @@ functions:
     params: { from: cell, to: cell, mode: string, squares: int, objects: bool }
     type: bool
     value: >-
-      (objects || (mode == 'burrow' && spaceAt(to, squares).all(c, onMap(c) && cellAt(c).terrain != 'bars')
+      mode != 'climb' && (objects || (mode == 'burrow' && spaceAt(to, squares).all(c, onMap(c) && cellAt(c).terrain != 'bars')
           && (reachesInto(to, squares, 'rock') || reachesInto(to, squares, 'earth') || reachesInto(from, squares, 'rock'))))
         && (mode != 'walk' && mode != 'crawl' || to.z == from.z || stairUnder(to.z > from.z ? from : to, squares))
         && (mode != 'swim' || reachesInto(to, squares, 'water') || reachesInto(from, squares, 'water'))

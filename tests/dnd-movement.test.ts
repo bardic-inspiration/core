@@ -163,6 +163,8 @@ describe('hooks for monsters', () => {
     const match = table([{ id: 'a', at: [2, 1, 2], ...tagged('ghost'), fields: { tags: ['ghost'], flySpeed: 30, hovers: true } }, { id: 'b', at: [0, 1, 2] }], { reg: monsters, space: house });
     expect(steps(match)).toContain('3,1,2');
     expect(steps(match, 'fly')).toContain('2,1,1');
+    // What passes through a wall has no need to climb it, and can't climb open air.
+    expect(steps(match, 'climb')).not.toContain('1,1,3');
     act(match, 'a', 'move', { mode: 'fly', to: { x: 2, y: 1, z: 1 } });
     act(match, 'a', 'move', { mode: 'fly', to: { x: 2, y: 1, z: 0 } });
     expect(fields(match, 'a').pos).toEqual({ x: 2, y: 1, z: 0 });
