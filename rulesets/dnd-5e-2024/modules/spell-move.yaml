@@ -63,8 +63,11 @@ procedures:
         in: "range(floorDiv(feet, 5))"
         do:
           - let: { next: "target.pos.offset(dx, dy, 0)" }
+          - call: feel
+            with: { who: target, cells: "forceOn(target.pos, next, side)" }
           - if: >-
               squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
+                && !walledStep(target.pos, next, side)
                 && inRope(target.anchor, next, side)
                 && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
             then:
@@ -93,9 +96,10 @@ procedures:
               && (who.hold == 'flying' || who.speeds[4] > who.speeds[0]) ? 'fly' : 'walk'
           going: "!who.defeated && !who.halted"
       - let: { left: "who.movement + who.speeds[tables.modeRank[mode]] - who.pace" }
-      - if: "mode != 'fly' && going"
-        then:
-          - let: { now: "feetBetween(who.pos, who.takes, from.pos, from.takes)" }
+      # Stopped by force it did not know of, it looks for another way.
+      - while: "mode != 'fly' && going"
+        do:
+          - let: { now: "feetBetween(who.pos, who.takes, from.pos, from.takes)", met: who.feels.size() }
           - let:
               ends: >-
                 reachable('way', who.pos, left, who, mode).filter(p, (toward ? feetBetween(p, who.takes, from.pos, from.takes) < now
@@ -115,6 +119,7 @@ procedures:
                   - call: step
                     with: { mover: who, mode: mode, to: next }
                   - let: { going: "who.pos == next" }
+          - let: { going: "who.feels.size() > met && !who.defeated && !who.halted", left: "who.movement + who.speeds[tables.modeRank[mode]] - who.pace" }
       # In the air there is little in the way, and too much of it to search.
       - while: "mode == 'fly' && going && !who.defeated && !who.halted && left >= 5"
         do:
@@ -123,7 +128,7 @@ procedures:
               steps: >-
                 cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, 'fly', who.squares, who.digs, who.spider)
                   && (toward ? feetBetween(p, who.takes, from.pos, from.takes) < away : feetBetween(p, who.takes, from.pos, from.takes) > away)
-                  && clearOf(p, who.takes)
+                  && !stepMeets(who.feels, who.pos, p, who.takes) && clearOf(p, who.takes)
                   && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
           - if: "steps.size() == 0"
             then:
@@ -136,7 +141,8 @@ procedures:
               - call: step
                 with: { mover: who, mode: mode, to: best }
               - let: { left: "left - (had - who.movement)" }
-              - if: "who.pos == before"
+              # Stopped by force it did not know of, it looks for another way.
+              - if: "who.pos == before && who.movement == had"
                 then:
                   - let: { going: false }
 

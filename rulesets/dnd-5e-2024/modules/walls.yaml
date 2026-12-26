@@ -1,7 +1,8 @@
 # Walls and barriers (SRD 5.2 "Wall of" spells, Forcecage, Globe of Invulnerability). A wall is a lasting area whose
 # cells are chosen one by one, so `zones` writes it to the ground, affects who comes into it and takes it up. It is a
 # cell thick. A solid one is `leaves: rock`, one of force `barrier`, an opaque one `shroud: heavy`, and one of thorns
-# `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it.
+# `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it. Force is Invisible: a creature is
+# told of the cells of it that it raised, sees or has met, by `force`, and what it does not know is settled as it acts.
 format: 4
 module: { id: walls, title: Walls and barriers }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -26,6 +27,10 @@ kinds:
       hurtsPushed: { type: bool, default: false, public: true, doc: What it pushes aside as it appears is affected too. }
       lingerTypes: { type: list<damageType>, default: [], public: true, doc: "The damage type it deals once it has appeared, where that differs." }
 
+  creature:
+    fields:
+      toldForce: { type: bool, default: false, carry: true, doc: It holds a `force` report. }
+
   ongoing:
     fields:
       facing: { type: int, default: 1, carry: true, doc: "The side of a wall its caster chose, 1 or -1." }
@@ -44,7 +49,9 @@ functions:
     value: >-
       run == 'ring'
         ? cel.bind(r, max(1, floorDiv(spell.ring, 10)),
-            cellsWithin(at, 5 * r).filter(p, p.z == at.z && max(abs(p.x - at.x), abs(p.y - at.y)) == r))
+            range(8 * r).map(k, at.offset(
+              k < 2 * r ? k - r : (k < 4 * r ? r : (k < 6 * r ? 5 * r - k : -r)),
+              k < 2 * r ? -r : (k < 4 * r ? k - 3 * r : (k < 6 * r ? r : 7 * r - k)), 0)))
         : cel.bind(n, max(1, floorDiv(spell.length, 5)),
             range(n).map(i, cel.bind(k, i - floorDiv(n - 1, 2),
               at.offset(run == 'south' ? 0 : k, run == 'east' ? 0 : (run == 'northeast' ? -k : k), 0))))
@@ -58,12 +65,73 @@ functions:
           : run == 'northeast' ? (p.x - at.x) + (p.y - at.y) : (p.y - at.y) - (p.x - at.x),
         d > 0 ? 1 : (d < 0 ? -1 : 0))
 
+  facesForce:
+    doc: Whether a creature can see a cell of force, by a sense or a spell that shows the Invisible.
+    params: { who: creature, c: cell }
+    type: bool
+    value: >-
+      (who.seesInvisible || max(who.curTruesight, who.curBlindsight) >= feetBetween(who.pos, who.takes, c, 1)) && spots(who, c)
+
 reports:
   raising:
     recall: false
     fields: { ring: bool, sides: bool }
+  # Where the creature knows of a barrier of force. It may have gone since, unless the creature sees it or is beside it.
+  force:
+    recall: false
+    fields: { cells: list<cell> }
 
 reactions:
+  - on: initiative.set
+    doc: What it knew of another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.feels.size() > 0 && !all.ongoing.exists(w, w.spell.barrier))"
+        do:
+          - set: { who.feels: "[]" }
+  - on: spell.placed
+    doc: Its caster knows where it is.
+    when: "spell.barrier"
+    do:
+      - call: feel
+        with: { who: caster, cells: "zoneCells(work)" }
+  - on: spell.ended
+    when: "spell.barrier"
+    do:
+      - let: { cells: zoneCells(work) }
+      - set: { caster.feels: "caster.feels.filter(c, !(c in cells))" }
+  - on: spell.reaching
+    doc: Force stops a spell aimed at one behind it, and shows its caster where.
+    when: "!stopped && caster.id != target.id && cutOff(spotOf(caster), spotTakes(caster), target.pos, target.takes)"
+    do:
+      - call: feel
+        with: { who: caster, cells: "[forceBetween(spotOf(caster), target.pos).first()]" }
+      - let: { stopped: true }
+  - on: creature.told
+    doc: It sees what force its senses show, and finds the force it knew of gone where it sees or could touch the place.
+    when: >-
+      who.toldForce || who.feels.size() > 0
+        || (game.ongoings > 0 && (who.seesInvisible || who.curTruesight > 0 || who.curBlindsight > 0) && all.ongoing.exists(w, w.spell.barrier))
+    do:
+      - if: "who.seesInvisible || who.curTruesight > 0 || who.curBlindsight > 0"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.placed && w.spell.barrier)"
+            do:
+              - call: feel
+                with: { who: who, cells: "zoneCells(work).filter(c, onMap(c) && cellAt(c).barrier && facesForce(who, c))" }
+      - let: { gone: "who.feels.filter(c, !cellAt(c).barrier && (feetBetween(who.pos, who.takes, c, 1) <= 5 || facesForce(who, c)))" }
+      - if: "gone.size() > 0"
+        then:
+          - set: { who.feels: "who.feels.filter(c, !(c in gone))" }
+      - if: "who.feels.size() > 0"
+        then:
+          - observe: { to: who, report: force, key: "'force'", with: { cells: "sortBy(who.feels, who.feels.map(c, c.x + 10000 * (c.y + 10000 * c.z)))" } }
+        else:
+          - withdraw: { to: who, report: force, key: "'force'" }
+      - if: "who.toldForce != (who.feels.size() > 0)"
+        then:
+          - set: { who.toldForce: "who.feels.size() > 0" }
   - on: thing.destroyed
     doc: A broken part of a wall leaves a gap, and what stood on it falls.
     when: "thing.wallOf != ''"
@@ -71,13 +139,18 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.id == thing.wallOf)"
         do:
-          - call: liftArea
-            with: { work: work }
+          # The other sections are left as they are, and whoever stands on them.
           - set: { work.cells: "work.cells.filter(p, !(p in thing.span))" }
           - if: "work.cells.size() > 0"
             then:
-              - call: layArea
+              - call: relayArea
                 with: { work: work }
+              - call: settle
+              - each: still
+                in: "[work]"
+                do:
+                  - call: leaveOutside
+                    with: { work: still }
             else:
               - call: endSpell
                 with: { work: work }
@@ -132,7 +205,7 @@ intents:
         type: cell
         in: >-
           cellsWithin(castPos(), castFeet(spell, via)).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(castPos(), q))
-      up: { type: int, range: { min: 0, max: 100, step: 5 } }
+      up: { type: int, in: "range(21).filter(k, onMap(at.offset(0, 0, k))).map(k, 5 * k)" }
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: source
@@ -225,7 +298,10 @@ procedures:
             with: { work: work, targets: caught, when: "'appear'" }
       - if: "spell.lingerTypes.size() > 0"
         then:
-          - set: { work.damageType: "spell.lingerTypes[0]" }
+          - each: still
+            in: "[work]"
+            do:
+              - set: { still.damageType: "spell.lingerTypes[0]" }
 
   pushAside:
     doc: Moves a creature a wall cuts through to the nearest space clear of it on the side chosen. It is not moving, so nothing is provoked.
@@ -233,7 +309,7 @@ procedures:
     do:
       - let:
           free: >-
-            cellsWithin(who.pos, 30).filter(p, p.z == who.pos.z && fits(p, who.takes, who.digs) && !spaceAt(p, who.takes).exists(q, q in cells)
+            cellsWithin(who.pos, 30).filter(p, p.z == who.pos.z && fits(p, who.takes, who.digs) && !walled(p, who.takes) && !spaceAt(p, who.takes).exists(q, q in cells)
               && wallSide(at, run, width, p) == side
               && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
       - if: "free.size() > 0"
