@@ -181,6 +181,10 @@ const big = compileExpression(registry, 'amount >= target.hpMax / 2', { vars: { 
 big.evaluate(state, scenario, { vars: { target: 'worg', amount: 14 } });   // e.g. a signal's args
 ```
 
+A state of your own may be edited in place between two questions: the answer is for
+the state as it is. Frozen states, as a match, `fold` and `apply` give, are quicker,
+since what was worked out on one is kept for as long as it lives.
+
 The expression gets the checks a ruleset's own get, and is refused with a
 `CompileError`. `vars` declares extra variables by type; a signal's arguments
 are the usual case, and `registry.signals` has their types. With

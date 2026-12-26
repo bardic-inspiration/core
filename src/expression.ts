@@ -33,6 +33,22 @@ export interface Expression {
 }
 
 /**
+ * A state as an expression may read it. Answers are kept by the identity of the state, its ground and what an agent
+ * holds, which is sound only for what never changes. A caller may edit a state of its own in place, so one that isn't
+ * frozen is read under an identity of its own each time, and no answer about it is kept past the evaluation.
+ */
+function settled(state: State): State {
+  if ([state, state.ground, state.experience].every(Object.isFrozen)) return state;
+  const copied = <T>(map: Record<string, T> | undefined, copy: (item: T) => T): Record<string, T> =>
+    Object.fromEntries(Object.entries(map ?? {}).map(([key, item]) => [key, copy(item)]));
+  return {
+    ...state,
+    ground: copied(state.ground, (cell) => ({ ...cell })),
+    experience: copied(state.experience, (reports) => copied(reports, (held) => ({ ...held }))),
+  };
+}
+
+/**
  * Compiles one expression against a registry, with the checks a ruleset's
  * own expressions get. It sees `game`, `all`, `tables`, `seats`, `space`,
  * and the variables declared in `options.vars`. Refused with a CompileError.
@@ -81,7 +97,8 @@ export function compileExpression(registry: Registry, source: string | number | 
   return {
     source: compiled.source,
     type: shown,
-    evaluate(state, scenario, given = {}) {
+    evaluate(asked, scenario, given = {}) {
+      const state = settled(asked);
       let viewer: string | undefined;
       if (given.viewer !== undefined) {
         const entity = state.entities[given.viewer];
