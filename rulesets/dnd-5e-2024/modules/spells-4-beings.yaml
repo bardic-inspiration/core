@@ -311,6 +311,7 @@ intents:
         in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
         do:
           - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+          - set: { game.saveMagic: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: foe, ability: "'wis'", dc: "summonerDc(actor)" }
             as: { saved: saved }

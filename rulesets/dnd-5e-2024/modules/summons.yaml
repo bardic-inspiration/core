@@ -308,10 +308,12 @@ procedures:
     params: { caster: creature, spell: spell, variant: string, target: creature }
     do:
       - let: { willing: "target.side == caster.side", taken: false }
+      - call: shapeCasting
+        with: { caster: caster, spell: spell, level: caster.castSlot, damageType: spell.damageType, targets: "[target.id]" }
       - if: "!willing"
         then:
-          - call: savingThrow
-            with: { creature: target, ability: spell.save, dc: caster.spellDc }
+          - call: saveAgainstSpell
+            with: { caster: caster, spell: spell, target: target }
             as: { saved: saved }
           - let: { willing: "!saved" }
       - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }

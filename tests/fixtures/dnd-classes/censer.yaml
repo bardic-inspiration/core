@@ -20,7 +20,7 @@ kinds:
       featureUses: { sources: { censer: "f == 'turnUndead' && self.censerLevel >= 2 ? 2 : 0" } }
   effect:
     fields:
-      turns: { type: bool, default: false, doc: "It is Turn Undead's, which any damage ends." }
+      censed: { type: bool, default: false, doc: "It is Turn Undead's, which any damage ends." }
 
 reactions:
   - on: class.gained
@@ -29,10 +29,10 @@ reactions:
       - set: { creature.censerLevel: level }
   - on: wound.taken
     doc: Any damage ends it.
-    when: "amount > 0 && target.effects.exists(e, e.turns)"
+    when: "amount > 0 && target.effects.exists(e, e.censed)"
     do:
       - each: over
-        in: "target.effects.filter(e, e.turns)"
+        in: "target.effects.filter(e, e.censed)"
         do:
           - destroy: over
 
@@ -50,6 +50,7 @@ intents:
           all.creature.filter(c, c.ownCreatureType == 'undead' && !allied(actor, c) && !c.defeated
             && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30)
         do:
+          - set: { game.saveAgainst: "'frightened'", game.saveAlso: "'incapacitated'", game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: undead, ability: "'wis'", dc: "8 + actor.mod['wis'] + actor.pb" }
             as: { saved: saved }
@@ -65,7 +66,7 @@ intents:
                     timeLeft: 60
                     compels: "'away'"
                     onIncapacity: true
-                    turns: true
+                    censed: true
               - link: { rel: affects, from: turning, to: undead }
               - emit: condition.gained
                 with: { target: undead, condition: "'frightened'" }

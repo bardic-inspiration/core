@@ -210,9 +210,9 @@ reactions:
     do:
       - if: >-
           test == 'save' && ((roller.species == 'gnome' && ability in ['int', 'wis', 'cha'])
-            || (roller.species == 'dwarf' && game.saveAgainst == 'poisoned')
-            || (roller.species == 'elf' && game.saveAgainst == 'charmed')
-            || (roller.species == 'halfling' && game.saveAgainst == 'frightened'))
+            || (roller.species == 'dwarf' && savesAgainst('poisoned'))
+            || (roller.species == 'elf' && savesAgainst('charmed'))
+            || (roller.species == 'halfling' && savesAgainst('frightened')))
         then:
           - let: { advantage: true }
       - if: >-
@@ -851,13 +851,12 @@ intents:
       - each: caught
         in: "all.creature.filter(c, c.id != actor.id && !c.defeated && catches(shape, origin, at, size, extra, c.pos, c.takes))"
         do:
-          - set: { game.saveMagic: true }
+          - set: { game.saveMagic: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: caught, ability: "'dex'", dc: "8 + actor.mod['con'] + actor.pb" }
             as: { saved: saved }
-          - set: { game.saveMagic: false }
           - call: harm
-            with: { by: actor, target: caught, amount: "saved ? floorDiv(breath, 2) : breath", damageType: damage }
+            with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, breath)", damageType: damage }
       - call: refresh
         with: { who: actor }
 
