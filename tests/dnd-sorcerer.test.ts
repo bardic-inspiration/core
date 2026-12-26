@@ -418,12 +418,11 @@ describe('making a Sorcerer', () => {
     expect((at(7).alwaysBy.sorcerer as string[]).map((id) => id.split('/').at(-1)).sort()).toEqual(DRACONIC.filter((id) => held.includes(id)).sort());
   });
 
-  it('is built by random choices from level 1 to 20, passes every check, and imports', () => {
-    for (const [seed, level] of [1, 3, 6, 10, 17, 20].entries()) {
-      const made = match(level, Array.from({ length: level }, () => ['takeClass', { cls: 'sorcerer' }] as Pick), seed + 1);
-      expect([level, hero(made).sorcererLevel]).toEqual([level, level]);
-      expect(imports(made)).toBe('');
-    }
+  // One case a level, so that each is timed by itself.
+  it.each([[1, 1], [3, 2], [6, 3], [10, 4], [17, 5], [20, 6]])('is built by random choices to level %i, passes every check, and imports', (level, seed) => {
+    const made = match(level, Array.from({ length: level }, () => ['takeClass', { cls: 'sorcerer' }] as Pick), seed);
+    expect(hero(made).sorcererLevel).toBe(level);
+    expect(imports(made)).toBe('');
   });
 
   /** The intents offered at each level as it is built by the preset. */

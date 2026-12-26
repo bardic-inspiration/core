@@ -565,12 +565,11 @@ const classesOf = (match: Match, id: string) =>
 const has = (match: Match) => (hero(match).alwaysBy?.paladin ?? []) as string[];
 
 describe('creating a Paladin', () => {
-  it('is built at every level from 1 to 20 by random seats, passing every check', () => {
-    for (let level = 1; level <= 20; level++) {
-      const match = built(level, level * 37);
-      expect([level, hero(match).paladinLevel]).toEqual([level, level]);
-      expect(() => exportEntities(match, ['hero'])).not.toThrow();
-    }
+  // One case a level, so that each is timed by itself.
+  it.each(Array.from({ length: 20 }, (_, i) => i + 1))('is built at level %i by random seats, passing every check', (level) => {
+    const match = built(level, level * 37);
+    expect(hero(match).paladinLevel).toBe(level);
+    expect(() => exportEntities(match, ['hero'])).not.toThrow();
   });
 
   it('exports and imports', () => {
