@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const blade = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: 'weapon', fields: { name: id, die: 8, damageType: 'slashing', ...more } });
@@ -54,5 +54,42 @@ describe('a Flame Tongue', () => {
     expect(fields(match, 'a').ablaze).toEqual(['flame-tongue']);
     strike(match, 'maul');
     expect([fields(match, 'a').stowed, fields(match, 'a').ablaze]).toEqual([['flame-tongue'], []]);
+  });
+});
+
+describe('a Sword of Wounding', () => {
+  const mend = (match: Match) => {
+    const before = fields(match, 'b').hp as number;
+    rule(match, 'b', 'mend', { amount: 5 });
+    return (fields(match, 'b').hp as number) - before;
+  };
+
+  it('deals 2d6 Necrotic more on a hit, and twice that on a Critical Hit', () => {
+    const hit = armed(['sword-of-wounding'], {}, {}, { rolls: [15, 1, 2, 3, 20] });
+    strike(hit, 'sword-of-wounding');
+    expect([lost(hit), signals(hit, 'wound.incoming').map((s) => s.damageType)]).toEqual([4 + 5, ['slashing', 'necrotic']]);
+    const critical = armed(['sword-of-wounding'], {}, {}, { rolls: [20, 1, 1, 2, 3, 4, 5, 20] });
+    strike(critical, 'sword-of-wounding');
+    expect(lost(critical)).toBe(5 + 14);
+  });
+
+  it('keeps the wounded from healing until it saves at the end of one of its turns', () => {
+    const match = armed(['sword-of-wounding'], {}, {}, { rolls: [15, 1, 1, 1, 2, 3, 19] });
+    strike(match, 'sword-of-wounding');
+    expect(mend(match)).toBe(0);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(mend(match)).toBe(0);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(mend(match)).toBe(5);
+  });
+
+  it('leaves one wound to save against, however often it hits, for an hour from the last', () => {
+    const match = armed(['sword-of-wounding'], { fields: { attacksPerAction: 2 } }, {}, { rolls: [15, 1, 1, 1, 2, 15, 1, 1, 1, 2] });
+    strike(match, 'sword-of-wounding');
+    strike(match, 'sword-of-wounding');
+    expect(value(match, 'b', 'effects.filter(e, e.wounding).map(e, e.timeLeft)')).toEqual([3600]);
+    expect(value(match, 'b', 'effects.filter(e, e.wounding).map(e, e.magical)')).toEqual([true]);
   });
 });
