@@ -99,8 +99,13 @@ reactions:
           - each: work
             in: "all.ongoing.filter(w, w.placed && w.spell.holds && feetBetween(w.aim, w.spell.bulk, actor.pos, actor.takes) <= 5)"
             do:
-              - call: elementalSeize
-                with: { work: work, target: actor }
+              - call: meet
+                with: { work: work, target: actor, origin: work.aim }
+                as: { shut: stopped }
+              - if: "!shut"
+                then:
+                  - call: elementalSeize
+                    with: { work: work, target: actor }
 
   # ---- Conjure Animals ------------------------------------------------------------------------------------------------
   - on: d20.prepare

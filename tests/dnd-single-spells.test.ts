@@ -135,6 +135,24 @@ describe('Conjure Elemental', () => {
   });
 });
 
+describe('Conjure Elemental and a ward', () => {
+  it('seizes no one beside it who stands where no magic works', () => {
+    const seizes = (warded: boolean) => {
+      const match = cast('conjure-elemental', { also: ['antimagic-field'], others: [{ id: 'c', side: 'blue', at: [6, 3], knows: ['antimagic-field'], fields: { castsAs: 17, noMaterial: true } }] });
+      act(match, 'a', 'castAt', { spell: 'conjure-elemental', slot: 5, mark: 'b' });
+      act(match, 'a', 'pickType', { kind: 'fire' });
+      end(match, 'a');
+      if (offers(match).includes('include')) act(match, 'a', 'include', { take: false });
+      end(match, 'b');
+      if (offers(match).includes('include')) act(match, 'a', 'include', { take: false });
+      if (warded) act(match, 'c', 'cast', { spell: 'antimagic-field', slot: 8, target: 'c' });
+      end(match, 'c', 'a');
+      return offers(match).includes('include');
+    };
+    expect([seizes(false), seizes(true)]).toEqual([true, false]);
+  });
+});
+
 describe('the packs and lights of conjured spirits', () => {
   it('strike no creature their caster can’t see', () => {
     for (const [spell, slot] of [['conjure-animals', 3], ['conjure-celestial', 7]] as const) {

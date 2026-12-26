@@ -326,10 +326,9 @@ procedures:
         then:
           - call: dispelWork
             with: { work: work }
-      - if: "ends && on != ''"
-        then:
+        else:
           - each: who
-            in: "all.creature.filter(c, c.id == on)"
+            in: "all.creature.filter(c, c.id == on && ends)"
             do:
               - call: endFor
                 with: { work: work, who: who }
