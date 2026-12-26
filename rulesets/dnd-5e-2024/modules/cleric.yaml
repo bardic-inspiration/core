@@ -1,5 +1,551 @@
-# Empty: #235 fills it.
+# The Cleric, levels 1 to 20, with the Life Domain (docs/rulesets/dnd-5e-2024/cleric.md).
+#
+# Channel Divinity and Divine Intervention are intents. Turn Undead is an effect on each Undead, so what ends an effect
+# ends it. The healing and striking features are sources of composed values and reactions to shared signals.
 format: 4
 module: { id: cleric, title: Cleric }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, gear, spell-move, characters]
+
+enums:
+  className: [cleric]
+  spellSource: [cleric]
+  classFeature: [channelDivinity, divineIntervention]
+  divineOrder: [none, protector, thaumaturge]
+  blessedStrikes: [none, strike, potent]
+  clericKit: [arms, coins]
+
+tables:
+  # The Cleric Features table, by level.
+  clericPrepared: { "0": 0, "1": 4, "2": 5, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 17, "15": 18, "16": 18, "17": 19, "18": 20, "19": 21, "20": 22 }
+  clericSpellLevel: { "0": 0, "1": 1, "2": 1, "3": 2, "4": 2, "5": 3, "6": 3, "7": 4, "8": 4, "9": 5, "10": 5, "11": 6, "12": 6, "13": 7, "14": 7, "15": 8, "16": 8, "17": 9, "18": 9, "19": 9, "20": 9 }
+  # The Life Domain Spells table, by the Cleric level that brings each row.
+  lifeDomain:
+    "3": [aid, bless, cure-wounds, lesser-restoration]
+    "5": [mass-healing-word, revivify]
+    "7": [aura-of-life, death-ward]
+    "9": [greater-restoration, mass-cure-wounds]
+
+kinds:
+  creature:
+    fields:
+      # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
+      clericLevel: { type: int, default: 0 }
+      clericQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
+      divineOrder: { type: divineOrder, default: none }
+      blessedStrikes: { type: blessedStrikes, default: none }
+      # What play has done with its features.
+      struckDivinely: { type: bool, default: false, carry: true, doc: Divine Strike has dealt its dice this turn. }
+      healedAnother: { type: bool, default: false, carry: true, doc: "The casting under way has restored Hit Points to another." }
+      cantripCast: { type: bool, default: false, carry: true, doc: "A Cleric cantrip is dealing its damage." }
+      cantripHurt: { type: bool, default: false, carry: true, doc: "The casting under way has damaged a creature with a Cleric cantrip." }
+      preserveLeft: { type: int, default: 0, carry: true, doc: Hit Points of Preserve Life not yet given out. }
+      interventionRests: { type: int, default: 0, carry: true, doc: "Long Rests still to finish before Divine Intervention returns, after Wish." }
+    derived:
+      classLevels: { sources: { cleric: "c == 'cleric' ? self.clericLevel : 0" } }
+      classHitDie: { sources: { cleric: "c == 'cleric' ? 8 : 0" } }
+      classPrimary: { sources: { cleric: "c == 'cleric' && self.ability['wis'] >= 13" } }
+      casterLevel: { sources: { cleric: self.clericLevel } }
+      prepareLevel: { sources: { cleric: "s == 'cleric' ? tables.clericSpellLevel[string(self.clericLevel)] : 0" } }
+      prepareMax: { sources: { cleric: "s == 'cleric' ? tables.clericPrepared[string(self.clericLevel)] : 0" } }
+      cantripMax:
+        sources:
+          cleric: >-
+            s != 'cleric' || self.clericLevel == 0 ? 0
+              : (self.clericLevel >= 10 ? 5 : self.clericLevel >= 4 ? 4 : 3) + (self.divineOrder == 'thaumaturge' ? 1 : 0)
+      longSwaps: { sources: { cleric: "s == 'cleric' ? 99 : 0" } }
+      featureUses:
+        sources:
+          cleric: >-
+            f == 'channelDivinity' ? (self.clericLevel >= 18 ? 4 : self.clericLevel >= 6 ? 3 : self.clericLevel >= 2 ? 2 : 0)
+              : f == 'divineIntervention' && self.clericLevel >= 10 ? 1 : 0
+      shortRestUses: { sources: { cleric: "f == 'channelDivinity' && self.clericLevel >= 2 ? 1 : 0" } }
+      # Disciple of Life, Blessed Healer, Supreme Healing and Potent Spellcasting read and change what its spells do.
+      shapesSpells: { sources: { cleric: "self.clericLevel >= 3 || self.blessedStrikes == 'potent'" } }
+      isLent: { sources: { cleric: "self.castsOnly == 'intervention'" } }
+  effect:
+    fields:
+      undeadTurned: { type: bool, default: false, doc: "Turn Undead's, which any damage ends." }
+
+reports:
+  # A Cleric of level 3 or higher knows the Life Domain's Preserve Life.
+  lifeDomain:
+    fields: { life: bool }
+  # What is left of Preserve Life to divide, while it is being divided.
+  preserving:
+    recall: false
+    fields: { left: int }
+
+reactions:
+  - on: class.gained
+    doc: A level of Cleric. The level is set first, then what that level brings.
+    when: "cls == 'cleric'"
+    do:
+      - set: { creature.clericLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'cleric'", ability: "'wis'", cls: "'cleric'" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['wis', 'cha']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - if: creature.clericQuick
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "['insight', 'medicine']" }
+              - call: clericPackage
+                with: { creature: creature }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "['history', 'insight', 'medicine', 'persuasion', 'religion']", count: 2 }
+              - prompt: { agent: creature, offer: [clericKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+      - if: "level == 1"
+        then:
+          - if: creature.clericQuick
+            then:
+              - call: takeOrder
+                with: { creature: creature, order: "'protector'" }
+              - call: learnSpells
+                with: { creature: creature, source: "'cleric'", ids: "['guidance', 'sacred-flame', 'thaumaturgy', 'bless', 'cure-wounds', 'guiding-bolt', 'shield-of-faith']", how: "'known'" }
+            else:
+              - prompt: { agent: creature, offer: [chooseDivineOrder] }
+      # One cantrip may be replaced with each level gained.
+      - if: "level > 1"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'cleric'"
+              out: "idsOf(creature.preparedBy, 'cleric').filter(i, all.spell.exists(s, s.id == i && s.level == 0))"
+              into: "all.spell.filter(s, 'cleric' in s.classes && s.level == 0).map(s, s.id)"
+              how: "'known'"
+              sameLevel: true
+      # The Life Domain, the one subclass: its spells are always prepared.
+      - if: "level in [3, 5, 7, 9]"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'cleric'", ids: "tables.lifeDomain[string(level)]", how: "'always'" }
+      - if: "level == 7"
+        then:
+          - prompt: { agent: creature, offer: [chooseBlessedStrikes] }
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'cleric'"
+          from: "all.spell.filter(s, 'cleric' in s.classes && s.level <= creature.prepareLevel['cleric']).map(s, s.id)"
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  # Thaumaturge.
+  - on: d20.prepare
+    when: "test == 'check' && roller.divineOrder == 'thaumaturge' && ability == 'int' && ('arcana' in skills || 'religion' in skills)"
+    do:
+      - let: { bonus: "bonus + max(1, roller.mod['wis'])" }
+
+  - on: creature.told
+    when: "who.clericLevel >= 3 && !recallOf(who).lifeDomain.exists(r, r.key == 'domain')"
+    do:
+      - observe: { to: who, report: lifeDomain, key: "'domain'", with: { life: true } }
+
+  - on: turn.start
+    when: "actor.clericLevel > 0"
+    do:
+      - set: { actor.struckDivinely: false }
+
+  # Divine Strike.
+  - on: blow.landed
+    when: >-
+      attacker.blessedStrikes == 'strike' && form == 'weapon' && attacker.acting && !attacker.struckDivinely
+        && !target.defeated
+    do:
+      - prompt: { agent: attacker, offer: [divineStrike, holdReaction], as: { chose: yes, choseKind: kind }, default: { yes: false, kind: "'radiant'" } }
+      - if: chose
+        then:
+          - set: { attacker.struckDivinely: true }
+          - roll: { as: smite, n: "(attacker.clericLevel >= 14 ? 2 : 1) * (critical ? 2 : 1)", d: 8 }
+          - set: { game.sameHit: true }
+          - call: harm
+            with: { by: attacker, target: target, amount: smite, damageType: choseKind }
+
+  # Turn Undead ends on any damage.
+  - on: wound.taken
+    when: "amount > 0 && target.effects.exists(e, e.undeadTurned)"
+    do:
+      - call: endTurning
+        with: { undead: target }
+
+  # Potent Spellcasting, and Supreme Healing.
+  - on: spell.rolled
+    when: "!heals && caster.blessedStrikes == 'potent' && spell.level == 0 && caster.castFrom == 'cleric'"
+    do:
+      - let: { bonus: "bonus + caster.mod['wis']" }
+      - set: { caster.cantripCast: true }
+  - on: spell.rolled
+    when: "heals && spell.form == 'heal' && caster.clericLevel >= 17"
+    do:
+      - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+  - on: damage.landed
+    when: "amount > 0 && by.cantripCast && by.clericLevel >= 14"
+    do:
+      - set: { by.cantripHurt: true }
+
+  # Disciple of Life: a slot spell restores 2 more, and the slot's level.
+  - on: spell.healing
+    when: "caster.clericLevel >= 3 && caster.castSlot > 0"
+    do:
+      - let: { amount: "amount + 2 + caster.castSlot" }
+      - if: "caster.clericLevel >= 6 && target.id != caster.id && !target.dead && target.hp < target.hpMax"
+        then:
+          - set: { caster.healedAnother: true }
+
+  - on: spell.finished
+    when: "caster.healedAnother"
+    do:
+      - set: { caster.healedAnother: false }
+      - call: heal
+        with: { target: caster, amount: "2 + caster.castSlot" }
+  # Improved Blessed Strikes.
+  - on: spell.finished
+    when: "caster.cantripCast"
+    do:
+      - set: { caster.cantripCast: false }
+      - if: "caster.cantripHurt"
+        then:
+          - set: { caster.cantripHurt: false }
+          - if: "caster.mod['wis'] > 0"
+            then:
+              - call: refresh
+                with: { who: caster }
+              - prompt: { agent: caster, offer: [vitality, holdReaction] }
+
+  # Divine Intervention lends every Cleric spell of level 5 or lower that isn't cast as a Reaction.
+  - on: spell.lending
+    when: "who.castsOnly == 'intervention'"
+    do:
+      - each: granted
+        in: >-
+          all.spell.filter(s, ('cleric' in s.classes && s.level <= 5 && s.time != 'reaction') || (s.id == 'wish' && who.clericLevel >= 20))
+        do:
+          - call: offerSpell
+            with: { who: who, via: "'intervention'", from: "'cleric'", spell: granted, levels: "[granted.level]", time: "'free'", alone: false, needs: "'immaterial'", told: told }
+            as: { told: keys }
+  - on: spell.drawn
+    when: "via == 'intervention' && spell.id == 'wish'"
+    do:
+      - roll: { as: wait, n: 2, d: 4 }
+      - set: { caster.interventionRests: wait }
+  - on: rest.finished
+    when: "long && creature.interventionRests > 0"
+    do:
+      - set: { creature.interventionRests: "creature.interventionRests - 1" }
+      - if: "creature.interventionRests > 0"
+        then:
+          - set: { "creature.usesSpent['divineIntervention']": 1 }
+          - call: tellUses
+            with: { creature: creature }
+
+procedures:
+  takeOrder:
+    params: { creature: creature, order: divineOrder }
+    do:
+      - set: { creature.divineOrder: order }
+      - if: "order == 'protector'"
+        then:
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['heavy']" }
+
+  clericPackage:
+    doc: The equipment of package A.
+    params: { creature: creature }
+    do:
+      - call: grantGear
+        with: { creature: creature, weapons: "['mace']", armor: "['chain-shirt', 'shield-armor']", gold: 7 }
+      - call: grantItems
+        with: { creature: creature, items: "['holy-symbol-amulet', 'blanket', 'holy-water', 'lamp', 'robe']" }
+
+  endTurning:
+    params: { undead: creature }
+    do:
+      - each: over
+        in: "undead.effects.filter(e, e.undeadTurned)"
+        do:
+          - destroy: over
+
+  sparkDice:
+    doc: Divine Spark's d8s plus Wisdom. With Supreme Healing, those that restore Hit Points are not rolled.
+    params: { who: creature, most: bool }
+    returns: { total: int }
+    do:
+      - let: { dice: "who.clericLevel >= 18 ? 4 : who.clericLevel >= 13 ? 3 : who.clericLevel >= 7 ? 2 : 1" }
+      - let: { total: "8 * dice" }
+      - if: "!most"
+        then:
+          - roll: { as: rolled, n: dice, d: 8 }
+          - let: { total: rolled }
+      - let: { total: "max(0, total + who.mod['wis'])" }
+
+  channel:
+    doc: Pays for a Magic action that spends a use of Channel Divinity.
+    params: { who: creature }
+    do:
+      - set: { who.action: "who.action - 1" }
+      - call: spendFeature
+        with: { creature: who, feature: "'channelDivinity'" }
+
+intents:
+  chooseDivineOrder:
+    actor: creature
+    params:
+      order: { type: divineOrder, in: "['protector', 'thaumaturge']" }
+    effects:
+      - call: takeOrder
+        with: { creature: actor, order: order }
+  chooseBlessedStrikes:
+    actor: creature
+    params:
+      strikes: { type: blessedStrikes, in: "['strike', 'potent']" }
+    effects:
+      - set: { actor.blessedStrikes: strikes }
+  quickCleric:
+    doc: >-
+      A level of Cleric, its level 1 choices made: Insight and Medicine, the equipment package, Protector, Guidance,
+      Sacred Flame and Thaumaturgy, and Bless, Cure Wounds, Guiding Bolt and Shield of Faith.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'cleric')"
+    effects:
+      - set: { actor.clericQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'cleric'" }
+  clericKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: clericKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: clericPackage
+            with: { creature: actor }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 110 }
+
+  divineSpark:
+    doc: "A Magic action: restore Hit Points to another creature in sight within 30 feet, or harm it."
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.me.size() == 0 ? [] : reports.contact.filter(c, c.fields.seen && c.key != reports.known[0].fields.self
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)
+      way: { type: string, in: "['restore', 'necrotic', 'radiant']" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
+        && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
+    effects:
+      - each: foe
+        in: "targets(target)"
+        do:
+          - call: channel
+            with: { who: actor }
+          - call: sparkDice
+            with: { who: actor, most: "way == 'restore' && actor.clericLevel >= 17" }
+            as: { spark: total }
+          - if: "way == 'restore'"
+            then:
+              - call: heal
+                with: { target: foe, amount: spark }
+            else:
+              - set: { game.saveMagic: true, game.saveBy: actor.id }
+              - call: savingThrow
+                with: { creature: foe, ability: "'con'", dc: "dcOf(actor, 'cleric')" }
+                as: { saved: saved }
+              - call: harm
+                with: { by: actor, target: foe, amount: "saved ? floorDiv(spark, 2) : spark", damageType: way }
+      - call: refresh
+        with: { who: actor }
+
+  clericTurnUndead:
+    doc: "A Magic action: each enemy Undead within 30 feet saves, or is turned for a minute. Sear Undead burns those that fail."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
+        && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
+    effects:
+      - call: channel
+        with: { who: actor }
+      - let: { dc: "dcOf(actor, 'cleric')", sear: 0 }
+      - if: "actor.clericLevel >= 5"
+        then:
+          - roll: { as: burnt, n: "max(1, actor.mod['wis'])", d: 8 }
+          - let: { sear: burnt }
+      - each: undead
+        in: >-
+          all.creature.filter(c, c.ownCreatureType == 'undead' && !allied(actor, c) && !c.defeated && atFeet(c, actor, 30)
+            && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+        do:
+          - set: { game.saveAgainst: "'frightened'", game.saveAlso: "'incapacitated'", game.saveMagic: true, game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: undead, ability: "'wis'", dc: dc }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              # The radiance comes first, so that it doesn't end what it comes with.
+              - call: endTurning
+                with: { undead: undead }
+              - if: "sear > 0"
+                then:
+                  - call: harm
+                    with: { by: actor, target: undead, amount: sear, damageType: "'radiant'" }
+              - let: { cowed: "!undead.immuneToCondition['frightened']", stilled: "!undead.immuneToCondition['incapacitated']" }
+              - if: "!undead.defeated && (cowed || stilled)"
+                then:
+                  - create:
+                      kind: effect
+                      as: turning
+                      fields:
+                        condition: "cowed ? 'frightened' : 'incapacitated'"
+                        also: "cowed && stilled ? 'incapacitated' : 'none'"
+                        source: actor
+                        timeLeft: 60
+                        compels: "'away'"
+                        onIncapacity: true
+                        undeadTurned: true
+                  - link: { rel: affects, from: turning, to: undead }
+                  - if: cowed
+                    then:
+                      - emit: condition.gained
+                        with: { target: undead, condition: "'frightened'" }
+                  - if: stilled
+                    then:
+                      - emit: condition.gained
+                        with: { target: undead, condition: "'incapacitated'" }
+      - call: refresh
+        with: { who: actor }
+
+  preserveLife:
+    doc: "A Magic action: divide five times its level in Hit Points among Bloodied creatures within 30 feet, none past half."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
+        && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
+        && reports.lifeDomain.size() > 0
+        && reports.contact.exists(c, c.fields.seen && c.fields.hp < floorDiv(c.fields.hpMax, 2)
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30)
+    effects:
+      - call: channel
+        with: { who: actor }
+      - set: { actor.preserveLeft: "5 * actor.clericLevel" }
+      - let: { more: true }
+      - while: "more && actor.preserveLeft > 0"
+        do:
+          - call: refresh
+            with: { who: actor }
+          - observe: { to: actor, report: preserving, key: "'preserving'", with: { left: actor.preserveLeft } }
+          - prompt:
+              agent: actor
+              offer: [restoreLife, stopPreserving]
+              as: { chose: again }
+              default: { again: false }
+          - let: { more: chose }
+      - withdraw: { to: actor, report: preserving, key: "'preserving'" }
+      - set: { actor.preserveLeft: 0 }
+      - call: refresh
+        with: { who: actor }
+
+  restoreLife:
+    actor: creature
+    returns: { again: bool }
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.seen && c.fields.hp < floorDiv(c.fields.hpMax, 2)
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)
+      amount:
+        type: int
+        in: >-
+          reports.preserving.size() == 0 || !reports.contact.exists(c, c.key == target) ? []
+            : range(min(reports.preserving[0].fields.left,
+              floorDiv(reports.contact.filter(c, c.key == target)[0].fields.hpMax, 2) - reports.contact.filter(c, c.key == target)[0].fields.hp)).map(i, i + 1)
+    effects:
+      - each: hurt
+        in: "targets(target)"
+        do:
+          - let: { given: "max(0, min(amount, min(actor.preserveLeft, floorDiv(hurt.hpMax, 2) - hurt.hp)))" }
+          - set: { actor.preserveLeft: "actor.preserveLeft - given" }
+          - call: heal
+            with: { target: hurt, amount: given }
+      - let: { again: true }
+  stopPreserving:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
+  divineStrike:
+    doc: The extra damage of Divine Strike, Necrotic or Radiant.
+    actor: creature
+    returns: { yes: bool, kind: damageType }
+    params:
+      damage: { type: damageType, in: "['necrotic', 'radiant']" }
+    effects:
+      - let: { yes: true, kind: damage }
+
+  vitality:
+    doc: Improved Potent Spellcasting's Temporary Hit Points, twice Wisdom, to itself or another within 60 feet.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.seen && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 60).map(c, c.key)
+    effects:
+      - each: friend
+        in: "targets(target)"
+        do:
+          - call: grantTemp
+            with: { creature: friend, amount: "2 * actor.mod['wis']" }
+
+  clericIntervention:
+    doc: "A Magic action: cast a Cleric spell of level 5 or lower with no slot or Material component. Once until a Long Rest."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
+        && reports.featureLeft.exists(f, f.key == 'divineIntervention' && f.fields.left > 0)
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: castNow
+        with: { who: actor, via: "'intervention'" }
+        as: { did: cast }
+      - if: did
+        then:
+          - call: spendFeature
+            with: { creature: actor, feature: "'divineIntervention'" }
+        else:
+          - set: { actor.action: "actor.action + 1" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  levelStart: [quickCleric]
+  turn: [divineSpark, clericTurnUndead, preserveLife, clericIntervention]
