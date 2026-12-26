@@ -65,10 +65,10 @@ helpers:
     type: bool
     value: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
   casts:
-    doc: How likely an enemy is to spend its next action on a spell, from what it has been seen to do. It weighs the nearest twelve.
+    doc: How likely an enemy is to spend its next action on a spell, from what it has been seen to do. In a crowd of more than twelve it doesn't ask.
     params: { target: string }
     type: number
-    value: "target in sortBy(foes(), foes().map(f, gap(reports.me[0].fields.pos, f))).filter(f, true) && foes().size() <= 12 ? predict(target, 'cast') : 0.0"
+    value: "foes().size() <= 12 && target in foes() ? predict(target, 'cast') : 0.0"
 
   shoots:
     doc: >-
@@ -95,14 +95,13 @@ helpers:
     params: { at: cell, who: string }
     type: int
     value: >-
-      cel.bind(them, recall.contact.filter(c, c.key == who),
-        them.size() == 0 ? 999 : feetBetween(at, reports.me[0].fields.takes, them[0].fields.pos, them[0].fields.takes))
+      ([999] + recall.contact.filter(c, c.key == who).map(c, feetBetween(at, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))).min()
   way:
     doc: The feet it has yet to go from a cell to a creature, counting more where something solid is between them.
     params: { at: cell, who: string }
     type: int
     value: >-
-      gap(at, who) + (recall.contact.exists(c, c.key == who && clearLine(at, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)) ? 0 : 20)
+      gap(at, who) + (sights(at, who) ? 0 : 20)
   askew:
     doc: >-
       How far a cell is out of line with a creature, on each axis in turn. Of two steps that leave as many feet to go, the one
@@ -190,15 +189,40 @@ helpers:
     value: >-
       reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(to, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
 
+  escapes:
+    doc: Whether there is anywhere to go from an enemy beside it, and it isn't in a corner.
+    type: bool
+    value: "neighbors(reports.me[0].fields.pos).exists(n, near(n) > near(reports.me[0].fields.pos) && !taken(n) && rests(n, 1))"
+
   # ── Where to go ──
   onward:
-    doc: "With no enemy in mind, toward the middle of the map."
+    doc: >-
+      With no enemy in mind, toward the middle of the map, and after two rounds toward the middle of a quarter of it that it
+      can't see from where it is, one after another.
     params: { to: cell }
     type: int
     value: >-
-      cel.bind(mid, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0),
-        cel.bind(at, reports.me[0].fields.pos, cel.bind(nearer, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid),
-          nearer > 0 ? 6 : nearer == 0 && abs(to.x - mid.x) + abs(to.y - mid.y) < abs(at.x - mid.x) + abs(at.y - mid.y) ? 5 : -1)))
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(part, 1 + floorDiv(game.round, 3),
+        cel.bind(unseen, game.round <= 2 ? [] : range(4).map(i, (i + part) % 4)
+            .map(q, cell(floorDiv(space.width * (1 + 2 * (q % 2)), 4), floorDiv(space.height * (1 + 2 * floorDiv(q, 2)), 4), at.z)).filter(c, !lineOfSight(at, c)),
+          cel.bind(mid, unseen.size() > 0 ? cell(unseen[0].x, unseen[0].y, 0) : cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0),
+            cel.bind(nearer, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid),
+              nearer > 0 ? 6 : nearer == 0 && abs(to.x - mid.x) + abs(to.y - mid.y) < abs(at.x - mid.x) + abs(at.y - mid.y) ? 5 : -1)))))
+  sights:
+    doc: Whether there is a line from its space at a cell to where a creature is or was last seen.
+    params: { at: cell, who: string }
+    type: bool
+    value: "recall.contact.exists(c, c.key == who && clearLine(at, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))"
+  corner:
+    doc: >-
+      The place to go to first when something solid is between it and a creature: the one with a line to both that makes the
+      shortest way round, within 30 feet, if there is one.
+    params: { who: string }
+    type: list<cell>
+    value: >-
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(them, recall.contact.filter(c, c.key == who).map(c, c.fields.pos),
+        them.size() == 0 || sights(at, who) ? [] : cel.bind(spots, cellsWithin(at, 30).filter(p, abs(p.z - at.z) <= 1 && inBounds(p) && rests(p, 1)
+            && lineOfSight(p, them[0]) && lineOfSight(at, p)), sortBy(spots, spots.map(p, distance(at, p) + distance(p, them[0]))))))
   toil:
     doc: What a way of moving costs beside the distance, so that nobody climbs or flies where walking gets it as far.
     params: { mode: moveMode }
@@ -207,7 +231,7 @@ helpers:
   charge:
     doc: >-
       A step that brings it within its reach of its prey. It comes before the action when it can get there this turn. With no
-      way straight on, a step aside may find one. It doesn't close in on a place that somebody has, and steps out of one,
+      way straight on, it goes by the corner it can see its prey from, or a step aside may find one. It doesn't close in on a place that somebody has, and steps out of one,
       where it couldn't stop.
     params: { mode: moveMode, to: cell, mark: string }
     type: int
@@ -215,6 +239,7 @@ helpers:
       reports.me[0].fields.crowded ? (mark == '' ? 2 : taken(to) ? 1 : 1000 - way(to, mark)) : mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
+            : corner(mark).size() > 0 ? (distance(to, corner(mark)[0]) < distance(me.pos, corner(mark)[0]) ? 30 - toil(mode) : -1)
             : there < here && (there > reach || !taken(to)) ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
             : there == here && mode != 'climb' && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
             : there == here && mode == 'walk' && me.action > 0 ? 5
@@ -233,6 +258,7 @@ helpers:
           : aimed(me.pos, within) || here <= 5 || (me.action == 0 && here <= within) ? -1
           : aimed(to, within) ? 1000 - toil(mode)
           : seen().size() > 0 && here <= off ? -1
+          : seen().size() == 0 && corner(prey('near')).size() > 0 ? (distance(to, corner(prey('near'))[0]) < distance(me.pos, corner(prey('near'))[0]) ? 30 - toil(mode) : -1)
           : there < here ? 10 + here - there - toil(mode)
           : there == here && mode == 'walk' && me.action > 0 ? 5
           : -1)))
@@ -248,8 +274,8 @@ helpers:
     type: list<cell>
     value: >-
       cel.bind(me, reports.me[0].fields, cel.bind(eyes, recall.contact.filter(c, c.key in foes()),
-        cel.bind(spots, cellsWithin(me.pos, min(15, me.movement)).filter(p, p.z == me.pos.z && inBounds(p) && rests(p, 1) && !taken(p)
-            && !eyes.exists(c, clearLine(p, me.takes, c.fields.pos, c.fields.takes))),
+        cel.bind(spots, cellsWithin(me.pos, min(15, me.movement)).filter(p, p.z == me.pos.z && inBounds(p) && !eyes.exists(c, clearLine(p, me.takes, c.fields.pos, c.fields.takes))
+            && rests(p, 1) && !taken(p)),
           sortBy(spots, spots.map(p, distance(p, me.pos))))))
   slip:
     doc: A step toward a place to hide, for one that has done with its action and can hide without one, or 0 where that isn't what it does.
@@ -257,7 +283,7 @@ helpers:
     type: int
     value: >-
       cel.bind(me, reports.me[0].fields,
-        me.action > 0 || me.attacksLeft > 0 || me.movement < 5 || seen().size() == 0 || !lurks() || beset(me.pos) > 0 || nook().size() == 0 ? 0
+        me.action > 0 || me.attacksLeft > 0 || me.movement < 5 || me.bonus == 0 || seen().size() == 0 || !lurks() || beset(me.pos) > 0 || nook().size() == 0 ? 0
           : distance(to, nook()[0]) < distance(me.pos, nook()[0]) && !provokes(to) ? 70 : -1)
   stealth:
     doc: The score of hiding. Before it shoots, that gives it Advantage, and afterward it keeps the enemy from shooting back.
@@ -327,7 +353,7 @@ helpers:
     value: >-
       cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.key == target).map(c, c.fields).map(t,
         cel.bind(p, t.pos.offset(sign(t.pos.x * 2 + t.takes - me.pos.x * 2 - me.takes), sign(t.pos.y * 2 + t.takes - me.pos.y * 2 - me.takes), 0),
-          !fits(p, t.takes, false) || t.hold == 'flying' ? 0 : cel.bind(down, range(12).filter(k, rests(p.offset(0, 0, 0 - k), t.takes)), down.size() == 0 ? 0 : down[0]))).sum())
+          rests(p, t.takes) || !fits(p, t.takes, false) || t.hold == 'flying' ? 0 : cel.bind(down, range(12).filter(k, rests(p.offset(0, 0, 0 - k), t.takes)), down.size() == 0 ? 0 : down[0]))).sum())
   flanked:
     doc: How many of its friends are beside an enemy.
     params: { target: string }
@@ -414,7 +440,7 @@ helpers:
     value: >-
       cel.bind(grown, reports.magicState.exists(m, m.fields.tier == 4) ? 8 : reports.magicState.exists(m, m.fields.tier == 3) ? 4 : 2,
         floorDiv(slot * slot * (foes().size() >= 2 || foes().exists(f, !bloodied(f)) ? 10 : 40), grown)
-          + (slot < spell.level + 2 || reports.magicState.exists(m, m.fields.pactAt == slot) ? 0 : 25 * max(0, grandest(slot) - spell.level - 1)))
+          + (slot < spell.level + 2 || reports.magicState.exists(m, m.fields.pactAt == slot) ? 0 : 40 * max(0, grandest(slot) - spell.level - 1)))
   sustains:
     doc: Whether a spell of its own, or one of the ways to cast it, is still in force.
     params: { spell: spell }
@@ -437,7 +463,9 @@ helpers:
     params: { spell: spell, via: string, what: string }
     type: int
     value: >-
-      reports.magicState.size() == 0 ? 0 : cel.bind(m, reports.magicState[0].fields, cel.bind(b, reports.spellbook.map(r, r.fields),
+      reports.magicState.size() == 0 ? 0
+        : (via == '' || !(via in reports.magicState[0].fields.sources)) && !reports.spellbook.exists(b, spell.id in b.fields.aside) ? casting(what)
+        : cel.bind(m, reports.magicState[0].fields, cel.bind(b, reports.spellbook.map(r, r.fields),
         cel.bind(from, via in m.sources ? via : b.size() > 0 && spell.id in b[0].aside ? range(b[0].aside.size()).filter(i, b[0].aside[i] == spell.id).map(i, b[0].asideFrom[i])[0] : '',
           from == '' ? casting(what) : (what == 'dc' ? m.dcs : m.attacks)[range(m.sources.size()).filter(i, m.sources[i] == from)[0]])))
   falters:
@@ -533,6 +561,13 @@ helpers:
     value: >-
       cel.bind(sum, caught(shape, at, size, extra).map(who, who == reports.known[0].fields.self ? 0 : friend(who) ? -wrongs(who, 0, each) : who in foes() ? each : 0).sum(),
         sum <= 0 ? -1 : 30 + sum)
+  burst:
+    doc: "What a burst within some feet of where a creature is comes to: so much for each enemy, and nothing at all where it would take in a friend or itself."
+    params: { target: string, feet: int, each: int }
+    type: int
+    value: >-
+      friend(target) ? -5 : cel.bind(near, recall.contact.filter(c, between(c.key, target) <= feet),
+        near.exists(c, friend(c.key)) ? -1 : each + 40 * (near.filter(c, c.key in foes()).size() - 1))
   fan:
     doc: The most enemies that a Cone or Line from a cell would take in, less four for each friend.
     params: { shape: areaShape, from: cell, size: int, extra: int }
@@ -687,7 +722,8 @@ behaviors:
       cleaveAttack: "60 + floorDiv(blow(weapon), 10)"
       holdCleave: 0
       punch: "reports.monkState.size() > 0 ? 70 : 8"
-      attackSpot: 8
+      # Strikes once at where an enemy has just gone from sight, and doesn't keep at it. A caster has better to do.
+      attackSpot: "practised() && !reports.landed.exists(l, l.key == 'unseen' && !l.fields.hit && game.round - l.fields.at <= 3) ? 8 : -1"
       opportunityAttack: "60 + floorDiv(blow(weapon), 10)"
       opportunityStrike: 80
       opportunityPunch: 8
@@ -1016,7 +1052,7 @@ behaviors:
       Disengages more, and it never Dashes.
     intents:
       move: "keepOff(mode, to, 60, span())"
-      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1020 : -1"
+      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 && escapes() ? 1020 : -1"
       dodge: "hurt() && near(reports.me[0].fields.pos) <= 30 ? 160 : seen().size() > 0 ? 5 : -1"
 
   medic:
@@ -1050,7 +1086,7 @@ behaviors:
       dash: -1
       stow: *freeHand
       castStep: "beset(reports.me[0].fields.pos) > 0 && haven(castFeet(spell, via), 30) ? 1050 : -1"
-      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 15 ? 90 : -1"
+      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 15 && escapes() ? 90 : -1"
 
   controller:
     extends: artillery

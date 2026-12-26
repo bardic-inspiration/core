@@ -52,11 +52,11 @@ behaviors:
       wishHealth: *wish
       castSwarm: >-
         cel.bind(about, recall.contact.filter(c, c.key == target).map(c, c.fields.pos), about.size() == 0 ? -1 : crowd(about[0], 40) > 0 ? 300 + 60 * crowd(about[0], 40) : -1)
-      callBolt: "friend(target) ? -5 : 140"
+      callBolt: "burst(target, 5, 140)"
       hurlFlame: "friend(target) ? -5 : 85"
       swordStrike: "friend(target) ? -5 : 120"
       weaponMove: "friend(target) ? -5 : 85 + (bloodied(target) ? 10 : 0)"
-      sunbeamAgain: "friend(target) ? -5 : 170"
+      sunbeamAgain: "friend(target) ? -5 : recall.contact.filter(c, c.key == target).map(c, blast('line', c.fields.pos, 60, 5, 140)).sum()"
       feySpiritStep: "friend(target) ? -5 : 85"
       handAct: "deed == 'fist' && !friend(target) ? 110 : -1"
       beingsDisengage: -1
