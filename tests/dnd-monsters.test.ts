@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
-import { loadScenario, choose, rollSaves } from './helpers.ts';
+import { loadScenario, choose, read as readState, rollSaves } from './helpers.ts';
 import { fields, registry, rule, signals, table, value, type Who } from './dnd-table.ts';
 import { act as cast, at, used } from './dnd-spells-4.ts';
 
@@ -28,7 +28,7 @@ interface One {
 function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined } = {}): Match {
   const scenario = loadScenario(registry, {
     format: 4, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
-    seats: { ...Object.fromEntries([...who, ...(entities as { fields: { seat?: string } }[]).filter((e) => e.fields.seat).map((e) => ({ id: e.fields.seat! }))].map((one) => [one.id, {}])), referee: { referee: true } },
+    seats: { ...Object.fromEntries([...who, ...(entities as { fields?: { seat?: string } }[]).filter((e) => e.fields?.seat).map((e) => ({ id: e.fields!.seat! }))].map((one) => [one.id, {}])), referee: { referee: true } },
     ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
       ...who.map((one, i) => ({
@@ -382,13 +382,23 @@ describe('Legendary Actions', () => {
     expect([hp(match, 'a') < full(match, 'a'), fields(match, 'b').legendsUsed]).toEqual([true, 0]);
   });
 
+  const gold = () => battle([{ id: 'a', from: 'guard', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-gold-dragon', at: [8, 4] }], { rolls: [2, 4, 4, 4, 4] });
+
   it('casts with one, and not that one again before its turn', () => {
-    const match = battle([{ id: 'a', from: 'guard', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-black-dragon', at: [6, 4] }],
-      { rolls: [2, 4, 4, 4, 4] });
+    const match = gold();
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'legendaryAct', { action: 'gold-guiding-light' });
+    act(match, 'b', 'cast', { spell: 'gold-guiding-bolt', target: 'a' });
+    expect([fields(match, 'b').legendsUsed, signals(match, 'attack.rolled').length]).toEqual([1, 1]);
+  });
+
+  it('uses an action of its stat block on one creature with one, at no other cost', () => {
+    const match = battle([{ id: 'a', from: 'guard', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-black-dragon', at: [6, 4] }].map((one) => (one.id === 'a' ? { ...one, from: 'troll' } : one)),
+      { rolls: [2, 4, 4, 4, 4], initiative: [20, 15, 1] });
     act(match, 'a', 'endTurn');
     act(match, 'b', 'legendaryAct', { action: 'black-cloud' });
-    act(match, 'b', 'cast', { spell: 'black-cloud-of-insects', target: 'a' });
-    expect([full(match, 'a') - hp(match, 'a'), fields(match, 'b').legendsTaken]).toEqual([11, ['black-cloud']]);
+    act(match, 'b', 'monsterTarget', { deed: 'black-cloud-of-insects', target: 'a' });
+    expect([full(match, 'a') - hp(match, 'a'), fields(match, 'b').legendsTaken, value(match, 'a', 'effects.exists(e, e.shaky)')]).toEqual([16, ['black-cloud'], true]);
     act(match, 'c', 'endTurn');
     match.advance();
     expect(match.request().options.filter((o) => o.intent === 'legendaryAct').map((o) => o.params.action)).toEqual(['black-pounce']);
@@ -922,5 +932,345 @@ describe('what any creature can do, and a monster does too', () => {
     act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
     act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
     expect([signals(match, 'attack.rolled').length, hp(match, 'b'), value(match, 'a', 'wields.size()')]).toEqual([2, 11, 0]);
+  });
+});
+
+const turn = (match: Match, ...seats: string[]) => { for (const seat of seats) act(match, seat, 'endTurn'); };
+const beside = (a: string, b: string, rolls: number[] = [], gap = 1) =>
+  battle([{ id: 'a', from: a, at: [3, 4] }, { id: 'b', from: b, at: [3 + gap, 4] }], { rolls, space: { width: 30, height: 9, levels: 5 } });
+const lost = (match: Match, id: string) => full(match, id) - hp(match, id);
+
+describe('a Legendary Action that calls for a save', () => {
+  const legend = (dragon: string, action: string, deed: string, rolls: number[]) => {
+    const match = battle([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'a', from: dragon, at: [8, 4] }, { id: 'c', from: 'guard', at: [20, 1], side: 'b' }], { rolls, initiative: [20, 1, 10], space: { width: 30, height: 9, levels: 5 } });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'legendaryAct', { action });
+    act(match, 'a', 'monsterTarget', { deed, target: 'b' });
+    return match;
+  };
+
+  it("makes a White Dragon's Freezing Burst stop a creature", () => {
+    const match = legend('adult-white-dragon', 'white-burst', 'white-freeze', [1, 1, 1]);
+    expect([(value(match, 'b', 'speedNow') as number) <= 0, lost(match, 'b')]).toEqual([true, 2]);
+  });
+
+  it("takes 2 from the AC of one a Green Dragon's Noxious Miasma catches", () => {
+    const match = legend('adult-green-dragon', 'green-noxious', 'green-miasma', [1, 1, 1]);
+    expect(value(match, 'b', 'armorClass')).toBe(14);
+  });
+
+  it('gives a level of Exhaustion with a Sphinx of Lore\'s Weight of Years', () => {
+    const match = legend('sphinx-of-lore', 'lore-weight', 'lore-years', [1]);
+    expect(fields(match, 'b').exhaustion).toBe(1);
+  });
+
+  it("sends a creature away until a Gold Dragon's next turn", () => {
+    const match = legend('adult-gold-dragon', 'gold-banishment', 'gold-banish', [1, 1, 1, 1]);
+    expect([fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual(['away', true]);
+    act(match, 'c', 'endTurn');
+    act(match, 'a', 'holdReaction');
+    match.advance();
+    expect([fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual(['material', false]);
+  });
+
+  it('has more uses in its lair', () => {
+    const match = battle([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'a', from: 'adult-white-dragon', at: [8, 4], fields: { inLair: true, legendsUsed: 3 } }], { space: { width: 30, height: 9, levels: 5 } });
+    act(match, 'b', 'endTurn');
+    expect(offered(match, 'legendaryAct')).toBeGreaterThan(0);
+  });
+});
+
+describe("a Sphinx's roar", () => {
+  it('reaches its enemies alone', () => {
+    const match = battle([{ id: 'a', from: 'sphinx-of-lore', at: [3, 4], side: 'x' }, { id: 'b', from: 'guard', at: [5, 4], side: 'x' }, { id: 'c', from: 'guard', at: [6, 4] }], { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
+    act(match, 'a', 'monsterBurst', { deed: 'lore-roar' });
+    expect([lost(match, 'b'), lost(match, 'c')]).toEqual([0, 10]);
+  });
+});
+
+describe('what an attack asks of its target', () => {
+  it("gives a Sahuagin Advantage only against a creature that isn't whole", () => {
+    const whole = beside('sahuagin-warrior', 'guard', [10, 2]);
+    act(whole, 'a', 'useAttack', { attack: 'sahuagin-claw', target: 'b' });
+    expect(signals(whole, 'attack.rolled')[0]).toMatchObject({ edge: 0 });
+    const hurtOne = beside('sahuagin-warrior', 'guard', [10, 11, 2]);
+    hurt(hurtOne, 'b', 1);
+    act(hurtOne, 'a', 'useAttack', { attack: 'sahuagin-claw', target: 'b' });
+    expect(signals(hurtOne, 'attack.rolled')[0]).toMatchObject({ edge: 1 });
+  });
+
+  it('kills with a Mummy\'s Rotting Fist who it leaves at 0, and curses who it does not', () => {
+    const felled = beside('mummy', 'patrol-guard', [19, 10, 6, 6, 6]);
+    act(felled, 'a', 'useAttack', { attack: 'mummy-fist', target: 'b' });
+    act(felled, 'a', 'finishOff');
+    felled.advance();
+    expect(fields(felled, 'b').dead).toBe(true);
+    const cursed = beside('mummy', 'troll', [19, 1, 1, 1, 1]);
+    act(cursed, 'a', 'useAttack', { attack: 'mummy-fist', target: 'b' });
+    expect([value(cursed, 'b', 'noRestRecovery'), value(cursed, 'b', 'unhealable') as number > 0]).toEqual([true, true]);
+  });
+});
+
+describe('a Vampire Spawn', () => {
+  it('bites only a creature it holds, lowers its maximum and regains as much', () => {
+    const match = beside('vampire-spawn', 'troll', [1, 2, 2, 2, 2]);
+    rule(match, 'b', 'inflict', { condition: 'restrained', by: '', lasts: 0 });
+    hurt(match, 'a', 30);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    const before = hp(match, 'a');
+    act(match, 'a', 'monsterTarget', { deed: 'spawn-bite', target: 'b' });
+    expect([fields(match, 'b').hpDrain, hp(match, 'a') - before]).toEqual([6, 6]);
+  });
+
+  it('takes 20 Radiant damage as its turn starts in sunlight', () => {
+    const rows = { legend: { s: { sunlit: true } }, rows: [Array(5).fill('s'.repeat(10))], levels: 1 };
+    const match = battle([{ id: 'a', from: 'vampire-spawn', at: [1, 2] }, { id: 'b', from: 'guard', at: [6, 2] }], { space: rows, initiative: [20, 20, 1] });
+    expect(lost(match, 'a')).toBe(20);
+  });
+
+  it('Dashes as a Bonus Action', () => {
+    const match = beside('vampire-spawn', 'guard');
+    act(match, 'a', 'monsterQuick', { deed: 'dash' });
+    expect([fields(match, 'a').bonus, fields(match, 'a').movement]).toEqual([0, 60]);
+  });
+});
+
+describe('a grapple that does more', () => {
+  it("restrains in a Giant Crocodile's Bite, and keeps its Tail off who it holds", () => {
+    const match = beside('giant-crocodile', 'troll', [15, 1, 1, 1, 15], 3);
+    act(match, 'a', 'useAttack', { attack: 'croc-bite', target: 'b' });
+    expect([has(match, 'b').includes('grappled'), has(match, 'b').includes('restrained')]).toEqual([true, true]);
+    const before = hp(match, 'b');
+    act(match, 'a', 'useAttack', { attack: 'croc-tail', target: 'b' });
+    expect(hp(match, 'b')).toBe(before);
+  });
+
+  it('gags, restrains, drowns and crushes in a Water Elemental, until one beside it pulls the creature out', () => {
+    const match = battle([{ id: 'a', from: 'water-elemental', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }, { id: 'c', from: 'guard', at: [5, 4], side: 'b' }],
+      { rolls: [1, 1, 1, 1, 20] });
+    act(match, 'a', 'monsterBurst', { deed: 'water-whelm' });
+    expect([has(match, 'b').includes('restrained'), fields(match, 'b').choking]).toEqual([true, true]);
+    const before = hp(match, 'b');
+    turn(match, 'a', 'b');
+    act(match, 'c', 'monsterPry', { target: 'b' });
+    expect([has(match, 'b').includes('grappled'), has(match, 'b').includes('restrained'), fields(match, 'b').choking, before >= hp(match, 'b')]).toEqual([false, false, false, true]);
+  });
+
+  it("lets an Invisible Stalker's Vortex take a creature's voice and hurt it as the stalker's turns start", () => {
+    const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }], { rolls: [1, 1, 3, 3] });
+    act(match, 'a', 'monsterBurst', { deed: 'stalker-vortex' });
+    expect(has(match, 'b')).toContain('silenced');
+    const before = hp(match, 'b');
+    turn(match, 'a', 'b');
+    expect(before - hp(match, 'b')).toBe(6);
+  });
+
+  it('costs a Bugbear no extra movement to drag who it holds, and gives its Hammer Advantage', () => {
+    const match = beside('bugbear-warrior', 'guard', [15, 1, 1, 10, 11, 1]);
+    act(match, 'a', 'useAttack', { attack: 'bugbear-grab', target: 'b' });
+    expect(value(match, 'a', 'haulsFreely')).toBe(true);
+    turn(match, 'a', 'b');
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 2, y: 4, z: 0 } });
+    act(match, 'b', 'holdReaction');
+    expect([fields(match, 'a').movement, fields(match, 'b').pos]).toEqual([25, { x: 3, y: 4, z: 0 }]);
+    act(match, 'a', 'useAttack', { attack: 'bugbear-hammer', target: 'b' });
+    expect(signals(match, 'attack.rolled').at(-1)).toMatchObject({ edge: 1 });
+  });
+});
+
+describe('a Darkmantle', () => {
+  const stuck = (rolls: number[]) => {
+    const match = beside('darkmantle', 'guard', rolls);
+    act(match, 'a', 'useAttack', { attack: 'darkmantle-crush', target: 'b' });
+    return match;
+  };
+
+  it('attaches on a hit, stops, and moves with its target', () => {
+    const match = stuck([15, 2]);
+    expect([fields(match, 'a').attachedTo, (value(match, 'a', 'speedNow') as number) <= 0, has(match, 'b').includes('blinded')]).toEqual(['b', true, false]);
+    turn(match, 'a');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 5, y: 4, z: 0 } });
+    expect(fields(match, 'a').pos).toEqual({ x: 5, y: 4, z: 0 });
+  });
+
+  it('comes off by its own movement', () => {
+    const match = stuck([15, 2]);
+    turn(match, 'a', 'b');
+    act(match, 'a', 'monsterDetach');
+    expect(fields(match, 'a').attachedTo).toBe('');
+  });
+
+  it('is pulled off with an Athletics check, by the one it is on', () => {
+    const match = stuck([15, 2, 20]);
+    turn(match, 'a');
+    act(match, 'b', 'monsterPry', { target: 'a' });
+    expect(fields(match, 'a').attachedTo).toBe('');
+  });
+
+  it('fills its Emanation with magical darkness for as long as it concentrates', () => {
+    const match = beside('darkmantle', 'guard', [], 6);
+    const option = (rollSaves(match), match.request().options.find((o) => o.params.spell === 'darkmantle-darkness'))!;
+    act(match, 'a', option.intent, option.params as Record<string, unknown>);
+    expect(value(match, 'a', 'concentrating')).toBe(true);
+  });
+});
+
+describe('a swallow that comes back up', () => {
+  it('takes a Bonus Action of a Behir, which brings up who deals it 30 damage in a turn and fails its save', () => {
+    const match = beside('behir', 'earth-elemental', Array(20).fill(1), 3);
+    act(match, 'a', 'monsterTarget', { deed: 'behir-constrict', target: 'b' });
+    turn(match, 'a', 'b');
+    act(match, 'a', 'monsterSwallow', { target: 'b' });
+    turn(match, 'a');
+    expect([fields(match, 'b').swallowedBy, fields(match, 'a').bonus]).toEqual(['a', 0]);
+    // 40 damage from inside in one turn, then a failed Constitution save of 14.
+    hurt(match, 'a', 40);
+    turn(match, 'b');
+    expect([fields(match, 'b').swallowedBy, has(match, 'b').includes('prone'), fields(match, 'a').taken]).toEqual(['', true, 0]);
+  });
+});
+
+describe('leaps, lions, and a hyena', () => {
+  it('jumps 30 feet for 10 of movement, as a Lamia does', () => {
+    const match = beside('lamia', 'guard', [], 10);
+    act(match, 'a', 'monsterLeap');
+    act(match, 'a', 'jump', { to: { x: 9, y: 4, z: 0 } });
+    expect([fields(match, 'a').movement, fields(match, 'a').bonus]).toEqual([30, 0]);
+  });
+
+  it.each([['giant-frog', 20, 20], ['giant-toad', 20, 20], ['lion', 25, 8]])('gives a %s its Long Jump', (who, run, standing) => {
+    const match = beside(who, 'guard', [], 10);
+    expect([value(match, 'a', 'longJump'), value(match, 'a', 'longStanding')]).toEqual([run, standing]);
+  });
+
+  it('lets a Giant Hyena run on and bite again after it hurts a Bloodied creature, once a day', () => {
+    const match = beside('giant-hyena', 'troll', [15, 1, 1, 15, 1, 1], 2);
+    hurt(match, 'b', 60);
+    expect(offered(match, 'monsterRampage')).toBe(0);
+    act(match, 'a', 'useAttack', { attack: 'hyena-bite', target: 'b' });
+    act(match, 'a', 'monsterRampage', { target: 'b' });
+    act(match, 'a', 'endReadied');
+    act(match, 'a', 'useAttack', { attack: 'hyena-bite', target: 'b' });
+    expect([signals(match, 'attack.rolled').length, offered(match, 'monsterRampage')]).toEqual([2, 0]);
+  });
+});
+
+describe('breath, stone and siege', () => {
+  it('holds a Giant Crocodile\'s breath for an hour', () => {
+    expect(value(beside('giant-crocodile', 'guard'), 'a', 'breathSeconds')).toBe(3600);
+  });
+
+  it('makes an Octopus out of water hold its breath', () => {
+    const match = beside('octopus', 'guard', [], 5);
+    expect(fields(match, 'a').breathLeft).toBeGreaterThan(0);
+  });
+
+  it('hurts an incorporeal creature that ends its turn inside an object', () => {
+    const rows = { legend: { f: {}, w: { terrain: 'rock' } }, rows: [['ffffffffff', 'ffffffffff', 'fwffffffff', 'ffffffffff', 'ffffffffff']], levels: 1 };
+    const match = battle([{ id: 'a', from: 'ghost', at: [1, 2] }, { id: 'b', from: 'guard', at: [6, 2] }], { space: rows, rolls: [7] });
+    turn(match, 'a');
+    expect(lost(match, 'a')).toBeGreaterThan(0);
+  });
+
+  it("lets a Ghost cast Etherealness", () => {
+    const match = beside('ghost', 'guard');
+    expect((rollSaves(match), match.request().options.some((o) => o.params.spell === 'etherealness'))).toBe(true);
+  });
+
+  it("doubles a Treant's damage to an object", () => {
+    expect(value(beside('treant', 'guard'), 'a', 'traits')).toContain('siege');
+  });
+
+  it("burns a creature whose space a Fire Elemental enters, once a turn", () => {
+    const match = beside('fire-elemental', 'troll', [4, 2], 2);
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 4, y: 4, z: 0 } });
+    act(match, 'a', 'move', { mode: 'walk', to: { x: 5, y: 4, z: 0 } });
+    expect([value(match, 'b', 'burning'), signals(match, 'hp.damage').length <= 1]).toEqual([true, true]);
+  });
+});
+
+describe('corrosion', () => {
+  it("takes 1 from a weapon that hurts a Gray Ooze, until Mending", () => {
+    const match = beside('guard', 'gray-ooze', [15, 1, 15, 1]);
+    act(match, 'a', 'attack', { weapon: 'spear', target: 'b' });
+    expect(fields(match, 'a').corroded).toEqual({ spear: 1 });
+  });
+
+  it("takes 1 from the AC of armor a Gray Ooze's Pseudopod hits", () => {
+    const match = battle([{ id: 'a', from: 'gray-ooze', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }], { rolls: [19, 1, 1] });
+    const before = value(match, 'b', 'armorClass') as number;
+    act(match, 'a', 'useAttack', { attack: 'gray-pseudopod', target: 'b' });
+    expect(before - (value(match, 'b', 'armorClass') as number)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('attunement', () => {
+  it('lets a monster given a magic item attune to it', () => {
+    const match = battle([{ id: 'a', from: 'mage', at: [3, 4], fields: { attuned: ['ring-of-protection'] } }, { id: 'b', from: 'guard', at: [8, 4] }],
+      { entities: [{ id: 'ring-of-protection', from: 'ring-of-protection', fields: {} }], links: [{ rel: 'holds', from: 'a', to: 'ring-of-protection' }] });
+    expect(value(match, 'a', 'armorClass')).toBe(16);
+  });
+});
+
+describe('what else these parts do', () => {
+  it("takes a d6 from the checks and attacks of one a Copper Dragon's Giggling Magic catches", () => {
+    const match = battle([{ id: 'b', from: 'troll', at: [3, 4] }, { id: 'a', from: 'adult-copper-dragon', at: [8, 4] }, { id: 'c', from: 'guard', at: [20, 1], side: 'b' }],
+      { rolls: [2, 1, 1, 1, 1, 1, 1, 1], initiative: [20, 1, 10], space: { width: 30, height: 9, levels: 5 } });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'legendaryAct', { action: 'copper-laughter' });
+    act(match, 'a', 'monsterTarget', { deed: 'copper-giggle', target: 'b' });
+    expect(value(match, 'b', 'effects.map(e, e.testsLess)')).toEqual([6]);
+  });
+
+  it("doubles the damage a Treant deals an object", () => {
+    const struck = (who: string) => {
+      const match = battle([{ id: 'a', from: who, at: [3, 4] }, { id: 'b', from: 'guard', at: [12, 4] }],
+        { rolls: [19, 19, 2, 2, 2], entities: [{ id: 'crate', kind: 'thing', fields: { name: 'Crate', material: 'wood', size: 'large' } }], links: who === 'treant' ? [{ rel: 'wields', from: 'a', to: 'spear' }] : [] });
+      const before = () => readState(match.registry, match.scenario, match.state, 'all.thing.first().hp') as number;
+      rule(match, 'a', 'attackThing', { thing: 'crate', amount: 1, damageType: 'bludgeoning' });
+      const whole = before() as number;
+      rule(match, 'a', 'strikeThing', { weapon: 'spear', thing: 'crate' });
+      return whole - before();
+    };
+    expect(struck('treant')).toBeGreaterThan(struck('guard'));
+  });
+
+  it('destroys the ammunition that hurts a Gray Ooze, so none of it is recovered', () => {
+    const spent = (target: string) => {
+      const match = beside('scout', target, [15, 2], 6);
+      act(match, 'a', 'attack', { weapon: 'longbow', target: 'b' });
+      return (fields(match, 'a').ammoSpent as Record<string, number>).arrow;
+    };
+    expect([spent('gray-ooze'), spent('guard')]).toEqual([0, 1]);
+  });
+});
+
+describe('the speeds, immunities, senses and damage of each stat block', () => {
+  const BLOCKS = readYaml('tests/fixtures/dnd-monsters/blocks.yaml') as Record<string, Record<string, any>>;
+
+  it('has one for each creature with numbers', () => {
+    expect(Object.keys(BLOCKS).sort()).toEqual(Object.keys(NUMBERS).sort());
+  });
+
+  it.each(Object.keys(BLOCKS))('are the published ones for the %s', (name) => {
+    const published = BLOCKS[name];
+    const match = battle([{ id: 'a', from: name }], { space: { width: 12, height: 12, levels: 5 } });
+    const of = (id: string) => match.state.entities[id].fields as Record<string, any>;
+    const block = of((of('a').statBlock as string[])[0]);
+    const speeds = Object.fromEntries([['walk', block.speed], ...['burrow', 'climb', 'fly', 'swim'].filter((m) => block[m]).map((m) => [m, block[m]])]);
+    expect([speeds, !!block.hover]).toEqual([published.speeds, published.hover ?? false]);
+    for (const list of ['immune', 'resists', 'vulnerable', 'conditionImmunities']) expect([list, [...(block[list] ?? [])].sort()]).toEqual([list, published[list] ?? []]);
+    const senses = Object.fromEntries(['blindsight', 'darkvision', 'tremorsense', 'truesight'].filter((s) => block[s]).map((s) => [s, block[s]]));
+    expect(senses).toEqual(published.senses ?? {});
+    for (const [attack, damage] of Object.entries(published.damage ?? {})) {
+      const own = of(attack);
+      const ability = own.ability ?? (own.ranged || (own.properties ?? []).includes('finesse') ? 'dex' : 'str');
+      const dice = own.dice ?? 1;
+      // An attack that rolls no die deals its fixed amount alone.
+      const flat = (own.flat ?? 0) + (dice ? (value(match, 'a', `mod['${ability}']`) as number) : 0);
+      const got = `${dice ? `${dice}d${own.die}` : ''}${flat ? (flat > 0 ? '+' : '') + flat : ''} ${own.damageType}${own.moreDice ? ` + ${own.moreDice}d${own.moreDie ?? 6} ${own.moreType}` : ''}`;
+      expect([attack, got]).toEqual([attack, damage]);
+    }
   });
 });

@@ -45,3 +45,22 @@ sea-hag: { hp: 52, ac: 14, pb: 2, saves: [3, 1, 3, 1, 1, 1], passive: 11, initia
 merrow: { hp: 45, ac: 13, pb: 2, saves: [4, 2, 2, -1, 0, -1], passive: 10, initiative: 2, hits: { merrow-bite: 6, merrow-claw: 6, merrow-harpoon: 6 } }
 mage: { hp: 81, ac: 15, pb: 3, saves: [-1, 2, 0, 6, 4, 0], passive: 14, initiative: 2, hits: { mage-burst: 6 } }
 medusa: { hp: 127, ac: 15, pb: 3, saves: [0, 3, 3, 1, 4, 2], passive: 14, initiative: 6, hits: { medusa-claw: 6, medusa-hair: 6, medusa-ray: 5 } }
+vampire-spawn: { hp: 90, ac: 16, pb: 3, saves: [3, 6, 3, 0, 3, 1], passive: 13, initiative: 3, hits: { spawn-claw: 6 }, dcs: { spawn-bite: 14 } }
+behir: { hp: 168, ac: 17, pb: 4, saves: [6, 3, 4, -2, 2, 1], passive: 16, initiative: 3, hits: { behir-bite: 10 }, dcs: { behir-constrict: 18 } }
+giant-crocodile: { hp: 85, ac: 14, pb: 3, saves: [5, -1, 3, -4, 0, -2], passive: 10, initiative: -1, hits: { croc-bite: 8, croc-tail: 8 } }
+giant-hyena: { hp: 45, ac: 12, pb: 2, saves: [3, 2, 2, -4, 1, -2], passive: 13, initiative: 2, hits: { hyena-bite: 5 } }
+octopus: { hp: 3, ac: 12, pb: 2, saves: [-3, 2, 0, -4, 0, -3], passive: 12, initiative: 2, hits: { octopus-tentacles: 4 } }
+lion: { hp: 22, ac: 12, pb: 2, saves: [3, 2, 0, -4, 1, -1], passive: 13, initiative: 2, hits: { lion-rend: 5 }, dcs: { lion-roar: 11 } }
+lamia: { hp: 97, ac: 13, pb: 2, saves: [3, 1, 2, 2, 2, 3], passive: 12, initiative: 1, hits: { lamia-claws: 5 } }
+bugbear-warrior: { hp: 33, ac: 14, pb: 2, saves: [2, 2, 1, -1, 0, -1], passive: 10, initiative: 2, hits: { bugbear-grab: 4, bugbear-hammer: 4 } }
+sahuagin-warrior: { hp: 22, ac: 12, pb: 2, saves: [1, 0, 1, 1, 1, -1], passive: 15, initiative: 0, hits: { sahuagin-claw: 3 } }
+gray-ooze: { hp: 22, ac: 9, pb: 2, saves: [1, -2, 3, -5, -2, -4], passive: 8, initiative: -2, hits: { gray-pseudopod: 3 } }
+darkmantle: { hp: 22, ac: 11, pb: 2, saves: [3, 1, 1, -4, 0, -3], passive: 10, initiative: 3, hits: { darkmantle-crush: 5 } }
+water-elemental: { hp: 114, ac: 14, pb: 3, saves: [4, 2, 4, -3, 0, -1], passive: 10, initiative: 2, hits: { water-slam: 7 }, dcs: { water-whelm: 15 } }
+invisible-stalker: { hp: 97, ac: 14, pb: 3, saves: [3, 4, 2, 0, 2, 0], passive: 18, initiative: 7, hits: { stalker-swipe: 7 }, dcs: { stalker-vortex: 14 } }
+treant: { hp: 138, ac: 16, pb: 4, saves: [6, -1, 5, 1, 3, 1], passive: 13, initiative: 3, hits: { treant-slam: 10 } }
+adult-white-dragon: { hp: 200, ac: 18, pb: 5, saves: [6, 5, 6, -1, 6, 1], passive: 21, initiative: 10, hits: { white-rend: 11 }, dcs: { white-breath: 19, white-freeze: 14 } }
+adult-green-dragon: { hp: 207, ac: 19, pb: 5, saves: [6, 6, 5, 4, 7, 4], passive: 22, initiative: 11, hits: { green-rend: 11 }, dcs: { green-breath: 18, green-miasma: 17 } }
+adult-gold-dragon: { hp: 243, ac: 19, pb: 6, saves: [8, 8, 7, 3, 8, 7], passive: 24, initiative: 14, hits: { adult-gold-rend: 14 }, dcs: { adult-gold-breath: 21, gold-banish: 21 } }
+sphinx-of-lore: { hp: 170, ac: 17, pb: 4, saves: [4, 2, 3, 4, 4, 4], passive: 18, initiative: 10, hits: { lore-claw: 8 }, dcs: { lore-roar: 16, lore-years: 16 } }
+adult-copper-dragon: { hp: 184, ac: 18, pb: 5, saves: [6, 6, 5, 4, 7, 4], passive: 22, initiative: 11, hits: { adult-copper-rend: 11 }, dcs: { copper-acid-breath: 18, copper-giggle: 17 } }
