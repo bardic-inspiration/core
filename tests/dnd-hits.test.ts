@@ -297,6 +297,19 @@ describe('Magic Resistance', () => {
   });
 });
 
+describe('a ranged attack beside an enemy', () => {
+  const shot = (has?: string) => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], wields: ['bow'] }, { id: 'near', side: 'blue', at: [2, 2], has }, { id: 'b', side: 'blue', at: [9, 2] },
+    ], { rolls: [15, 4] });
+    act(match, 'a', 'attack', { weapon: 'bow', target: 'b' });
+    return [signals(match, 'attack.rolled')[0].edge];
+  };
+  it('has Disadvantage while that one can see the shooter, and none when it can’t', () => {
+    expect([shot()[0], shot('blinded')[0]]).toEqual([-1, 0]);
+  });
+});
+
 describe('a creature held still', () => {
   it('has no movement to use, and has it back that turn if it gets free', () => {
     const match = table([{ id: 'a', side: 'red', at: [3, 2], has: 'grappled', by: 'b' }, { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [20] });

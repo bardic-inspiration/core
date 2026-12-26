@@ -1203,8 +1203,8 @@ kinds:
       specialSlowPerDay: { type: int, value: "floorDiv(self.specialMilesPerDay * 2, 3)" }
       threatened:
         type: bool
-        doc: An able enemy is within 5 feet.
-        value: "all.creature.exists(c, c.side != self.side && c.able && atFeet(c, self, 5) && c.plane == self.plane)"
+        doc: An able enemy that sees it is within 5 feet.
+        value: "all.creature.exists(c, c.side != self.side && c.able && atFeet(c, self, 5) && c.plane == self.plane && sees(c, self))"
     checks:
       - that: "self.statBlock.size() == 0 || (self.speed == -1 && self.attacksPerAction == 1 && !self.packTactics && !self.nimbleEscape)"
         message: a creature with a stat block gives none of the numbers the stat block gives
@@ -2915,7 +2915,7 @@ procedures:
                 || recallOf(who).contact.exists(r, r.fields.side != who.side && !who.sees.exists(s, s.id == r.key))
             readyDo: who.readyDo
             # Of those it knows of, and able as far as it can see.
-            threatened: "all.creature.exists(c, c.side != who.side && !c.defeated && c.plane == who.plane && atFeet(c, who, 5) && (sees(who, c) ? c.able : located(who, c)))"
+            threatened: "all.creature.exists(c, c.side != who.side && !c.defeated && c.plane == who.plane && atFeet(c, who, 5) && !who.invisible && (sees(who, c) ? c.able && !c.blinded : located(who, c)))"
             takes: who.takes
             hold: who.hold
             riding: "who.riding ? who.rides[0].id : ''"
@@ -3011,11 +3011,11 @@ procedures:
               || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
               || target.effects.exists(e, e.aided && e.source != attacker && allied(attacker, e.source))
               || (attacker.pins && target.effects.exists(e, e.condition == 'grappled' && e.source == attacker))
-          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
+          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy that sees it within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
-              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5))))
+              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5 && sees(c, attacker)))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0, edge: 0 }
