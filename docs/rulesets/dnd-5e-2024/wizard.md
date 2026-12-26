@@ -27,5 +27,4 @@ its spellbook and staff, which the catalogue `wizard-supplies` brings into a mat
 
 A second spellbook, and replacing a lost one.
 
-`content/spells.yaml` gives its spells no school, so the module names its evocations itself (`wizardUnschooled`). The
-spells of the Wizard's list that no content has yet can't be learned.
+The spells of the Wizard's list that no content has yet can't be learned.
