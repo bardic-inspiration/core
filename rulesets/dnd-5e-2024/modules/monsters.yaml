@@ -1007,6 +1007,20 @@ reactions:
     do:
       - call: tellDeeds
         with: { who: who }
+  - on: creature.told
+    doc: In another form, and out of it again, it can no longer do what the one before could.
+    when: "recallOf(who).acts.size() + recallOf(who).deeds.size() > 0"
+    do:
+      - each: gone
+        in: "recallOf(who).acts.filter(d, who.monster.size() == 0 || !who.monster[0].auras.exists(a, a.id == d.key)).map(d, d.key)"
+        do:
+          - withdraw: { to: who, report: acts, key: gone }
+          - forget: { to: who, report: acts, key: gone }
+      - each: gone
+        in: "recallOf(who).deeds.filter(d, !ofItsForm(who, d.key)).map(d, d.key)"
+        do:
+          - withdraw: { to: who, report: deeds, key: gone }
+          - forget: { to: who, report: deeds, key: gone }
   # A form bars what only others can do.
   - on: creature.told
     when: "who.monster.size() > 0 && who.monster[0].forms.size() > 0"
@@ -1828,6 +1842,16 @@ reactions:
             with: { owner: creature, aura: aura, targets: "all.creature.filter(c, atFeet(creature, c, aura.radius)).map(c, c.id)", from: creature.pos, side: creature.takes }
 
 functions:
+  ofItsForm:
+    doc: "Whether what a creature is told that it may do (`deeds`) is something the stat block it is in now does."
+    params: { who: creature, deed: string }
+    type: bool
+    value: >-
+      deed == 'detach' || (who.monster.size() > 0 && cel.bind(b, who.monster[0],
+        deed == 'charger' ? b.charger || b.swimsAt : deed == 'teleport' ? b.teleports > 0 : deed == 'kindle' ? b.snuffs
+          : deed == 'leap' ? b.leaps > 0 : deed == 'rampage' ? b.rampage != ''
+          : deed in ['shift', 'shifted'] || deed.startsWith('form/') ? b.forms.size() > 0
+          : deed.startsWith('quick/') ? b.quick.exists(q, 'quick/' + string(q) == deed) : b.swallowDice > 0))
   resistsLegendary:
     doc: Whether it has a use of Legendary Resistance left.
     params: { creature: creature }

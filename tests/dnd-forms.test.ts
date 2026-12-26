@@ -8,6 +8,7 @@ import { choose, read, rollSaves } from './helpers.ts';
 import { captureDecision, firstDifference } from './experience.ts';
 import { built, catalogues, CLASSES, libraryFor, reg, scenario, type Cls } from './dnd-party.ts';
 import { act, used } from './dnd-spells-4.ts';
+import { act as deed, end, field, mage } from './dnd-screens.ts';
 import { fields, offers, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const at = (x: number, y = 2) => ({ x, y, z: 0 });
@@ -334,5 +335,41 @@ describe('Animal Shapes', () => {
     expect([value(match, 'a', 'curSpeed'), fields(match, 'a').tempHp]).toEqual([40, 17]);
     rule(match, 'a', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
     expect(value(match, 'a', 'shaped')).toBe(true);
+  });
+});
+
+describe('a monster in another form', () => {
+  const special = (match: Match) => [...new Set(match.request().options.map((o) => o.intent).filter((i) => i.startsWith('monster')))];
+  /** `k`, a monster that has had a turn, is made a Wolf, and then itself again. */
+  const seen = (block: string) => {
+    const match = field([mage('a', [1, 2], 'red', ['polymorph']), { id: 'k', side: 'blue', at: [5, 2], fields: { statBlock: [`${block}-stats`] } }],
+      { initiative: [1, 20], rolls: Array(60).fill(1), also: [`${block}-stats`] });
+    const mine = () => { match.advance(); return special(match); };
+    const own = mine();
+    end(match, 'k');
+    const slot = match.request().options.find((o) => o.params.spell === 'polymorph' && o.params.target === 'k')!.params.slot;
+    deed(match, 'a', 'castShape', { spell: 'polymorph', slot, target: 'k' }, false);
+    deed(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    end(match, 'a');
+    const wolf = mine();
+    end(match, 'k');
+    deed(match, 'a', 'dismiss');
+    end(match, 'a');
+    return [own, wolf, mine()];
+  };
+
+  it.each([['gorgon', 'monsterBreathe'], ['werewolf', 'monsterShift'], ['blink-dog', 'monsterTeleport'], ['troll', 'monsterCharge'], ['magmin', 'monsterKindle']])(
+    'does nothing that a %s alone does, and has it back in its own', (block, intent) => {
+      expect(seen(block)).toEqual([[intent], [], [intent]]);
+    });
+
+  it('leaves a mage no Roar of the Lion it was', () => {
+    const match = field([mage('a', [1, 2], 'red', ['polymorph']), { id: 'b', side: 'blue', at: [3, 2], fields: { hitDice: 20 } }], { rolls: Array(60).fill(1) });
+    deed(match, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'a' }, false);
+    deed(match, 'a', 'pickShape', { form: 'lion-stats' });
+    end(match, 'a', 'b');
+    const lion = special(match);
+    deed(match, 'a', 'dismiss');
+    expect([lion, special(match)]).toEqual([['monsterTarget'], []]);
   });
 });
