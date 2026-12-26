@@ -529,7 +529,7 @@ intents:
     doc: A Magic action that gives 1d8 plus the Wisdom modifier in Temporary Hit Points, 1 at least.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
+      reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
         && reports.featureLeft.exists(r, r.key == 'tireless' && r.fields.left > 0)
     effects:
       - if: "mayAct(actor, 'magic')"

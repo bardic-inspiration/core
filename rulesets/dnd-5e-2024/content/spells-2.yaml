@@ -11,7 +11,7 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true, instant: true }
     links:
       - { rel: calls, to: raised-ghoul }
       - { rel: calls, to: raised-ghast }
@@ -241,7 +241,7 @@ entries:
   find-familiar:
     kind: spell
     fields:
-      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000 }
+      { classes: [wizard], name: Find Familiar, level: 1, school: conjuration, form: summon, range: 10, material: true, component: true, consumesComponent: true, castSeconds: 3600, ritual: true, endsOnRecast: true, lasts: 315360000, instant: true }
     links:
       - { rel: calls, to: familiar-bat }
       - { rel: calls, to: familiar-cat }
@@ -257,7 +257,7 @@ entries:
   find-steed:
     kind: spell
     fields:
-      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
+      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend], instant: true }
     links:
       - { rel: calls, to: steed-celestial }
       - { rel: calls, to: steed-fey }

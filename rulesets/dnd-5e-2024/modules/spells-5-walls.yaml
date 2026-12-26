@@ -64,7 +64,7 @@ reactions:
     do:
       - each: work
         in: >-
-          all.ongoing.filter(w, w.frigid.size() > 0 && !(creature.id in w.hit)
+          all.ongoing.filter(w, w.frigid.size() > 0 && !(creature.id in w.hit) && !keptOff(w, creature.pos, creature.takes) && !creature.sealedIn
             && spaceAt(creature.pos, creature.takes).exists(p, p in w.frigid))
         do:
           - let: { by: work.caster, chills: "work.spell.chills + max(0, work.level - work.spell.level)" }

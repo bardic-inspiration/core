@@ -120,6 +120,11 @@ globals:
   blow: { type: int, default: 0 }
 
 functions:
+  parted:
+    doc: Whether what encloses one of two creatures lets nothing pass between them.
+    params: { one: creature, other: creature }
+    type: bool
+    value: "one.id != other.id && (one.sealedIn || other.sealedIn)"
   allied:
     doc: "Party members, creatures on its side, and those it is said to count as allies."
     params: { one: creature, other: creature }
@@ -473,7 +478,8 @@ kinds:
         doc: >-
           The effects on it that do anything now. What an effect does is read through this, so that a creature immune to
           the condition an effect hangs on is untouched by all of it, and one a more potent effect of the same kind has
-          outdone does nothing while that one lasts. `effects` has them all, to end or to change.
+          outdone does nothing while that one lasts. `effects` has them all, to end or to change, but for those that
+          a place without magic holds off, which are in `stilled`.
         value: >-
           self.effects.size() == 0 ? []
             : self.effects.filter(e, e.suppressedFor == 0 && !e.outdone && (e.hangsOn == 'none' || !self.immuneToCondition[e.hangsOn]))
@@ -564,6 +570,7 @@ kinds:
         each: d
         value: "self.hitDicePool[d] - (string(d) in self.hitDiceSpentBy ? self.hitDiceSpentBy[string(d)] : 0)"
       breathSeconds: { type: int, combine: max, sources: { own: "max(30, (1 + self.mod['con']) * 60)" }, doc: "How long it holds its breath. A module whose creature holds it longer adds a source." }
+      sealedIn: { type: bool, combine: any, sources: { none: "false" }, doc: "Nothing passes between it and whatever is outside what encloses it. A module that shuts it in adds a source." }
       hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }
@@ -614,6 +621,7 @@ kinds:
       magical: { type: bool, combine: any, sources: { none: "false" }, doc: "A spell or other magic gives it. A module whose magic does adds a source." }
       outdone: { type: bool, combine: any, sources: { none: "false" }, doc: "Another effect on the same creature leaves it nothing to do for now. A module whose effects don't combine adds a source." }
       hangsOn: { type: condition, value: "self.hangs != 'none' ? self.hangs : self.apart ? 'none' : self.condition", doc: "The condition all of it hangs on, so that it does nothing to one immune to that, and ends with it." }
+      suppressible: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic goes on giving it, which where no magic works it stops doing for as long as that lasts. A module whose magic does adds a source." }
 
   shape:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
@@ -622,6 +630,7 @@ kinds:
       holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
+      tempWas: { type: int, default: 0, carry: true, doc: The Temporary Hit Points its wearer had as it went out of effect. }
 
   guise:
     doc: >-
@@ -676,7 +685,12 @@ kinds:
 
 relations:
   affects: { from: effect, to: creature, inverse: effects, carry: true }
+  # An effect whose magic is suppressed is held here in place of `affects`, so that no rule that reads what is on a
+  # creature finds it. `suppress` and `unsuppress` move it.
+  stills: { from: effect, to: creature, inverse: stilled, carry: true }
   wears: { from: creature, to: shape, inverse: wearers, carry: true }
+  # And so is a form whose magic is suppressed, in place of `wears`. `shelve` and `unshelve` move it.
+  shelves: { from: creature, to: shape, inverse: shelvedBy, carry: true }
   offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
 reports:
@@ -910,6 +924,70 @@ reactions:
           - let: { second: face }
 
 procedures:
+  suppress:
+    doc: >-
+      Puts an effect out of effect. It is on nobody until `unsuppress` puts it back, and its time goes on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.affects
+        do:
+          - unlink: { rel: affects, from: held, to: whom }
+          - link: { rel: stills, from: held, to: whom }
+          - if: "whom.hp > whom.hpMax"
+            then:
+              - set: { whom.hp: whom.hpMax }
+
+  unsuppress:
+    doc: Puts an effect that was suppressed back on the creature it was on.
+    params: { held: effect }
+    do:
+      - each: whom
+        in: held.stills
+        do:
+          - unlink: { rel: stills, from: held, to: whom }
+          - link: { rel: affects, from: held, to: whom }
+
+  shelve:
+    doc: >-
+      Puts the form a creature is in out of effect, with the Temporary Hit Points it gave, until `unshelve` gives both back.
+      One with no room to be its own size stays as it is.
+    params: { creature: creature }
+    do:
+      - let: { stuck: false }
+      - if: "creature.ownSize != creature.curSize"
+        then:
+          - emit: creature.growing
+            with: { creature: creature, size: creature.ownSize, refused: false }
+            as: { full: refused }
+          - let: { stuck: full }
+      - each: worn
+        in: "creature.wears.filter(f, !stuck)"
+        do:
+          - if: "worn.keeps in ['polymorph', 'shapechange']"
+            then:
+              - set: { worn.tempWas: creature.tempHp, creature.tempHp: 0 }
+          - unlink: { rel: wears, from: creature, to: worn }
+          - link: { rel: shelves, from: creature, to: worn }
+
+  unshelve:
+    doc: Has a creature take on again the form that was out of effect, in place of any it took since. Death has ended it.
+    params: { creature: creature }
+    do:
+      - each: worn
+        in: creature.shelves
+        do:
+          - if: creature.dead
+            then:
+              - destroy: worn
+            else:
+              - call: shedShape
+                with: { creature: creature }
+              - unlink: { rel: shelves, from: creature, to: worn }
+              - link: { rel: wears, from: creature, to: worn }
+              - call: grantTemp
+                with: { creature: creature, amount: worn.tempWas }
+
   inspireDice:
     doc: Offers one with Heroic Inspiration a reroll of one of the damage or healing dice it rolled, all of one size.
     params: { who: creature, faces: "list<int>", die: int }
@@ -1267,7 +1345,7 @@ procedures:
       that is 0.
     params: { target: creature, condition: condition, source: creature, ends: expiry, lasts: int, knockedOut: bool, asleep: bool }
     do:
-      - if: "!target.immuneToCondition[condition]"
+      - if: "!target.immuneToCondition[condition] && !parted(source, target)"
         then:
           - create:
               kind: effect

@@ -31,11 +31,12 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.
 - **Simulacrum** copies only an original with a stat block.
-- **Telekinesis** pulls away weapons, and no other held object. It is cast at a creature: an object is moved on a later
+- **Wall of Stone** is a straight wall or a ring open at the top, of its 6-inch panels only, and takes no
+  other shape.
+- **Telekinesis** pulls away weapons, and no other held object. What it moves goes straight, and stops at what is in the way. It is cast at a creature: an object is moved on a later
   turn.
 - **Speak with Plants** can't tell what plants make from other Difficult Terrain.
 - **Silence** deafens and silences those wholly inside, and stops no sound that crosses the Sphere from outside.
 - **Tiny Hut** is not opaque from outside.
 - **Teleport** takes creatures, not an unattended object instead of them.
-- **Wall of Stone** is built of its 6-inch panels only, not the thinner, wider kind.
 - **Wind Wall** lifts no loose objects, and **Thunderwave**'s boom tells no one anything.

@@ -193,24 +193,29 @@ procedures:
         in: "range(min(chosen.size(), 21))"
         do:
           - let: { one: "chosen[who]" }
-          - set: { one.hpDrain: 0, one.exhaustion: 0 }
-          - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
-          - each: ill
-            in: "['charmed', 'petrified']"
-            do:
-              - call: liftCondition
-                with: { target: one, condition: ill }
-          - call: liftCurse
-            with: { target: one }
-          - call: healBySpell
-            with: { caster: caster, spell: wish, level: slot, target: one, amount: one.hpMax }
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - set: { one.hpDrain: 0, one.exhaustion: 0 }
+              - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
+              - each: ill
+                in: "['charmed', 'petrified']"
+                do:
+                  - call: liftCondition
+                    with: { target: one, condition: ill }
+              - call: liftCurse
+                with: { target: one }
+              - call: healBySpell
+                with: { caster: caster, spell: wish, level: slot, target: one, amount: one.hpMax }
       - call: enduresWish
         with: { caster: caster }
 
   wishForResistance:
     doc: >-
       Up to ten creatures it can see gain Resistance to a damage type for good.
-    params: { caster: creature, harm: damageType }
+    params: { caster: creature, wish: spell, harm: damageType }
     do:
       - let:
           chosen: >-
@@ -219,14 +224,19 @@ procedures:
         in: "range(min(chosen.size(), 10))"
         do:
           - let: { one: "chosen[who]" }
-          - set: { one.wished: "one.wished + [harm]" }
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - set: { one.wished: "one.wished + [harm]" }
       - call: enduresWish
         with: { caster: caster }
 
   wishForImmunity:
     doc: >-
       Up to ten creatures it can see are immune to one spell for 8 hours.
-    params: { caster: creature, against: spell }
+    params: { caster: creature, wish: spell, against: spell }
     do:
       - let:
           chosen: >-
@@ -235,10 +245,15 @@ procedures:
         in: "range(min(chosen.size(), 10))"
         do:
           - let: { one: "chosen[who]" }
-          - if: "one.wishWardLeft == 0"
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
             then:
-              - set: { game.spellWards: "game.spellWards + 1" }
-          - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
+              - if: "one.wishWardLeft == 0"
+                then:
+                  - set: { game.spellWards: "game.spellWards + 1" }
+              - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
       - call: enduresWish
         with: { caster: caster }
 
@@ -388,11 +403,11 @@ intents:
           - if: "works && use == 'resistance'"
             then:
               - call: wishForResistance
-                with: { caster: actor, harm: kind }
+                with: { caster: actor, wish: spell, harm: kind }
           - if: "works && use == 'immunity'"
             then:
               - call: wishForImmunity
-                with: { caster: actor, against: copied }
+                with: { caster: actor, wish: spell, against: copied }
           - call: finish
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh

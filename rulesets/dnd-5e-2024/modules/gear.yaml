@@ -58,7 +58,7 @@ functions:
     doc: Whether what needs Attunement or wearing works for the creature now, and an application that takes time is not made on its turn.
     params: { who: creature, it: item }
     type: bool
-    value: "((!it.attunement && it.slot == 'none') || who.activeItems.exists(i, i.id == it.id)) && (it.applySeconds == 0 || !who.acting)"
+    value: "((!it.attunement && it.slot == 'none') || who.activeItems.exists(i, i.id == it.id)) && !dulled(who, it) && (it.applySeconds == 0 || !who.acting)"
   spare:
     doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
     params: { it: item }
@@ -233,12 +233,14 @@ kinds:
       coats: { type: string, default: "", doc: A weapon's id or a kind of ammunition. }
       poisonDie: { type: int, default: 4 }
       shots: { type: int, default: 0 }
+    derived:
+      suppressible: { sources: { item: "self.potion || (self.item != '' && all.item.exists(i, i.id == self.item && enchanted(i)))" } }
 
   creature:
     derived:
       lamps:
         type: list<weapon>
-        value: "self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
+        value: "self.itemsNulled ? [] : self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
       shineBright:
         sources:
           lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()"
@@ -533,7 +535,7 @@ reactions:
                     then:
                       - call: discard
                         with: { item: still }
-      - if: "natural == 20 && !target.defeated"
+      - if: "natural == 20 && !target.defeated && empowered(weapon, attacker, target)"
         then:
           - let: { more: weapon.naturalFlat }
           - if: "weapon.naturalDice > 0"
@@ -549,7 +551,7 @@ reactions:
             then:
               - call: exhaust
                 with: { creature: target, levels: weapon.naturalExhaustion }
-      - if: "weapon.onHitDc > 0 && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
+      - if: "weapon.onHitDc > 0 && empowered(weapon, attacker, target) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
           - set: { game.saveAgainst: weapon.onHitCondition, game.saveMagic: weapon.magical, game.saveBy: attacker.id }
           - call: savingThrow
@@ -571,7 +573,7 @@ reactions:
                 then:
                   - call: impose
                     with: { target: target, condition: weapon.onHitCondition, source: attacker, ends: "'never'", lasts: weapon.onHitLasts, knockedOut: false, asleep: false }
-      - if: "weapon.destroysAtHp > 0 && !target.defeated && target.hp <= weapon.destroysAtHp"
+      - if: "weapon.destroysAtHp > 0 && empowered(weapon, attacker, target) && !target.defeated && target.hp <= weapon.destroysAtHp"
         then:
           - call: die
             with: { creature: target }
@@ -1347,12 +1349,12 @@ intents:
             do:
               - call: d20Test
                 with:
-                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + blade.bonus",
+                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + (actor.itemsNulled ? 0 : blade.bonus)",
                     advantage: false, disadvantage: false, dc: it.armorClass }
                 as: { natural: natural, success: success }
               - if: "natural != 1 && (natural == 20 || success)"
                 then:
-                  - let: { damage: "blade.flat + actor.mod['str'] + blade.bonus" }
+                  - let: { damage: "blade.flat + actor.mod['str'] + (actor.itemsNulled ? 0 : blade.bonus)" }
                   - if: "blade.dice > 0"
                     then:
                       - let: { rolled: "blade.dice * blade.die" }
@@ -1444,7 +1446,7 @@ intents:
         contact: gear
         in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbits && !g.fields.orbiting && !g.fields.contained).map(g, g.key) : []"
     gate: >-
-      !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
+      !reports.me[0].fields.handless && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
         && reports.gear.filter(g, g.fields.orbiting).size() < 3
     effects:
       - each: stone
@@ -1500,7 +1502,7 @@ intents:
       !reports.me[0].fields.crowded && !reports.me[0].fields.handless &&
       cel.bind(me, reports.me[0].fields,
         cel.bind(cost, reports.gear.filter(g, g.key == item)[0].fields.cost,
-          cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : me.action > 0 || (cost == 'magic' ? 'magicItem' : 'utilize') in me.may)))
+          cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : (cost != 'magic' || me.magic) && (me.action > 0 || (cost == 'magic' ? 'magicItem' : 'utilize') in me.may))))
     effects:
       - each: thing
         in: "targets(item)"
@@ -1508,7 +1510,7 @@ intents:
           - each: whom
             in: "targets(target)"
             do:
-              - if: "thing.ready && usable(actor, thing) && (!thing.command || (actor.canSpeak && !('silenced' in actor.conditions))) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying) && (!thing.perSize || actor.holds.filter(i, i.name == thing.name).size() > max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']))"
+              - if: "thing.ready && usable(actor, thing) && !dulled(whom, thing) && (!thing.command || (actor.canSpeak && !('silenced' in actor.conditions))) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying) && (!thing.perSize || actor.holds.filter(i, i.name == thing.name).size() > max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']))"
                 then:
                   - call: payCost
                     with: { who: actor, cost: thing.useCost }
@@ -2253,7 +2255,7 @@ intents:
   tuneBlade:
     doc: A Magic action widens or narrows a blade of sunlight's light by 5 feet, from 10 to 30.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.lit.size() > 0"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.me[0].fields.lit.size() > 0"
     params:
       feet: { type: int, in: "[-5, 5].filter(f, reports.me[0].fields.spread + f >= -5 && reports.me[0].fields.spread + f <= 15)" }
     effects:

@@ -27,9 +27,10 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
         do:
-          - set: { work.aim: target.pos }
+          # Where nothing about its target is free, it hovers where the target is.
+          - set: { work.aim: "swordSpots(caster, target.pos, 90, target) == [] ? target.pos : swordSpots(caster, target.pos, 90, target)[0]" }
           - call: swordStrikes
-            with: { caster: caster, spell: spell, level: level, target: target }
+            with: { work: work, target: target }
 
   # Entangle catches all in its square but its caster.
   - on: spell.placed
@@ -56,7 +57,7 @@ reactions:
 
   # Divine Favor: weapon hits deal 1d4 more Radiant damage.
   - on: blow.landed
-    when: "form == 'weapon' && !target.defeated && attacker.boons.exists(b, b.id == 'divine-favor')"
+    when: "form == 'weapon' && !target.defeated && attacker.effects.exists(e, e.gives.exists(b, b.id == 'divine-favor') && lends(e, target))"
     do:
       - roll: { as: extra, n: "critical ? 2 : 1", d: 4 }
       - set: { game.sameHit: "true" }
@@ -67,11 +68,11 @@ reactions:
   # Conjure Minor Elementals: more damage on a hit against a creature in the Emanation, of a type chosen then.
   - on: blow.landed
     when: >-
-      game.ongoings > 0 && !target.defeated && all.ongoing.exists(w, !w.casting && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')
+      game.ongoings > 0 && !target.defeated && all.ongoing.exists(w, !w.casting && !w.quelled && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')
         && feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 15
     do:
       - each: work
-        in: "all.ongoing.filter(w, !w.casting && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
+        in: "all.ongoing.filter(w, !w.casting && !w.quelled && !keptOff(w, target.pos, target.takes) && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
         do:
           - let: { dice: "(work.spell.dice + work.spell.dicePerLevel * max(0, work.level - work.spell.level)) * (critical ? 2 : 1)", die: work.spell.die }
           - call: refresh
@@ -92,7 +93,7 @@ reactions:
     do:
       - if: >-
           onMap(creature.pos) && cellAt(creature.pos).terrain != 'difficult'
-            && all.ongoing.exists(w, !w.casting && w.spell.id == 'conjure-minor-elementals' && !allied(w.caster, creature)
+            && all.ongoing.exists(w, !w.casting && !w.quelled && w.spell.id == 'conjure-minor-elementals' && !allied(w.caster, creature)
               && feetBetween(w.caster.pos, w.caster.takes, creature.pos, creature.takes) <= 15)
         then:
           - set: { creature.movement: "max(0, creature.movement - 5)" }
@@ -140,9 +141,37 @@ reactions:
           - set: { who.tempHp: 0 }
           - withdraw: { to: who, report: beastForm, key: work.id }
 
+functions:
+  swordSpots:
+    doc: >-
+      The cells within `feet` of `from` where a caster can put its Arcane Sword to strike a creature: it sees them, and
+      nothing solid nor force is between them and the creature. The nearest to the caster comes first.
+    params: { caster: creature, from: cell, feet: int, target: creature }
+    type: list<cell>
+    value: >-
+      cel.bind(near, cellsWithin(target.pos, 5 * target.takes).filter(p, inBounds(p) && !solid(p)
+          && feetBetween(p, 1, target.pos, target.takes) == 5 && distance(from, p) <= feet
+          && spaceAt(caster.pos, caster.takes).exists(q, lineOfSight(q, p))
+          && clearLine(p, 1, target.pos, target.takes) && !cutOff(p, 1, target.pos, target.takes)),
+        sortBy(near, near.map(p, distance(p, caster.pos))))
+
 procedures:
   swordStrikes:
-    doc: A melee spell attack by Arcane Sword, adding the caster's spellcasting modifier to its damage.
+    doc: A melee spell attack by Arcane Sword from where it is, adding the caster's spellcasting modifier to its damage.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { caster: work.caster, spell: work.spell, level: work.level }
+      - call: meet
+        with: { work: work, target: target, origin: work.aim }
+        as: { shut: stopped }
+      - if: "!shut"
+        then:
+          - set: { game.attackFrom: "[work.aim]" }
+          - call: swordBlow
+            with: { caster: caster, spell: spell, level: level, target: target }
+
+  swordBlow:
+    doc: The attack roll and the damage of an Arcane Sword, from the place that `game.attackFrom` names.
     params: { caster: creature, spell: spell, level: int, target: creature }
     do:
       - call: rollAttack
@@ -203,14 +232,15 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "victim != actor && feetBetween(work.aim, 1, victim.pos, victim.takes) <= 35 && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+              - let: { spots: "victim == actor ? [] : swordSpots(actor, work.aim, 30, victim)" }
+              - if: "spots.size() > 0"
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1", work.aim: victim.pos }
+                  - set: { actor.bonus: "actor.bonus - 1", work.aim: "spots[0]" }
                   - call: takeCasting
                     with: { work: work }
                     as: { was: was, had: had }
                   - call: swordStrikes
-                    with: { caster: actor, spell: work.spell, level: work.level, target: victim }
+                    with: { work: work, target: victim }
                   - call: takeNumbers
                     with: { caster: actor, from: was, numbers: had }
       - call: refresh
@@ -248,7 +278,7 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'animal-shapes').map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"

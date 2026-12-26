@@ -375,7 +375,7 @@ reactions:
     when: "attacker.effects.size() > 0 && afflictedBy(attacker, 'shillelagh')"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
+        in: "all.ongoing.filter(w, !w.quelled && w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
         do:
           - if: "attacker.wields.exists(w, w.id == weapon) && !(weapon in attacker.stowed)"
             then:
@@ -697,12 +697,21 @@ intents:
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && spots.exists(p, catches('sphere', p, p, spell.size, 0, c.pos, c.takes)))"
             do:
-              - let: { from: "spots.filter(p, catches('sphere', p, p, spell.size, 0, caught.pos, caught.takes))[0]" }
-              - call: strikeSave
-                with: { caster: actor, spell: spell, target: caught, from: from, side: 1, total: total, more: more2, damageType: spell.damageType }
-                as: { saved: saved }
-              - emit: spell.aimed
-                with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }
+              - let: { from: "spots.filter(p, catches('sphere', p, p, spell.size, 0, caught.pos, caught.takes) && !cutOff(p, 1, caught.pos, caught.takes))" }
+              - let: { shut: "from.size() == 0" }
+              - if: "!shut"
+                then:
+                  - call: touch
+                    with: { caster: actor, spell: spell, level: slot, target: caught, from: spotOf(actor), side: spotTakes(actor), origin: "from[0]" }
+                    as: { kept: stopped }
+                  - let: { shut: kept }
+              - if: "!shut"
+                then:
+                  - call: strikeSave
+                    with: { caster: actor, spell: spell, target: caught, from: "from[0]", side: 1, total: total, more: more2, damageType: spell.damageType }
+                    as: { saved: saved }
+                  - emit: spell.aimed
+                    with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }
           - each: thing
             in: "all.thing.filter(t, !t.held && t.lies.exists(q, spots.exists(p, catches('sphere', p, p, spell.size, 0, q, 1))))"
             do:

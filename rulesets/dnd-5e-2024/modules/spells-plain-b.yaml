@@ -144,11 +144,14 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - let: { caster: work.caster, level: work.level, at: work.aim }
+      - call: meet
+        with: { work: work, target: target, origin: at }
+        as: { held: stopped }
       - call: takeNumbers
         with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
         as: { was: was, had: had }
       - each: form
-        in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike')"
+        in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike' && !held)"
         do:
           - set: { game.spellRoll: "true", game.attackFrom: "[at]" }
           - call: attackRoll
@@ -208,7 +211,7 @@ intents:
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60
+        me.able && me.magic && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60
           && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -224,8 +227,13 @@ intents:
               - each: foe
                 in: "targets(target)"
                 do:
-                  - call: strikeAttack
-                    with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
+                  - call: meet
+                    with: { work: work, target: foe, origin: actor.pos }
+                    as: { shut: stopped }
+                  - if: "!shut"
+                    then:
+                      - call: strikeAttack
+                        with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
           - call: takeNumbers
             with: { caster: actor, from: was, numbers: had }
       - call: refresh
@@ -295,7 +303,7 @@ intents:
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60))
+        me.able && me.magic && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60))
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work

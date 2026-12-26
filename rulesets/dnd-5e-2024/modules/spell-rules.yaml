@@ -294,21 +294,26 @@ intents:
           - each: foe
             in: "targets(victim).filter(c, !c.defeated)"
             do:
-              - call: shapeCasting
-                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
-              - call: rollDamage
-                with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
-                as: { total: total, second: more }
-              - set: { game.sameHit: "true" }
-              - call: wound
-                with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
-              - set: { game.sameHit: "false" }
-              - emit: spell.riding
-                with: { caster: actor, spell: spell, level: slot, target: foe, critical: "roll == 'true'" }
-              - call: afflict
-                with: { caster: actor, spell: spell, target: foe }
-              - emit: spell.aimed
-                with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
+              - call: touch
+                with: { caster: actor, spell: spell, level: slot, target: foe, from: spotOf(actor), side: spotTakes(actor), origin: actor.pos }
+                as: { shut: stopped }
+              - if: "!shut"
+                then:
+                  - call: shapeCasting
+                    with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
+                  - call: rollDamage
+                    with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
+                    as: { total: total, second: more }
+                  - set: { game.sameHit: "true" }
+                  - call: wound
+                    with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
+                  - set: { game.sameHit: "false" }
+                  - emit: spell.riding
+                    with: { caster: actor, spell: spell, level: slot, target: foe, critical: "roll == 'true'" }
+                  - call: afflict
+                    with: { caster: actor, spell: spell, target: foe }
+                  - emit: spell.aimed
+                    with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

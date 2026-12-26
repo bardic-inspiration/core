@@ -17,6 +17,7 @@ kinds:
     derived:
       steed: { type: bool, value: "self.statBlock.size() > 0 && self.statBlock[0].id.startsWith('steed-')" }
       hpBoost: { sources: { steed: "self.steed ? 10 : 0" } }
+      sealedIn: { sources: { sphere: "self.effects.size() > 0 && self.effects.exists(e, e.enclosed)" } }
       muted: { sources: { taxed: "self.effects.size() > 0 && self.effects.exists(e, e.taxed)" } }
 
   effect:
@@ -252,12 +253,39 @@ reactions:
         in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
         do:
           - set: { mark.enclosed: true }
+      # Its wall comes between it and whoever holds it, or whom it holds.
+      - each: grip
+        in: "all.effect.filter(e, e.condition == 'grappled' && (e.source.id == target.id) != e.affects.exists(c, c.id == target.id))"
+        do:
+          - destroy: grip
+  - on: creature.stepping
+    doc: One inside goes nowhere but by rolling it.
+    when: "mover.sealedIn"
+    do:
+      - let: { barred: true }
+  - on: creature.shoved
+    doc: Nothing outside takes hold of what is inside.
+    when: "target.sealedIn"
+    do:
+      - let: { barred: true }
+  - on: spell.touching
+    doc: What spreads to it, or from it, stops at the wall as what is aimed does.
+    when: "parted(caster, target)"
+    do:
+      - if: "!blocked"
+        then:
+          - let: { blocked: true, shows: "'barrier'" }
+  - on: spell.reaching
+    doc: It is just large enough for what it encloses, which is Large at most.
+    when: "spell.id == 'resilient-sphere' && tables.sizeRank[target.curSize] > tables.sizeRank['large']"
+    do:
+      - let: { stopped: true }
   - on: wound.incoming
-    when: "by.id != target.id && (target.effects.exists(e, e.enclosed) || by.effects.exists(e, e.enclosed))"
+    when: "parted(by, target)"
     do:
       - let: { amount: 0 }
   - on: spell.reaching
-    when: "caster.id != target.id && (target.effects.exists(e, e.enclosed) || caster.effects.exists(e, e.enclosed))"
+    when: "parted(caster, target)"
     do:
       - if: "spell.id == 'disintegrate' && target.effects.exists(e, e.enclosed)"
         then:
@@ -314,7 +342,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
     effects:
       - each: foe
-        in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+        in: "targets(target).filter(c, atFeet(actor, c, 60) && flows(actor, c) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }
@@ -365,7 +393,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
     effects:
       - each: patient
-        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        in: "targets(target).filter(c, atFeet(actor, c, 5) && (c == actor || flows(actor, c)) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }

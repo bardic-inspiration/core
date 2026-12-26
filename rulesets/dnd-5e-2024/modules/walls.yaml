@@ -9,14 +9,16 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 enums:
-  # Where a wall runs from its middle cell: along x, along y, either diagonal, or as a ring around it.
-  wallRun: [east, south, northeast, southeast, ring]
+  # Where a wall runs from its middle cell: along x, along y, either diagonal, as a ring around it, or as
+  # a dome over it, which in the air is a globe about it.
+  wallRun: [east, south, northeast, southeast, ring, dome]
 
 kinds:
   spell:
     fields:
       length: { type: int, default: 0, public: true, doc: "The longest a wall may be, in feet." }
       ring: { type: int, default: 0, public: true, doc: "The widest ring a wall may make, in feet across, or 0 for none." }
+      dome: { type: int, default: 0, public: true, doc: "The feet across of the dome or globe a wall may make, or 0 for none." }
       tall: { type: int, default: 5, public: true, doc: "How high a wall is, in feet." }
       wallAc: { type: int, default: 0, public: true }
       wallHp: { type: int, default: 0, public: true, doc: "The Hit Points of each 10 feet of it, or 0 for one that can't be damaged." }
@@ -42,6 +44,25 @@ kinds:
       span: { type: list<cell>, default: [], doc: The cells of that wall it is. }
 
 functions:
+  squareOf:
+    doc: "The cells within `r` of one on its level: those farthest out first, in order around, and those inside after them."
+    params: { at: cell, r: int }
+    type: list<cell>
+    value: >-
+      cel.bind(m, 2 * r + 1, range(8 * r).map(k, at.offset(
+          k < 2 * r ? k - r : (k < 4 * r ? r : (k < 6 * r ? 5 * r - k : -r)),
+          k < 2 * r ? -r : (k < 4 * r ? k - 3 * r : (k < 6 * r ? r : 7 * r - k)), 0))
+        + range(m * m).map(k, at.offset(k % m - r, floorDiv(k, m) - r, 0)).filter(p, max(abs(p.x - at.x), abs(p.y - at.y)) < r))
+  domeCells:
+    doc: >-
+      The cells of a dome `r` cells out from its middle and as many high inside, closed over the top. Where nothing holds
+      up its middle it is a globe, which goes as far down and is closed there too.
+    params: { at: cell, r: int }
+    type: list<cell>
+    value: >-
+      cel.bind(low, rests(at, 1) ? 0 : 1 - r, cel.bind(flat, squareOf(at, r),
+        range(flat.size() * (r - low + 2)).map(k, cel.bind(p, flat[k % flat.size()], cell(p.x, p.y, at.z + low - 1 + floorDiv(k, flat.size()))))
+          .filter(p, p.z == at.z + r || p.z == at.z + low - 1 || max(abs(p.x - at.x), abs(p.y - at.y)) == r)))
   wallLine:
     doc: The cells of a wall at its middle cell's level, in order along it.
     params: { spell: spell, at: cell, run: wallRun }
@@ -52,15 +73,16 @@ functions:
             range(8 * r).map(k, at.offset(
               k < 2 * r ? k - r : (k < 4 * r ? r : (k < 6 * r ? 5 * r - k : -r)),
               k < 2 * r ? -r : (k < 4 * r ? k - 3 * r : (k < 6 * r ? r : 7 * r - k)), 0)))
+        : run == 'dome' ? squareOf(at, floorDiv(spell.dome, 10))
         : cel.bind(n, max(1, floorDiv(spell.length, 5)),
             range(n).map(i, cel.bind(k, i - floorDiv(n - 1, 2),
               at.offset(run == 'south' ? 0 : k, run == 'east' ? 0 : (run == 'northeast' ? -k : k), 0))))
   wallSide:
-    doc: "Which side of a wall a cell is on: 1, -1, or 0 for in line with it. A ring's 1 is outside."
+    doc: "Which side of a wall a cell is on: 1, -1, or 0 for in line with it. A ring's 1 is outside, and a dome's."
     params: { at: cell, run: wallRun, width: int, p: cell }
     type: int
     value: >-
-      cel.bind(d, run == 'ring' ? max(abs(p.x - at.x), abs(p.y - at.y)) - max(1, floorDiv(width, 10))
+      cel.bind(d, run in ['ring', 'dome'] ? max(abs(p.x - at.x), abs(p.y - at.y)) - max(1, floorDiv(width, 10))
           : run == 'east' ? p.y - at.y : run == 'south' ? p.x - at.x
           : run == 'northeast' ? (p.x - at.x) + (p.y - at.y) : (p.y - at.y) - (p.x - at.x),
         d > 0 ? 1 : (d < 0 ? -1 : 0))
@@ -73,10 +95,11 @@ functions:
       (who.seesInvisible || max(who.curTruesight, who.curBlindsight) >= feetBetween(who.pos, who.takes, c, 1)) && spots(who, c)
 
 reports:
-  # The wall a creature is about to say the way of: its spell and its middle, whether it may be a ring, and whether it has sides.
+  # The wall a creature is about to say the way of: its spell and its middle, whether it may be a ring or
+  # a dome, and whether it has sides.
   raising:
     recall: false
-    fields: { spell: string, at: cell, ring: bool, sides: bool }
+    fields: { spell: string, at: cell, ring: bool, dome: bool, sides: bool }
   # Where the creature knows of a barrier of force. It may have gone since, unless the creature sees it or is beside it.
   force:
     recall: false
@@ -164,12 +187,13 @@ reactions:
           - destroy: part
   - on: spell.touching
     doc: >-
-      An area that screens out spells stops one cast from outside it at what is inside.
+      An area that screens out spells stops one cast from outside it at what is inside, and one with no magic in it every one.
     do:
       - let:
           screens: >-
             blocked ? [] : all.ongoing.filter(w, w.placed && screenOf(w) >= level
-              && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) && !zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+              && zoneHolds(w, w.origin, w.aim, target.pos, target.takes)
+              && (w.spell.nullifies ? !spell.defiesNull : !zoneHolds(w, w.origin, w.aim, from, side)))
       - if: "screens.size() > 0"
         then:
           - let: { blocked: true, shows: "screens.exists(w, !w.spell.screensUnseen) ? 'barrier' : shows" }
@@ -180,7 +204,7 @@ intents:
     actor: creature
     returns: { way: wallRun, flank: int }
     params:
-      run: { type: wallRun, in: "reports.raising[0].fields.ring ? ['east', 'south', 'northeast', 'southeast', 'ring'] : ['east', 'south', 'northeast', 'southeast']" }
+      run: { type: wallRun, in: "['east', 'south', 'northeast', 'southeast'] + (reports.raising[0].fields.ring ? ['ring'] : []) + (reports.raising[0].fields.dome ? ['dome'] : [])" }
       side: { type: int, in: "reports.raising[0].fields.sides ? [1, -1] : [1]" }
     effects:
       - let: { way: run, flank: side }
@@ -236,7 +260,7 @@ procedures:
     params: { caster: creature, spell: spell, at: cell }
     do:
       # Which way it runs, and to which side it pushes, is asked once the casting stands.
-      - observe: { to: caster, report: raising, key: "'raising'", with: { spell: spell.id, at: at, ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
+      - observe: { to: caster, report: raising, key: "'raising'", with: { spell: spell.id, at: at, ring: "spell.ring > 0", dome: "spell.dome > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
       - prompt:
           agent: caster
           offer: [runWall]
@@ -256,7 +280,8 @@ procedures:
       - let: { line: "wallLine(spell, at, run).filter(p, inBounds(p))" }
       - let:
           cells: >-
-            range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
+            run == 'dome' ? domeCells(at, floorDiv(spell.dome, 10)).filter(p, inBounds(p))
+              : range(line.size() * max(1, floorDiv(spell.tall, 5))).map(k, line[k % line.size()].offset(0, 0, floorDiv(k, line.size())))
               .filter(p, inBounds(p))
       - set: { work.cells: cells, work.origin: at, work.aim: at, work.placed: true, work.facing: side, work.course: run, work.damageType: spell.damageType }
       - let: { shoved: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
@@ -266,7 +291,7 @@ procedures:
             in: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells))"
             do:
               - call: pushAside
-                with: { who: whom, cells: cells, at: at, run: run, width: spell.ring, side: side }
+                with: { who: whom, cells: cells, at: at, run: run, width: "run == 'dome' ? spell.dome : spell.ring", side: side }
       - each: still
         in: "[work]"
         do:

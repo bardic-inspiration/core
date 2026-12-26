@@ -569,7 +569,7 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
-          - if: "work.spell.liftsObject && actor.action > 0"
+          - if: "work.spell.liftsObject && actor.action > 0 && !actor.barsMagic"
             then:
               - each: it
                 in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
@@ -593,7 +593,7 @@ intents:
                   - let:
                       mine: "who.id == actor.id"
                       feet: "abs(by)"
-                  - if: "mine ? !actor.halted && actor.movement >= feet : actor.action > 0 && atFeet(actor, who, reach)"
+                  - if: "mine ? !actor.halted && actor.movement >= feet : actor.action > 0 && !actor.barsMagic && atFeet(actor, who, reach)"
                     then:
                       - if: mine
                         then:
@@ -626,7 +626,7 @@ intents:
         type: string
         contact: contact
         in: "reports.jarred.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && feetBetween(reports.jarred[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 100).map(c, c.key)"
-    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready && reports.me[0].fields.magic"
     effects:
       - set: { actor.soulActs: "0" }
       - each: casting
@@ -635,8 +635,11 @@ intents:
           - each: host
             in: "targets(target)"
             do:
+              - call: meet
+                with: { work: casting, target: host, origin: "actor.effects.exists(e, e.prison == 'jar') ? actor.effects.filter(e, e.prison == 'jar')[0].home : host.pos" }
+                as: { shut: stopped }
               - if: >-
-                  host.magicType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
+                  !shut && host.magicType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
                     || e.gives.exists(s, s.id == 'protection-from-evil-and-good'))
                     && !all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && sheltered(w, host))
                 then:
@@ -691,7 +694,7 @@ intents:
   jarReturn:
     doc: Take a Magic action to go back from the possessed body to the container, within 100 feet of it.
     actor: creature
-    gate: "reports.possessing.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.possessing.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: held
@@ -705,7 +708,7 @@ intents:
   jarLeave:
     doc: As a Magic action from the container, go back to its own living body, which ends the spell.
     actor: creature
-    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready && reports.me[0].fields.magic"
     effects:
       - set: { actor.soulActs: "0" }
       - each: work

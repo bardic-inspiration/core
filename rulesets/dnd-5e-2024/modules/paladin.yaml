@@ -626,7 +626,7 @@ intents:
       or are Frightened for 1 minute or until damaged, and can do one thing on their turns.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
+      reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
         && reports.featureLeft.exists(r, r.key == 'paladinChannel' && r.fields.left > 0)
         && reports.blessed.exists(b, b.fields.abjures)
     effects:

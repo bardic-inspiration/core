@@ -323,7 +323,7 @@ intents:
     actor: creature
     params:
       item: { type: string, contact: gear, in: "reports.breakable.map(r, r.fields.item)" }
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }
@@ -338,7 +338,7 @@ intents:
             then:
               - let: { escaped: true }
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+            in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && flows(actor, c) && !c.itemsNulled)"
             do:
               - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
@@ -361,13 +361,13 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.talismans.map(r, r.fields.item)" }
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key)" }
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - each: thing
         in: "targets(item).filter(i, i.talisman && i.charges > 0)"
         do:
           - each: victim
-            in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120)"
+            in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120 && !c.itemsNulled && !parted(actor, c))"
             do:
               - call: takeAction
                 with: { who: actor, kind: "'magicItem'" }

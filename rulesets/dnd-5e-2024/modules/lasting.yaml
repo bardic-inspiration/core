@@ -35,6 +35,7 @@ kinds:
       noActions: { type: bool, default: false, public: true }
       noBonus: { type: bool, default: false, public: true }
       mutes: { type: bool, default: false, public: true, doc: The creature can't cast spells. }
+      noMagic: { type: bool, default: false, public: true, doc: The creature can't take the Magic action. }
       hpBoost: { type: int, default: 0, public: true, doc: Added to the Hit Point maximum and Hit Points. }
       hpBoostPerLevel: { type: int, default: 0, public: true }
       grantsDarkvision: { type: int, default: 0, public: true }
@@ -78,6 +79,7 @@ kinds:
               || (self.holds.size() > 0 && self.holds.exists(i, i.grants.size() > 0) && self.activeItems.exists(i, i.grants.exists(g, all.spell.exists(s, s.id == g && c in s.proof))))
       unveiled: { sources: { spells: "self.boons.exists(b, b.unveils)" } }
       muted: { sources: { spells: "self.boons.exists(b, b.mutes)" } }
+      barsMagic: { sources: { spells: "self.boons.exists(b, b.noMagic)" } }
       attackedWithAdvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'advantage')" } }
       attackedWithDisadvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'disadvantage')" } }
       seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
@@ -101,11 +103,6 @@ kinds:
       skillExtra:
         sources:
           spells: "([0] + self.boons.filter(b, b.skills.size() == 0 || s in b.skills).map(b, b.checkBonus)).sum()"
-          # An aura helps the caster's side while they are inside it, and goes where the caster goes.
-          auras: >-
-            game.ongoings == 0 ? 0 : ([0] + all.ongoing.filter(w, !w.casting && w.spell.auraCheck > 0 && s in w.spell.skills
-              && w.caster.side == self.side && feetBetween(self.pos, self.takes, w.caster.pos, w.caster.takes) <= w.spell.size)
-              .map(w, w.spell.auraCheck)).max()
       # Each spell counts once, at the most any casting of it gives.
       hpBoost:
         sources:

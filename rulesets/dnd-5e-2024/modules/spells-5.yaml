@@ -345,8 +345,7 @@ reactions:
       - each: work
         # Over one another, two castings are thorns of one spell.
         in: >-
-          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
-              && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes)),
+          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5 && takesIn(w, creature)),
             over.size() > 1 ? [over[over.size() - 1]] : over)
         do:
           - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
@@ -419,7 +418,7 @@ reactions:
   - on: blow.landed
     when: "weapon && attacker.effects.size() > 0 && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
     do:
-      - if: "attacker.cantripTier > 1 && !target.defeated"
+      - if: "attacker.cantripTier > 1 && !target.defeated && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith) && lends(e, target))"
         then:
           - roll: { as: bright, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", d: 6 }
           - set: { game.sameHit: "true" }
@@ -454,7 +453,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.ablaze.size() > 0)"
         do:
-          - if: "work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
+          - if: "!keptOff(work, actor.pos, actor.takes) && work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
             then:
               - roll: { as: flames, n: 2, d: 4 }
               - call: harm
@@ -488,7 +487,7 @@ reactions:
     when: "damageType == 'fire' && game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.burns && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))"
+        in: "all.ongoing.filter(w, w.placed && w.spell.burns && takesIn(w, target))"
         do:
           - set: { work.ablaze: "work.ablaze + [target.pos].filter(p, !(p in work.ablaze))" }
 

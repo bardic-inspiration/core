@@ -33,7 +33,7 @@ kinds:
         sources:
           cells: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)"
           blades: >-
-            all.creature.exists(h, h.ablaze.size() > 0 && h.held.exists(w, w.sunlight && w.id in h.ablaze
+            all.creature.exists(h, h.ablaze.size() > 0 && !h.itemsNulled && h.held.exists(w, w.sunlight && w.id in h.ablaze
               && feetBetween(h.pos, h.takes, self.pos, self.takes) <= w.brightRadius + h.sunSpread))
             || (game.ongoings > 0 && all.ongoing.exists(w, !w.casting && w.spell.sunMote > 0
               && feetBetween(w.caster.pos, w.caster.takes, self.pos, self.takes) <= w.spell.sunMote))
@@ -134,10 +134,10 @@ reactions:
 
 procedures:
   dispelWork:
-    doc: Ends a spell that is dispelled, unless it can't be.
+    doc: "Ends a spell that is dispelled, unless it can't be, or was Instantaneous and so is over already."
     params: { work: ongoing }
     do:
-      - if: "all.ongoing.exists(w, w.id == work.id && (!w.spell.undispellable || w.sundered))"
+      - if: "all.ongoing.exists(w, w.id == work.id && !w.spell.instant && (!w.spell.undispellable || w.sundered))"
         then:
           - call: endSpell
             with: { work: work }
@@ -155,7 +155,7 @@ intents:
       - "reports.me[0].fields.able"
       - >-
         cel.bind(spell, all.spell.filter(s, s.id == reports.sustained.filter(r, r.key == which)[0].fields.spell)[0],
-          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.magic && reports.me[0].fields.action > 0)
           && (spell.atThing || reports.contact.exists(c, c.key == target
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range)))
     effects:
@@ -204,7 +204,7 @@ intents:
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting).map(r, r.key)" }
       option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor && option != w.spell.id && option in w.choices)"
