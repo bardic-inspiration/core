@@ -69,6 +69,15 @@ describe('what a spell let one do', () => {
     expect(among(match, 'hutLight')).toEqual([]);
   });
 
+  it('ends a spell once whose caster falls as it ends, and loses its Concentration on it', () => {
+    const match = casts(['spike-growth'], { at: [12, 2] }, { rolls: Array(60).fill(1), space: { width: 16, height: 5, levels: 6 } });
+    act(match, 'a', 'castAt', { spell: 'spike-growth', mark: 'b' });
+    // It hangs in the air until something has it fall.
+    match.author('referee', [{ set: { id: 'a', field: 'pos', value: { x: 3, y: 2, z: 5 } } }]);
+    act(match, 'a', 'dismiss');
+    expect([fields(match, 'a').pos.z, read(match, 'all.ongoing.size()'), read(match, 'game.ongoings')]).toEqual([0, 0, 0]);
+  });
+
   it('ends a globe that falls with its caster as Reverse Gravity gives way to it', () => {
     const match = field([
       mage('a', [6, 2], 'red', ['antimagic-field'], { fields: { hitDice: 20 } }), mage('k', [16, 2], 'blue', ['reverse-gravity'], { fields: { hitDice: 20 } }),

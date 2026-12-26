@@ -83,7 +83,7 @@ one. A case that compares two plays of a seed plays it again.
 ## Random matches of 5e
 
 `npm run wild` plays 300 random matches of 5e by [`tests/dnd-wild.ts`](../tests/dnd-wild.ts), and exits 1 if one threw.
-It takes over an hour on four cores, so it is run by hand: before a release, and after a change to how 5e's turns, forms
+It takes some forty minutes on four cores, so it is run by hand: before a release, and after a change to how 5e's turns, forms
 or lasting effects work. `npm run wild -- --from 17 --matches 1 --watch` plays one of them again and prints each choice.
 
 - **Who plays:** a character of each class in turn, at levels 1, 5, 11 and 20, a mage with 14 random spells and three
