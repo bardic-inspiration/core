@@ -71,7 +71,7 @@ export const isDeterministic = (name: string, ruleset: string, scenarioName: str
     expect(() => replay(registry, scenario, tampered)).toThrow(new RegExp(`parts from the log at entry ${at}`));
   });
 
-  /** Where a match is saved: the decisions taken by then, of those it has. A case each, so that each is timed by itself. */
+  /** Where a match is saved or forked: the decisions taken by then, of those it has. A case each, so each is timed by itself. */
   const stops: [string, (decisions: number) => number][] = [
     ['the start', () => 0], ['the first decision', () => 1],
     ['the middle', (decisions) => Math.floor(decisions / 2)], ['the last decision', (decisions) => decisions - 1],
@@ -91,16 +91,15 @@ export const isDeterministic = (name: string, ruleset: string, scenarioName: str
     expect(resumed.state).toEqual(reference.state);
   });
 
-  it('forks at any decision, and plays out the same match when the same choice is made', () => {
+  it.each(stops.filter(([at]) => at !== 'the first decision'))('forks at %s, and plays out the same match when the same choice is made', (_, stopAt) => {
     const reference = play(4);
     const decisions = reference.log.filter((event) => event.t === 'intent');
-    for (const at of [0, Math.floor(decisions.length / 2), decisions.length - 1]) {
-      const forked = fork(registry, scenario, reference.log, decisions[at].seq);
-      expect(forked.log).toEqual(reference.log.slice(0, decisions[at].seq));
-      expect(forked.state).toEqual(fold(forked.log));
-      forked.run(aiSeats(scenario, behaviors));
-      expect(forked.log).toEqual(reference.log);
-    }
+    const at = stopAt(decisions.length);
+    const forked = fork(registry, scenario, reference.log, decisions[at].seq);
+    expect(forked.log).toEqual(reference.log.slice(0, decisions[at].seq));
+    expect(forked.state).toEqual(fold(forked.log));
+    forked.run(aiSeats(scenario, behaviors));
+    expect(forked.log).toEqual(reference.log);
   });
 
   it('links every entry to the intent or signal it ran under', () => {
