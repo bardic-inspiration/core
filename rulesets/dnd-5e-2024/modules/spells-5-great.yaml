@@ -65,6 +65,20 @@ functions:
           along >= front && along < front + 10 && abs(across) <= 30 && at.z * 5 < height))
 
 procedures:
+  # ---- Time Stop ----
+  resumeTime:
+    doc: Time goes on, once, for everyone but the one who stopped it, and gives each back the Reaction it had.
+    params: { by: creature }
+    do:
+      - set: { by.stoppedTurns: 0 }
+      - if: "by.stoodAt.size() > 0"
+        then:
+          - set: { by.stoodAt: "by.stoodAt.filter(p, false)" }
+          - each: other
+            in: "all.creature.filter(c, c.id != by.id)"
+            do:
+              - set: { other.reaction: "max(other.reaction, other.heldBack)", other.heldBack: 0 }
+
   # ---- Symbol ----
   strikeSymbol:
     doc: A triggered glyph affects a creature.
@@ -191,7 +205,7 @@ procedures:
     doc: The wall of water moves 50 feet out, striking once each creature in it or in its way, then drops.
     params: { work: ongoing }
     do:
-      - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
+      - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge, washes: work.washes }
       - let: { from: work.front }
       - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height)).map(c, c.id)" }
       - set: { work.front: "from + 10" }
@@ -217,16 +231,16 @@ procedures:
           - call: savingThrow
             with: { creature: who, ability: "'str'", dc: caster.spellDc }
             as: { saved: saved }
-          - if: "!saved"
+          - if: "!saved && washes > 0"
             then:
-              - roll: { as: crush, n: 5, d: 10 }
+              - roll: { as: crush, n: washes, d: 10 }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
       # Its own wave may have struck its caster hard enough to end it.
       - each: still
         in: "[work]"
         do:
-          - set: { still.surge: "still.surge - 50", still.washes: "still.washes - 1" }
+          - set: { still.surge: "still.surge - 50", still.washes: "max(0, still.washes - 1)" }
       - call: soak
       - each: still
         in: "[work]"
@@ -357,29 +371,40 @@ reactions:
           - emit: turn.end
             with: { actor: actor }
       - set: { game.stopping: false }
-      - each: other
-        in: "all.creature.filter(c, c.id != actor.id)"
-        do:
-          - set: { other.reaction: other.heldBack }
+      - call: resumeTime
+        with: { by: actor }
   - on: spell.aimed
     doc: Affecting another creature ends it, as does going 1,000 feet off.
     when: "caster.stoppedTurns > 0 && target.id != caster.id"
     do:
-      - set: { caster.stoppedTurns: 0 }
+      - call: resumeTime
+        with: { by: caster }
   - on: damage.landed
     when: "by.stoppedTurns > 0 && target.id != by.id"
     do:
-      - set: { by.stoppedTurns: 0 }
+      - call: resumeTime
+        with: { by: by }
+  - on: save.rolled
+    doc: One it grapples, shoves or otherwise forces a saving throw on is affected too.
+    when: "by != '' && creature.id != by"
+    do:
+      - each: stopper
+        in: "all.creature.filter(c, c.id == by && c.stoppedTurns > 0)"
+        do:
+          - call: resumeTime
+            with: { by: stopper }
   - on: attack.rolled
     when: "attacker.stoppedTurns > 0"
     do:
-      - set: { attacker.stoppedTurns: 0 }
+      - call: resumeTime
+        with: { by: attacker }
   - on: creature.entered
     when: "creature.stoppedTurns > 0 && creature.stoodAt.size() > 0"
     do:
       - if: "distance(creature.pos, creature.stoodAt[0]) > 1000"
         then:
-          - set: { creature.stoppedTurns: 0 }
+          - call: resumeTime
+            with: { by: creature }
 
   # ---- True Polymorph ----
   - on: spell.aimed
@@ -645,7 +670,7 @@ intents:
                       work.heading: "way == 'north' ? [0, -1] : (way == 'east' ? [1, 0] : (way == 'south' ? [0, 1] : [-1, 0]))"
                       work.front: cells
                       work.surge: 300
-                      work.washes: 6
+                      work.washes: 5
                   - each: who
                     in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
                     do:
