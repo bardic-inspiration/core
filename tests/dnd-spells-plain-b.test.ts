@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, inflict, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, inflict, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -184,7 +184,7 @@ describe('saving throws', () => {
   });
 
   it('Geas deals 5d10 to one that defies it, once a day, and Remove Curse ends it', () => {
-    const match = cast(['geas'], { others: [ally('c', 5)], also: ['remove-curse'], rolls: [1, 2, 2, 2, 2, 2] });
+    const match = cast(['geas'], { others: [{ id: 'c', side: 'blue', at: [5, 3], knows: ['remove-curse'], fields: { castsAs: 5, noMaterial: true } }], rolls: [1, 2, 2, 2, 2, 2] });
     act(match, 'a', 'beginCast', { spell: 'geas', slot: 5 });
     for (let i = 0; i < 9; i++) {
       end(match, 'a', 'b', 'c');
@@ -197,6 +197,9 @@ describe('saving throws', () => {
     expect(lost(match, 'b')).toBe(10);
     rule(match, 'b', 'geasDefied', {});
     expect(lost(match, 'b')).toBe(10);
+    end(match, 'a', 'b');
+    act(match, 'c', 'cast', { spell: 'remove-curse', slot: 3, target: 'b' });
+    expect(has(match, 'b')).not.toContain('charmed');
   });
 
   it('Hellish Rebuke answers damage with 2d10 Fire as a Reaction, a die more a slot', () => {
@@ -288,12 +291,13 @@ describe('healing and lasting help', () => {
   });
 
   it('Mass Healing Word and Mass Cure Wounds heal up to six, those of the second within one sphere', () => {
-    const match = cast('mass-cure-wounds', { others: [ally('c', 2, { fields: { hp: 1, hitDice: 40 } }), ally('d', 9, { fields: { hp: 1, hitDice: 40 } })], rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
+    const hurt = { fields: { hp: 1, hitDice: 40 } };
+    const match = cast('mass-cure-wounds', { others: [ally('c', 0, hurt), ally('d', 13, hurt)] });
     act(match, 'a', 'cast', { spell: 'mass-cure-wounds', slot: 5, target: 'c' });
     act(match, 'a', 'aim', { target: 'd' });
     act(match, 'a', 'stopAiming');
     expect(hp(match, 'c')).toBeGreaterThan(1);
-    expect(hp(match, 'd')).toBeGreaterThan(1);
+    expect(hp(match, 'd')).toBe(1);
   });
 
   it('Mass Healing Word takes a Bonus Action and 2d4, a die more a slot above 3', () => {
@@ -345,12 +349,17 @@ describe('healing and lasting help', () => {
     expect(value(match, 'a', 'resisting.slashing')).toBe(false);
   });
 
-  it('Protection from Poison ends Poisoned and resists Poison damage', () => {
-    const match = cast('protection-from-poison', {});
+  it('Protection from Poison ends Poisoned, resists Poison damage and gives Advantage on saves against it', () => {
+    const sicken = { id: 'sicken', kind: 'spell', fields: { name: 'sicken', level: 0, form: 'save', range: 60, save: 'con', applies: 'poisoned', lasts: 60 } };
+    const match = cast('protection-from-poison', { b: { knows: ['sicken'] }, entities: [sicken] });
     inflict(match, 'a', 'poisoned');
     act(match, 'a', 'cast', { spell: 'protection-from-poison', slot: 2, target: 'a' });
     expect(has(match, 'a')).not.toContain('poisoned');
     expect(value(match, 'a', 'resisting.poison')).toBe(true);
+    end(match, 'a');
+    const before = d20s(match);
+    act(match, 'b', 'cast', { spell: 'sicken', target: 'a' });
+    expect(d20s(match) - before).toBe(2);
   });
 
   it('Nondetection hides its creature from Divination', () => {
@@ -375,6 +384,9 @@ describe('healing and lasting help', () => {
     act(match, 'a', 'aim', { target: 'c' });
     act(match, 'a', 'stopAiming');
     expect(value(match, 'c', 'boons.map(b, b.id)')).toEqual(['telepathic-bond']);
+    end(match, 'a', 'b', 'c');
+    act(match, 'a', 'cast', { spell: 'tongues', slot: 3, target: 'a' });
+    expect(value(match, 'a', 'boons.map(b, b.id)')).toContain('tongues');
   });
 });
 
@@ -384,6 +396,8 @@ describe('curses, marks, the dead and the GM’s', () => {
     act(match, 'a', 'cast', { spell: 'hex', slot: 3, target: 'b' });
     act(match, 'a', 'pickOption', { choice: 'hex-str' });
     expect(value(match, 'b', 'boons.map(b, b.id)')).toEqual(['hex-str']);
+    expect(value(match, 'b', 'boons[0].disadvantageOn')).toEqual(['check']);
+    expect(value(match, 'b', 'boons[0].abilities')).toEqual(['str']);
     expect(read(match, 'all.ongoing[0].left')).toBe(28800);
     act(match, 'a', 'punch', { target: 'b' });
     expect(lost(match, 'b')).toBeGreaterThanOrEqual(5);
