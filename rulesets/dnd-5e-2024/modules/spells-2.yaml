@@ -54,7 +54,7 @@ kinds:
       levelled: { type: int, default: 0, doc: "The level of the slot a servant was summoned with." }
   ongoing:
     fields:
-      grown: { type: int, default: 0, carry: true, doc: "Dice a Delayed Blast Fireball's bead has gained." }
+      beadDice: { type: int, default: 0, carry: true, doc: "Dice a Delayed Blast Fireball's bead has gained." }
       globe: { type: bool, default: false, doc: "A frozen globe held in the hand." }
       thrown: { type: bool, default: false, carry: true }
       fissured: { type: bool, default: false, carry: true }
@@ -327,7 +327,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'delayed-blast-fireball' && !w.casting)"
         do:
-          - set: { work.grown: "work.grown + 1" }
+          - set: { work.beadDice: "work.beadDice + 1" }
   - on: spell.ended
     when: "spell.id == 'delayed-blast-fireball' && work.placed"
     do:
@@ -339,7 +339,7 @@ reactions:
           - call: takeNumbers
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
-          - roll: { as: total, n: "12 + max(0, work.level - 7) + work.grown", d: burst.die }
+          - roll: { as: total, n: "12 + max(0, work.level - 7) + work.beadDice", d: burst.die }
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
             do:
