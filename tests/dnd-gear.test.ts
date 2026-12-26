@@ -656,3 +656,26 @@ describe('what the SRD says of a few pieces of gear', () => {
     expect(value(match, 'a', 'holds.map(i, i.id)')).toContain('rock');
   });
 });
+
+describe('a flask thrown at an object', () => {
+  const crate = { id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', flammable: true, toughness: 30 } };
+  const throwAt = (flask: string, rolls: number[] = []) => {
+    const match = kit([flask], {}, {}, { entities: [crate], rolls });
+    rule(match, 'a', 'throwAtThing', { item: flask, thing: 'crate' });
+    match.advance();
+    return match;
+  };
+
+  it('deals an Acid’s damage with no save', () => {
+    const match = throwAt('acid', [3, 4]);
+    expect([item(match, 'crate')?.hp, item(match, 'acid')]).toEqual([23, undefined]);
+  });
+
+  it('sets what is flammable alight with Alchemist’s Fire', () => {
+    expect(item(throwAt('alchemists-fire', [2]), 'crate')?.burning).toBe(true);
+  });
+
+  it('covers it in Oil', () => {
+    expect(item(throwAt('oil'), 'crate')?.oiled).toBe(60);
+  });
+});

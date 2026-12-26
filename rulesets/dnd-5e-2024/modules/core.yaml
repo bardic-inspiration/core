@@ -613,6 +613,7 @@ kinds:
       held: { type: bool, default: false, carry: true, doc: Worn or carried. }
       flammable: { type: bool, default: false }
       burning: { type: bool, default: false, carry: true }
+      oiled: { type: int, default: 0, carry: true, doc: The seconds for which thrown Oil on it has yet to dry. }
       hp: { type: int, init: self.hpMax }
       toughness: { type: int, default: 0, doc: "Its Hit Points, where its stat block states them, or 0 for its size's." }
       statedAc: { type: int, default: 0, doc: "Its Armor Class where stated, or 0 for its material's." }
@@ -1147,6 +1148,11 @@ procedures:
     params: { thing: thing, amount: int, damageType: damageType }
     do:
       - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)" }
+      # Burning Oil adds 5 to the first Fire damage, before what resists it.
+      - if: "damageType == 'fire' && dealt > 0 && thing.oiled > 0"
+        then:
+          - let: { dealt: "dealt + 5" }
+          - set: { thing.oiled: 0 }
       - if: "damageType in thing.resists"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }

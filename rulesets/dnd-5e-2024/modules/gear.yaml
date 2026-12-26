@@ -617,6 +617,10 @@ reactions:
   - on: time.passed
     doc: What waits on an item counts down, or up.
     do:
+      - each: slick
+        in: "all.thing.filter(t, t.oiled > 0)"
+        do:
+          - set: { slick.oiled: "max(0, slick.oiled - seconds)" }
       - each: slow
         in: "all.item.filter(i, i.readyIn > 0 || i.dormantFor > 0 || i.studyHours > 0)"
         do:
@@ -1533,6 +1537,54 @@ intents:
                             then:
                               - call: discard
                                 with: { item: thing }
+      - call: refresh
+        with: { who: actor }
+
+  throwAtThing:
+    doc: >-
+      Ruled by the GM. Throw an item at an object within its range in place of an attack. An object fails the save.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.throwRange > 0 && !g.fields.contained).map(g, g.key) : []"
+      thing: { type: string, in: "['']" }
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
+    effects:
+      - each: flask
+        in: "targets(item)"
+        do:
+          - each: object
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              # One with no cell of its own is within range as the GM says.
+              - if: "object.lies.size() == 0 || object.lies.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= flask.throwRange)"
+                then:
+                  - call: attackSpend
+                    with: { who: actor, parts: "['swap']" }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - let: { damage: flask.harmFlat }
+                      - if: "flask.harmDice > 0"
+                        then:
+                          - roll: { as: rolled, n: flask.harmDice, d: flask.harmDie }
+                          - let: { damage: "damage + rolled" }
+                      - if: "flask.oils"
+                        then:
+                          - set: { object.oiled: 60 }
+                      - if: "flask.ignites && object.flammable"
+                        then:
+                          - set: { object.burning: true }
+                      - if: "damage > 0 && flask.harmsTypes.size() == 0"
+                        then:
+                          - call: harmThing
+                            with: { thing: object, amount: damage, damageType: flask.harmType }
+                      - if: "flask.consumable"
+                        then:
+                          - call: discard
+                            with: { item: flask }
       - call: refresh
         with: { who: actor }
 
