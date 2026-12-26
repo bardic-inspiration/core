@@ -1,7 +1,8 @@
 # Walls and barriers (SRD 5.2 "Wall of" spells, Forcecage, Globe of Invulnerability). A wall is a lasting area whose
 # cells are chosen one by one, so `zones` writes it to the ground, affects who comes into it and takes it up. It is a
 # cell thick. A solid one is `leaves: rock`, one of force `barrier`, an opaque one `shroud: heavy`, and one of thorns
-# `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it.
+# `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it. Force is Invisible: a creature is
+# told of the cells of it that it raised, sees or has met, by `force`, and what it does not know is settled as it acts.
 format: 4
 module: { id: walls, title: Walls and barriers }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -25,6 +26,10 @@ kinds:
       sided: { type: bool, default: false, public: true, doc: Its caster chooses a side of it though it pushes nothing. }
       hurtsPushed: { type: bool, default: false, public: true, doc: What it pushes aside as it appears is affected too. }
       lingerTypes: { type: list<damageType>, default: [], public: true, doc: "The damage type it deals once it has appeared, where that differs." }
+
+  creature:
+    fields:
+      toldForce: { type: bool, default: false, carry: true, doc: It holds a `force` report. }
 
   ongoing:
     fields:
@@ -60,12 +65,73 @@ functions:
           : run == 'northeast' ? (p.x - at.x) + (p.y - at.y) : (p.y - at.y) - (p.x - at.x),
         d > 0 ? 1 : (d < 0 ? -1 : 0))
 
+  facesForce:
+    doc: Whether a creature can see a cell of force, by a sense or a spell that shows the Invisible.
+    params: { who: creature, c: cell }
+    type: bool
+    value: >-
+      (who.seesInvisible || max(who.curTruesight, who.curBlindsight) >= feetBetween(who.pos, who.takes, c, 1)) && spots(who, c)
+
 reports:
   raising:
     recall: false
     fields: { ring: bool, sides: bool }
+  # Where the creature knows of a barrier of force. It may have gone since, unless the creature sees it or is beside it.
+  force:
+    recall: false
+    fields: { cells: list<cell> }
 
 reactions:
+  - on: initiative.set
+    doc: What it knew of another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.feels.size() > 0 && !all.ongoing.exists(w, w.spell.barrier))"
+        do:
+          - set: { who.feels: "[]" }
+  - on: spell.placed
+    doc: Its caster knows where it is.
+    when: "spell.barrier"
+    do:
+      - call: feel
+        with: { who: caster, cells: "zoneCells(work)" }
+  - on: spell.ended
+    when: "spell.barrier"
+    do:
+      - let: { cells: zoneCells(work) }
+      - set: { caster.feels: "caster.feels.filter(c, !(c in cells))" }
+  - on: spell.reaching
+    doc: Force stops a spell aimed at one behind it, and shows its caster where.
+    when: "!stopped && caster.id != target.id && cutOff(spotOf(caster), spotTakes(caster), target.pos, target.takes)"
+    do:
+      - call: feel
+        with: { who: caster, cells: "[forceBetween(spotOf(caster), target.pos).first()]" }
+      - let: { stopped: true }
+  - on: creature.told
+    doc: It sees what force its senses show, and finds the force it knew of gone where it sees or could touch the place.
+    when: >-
+      who.toldForce || who.feels.size() > 0
+        || (game.ongoings > 0 && (who.seesInvisible || who.curTruesight > 0 || who.curBlindsight > 0) && all.ongoing.exists(w, w.spell.barrier))
+    do:
+      - if: "who.seesInvisible || who.curTruesight > 0 || who.curBlindsight > 0"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.placed && w.spell.barrier)"
+            do:
+              - call: feel
+                with: { who: who, cells: "zoneCells(work).filter(c, onMap(c) && cellAt(c).barrier && facesForce(who, c))" }
+      - let: { gone: "who.feels.filter(c, !cellAt(c).barrier && (feetBetween(who.pos, who.takes, c, 1) <= 5 || facesForce(who, c)))" }
+      - if: "gone.size() > 0"
+        then:
+          - set: { who.feels: "who.feels.filter(c, !(c in gone))" }
+      - if: "who.feels.size() > 0"
+        then:
+          - observe: { to: who, report: force, key: "'force'", with: { cells: "sortBy(who.feels, who.feels.map(c, c.x + 10000 * (c.y + 10000 * c.z)))" } }
+        else:
+          - withdraw: { to: who, report: force, key: "'force'" }
+      - if: "who.toldForce != (who.feels.size() > 0)"
+        then:
+          - set: { who.toldForce: "who.feels.size() > 0" }
   - on: thing.destroyed
     doc: A broken part of a wall leaves a gap, and what stood on it falls.
     when: "thing.wallOf != ''"
@@ -243,7 +309,7 @@ procedures:
     do:
       - let:
           free: >-
-            cellsWithin(who.pos, 30).filter(p, p.z == who.pos.z && fits(p, who.takes, who.digs) && !spaceAt(p, who.takes).exists(q, q in cells)
+            cellsWithin(who.pos, 30).filter(p, p.z == who.pos.z && fits(p, who.takes, who.digs) && !walled(p, who.takes) && !spaceAt(p, who.takes).exists(q, q in cells)
               && wallSide(at, run, width, p) == side
               && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
       - if: "free.size() > 0"
