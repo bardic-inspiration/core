@@ -540,7 +540,7 @@ functions:
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
             && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5))))
-          || (watcher.plane == target.plane && watcher.locatesType[target.ownCreatureType] > 0 && feet <= watcher.locatesType[target.ownCreatureType]))
+          || (watcher.plane == target.plane && watcher.locatesType[target.magicType] > 0 && feet <= watcher.locatesType[target.magicType]))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -3339,7 +3339,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.magicType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }

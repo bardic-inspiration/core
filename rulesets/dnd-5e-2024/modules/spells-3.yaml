@@ -439,7 +439,7 @@ reactions:
       - if: "target.guarded"
         then:
           - each: work
-            in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
+            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - let: { by: work.caster, spell: work.spell }
               - set: { game.saveMagic: true }
