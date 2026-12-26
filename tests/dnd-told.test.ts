@@ -116,6 +116,17 @@ describe('an unseen wall', () => {
     expect([value(cast, 'b', 'action'), told(cast, 'force').length]).toEqual([0, 1]);
   });
 
+  it('does not stop a spell cast from a space on the other side of it', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['force'], fields: { castsAs: 9 } },
+      { id: 'b', side: 'blue', at: [9, 2], knows: ['dart'], fields: { castsAs: 9, castSpace: 'c' } },
+      { id: 'c', side: 'blue', at: [3, 4] },
+    ], { initiative: [20, 10, 1], entities: SPELLS, rolls: [1, 6] });
+    driver(wall(match, 'force'));
+    act(match, 'b', 'cast', { spell: 'dart', target: 'a' });
+    expect([told(match, 'force'), value(match, 'a', 'hp') < value(match, 'a', 'hpMax')]).toEqual([[], true]);
+  });
+
   it('is gone round by one that is made to flee, once it has met it', () => {
     const match = table([
       { id: 'a', side: 'red', at: [1, 2], knows: ['low-force', 'flee'], fields: { castsAs: 9 } },
