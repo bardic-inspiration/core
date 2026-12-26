@@ -139,8 +139,13 @@ describe('Magical Cunning', () => {
     expect([after(17, 4), after(11, 3), after(5, 2), after(2, 1)]).toEqual([2, 1, 1, 0]);
     const match = duel(5, [], [], { a: { fields: { pactSpent: 2 } }, b: { side: 'a' } });
     act(match, 'a', 'magicalCunning');
-    act(match, 'a', 'magicalCunning');
     expect(fields(match, 'a').pactSpent).toBe(1);
+    expect(asked(match)).not.toContain('magicalCunning');
+  });
+
+  it('is not offered to one that has every slot', () => {
+    const offered = (pactSpent: number) => asked(duel(5, [], [], { a: { fields: { pactSpent } }, b: { side: 'a' } })).includes('magicalCunning');
+    expect([offered(0), offered(1)]).toEqual([false, true]);
   });
 
   it('regains all of them for an Eldritch Master', () => expect(after(20, 4)).toBe(0));

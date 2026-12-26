@@ -7,7 +7,7 @@
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bindSeats, compile, compileBehaviors, loadContent, loadScenario, Match } from '../src/index.ts';
+import { bindSeats, compile, compileBehaviors, loadContent, loadScenario, Match, type BehaviorSetDoc } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { listedModules } from '../src/compile/modules.ts';
 import { readProject } from '../src/node.ts';
@@ -47,7 +47,7 @@ export function benchmarkShipped(options: { seeds?: number[] } = {}): BenchRow[]
     const registry = compile({ kit: standardKit, base: docs.ruleset, modules: listedModules(docs.ruleset, docs.modules) });
     const compileMs = performance.now() - compileStart;
 
-    const behaviors = compileBehaviors(registry, [docs.behaviors.default]);
+    const behaviors = compileBehaviors(registry, ['default', ...Object.keys(docs.behaviors).filter((id) => id !== 'default' && !(docs.behaviors[id] as BehaviorSetDoc).extensions).sort()].map((id) => docs.behaviors[id]));
     const maps = Object.fromEntries(
       Object.values(docs.maps).map((doc) => [(doc as { map?: { id?: string } })?.map?.id ?? '', doc]),
     );

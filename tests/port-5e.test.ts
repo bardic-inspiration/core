@@ -351,7 +351,8 @@ describe('INV-6: a creature it cannot see', () => {
 
 describe('INV-6: a fact it has not been told', () => {
   const CASTER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], knows: ['fire-bolt', 'magic-missile'] };
-  const sturdy = { statedAc: 5, hitDice: 8 };
+  /** One Hit Point more than half, so any hit leaves it Bloodied. */
+  const sturdy = { statedAc: 5, hitDice: 8, hp: 23 };
   const target = (change: Partial<Who>): Who => ({ id: 'b', seat: 'b', side: 'red', at: [4, 2], fields: sturdy, ...change });
   const plan: [string, Record<string, unknown>?][] = [
     ['cast', { spell: 'fire-bolt', slot: 0, target: 'b' }], ['endTurn'],
@@ -362,9 +363,10 @@ describe('INV-6: a fact it has not been told', () => {
   it('gives the caster equal requests and scores whatever the target resists, can ward with, or has left', () => {
     const plain = run({});
     expect(plain.seen.length).toBeGreaterThanOrEqual(5);
-    // The bolt hits, so the caster has seen what the target does: hit points go down.
-    expect((plain.seen[1].request.reports as { contact: { fields: { hp: number } }[] }).contact.find((c) => (c as unknown as { key: string }).key === 'b')!.fields.hp).toBeLessThan(
-      (plain.seen[0].request.reports as { contact: { fields: { hp: number } }[] }).contact.find((c) => (c as unknown as { key: string }).key === 'b')!.fields.hp);
+    // The bolt hits, so the caster has seen what that did: the target is Bloodied.
+    const bloodied = (index: number) =>
+      (plain.seen[index].request.reports as { contact: { key: string; fields: { bloodied: boolean } }[] }).contact.find((c) => c.key === 'b')!.fields.bloodied;
+    expect([bloodied(0), bloodied(1)]).toEqual([false, true]);
     for (const change of [
       { fields: { ...sturdy, resists: ['cold'] } },
       { fields: { ...sturdy, slots: { 1: 2 } }, knows: ['shield'] },
@@ -377,8 +379,10 @@ describe('INV-6: a fact it has not been told', () => {
   });
 
   it('gives the caster different requests once a report tells it: a resistance it has seen at work', () => {
-    const plain = run({});
-    const resisting = run({ fields: { ...sturdy, resists: ['fire'] } });
+    // At full Hit Points neither is Bloodied by the bolt, so only the resistance tells them apart.
+    const whole = { statedAc: 5, hitDice: 12 };
+    const plain = run({ fields: whole });
+    const resisting = run({ fields: { ...whole, resists: ['fire'] } });
     const found = firstDifference(plain.seen, resisting.seen)!;
     // Nothing differs at the first decision, or before the bolt lands: the next decision is the first to see it.
     expect(found.index).toBe(1);

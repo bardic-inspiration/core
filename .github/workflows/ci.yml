@@ -2,9 +2,11 @@
 #
 # The gate is one command, `npm run check` (AGENTS.md "Commands"), that you,
 # agents, and CI all run: types, every ruleset, map, and scenario, the recorded
-# matches, and the tests. A docs-only PR (.agents/kit.json says which paths are
-# docs) skips setup and check, but the job still runs and reports green, so
-# `gate` can be a required status check.
+# matches, and the tests. Here its tests are split over several `share` jobs
+# (scripts/gate.ts), and `gate` reports on all of them. A docs-only PR
+# (.agents/kit.json says which paths are docs) skips the shares, but `gate`
+# still runs and reports green, so it can be a required status check.
+# tests/gate.test.ts holds this file to that.
 
 name: CI
 
@@ -25,35 +27,35 @@ jobs:
   classify:
     uses: bardic-inspiration/agent-kit/.github/workflows/classify.yml@main
 
-  gate:
+  share:
     needs: classify
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.classify.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
       - name: Set up Node
-        if: needs.classify.outputs.docs-only != 'true'
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Install
-        if: needs.classify.outputs.docs-only != 'true'
         run: npm ci
 
       # The check plays matches in a Web Worker in headless Chromium
       # (tests/browser.test.ts). The browser is cached per Playwright version;
       # its system libraries are installed every run.
       - name: Find the Playwright version
-        if: needs.classify.outputs.docs-only != 'true'
         id: playwright
         run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Chromium
-        if: needs.classify.outputs.docs-only != 'true'
         id: chromium
         uses: actions/cache@v6
         with:
@@ -61,13 +63,31 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Chromium
-        if: needs.classify.outputs.docs-only != 'true' && steps.chromium.outputs.cache-hit != 'true'
+        if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
-        if: needs.classify.outputs.docs-only != 'true' && steps.chromium.outputs.cache-hit == 'true'
+        if: steps.chromium.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
       - name: Check
-        if: needs.classify.outputs.docs-only != 'true'
-        run: npm run check
+        run: npm run check -- --shard=${{ matrix.share }}/${{ strategy.job-total }}
+
+  # The required check. It always runs, because GitHub counts a skipped job as
+  # passed, and passes only when every share ran and passed, or the change is
+  # docs alone.
+  gate:
+    needs: [classify, share]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every share passed
+        env:
+          CLASSIFY: ${{ needs.classify.result }}
+          DOCS_ONLY: ${{ needs.classify.outputs.docs-only }}
+          SHARES: ${{ needs.share.result }}
+        run: |
+          echo "classify: $CLASSIFY, docs-only: $DOCS_ONLY, shares: $SHARES"
+          [ "$CLASSIFY" = success ] || exit 1
+          [ "$SHARES" = success ] || { [ "$SHARES" = skipped ] && [ "$DOCS_ONLY" = true ]; }

@@ -73,9 +73,10 @@ functions:
       (who.seesInvisible || max(who.curTruesight, who.curBlindsight) >= feetBetween(who.pos, who.takes, c, 1)) && spots(who, c)
 
 reports:
+  # The wall a creature is about to say the way of: its spell and its middle, whether it may be a ring, and whether it has sides.
   raising:
     recall: false
-    fields: { ring: bool, sides: bool }
+    fields: { spell: string, at: cell, ring: bool, sides: bool }
   # Where the creature knows of a barrier of force. It may have gone since, unless the creature sees it or is beside it.
   force:
     recall: false
@@ -183,9 +184,9 @@ intents:
 
   castWall:
     doc: >-
-      Cast a wall, aimed at its middle, or a ring's centre: a cell in range that the ground holds up, and `up`, the feet
-      above it. The caster is then asked which way it runs, and to which side a creature that a solid or force wall cuts
-      through is pushed.
+      Cast a wall. The caster is asked for its middle, or a ring's centre: a cell in range that the ground holds up, and how
+      far above it. Once it is cast it says which way the wall runs, and to which side a creature that a solid or force wall
+      cuts through is pushed.
     actor: creature
     params:
       spell:
@@ -201,37 +202,38 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      at:
-        type: cell
-        in: >-
-          cellsWithin(castPos(), castFeet(spell, via)).filter(q, inBounds(q) && !solid(q) && rests(q, 1) && lineOfSight(castPos(), q))
-      up: { type: int, in: "range(21).filter(k, onMap(at.offset(0, 0, k))).map(k, 5 * k)" }
-    gate: "!reports.me[0].fields.crowded"
+    gate: >-
+      !reports.me[0].fields.crowded && somewhere(castPos(), castFeet(spell, via), ['sight', 'open', 'rests'])
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight', 'open', 'rests', 'rise']" }
+        as: { at: where, went: went }
+      - if: went
         then:
-          - call: putUpWall
-            with: { caster: actor, spell: spell, at: at, up: up }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - call: putUpWall
+                with: { caster: actor, spell: spell, at: at }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
 
 procedures:
   putUpWall:
     doc: Asks which way a wall that now lasts runs, and raises it.
-    params: { caster: creature, spell: spell, at: cell, up: int }
+    params: { caster: creature, spell: spell, at: cell }
     do:
       # Which way it runs, and to which side it pushes, is asked once the casting stands.
-      - observe: { to: caster, report: raising, key: "'raising'", with: { ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
+      - observe: { to: caster, report: raising, key: "'raising'", with: { spell: spell.id, at: at, ring: "spell.ring > 0", sides: "spell.leaves == 'rock' || spell.barrier || spell.sided" } }
       - prompt:
           agent: caster
           offer: [runWall]
@@ -239,11 +241,10 @@ procedures:
           default: { way: "'south'", flank: "1" }
       - withdraw: { to: caster, report: raising, key: "'raising'" }
       - let: { mine: "all.ongoing.filter(w, !w.casting && !w.placed && w.caster == caster && w.spell.id == spell.id)" }
-      - let: { middle: "at.offset(0, 0, floorDiv(up, 5))" }
-      - if: "mine.size() > 0 && inBounds(middle)"
+      - if: "mine.size() > 0 && inBounds(at)"
         then:
           - call: raiseWall
-            with: { work: "mine[mine.size() - 1]", at: middle, run: run, side: side }
+            with: { work: "mine[mine.size() - 1]", at: at, run: run, side: side }
 
   raiseWall:
     params: { work: ongoing, at: cell, run: wallRun, side: int }

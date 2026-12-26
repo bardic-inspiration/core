@@ -152,7 +152,7 @@ reports:
   # What Lay On Hands may still do.
   cleansing:
     recall: false
-    fields: { from: "list<condition>", left: int, need: int }
+    fields: { from: "list<condition>", left: int, who: string }
   # What Divine Sense shows: each Celestial, Fiend or Undead in range, its type and place.
   divined:
     recall: false
@@ -575,7 +575,7 @@ intents:
               more: true
           - while: "more && open.size() > 0 && actor.featureUses['layOnHands'] - spent >= 5"
             do:
-              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: open, left: "actor.featureUses['layOnHands'] - spent", need: "patient.hpMax - patient.hp" } }
+              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: open, left: "actor.featureUses['layOnHands'] - spent", who: patient.id } }
               - prompt: { agent: actor, offer: [liftNext, liftNoMore], as: { one: named }, default: { named: "'none'" } }
               - let: { more: "one != 'none'", open: "open.filter(o, o != one)" }
               - if: "more && patient.effects.exists(e, e.condition == one || e.also == one)"
@@ -585,7 +585,7 @@ intents:
                   - let: { spent: "spent + 5" }
           - if: "actor.featureUses['layOnHands'] - spent > 0"
             then:
-              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: "[]", left: "actor.featureUses['layOnHands'] - spent", need: "patient.hpMax - patient.hp" } }
+              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: "[]", left: "actor.featureUses['layOnHands'] - spent", who: patient.id } }
               - prompt: { agent: actor, offer: [pour], as: { points: poured }, default: { poured: 0 } }
               - call: heal
                 with: { target: patient, amount: points }
@@ -654,7 +654,7 @@ intents:
         with: { creature: actor, feature: "'paladinChannel'" }
       - let:
           seen: >-
-            all.creature.filter(c, c.id != actor.id && !allied(actor, c) && !c.defeated && sees(actor, c) && atFeet(actor, c, 60)).map(c, c.id)
+            all.creature.filter(c, c.id != actor.id && !c.defeated && sees(actor, c) && atFeet(actor, c, 60)).map(c, c.id)
           more: true
       - let: { chosen: "seen.filter(i, false)" }
       - while: "more && chosen.size() < max(1, actor.mod['cha']) && chosen.size() < seen.size()"

@@ -75,7 +75,7 @@ entries:
     fields: { classes: [cleric], name: Harm, level: 6, school: necromancy, form: save, range: 60, save: con, dice: 14, die: 6, damageType: necrotic, half: true, withers: true }
   haste:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Haste, level: 3, school: transmutation, form: bestow, range: 30, material: true, concentration: true, lasts: 60, acBonus: 2, advantageOn: [save], abilities: [dex], doublesSpeed: true, hastens: true }
+    fields: { classes: [sorcerer, wizard], name: Haste, willing: true, level: 3, school: transmutation, form: bestow, range: 30, material: true, concentration: true, lasts: 60, acBonus: 2, advantageOn: [save], abilities: [dex], doublesSpeed: true, hastens: true }
   heat-metal:
     kind: spell
     fields: { classes: [bard, druid], name: Heat Metal, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 60, dice: 2, die: 8, dicePerLevel: 1, damageType: fire, again: bonus, heats: true }
@@ -84,7 +84,7 @@ entries:
     fields: { classes: [bard, cleric, druid], name: "Heroes' Feast", level: 6, school: conjuration, form: bestow, range: 10, targets: 12, material: true, component: true, consumesComponent: true, castSeconds: 4200, lasts: 86400, resist: [poison], proof: [frightened, poisoned], feastDice: 2 }
   heroism:
     kind: spell
-    fields: { classes: [bard, paladin], name: Heroism, level: 1, school: enchantment, form: bestow, reach: touch, targetsPerLevel: 1, concentration: true, lasts: 60, proof: [frightened], fortifies: true }
+    fields: { classes: [bard, paladin], name: Heroism, willing: true, level: 1, school: enchantment, form: bestow, reach: touch, targetsPerLevel: 1, concentration: true, lasts: 60, proof: [frightened], fortifies: true }
   hideous-laughter:
     kind: spell
     fields: { classes: [bard, warlock, wizard], name: Hideous Laughter, level: 1, school: enchantment, form: save, range: 30, material: true, save: wis, targetsPerLevel: 1, applies: incapacitated, ends: saveAtTurnEnd, concentration: true, lasts: 60, laughs: true }
@@ -99,10 +99,10 @@ entries:
     fields: { classes: [bard, wizard], name: Irresistible Dance, level: 6, school: enchantment, form: save, range: 30, somatic: false, save: wis, applies: charmed, concentration: true, lasts: 60, disadvantageOn: [attack], attackers: advantage, dances: true }
   jump:
     kind: spell
-    fields: { classes: [druid, ranger, sorcerer, wizard], name: Jump, level: 1, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, targetsPerLevel: 1, lasts: 60, leaps: 30 }
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Jump, willing: true, level: 1, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, targetsPerLevel: 1, lasts: 60, leaps: 30 }
   mage-armor:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Mage Armor, level: 1, school: abjuration, form: bestow, reach: touch, material: true, lasts: 28800, baseAc: 13 }
+    fields: { classes: [sorcerer, wizard], name: Mage Armor, willing: true, level: 1, school: abjuration, form: bestow, reach: touch, material: true, lasts: 28800, baseAc: 13 }
   magic-weapon:
     kind: spell
     fields: { classes: [paladin, ranger, sorcerer, wizard], name: Magic Weapon, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, lasts: 3600, endsOnRecast: true, enchants: 1, enchantsBySlot: { "3": 2, "6": 3 } }
@@ -230,7 +230,7 @@ entries:
     fields: { classes: [sorcerer, wizard], name: Levitate, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 600, save: con, unwillingSave: true, lifts: 4 }
   levitate-willing:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Levitate (willing), level: 2, school: transmutation, form: special, range: 60, friendly: true, material: true, concentration: true, lasts: 600, lifts: 4 }
+    fields: { classes: [sorcerer, wizard], name: Levitate (willing), willing: true, level: 2, school: transmutation, form: special, range: 60, friendly: true, material: true, concentration: true, lasts: 600, lifts: 4 }
   levitate-object:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Levitate (object), level: 2, school: transmutation, form: special, reach: self, material: true, concentration: true, lasts: 600, lifts: 4, liftsObject: true, range: 60 }

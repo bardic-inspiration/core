@@ -465,7 +465,7 @@ reactions:
     when: "spell.id == 'chain-lightning' && !target.defeated"
     do:
       - let: { chosen: "[target.id]", bolts: "3 + max(0, level - spell.level)", more: true }
-      - while: "more && chosen.size() <= bolts && all.creature.exists(c, c.side != caster.side && !c.defeated && !(c.id in chosen) && atFeet(c, target, 30))"
+      - while: "more && chosen.size() <= bolts && all.creature.exists(c, c.id != caster.id && !c.defeated && !(c.id in chosen) && atFeet(c, target, 30))"
         do:
           - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: target.id, ids: chosen } }
           - prompt:
@@ -510,7 +510,7 @@ reactions:
               - call: orbStrike
                 with: { caster: caster, spell: spell, level: level, target: struck, kind: kind }
                 as: { leapt: leapt }
-              - if: "leapt && leaps < level && all.creature.exists(c, c.side != caster.side && !c.defeated && !(c.id in hits) && atFeet(c, struck, 30))"
+              - if: "leapt && leaps < level && all.creature.exists(c, c.id != caster.id && !c.defeated && !(c.id in hits) && atFeet(c, struck, 30))"
                 then:
                   - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: struck.id, ids: hits } }
                   - prompt:
@@ -664,7 +664,7 @@ intents:
         contact: contact
         in: >-
           cel.bind(a, reports.s1Ask[0].fields,
-            reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.key != a.target && !(c.key in a.ids)
+            reports.contact.filter(c, c.key != reports.known[0].fields.self && c.key != a.target && !(c.key in a.ids)
               && reports.contact.exists(o, o.key == a.target && feetBetween(o.fields.pos, o.fields.takes, c.fields.pos, c.fields.takes) <= 30)).map(c, c.key))
     effects:
       - let: { next: target }

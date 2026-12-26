@@ -9,7 +9,8 @@ seats:
   tamsin: { behavior: sniper }
   fenn: { behavior: controller }
   vex: { behavior: artillery }
-  brute: { behavior: hunter }
+  brutes: { behavior: reckless }
+  beast: { behavior: hunter }
   kobolds: { behavior: sniper }
   referee: { referee: true }
 
@@ -20,12 +21,12 @@ entities:
   - { id: tamsin, from: hero-ranger, fields: { seat: tamsin, side: adventurers, pos: [1, 2, 3] } }
   - { id: fenn, from: hero-druid, fields: { seat: fenn, side: adventurers, pos: [2, 6, 3] } }
   - { id: vex, from: hero-sorcerer, fields: { seat: vex, side: adventurers, pos: [1, 5, 3] } }
-  - { id: ettin, from: ettin, fields: { seat: brute, side: raiders, pos: [11, 4, 3] } }
-  - { id: hippogriff, from: hippogriff, fields: { seat: brute, side: raiders, pos: [9, 0, 4] } }
+  - { id: ettin, from: ettin, fields: { seat: brutes, side: raiders, pos: [11, 4, 3] } }
+  - { id: hippogriff, from: hippogriff, fields: { seat: beast, side: raiders, pos: [9, 0, 4] } }
   - { id: kobold-a, from: kobold-warrior, fields: { seat: kobolds, side: raiders, pos: [13, 1, 5] } }
   - { id: kobold-b, from: kobold-warrior, fields: { seat: kobolds, side: raiders, pos: [13, 7, 5] } }
   - { id: kobold-c, from: kobold-warrior, fields: { seat: kobolds, side: raiders, pos: [12, 7, 5] } }
-  - { id: bugbear, from: bugbear-warrior, fields: { seat: brute, side: raiders, pos: [11, 5, 3] } }
+  - { id: bugbear, from: bugbear-warrior, fields: { seat: brutes, side: raiders, pos: [11, 5, 3] } }
 
 end:
   - when: game.truce

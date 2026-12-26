@@ -16,8 +16,8 @@ does later: its saves, its attacks and its damage.
 | Spell | What is offered |
 |---|---|
 | Create Undead | `raiseUndead`, on Humanoid corpses within 10 feet or to `hold` those it has for another 24 hours; `addCorpse`; `command` |
-| Dancing Lights | `placeLight`, `moveLights` |
-| Delayed Blast Fireball | `throwBead`, to one that touches the bead and saves |
+| Dancing Lights | `placeAt` for each light, `stopLights`; `moveLights` |
+| Delayed Blast Fireball | `placeAt`, to one that touches the bead and saves |
 | Detect Magic, Detect Thoughts | `seeAuras`, `probeThoughts`; the probed creature `shutOut` |
 | Dimension Door | `castDoor` |
 | Disintegrate | `disintegrateThing`, for an object or a wall of force |
@@ -40,7 +40,7 @@ does later: its saves, its attacks and its damage.
 | Freedom of Movement | `slipFree` |
 | Freezing Sphere | `holdGlobe`, `throwGlobe` |
 | Gaseous Form | `seep`, through bars; `endMist` |
-| Summon Dragon | `pickResistance`, `spiritBreath` |
+| Summon Dragon | `pickResistance`, `spiritBreath`, with one aim for each set of creatures it would catch |
 
 ## Familiars and what lies where it fell
 

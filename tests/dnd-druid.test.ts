@@ -55,6 +55,13 @@ const shape = (match: Match, form = 'wolf-stats') => act(match, 'wildShape', { f
 const dice = (match: Match, d: number) => match.log.filter((event) => event.t === 'roll' && (event as { d: number }).d === d).reduce((sum, event) => sum + (event as { n: number }).n, 0);
 
 describe('Wild Shape', () => {
+  it('has whoever sees the Druid take it for the Beast it looks to be', () => {
+    const match = duel(5);
+    shape(match);
+    act(match, 'endTurn');
+    expect((match.request().reports as any).contact.find((one: { key: string }) => one.key === 'a').fields.creatureType).toBe('beast');
+  });
+
   it('is a Bonus Action that spends a use, gives Temporary Hit Points and the Beast’s numbers', () => {
     const match = duel(5);
     expect(value(match, 'a', "featureUses['wildShape']")).toBe(2);
@@ -306,6 +313,7 @@ describe('the Wild Companion’s familiar', () => {
     const match = duel(2, [10]);
     const option = pending(match).find((one) => one.intent === 'callFamiliar' && one.params.via === via)!;
     act(match, 'callFamiliar', option.params);
+    act(match, 'placeAt', { up: 0 });
     const familiarId = Object.keys(match.state.entities).find((id) => match.state.entities[id].fields.druidBound)!;
     return { match, familiarId };
   };

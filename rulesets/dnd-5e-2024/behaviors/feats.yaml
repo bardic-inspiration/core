@@ -1,0 +1,44 @@
+# Scores for the intents of feats and species, laid over the default set. The dice of a D20 Test or of damage are rolled
+# again when they came out poorly.
+format: 4
+behaviorSet: { id: feats }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      keepDice: 1
+      rerollDie: "cel.bind(d, reports.dice[0].fields, (die == 0 ? d.first : d.second) <= 7 ? 5 : -1)"
+      keepSummed: 1
+      rerollSummed: "cel.bind(d, reports.sumDice[0].fields, d.faces[die] * 3 <= d.die && d.faces[die] == d.faces.min() ? 5 : -1)"
+      keepDamage: 1
+      savageReroll: "cel.bind(d, reports.damageRoll[0].fields, d.total * 2 < d.dice * (d.die + 1) ? 5 : -1)"
+      keepInspiration: 1
+      passInspiration: 0
+      keepTemporary: 0
+      takeTemporary: 1
+      alertKeep: 1
+      alertSwap: -1
+      alertAccept: 1
+      alertRefuse: 0
+      aimTrue: 1
+      letMiss: 0
+      grabToo: 0
+      noGrab: 1
+      # Helps a friend who has failed, and spoils what an enemy has made.
+      fateKeep: 1
+      fateBoon: "cel.bind(r, reports.fateRoll[0].fields, friend(r.who) && !r.success ? 5 : -1)"
+      fateBane: "cel.bind(r, reports.fateRoll[0].fields, !friend(r.who) && r.success ? 5 : -1)"
+      blinkStep: -1
+      mergeShadows: -1
+      breathWeapon: "blast(shape, at, shape == 'line' ? 30 : 15, shape == 'line' ? 5 : reports.me[0].fields.takes, 45)"
+      useGiant: 5
+      holdGiant: 0
+      draconicFlight: -1
+      largeForm: "seen().size() > 0 && near(reports.me[0].fields.pos) <= 30 ? 1100 : -1"
+      endTrait: -1
+      stonecunning: -1
+      adrenalineRush: "foes().size() > 0 && near(reports.me[0].fields.pos) > reports.known[0].fields.reach + reports.me[0].fields.movement ? 1010 : -1"
+      cloudJaunt: -1
+      endure: 1
+      dropDown: 0

@@ -474,7 +474,7 @@ intents:
         contact: contact
         in: >-
           cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
-            s.size() == 0 ? [] : reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
+            s.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self
               && feetBetween(s[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key))
     effects:
       - each: work
@@ -497,13 +497,13 @@ intents:
           cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
             s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, inBounds(p) && !solid(p)
               && lineOfSight(reports.me[0].fields.pos, p)
-              && reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
+              && reports.contact.exists(c, c.key != reports.known[0].fields.self && feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
               && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
       target:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - call: takeBonus
@@ -539,7 +539,7 @@ intents:
         contact: contact
         in: &handAt >-
           reports.contact.filter(c, deed == 'interposing' ? c.key == reports.known[0].fields.self
-            : c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+            : c.key != reports.known[0].fields.self && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"

@@ -283,7 +283,7 @@ describe('the Life Domain', () => {
   it('divides 5 x level Hit Points among Bloodied creatures within 30 feet with Preserve Life, none past half', () => {
     // `c` has 5 of 140, and neither `b` nor `full` is Bloodied.
     const match = pair(3, {
-      a: { fields: { hp: 24 } }, b: { side: 'a', fields: { hp: 110, hpBase: 100 } },
+      a: { fields: { hp: 24 } }, b: { side: 'a', fields: { hp: 120, hpBase: 100 } },
       others: [{ id: 'c', at: [2, 1], side: 'a', fields: { hp: 5, hpBase: 100, hitDice: 40 } }, { id: 'full', at: [3, 2], side: 'a' }, { id: 'far', at: [20, 2], side: 'a', fields: { hp: 1 } }],
     });
     const max = (id: string) => value(match, id, 'hpMax') as number;
@@ -291,9 +291,10 @@ describe('the Life Domain', () => {
     expect(uses(match)).toBe(1);
     const names = [...new Set(offered(match, 'restoreLife').map((one) => one.target))].sort();
     expect(names).toEqual(['c']);
-    // `c` can take up to half its maximum, and the pool is 15.
+    // The pool is 15, and the Cleric isn't told how much of it `c` could take.
     const most = Math.max(...offered(match, 'restoreLife').map((one) => one.amount as number));
-    expect(most).toBe(Math.min(15, Math.floor(max('c') / 2) - 5));
+    expect(most).toBe(15);
+    expect(Math.floor(max('c') / 2) - 5).toBeGreaterThan(15);
     act(match, 'a', 'restoreLife', { target: 'c', amount: 10 });
     expect(fields(match, 'c').hp).toBe(15);
     act(match, 'a', 'restoreLife', { target: 'c', amount: 5 });
@@ -388,11 +389,23 @@ describe('Divine Intervention', () => {
     expect(uses(match, 'divineIntervention')).toBe(1);
   });
 
+  it('asks again when what it was casting is taken back, and costs nothing if nothing is cast', () => {
+    const match = rite(20, { entities: [big, great, swift, wish] });
+    act(match, 'a', 'clericIntervention');
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'takeBack');
+    expect(offers(match)).toEqual(expect.arrayContaining(['castWish', 'holdCasting']));
+    act(match, 'a', 'holdCasting');
+    expect([uses(match, 'divineIntervention'), fields(match, 'a').action]).toEqual([1, 1]);
+  });
+
   it('may choose Wish from level 20, and then returns only after 2d4 Long Rests', () => {
     expect(casts((() => { const m = rite(19); act(m, 'a', 'clericIntervention'); return m; })())).not.toContain('wish');
     const match = rite(20, { entities: [big, great, swift, wish, spell('rays', { form: 'attack', count: 1, range: 120 })], rolls: [1, 2, 15, 3, 3] });
     act(match, 'a', 'clericIntervention');
-    act(match, 'a', 'wishSpell', { spell: 'rays', target: 'b' });
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'wishSpell', { spell: 'rays' });
+    act(match, 'a', 'wishAt', { target: 'b' });
         expect(fields(match, 'a').interventionRests).toBe(3);
     const sleep = () => {
       rule(match, 'a', 'longRest');

@@ -25,7 +25,7 @@ export interface Shipped {
   ruleset: string;
   scenario: string;
   registry: Registry;
-  /** The ruleset's default behavior set, loaded apart from it. */
+  /** Every behavior set of the ruleset that needs no extension, the default first. */
   behaviors: Behaviors;
   loaded: Scenario;
 }
@@ -34,7 +34,7 @@ export interface Shipped {
 export function shipped(): Shipped[] {
   const out: Shipped[] = [];
   for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
-    const project = loadProject(join(RULESETS_DIR, ruleset), { behaviorSets: ['default'] });
+    const project = loadProject(join(RULESETS_DIR, ruleset));
     for (const [scenario, loaded] of Object.entries(project.scenarios)) {
       out.push({ ruleset, scenario, registry: project.registry, behaviors: project.behaviors, loaded });
     }

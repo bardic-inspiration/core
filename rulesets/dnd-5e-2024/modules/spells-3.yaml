@@ -347,7 +347,9 @@ reactions:
 
   # Mass Heal.
   - on: spell.aimed
-    doc: The pool is divided as its caster chooses, a creature at a time.
+    doc: >-
+      The pool is divided as its caster chooses, a creature at a time. What it gives beyond what the creature can regain is
+      lost, since the caster is not told how much that is. The first amount listed shares the pool among the Bloodied.
     when: "spell.healPool > 0"
     do:
       - let: { pool: spell.healPool, done: false, healed: "['']" }
@@ -360,8 +362,8 @@ reactions:
               who: caster
               about: "spell.id"
               options: >-
-                all.creature.filter(c, !c.dead && c.hp < c.hpMax && !(c.id in healed)
-                  && (c.side == caster.side || c.id == target.id) && caster.sees.exists(s, s.id == c.id)).map(c, c.id) + ['']
+                all.creature.filter(c, !c.dead && !(c.id in healed) && (c.id == target.id || feetBetween(caster.pos, caster.takes, c.pos, c.takes) <= spell.range)
+                  && caster.sees.exists(s, s.id == c.id)).map(c, c.id) + ['']
             as: { who: picked }
           - if: "who == ''"
             then:
@@ -370,15 +372,19 @@ reactions:
               - each: hurt
                 in: "all.creature.filter(c, c.id == who)"
                 do:
-                  - let: { most: "min(pool, hurt.hpMax - hurt.hp)" }
+                  - let:
+                      share: >-
+                        max(1, floorDiv(pool, max(1, all.creature.filter(c, !c.dead && !(c.id in healed) && c.side == caster.side && c.bloodied
+                          && caster.sees.exists(s, s.id == c.id)).size())))
+                  - let: { amounts: "([share, pool] + range(floorDiv(pool, 10)).map(i, 10 * (i + 1))).distinct()" }
                   - call: ask
                     with:
                       who: caster
                       about: "spell.id"
-                      options: "[string(most)] + range(floorDiv(most, 10)).map(i, string(10 * (i + 1))).filter(s, s != string(most))"
+                      options: "amounts.map(n, string(n))"
                     as: { given: picked }
                   - let:
-                      amount: "([most] + range(floorDiv(most, 10)).map(i, 10 * (i + 1))).filter(n, string(n) == given)[0]"
+                      amount: "amounts.filter(n, string(n) == given)[0]"
                   - call: healBySpell
                     with: { caster: caster, spell: spell, level: level, target: hurt, amount: amount }
                   - let: { pool: "pool - amount", healed: "healed + [hurt.id]" }
@@ -628,7 +634,7 @@ intents:
     doc: "Venomous Spew: one creature within 10 feet saves against the summoner's DC or is Poisoned."
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.spewer.size() > 0 ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.spewer.size() > 0 ? reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key) : []" }
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, there.pos, there.takes) <= 10)

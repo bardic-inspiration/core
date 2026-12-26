@@ -23,7 +23,7 @@ describe('extensions', () => {
     expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024', 'rally']);
     expect(registry.addresses.has('creature.rallies')).toBe(true);
     // The scores that make the AI use it are a behavior set of their own, laid over the default.
-    expect(unplaced(behaviorsFor(registry).sets)).toEqual(['default', 'rally']);
+    expect(unplaced(behaviorsFor(registry).sets)).toEqual(['default', 'feats', 'gear', 'rally', 'spells']);
     const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'worg-vs-scout');
     const used = [1, 2, 3, 4, 5, 6].some((seed) => {
       const { log, state } = play(registry, scenario, seed);

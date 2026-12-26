@@ -289,6 +289,22 @@ describe('considerations and helpers', () => {
     expect(scores(behaviors, 'hunter')).toEqual([3.5, 0.5, 0]);
   });
 
+  it('works a helper out again for each decision and each list of arguments, however often one asks for it', () => {
+    const behaviors = compileBehaviors(registry, set({
+      ...parts, behaviors: { hunter: { intents: { attack: 'twiceHurt(mark) + hurt(mark) + hurt(mark)', wait: "hurt('orc') + hurt('rat')" } } },
+    }));
+    const playing = match();
+    const hunter = behaviors.byName.get('hunter') as BehaviorSpec;
+    const before = playing.request();
+    // The same offer after the orc has been healed, scored by the same behavior: nothing is left over from before.
+    const reports = structuredClone(before.reports) as { contact: { key: string; fields: { health: number } }[] };
+    reports.contact.find((one) => one.key === 'orc')!.fields.health = 0.5;
+    const after = { ...before, reports } as unknown as SeatRequest;
+    expect(scoreRequest(hunter, before)).toEqual([3, 0, 0.75]);
+    expect(scoreRequest(hunter, after)).toEqual([2, 0, 0.5]);
+    expect(scoreRequest(hunter, before)).toEqual([3, 0, 0.75]);
+  });
+
   it('calls helpers from scores, weights, goals, chooseParam, other helpers and the request alone', () => {
     const behaviors = compileBehaviors(registry, set({
       ...parts,

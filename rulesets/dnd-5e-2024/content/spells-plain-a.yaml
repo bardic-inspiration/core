@@ -15,7 +15,7 @@ entries:
     fields: { classes: [bard, druid, ranger], name: Animal Friendship, level: 1, school: enchantment, form: save, range: 30, material: true, types: [beast], save: wis, applies: charmed, endsOn: [allyDamage], targetsPerLevel: 1, lasts: 86400 }
   animal-shapes:
     kind: spell
-    fields: { classes: [druid], name: Animal Shapes, level: 8, school: transmutation, form: special, range: 30, friendly: true, targets: 99, lasts: 86400 }
+    fields: { classes: [druid], name: Animal Shapes, willing: true, level: 8, school: transmutation, form: special, range: 30, friendly: true, targets: 99, lasts: 86400 }
   arcane-sword:
     kind: spell
     fields: { classes: [bard, wizard], name: Arcane Sword, level: 7, school: evocation, form: special, range: 90, material: true, component: true, dice: 4, die: 12, damageType: force, concentration: true, lasts: 60 }
@@ -69,7 +69,7 @@ entries:
     fields: { classes: [bard, cleric, druid, paladin, ranger], name: Cure Wounds, level: 1, school: abjuration, form: heal, reach: touch, dice: 2, die: 8, dicePerLevel: 2, addsModifier: true }
   darkvision:
     kind: spell
-    fields: { classes: [druid, ranger, sorcerer, wizard], name: Darkvision, level: 2, school: transmutation, form: bestow, reach: touch, material: true, grantsDarkvision: 150, lasts: 28800 }
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Darkvision, willing: true, level: 2, school: transmutation, form: bestow, reach: touch, material: true, grantsDarkvision: 150, lasts: 28800 }
   divination:
     kind: spell
     fields: { classes: [cleric, druid, wizard], name: Divination, level: 4, school: divination, form: special, reach: self, material: true, component: true, consumesComponent: true, ritual: true, fickle: true }
@@ -126,7 +126,7 @@ entries:
     fields: { classes: [cleric], name: Flame Strike, level: 5, school: evocation, form: area, shape: cylinder, size: 10, height: 40, range: 60, material: true, save: dex, dice: 5, die: 6, dicePerLevel: 1, damageType: fire, moreDice: 5, moreDie: 6, moreDicePerLevel: 1, moreType: radiant, half: true }
   fly:
     kind: spell
-    fields: { classes: [sorcerer, warlock, wizard], name: Fly, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsFly: 60, grantsHover: true, concentration: true, lasts: 600 }
+    fields: { classes: [sorcerer, warlock, wizard], name: Fly, willing: true, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsFly: 60, grantsHover: true, concentration: true, lasts: 600 }
   foresight:
     kind: spell
-    fields: { classes: [bard, druid, warlock, wizard], name: Foresight, level: 9, school: divination, form: bestow, reach: touch, material: true, castSeconds: 60, advantageOn: [attack, check, save, death], attackers: disadvantage, endsOnRecast: true, lasts: 28800 }
+    fields: { classes: [bard, druid, warlock, wizard], name: Foresight, willing: true, level: 9, school: divination, form: bestow, reach: touch, material: true, castSeconds: 60, advantageOn: [attack, check, save, death], attackers: disadvantage, endsOnRecast: true, lasts: 28800 }

@@ -625,7 +625,8 @@ when a param is named so. Scores, weights, inputs, `chooseParam`, goals and
 other helpers call it; the ruleset cannot. Each of these may also call the
 ruleset's [functions](#functions) that evidence scope may. A helper may not call
 itself, directly or through others, and may not take the name of a function
-expressions already have, the ruleset's included. A param or a `type` names no private kind, and a
+expressions already have, the ruleset's included. Within one decision, a helper is worked out once for
+each list of arguments. A param or a `type` names no private kind, and a
 param is not named `reports`, `recall`, `space`, `tables`, `all`, `game`,
 `seats`, `seat`, `self`, `viewer` or `cel`.
 

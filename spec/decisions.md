@@ -43,8 +43,6 @@ barbarian.
 - The mechanics compile and run under a variety of configurations in more
   rulesets than the 5e one (`INV-1`), including at least one non-tactical
   ruleset (such as seven-card stud, hold 'em, or gin rummy).
-- The rulesets it is measured on, 5e and hold 'em, [tell what others
-  did](../docs/format.md#patterns).
 - **Property tests**, on the [measures](../docs/decisions.md#measuring), over
   seeds 1 to 40 of each fixture, deterministic like every recorded match:
   - **Probability response:** under `weighted` selection, a strictly

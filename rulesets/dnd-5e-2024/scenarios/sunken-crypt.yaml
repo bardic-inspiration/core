@@ -5,11 +5,13 @@ scenario: { id: sunken-crypt, title: The sunken crypt }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 seats:
-  brakka: { behavior: hunter }
+  brakka: { behavior: reckless }
   oda: { behavior: medic }
   pim: { behavior: skirmisher }
   ilvane: { behavior: artillery }
-  dead: { behavior: packHunter }
+  dead: { behavior: hunter }
+  ghouls: { behavior: packHunter }
+  husk: { behavior: mindless }
   archers: { behavior: sniper }
   referee: { referee: true }
 
@@ -22,12 +24,12 @@ entities:
   - { id: ilvane, from: hero-wizard, fields: { seat: ilvane, side: adventurers, pos: [0, 5, 1] } }
 
   - { id: mummy, from: mummy, fields: { seat: dead, side: undead, pos: [9, 4, 1] } }
-  - { id: ghast, from: ghast, fields: { seat: dead, side: undead, pos: [8, 2, 1] } }
-  - { id: ghoul, from: ghoul, fields: { seat: dead, side: undead, pos: [8, 7, 1] } }
+  - { id: ghast, from: ghast, fields: { seat: ghouls, side: undead, pos: [8, 2, 1] } }
+  - { id: ghoul, from: ghoul, fields: { seat: ghouls, side: undead, pos: [8, 7, 1] } }
   - { id: skeleton-a, from: skeleton, fields: { seat: archers, side: undead, pos: [12, 2, 3] } }
   - { id: skeleton-b, from: skeleton, fields: { seat: archers, side: undead, pos: [12, 6, 3] } }
   - { id: specter, from: specter, fields: { seat: dead, side: undead, pos: [10, 8, 1] } }
-  - { id: zombie, from: zombie, fields: { seat: dead, side: undead, pos: [7, 5, 1] } }
+  - { id: zombie, from: zombie, fields: { seat: husk, side: undead, pos: [7, 5, 1] } }
 
 end:
   - when: game.truce

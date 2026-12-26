@@ -173,7 +173,7 @@ intents:
         contact: contact
         in: >-
           reports.me[0].fields.able && reports.oaths.size() > 0
-            ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key) : []
+            ? reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key) : []
     gate: "!reports.me[0].fields.crowded"
     effects:
       - set: { actor.sworn: "targets(target)" }

@@ -1461,7 +1461,7 @@ intents:
         in: >-
           reports.contact.filter(c, (c.key == reports.known[0].fields.self
               || (reports.gear.exists(g, g.key == item && g.fields.administer) && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))
-            && (!reports.gear.exists(g, g.key == item && g.fields.stabilizes) || (c.fields.hp == 0 && !c.fields.stable))).map(c, c.key)
+            && (!reports.gear.exists(g, g.key == item && g.fields.stabilizes) || (c.fields.down && !c.fields.stable))).map(c, c.key)
     gate: >-
       !reports.me[0].fields.crowded && !reports.me[0].fields.handless &&
       cel.bind(me, reports.me[0].fields,

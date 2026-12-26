@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
-import { readYaml } from '../src/load.ts';
+import { readContent, readYaml } from '../src/load.ts';
 import { loadScenario, choose, read as readState, rollSaves } from './helpers.ts';
 import { fields, registry, rule, signals, table, value, type Who } from './dnd-table.ts';
 import { act as cast, at, used } from './dnd-spells-4.ts';
@@ -1071,6 +1071,15 @@ describe('a grapple that does more', () => {
     expect(before - hp(match, 'b')).toBe(6);
   });
 
+  it('takes no hold of one that its blow sends down a cliff, out of its reach', () => {
+    const cliff = { legend: { c: { terrain: 'rock', levels: 4 }, f: {} }, rows: [Array(5).fill('ccccffffff')], levels: 8 };
+    const match = battle([{ id: 'a', from: 'bugbear-warrior', at: [3, 2, 4] }, { id: 'b', from: 'guard', at: [4, 2, 3], fields: { fallsAtZero: true, spiderClimb: true, hold: 'climbing', hp: 1 } }], { space: cliff, initiative: [20, 1], rolls: [19, 1, 1] });
+    act(match, 'a', 'useAttack', { attack: 'bugbear-grab', target: 'b' });
+    act(match, 'a', 'finishOff');
+    expect([hp(match, 'b'), fields(match, 'b').pos.z]).toEqual([0, 0]);
+    expect(value(match, 'b', "effects.exists(e, e.condition == 'grappled')")).toBe(false);
+  });
+
   it('costs a Bugbear no extra movement to drag who it holds, and gives its Hammer Advantage', () => {
     const match = beside('bugbear-warrior', 'guard', [15, 1, 1, 10, 11, 1]);
     act(match, 'a', 'useAttack', { attack: 'bugbear-grab', target: 'b' });
@@ -1291,5 +1300,14 @@ describe('the speeds, immunities, senses and damage of each stat block', () => {
       const got = `${dice ? `${dice}d${own.die}` : ''}${flat ? (flat > 0 ? '+' : '') + flat : ''} ${own.damageType}${own.moreDice ? ` + ${own.moreDice}d${own.moreDie ?? 6} ${own.moreType}` : ''}`;
       expect([attack, got]).toEqual([attack, damage]);
     }
+  });
+});
+
+describe('the stat blocks of the catalogue', () => {
+  it('each have actions and Legendary Actions of their own, and no other block\'s', () => {
+    const holders = new Map<string, string[]>();
+    for (const [id, one] of readContent(registry, 'dnd-5e-2024').entries as unknown as Map<string, { kind: string; fields: Record<string, any> }>) if (one.kind === 'statBlock') for (const part of [...(one.fields.auras ?? []), ...(one.fields.legendary ?? [])]) holders.set(part, [...(holders.get(part) ?? []), id]);
+    expect(holders.size).toBeGreaterThan(20);
+    expect([...holders].filter(([, of]) => of.length > 1)).toEqual([]);
   });
 });

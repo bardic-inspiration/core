@@ -539,7 +539,7 @@ describe('a casting, its reactions and its targets', () => {
     const match = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { castsAs: 3 } }, { id: 'b', at: [4, 2], fields: { hp: 1 } }, { id: 'c', at: [5, 2] }],
       { entities: [spell('s', { form: 'attack', count: 2, dice: 1 })], rolls: [15, 3] });
     act(match, 'a', 'cast', { spell: 's', slot: 1, target: 'b' });
-    expect((match.experience('a').reports.contact as { key: string; fields: { hp: number } }[]).find((one) => one.key === 'b')!.fields.hp).toBe(0);
+    expect((match.experience('a').reports.contact as { key: string; fields: { down: boolean } }[]).find((one) => one.key === 'b')!.fields.down).toBe(true);
   });
 
   it('deals two damage types as one blow to a creature it drops', () => {

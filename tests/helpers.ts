@@ -167,8 +167,40 @@ export function rollSaves(match: Match) {
   }
 }
 
+/** The 5e intents that ask for a place once they are chosen, and what a test calls that place. */
+const PLACED: Record<string, 'at' | 'to'> = {
+  castWall: 'at', castStep: 'to', castDoor: 'to', castDispelArea: 'at', castStorm: 'at', castSummon: 'to', callFamiliar: 'to', recallFamiliar: 'to',
+  monsterTeleport: 'to', blinkStep: 'to', cloudJaunt: 'to', moveEye: 'to', moveLights: 'to', moveHand: 'to', throwGlobe: 'to', tendPlants: 'at', wishPlace: 'at',
+};
+
+/** Points at a cell of the space, `up` feet above it, in answer to a 5e `placeAt`. */
+export function placeAt(match: Match, seat: string, cell: { x: number; y: number; z: number }, up = 0): void {
+  const decision = match.advance();
+  const z = cell.z + up / 5;
+  const index = decision?.seat !== seat ? -1 : decision.options.findIndex((option) => {
+    const at = option.params.at as { x: number; y: number; z: number };
+    return option.intent === 'placeAt' && at.x === cell.x && at.y === cell.y && at.z <= z && z <= at.z + option.ranges!.up.max / 5;
+  });
+  if (index < 0) throw new Error(`${seat} cannot place it at ${JSON.stringify(cell)}, ${up} feet up; legal: ${JSON.stringify(decision?.options)}`);
+  match.submit(index, { up: 5 * (z - (decision!.options[index].params.at as { z: number }).z) });
+}
+
 /** Advances to the next decision and takes the first option matching `want`; fails if none does. */
 export function choose(match: Match, seat: string, intent: string, want: Record<string, unknown> = {}): void {
+  // What is asked in two steps is chosen in both.
+  const place = PLACED[intent];
+  if (place && place in want) {
+    const { [place]: cell, up, ...rest } = want;
+    choose(match, seat, intent, rest);
+    match.advance();
+    return placeAt(match, seat, cell as { x: number; y: number; z: number }, up as number | undefined);
+  }
+  if (intent === 'readySpell' && 'trigger' in want) {
+    const { slot, pool, trigger, ...rest } = want;
+    choose(match, seat, intent, rest);
+    match.advance();
+    return choose(match, seat, 'readyAt', { trigger, ...(slot === undefined ? {} : { slot }), ...(pool === undefined ? {} : { pool }) });
+  }
   // A 5e creature asked to make a saving throw rolls it, unless the test is about that choice.
   if (intent !== 'rollSave' && intent !== 'failSave') rollSaves(match);
   const decision = match.advance();
