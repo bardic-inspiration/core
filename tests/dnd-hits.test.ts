@@ -248,6 +248,28 @@ describe('a melee spell attack of a spell’s own', () => {
   });
 });
 
+describe('Disciplined Survivor on a Death Saving Throw', () => {
+  const dying = (level: number, rolls: number[]) => {
+    const match = table([
+      { id: 'b', side: 'blue', at: [6, 2] },
+      { id: 'a', side: 'red', at: [1, 2], has: 'unconscious', fields: { classOrder: ['monk'], monkLevel: level, monkPath: 'openHand', hitDice: level, hpBase: 60, hp: 0, statedAc: 0 } },
+    ], { initiative: [20, 1, 1], rolls });
+    // Uncanny Metabolism, which it lets pass.
+    act(match, 'a', 'holdReaction');
+    passTurn(match, 'b');
+    return match;
+  };
+  it('rolls a failure again for a Focus Point', () => {
+    const match = dying(14, [3, 12]);
+    act(match, 'a', 'monkYes');
+    expect([fields(match, 'a').successes, fields(match, 'a').failures, fields(match, 'a').usesSpent.focus]).toEqual([1, 0, 1]);
+  });
+  it('adds its Proficiency Bonus, as to any saving throw', () => {
+    expect(fields(dying(14, [5]), 'a').successes).toBe(1);
+    expect(fields(dying(13, [5]), 'a').failures).toBe(1);
+  });
+});
+
 describe('a creature held still', () => {
   it('has no movement to use, and has it back that turn if it gets free', () => {
     const match = table([{ id: 'a', side: 'red', at: [3, 2], has: 'grappled', by: 'b' }, { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [20] });

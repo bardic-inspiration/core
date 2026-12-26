@@ -413,6 +413,26 @@ reactions:
             with: { who: attacker }
 
   # ---- Disciplined Survivor ----
+  - on: d20.prepare
+    doc: A Death Saving Throw is a saving throw, and it is proficient in all of them.
+    when: "test == 'death' && roller.monkLevel >= 14"
+    do:
+      - let: { bonus: "bonus + roller.pb" }
+  - on: d20.rolled
+    doc: A Death Saving Throw that fails may be rolled again too, and the new roll stands.
+    when: "test == 'death' && roller.monkLevel >= 14 && focusLeft(roller) > 0 && !passes(test, mode, first, second, bonus, dc)"
+    do:
+      - prompt: { agent: roller, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFocus
+            with: { who: roller, points: 1 }
+          - roll: { as: again, d: 20 }
+          - if: "mode == 0 || first <= second"
+            then:
+              - let: { first: again }
+            else:
+              - let: { second: again }
   - on: save.failing
     when: "!saved && !again && total != 0 && creature.monkLevel >= 14 && !creature.rerolledSave && focusLeft(creature) > 0"
     do:
