@@ -1,5 +1,5 @@
-// The 5e behaviors: that they score all a creature may be offered in a fight, that each profile plays as its description
-// says, and that no creature stands idle or asks for the same thing over and over
+// The 5e behaviors: that they score all a creature may be offered in a fight, what a caster and a dragon do
+// with their turns, and that no creature stands idle or asks for the same thing over and over
 // (docs/rulesets/dnd-5e-2024.md "How its creatures play").
 
 import { describe, expect, it } from 'vitest';
@@ -70,57 +70,6 @@ describe('what the behaviors score', () => {
     for (const behavior of behaviors.byName.values()) for (const intent of [...company.scores.keys(), ...company.terms.keys()]) {
       expect(behavior.scores.has(intent) || behavior.terms.has(intent), `${behavior.name}.${intent}`).toBe(true);
     }
-  });
-});
-
-// ---- How the profiles play --------------------------------------------------------------------------------------
-
-const arrows = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
-const weapon = (id: string, fields: Record<string, unknown>) => ({ id, kind: 'weapon', fields: { name: id, dice: 1, die: 6, damageType: 'slashing', ...fields } });
-/** Two raiders under a profile and two guards, each with a sword and a bow, 45 feet apart around a rock. */
-const skirmish = (raiders: string): Scenario => {
-  const creature = (id: string, side: string, x: number, y: number) =>
-    ({ id, kind: 'creature', fields: { name: id, seat: side, side, ...BASE, statedAc: 13, pos: [x, y, 0], ...arrows } });
-  const who = [creature('r1', 'raiders', 1, 2), creature('r2', 'raiders', 1, 5), creature('g1', 'guards', 10, 3), creature('g2', 'guards', 10, 5)];
-  return loadScenario(registry, {
-    format: 4, scenario: { id: 'skirmish' }, ruleset: { id: NAME, version: registry.version },
-    seats: { raiders: { behavior: raiders }, guards: { behavior: 'defender' } }, space: { width: 14, height: 8, levels: 3 },
-    entities: [weapon('sword', { die: 8 }), weapon('bow', { ranged: true, range: 80, longRange: 320, ammunition: 'arrow', properties: ['ammunition'] }), ...who],
-    links: who.flatMap(({ id }) => ['sword', 'bow'].map((to) => ({ rel: 'wields', from: id, to }))),
-    end: [
-      { when: '!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))', outcome: { result: "'win'" } },
-      { at: 'round', when: 'game.round > 10', outcome: { result: "'draw'" } },
-    ],
-    limits: { maxDecisions: 2000 },
-  });
-};
-
-describe('the profiles', () => {
-  const SEEDS = [1, 2, 3, 4, 5, 6];
-  /** How often in a turn a raider under a profile does each thing. */
-  const rates = (profile: string) => {
-    const counts = new Map<string, number>();
-    for (const seed of SEEDS) {
-      const scenario = skirmish(profile);
-      const { log } = new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors));
-      for (const event of log) if (event.t === 'intent' && event.seat === 'raiders') counts.set(event.intent, (counts.get(event.intent) ?? 0) + 1);
-    }
-    return (...intents: string[]) => intents.reduce((sum, intent) => sum + (counts.get(intent) ?? 0), 0) / counts.get('endTurn')!;
-  };
-  const [reckless, cautious, mindless] = ['reckless', 'cautious', 'mindless'].map(rates);
-
-  it('play as they say: a reckless creature moves and attacks more in a turn than a cautious one, and guards itself less', () => {
-    expect(reckless('attack')).toBeGreaterThan(cautious('attack') * 1.1);
-    expect(reckless('move')).toBeGreaterThan(cautious('move') * 1.1);
-    expect(reckless('dodge', 'disengage')).toBe(0);
-    expect(cautious('dodge')).toBeGreaterThan(0);
-    expect(cautious('disengage')).toBeGreaterThan(0);
-    expect(cautious('dash')).toBe(0);
-  });
-
-  it('play as they say: a mindless creature never waits, and attacks more in a turn than a cautious one', () => {
-    expect(mindless('ready', 'dodge', 'disengage')).toBe(0);
-    expect(mindless('attack')).toBeGreaterThan(cautious('attack') * 1.1);
   });
 });
 

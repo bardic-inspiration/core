@@ -741,18 +741,24 @@ behaviors:
   reckless:
     extends: hunter
     doc: >-
-      Charges. It goes straight for the nearest enemy, through the reach of others, and never keeps back: in a turn it takes
-      more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
+      Charges. It goes straight for the nearest enemy, through the reach of others, and Dashes on rather than stop to shoot or
+      throw. In a turn it takes more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
     intents:
+      # Every step nearer comes before the action, and so does the Dash when those run out.
+      move: "cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
+      dash: >-
+        cel.bind(me, reports.me[0].fields,
+          me.movement <= 0 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 1000 : -1)
       dodge: -1
 
   mindless:
-    extends: reckless
+    extends: hunter
     doc: >-
       Walks at whatever is nearest and hits it. It doesn't pick out the wounded or the spellcaster, and it never waits: in a turn it
       attacks more often than a cautious one, and it never Readies, Dodges or Disengages.
     intents:
       ready: -1
+      dodge: -1
       attack: "80 + floorDiv(blow(weapon), 4)"
       useAttack: 90
 
