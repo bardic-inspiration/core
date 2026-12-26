@@ -65,7 +65,6 @@ const documents = Object.values(readProject(`rulesets/${NAME}`).content) as Reco
 const idsOfKind = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const EXTRA = Object.fromEntries([
   ...[6, 7, 8, 9].map((level) => [`arcane-${level}`, level] as const),
-  ['hex', 1] as const,
 ].map(([id, level]) => [id, { kind: 'spell', fields: spell(id, { level }).fields }]));
 const everything = {
   format: 4, content: { id: 'warlock-tests', version: registry.version, title: 'Warlock tests' }, ruleset: { id: NAME, version: registry.version },
@@ -212,8 +211,9 @@ describe('an at-will invocation', () => {
   });
 
   it('takes the most on the die of False Life for Fiendish Vigor', () => {
-    const vigor = spell('false-life', { form: 'temporary', reach: 'self', dice: 2, die: 4, flat: 4 });
-    const match = duel(5, ['fiendishVigor'], [1, 1], { more: { entities: [vigor] } });
+    const { kind, fields: shipped } = content.entries.get('false-life')!;
+    const vigor = { id: 'false-life', kind, fields: { ...shipped } };
+    const match = duel(5, ['fiendishVigor'], [1, 1], { a: { fields: { noMaterial: true } }, more: { entities: [vigor] } });
     act(match, 'a', 'cast', { spell: 'false-life' });
     expect(fields(match, 'a').tempHp).toBe(12);
   });
@@ -682,7 +682,7 @@ describe('changing what a Warlock knows on a level', () => {
   });
 
   it('replaces an arcanum with another of its level', () => {
-    const match = made(12, [warlock, ['quickSage'], ...Array.from({ length: 10 }, (): Pick => ['quickFiend']), warlock, ['warlockPick', { pick: 'eyebite' }], ['warlockPick', { pick: 'create-undead' }]]);
+    const match = made(12, [warlock, ['quickSage'], ...Array.from({ length: 10 }, (): Pick => ['quickFiend']), warlock, ['warlockPick', { pick: 'circle-of-death' }], ['warlockPick', { pick: 'create-undead' }]]);
     expect(hero(match).arcana).toEqual(['create-undead']);
   });
 

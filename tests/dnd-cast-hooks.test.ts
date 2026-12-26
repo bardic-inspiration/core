@@ -3,10 +3,16 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match, Registry } from '../src/index.ts';
+import { readContent } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
 import { choose, rollSaves } from './helpers.ts';
 import { fields, inflict, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
+/** A spell as content ships it. */
+const shipped = (id: string) => {
+  const { kind, fields } = readContent(registry, 'dnd-5e-2024').entries.get(id)!;
+  return { id, kind, fields: { ...fields } };
+};
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', ...more } });
 const is = (name: string) => `'${name}' in self.tags`;
@@ -482,7 +488,7 @@ describe('an Eldritch Invocation', () => {
   });
 
   it('knows its own casting, so Fiendish Vigor has the most on the die', () => {
-    const match = duel('vigor', [], { a: lists, entities: [spell('false-life', { form: 'temporary', reach: 'self', dice: 2, die: 4, flat: 4 })], rolls: [1, 1] });
+    const match = duel('vigor', [], { a: { ...lists, fields: { ...lists.fields, noMaterial: true } }, entities: [shipped('false-life')], rolls: [1, 1] });
     act(match, 'a', 'cast', { spell: 'false-life' });
     expect([fields(match, 'a').tempHp, fields(match, 'a').vigor]).toEqual([12, false]);
   });
