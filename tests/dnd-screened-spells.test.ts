@@ -227,6 +227,40 @@ describe('Telekinesis on a thing', () => {
   });
 });
 
+describe('force between a creature and what comes at it', () => {
+  /** `c` raises a wall of force across the row, between `a` or `m` and `b`, or doesn't. */
+  const parted = (walled: boolean, first: Who, then: (match: Match) => void, more: More = {}) => {
+    const match = field([mage('c', [1, 8], 'red', ['wall-of-force']), first, { id: 'b', side: 'blue', at: [9, 4], fields: { hitDice: 60 } }], { initiative: [20, 5, 1], rolls: ones, space: WIDE, ...more });
+    if (walled) {
+      act(match, 'c', 'castWall', { spell: 'wall-of-force', at: cell(8, 4), up: 0 }, false);
+      act(match, 'c', 'runWall', { run: 'south', side: 1 });
+    }
+    end(match, 'c');
+    then(match);
+    return match;
+  };
+  it('stops a monster’s breath', () => {
+    expect(both((walled) => hurts(parted(walled, { id: 'm', side: 'red', at: [6, 4], fields: { statBlock: ['gold-dragon-wyrmling-stats'] } }, (m) => {
+      rollSaves(m);
+      act(m, 'm', 'monsterBreathe', m.request().options.find((o) => o.intent === 'monsterBreathe' && o.params.deed === 'gold-fire-breath' && o.params.mark === 'b')!.params as Record<string, unknown>);
+    }, { blocks: [{ from: 'gold-dragon-wyrmling-stats' }] })))).toEqual([true, false]);
+  });
+
+  it('stops a monster’s action on all about it', () => {
+    const roar = { id: 'roar', kind: 'monsterAura', fields: { name: 'Roar', at: 'action', radius: 30, save: 'wis', dc: 16, dice: 1, die: 6, damageType: 'psychic' } };
+    const block = { id: 'roarer', kind: 'statBlock', fields: { name: 'Roarer', creatureType: 'beast', size: 'medium', cr: '1', hitDice: 4, ac: 12, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 10 }, auras: ['roar'] } };
+    expect(both((walled) => hurts(parted(walled, { id: 'm', side: 'red', at: [6, 4], fields: { statBlock: ['roarer'] } }, (m) => act(m, 'm', 'monsterBurst', { deed: 'roar' }),
+      { blocks: [roar, block] })))).toEqual([true, false]);
+  });
+
+  it('stops a creature that Telekinesis pulls', () => {
+    expect(both((walled) => fields(parted(walled, mage('a', [12, 7], 'red', ['telekinesis']), (m) => {
+      act(m, 'a', 'cast', { spell: 'telekinesis', slot: 5, target: 'b' }, false);
+      act(m, 'a', 'heave', { dx: -4, dy: 0, dz: 0 });
+    }), 'b').pos)).toEqual([cell(5, 4), cell(9, 4)]);
+  });
+});
+
 describe('a form that a spell gave', () => {
   /** `c`, an ally, is a wolf. */
   const wolf = (then: (match: Match) => void, more: Partial<Who> = {}) => {

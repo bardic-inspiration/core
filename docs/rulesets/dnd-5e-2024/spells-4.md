@@ -36,6 +36,9 @@ for what destroys the outermost layer of a Prismatic Wall.
 - Shillelagh's damage is always Force.
 - Rope Trick's space is on the Ethereal Plane, so Truesight sees into it.
 - A wall of Prismatic Wall sheds its light on the ground within 40 squares of its middle.
+- A Prismatic Wall stops a spell, a magic ranged attack or a plain one while its indigo, orange or red layer stands. A shot
+  is magic by its weapon or its piece of ammunition. A creature its caster lets pass still can't cast through it.
+- A creature may teleport out of a Resilient Sphere.
 - Phantom Steed's saddle and bridle are not items.
 
 ## Otherworldly Steed
