@@ -33,7 +33,6 @@ kinds:
       dispelsGloom: { type: bool, default: false, public: true, doc: It ends the Darkness of spells in its area. }
       shovesObjects: { type: int, default: 0, public: true, doc: Feet it pushes the objects wholly in its area. }
       atOnce: { type: int, default: 0, public: true, doc: "How many castings of it may be active at once, or 0 for any number." }
-      strikesWith: { type: bool, default: false, public: true, doc: Its caster makes one attack with a weapon using its spellcasting ability. }
       drains: { type: bool, default: false, public: true, doc: Its caster regains half the damage it deals. }
       bond: { type: bool, default: false, public: true, doc: Its caster takes what the creature takes. }
       breathesWater: { type: bool, default: false, public: true }

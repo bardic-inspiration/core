@@ -111,7 +111,7 @@ procedures:
     params: { work: ongoing }
     do:
       - set: { work.stormTurn: "work.stormTurn + 1" }
-      - let: { spell: work.spell, caster: work.caster, turn: work.stormTurn }
+      - let: { spell: work.spell, slotLevel: work.level, caster: work.caster, turn: work.stormTurn }
       - let: { below: "all.creature.filter(c, !c.defeated && under(work, c.pos))" }
       - if: "turn == 2"
         then:
@@ -120,7 +120,7 @@ procedures:
             in: below
             do:
               - call: rollSpell
-                with: { caster: caster, spell: spell, level: work.level, n: 4, die: 6, damageType: "'acid'", heals: false }
+                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
                 as: { acid: total }
               - call: harm
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
@@ -128,7 +128,7 @@ procedures:
             in: "all.thing.filter(t, t.id in things)"
             do:
               - call: rollSpell
-                with: { caster: caster, spell: spell, level: work.level, n: 4, die: 6, damageType: "'acid'", heals: false }
+                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
                 as: { melt: total }
               - call: harmThing
                 with: { thing: thing, amount: melt, damageType: "'acid'" }
@@ -156,7 +156,7 @@ procedures:
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
                   - call: rollSpell
-                    with: { caster: caster, spell: spell, level: work.level, n: 10, die: 6, damageType: "'lightning'", heals: false }
+                    with: { caster: caster, spell: spell, level: slotLevel, n: 10, die: 6, damageType: "'lightning'", heals: false }
                     as: { bolt: total }
                   - call: harm
                     with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
@@ -166,7 +166,7 @@ procedures:
             in: below
             do:
               - call: rollSpell
-                with: { caster: caster, spell: spell, level: work.level, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
+                with: { caster: caster, spell: spell, level: slotLevel, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
                 as: { hail: total }
               - call: harm
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
@@ -180,7 +180,7 @@ procedures:
             in: below
             do:
               - call: rollSpell
-                with: { caster: caster, spell: spell, level: work.level, n: 1, die: 6, damageType: "'cold'", heals: false }
+                with: { caster: caster, spell: spell, level: slotLevel, n: 1, die: 6, damageType: "'cold'", heals: false }
                 as: { chill: total }
               - call: harm
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
@@ -201,6 +201,7 @@ procedures:
     doc: The wall of water moves 50 feet out, striking once each creature in it or in its way, then drops.
     params: { work: ongoing }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
       - let: { from: work.front }
       - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height)).map(c, c.id)" }
@@ -230,7 +231,7 @@ procedures:
           - if: "!saved"
             then:
               - call: rollSpell
-                with: { caster: caster, spell: work.spell, level: work.level, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
+                with: { caster: caster, spell: wielded, level: slotLevel, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
                 as: { crush: total }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
@@ -651,6 +652,7 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
             do:
+              - let: { wielded: work.spell, slotLevel: work.level }
               - set:
                   work.origin: actor.pos
                   work.aim: actor.pos
@@ -666,8 +668,8 @@ intents:
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { saved: saved }
                   - call: rollSpell
-                  with: { caster: actor, spell: work.spell, level: work.level, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
-                  as: { crash: total }
+                    with: { caster: actor, spell: wielded, level: slotLevel, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
+                    as: { crash: total }
                   - call: harm
                     with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
               - call: soak

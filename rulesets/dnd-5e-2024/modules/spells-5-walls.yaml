@@ -67,6 +67,7 @@ reactions:
           all.ongoing.filter(w, w.frigid.size() > 0 && !(creature.id in w.hit)
             && spaceAt(creature.pos, creature.takes).exists(p, p in w.frigid))
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { by: work.caster, chills: "work.spell.chills + max(0, work.level - work.spell.level)" }
           - set: { work.hit: "work.hit + [creature.id]" }
           - set: { game.saveMagic: true, game.saveBy: by.id }
@@ -74,7 +75,7 @@ reactions:
             with: { creature: creature, ability: "'con'", dc: work.spellDc }
             as: { saved: saved }
           - call: rollSpell
-            with: { caster: by, spell: work.spell, level: work.level, n: chills, die: 6, damageType: "'cold'", heals: false }
+            with: { caster: by, spell: wielded, level: slotLevel, n: chills, die: 6, damageType: "'cold'", heals: false }
             as: { cold: total }
           - call: harm
             with: { by: by, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }

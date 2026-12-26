@@ -1449,6 +1449,12 @@ signals:
       (`weapon` ''). A reaction may change what the attack uses and deals. A `die` of 0 is the weapon's own, and no
       `dice` for an Unarmed Strike is its flat 1. `mastery` is the property this attack uses, if the attacker can use the
       weapon's.
+  weapon.gripped:
+    params: { attacker: creature, target: creature, weapon: string }
+    returns: { ability: ability }
+    doc: >-
+      The same attack, once what it uses is settled, if that is not Strength. A reaction that wants Strength may give the
+      attacker the choice.
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -2458,6 +2464,12 @@ procedures:
             with: { attacker: attacker, target: target, weapon: "''", ability: ability, toHit: "0", damageBonus: "0", dice: "0", die: "0", damageType: kind, mastery: "'none'" }
             as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
           - let: { ability: a, swing: t, boost: d, n: c, die: f, kind: k }
+      - if: "ability != 'str'"
+        then:
+          - emit: weapon.gripped
+            with: { attacker: attacker, target: target, weapon: "''", ability: ability }
+            as: { gripped: ability }
+          - let: { ability: gripped }
       - let: { rolled: 1 }
       - call: rollAttack
         with:
@@ -3291,6 +3303,12 @@ procedures:
             with: { attacker: attacker, target: target, weapon: weapon.id, ability: ability, toHit: "0", damageBonus: "0", dice: count, die: "0", damageType: kind, mastery: mastery }
             as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType, m: mastery }
           - let: { ability: a, swing: t, boost: d, count: c, sides: f, kind: k, mastery: m, modifier: "attacker.mod[a]" }
+      - if: "ability != 'str'"
+        then:
+          - emit: weapon.gripped
+            with: { attacker: attacker, target: target, weapon: weapon.id, ability: ability }
+            as: { gripped: ability }
+          - let: { ability: gripped, modifier: "attacker.mod[gripped]" }
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }

@@ -415,7 +415,7 @@ reactions:
     do:
       - let:
           pool: "dice + moreDice"
-          faces: "dice.map(d, die) + moreDice.map(d, moreDie)"
+          faces: "dice.map(d, sides) + moreDice.map(d, moreSides)"
           first: dice.size()
       - observe:
           to: caster

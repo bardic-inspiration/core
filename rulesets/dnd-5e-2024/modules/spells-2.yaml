@@ -770,6 +770,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound' && w.caster == actor)"
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == actor.plane && feetBetween(work.aim, 1, c.pos, c.takes) <= 5)" }
           - if: "near.size() > 0"
             then:
@@ -782,7 +783,7 @@ reactions:
                   - if: "!dodged"
                     then:
                       - call: rollSpell
-                        with: { caster: actor, spell: work.spell, level: work.level, n: 4, die: 8, damageType: "'force'", heals: false }
+                        with: { caster: actor, spell: wielded, level: slotLevel, n: 4, die: 8, damageType: "'force'", heals: false }
                         as: { bite: total }
                       - call: harm
                         with: { by: actor, target: prey, amount: bite, damageType: "'force'" }
@@ -2107,6 +2108,7 @@ intents:
               - each: work
                 in: blade.upheldBy
                 do:
+                  - let: { wielded: work.spell, slotLevel: work.level }
                   - call: takeNumbers
                     with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
                     as: { was: was, had: had }
@@ -2122,7 +2124,7 @@ intents:
                       - if: landed
                         then:
                           - call: rollSpell
-                            with: { caster: actor, spell: work.spell, level: work.level, n: "dice * (keen ? 2 : 1)", die: 6, damageType: "'fire'", heals: false }
+                            with: { caster: actor, spell: wielded, level: slotLevel, n: "dice * (keen ? 2 : 1)", die: 6, damageType: "'fire'", heals: false }
                             as: { flames: total }
                           - call: openBlow
                             with: { target: foe }

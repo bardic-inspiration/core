@@ -329,7 +329,7 @@ reactions:
           - set: { caster.overchannel: "chose ? 'on' : 'off'" }
       - if: "caster.overchannel == 'on'"
         then:
-          - let: { dice: "dice.map(d, die)", moreDice: "moreDice.map(d, moreDie)" }
+          - let: { dice: "dice.map(d, sides)", moreDice: "moreDice.map(d, moreSides)" }
 
   - on: spell.rolled
     doc: Empowered Evocation. The Intelligence modifier, to one damage roll of a casting.

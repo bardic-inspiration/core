@@ -324,14 +324,15 @@ intents:
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'geas') && game.time - e.punishedAt >= 86400)"
         do:
           - set: { mark.punishedAt: game.time }
+          - let: { sworn: mark.source }
           - each: geas
             in: mark.gives
             do:
               - call: rollSpell
-                with: { caster: mark.source, spell: geas, level: geas.level, n: 5, die: 10, damageType: "'psychic'", heals: false }
+                with: { caster: sworn, spell: geas, level: geas.level, n: 5, die: 10, damageType: "'psychic'", heals: false }
                 as: { hurtBy: total }
               - call: harm
-                with: { by: mark.source, target: actor, amount: hurtBy, damageType: "'psychic'" }
+                with: { by: sworn, target: actor, amount: hurtBy, damageType: "'psychic'" }
 
   suggestionDone:
     doc: "Ruled by the GM. One that has done what was suggested to it is free of the Suggestion."

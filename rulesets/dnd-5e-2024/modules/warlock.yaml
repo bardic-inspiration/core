@@ -338,7 +338,7 @@ reactions:
     doc: Fiendish Vigor takes the most its dice could.
     when: "caster.lendVia == 'fiendishVigor'"
     do:
-      - let: { dice: "dice.map(d, die)", moreDice: "moreDice.map(d, moreDie)" }
+      - let: { dice: "dice.map(d, sides)", moreDice: "moreDice.map(d, moreSides)" }
 
   - on: spell.rolled
     doc: Agonizing Blast.

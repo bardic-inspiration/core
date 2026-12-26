@@ -667,6 +667,7 @@ kinds:
       damageTypes: { type: list<damageType>, default: [], public: true, doc: The caster chooses one of these in place of `damageType`. }
       moreDice: { type: int, default: 0, public: true, doc: "Dice of a second damage type, dealt with the first." }
       moreDie: { type: int, default: 6, public: true }
+      strikesWith: { type: bool, default: false, public: true, doc: Its caster makes one attack with a weapon using its spellcasting ability. }
       moreType: { type: damageType, default: force, public: true }
       half: { type: bool, default: false, public: true, doc: Deals half damage on a successful save. }
       applies: { type: condition, default: none, public: true, doc: The lasting effect it leaves on a hit or a failed save. }
@@ -880,11 +881,11 @@ signals:
       names those it `spares` and `hinders`, and the damage type it `turns` into another. A spell in several parts emits
       it for each, with what was returned before.
   spell.rolled:
-    params: { caster: creature, spell: spell, level: int, damageType: damageType, heals: bool, die: int, moreDie: int }
+    params: { caster: creature, spell: spell, level: int, damageType: damageType, heals: bool, sides: int, moreSides: int }
     returns: { dice: "list<int>", moreDice: "list<int>", bonus: int, moreBonus: int }
     doc: >-
       One that `shapesSpells` has rolled a spell's damage or healing (`heals`). `dice` are what each die came to, and
-      `moreDice` those of its second damage type, of dice with `die` and `moreDie` faces. A reaction may change any, and add
+      `moreDice` those of its second damage type, of dice with `sides` and `moreSides`. A reaction may change any, and add
       to the roll.
   spell.healing:
     params: { caster: creature, spell: spell, level: int, target: creature }
@@ -1824,8 +1825,8 @@ procedures:
               level: level
               damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
               heals: "spell.form in ['heal', 'temporary'] || (spell.form == 'special' && spell.friendly)"
-              die: spell.die
-              moreDie: spell.moreDie
+              sides: spell.die
+              moreSides: spell.moreDie
               dice: faces
               moreDice: others
               bonus: 0
@@ -1877,8 +1878,8 @@ procedures:
               level: level
               damageType: "turned(caster.castTurns, damageType)"
               heals: heals
-              die: die
-              moreDie: die
+              sides: die
+              moreSides: die
               dice: inspired
               moreDice: "range(0)"
               bonus: 0

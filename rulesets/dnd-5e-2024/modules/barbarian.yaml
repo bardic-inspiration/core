@@ -252,6 +252,21 @@ reactions:
       - call: endRage
         with: { who: target }
 
+  # Where an attack may use Strength or another ability, the higher is taken, and the choice is asked only where Strength
+  # would bring Rage Damage or Reckless Attack with it.
+  - on: weapon.gripped
+    when: >-
+      attacker.barbarianLevel > 0
+        && (attacker.raging || (attacker.barbarianLevel >= 2
+          && (attacker.effects.exists(e, e.reckless) || (attacker.acting && !attacker.attackedYet))))
+        && (weapon == '' || all.weapon.exists(w, w.id == weapon && (!w.ranged || 'finesse' in w.properties)))
+        && !attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))
+    do:
+      - prompt: { agent: attacker, offer: [strongly, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - let: { ability: "'str'" }
+
   # Reckless Attack is decided at the first attack roll of the turn, and gives and takes Advantage until the next one.
   - on: attack.prepare
     when: "attacker.barbarianLevel >= 2 && attacker.acting && !attacker.attackedYet"
@@ -556,6 +571,12 @@ intents:
 
   recklessly:
     doc: "Attack recklessly: Advantage on your Strength attack rolls until your next turn, and on every attack roll against you."
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  strongly:
+    doc: Make this attack with Strength.
     actor: creature
     returns: { yes: bool }
     effects:

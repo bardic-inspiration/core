@@ -78,6 +78,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { dice: "(work.spell.dice + work.spell.dicePerLevel * max(0, work.level - work.spell.level)) * (critical ? 2 : 1)", die: work.spell.die }
           - call: refresh
             with: { who: attacker }
@@ -87,7 +88,7 @@ reactions:
               as: { element: element }
               default: { element: "'fire'" }
           - call: rollSpell
-            with: { caster: attacker, spell: work.spell, level: work.level, n: dice, die: die, damageType: element, heals: false }
+            with: { caster: attacker, spell: wielded, level: slotLevel, n: dice, die: die, damageType: element, heals: false }
             as: { extra: total }
           - set: { game.sameHit: "true" }
           - call: harm

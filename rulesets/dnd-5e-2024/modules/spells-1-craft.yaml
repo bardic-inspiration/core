@@ -588,12 +588,13 @@ procedures:
     doc: 2d8 Bludgeoning damage on a failed Strength save, and half on a success.
     params: { work: ongoing, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { by: work.caster }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
       - call: rollSpell
-        with: { caster: by, spell: work.spell, level: work.level, n: 2, die: 8, damageType: "'bludgeoning'", heals: false }
+        with: { caster: by, spell: wielded, level: slotLevel, n: 2, die: 8, damageType: "'bludgeoning'", heals: false }
         as: { hurtBy: total }
       - call: harm
         with: { by: by, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }

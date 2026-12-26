@@ -345,6 +345,7 @@ procedures:
     doc: A spirit that holds no one may be made to Restrain a creature.
     params: { work: ongoing, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, dice: "8 + max(0, work.level - 5)", damageType: work.damageType }
       - if: "!all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
         then:
@@ -363,7 +364,7 @@ procedures:
               - if: "!saved"
                 then:
                   - call: rollSpell
-                    with: { caster: caster, spell: work.spell, level: work.level, n: dice, die: 8, damageType: damageType, heals: false }
+                    with: { caster: caster, spell: wielded, level: slotLevel, n: dice, die: 8, damageType: damageType, heals: false }
                     as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: hurtBy, damageType: damageType }
@@ -379,6 +380,7 @@ procedures:
     doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
     params: { work: ongoing, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, work.aim, 1)))"
         then:
           - let: { caster: work.caster, dice: "3 + max(0, work.level - work.spell.level)" }
@@ -393,7 +395,7 @@ procedures:
           - if: landed
             then:
               - call: rollSpell
-                with: { caster: caster, spell: work.spell, level: work.level, n: "dice * (crit ? 2 : 1)", die: 12, damageType: "'psychic'", heals: false }
+                with: { caster: caster, spell: wielded, level: slotLevel, n: "dice * (crit ? 2 : 1)", die: 12, damageType: "'psychic'", heals: false }
                 as: { hurtBy: total }
               - set: { game.critical: crit }
               - call: harm
@@ -411,6 +413,7 @@ procedures:
     doc: Moves a caster's hand and has it do one deed.
     params: { work: ongoing, to: cell, deed: handDeed, target: creature }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, to, 1)))"
         then:
           - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
@@ -431,7 +434,7 @@ procedures:
                   - if: landed
                     then:
                       - call: rollSpell
-                        with: { caster: caster, spell: work.spell, level: work.level, n: "(5 + 2 * up) * (crit ? 2 : 1)", die: 8, damageType: "'force'", heals: false }
+                        with: { caster: caster, spell: wielded, level: slotLevel, n: "(5 + 2 * up) * (crit ? 2 : 1)", die: 8, damageType: "'force'", heals: false }
                         as: { hurtBy: total }
                       - set: { game.critical: crit }
                       - call: harm
@@ -465,7 +468,7 @@ procedures:
               - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
                 then:
                   - call: rollSpell
-                    with: { caster: caster, spell: work.spell, level: work.level, n: "4 + 2 * up", die: 6, damageType: "'bludgeoning'", heals: false }
+                    with: { caster: caster, spell: wielded, level: slotLevel, n: "4 + 2 * up", die: 6, damageType: "'bludgeoning'", heals: false }
                     as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }

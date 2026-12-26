@@ -27,6 +27,7 @@ From level 15 it needs no extending, and only Unconsciousness ends it early.
 
 | Question | When | Answered with |
 |---|---|---|
+| Strength after all | Before an attack that would use another ability, as with a Finesse weapon, while raging or still able to attack recklessly | `strongly` or `holdReaction` |
 | Reckless Attack | Before its first attack roll on its turn | `recklessly` or `holdReaction` |
 | Brutal Strike | After Reckless Attack, a Strength attack roll on its turn with no Disadvantage, once a turn | `brutally` or `holdReaction` |
 | The effect | The Brutal Strike hit and the target still stands | `brutalStrike`, or `holdReaction` for none |
