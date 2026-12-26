@@ -26,6 +26,26 @@ export type Point = { x: number; y: number; z?: number };
 /** A cell's name as a key: `x,y` on a flat map, `x,y,z` on a vertical one. */
 export const cellKey = (cell: Point): string => (cell.z === undefined ? `${cell.x},${cell.y}` : `${cell.x},${cell.y},${cell.z}`);
 
+/** How long a list of cells is before it is worth an index. */
+const INDEXED = 8;
+/** The keys of the cells in each list asked about more than once, or null for one asked about once. */
+const cellIndexes = new WeakMap<readonly Cell[], Set<string> | null>();
+const nameOf = (cell: Cell): string => `${cell.x},${cell.y},${cell.z}`;
+
+/**
+ * Whether `cells` holds `cell`. A rule asks this of one long list for cell after cell, as of an area's, so a list asked
+ * about again is indexed. No list an expression is given or makes ever changes.
+ */
+export function holdsCell(cells: readonly Cell[], cell: Cell): boolean {
+  if (cells.length > INDEXED) {
+    let index = cellIndexes.get(cells);
+    if (index === null) cellIndexes.set(cells, index = new Set(cells.map(nameOf)));
+    if (index) return index.has(nameOf(cell));
+    cellIndexes.set(cells, null);
+  }
+  return cells.some((other) => other.x === cell.x && other.y === cell.y && other.z === cell.z);
+}
+
 /** Cells in row order: ascending `z`, then `y`, then `x`. */
 export const rowOrder = (a: Point, b: Point): number => (a.z ?? 0) - (b.z ?? 0) || a.y - b.y || a.x - b.x;
 

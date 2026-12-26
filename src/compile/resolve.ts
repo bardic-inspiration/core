@@ -6,7 +6,7 @@
 
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
-import { SYNC, cellKey, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
+import { SYNC, cellKey, holdsCell, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
 import {
   GROUND_DEP, containsRef, experienceDep, fieldDep, globalDep, invalid, kindDep, normalize, relationDep, type Reads, type Session,
@@ -464,13 +464,18 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()]
     .filter((layer) => Object.hasOwn(values, layer.name))
     .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
+  // What a cell holds is one object until play writes to that cell, and rules ask about one cell many times.
+  const cellsRead = new WeakMap<object, unknown>();
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
     if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height || (ctx.levels !== undefined && (at.z! < 0 || at.z! >= ctx.levels))) {
       throw new RuleError('no-space', `cellAt: ${at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`} is off the map`);
     }
-    return registry.cellData(ctx.cellAt(at));
+    const values = ctx.cellAt(at);
+    let data = cellsRead.get(values);
+    if (data === undefined) cellsRead.set(values, data = registry.cellData(values));
+    return data;
   }) as never, SYNC);
 
   type Self = { $s: Session; id: string };
@@ -896,8 +901,20 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   /** Where the expression being looked into notes what it reads by name, in place of a verdict on it. */
   let noting: Finding[] | undefined;
 
-  /** Has every call of a function work out its arguments from the first to the last: the library starts from the last. */
+  /**
+   * Has every call of a function work out its arguments from the first to the last, as the library starts from the last,
+   * and every question whether a list holds a cell use what core knows of the list, as the library goes through it all.
+   */
   const inOrder = (node: Node, scope: ScopeName): void => {
+    if (node.op === 'in') {
+      const [item, list] = node.args as [Node, Node];
+      if (typeOf(item) === 'Cell' && typeOf(list) === 'list<Cell>') {
+        node.evaluate = (ev, _node, ctx) => {
+          const cell = ev.run(item, ctx) as Cell;
+          return holdsCell(ev.run(list, ctx) as Cell[], cell);
+        };
+      }
+    }
     const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
     const called = functions.get(name ?? '');
     if (called) {

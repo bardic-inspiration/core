@@ -332,4 +332,43 @@ describe('Work in proportion to change', () => {
     expect(read(forgotten, 'u1', 'recall')).toHaveLength(0);
     expect(read(state, 'u1')).toBe(before);
   });
+
+  it('a list of cells: asked of cell after cell whether it holds each, it is gone through once, and read from the state once', () => {
+    const registry = compile({
+      base: {
+        format: 4,
+        ruleset: { id: 'prop-cells', version: '1.0.0' },
+        space: { grid: 'square' },
+        kinds: { area: { agent: { seat: 'seat' }, fields: { seat: { type: 'seat' }, cells: { type: 'list<cell>', default: [] }, n: { type: 'int', default: 0 } } } },
+        intents: { count: { actor: 'area', effects: [{ set: { 'actor.n': 'actor.cells.filter(c, c in actor.cells).size() + (cell(-1, 0) in actor.cells ? 1 : 0) + (cell(0, 0) in [] ? 1 : 0)' } }] } },
+        flow: [{ prompt: { agent: 'all.area[0]', offer: ['count'] } }],
+      },
+    } as never);
+    const cells = Array.from({ length: 400 }, (_, i) => [i % 20, Math.floor(i / 20)]);
+    const scenario = loadScenario(registry, {
+      format: 4, scenario: { id: 's' }, ruleset: { id: 'prop-cells', version: '1.0.0' }, seats: { p1: {} }, space: { width: 20, height: 20 },
+      entities: [{ id: 'a', kind: 'area', fields: { seat: 'p1', cells } }],
+    } as never);
+    const match = new Match(registry, scenario, 1);
+    match.advance();
+
+    // The list as rules are given it, whose cells count how often each is read.
+    const kind = registry.kinds.get('area')!;
+    const given = new Session(registry, match.state, scenario.world).readField('a', kind, 'cells') as { x: bigint }[];
+    let reads = 0;
+    for (const cell of given) {
+      const { x } = cell;
+      Object.defineProperty(cell, 'x', { get: () => { reads++; return x; } });
+    }
+    match.submit(0);
+    match.advance();
+    expect(match.state.entities.a.fields.n).toBe(400);
+    expect(reads).toBeGreaterThan(400);
+    expect(reads).toBeLessThan(5 * 400);
+
+    // What is written in its place is read anew.
+    const next = apply(match.state, { t: 'set', id: 'a', field: 'cells', value: [{ x: 1, y: 1 }] });
+    expect(new Session(registry, next, scenario.world).readField('a', kind, 'cells')).toHaveLength(1);
+    expect(new Session(registry, match.state, scenario.world).readField('a', kind, 'cells')).toBe(given);
+  });
 });
