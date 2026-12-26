@@ -31,6 +31,8 @@ kinds:
         sources:
           own: "['horde', 'brutal'].exists(g, g in self.gifts)"
           smite: "game.smites > 0 && all.creature.exists(c, 'smite' in c.gifts && allied(c, self) && atFeet(c, self, 10))"
+      # Sorcerer
+      shapesSpells: { sources: { transmuted: "'transmuted' in self.gifts" } }
       # Barbarian
       weighsAttacks: { sources: { brutal: "'brutal' in self.gifts && self.acting" } }
       # Monk, and Fighter
@@ -145,6 +147,12 @@ reactions:
           - set: { bard.reaction: "bard.reaction - 1" }
           - roll: { as: jibe, d: 6 }
           - let: { less: "less + jibe" }
+
+  # Transmuted Spell.
+  - on: spell.shaping
+    when: "'transmuted' in caster.gifts"
+    do:
+      - let: { turns: "[spell.damageType, 'cold']" }
 
   # Withdraw and Remarkable Athlete come after the attack, whether or not its target still stands.
   - on: attack.over

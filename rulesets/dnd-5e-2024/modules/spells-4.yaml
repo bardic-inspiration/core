@@ -169,8 +169,8 @@ reactions:
       - each: mark
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
         do:
-          - call: savingThrow
-            with: { creature: actor, ability: "'wis'", dc: mark.dc }
+          - call: resave
+            with: { target: actor, held: mark }
             as: { saved: saved }
           - each: work
             in: mark.upheldBy
@@ -335,6 +335,7 @@ reactions:
                 with: { by: mark.source, target: actor, amount: burn, damageType: "'fire'" }
               - if: "!actor.defeated"
                 then:
+                  - set: { game.saveMagic: true, game.saveBy: mark.source.id }
                   - call: savingThrow
                     with: { creature: actor, ability: "'con'", dc: mark.dc }
                     as: { saved: saved }
@@ -397,7 +398,7 @@ reactions:
       - each: mark
         in: "target.effects.filter(e, (e.condition == 'charmed' || e.condition == 'frightened') && e.source != target && warded(target, e.source))"
         do:
-          - set: { mark.saveEdge: "1" }
+          - set: { mark.saveEdge: "mark.saveEdge < 0 ? 0 : 1" }
 
   # Mind Blank.
   - on: spell.aimed
@@ -515,6 +516,7 @@ reactions:
       - each: mark
         in: "actor.effects.filter(e, e.ray == 'indigo' && e.condition == 'restrained')"
         do:
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: mark.source.id }
           - call: savingThrow
             with: { creature: actor, ability: "'con'", dc: mark.dc }
             as: { saved: saved }
@@ -545,6 +547,7 @@ reactions:
           - each: mark
             in: "who.effects.filter(e, e.ray == 'violet' && e.source == actor)"
             do:
+              - set: { game.saveMagic: true, game.saveBy: mark.source.id }
               - call: savingThrow
                 with: { creature: who, ability: "'wis'", dc: mark.dc }
                 as: { saved: saved }
@@ -570,6 +573,7 @@ procedures:
     returns: { kept: bool }
     do:
       - let: { kept: false, dc: "target.effects.filter(e, e.gives.exists(s, s.id == 'sanctuary'))[0].dc" }
+      - set: { game.saveMagic: true, game.saveBy: "''" }
       - call: savingThrow
         with: { creature: attacker, ability: "'wis'", dc: dc }
         as: { saved: saved }
@@ -586,7 +590,7 @@ procedures:
             with:
               by: caster
               target: target
-              amount: "failed ? beam : floorDiv(beam, 2)"
+              amount: "afterSave(target, 'dex', !failed, true, beam)"
               damageType: "['fire', 'acid', 'lightning', 'poison', 'cold'][face - 1]"
       - if: "face > 5 && failed && !target.defeated"
         then:

@@ -198,6 +198,12 @@ describe('what an attack that hits deals', () => {
     expect(['attack.prepare', 'attack.weighed', 'weapon.striking', 'blow.dealing', 'blow.bracing', 'blow.braced', 'attack.over'].flatMap((name) => signals(match, name))).toEqual([]);
   });
 
+  it('says at the end what a miss dealt, as Graze does', () => {
+    const match = pair({ wields: ['maul'], fields: { ...gifts('withdraw'), mastered: ['maul'] } }, {}, [2], { entities: [weapon('maul', { mastery: 'graze' })] });
+    swing(match, 'maul');
+    expect([lost(match), signals(match, 'attack.over')[0].dealt]).toEqual([3, 3]);
+  });
+
   it('is followed by the end of the attack, for a miss and for one that kills too', () => {
     const match = pair({ fields: { ...gifts('withdraw'), attacksPerAction: 2 } }, { fields: { hp: 1 } }, [2, 20, 4, 4]);
     swing(match);
@@ -383,6 +389,15 @@ describe('a spell with an attack roll of its own', () => {
     match.advance();
     act(match, 'b', 'useGift');
     expect([lost(match), signals(match, 'attack.prepare').map((args) => [args.form, args.magical])]).toEqual([3, [['spell', true]]]);
+  });
+});
+
+describe('a spell attack whose damage type its caster has changed', () => {
+  it('tells the type it deals', () => {
+    const match = pair({ knows: ['bolt'], fields: { castsAs: 5, ...gifts('transmuted') } }, { at: [6, 2], fields: gifts('dodge') }, [15, 2, 4]);
+    act(match, 'a', 'cast', { spell: 'bolt', target: 'b' });
+    act(match, 'b', 'useGift');
+    expect([signals(match, 'blow.bracing')[0].damageType, signals(match, 'wound.taken')[0].damageType, lost(match)]).toEqual(['cold', 'cold', 3]);
   });
 });
 

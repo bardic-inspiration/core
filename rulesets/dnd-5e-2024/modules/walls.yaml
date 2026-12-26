@@ -211,11 +211,11 @@ procedures:
                     lies: "[part[0]]"
       - if: spell.onAppear
         then:
-          - each: caught
-            in: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells))"
-            do:
-              - call: affectArea
-                with: { work: work, target: caught, when: "'appear'" }
+          - let: { caught: "all.creature.filter(c, !c.defeated && spaceAt(c.pos, c.takes).exists(p, p in cells)).map(c, c.id)" }
+          - call: shapeCasting
+            with: { caster: work.caster, spell: spell, level: work.level, damageType: spell.damageType, targets: caught }
+          - call: affectAll
+            with: { work: work, targets: caught, when: "'appear'" }
 
   pushAside:
     doc: Moves a creature a wall cuts through to the nearest space clear of it on the side chosen. It is not moving, so nothing is provoked.

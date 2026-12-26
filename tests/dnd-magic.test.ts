@@ -107,11 +107,20 @@ describe('range and targets', () => {
 
   it('takes up to its number of different creatures, and more with a higher slot', () => {
     const three = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { slots: { 2: 1 } } }, { id: 'b', at: [4, 2], side: 'x' }, { id: 'c', at: [5, 2], side: 'x' }],
-      { entities: [spell('s', { targetsPerLevel: 1, dice: 1 })], rolls: [4, 1, 4, 1] });
+      { entities: [spell('s', { targetsPerLevel: 1, dice: 1 })], rolls: [4, 1, 1] });
     act(three, 'a', 'cast', { spell: 's', target: 'b' });
     expect(options(three, 'aim').map((o) => o.target)).toEqual(['c']);
     act(three, 'a', 'aim', { target: 'c' });
     expect([lost(three, 'b'), lost(three, 'c')]).toEqual([4, 4]);
+  });
+
+  it('rolls its damage once for all the creatures that save against it', () => {
+    // The damage, 4, then b's failure and c's success.
+    const both = table([{ id: 'a', at: [1, 2], knows: ['s'], fields: { slots: { 1: 1 } } }, { id: 'b', at: [4, 2], side: 'x' }, { id: 'c', at: [5, 2], side: 'x' }],
+      { entities: [spell('s', { targets: 2, dice: 1, half: true, moreDice: 1, moreDie: 4 })], rolls: [4, 2, 1, 20] });
+    act(both, 'a', 'cast', { spell: 's', target: 'b' });
+    act(both, 'a', 'aim', { target: 'c' });
+    expect([lost(both, 'b'), lost(both, 'c'), both.log.filter((e) => e.t === 'roll' && (e as { d: number }).d < 20).length]).toEqual([6, 3, 2]);
   });
 
   it('does nothing to a creature of a type it does not take, and still spends the slot', () => {

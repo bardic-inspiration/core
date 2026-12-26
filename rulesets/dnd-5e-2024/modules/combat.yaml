@@ -1104,7 +1104,7 @@ signals:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, hit: bool, critical: bool, edge: int, dealt: int, dealtMore: int, opportunity: bool }
     doc: >-
       An attack of any kind by one that `followsAttacks` is over, its damage dealt and all it sets off done, whether or not
-      its target still stands. `dealt` and `dealtMore` are as in `blow.landed`, and 0 on a miss.
+      its target still stands. `dealt` and `dealtMore` are as in `blow.landed`. A miss may deal some too, as Graze does.
   attack.missing:
     params: { attacker: creature, target: creature }
     returns: { hit: bool }
@@ -1317,11 +1317,9 @@ reactions:
       - each: lasting
         in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
         do:
-          - set: { game.saveEdge: lasting.saveEdge }
-          - call: savingThrow
-            with: { creature: actor, ability: lasting.save, dc: lasting.dc }
+          - call: resave
+            with: { target: actor, held: lasting }
             as: { saved: saved }
-          - set: { game.saveEdge: 0 }
           - if: saved
             then:
               - destroy: lasting
@@ -2237,6 +2235,7 @@ procedures:
     params: { by: creature, target: creature }
     do:
       - let: { dc: by.unarmedDc }
+      - set: { game.saveAgainst: "'grappled'", game.saveBy: by.id }
       - call: resist
         with: { target: target, dc: dc }
         as: { saved: saved }
@@ -2388,11 +2387,10 @@ procedures:
                   - link: { rel: affects, from: vex, to: victim }
               - if: "mastery == 'topple' && !victim.prone"
                 then:
-                  - set: { game.saveAgainst: "'prone'" }
+                  - set: { game.saveAgainst: "'prone'", game.saveBy: attacker.id }
                   - call: savingThrow
                     with: { creature: victim, ability: "'con'", dc: "8 + modifier + attacker.pb" }
                     as: { saved: saved }
-                  - set: { game.saveAgainst: "'none'" }
                   - if: "!saved"
                     then:
                       - call: impose
@@ -2427,6 +2425,7 @@ procedures:
               - set: { game.melee: "!ranged" }
               - call: harm
                 with: { by: attacker, target: victim, amount: modifier, damageType: weapon.damageType }
+                as: { dealt: dealt }
       - if: attacker.followsAttacks
         then:
           - emit: attack.over
@@ -2916,6 +2915,7 @@ intents:
       - each: victim
         in: "targets(target)"
         do:
+          - set: { game.saveBy: actor.id }
           - call: resist
             with: { target: victim, dc: actor.unarmedDc }
             as: { saved: saved }
