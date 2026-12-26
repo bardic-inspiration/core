@@ -1977,7 +1977,7 @@ intents:
     effects:
       - let: { from: actor.pos, price: "distance(actor.pos, to)" }
       - call: leaveReach
-        with: { mover: actor, to: to }
+        with: { mover: actor, to: to, mode: "'fly'" }
       - if: "!actor.defeated && actor.pos == from && fits(to, actor.takes, actor.digs)"
         then:
           - set: { actor.pos: to, actor.hold: "'flying'", actor.movement: "actor.movement - price" }

@@ -222,6 +222,7 @@ kinds:
           The stat block it has its published numbers from, at most one. A creature with one leaves the fields that
           hold those numbers unsaid, and a creature without one holds them itself.
       size: { type: size, default: medium }
+      guise: { type: list<guise>, default: [], carry: true, doc: "The form its own Shape-Shift has given it, at most one. `takeGuise` and `endGuise` change it." }
       cr: { type: string, default: "" }
       hitDice: { type: int, default: 0 }
       ability: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }
@@ -316,11 +317,12 @@ kinds:
       curSize:
         type: size
         value: >-
-          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.ownSize),
+          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.guise.size() > 0 && self.guise[0].size.size() > 0 ? self.guise[0].size[0] : self.ownSize),
             self.effects.size() == 0 || self.sizeShift == 0 ? s
               : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
+      barsTempHp: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't gain Temporary Hit Points. A module that stops it adds a source." }
       dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
       waitsAtZero:
         type: bool
@@ -560,6 +562,7 @@ kinds:
       - { that: "self.exhaustion >= 0 && self.exhaustion <= 6", message: Exhaustion runs from 0 to 6 }
       - { that: "!self.dead || self.hp == 0", message: a dead creature has no Hit Points }
       - { that: "self.wears.size() <= 1", message: a creature is in one form at most }
+      - { that: "self.guise.size() <= 1", message: a creature is in one form at most }
 
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
@@ -591,6 +594,18 @@ kinds:
       holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
+
+  guise:
+    doc: >-
+      A form that a creature's own Shape-Shift gives it. Its game statistics stay the same but for what this says, so it is no
+      stat block. Modules above add what else a form changes.
+    content: shared
+    public: true
+    fields:
+      name: { type: string, public: true }
+      size: { type: list<size>, default: [], public: true, doc: "The size it is in this form, or nothing for its own." }
+    checks:
+      - { that: "self.size.size() <= 1", message: a form has one size at most }
 
   catalogue:
     doc: Brings stat blocks into a match that no creature placed in it uses, such as the forms one may take.
@@ -681,6 +696,11 @@ signals:
     params: { creature: creature, form: statBlock }
     returns: { refused: bool }
     doc: A creature is about to change form. A module that says where it stands refuses one that doesn't fit.
+  guise.taking:
+    params: { creature: creature, guise: guise }
+    returns: { refused: bool }
+    doc: A creature is about to take a form of its own. A module that says where it stands refuses one that doesn't fit.
+  guise.changed: { params: { creature: creature }, doc: A creature has taken a form of its own or left it. }
   condition.gained: { params: { target: creature, condition: condition } }
   rest.finished: { params: { creature: creature, long: bool } }
   time.passed: { params: { seconds: int } }
@@ -1189,7 +1209,7 @@ procedures:
       Temporary Hit Points. They don't add to those it has: it chooses which to keep. They are not healing.
     params: { creature: creature, amount: int }
     do:
-      - if: "amount > 0"
+      - if: "amount > 0 && !creature.barsTempHp"
         then:
           - let: { take: true }
           - if: "creature.tempHp > 0"
@@ -1245,6 +1265,33 @@ procedures:
             then:
               - set: { creature.tempHp: 0 }
           - destroy: old
+
+  takeGuise:
+    doc: >-
+      Shape-shifts a creature into a form of its own, in place of any other of its own. It keeps its game statistics but for
+      what the form says, and stays in it while it is Incapacitated. `taken` is false where the form has no room.
+    params: { creature: creature, guise: guise }
+    returns: { taken: bool }
+    do:
+      - emit: guise.taking
+        with: { creature: creature, guise: guise, refused: false }
+        as: { refused: refused }
+      - if: "!refused"
+        then:
+          - set: { creature.guise: "[guise]" }
+          - emit: guise.changed
+            with: { creature: creature }
+      - let: { taken: "!refused" }
+
+  endGuise:
+    doc: A creature returns to its true form, from one that `takeGuise` gave it.
+    params: { creature: creature }
+    do:
+      - if: "creature.guise.size() > 0"
+        then:
+          - set: { creature.guise: "[]" }
+          - emit: guise.changed
+            with: { creature: creature }
 
   beginRest:
     doc: >-
@@ -1370,6 +1417,8 @@ procedures:
       - if: "!stopped && !creature.dead"
         then:
           - call: endShape
+            with: { creature: creature }
+          - call: endGuise
             with: { creature: creature }
           - set: { creature.deadFor: "0", creature.dead: true, creature.defeated: true, creature.stable: false }
           - each: lapsed
