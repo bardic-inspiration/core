@@ -275,7 +275,7 @@ describe('attacks', () => {
       return signals(match, 'd20.rolled').find((s) => s.test === 'attack')!.total - 10;
     };
     // Strength 3, and the blade's 2. A Monk knows the Martial weapons that are Light, the Shortsword among them.
-    expect([toHit({}), toHit({ weaponTraining: ['martial'] }), toHit({ monkLevel: 1, classOrder: ['monk'] })]).toEqual([5, 7, 7]);
+    expect([toHit({}), toHit({ weaponTraining: ['martial'] }), toHit({ ownMonkLevel: 1, classOrder: ['monk'] })]).toEqual([5, 7, 7]);
   });
 
   it('gives allies near a Holy Avenger Advantage on saves against magic', () => {
@@ -291,7 +291,7 @@ describe('attacks', () => {
 describe('spells and bonds', () => {
   it('gives the wearer of a Ring of Spell Turning Advantage against spells, and no other magic', () => {
     const mode = (what: 'spell' | 'trait') => {
-      const match = table([{ id: 'a', ...(what === 'trait' ? { fields: { paladinLevel: 9, classOrder: ['paladin'], castingAs: { paladin: 'cha' }, sourceClass: { paladin: 'paladin' } } } : { knows: ['s'], fields: { castsAs: 5 } }) }, { id: 'b', at: [5, 2], fields: { attuned: ['ring-of-spell-turning'] } }], {
+      const match = table([{ id: 'a', ...(what === 'trait' ? { fields: { ownPaladinLevel: 9, classOrder: ['paladin'], castingAs: { paladin: 'cha' }, sourceClass: { paladin: 'paladin' } } } : { knows: ['s'], fields: { castsAs: 5 } }) }, { id: 'b', at: [5, 2], fields: { attuned: ['ring-of-spell-turning'] } }], {
         entities: [{ id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'save', range: 60, save: 'wis', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'] } }, ...from('ring-of-spell-turning')],
         links: [{ rel: 'holds', from: 'b', to: 'ring-of-spell-turning' }],
       });

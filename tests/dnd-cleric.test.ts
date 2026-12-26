@@ -21,7 +21,7 @@ const blade = { id: 'mace', kind: 'weapon', fields: { name: 'mace', dice: 1, die
 
 /** A Cleric of a level with Wisdom 16, so a modifier of +3, and 8 Hit Points a level. */
 const cleric = (level: number, spells: string[] = [], more: Record<string, unknown> = {}) => ({
-  clericLevel: level, classOrder: ['cleric'], hpBase: 8 * level, hitDice: level, statedAc: 0,
+  ownClericLevel: level, classOrder: ['cleric'], hpBase: 8 * level, hitDice: level, statedAc: 0,
   ability: { str: 10, dex: 10, con: 10, int: 10, wis: 16, cha: 10 },
   castingAs: { cleric: 'wis' }, sourceClass: { cleric: 'cleric' }, preparedBy: { cleric: spells }, learnedBy: { cleric: spells.filter((id) => id === 'sacred-flame') }, ...more,
 });
@@ -339,6 +339,14 @@ describe('Disciple of Life with a spell that heals by rules of its own', () => {
     // 4d12 of 1s and Wisdom 3, then 2 and the slot's level.
     expect(fields(match, 'b').hp).toBe(1 + 4 + 3 + 2 + 7);
   });
+
+  it('gives the light of a Conjure Celestial pillar its most with Supreme Healing', () => {
+    const match = pair(17, { spells: [real('conjure-celestial')], entities: [real('conjure-celestial-light')], b: { side: 'a', fields: { hp: 1 } }, far: 3 });
+    act(match, 'a', 'castAt', { spell: 'conjure-celestial', mark: 'b' });
+    act(match, 'a', 'nameKind', { kind: 'healing' });
+    // 4d12 at their highest and Wisdom 3, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 48 + 3 + 2 + 7);
+  });
 });
 
 describe('Disciple of Life later on the turn of the casting', () => {
@@ -499,7 +507,7 @@ describe('creating a Cleric', () => {
   it('is built at every level from 1 to 20 by random seats, passing every check, and exports and imports', () => {
     for (let level = 1; level <= 20; level++) {
       const match = built(level, level * 31);
-      expect([level, hero(match).clericLevel]).toEqual([level, level]);
+      expect([level, hero(match).ownClericLevel]).toEqual([level, level]);
       expect(() => exportEntities(match, ['hero'])).not.toThrow();
     }
     const doc = exportEntities(built(20, 7), ['hero']);
@@ -507,7 +515,7 @@ describe('creating a Cleric', () => {
       entities: catalogue(), slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     }), { content, entrants: { hero: doc } }), 1);
     match.advance();
-    expect(hero(match).clericLevel).toBe(20);
+    expect(hero(match).ownClericLevel).toBe(20);
   }, 60_000);
 
   it('has a d8 Hit Die and Wisdom as its primary ability, and the feats of its levels', () => {
@@ -578,7 +586,7 @@ describe('creating a Cleric', () => {
       match.submit(at >= 0 ? at : score >= 0 ? score : Math.max(0, decision.options.findIndex((option) => option.intent === 'doneShopping' || option.intent === 'fixedHitPoints')));
     }
     expect(hero(match).classOrder).toEqual(['veteran', 'cleric']);
-    expect([hero(match).saves, hero(match).clericLevel]).toEqual([[], 1]);
+    expect([hero(match).saves, hero(match).ownClericLevel]).toEqual([[], 1]);
     expect(hero(match).armorTraining).toEqual(expect.arrayContaining(['light', 'medium', 'shield']));
   });
 });

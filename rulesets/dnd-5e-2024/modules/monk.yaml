@@ -12,6 +12,14 @@ enums:
   openHandEffect: [addle, push, topple]
 
 tables:
+  # The item of each tool a Monk may choose.
+  monkTools:
+    { alchemists: alchemists-supplies, brewers: brewers-supplies, calligraphers: calligraphers-supplies, carpenters: carpenters-tools,
+      cartographers: cartographers-tools, cobblers: cobblers-tools, cooks: cooks-utensils, glassblowers: glassblowers-tools,
+      jewelers: jewelers-tools, leatherworkers: leatherworkers-tools, masons: masons-tools, painters: painters-supplies,
+      potters: potters-tools, smiths: smiths-tools, tinkers: tinkers-tools, weavers: weavers-tools, woodcarvers: woodcarvers-tools,
+      bagpipes: bard-bagpipes, drum: bard-drum, dulcimer: bard-dulcimer, flute: bard-flute, horn: bard-horn, lute: bard-lute,
+      lyre: bard-lyre, panFlute: bard-pan-flute, shawm: bard-shawm, viol: bard-viol }
   # The Monk Features table.
   martialDie:
     { "0": 0, "1": 6, "2": 6, "3": 6, "4": 6, "5": 8, "6": 8, "7": 8, "8": 8, "9": 8, "10": 8, "11": 10, "12": 10, "13": 10,
@@ -38,7 +46,7 @@ functions:
 kinds:
   creature:
     fields:
-      monkLevel: { type: int, default: 0 }
+      ownMonkLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       monkPath: { type: monkPath, default: none }
       monkPreset: { type: bool, default: false, doc: Its choices are made for it. }
       stunRound: { type: int, default: 0, carry: true, doc: The round it last used Stunning Strike in. }
@@ -53,7 +61,8 @@ kinds:
       followsBonus: { sources: { fleetStep: "self.monkLevel >= 11 && self.monkPath == 'openHand'" } }
       # Self-Restoration
       fasts: { sources: { selfRestoration: "self.monkLevel >= 10" } }
-      classLevels: { sources: { monk: "c == 'monk' ? self.monkLevel : 0" } }
+      monkLevel: { type: int, value: "self.featureless ? 0 : self.ownMonkLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { monk: "c == 'monk' ? self.ownMonkLevel : 0" } }
       classHitDie: { sources: { monk: "c == 'monk' ? 8 : 0" } }
       classPrimary: { sources: { monk: "c == 'monk' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
       martialWith: { sources: { monk: "self.monkLevel > 0 && p == 'light' && self.classOrder.size() > 0 && self.classOrder[0] == 'monk'" } }
@@ -83,7 +92,7 @@ kinds:
       surfaceWalker: { sources: { monk: "self.acrobatic && !terrainIs(self.pos.offset(0, 0, 1), 'water')" } }
       curSwim: { sources: { monk: "self.acrobatic && self.surfaceWalker ? self.curSpeed : 0" } }
       swaysSaves: { sources: { monk: "self.monkLevel >= 14" } }
-      abilityCap: { sources: { monk: "self.monkLevel >= 20 && a in ['dex', 'wis'] ? 25 : 20" } }
+      abilityCap: { sources: { monk: "self.ownMonkLevel >= 20 && a in ['dex', 'wis'] ? 25 : 20" } }
       jumpFactor: { sources: { monkWind: "self.effects.size() > 0 && self.effects.exists(e, e.windJump) ? 2 : 1" } }
       swaysAttacks: { sources: { monkStun: "self.effects.size() > 0 && self.effects.exists(e, e.reeling)" } }
       noOpportunity: { sources: { monkAddle: "self.effects.size() > 0 && self.effects.exists(e, e.addled)" } }
@@ -110,7 +119,7 @@ reactions:
   - on: class.gained
     when: "cls == 'monk'"
     do:
-      - set: { creature.monkLevel: level }
+      - set: { creature.ownMonkLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves
@@ -265,9 +274,12 @@ reactions:
               - call: spendFocus
                 with: { who: target, points: 1 }
               - set: { game.saveBy: target.id }
+              - call: shelter
+                with: { from: target.pos, side: target.takes, target: victim }
               - call: savingThrow
                 with: { creature: victim, ability: "'dex'", dc: focusDc(target) }
                 as: { saved: saved }
+              - set: { game.saveCover: 0 }
               - roll: { as: thrown, n: 2, d: target.martialDie }
               - let: { owed: "afterSave(victim, 'dex', saved, false, max(0, thrown + target.mod['dex']))" }
               - if: "owed > 0"
@@ -413,6 +425,26 @@ reactions:
             with: { who: attacker }
 
   # ---- Disciplined Survivor ----
+  - on: d20.prepare
+    doc: A Death Saving Throw is a saving throw, and it is proficient in all of them.
+    when: "test == 'death' && roller.monkLevel >= 14"
+    do:
+      - let: { bonus: "bonus + roller.pb" }
+  - on: d20.rolled
+    doc: A Death Saving Throw that fails may be rolled again too, and the new roll stands.
+    when: "test == 'death' && roller.monkLevel >= 14 && focusLeft(roller) > 0 && !passes(test, mode, first, second, bonus, dc)"
+    do:
+      - prompt: { agent: roller, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFocus
+            with: { who: roller, points: 1 }
+          - roll: { as: again, d: 20 }
+          - if: "mode == 0 || first <= second"
+            then:
+              - let: { first: again }
+            else:
+              - let: { second: again }
   - on: save.failing
     when: "!saved && !again && total != 0 && creature.monkLevel >= 14 && !creature.rerolledSave && focusLeft(creature) > 0"
     do:
@@ -467,6 +499,9 @@ procedures:
     do:
       - call: grantGear
         with: { creature: creature, weapons: "['spear', 'dagger', 'dagger', 'dagger', 'dagger', 'dagger']", armor: "[]", gold: 11 }
+      # The tool it chose, which is its only one as yet.
+      - call: grantItems
+        with: { creature: creature, items: "creature.toolTraining.filter(t, string(t) in tables.monkTools).map(t, tables.monkTools[string(t)])" }
   stepOfWind:
     doc: Uses the Bonus Action, or with Fleet Step nothing, right after another. It isn't followed by itself.
     params: { who: creature }
@@ -575,19 +610,8 @@ intents:
       condition: { type: condition, in: "['charmed', 'frightened', 'poisoned']" }
     gate: "string(condition) in reports.monkState[0].fields.ailments"
     effects:
-      - each: held
-        in: "actor.effects.filter(e, e.condition == condition || e.also == condition)"
-        do:
-          - if: "held.also == condition"
-            then:
-              - set: { held.also: "'none'" }
-          - if: "held.condition == condition"
-            then:
-              - if: "held.also == 'none'"
-                then:
-                  - destroy: held
-                else:
-                  - set: { held.condition: held.also, held.also: "'none'" }
+      - call: liftCondition
+        with: { target: actor, condition: condition }
       - call: settle
 
   # ---- On its turn ----

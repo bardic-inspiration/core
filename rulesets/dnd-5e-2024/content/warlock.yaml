@@ -14,26 +14,44 @@ entries:
   pact-imp:
     kind: statBlock
     fields:
-      { name: Imp, size: tiny, creatureType: fiend, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 }, darkvision: 120, resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned] }
+      { name: Imp, size: tiny, creatureType: fiend, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 }, darkvision: 120, resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], skills: [deception, insight, stealth], tags: [devil],
+        traits: [magicResistance, devilsSight], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, lends: [imp-invisibility], lendsBare: [imp-invisibility] }
     links: [{ rel: strikes, to: pact-imp-sting }]
   pact-pseudodragon-bite:
     kind: attack
     fields: { name: Bite, ability: dex, die: 4, damageType: piercing }
   pact-pseudodragon-sting:
     kind: attack
-    fields: { name: Sting, ability: dex, dice: 2, die: 4, damageType: poison, pactSave: con, pactDc: 12, pactApplies: poisoned, pactSaveOnly: true }
+    fields: { name: Sting, ability: dex, dice: 2, die: 4, damageType: poison, pactSave: con, pactDc: 12, pactApplies: poisoned, pactSaveOnly: true, pactLasts: 3600, pactSleeps: true }
   pact-pseudodragon:
     kind: statBlock
     fields:
-      { name: Pseudodragon, size: tiny, creatureType: dragon, cr: "1/4", hitDice: 3, ac: 14, speed: 15, fly: 60, ability: { str: 6, dex: 15, con: 13, int: 10, wis: 12, cha: 10 }, blindsight: 10, darkvision: 60 }
+      { name: Pseudodragon, size: tiny, creatureType: dragon, cr: "1/4", hitDice: 3, ac: 14, speed: 15, fly: 60, ability: { str: 6, dex: 15, con: 13, int: 10, wis: 12, cha: 10 }, blindsight: 10, darkvision: 60, skills: [perception, stealth], expertise: [perception], traits: [magicResistance],
+        multiattack: [[[pact-pseudodragon-bite], [pact-pseudodragon-bite]]] }
     links: [{ rel: strikes, to: pact-pseudodragon-bite }, { rel: strikes, to: pact-pseudodragon-sting }]
   pact-quasit-rend:
     kind: attack
     fields: { name: Rend, ability: dex, die: 4, damageType: slashing, pactApplies: poisoned }
+  quasit-bat:
+    kind: guise
+    fields: { name: bat, speed: 10, fly: 40 }
+  quasit-centipede:
+    kind: guise
+    fields: { name: centipede, speed: 40, climb: 40 }
+  quasit-toad:
+    kind: guise
+    fields: { name: toad, speed: 40, swim: 40 }
+  quasit-scared:
+    kind: monsterAffliction
+    fields: { name: Scare, condition: frightened, repeats: true, lasts: 60 }
+  quasit-scare:
+    kind: monsterAura
+    fields: { name: Scare, at: action, radius: 0, range: 20, save: wis, dc: 10, leaves: [quasit-scared] }
   pact-quasit:
     kind: statBlock
     fields:
-      { name: Quasit, size: tiny, creatureType: fiend, cr: "1", hitDice: 10, ac: 13, speed: 40, ability: { str: 5, dex: 17, con: 10, int: 7, wis: 10, cha: 10 }, darkvision: 120, resists: [cold, fire, lightning], immune: [poison], conditionImmunities: [poisoned] }
+      { name: Quasit, size: tiny, creatureType: fiend, cr: "1", hitDice: 10, ac: 13, speed: 40, ability: { str: 5, dex: 17, con: 10, int: 7, wis: 10, cha: 10 }, darkvision: 120, resists: [cold, fire, lightning], immune: [poison], conditionImmunities: [poisoned], skills: [stealth], tags: [demon], traits: [magicResistance],
+        forms: [quasit-bat, quasit-centipede, quasit-toad], auras: [quasit-scare], daily: { quasit-scare: 1 }, castingAbility: cha, lends: [imp-invisibility], lendsBare: [imp-invisibility] }
     links: [{ rel: strikes, to: pact-quasit-rend }]
   pact-skeleton-shortsword:
     kind: attack
@@ -52,7 +70,7 @@ entries:
   pact-sphinx-of-wonder:
     kind: statBlock
     fields:
-      { name: Sphinx of Wonder, size: tiny, creatureType: celestial, cr: "1", hitDice: 7, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 15, wis: 12, cha: 11 }, darkvision: 60, resists: [necrotic, psychic, radiant] }
+      { name: Sphinx of Wonder, size: tiny, creatureType: celestial, cr: "1", hitDice: 7, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 15, wis: 12, cha: 11 }, darkvision: 60, resists: [necrotic, psychic, radiant], skills: [arcana, religion, stealth], traits: [magicResistance] }
     links: [{ rel: strikes, to: pact-sphinx-wonder-rend }]
   pact-sprite-needle:
     kind: attack
@@ -63,7 +81,8 @@ entries:
   pact-sprite:
     kind: statBlock
     fields:
-      { name: Sprite, size: tiny, creatureType: fey, cr: "1/4", hitDice: 4, ac: 15, speed: 10, fly: 40, ability: { str: 3, dex: 18, con: 10, int: 14, wis: 13, cha: 11 } }
+      { name: Sprite, size: tiny, creatureType: fey, cr: "1/4", hitDice: 4, ac: 15, speed: 10, fly: 40, ability: { str: 3, dex: 18, con: 10, int: 14, wis: 13, cha: 11 }, skills: [perception, stealth], expertise: [stealth],
+        castingAbility: cha, lends: [imp-invisibility], lendsBare: [imp-invisibility] }
     links: [{ rel: strikes, to: pact-sprite-needle }, { rel: strikes, to: pact-sprite-bow }]
   pact-venomous-snake-bite:
     kind: attack

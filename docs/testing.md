@@ -157,6 +157,7 @@ The pairs that ship:
 | [`familiar.test.ts`](../tests/familiar.test.ts) | A trap the familiar sees or none, and its route; a change of seat; two scouts' behaviors | The wizard's requests are equal until a warning; evidence moves with the familiar ([Who is behind a seat](decisions.md#who-is-behind-a-seat)). |
 | [`recognition.test.ts`](../tests/recognition.test.ts) | One masked stranger or two | The same, until a report reuses a key. |
 | [`public-kinds.test.ts`](../tests/public-kinds.test.ts) "ids that core assigns to a public entity" | A hidden creature made or not | The next public entity's id and place in its list are the same. |
+| [`catalogue.test.ts`](../tests/catalogue.test.ts), [`dnd-told.test.ts`](../tests/dnd-told.test.ts) "what an unseen enemy carries" | What an enemy nobody has seen use it carries, knows or can turn into | The same request, scores, views and explanations, until a report names the entry. |
 
 ## Tests that guard invariants
 

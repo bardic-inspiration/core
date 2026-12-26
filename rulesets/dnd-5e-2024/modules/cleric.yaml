@@ -30,7 +30,7 @@ kinds:
   creature:
     fields:
       # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
-      clericLevel: { type: int, default: 0 }
+      ownClericLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       clericQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
       divineOrder: { type: divineOrder, default: none }
       blessedStrikes: { type: blessedStrikes, default: none }
@@ -45,17 +45,18 @@ kinds:
       preserved: { type: list<string>, default: [], carry: true, doc: Ids of those it has given some of them. }
       interventionRests: { type: int, default: 0, carry: true, doc: "Long Rests still to finish before Divine Intervention returns, after Wish." }
     derived:
-      classLevels: { sources: { cleric: "c == 'cleric' ? self.clericLevel : 0" } }
+      clericLevel: { type: int, value: "self.featureless ? 0 : self.ownClericLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { cleric: "c == 'cleric' ? self.ownClericLevel : 0" } }
       classHitDie: { sources: { cleric: "c == 'cleric' ? 8 : 0" } }
       classPrimary: { sources: { cleric: "c == 'cleric' && self.ability['wis'] >= 13" } }
-      casterLevel: { sources: { cleric: self.clericLevel } }
-      prepareLevel: { sources: { cleric: "s == 'cleric' ? tables.clericSpellLevel[string(self.clericLevel)] : 0" } }
-      prepareMax: { sources: { cleric: "s == 'cleric' ? tables.clericPrepared[string(self.clericLevel)] : 0" } }
+      casterLevel: { sources: { cleric: self.ownClericLevel } }
+      prepareLevel: { sources: { cleric: "s == 'cleric' ? tables.clericSpellLevel[string(self.ownClericLevel)] : 0" } }
+      prepareMax: { sources: { cleric: "s == 'cleric' ? tables.clericPrepared[string(self.ownClericLevel)] : 0" } }
       cantripMax:
         sources:
           cleric: >-
-            s != 'cleric' || self.clericLevel == 0 ? 0
-              : (self.clericLevel >= 10 ? 5 : self.clericLevel >= 4 ? 4 : 3) + (self.divineOrder == 'thaumaturge' ? 1 : 0)
+            s != 'cleric' || self.ownClericLevel == 0 ? 0
+              : (self.ownClericLevel >= 10 ? 5 : self.ownClericLevel >= 4 ? 4 : 3) + (self.divineOrder == 'thaumaturge' ? 1 : 0)
       longSwaps: { sources: { cleric: "s == 'cleric' ? 99 : 0" } }
       featureUses:
         sources:
@@ -64,7 +65,7 @@ kinds:
               : f == 'divineIntervention' && self.clericLevel >= 10 ? 1 : 0
       shortRestUses: { sources: { cleric: "f == 'channelDivinity' && self.clericLevel >= 2 ? 1 : 0" } }
       # Disciple of Life, Blessed Healer, Supreme Healing and Potent Spellcasting read and change what its spells do.
-      shapesSpells: { sources: { cleric: "self.clericLevel >= 3 || self.blessedStrikes == 'potent'" } }
+      shapesSpells: { sources: { cleric: "self.clericLevel >= 3 || (self.blessedStrikes == 'potent' && !self.featureless)" } }
       isLent: { sources: { cleric: "self.castsOnly == 'intervention'" } }
   effect:
     fields:
@@ -84,7 +85,7 @@ reactions:
     doc: A level of Cleric. The level is set first, then what that level brings.
     when: "cls == 'cleric'"
     do:
-      - set: { creature.clericLevel: level }
+      - set: { creature.ownClericLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting
@@ -154,7 +155,7 @@ reactions:
 
   # Thaumaturge.
   - on: d20.prepare
-    when: "test == 'check' && roller.divineOrder == 'thaumaturge' && ability == 'int' && ('arcana' in skills || 'religion' in skills)"
+    when: "test == 'check' && roller.divineOrder == 'thaumaturge' && !roller.featureless && ability == 'int' && ('arcana' in skills || 'religion' in skills)"
     do:
       - let: { bonus: "bonus + max(1, roller.mod['wis'])" }
 
@@ -171,7 +172,7 @@ reactions:
   # Divine Strike.
   - on: blow.landed
     when: >-
-      attacker.blessedStrikes == 'strike' && form == 'weapon' && attacker.acting && !attacker.struckDivinely
+      attacker.blessedStrikes == 'strike' && !attacker.featureless && form == 'weapon' && attacker.acting && !attacker.struckDivinely
         && !target.defeated
     do:
       - prompt: { agent: attacker, offer: [divineStrike, holdReaction], as: { chose: yes, choseKind: kind }, default: { yes: false, kind: "'radiant'" } }
@@ -192,14 +193,14 @@ reactions:
 
   # Potent Spellcasting, and Supreme Healing.
   - on: spell.rolled
-    when: "!heals && caster.blessedStrikes == 'potent' && spell.level == 0 && caster.castFrom == 'cleric'"
+    when: "!heals && caster.blessedStrikes == 'potent' && !caster.featureless && spell.level == 0 && caster.castFrom == 'cleric'"
     do:
       - let: { bonus: "bonus + caster.mod['wis']" }
       - set: { caster.cantripCast: true }
   - on: spell.rolled
     when: "heals && caster.clericLevel >= 17"
     do:
-      - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+      - let: { dice: "dice.map(d, sides)", moreDice: "moreDice.map(d, moreSides)" }
   - on: damage.landed
     when: "amount > 0 && by.cantripCast && by.clericLevel >= 14"
     do:
@@ -371,7 +372,7 @@ intents:
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)
       way: { type: string, in: "['restore', 'necrotic', 'radiant']" }
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
     effects:
       - each: foe
@@ -400,7 +401,7 @@ intents:
     doc: "A Magic action: each enemy Undead within 30 feet saves, or is turned for a minute. Sear Undead burns those that fail."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
     effects:
       - call: channel
@@ -439,6 +440,7 @@ intents:
                         also: "cowed && stilled ? 'incapacitated' : 'none'"
                         source: actor
                         timeLeft: 60
+                        apart: true
                         compels: "'away'"
                         onIncapacity: true
                         undeadTurned: true
@@ -458,7 +460,7 @@ intents:
     doc: "A Magic action: divide five times its level in Hit Points among Bloodied creatures within 30 feet, none past half."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
         && reports.lifeDomain.size() > 0
         && reports.contact.exists(c, c.fields.seen && c.fields.bloodied
@@ -542,7 +544,7 @@ intents:
     doc: "A Magic action: cast a Cleric spell of level 5 or lower with no slot or Material component. Once until a Long Rest."
     actor: creature
     gate: >-
-      reports.me[0].fields.able && reports.me[0].fields.action > 0
+      reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'divineIntervention' && f.fields.left > 0)
     effects:
       - set: { actor.action: "actor.action - 1" }

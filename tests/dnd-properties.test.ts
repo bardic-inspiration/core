@@ -15,19 +15,22 @@ describe('the 5e behaviors, in a skirmish', () => {
   const suites = new Map<string, AnalyzedMatch[]>();
   const profiles = new Map<string, Counts>();
 
-  it.each(PROFILES)('play each seed to its end: %s', (profile) => {
-    const counts: Counts = {};
-    const suite: AnalyzedMatch[] = [];
-    for (const seed of SEEDS) {
-      const scenario = skirmish(profile, squaresOf(seed));
-      const match = { scenario, log: new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors)).log };
-      expect(['win', 'draw']).toContain((match.log.at(-1) as { outcome?: { result: string } }).outcome?.result);
-      addCounts(counts, countIntents(match, (seat) => seat === 'raiders'));
-      suite.push(match);
-    }
-    profiles.set(profile, counts);
-    suites.set(profile, suite);
-  });
+  // Each profile's seeds are played in two cases, since one of them all runs near a case's time limit.
+  const HALVES = [0, 1].map((half) => SEEDS.filter((_, i) => (i < SEEDS.length / 2 ? 0 : 1) === half));
+  it.each(PROFILES.flatMap((profile) => HALVES.map((seeds) => ({ profile, seeds, from: seeds[0], to: seeds.at(-1) }))))(
+    'play each seed to its end: $profile, $from to $to', ({ profile, seeds }) => {
+      const counts = profiles.get(profile) ?? {};
+      const suite = suites.get(profile) ?? [];
+      for (const seed of seeds) {
+        const scenario = skirmish(profile, squaresOf(seed));
+        const match = { scenario, log: new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors)).log };
+        expect(['win', 'draw']).toContain((match.log.at(-1) as { outcome?: { result: string } }).outcome?.result);
+        addCounts(counts, countIntents(match, (seat) => seat === 'raiders'));
+        suite.push(match);
+      }
+      profiles.set(profile, counts);
+      suites.set(profile, suite);
+    });
 
   it('do different things', () => {
     expect(distances(profiles).filter(({ apart }) => apart < LIMITS.apart)).toEqual([]);

@@ -11,7 +11,7 @@ type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: str
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
 const ENTRIES = { ...content('spells'), ...content('spells-2') };
 /** The attacks and stat block of the monsters that its spells raise. */
-const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite', 'mummy-curse', 'mummy-fist'].includes(id));
+const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghoul-claw', 'ghoul-stats', 'ghast-bite', 'ghast-claw', 'ghast-stench', 'ghast-stats', 'mummy-curse', 'mummy-fist', 'mummy-glare', 'mummy-stats', 'octopus-tentacles'].includes(id));
 const OWN = [...RAISED, ...Object.entries(content('spells-2'))];
 /** Every entry of this place, and the stat blocks the catalogue's spells call, but not the blasts `table` has its own. */
 const entities = [
@@ -77,7 +77,7 @@ describe('Create Undead', () => {
     act(match, 'a', 'raiseUndead', { spell: 'create-undead', via: '', slot, pool: 'slot', form, corpse });
   it('raises up to three corpses as Ghouls at level 6, under its command', () => {
     const match = rite(6, 4);
-    raise(match, 6, 'raised-ghoul', 'body-0');
+    raise(match, 6, 'ghoul-stats', 'body-0');
     act(match, 'a', 'addCorpse', { corpse: 'body-1' });
     act(match, 'a', 'addCorpse', { corpse: 'body-2' });
     expect(undead(match).map(([, e]: any) => [e.fields.name, e.fields.side])).toEqual(Array(3).fill(['Ghoul', 'a']));
@@ -90,19 +90,19 @@ describe('Create Undead', () => {
       return [...new Set(match.request().options.filter((o) => o.intent === 'raiseUndead' && o.params.slot === slot).map((o) => o.params.form))];
     };
     expect([forms(6), forms(8), forms(9)]).toEqual([
-      ['raised-ghoul'],
-      ['raised-ghoul', 'raised-ghast', 'raised-wight'],
-      ['raised-ghoul', 'raised-ghast', 'raised-wight', 'raised-mummy'],
+      ['ghoul-stats'],
+      ['ghoul-stats', 'ghast-stats', 'raised-wight'],
+      ['ghoul-stats', 'ghast-stats', 'raised-wight', 'mummy-stats'],
     ]);
   });
   it('holds them for another day, and adds Necrotic damage to their bites', () => {
     const match = rite(6, 1);
-    raise(match, 6, 'raised-ghoul', 'body-0');
+    raise(match, 6, 'ghoul-stats', 'body-0');
     end(match, 'a');
     const left = () => ongoing(match)[0].left;
     until(match, 'raiseUndead');
     expect(left()).toBeLessThan(86400);
-    raise(match, 6, 'raised-ghoul', 'hold');
+    raise(match, 6, 'ghoul-stats', 'hold');
     expect([left(), ongoing(match).length, undead(match).length]).toEqual([86400, 1, 1]);
   });
 });
@@ -1141,7 +1141,7 @@ describe('Forcecage', () => {
   it('traps a creature wholly inside', () => {
     const match = cage('forcecage-box');
     const walls = ongoing(match)[0].cells;
-    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y'))).toBe(false);
+    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y') && c.z === value(match, 'b', 'pos.z'))).toBe(false);
   });
   it('takes a Charisma save to teleport out of', () => {
     const leave = (roll: number) => {
@@ -1249,6 +1249,18 @@ describe('Gaseous Form', () => {
     // The 10 feet came out of its movement, which its Fly Speed gives 20 less than the Speed it walks with.
     expect(seep('bars')).toEqual([4, 20]);
     expect(seep('rock')[0]).toBe(2);
+  });
+  it('does not pass through bars toward what it fears', () => {
+    const row = '...#............';
+    const barred = { space: { legend: { '.': {}, '#': { terrain: 'bars' } }, rows: [[row, row, row, row, row], Array(5).fill('.'.repeat(16))], levels: 2 } };
+    const dread = { entities: [{ id: 'dread', kind: 'effect', fields: { condition: 'frightened', source: 'a' } }], links: [{ rel: 'affects', from: 'dread', to: 'b' }] };
+    const match = duel(['gaseous-form'], {}, { side: 'a', at: [2, 2] }, { ...barred, ...dread });
+    act(match, 'a', 'cast', { spell: 'gaseous-form', target: 'b' });
+    // Its source is now beyond the bars.
+    match.author('referee', [{ set: { id: 'a', field: 'pos', value: { x: 9, y: 2, z: 0 } } }] as never);
+    end(match, 'a');
+    match.advance();
+    expect(offers(match)).not.toContain('seep');
   });
   it('can’t cast or attack, and ends it with a Magic action', () => {
     const match = mist({ wields: ['club'] });

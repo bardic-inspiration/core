@@ -17,6 +17,7 @@ kinds:
     derived:
       steed: { type: bool, value: "self.statBlock.size() > 0 && self.statBlock[0].id.startsWith('steed-')" }
       hpBoost: { sources: { steed: "self.steed ? 10 : 0" } }
+      sealedIn: { sources: { sphere: "self.effects.size() > 0 && self.effects.exists(e, e.enclosed)" } }
       muted: { sources: { taxed: "self.effects.size() > 0 && self.effects.exists(e, e.taxed)" } }
 
   effect:
@@ -45,7 +46,7 @@ reports:
 reactions:
   # Otherworldly Steed.
   - on: creature.summoned
-    when: "creature.steed && work.level >= 4"
+    when: "all.ongoing.exists(w, w.id == work.id) && creature.steed && work.level >= 4"
     do:
       - create:
           kind: effect
@@ -156,28 +157,25 @@ reactions:
       - call: endShape
         with: { creature: target }
 
-  # Shapechange takes no Construct or Undead.
-  - on: form.taking
-    when: "creature.concentrating && all.ongoing.exists(w, w.caster == creature && w.spell.id == 'shapechange') && form.creatureType in ['construct', 'undead']"
+  # Shapechange: each time, what it has on falls or changes to fit the form, and then it all works in the form.
+  - on: form.taken
+    when: "worn.keeps == 'shapechange' && !back"
     do:
-      - let: { refused: true }
-  - on: spell.lasting
-    when: "spell.id == 'shapechange'"
-    do:
-      - if: "caster.wields.size() > 0"
+      - let: { on: "creature.dons.filter(a, !(a.id in creature.doffed)).map(a, a.id) + creature.holds.filter(i, !(i.id in creature.doffed)).map(i, i.id)" }
+      - if: "creature.wields.size() + on.size() > 0"
         then:
           - prompt:
-              agent: caster
+              agent: creature
               offer: [dropGear, reshapeGear]
               as: { chose: drop }
               default: { drop: false }
           - if: chose
             then:
-              - set: { caster.stowed: "caster.stowed.filter(i, false)", caster.extra: "caster.extra.filter(i, false)" }
-              - each: held
-                in: caster.wields
-                do:
-                  - unlink: { rel: wields, from: caster, to: held }
+              - call: dropWeapons
+                with: { creature: creature }
+              - set: { creature.doffed: "creature.doffed + on" }
+            else:
+              - set: { worn.worn: on }
 
   # Prayer of Healing.
   - on: spell.aimed
@@ -206,13 +204,13 @@ reactions:
       - let:
           born: "['dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'human', 'orc', 'tiefling'][face - 2]"
       # The spells its old species gave go with it. The rest it can do, it keeps.
-      - if: "target.species != 'none' && string(target.species) in target.alwaysBy"
+      - if: "target.ownSpecies != 'none' && string(target.ownSpecies) in target.alwaysBy"
         then:
           - each: had
-            in: "target.alwaysBy[string(target.species)]"
+            in: "target.alwaysBy[string(target.ownSpecies)]"
             do:
               - call: forgetSpell
-                with: { creature: target, source: "target.species", id: had }
+                with: { creature: target, source: "target.ownSpecies", id: had }
       - call: takeSpecies
         with: { creature: target, species: born, size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]" }
       - if: "target.hp > target.hpMax"
@@ -252,12 +250,39 @@ reactions:
         in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
         do:
           - set: { mark.enclosed: true }
+      # Its wall comes between it and whoever holds it, or whom it holds.
+      - each: grip
+        in: "all.effect.filter(e, e.condition == 'grappled' && (e.source.id == target.id) != e.affects.exists(c, c.id == target.id))"
+        do:
+          - destroy: grip
+  - on: creature.stepping
+    doc: One inside goes nowhere but by rolling it.
+    when: "mover.sealedIn"
+    do:
+      - let: { barred: true }
+  - on: creature.shoved
+    doc: Nothing outside takes hold of what is inside.
+    when: "target.sealedIn"
+    do:
+      - let: { barred: true }
+  - on: spell.touching
+    doc: What spreads to it, or from it, stops at the wall as what is aimed does.
+    when: "parted(caster, target)"
+    do:
+      - if: "!blocked"
+        then:
+          - let: { blocked: true, shows: "'barrier'" }
+  - on: spell.reaching
+    doc: It is just large enough for what it encloses, which is Large at most.
+    when: "spell.id == 'resilient-sphere' && tables.sizeRank[target.curSize] > tables.sizeRank['large']"
+    do:
+      - let: { stopped: true }
   - on: wound.incoming
-    when: "by.id != target.id && (target.effects.exists(e, e.enclosed) || by.effects.exists(e, e.enclosed))"
+    when: "parted(by, target)"
     do:
       - let: { amount: 0 }
   - on: spell.reaching
-    when: "caster.id != target.id && (target.effects.exists(e, e.enclosed) || caster.effects.exists(e, e.enclosed))"
+    when: "parted(caster, target)"
     do:
       - if: "spell.id == 'disintegrate' && target.effects.exists(e, e.enclosed)"
         then:
@@ -293,7 +318,7 @@ reactions:
 
 intents:
   dropGear:
-    doc: Let what it holds drop as it changes shape.
+    doc: "Let its equipment drop as it changes shape: its weapons land where it is, and its armor and items are off."
     actor: creature
     returns: { drop: bool }
     effects:
@@ -314,7 +339,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
     effects:
       - each: foe
-        in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+        in: "targets(target).filter(c, atFeet(actor, c, 60) && flows(actor, c) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }
@@ -346,13 +371,13 @@ intents:
       - call: takeBonus
         with: { who: actor }
       - set: { actor.giftSpent: true }
-      - let: { riders: actor.riders }
+      - let: { riders: actor.riders, reins: "actor.riders.filter(r, r.steering).map(r, r.id)" }
       - call: arrive
         with: { who: actor, to: to }
       - each: rider
         in: riders
         do:
-          - set: { rider.pos: actor.pos, rider.mounted: true }
+          - set: { rider.pos: actor.pos, rider.mounted: true, rider.steering: "rider.id in reins" }
           - link: { rel: rides, from: rider, to: actor }
       - call: refresh
         with: { who: actor }
@@ -365,7 +390,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
     effects:
       - each: patient
-        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        in: "targets(target).filter(c, atFeet(actor, c, 5) && (c == actor || flows(actor, c)) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }
@@ -483,7 +508,7 @@ intents:
     doc: Push the walls of the Resilient Sphere it is in, which rolls up to half its Speed.
     actor: creature
     params:
-      to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
+      to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.me[0].fields.pace, 2)).filter(p, onMap(p) && !nearsFear(p, reports.me[0].fields.takes) && p.z == reports.me[0].fields.pos.z)" }
     gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may) && reports.enclosed.size() > 0"
     effects:
       - if: "fits(to, actor.takes, false) && !walled(to, actor.takes) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"

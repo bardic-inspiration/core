@@ -159,7 +159,6 @@ reactions:
     doc: Sent to another plane, a creature is there until the spell ends. Sent away, it can do nothing there.
     when: "hit && spell.toPlane != 'material' && !target.defeated && !(spell.willing && target.planeBound)"
     do:
-      - set: { target.plane: spell.toPlane }
       - create:
           kind: effect
           as: mark
@@ -171,6 +170,12 @@ reactions:
       - call: uphold
         with: { caster: caster, spell: spell, mark: mark }
       - link: { rel: affects, from: mark, to: target }
+      - call: shiftPlane
+        with: { who: target, plane: spell.toPlane, forced: "target.id != caster.id && spell.form == 'save'" }
+      - if: "spell.toPlane == 'away'"
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: "'incapacitated'" }
   - on: spell.ended
     doc: One brought back appears where it left, or in the nearest free space.
     when: "spell.toPlane != 'material'"
@@ -181,7 +186,8 @@ reactions:
           - each: who
             in: held.affects
             do:
-              - set: { who.plane: "'material'" }
+              - call: shiftPlane
+                with: { who: who, plane: "'material'", forced: false }
               - call: arrive
                 with: { who: who, to: who.pos }
   - on: creature.told
@@ -199,6 +205,10 @@ reactions:
       - call: breakContacts
   - on: creature.entered
     when: "creature.contacts.size() > 0 || creature.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+  - on: plane.changed
+    when: "who.contacts.size() > 0 || who.contactedBy.size() > 0"
     do:
       - call: breakContacts
   - on: damage.landed
@@ -334,7 +344,7 @@ intents:
       - each: whom
         in: "targets(puppet)"
         do:
-          - if: "whom.effects.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
+          - if: "whom.inForce.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
             then:
               - set: { actor.reaction: "actor.reaction - 1", whom.readyDo: "'attack'" }
               - call: refresh

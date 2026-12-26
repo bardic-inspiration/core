@@ -24,7 +24,6 @@ kinds:
   creature:
     fields:
       morals: { type: string, default: neutral, doc: "`good`, `neutral` or `evil`, which a talisman reads." }
-      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       ethics: { type: string, default: neutral, doc: "`lawful`, `neutral` or `chaotic`, the other half of an alignment." }
     derived:
       breathesWater: { sources: { items: "self.activeItems.exists(i, i.waterBreathing)" } }
@@ -178,7 +177,7 @@ reactions:
         in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= 10)"
         do:
           - call: depart
-            with: { who: drawn }
+            with: { who: drawn, forced: true }
   - on: spell.sourced
     doc: A stored spell is cast with the numbers of whoever stored it.
     do:
@@ -228,12 +227,6 @@ procedures:
       - roll: { as: burn, n: 8, d: 6 }
       - call: harm
         with: { by: who, target: who, amount: burn, damageType: "'radiant'" }
-
-  depart:
-    doc: A creature leaves for another plane, and the match.
-    params: { who: creature }
-    do:
-      - set: { who.departed: true, who.defeated: true }
 
 intents:
   setAlignment:
@@ -328,7 +321,7 @@ intents:
     actor: creature
     params:
       item: { type: string, contact: gear, in: "reports.breakable.map(r, r.fields.item)" }
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }
@@ -343,7 +336,7 @@ intents:
             then:
               - let: { escaped: true }
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+            in: "all.creature.filter(c, !c.defeated && c.id != actor.id && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 30 && flows(actor, c) && !c.itemsNulled)"
             do:
               - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
               - call: savingThrow
@@ -351,10 +344,10 @@ intents:
                 as: { held: saved }
               - call: harm
                 with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', held, true, power)", damageType: "'force'" }
-          - if: escaped
+          - if: "escaped && !actor.planeBound"
             then:
               - call: depart
-                with: { who: actor }
+                with: { who: actor, forced: false }
             else:
               # The breaker takes four times what the burst's share of one charge deals.
               - call: harm
@@ -366,13 +359,13 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.talismans.map(r, r.fields.item)" }
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key)" }
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - each: thing
         in: "targets(item).filter(i, i.talisman && i.charges > 0)"
         do:
           - each: victim
-            in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120)"
+            in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120 && !c.itemsNulled && !parted(actor, c))"
             do:
               - call: takeAction
                 with: { who: actor, kind: "'magicItem'" }

@@ -240,7 +240,8 @@ describe('a shot that sinks a ship', () => {
     };
     expect(beside(sinks)).toHaveLength(6);
     expect(Math.max(...beside(sinks))).toBeLessThan(10);
-    expect(beside(spared)).toEqual([10, 10, 10, 10, 10, 10]);
+    // The two in line with the hits come first.
+    expect(beside(spared)).toEqual([10, 10, 20, 20, 10, 10]);
   });
 });
 
@@ -390,4 +391,43 @@ describe('the shipped scenarios', () => {
       }
     }
   });
+});
+
+describe('placing a fleet', () => {
+  const placed = (cells: Square[]) => refusal(() => sea().scenario({ 'blue-patrol-a': cells }));
+
+  it('refuses a ship that is bent, in two pieces or folded on itself', () => {
+    for (const cells of [[[0, 0], [5, 5]], [[2, 2], [3, 3]], [[2, 2], [4, 2]], [[2, 2], [3, 2], [3, 3]], [[2, 2], [2, 2]]] as Square[][]) {
+      expect(placed(cells), JSON.stringify(cells)).toContain('a ship is straight and in one piece');
+    }
+  });
+
+  it('takes a straight one, whatever order its squares are given in', () => {
+    expect(() => sea().scenario({ 'blue-patrol-a': [[3, 3], [1, 3], [2, 3]] })).not.toThrow();
+  });
+});
+
+it('the hunter shoots in line with two hits in a row while an end is open', () => {
+  const s = sea();
+  const scenario = s.scenario();
+  let lined = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const match = new Match(s.registry, scenario, seed);
+    const seats = bindSeats(scenario, s.behaviors);
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      const request = match.request() as any;
+      const same = (a: any, b: any) => a.x === b.x && a.y === b.y;
+      const hits = request.reports.shot.filter((r: any) => r.fields.hit).map((r: any) => r.fields.at)
+        .filter((c: any) => !request.reports.sunk.some((r: any) => r.fields.cells.some((d: any) => same(c, d))));
+      const ends = decision.options.map((o) => o.params.square as any).filter((q) => [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        .some(([x, y]) => [1, 2].every((n) => hits.some((c: any) => same(c, { x: q.x + n * x, y: q.y + n * y })))));
+      const choice = seats[decision.seat].choose(request) as number;
+      if (ends.length > 0) {
+        lined++;
+        expect(ends).toContainEqual(decision.options[choice].params.square);
+      }
+      match.submit(choice);
+    }
+  }
+  expect(lined).toBeGreaterThan(0);
 });

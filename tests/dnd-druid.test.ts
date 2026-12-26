@@ -32,7 +32,7 @@ function duel(level: number, rolls: number[] = [], { a = {}, b = {}, others = []
     {
       id: 'a', at: [2, 2], knows: ids, ...a,
       fields: {
-        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 16, cha: 8 }, hitDice: level, druidLevel: level, classOrder: ['druid'],
+        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 16, cha: 8 }, hitDice: level, ownDruidLevel: level, classOrder: ['druid'],
         knownForms: level >= 4 ? ['wolf-stats', 'black-bear-stats', 'familiar-rat'] : level >= 2 ? ['wolf-stats', 'familiar-rat'] : [], druidPath: level >= 3 ? 'land' : 'none', druidLand: level >= 3 ? 'temperate' : 'none',
         learnedBy: { druid: ids }, castingAs: { druid: 'wis', druidLand: 'wis' }, sourceClass: { druid: 'druid', druidLand: 'druid' }, preparedBy: { druid: ids }, ...a.fields,
       },
@@ -444,7 +444,7 @@ describe('building a Druid', () => {
 
   it('takes level after level with the preset, to the Circle of the Land', () => {
     const built = hero(top);
-    expect([built.druidLevel, built.druidPath, built.druidFury, built.druidLand, built.knownForms.length]).toEqual([20, 'land', 'strike', 'temperate', 8]);
+    expect([built.ownDruidLevel, built.druidPath, built.druidFury, built.druidLand, built.knownForms.length]).toEqual([20, 'land', 'strike', 'temperate', 8]);
     expect(built.preparedBy.druidLand).toEqual(expect.arrayContaining(['misty-step', 'shocking-grasp', 'sleep', 'freedom-of-movement', 'tree-stride']));
   });
 
@@ -488,7 +488,7 @@ describe('building a Druid', () => {
       ...['str', 'int', 'wis', 'dex', 'con', 'cha'].map((to): Pick => ['assignScore', { to }]), ['chooseBackground', { background: 'criminal' }],
       ['chooseSpread', { spread: 'twoAndOne' }], ['raiseScore', { of: 'int' }], ['raiseScore', { of: 'con' }], ['takeClass', { cls: 'druid' }],
     ]);
-    expect(hero(match).druidLevel).toBe(1);
+    expect(hero(match).ownDruidLevel).toBe(1);
     expect(hero(match).saves).not.toContain('int');
     expect(hero(match).armorTraining).toEqual(expect.arrayContaining(['light', 'shield']));
     expect(links(match, 'wields').map((id) => id.split('/').at(-1))).not.toContain('sickle');
@@ -502,7 +502,7 @@ describe('building a Druid', () => {
   it('is built by random seats to level 20 and passes every check, and one exports and imports', () => {
     for (const seed of [1, 2, 3]) {
       const match = made(20, [['takeClass', { cls: 'druid' }]], random(seed), seed);
-      expect([at(match, 'characterLevel'), hero(match).druidLevel > 0]).toEqual([20, true]);
+      expect([at(match, 'characterLevel'), hero(match).ownDruidLevel > 0]).toEqual([20, true]);
       if (seed === 1) {
         const playing = {
           format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
@@ -511,7 +511,7 @@ describe('building a Druid', () => {
           slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
         };
         const back = loadScenario(registry, playing as never, { content: library, entrants: { hero: exportEntities(match, ['hero']) } });
-        expect(new Match(registry, back, 1).state.entities.hero.fields).toMatchObject({ druidLevel: hero(match).druidLevel, knownForms: hero(match).knownForms });
+        expect(new Match(registry, back, 1).state.entities.hero.fields).toMatchObject({ ownDruidLevel: hero(match).ownDruidLevel, knownForms: hero(match).knownForms });
       }
     }
   });

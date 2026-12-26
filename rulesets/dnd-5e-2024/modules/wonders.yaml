@@ -35,7 +35,7 @@ functions:
     doc: Whether what an attack is made with is an Oathbow its wielder is attuned to.
     params: { who: creature, using: string }
     type: bool
-    value: "using in who.attuned && all.weapon.exists(w, w.id == using && 'oathbow' in w.wonders)"
+    value: "!who.itemsNulled && using in who.attuned && all.weapon.exists(w, w.id == using && 'oathbow' in w.wonders)"
 
 kinds:
   spell:
@@ -167,13 +167,13 @@ reactions:
 
   - on: attack.prepare
     doc: A sworn enemy gains nothing from Half or Three-Quarters Cover against an Oathbow.
-    when: "ranged && target in attacker.sworn && oathShot(attacker, using)"
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using) && !target.itemsNulled"
     do:
       - let: { cover: 0 }
 
   - on: attack.weighed
     doc: Disadvantage with any other weapon, and Advantage against a sworn enemy.
-    when: "attacker.attuned.size() > 0"
+    when: "attacker.attuned.size() > 0 && !attacker.itemsNulled && !target.itemsNulled"
     do:
       - if: >-
           form == 'weapon' && (all.weapon.exists(w, w.id != using && w.id in attacker.attuned && 'berserker' in w.wonders)
@@ -267,7 +267,7 @@ reactions:
     doc: A Vorpal Sword ignores Resistance, and takes a head off on a 20, or deals 30 more.
     when: "form == 'weapon' && attacker.attuned.size() > 0"
     do:
-      - if: "using in attacker.attuned && attacker.held.exists(w, w.id == using && 'beheading' in w.wonders)"
+      - if: "using in attacker.attuned && !attacker.itemsNulled && !target.itemsNulled && attacker.held.exists(w, w.id == using && 'beheading' in w.wonders)"
         then:
           - set: { game.piercing: "damageType == 'slashing'" }
           - if: "game.natural == 20"
@@ -283,7 +283,7 @@ reactions:
   - on: thing.dealing
     when: "attacker.attuned.size() > 0 && weapon in attacker.attuned && damageType == 'slashing'"
     do:
-      - set: { game.piercing: "attacker.held.exists(w, w.id == weapon && 'beheading' in w.wonders)" }
+      - set: { game.piercing: "!attacker.itemsNulled && attacker.held.exists(w, w.id == weapon && 'beheading' in w.wonders)" }
   - on: attack.dealt
     doc: The head is off.
     when: "game.beheads != ''"
@@ -300,7 +300,7 @@ reactions:
 
   - on: blow.dealing
     doc: An Oathbow deals its sworn enemy more.
-    when: "ranged && target in attacker.sworn && oathShot(attacker, using)"
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using) && !target.itemsNulled"
     do:
       - roll: { as: oath, n: "critical ? 6 : 3", d: 6 }
       - let: { amount: "amount + oath" }
@@ -310,7 +310,7 @@ reactions:
     when: "attacker.holds.size() > 0"
     do:
       - if: >-
-          attacker.activeItems.exists(i, 'archery' in i.wonders) && attacker.held.exists(w, w.id == using && w.sort in ['longbow', 'shortbow'])
+          !target.itemsNulled && attacker.activeItems.exists(i, 'archery' in i.wonders) && attacker.held.exists(w, w.id == using && w.sort in ['longbow', 'shortbow'])
         then:
           - let: { amount: "amount + 2" }
 
@@ -318,7 +318,7 @@ reactions:
     doc: "What a hit with a sword, a staff or a blade does besides."
     when: "attacker.attuned.size() > 0 && weapon.wonders.size() > 0 && weapon.id in attacker.attuned && !target.defeated"
     do:
-      - if: "!target.defeated && 'wounding' in weapon.wonders"
+      - if: "!target.defeated && empowered(weapon, attacker, target) && 'wounding' in weapon.wonders"
         then:
           - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
           - call: savingThrow
@@ -342,7 +342,7 @@ reactions:
     when: "form == 'weapon' && attacker.holds.size() > 0"
     do:
       - each: staff
-        in: "attacker.activeItems.filter(i, 'withering' in i.wonders && i.charges > 0 && i.doubles.exists(d, d.id == using))"
+        in: "target.itemsNulled ? [] : attacker.activeItems.filter(i, 'withering' in i.wonders && i.charges > 0 && i.doubles.exists(d, d.id == using))"
         do:
           - observe: { to: attacker, report: withering, key: staff.id, with: { who: target.id, charges: staff.charges } }
           - prompt:
@@ -473,8 +473,8 @@ reactions:
           report: bladeArts
           key: who.id
           with:
-            swift: "who.held.filter(w, 'swiftStrike' in w.wonders && bonded(who, w) && !who.itemsNulled).map(w, w.id)"
-            venom: "who.held.filter(w, 'venomous' in w.wonders && !(w.id in who.envenomed) && !who.itemsNulled).map(w, w.id)"
+            swift: "who.held.filter(w, 'swiftStrike' in w.wonders && empowered(w, who, who)).map(w, w.id)"
+            venom: "who.held.filter(w, 'venomous' in w.wonders && !(w.id in who.envenomed) && empowered(w, who, who)).map(w, w.id)"
   - on: turn.start
     doc: A compelled Elemental's turn is its compeller's to play. It has its move and its action, and no Bonus Action.
     when: "actor.effects.size() > 0 && actor.effects.exists(e, e.obeys)"
@@ -717,7 +717,7 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.pearls.map(r, r.fields.item)" }
       level: { type: int, in: "reports.pearls.size() == 0 ? [] : reports.pearls[0].fields.levels" }
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }

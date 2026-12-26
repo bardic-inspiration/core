@@ -35,6 +35,9 @@ uses:
         unseen: "seen && c.invisible"
         asleep: "seen && c.unconscious"
         steady: "seen && c.stable"
+        scared: "seen && 'frightened' in c.conditions"
+        gripped: "seen && 'grappled' in c.conditions"
+        bound: "seen && c.restrained"
         rideable: >-
           seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
             && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
@@ -53,6 +56,9 @@ uses:
         marked: marked
         invisible: unseen
         unconscious: asleep
+        frightened: scared
+        grappled: gripped
+        restrained: bound
         stable: steady
         takes: c.takes
         hold: c.hold
@@ -63,6 +69,7 @@ uses:
       same: >-
         r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
           && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
+          && r.fields.frightened == scared && r.fields.grappled == gripped && r.fields.restrained == bound
           && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
           && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks
       # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
@@ -72,7 +79,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0, self.speedExtra]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "cel.bind(on, self.inForce, on.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, on.exists(e, e.slowed) ? -10 : 0, on.exists(e, e.doublesSpeed) ? self.curSpeed : 0, on.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, on.exists(e, e.stops) ? -10000 : 0, self.speedExtra])", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -142,6 +149,14 @@ functions:
     params: { a: cell, sideA: int, b: cell, sideB: int }
     type: bool
     value: "lineOfSight(a, b) || spaceAt(a, sideA).exists(p, spaceAt(b, sideB).exists(q, lineOfSight(p, q)))"
+  flows:
+    doc: >-
+      Whether an area that spreads from one creature reaches another: something solid between them stops it, and so do
+      force and whatever encloses either.
+    params: { from: creature, to: creature }
+    type: bool
+    value: >-
+      clearLine(from.pos, from.takes, to.pos, to.takes) && !cutOff(from.pos, from.takes, to.pos, to.takes) && !parted(from, to)
   inRope:
     doc: Whether a space is within 25 feet of the point it is anchored to, or there is no anchor.
     params: { anchor: list<cell>, at: cell, side: int }
@@ -307,6 +322,65 @@ functions:
       of.halted || of.still || of.speeds[i] == 0 ? 0
         : of.leg < 0 ? of.movement + of.speeds[i] - of.pace : min(of.leg, of.speeds[i]) + of.movement - of.leg
   # Jumps.
+  nearsFear:
+    doc: Whether a space is closer than where the creature deciding is, or its mount, to something it knows of and fears.
+    params: { to: cell, side: int }
+    type: bool
+    value: >-
+      reports.me[0].fields.fears.size() > 0 && reports.contact.exists(c, c.key in reports.me[0].fields.fears
+        && feetBetween(to, side, c.fields.pos, c.fields.takes) < feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
+  burdens:
+    doc: Whether dragging or carrying one it holds costs a creature a foot more for each foot.
+    params: { by: creature, other: creature }
+    type: bool
+    value: >-
+      tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[by.curSize] - 1
+        && !(by.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[by.curSize])
+  towedBy:
+    doc: Whom a creature holds that a step there would leave out of its grapples' reach.
+    params: { by: creature, to: cell }
+    type: list<creature>
+    value: >-
+      by.grapplees.size() == 0 ? [] : cel.bind(room, max(1, roomAt(to, by.squares, by.digs)),
+        all.creature.filter(c, c.id in by.grapplees && feetBetween(to, room, c.pos, c.takes) > by.grappleReach))
+  tollFor:
+    doc: The feet more that a step there costs a grappler as far as it can tell, for those it would drag (`tow`).
+    params: { tow: "list<string>", reach: int, to: cell, room: int }
+    type: int
+    value: >-
+      tow.exists(t, !reports.contact.exists(c, c.key == t && feetBetween(to, room, c.fields.pos, c.fields.takes) <= reach)) ? 5 : 0
+  bears:
+    doc: Whether a creature is held up by its own flying or climbing, with whomever it holds.
+    params: { c: creature }
+    type: bool
+    value: >-
+      !c.defeated && !c.incapacitated && (c.hold == 'climbing' || (c.hold == 'flying'
+        && (c.canHover || (c.curFly > 0 && !c.halted && !c.prone))))
+  # Force.
+  headOn:
+    doc: >-
+      How far along one axis the middle of a second space is from that of a first, in half squares, or 0 where the two
+      are level with each other there.
+    params: { a: int, sideA: int, b: int, sideB: int }
+    type: int
+    value: "a < b + sideB && b < a + sideA ? 0 : 2 * b + sideB - 2 * a - sideA"
+  awayFrom:
+    doc: >-
+      The way straight from one space to another along the level, as an x and a y. Two that stand side by side are level
+      with each other, whatever their sizes, and two that share a space part by their middles.
+    params: { a: cell, sideA: int, b: cell, sideB: int }
+    type: list<int>
+    value: >-
+      cel.bind(x, headOn(a.x, sideA, b.x, sideB), cel.bind(y, headOn(a.y, sideA, b.y, sideB),
+        x == 0 && y == 0 ? [2 * b.x + sideB - 2 * a.x - sideA, 2 * b.y + sideB - 2 * a.y - sideA] : [x, y]))
+  squaresAlong:
+    doc: Where `i` squares along a way from a cell comes to, or against the way where `i` is below 0.
+    params: { from: cell, way: list<int>, i: int }
+    type: cell
+    value: >-
+      cel.bind(far, max(abs(way[0]), abs(way[1])), far == 0 ? from
+        : from.offset(sign(way[0]) * sign(i) * floorDiv(2 * abs(way[0]) * abs(i) + far, 2 * far),
+          sign(way[1]) * sign(i) * floorDiv(2 * abs(way[1]) * abs(i) + far, 2 * far), 0))
   jumpSteps:
     doc: The places a jump passes.
     params: { from: cell, to: cell }
@@ -519,13 +593,13 @@ functions:
   onPlane:
     doc: >-
       Whether what is at a creature's distance is on a plane it can see: its own, the material one from the Ethereal as
-      far as 60 feet, or with Truesight the Ethereal.
+      far as 60 feet, or the Ethereal with Truesight, or where what is there shows across.
     params: { watcher: creature, target: creature, feet: int }
     type: bool
     value: >-
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
-        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal || target.seenAcross))
   inGloom:
     doc: Whether magical darkness, which Darkvision alone doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
@@ -647,6 +721,13 @@ functions:
     params: { w: weapon, mounted: bool }
     type: bool
     value: "('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties"
+  roomFor:
+    doc: The places where a creature could stand `side` squares across and cover all it covers.
+    params: { who: creature, side: int, burrows: bool }
+    type: list<cell>
+    value: >-
+      cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
+        && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
   handCost:
     doc: >-
       How many weapons a creature has to draw or stow before its hands can attack with one, or 9 when they can't. A Shield
@@ -998,6 +1079,9 @@ kinds:
       saddle: { type: saddle, default: none, carry: true }
       steering: { type: bool, default: false, carry: true, doc: Controls the mount it rides. }
       movement: { type: int, carry: true }
+      paced: { type: int, default: 0, carry: true, doc: "The Speed that what is left of its movement was counted from." }
+      ledIn: { type: int, default: -1, carry: true, doc: "The round in which it last had its turn as a controlled mount, on its rider's." }
+      ledBy: { type: string, default: "", carry: true, doc: "The rider on whose turn it is having its turn, or ''." }
       action: { type: int, carry: true }
       bonus: { type: int, carry: true }
       reaction: { type: int, carry: true }
@@ -1029,6 +1113,7 @@ kinds:
       beamX: { type: int, default: 1, carry: true, doc: "The way a lantern that sheds a Cone points, in cells." }
       beamY: { type: int, default: 0, carry: true }
       beamZ: { type: int, default: 0, carry: true }
+      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       surrendered: { type: bool, default: false, carry: true }
       fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
@@ -1045,11 +1130,11 @@ kinds:
       bonusBy: { type: string, default: "", carry: true, doc: What that Bonus Action gave it attacks as. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
-      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
-      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.inForce.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.inForce.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.inForce.map(e, e.grantsFly)).max()" } }
       curBurrow: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" } }
-      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.inForce.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
       quietBy:
@@ -1090,6 +1175,7 @@ kinds:
               s <= 0 || self.halted ? 0 : cel.bind(now, max(0, s + self.speedNow - self.curSpeed),
                 cel.bind(cut, self.speedHalved ? floorDiv(now, 2) : now, self.overCapacity ? min(5, cut) : cut)))
       pacifist: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't attack, so it is offered no attack, grapple or shove. A module that stops it adds a source." }
+      pinnedDown: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't end the Prone condition on itself. A module that keeps it down adds a source." }
       flyOnly: { type: bool, combine: any, sources: { none: "false" }, doc: "It moves only by flying. A module that has it so adds a source." }
       riding: { type: bool, value: "self.rides.size() > 0" }
       squares:
@@ -1107,6 +1193,7 @@ kinds:
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
       seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
+      seenAcross: { type: bool, combine: any, doc: It is seen from the Material Plane while it is on the Ethereal., sources: { none: "false" } }
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
@@ -1133,7 +1220,7 @@ kinds:
       nimble: { type: bool, combine: any, sources: { none: "false" }, doc: It can move through the space of a creature a size larger. }
       lurks: { type: bool, combine: any, sources: { none: "false" }, doc: It can hide behind a creature a size larger. }
       critFrom: { type: int, combine: min, sources: { none: "20" }, doc: "The least roll of the d20 that is a Critical Hit, when it hits, with a weapon or an Unarmed Strike." }
-      unarmedDc: { type: int, combine: max, sources: { own: "8 + self.mod['str'] + self.pb" }, doc: "The DC of its Unarmed Strike's Grapple and Shove options. A module that lets another ability set it adds a source." }
+      unarmedDc: { type: int, combine: max, sources: { own: "8 + self.mod['str'] + self.bodyPb" }, doc: "The DC of its Unarmed Strike's Grapple and Shove options. A module that lets another ability set it adds a source." }
       foilsAdvantage: { type: bool, combine: any, sources: { none: "false" }, doc: No attack roll against it can have Advantage. }
       # Each of these turns on one signal of an attack, so that a match where nothing reacts to it doesn't pay for it.
       swaysAttacks: { type: bool, combine: any, sources: { none: "false" }, doc: "Attack rolls it makes, and those against it, emit `attack.prepare`." }
@@ -1148,8 +1235,9 @@ kinds:
       bonusTakes: { type: "map<actionKind,bool>", each: k, combine: any, sources: { none: "false" }, doc: The kinds of action it may take as a Bonus Action. }
       followsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "Something may come right after a Bonus Action of its own, so `bonus.taken` is emitted and `justBonus` is kept." }
       justBonus: { type: bool, value: "self.bonusAt >= 0 && self.bonusAt == self.action", doc: "It has taken a Bonus Action and nothing since, neither movement, an action nor an attack that the Bonus Action didn't give." }
-      eitherAct: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
-      oneDeed: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
+      barsMagic: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't take Magic actions. A module that stops it adds a source." }
+      eitherAct: { type: bool, combine: any, sources: { effects: "self.inForce.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
+      oneDeed: { type: bool, combine: any, sources: { effects: "self.inForce.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
       barsActions: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no action, so it is given no additional one, and having none left doesn't mean it took one." }
       barsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no Bonus Action, and having none left doesn't mean it took one." }
       oneAttack: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Attack action, a Multiattack too, gives one attack. What a Multiattack has that is no attack stays." }
@@ -1177,6 +1265,10 @@ kinds:
           flying: "self.hold == 'flying' && !self.defeated && (self.canHover || (self.curFly > 0 && !self.halted && !self.incapacitated && !self.prone))"
           jumping: "self.hold == 'jumping' && !self.defeated"
           riding: "self.riding"
+          # The Ethereal Plane is moved about in any direction, and off the map there is nothing to fall to.
+          elsewhere: "self.plane != 'material'"
+          # By one that flies or climbs with it. One that stands on the ground lets it down.
+          carried: "self.effects.exists(e, e.condition == 'grappled' && 'grappled' in self.conditions && e.source != self && bears(e.source))"
           roped: "!inRope(self.anchor, self.pos.offset(0, 0, -1), self.takes)"
           drifting: "self.drifting"
           embedded: "self.passesSolid && spaceAt(self.pos, self.takes).exists(c, filled(c))"
@@ -1203,7 +1295,7 @@ kinds:
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
       curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : (self.guise.size() > 0 && self.guise[0].speed >= 0 ? self.guise[0].speed : self.ownSpeed)" }
-      curAttacksPerAction: { type: int, value: "self.shaped ? 1 : self.ownAttacksPerAction" }
+      curAttacksPerAction: { type: int, value: "self.featureless ? 1 : self.ownAttacksPerAction" }
       curMultiattack: { type: "list<list<list<string>>>", value: "self.shaped ? self.wears[0].form.multiattack : self.statBlock.size() > 0 ? self.statBlock[0].multiattack : []" }
       curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
       curNimbleEscape: { type: bool, value: "self.shaped ? self.wears[0].form.nimbleEscape : self.ownNimbleEscape" }
@@ -1221,8 +1313,8 @@ kinds:
       specialSlowPerDay: { type: int, value: "floorDiv(self.specialMilesPerDay * 2, 3)" }
       threatened:
         type: bool
-        doc: An able enemy is within 5 feet.
-        value: "all.creature.exists(c, c.side != self.side && c.able && atFeet(c, self, 5) && c.plane == self.plane)"
+        doc: An able enemy that sees it is within 5 feet.
+        value: "all.creature.exists(c, c.side != self.side && c.able && atFeet(c, self, 5) && c.plane == self.plane && sees(c, self))"
     checks:
       - that: "self.statBlock.size() == 0 || (self.speed == -1 && self.attacksPerAction == 1 && !self.packTactics && !self.nimbleEscape)"
         message: a creature with a stat block gives none of the numbers the stat block gives
@@ -1296,9 +1388,14 @@ reports:
       pos: cell
       hp: int
       movement: int
+      pace: int
+      rises: bool
       halted: bool
+      heldAtStart: bool
       blinded: bool
       shaped: bool
+      # Whether it may take a Magic action.
+      magic: bool
       handless: bool
       formMute: bool
       burning: bool
@@ -1370,8 +1467,8 @@ reports:
       action: int
       disengaged: bool
       dodging: bool
-      modes: "list<string>"
-      special: "list<string>"
+      modes: "list<moveMode>"
+      special: "list<moveMode>"
       left: "list<int>"
       through: "list<cell>"
       snags: "list<cell>"
@@ -1379,6 +1476,8 @@ reports:
       high: int
       fare: int
       toward: string
+      tow: "list<string>"
+      towReach: int
   # Told only to one that may move where others can't, under the key of the gait it goes with: `sharers` are the
   # creatures it sees that let another into their space.
   passing:
@@ -1401,7 +1500,7 @@ reports:
   # `bloodied`, and `down` at 0. `creatureType` is what it looks to be, which is that of the form it wears.
   contact:
     subject: creature
-    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
+    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, frightened: bool, grappled: bool, restrained: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -1477,6 +1576,15 @@ signals:
   item.parted: { params: { who: creature, item: item }, doc: "An item has left a creature: dropped, handed over, taken or lost." }
   item.landed: { params: { item: item, at: cell }, doc: An item has come to rest on the map. }
   item.raised: { params: { item: item }, doc: An item that lay on the map has been picked up. }
+  grapple.ended: { params: { target: creature, source: creature }, doc: "A grapple of `source` on `target` is over, however it ended." }
+  plane.changed: { params: { who: creature, from: plane }, doc: "A creature is on another plane than it was, and has let go of all it held there." }
+  creature.departed: { params: { who: creature }, doc: A creature has left the match for another plane. }
+  weapon.gripped:
+    params: { attacker: creature, target: creature, weapon: string }
+    returns: { ability: ability }
+    doc: >-
+      The same attack, once what it uses is settled, if that is not Strength. A reaction that wants Strength may give the
+      attacker the choice.
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1582,6 +1690,12 @@ reactions:
         with: { who: creature, side: "tables.squaresBySize[form.size]", burrows: "form.burrow > 0" }
         as: { fit: fit }
       - let: { refused: "refused || !fit" }
+  - on: form.taken
+    doc: One changed on its own turn is told at once what it can do now.
+    when: creature.acting
+    do:
+      - call: refresh
+        with: { who: creature }
   - on: guise.taking
     doc: So does one that takes a form of its own.
     when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
@@ -1638,6 +1752,24 @@ reactions:
     when: "test == 'save' && ability == 'dex' && game.saveCover > 0"
     do:
       - let: { bonus: "bonus + game.saveCover" }
+  - on: condition.ended
+    doc: One cured of being Grappled may have been held up by it.
+    when: "condition == 'grappled'"
+    do:
+      - call: settle
+  - on: effects.faded
+    do:
+      - call: settle
+  - on: creature.died
+    doc: What the dead held they let go of, and what flew falls.
+    do:
+      - call: settle
+  - on: creature.entered
+    doc: A mount takes its rider along, whatever moves it.
+    when: "creature.riders.size() > 0"
+    do:
+      - call: carry
+        with: { mount: creature }
   - on: hp.empty
     doc: A rider whose mount drops falls off, and one that drops falls too.
     when: "target.riding || target.riders.size() > 0"
@@ -1659,7 +1791,7 @@ reactions:
   - on: turn.start
     do:
       - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1, actor.handled: false }
-      - set: { actor.gripped: false, actor.runUp: 0 }
+      - set: { actor.gripped: false, actor.runUp: 0, actor.paced: actor.pace }
       - call: clearTurn
         with: { who: actor }
       - if: actor.drifting
@@ -1695,23 +1827,18 @@ reactions:
       - let:
           lapsed: >-
             all.effect.filter(e, e.ends != 'never' && ((e.ends == 'sourceTurnStart' && e.source == actor)
-              || (e.ends == 'targetTurnStart' && e.affects.exists(c, c == actor))))
+              || (e.ends == 'targetTurnStart' && (e.affects.exists(c, c == actor) || e.stills.exists(c, c == actor)))))
       - if: "lapsed.size() > 0"
         then:
-          # Its movement for the turn was given while they still held it back, or sped it up.
-          - let: { given: actor.movementMax }
           - each: expired
             in: lapsed
             do:
               - destroy: expired
-          - if: "actor.movementMax != given"
-            then:
-              - set: { actor.movement: "max(0, actor.movement + actor.movementMax - given)" }
       # One that ends with this turn, and was there before it.
       - each: due
         in: >-
           all.effect.filter(e, e.ends != 'never' && ((e.ends == 'sourceTurnEnd' && e.source == actor)
-            || (e.ends == 'targetTurnEnd' && e.affects.exists(c, c == actor))))
+            || (e.ends == 'targetTurnEnd' && (e.affects.exists(c, c == actor) || e.stills.exists(c, c == actor)))))
         do:
           - set: { due.ripe: true }
   - on: turn.start
@@ -1780,7 +1907,7 @@ reactions:
         in: >-
           all.effect.filter(e, e.ends != 'never' && (e.ends == 'turnEnd'
             || (e.ripe && ((e.ends == 'sourceTurnEnd' && e.source == actor)
-              || (e.ends == 'targetTurnEnd' && e.affects.exists(c, c == actor))))))
+              || (e.ends == 'targetTurnEnd' && (e.affects.exists(c, c == actor) || e.stills.exists(c, c == actor)))))))
         do:
           - destroy: expired
           - let: { over: true }
@@ -1836,10 +1963,99 @@ procedures:
     do:
       - emit: turn.start
         with: { actor: creature }
+      # Its movement for the turn was given while what has just ended still held it back, or sped it up.
+      - call: repace
+        with: { who: creature }
       - if: "creature.hp == 0 && creature.waitsAtZero && !creature.character && !creature.dead"
         then:
           - call: die
             with: { creature: creature }
+
+  repace:
+    doc: >-
+      Keeps what a creature has left to move in step with its Speed: when that changes in the middle of its turn, what it
+      has moved comes out of the new one. A move apart from the turn's is as long as it was given.
+    params: { who: creature }
+    do:
+      - if: "who.acting && who.leg < 0 && who.pace != who.paced"
+        then:
+          # One that was held as its turn started is given its Speed's movement whole, when it is free.
+          - set: { who.movement: "who.heldAtStart ? who.movement : who.movement + who.pace - who.paced", who.paced: who.pace }
+
+  freeFrom:
+    doc: The one way a grapple ends on a creature. What lasted while it did ends with it.
+    params: { target: creature, grip: effect }
+    do:
+      - let: { source: grip.source }
+      - destroy: grip
+      - emit: grapple.ended
+        with: { target: target, source: source }
+
+  shiftPlane:
+    doc: >-
+      The one way a creature leaves its plane for another, or comes back. It lets go of whom it has Grappled and is let go
+      by who has Grappled it, and rider and mount part: where it is `forced`, a mount's rider first saves, or lands Prone.
+      Whatever makes it Incapacitated says so by `condition.gained`, which ends its Concentration. One that comes back
+      then `arrive`s.
+    params: { who: creature, plane: plane, forced: bool }
+    do:
+      - if: "who.plane != plane"
+        then:
+          - if: "forced && who.riders.size() > 0"
+            then:
+              - each: rider
+                in: who.riders
+                do:
+                  - call: unseat
+                    with: { rider: rider, save: true }
+          - let: { from: who.plane }
+          - set: { who.plane: plane }
+          - each: rider
+            in: "[who] + who.riders"
+            do:
+              - if: rider.riding
+                then:
+                  - call: comeOff
+                    with: { rider: rider }
+          - call: settle
+          - emit: plane.changed
+            with: { who: who, from: from }
+
+  depart:
+    doc: >-
+      A creature leaves for another plane, and the match. What was to last until its next turn is over, as it has none here.
+    params: { who: creature, forced: bool }
+    do:
+      - call: shiftPlane
+        with: { who: who, plane: "'away'", forced: forced }
+      - set: { who.departed: true, who.defeated: true, who.movement: 0 }
+      - each: lapsed
+        in: "all.effect.filter(e, e.source == who && e.ends in ['sourceTurnStart', 'sourceTurnEnd'])"
+        do:
+          - destroy: lapsed
+      - call: settle
+      - emit: creature.departed
+        with: { who: who }
+
+  comeOff:
+    doc: A rider is no longer on its mount.
+    params: { rider: creature }
+    do:
+      - each: mount
+        in: rider.rides
+        do:
+          - unlink: { rel: rides, from: rider, to: mount }
+      - set: { rider.mounted: false, rider.steering: false, rider.hold: "rider.hold == 'flying' ? 'flying' : 'ground'" }
+
+  takeReins:
+    doc: >-
+      A controlled mount has its turn, on its rider's. It is over when the rider's is, whether or not it is still ridden,
+      and it has no other in the round.
+    params: { rider: creature, mount: creature }
+    do:
+      - set: { mount.ledIn: game.round, mount.ledBy: rider.id }
+      - call: startTurn
+        with: { creature: mount }
 
   introduce:
     doc: >-
@@ -1848,11 +2064,11 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
+      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", mastered: "who.masteries.filter(id, who.wields.exists(w, w.id == id))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
-            && k.fields.mastered == who.masteries && k.fields.attacks == attacks && k.fields.allies == who.allies
+            && k.fields.mastered == mastered && k.fields.attacks == attacks && k.fields.allies == who.allies
             && k.fields.str == who.curAbility['str'] && k.fields.strMod == who.mod['str'] && k.fields.rank == rank)
         then:
           - each: other
@@ -1875,12 +2091,26 @@ procedures:
                 reach: who.carriedReach
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
-                mastered: who.masteries
+                mastered: mastered
                 attacks: attacks
                 allies: who.allies
                 str: who.curAbility['str']
                 strMod: who.mod['str']
                 rank: rank
+
+  dropWeapons:
+    doc: "Every weapon a creature carries, sheathed ones too, lands where it is."
+    params: { creature: creature }
+    do:
+      - set: { creature.stowed: "creature.stowed.filter(i, false)" }
+      - each: weapon
+        in: creature.wields
+        do:
+          - each: copy
+            in: "range(1 + creature.extra.filter(i, i == weapon.id).size())"
+            do:
+              - call: letGo
+                with: { from: creature, weapon: weapon, at: creature.pos }
 
   makeRoom:
     doc: >-
@@ -1892,30 +2122,37 @@ procedures:
       - let: { fit: true }
       - if: "!fits(who.pos, side, burrows) || walled(who.pos, side)"
         then:
-          - let:
-              spots: >-
-                cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
-                  && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
+          - let: { spots: "roomFor(who, side, burrows)" }
           - if: "spots.size() > 0"
             then:
               - set: { who.pos: "spots[0]" }
+              - call: carry
+                with: { mount: who }
             else:
               - let: { fit: false }
 
   settle:
     doc: >-
-      Puts right what a change of place or condition leaves: a grapple whose grappler is Incapacitated or too far off
-      ends, and whatever nothing holds up falls. The rules call it after anything moves and after a condition is gained.
+      Puts right what a change of place, plane or condition leaves: a grapple whose grappler is Incapacitated or too far
+      off ends, a rider that is not where its mount is has come off it, and whatever nothing holds up falls. The rules call
+      it after anything moves and after a condition is gained.
     do:
+      - each: rider
+        in: "all.creature.filter(c, c.riding && (c.pos != c.rides[0].pos || c.plane != c.rides[0].plane))"
+        do:
+          - call: comeOff
+            with: { rider: rider }
       - each: held
         in: all.creature
         do:
           - each: grip
             in: >-
               held.effects.filter(e, e.condition == 'grappled' && e.source != held
-                && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? e.source.grappleReach : 1000)))
+                && (e.source.incapacitated || e.source.defeated || e.source.plane != held.plane
+                  || !atFeet(e.source, held, e.dc > 0 ? e.source.grappleReach : 1000)))
             do:
-              - destroy: grip
+              - call: freeFrom
+                with: { target: held, grip: grip }
       # An enemy with a plain view of one who hides finds it if its Passive Perception meets the DC.
       - each: hider
         in: "all.creature.filter(c, c.hidden)"
@@ -1926,13 +2163,20 @@ procedures:
             then:
               - call: reveal
                 with: { who: hider }
-      - each: loose
-        in: all.creature
+      # One that falls may have held up another.
+      - let: { again: true }
+      - while: again
         do:
-          - if: "!loose.heldUp"
-            then:
-              - call: fall
-                with: { who: loose }
+          - let: { again: false }
+          - each: loose
+            in: all.creature
+            do:
+              - if: "!loose.heldUp"
+                then:
+                  - let: { from: loose.pos }
+                  - call: fall
+                    with: { who: loose }
+                  - let: { again: "again || loose.pos != from" }
 
   carry:
     doc: A rider's space is its mount's.
@@ -2078,17 +2322,55 @@ procedures:
                 with: { who: mover, cells: "hit" }
 
   forced:
-    doc: Whether something bars force from moving a creature (`creature.shoved`).
+    doc: Whether something bars force from moving a creature (`creature.shoved`). Its rider first saves or falls off.
     params: { target: creature, to: cell }
     returns: { stopped: bool }
     do:
       - let: { stopped: false }
+      - each: rider
+        in: target.riders
+        do:
+          - call: unseat
+            with: { rider: rider, save: true }
       - if: "game.ongoings > 0"
         then:
           - emit: creature.shoved
             with: { target: target, from: target.pos, to: to, barred: "false" }
             as: { no: barred }
           - let: { stopped: no }
+
+  haul:
+    doc: >-
+      Moves a creature straight to a place by force. It stops short of whatever is in the way, and passes creatures but
+      doesn't stop where one is.
+    params: { target: creature, to: cell }
+    do:
+      - let: { from: target.pos, at: target.pos, last: target.pos, going: true, side: target.takes }
+      - each: next
+        in: "lineCells(from, to).filter(p, p != from) + [to].filter(p, !(p in lineCells(from, to)))"
+        do:
+          - if: going
+            then:
+              - let: { held: "!squarely(at, next, side, target.digs) || walledStep(at, next, side) || !inRope(target.anchor, next, side)" }
+              - if: "!held && game.ongoings > 0"
+                then:
+                  - emit: creature.shoved
+                    with: { target: target, from: at, to: next, barred: "false" }
+                    as: { no: barred }
+                  - let: { held: no }
+              - if: held
+                then:
+                  - let: { going: false }
+                else:
+                  - let: { at: next }
+                  - if: "!all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(at, side, c.pos, c.takes))"
+                    then:
+                      - let: { last: at }
+      - if: "last != from"
+        then:
+          - set: { target.pos: last }
+          - emit: creature.entered
+            with: { creature: target, from: from }
 
   tellBar:
     doc: >-
@@ -2460,6 +2742,24 @@ procedures:
       - call: payAttack
         with: { who: who, parts: "['swap']" }
 
+  shoveAway:
+    doc: The Shove option of an Unarmed Strike. The target saves with Strength or Dexterity, or is pushed 5 feet or knocked Prone.
+    params: { by: creature, target: creature, outcome: string }
+    do:
+      - set: { game.saveBy: by.id }
+      - call: resist
+        with: { target: target, dc: by.unarmedDc }
+        as: { saved: saved }
+      - if: "!saved"
+        then:
+          - if: "outcome == 'push'"
+            then:
+              - call: thrust
+                with: { by: by, target: target, feet: 5 }
+            else:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
   unarmedStrike:
     doc: An Unarmed Strike's attack roll, Strength and Proficiency Bonus, for 1 + Strength modifier Bludgeoning.
     params: { attacker: creature, target: creature }
@@ -2474,6 +2774,12 @@ procedures:
             with: { attacker: attacker, target: target, weapon: "''", ability: ability, toHit: "0", damageBonus: "0", dice: "0", die: "0", damageType: kind, mastery: "'none'" }
             as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType }
           - let: { ability: a, swing: t, boost: d, n: c, die: f, kind: k }
+      - if: "ability != 'str'"
+        then:
+          - emit: weapon.gripped
+            with: { attacker: attacker, target: target, weapon: "''", ability: ability }
+            as: { gripped: ability }
+          - let: { ability: gripped }
       - let: { rolled: 1 }
       - call: rollAttack
         with:
@@ -2482,7 +2788,7 @@ procedures:
           form: "'unarmed'"
           using: "''"
           ability: ability
-          bonus: "attacker.pb + attacker.mod[ability] + swing"
+          bonus: "attacker.bodyPb + attacker.mod[ability] + swing"
           ranged: false
           normalRange: 5
           unwieldy: "attacker.underwater && attacker.curSwim == 0"
@@ -2497,7 +2803,7 @@ procedures:
           - if: "n > 0"
             then:
               - call: weaponDice
-                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0 }
+                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0, weapon: false }
                 as: { thrown: total }
               - let: { rolled: thrown }
           - call: tallyHit
@@ -2597,6 +2903,12 @@ procedures:
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
               snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
                 || ((mover.passesObjects || mover.plods) && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely, mover.footing)
+      # Whom it holds and would leave behind comes along, where it has the feet for that. Else its hold is broken.
+      - let: { behind: "towedBy(mover, to)" }
+      - let: { toll: "behind.exists(c, burdens(mover, c)) ? 5 : 0" }
+      - if: "price + toll > feetLeft(mover, tables.modeRank[string(mode)])"
+        then:
+          - let: { toll: 0, behind: "behind.filter(c, !burdens(mover, c))" }
       # Force it could not see stops it. It walks up to it, and knows now where it met it.
       - if: stop
         then:
@@ -2638,56 +2950,67 @@ procedures:
                 with: { creature: mover, ability: "'str'", skills: "['athletics']", dc: 15, advantage: false, disadvantage: false }
                 as: { held: success }
               - let: { slipped: "!held" }
-          - let: { caught: "mover.grapplees", dragged: false }
+          - let: { caught: "behind.map(c, c.id)", dragged: false }
           - if: "!slipped"
             then:
               - let: { dx: "to.x - from.x", dy: "to.y - from.y", dz: "to.z - from.z" }
-              - set: { mover.pos: to }
-              - call: carry
-                with: { mount: mover }
-              - each: other
-                in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
-                do:
-                  - let: { left: other.pos, trail: "other.pos.offset(dx, dy, dz)" }
-                  - let: { spot: other.pos }
-                  - if: "fits(trail, other.takes, other.digs) && !walled(trail, other.takes) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
-                    then:
-                      - let: { spot: trail }
-                    else:
-                      - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
-                        then:
-                          - let: { spot: from }
-                  - if: "spot != other.pos"
-                    then:
-                      - call: forced
-                        with: { target: other, to: spot }
-                        as: { no: stopped }
-                      - if: "!no"
-                        then:
-                          - set: { other.pos: spot }
-                  - if: >-
-                      tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[mover.curSize] - 1
-                        && !(mover.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[mover.curSize])
-                    then:
-                      - let: { dragged: true }
-                  - call: carry
-                    with: { mount: other }
-                  - if: "other.pos != left"
-                    then:
-                      - emit: creature.entered
-                        with: { creature: other, from: left }
               - let: { stamp: "string(mover.action) + '/' + string(mover.bonus) + '/' + string(mover.attacksLeft)" }
               # What it does between two steps breaks its run.
               - set:
-                  mover.hold: "mode == 'fly' ? 'flying' : (mode == 'climb' && !rests(to, mover.takes) ? 'climbing' : 'ground')"
+                  mover.pos: to
+                  mover.hold: "mode == 'fly' ? 'flying' : (mode == 'climb' && !rests(to, max(1, roomAt(to, mover.squares, mover.digs))) ? 'climbing' : 'ground')"
                   mover.runUp: "mode == 'walk' && dz == 0 ? (mover.runStamp == stamp ? mover.runUp : 0) + 5 : 0"
                   mover.runStamp: stamp
-          - set: { mover.movement: "mover.movement - price - (dragged ? 5 : 0)" }
+              - call: carry
+                with: { mount: mover }
+              - call: drag
+                with: { mover: mover, from: from, to: to, caught: caught }
+                as: { hauled: dragged }
+              - let: { dragged: hauled }
+          - set: { mover.movement: "mover.movement - price - (dragged ? toll : 0)" }
           - if: "mover.pos != from"
             then:
               - emit: creature.entered
                 with: { creature: mover, from: from }
           - call: settle
+
+  drag:
+    doc: >-
+      Brings along those a creature holds that its going from `from` to `to`, where it is now, has left out of its grapples'
+      reach. `dragged` is whether one of them is a burden.
+    params: { mover: creature, from: cell, to: cell, caught: "list<string>" }
+    returns: { dragged: bool }
+    do:
+      - let: { dragged: false }
+      - each: other
+        in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
+        do:
+          - let: { left: other.pos, trail: "other.pos.offset(to.x - from.x, to.y - from.y, to.z - from.z)" }
+          - let: { spot: other.pos }
+          - if: "fits(trail, other.takes, other.digs) && !walled(trail, other.takes) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
+            then:
+              - let: { spot: trail }
+            else:
+              - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
+                then:
+                  - let: { spot: from }
+          - if: "spot != other.pos"
+            then:
+              - call: forced
+                with: { target: other, to: spot }
+                as: { no: stopped }
+              - if: "!no"
+                then:
+                  - set: { other.pos: spot }
+          - if: "burdens(mover, other)"
+            then:
+              - let: { dragged: true }
+          - call: carry
+            with: { mount: other }
+          - if: "other.pos != left"
+            then:
+              - emit: creature.entered
+                with: { creature: other, from: left }
 
   moveUpTo:
     doc: >-
@@ -2769,10 +3092,11 @@ procedures:
                           && !walled(p, rider.squares)
                           && !overlaps(p, rider.squares, mount.pos, mount.takes)
                           && feetBetween(mount.pos, mount.takes, p, rider.squares) <= 5
-                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated
+                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated && c.plane == rider.plane
                             && overlaps(p, rider.squares, c.pos, c.takes)))
-                  - unlink: { rel: rides, from: rider, to: mount }
-                  - set: { rider.mounted: false, rider.steering: false, rider.hold: "'ground'" }
+                  - call: comeOff
+                    with: { rider: rider }
+                  - set: { rider.hold: "'ground'" }
                   - if: "spots.size() > 0"
                     then:
                       - set: { rider.pos: "spots[0]" }
@@ -2864,6 +3188,8 @@ procedures:
             high: "of.leapFeet > 0 ? of.leapFeet : max(0, running ? of.highJump : of.highStanding) * of.jumpFactor"
             fare: "of.leapFeet > 0 ? of.leapCost : -1"
             toward: of.legToward
+            tow: "all.creature.filter(c, c.id in of.grapplees && burdens(of, c)).map(c, c.id)"
+            towReach: of.grappleReach
 
   refresh:
     doc: >-
@@ -2874,6 +3200,11 @@ procedures:
       comes, after each thing it does, and before it is asked for a reaction.
     params: { who: creature }
     do:
+      - each: one
+        in: "[who] + who.rides"
+        do:
+          - call: repace
+            with: { who: one }
       - call: introduce
         with: { who: who }
       - if: "who.acting && who.heldAtStart && !who.halted"
@@ -2906,20 +3237,24 @@ procedures:
           with:
             pos: who.pos
             hp: who.hp
-            movement: who.movement
+            # One held during its turn keeps what it had left, and has none to use until it is free.
+            movement: "who.halted ? 0 : max(0, who.movement)"
+            pace: who.pace
+            rises: "who.pace > 0 && !who.halted && !who.pinnedDown"
             halted: who.halted
+            heldAtStart: who.heldAtStart
             blinded: who.blinded
             shaped: who.shaped
             handless: "who.effects.size() > 0 && who.flyOnly"
             formMute: who.formMute
             burning: who.burning
             shield: who.shieldHeld
-            spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
+            spareShield: "!who.shaped && !who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
             commandable: "who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
-            lit: "who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
+            lit: "who.itemsNulled ? [] : who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
             spread: who.sunSpread
             room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
@@ -2937,6 +3272,7 @@ procedures:
             charmers: "who.effects.size() > 0 && who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: "who.acting ? who.action : 0"
+            magic: "!who.barsMagic"
             bonus: "who.acting ? who.bonus : 0"
             reaction: who.reaction
             may: may
@@ -2955,7 +3291,7 @@ procedures:
                 || recallOf(who).contact.exists(r, r.fields.side != who.side && !who.sees.exists(s, s.id == r.key))
             readyDo: who.readyDo
             # Of those it knows of, and able as far as it can see.
-            threatened: "all.creature.exists(c, c.side != who.side && !c.defeated && c.plane == who.plane && atFeet(c, who, 5) && (sees(who, c) ? c.able : located(who, c)))"
+            threatened: "all.creature.exists(c, c.side != who.side && !c.defeated && c.plane == who.plane && atFeet(c, who, 5) && !who.invisible && (sees(who, c) ? c.able && !c.blinded : located(who, c)))"
             takes: who.takes
             hold: who.hold
             riding: "who.riding ? who.rides[0].id : ''"
@@ -3051,11 +3387,11 @@ procedures:
               || target.effects.exists(e, e.vexed > 0 && e.source == attacker)
               || target.effects.exists(e, e.aided && e.source != attacker && allied(attacker, e.source))
               || (attacker.pins && target.effects.exists(e, e.condition == 'grappled' && e.source == attacker))
-          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
+          # Ranged attacks have Disadvantage beyond normal range, or with an able enemy that sees it within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
-              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5))))
+              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5 && sees(c, attacker)))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0, edge: 0 }
@@ -3080,11 +3416,11 @@ procedures:
             as: { favor: advantage, hindrance: disadvantage, added: bonus, behind: cover, gone: lost }
           - let: { advantage: favor, disadvantage: hindrance, bonus: added, cover: behind, lost: gone }
       # Force stops it whatever it rolls, and shows where it was stopped.
-      - if: "!lost && cutOff(attacker.pos, attacker.takes, target.pos, target.takes)"
+      - if: "!lost && (parted(attacker, target) || cutOff(from, side, target.pos, target.takes))"
         then:
           - let: { lost: true }
           - call: feel
-            with: { who: attacker, cells: "[forceBetween(attacker.pos, target.pos).first()]" }
+            with: { who: attacker, cells: "firstForce(from, target.pos)" }
       - let: { shelter: "cover == 0 || cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - each: used
         in: target.exposures
@@ -3345,7 +3681,7 @@ procedures:
 
   weaponDice:
     doc: A weapon's damage dice, each at least `floor`.
-    params: { attacker: creature, dice: int, die: int, floor: int }
+    params: { attacker: creature, dice: int, die: int, floor: int, weapon: bool }
     returns: { total: int }
     do:
       - let: { total: 0 }
@@ -3364,7 +3700,7 @@ procedures:
         else:
           - roll: { as: sum, n: dice, d: die }
           - let: { total: sum }
-      - if: attacker.rerolls
+      - if: "weapon && attacker.rerolls"
         then:
           - emit: damage.rolled
             with: { attacker: attacker, dice: dice, die: die, floor: floor, rolled: total, total: total }
@@ -3380,7 +3716,7 @@ procedures:
       - call: resist
         with: { target: target, dc: dc }
         as: { saved: saved }
-      - if: "!saved && !target.immuneToCondition['grappled']"
+      - if: "!saved && !target.immuneToCondition['grappled'] && !parted(by, target)"
         then:
           - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: by, dc: dc } }
           - link: { rel: affects, from: held, to: target }
@@ -3402,10 +3738,9 @@ procedures:
             'finesse' in weapon.properties ? (attacker.mod['dex'] > attacker.mod['str'] ? 'dex' : 'str')
               : (weapon.ranged ? 'dex' : 'str')
           unlocked: "weapon.id in attacker.masteries"
-          woken: "bonded(attacker, weapon)"
       - let:
           modifier: "attacker.mod[ability]"
-          proficiency: "trainedWith(attacker, weapon) ? attacker.pb : 0"
+          proficiency: "proficientWith(attacker, weapon) ? attacker.pb : 0"
       - let: { swing: 0, boost: 0, count: weapon.dice, sides: 0, kind: weapon.damageType, mastery: weapon.mastery }
       - if: "attacker.effects.size() > 0 || attacker.adaptsStrikes"
         then:
@@ -3413,6 +3748,12 @@ procedures:
             with: { attacker: attacker, target: target, weapon: weapon.id, ability: ability, toHit: "0", damageBonus: "0", dice: count, die: "0", damageType: kind, mastery: mastery }
             as: { a: ability, t: toHit, d: damageBonus, c: dice, f: die, k: damageType, m: mastery }
           - let: { ability: a, swing: t, boost: d, count: c, sides: f, kind: k, mastery: m, modifier: "attacker.mod[a]" }
+      - if: "ability != 'str'"
+        then:
+          - emit: weapon.gripped
+            with: { attacker: attacker, target: target, weapon: weapon.id, ability: ability }
+            as: { gripped: ability }
+          - let: { ability: gripped, modifier: "attacker.mod[gripped]" }
       - if: "ranged && weapon.ammunition != 'none'"
         then:
           - set: { "attacker.ammo[weapon.ammunition]": "attacker.ammo[weapon.ammunition] - 1", "attacker.ammoSpent[weapon.ammunition]": "attacker.ammoSpent[weapon.ammunition] + 1" }
@@ -3442,7 +3783,7 @@ procedures:
               form: "'weapon'"
               using: weapon.id
               ability: ability
-              bonus: "proficiency + modifier + (woken ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
+              bonus: "proficiency + modifier + (empowered(weapon, attacker, victim) ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
               normalRange: "ranged ? near : weapon.meleeReach"
               unwieldy: >-
@@ -3462,23 +3803,24 @@ procedures:
                   attacker: attacker
                   dice: "count * (critical ? 2 : 1)"
                   die: die
+                  weapon: true
                   floor: >-
                     attacker.dieFloor > 0 && !ranged && ('twoHanded' in weapon.properties
                       || ('versatile' in weapon.properties && die == weapon.versatileDie)) ? attacker.dieFloor : 0
                 as: { rolled: total }
-              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + (woken ? weapon.bonus : 0)" }
+              - let: { damage: "rolled + weapon.flat", added: "(bare ? min(0, modifier) : modifier) + (empowered(weapon, attacker, victim) ? weapon.bonus : 0)" }
           - let: { extra: 0 }
           - if: "edge > 0 && weapon.advantageDie > 0"
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "woken && weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.magicType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && empowered(weapon, attacker, victim) && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.magicType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
               # Dice of the attack's own type are part of the one damage roll.
               - let: { magic: "weapon.extraType == kind ? 0 : charged", extra: "extra + (weapon.extraType == kind ? charged : 0)", laden: "weapon.extraType != kind" }
-          - if: "natural == 20 && woken"
+          - if: "natural == 20 && empowered(weapon, attacker, victim)"
             then:
               - let: { extra: "extra + weapon.naturalFlat" }
               - if: "weapon.naturalDice > 0"
@@ -3499,12 +3841,11 @@ procedures:
                 amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", more: magic, moreType: weapon.extraType }
             as: { total: total }
           - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden, game.natural: 0 }
-          - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
+          - let: { before: "victim.hp + victim.tempHp" }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: kind }
             as: { dealt: dealt }
-          # Knocking it out spares it the whole hit, the extra dice among it.
-          - if: "laden && !victim.defeated && !(victim.unconscious && !down)"
+          - if: "laden && !victim.defeated"
             then:
               - set: { game.melee: "!ranged", game.critical: critical, game.sameHit: true }
               - call: harm
@@ -3608,7 +3949,7 @@ procedures:
               form: "'statBlock'"
               using: attack.id
               ability: attack.ability
-              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
+              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.bodyPb + modifier"
               ranged: ranged
               normalRange: "ranged ? near : attack.reach"
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
@@ -3640,12 +3981,10 @@ procedures:
                 amount: "damage + extra + added", more: second, moreType: attack.moreType }
             as: { total: total }
           - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
-          - let: { down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: attack.damageType }
             as: { dealt: dealt }
-          # Knocking it out spares it the whole hit.
-          - if: "laden && !victim.defeated && !(victim.unconscious && !down)"
+          - if: "laden && !victim.defeated"
             then:
               - set: { game.melee: "!ranged", game.critical: critical, game.sameHit: true }
               - call: harm
@@ -3675,9 +4014,10 @@ procedures:
 
   thrust:
     doc: >-
-      Pushes a creature straight away from another, along the level, up to `feet`, stopping at the first place where the
-      space it has doesn't fit or another creature stands. Its rider saves or falls off. A push is not movement of its
-      own, so it gives no Opportunity Attack.
+      Pushes a creature straight away from another, along the level, up to `feet`, or pulls it straight toward it where
+      `feet` is below 0. It stops at the first place where the space it has doesn't fit or another creature stands. Its
+      rider saves or falls off, and a rider that is moved itself leaves its mount. It is not movement of the creature's own,
+      so it gives no Opportunity Attack.
     params: { by: creature, target: creature, feet: int }
     do:
       - each: rider
@@ -3686,39 +4026,58 @@ procedures:
           - call: unseat
             with: { rider: rider, save: true }
       - let:
-          dx: "sign((2 * target.pos.x + target.takes) - (2 * by.pos.x + by.takes))"
-          dy: "sign((2 * target.pos.y + target.takes) - (2 * by.pos.y + by.takes))"
-          side: target.takes
+          way: "awayFrom(by.pos, by.takes, target.pos, target.takes)"
+          side: "target.riding ? target.squares : target.takes"
+          pushed: "feet > 0"
           moved: false
-      - let: { held: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
+          held: false
+      # A rider goes from the edge of its mount's space that the force takes it over.
+      - let:
+          start: >-
+            !target.riding ? target.pos : cel.bind(room, target.takes - side, cel.bind(on, feet > 0 ? 1 : -1, target.pos.offset(
+              way[0] * on > 0 ? room : (way[0] * on < 0 ? 0 : clamp(by.pos.x - target.pos.x, 0, room)),
+              way[1] * on > 0 ? room : (way[1] * on < 0 ? 0 : clamp(by.pos.y - target.pos.y, 0, room)), 0)))
+      - let: { at: start }
+      - each: i
+        in: "range(floorDiv(abs(feet), 5))"
         do:
-          - let: { next: "target.pos.offset(dx, dy, 0)" }
-          - call: feel
-            with: { who: target, cells: "forceOn(target.pos, next, side)" }
-          - if: "game.ongoings > 0"
+          - if: "!held"
             then:
-              - emit: creature.shoved
-                with: { target: target, from: target.pos, to: next, barred: "false" }
-                as: { no: barred }
-              - let: { held: no }
-          - if: >-
-              !held && squarely(target.pos, next, side, target.digs) && fits(next, side, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, side)
-                && inRope(target.anchor, next, side)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
+              - let:
+                  next: "pushed ? squaresAlong(start, way, i + 1) : squaresAlong(at, awayFrom(by.pos, by.takes, at, side), -1)"
+              - call: feel
+                with: { who: target, cells: "forceOn(at, next, side)" }
+              - if: "game.ongoings > 0"
+                then:
+                  - emit: creature.shoved
+                    with: { target: target, from: at, to: next, barred: "false" }
+                    as: { no: barred }
+                  - let: { held: no }
+              - if: >-
+                  !held && squarely(at, next, side, target.digs) && fits(next, side, target.digs) && next != at
+                    && !walledStep(at, next, side)
+                    && inRope(target.anchor, next, side)
+                    && !all.creature.exists(c, c.id != target.id && !c.defeated && c.plane == target.plane && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
+                then:
+                  - let: { left: target.pos, at: next, moved: true }
+                  - if: target.riding
+                    then:
+                      - call: comeOff
+                        with: { rider: target }
+                  - set: { target.pos: next }
+                  - call: carry
+                    with: { mount: target }
+                  - emit: creature.entered
+                    with: { creature: target, from: left }
+                  # What it came into may have moved it.
+                  - if: "target.pos != next"
+                    then:
+                      - let: { held: true }
+                else:
+                  - let: { held: true }
       - if: moved
         then:
           - set: { target.hold: "target.hold == 'flying' ? 'flying' : 'ground'" }
-          - call: carry
-            with: { mount: target }
           - call: settle
 
 intents:
@@ -3745,8 +4104,8 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= 15
-              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+            g.left[tables.modeRank[string(mode)]] >= (g.tow.size() > 0 ? 20 : 15)
+              || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
                   || (reports.passing.exists(r, r.key == 'self' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
@@ -3761,10 +4120,8 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
-        reports.me[0].fields.fears.size() == 0 ||
-        cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-          !reports.contact.exists(c, c.key in reports.me[0].fields.fears
-            && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+        reports.me[0].fields.fears.size() == 0
+          || cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, !nearsFear(to, max(1, roomAt(to, g.squares, g.digs))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
       # A move that must bring it closer to someone does so at each step.
       - &toward >-
@@ -3798,8 +4155,8 @@ intents:
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-            g.left[tables.modeRank[string(mode)]] >= 15
-              || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
+            g.left[tables.modeRank[string(mode)]] >= (g.tow.size() > 0 ? 20 : 15)
+              || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
                   || (reports.passing.exists(r, r.key == 'mount' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
@@ -3814,10 +4171,8 @@ intents:
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
-        reports.me[0].fields.fears.size() == 0 ||
-        cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
-          !reports.contact.exists(c, c.key in reports.me[0].fields.fears
-            && feetBetween(to, room, c.fields.pos, c.fields.takes) < feetBetween(g.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))))
+        reports.me[0].fields.fears.size() == 0
+          || cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, !nearsFear(to, max(1, roomAt(to, g.squares, g.digs))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
     effects:
       - each: mount
@@ -3855,6 +4210,10 @@ intents:
               && (p == to || !(c.fields.side == kn.side || c.key in kn.allies || !c.fields.able || c.fields.rank == 0
                 || abs(kn.rank - c.fields.rank) >= 2))))))))
       - "reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to)"
+      # Nor does it pass closer to what it fears.
+      - >-
+        reports.me[0].fields.fears.size() == 0 || cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+          range(jumpSteps(g.pos, to)).all(i, cel.bind(p, jumpPlace(g.pos, to, i + 1), !nearsFear(p, max(1, roomAt(p, g.squares, g.digs))))))
       - *toward
     effects:
       - let:
@@ -3864,6 +4223,9 @@ intents:
           cleared: false
           stopped: false
           fare: "actor.leapFeet > 0"
+          tolled: false
+      # It carries whom it holds, where it has the feet for that besides the jump's own. Else its hold is broken.
+      - let: { hauls: "actor.movement >= (fare ? 2 * actor.leapCost : jumpCost(from, to, actor.squares, actor.digs, actor.squeezesFreely) + 5 * count)" }
       # What bars a step bars the whole jump, which then costs nothing.
       - if: "game.ongoings > 0 || actor.effects.size() > 0"
         then:
@@ -3889,6 +4251,7 @@ intents:
         in: range(count)
         do:
           - let: { place: "jumpPlace(from, to, i + 1)", last: actor.pos }
+          - let: { caught: "towedBy(actor, place).filter(c, hauls || !burdens(actor, c)).map(c, c.id)" }
           - if: "!stopped && walledStep(last, place, actor.takes)"
             then:
               - call: feel
@@ -3920,6 +4283,15 @@ intents:
                           actor.movement: "actor.movement - (fare ? 0 : roomAt(place, actor.squares, actor.digs) < actor.squares ? 10 : 5)"
                           actor.pos: place
                           actor.hold: "'jumping'"
+                      - if: "caught.size() > 0"
+                        then:
+                          - call: drag
+                            with: { mover: actor, from: last, to: place, caught: caught }
+                            as: { hauled: dragged }
+                          - if: "hauled && !(fare && tolled)"
+                            then:
+                              - set: { actor.movement: "actor.movement - (fare ? actor.leapCost : 5)" }
+                              - let: { tolled: true }
                 else:
                   - let: { stopped: true }
       - let: { landed: "actor.pos == to" }
@@ -3948,7 +4320,7 @@ intents:
     actor: creature
     gate: >-
       !reports.me[0].fields.defeated && !reports.me[0].fields.prone && !reports.me[0].fields.halted && reports.me[0].fields.riding == ''
-        && reports.known[0].fields.speed > 0 && !reports.me[0].fields.crowded
+        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded
     effects:
       - call: impose
         with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
@@ -3980,10 +4352,11 @@ intents:
       control: { type: control, in: "reports.contact.exists(c, c.key == steed && c.fields.trained) ? ['controlled', 'independent'] : ['independent']" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-        me.able && me.riding == '' && me.yoked.size() == 0 && !me.prone && !me.halted && !me.crowded
+        !me.defeated && me.riding == '' && me.yoked.size() == 0 && !me.prone && !me.halted && !me.crowded
           && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() == 0
-          && me.movement >= ceilDiv(kn.speed, 2)
+          && me.movement >= floorDiv(me.pace, 2)
           && reports.contact.exists(c, c.key == steed && c.fields.rank >= kn.rank + 1
+            && !nearsFear(c.fields.pos, c.fields.takes)
             && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 5)))
     effects:
       - each: beast
@@ -4017,12 +4390,16 @@ intents:
             then:
               - call: busy
                 with: { who: actor }
-              - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+              - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
               - link: { rel: rides, from: actor, to: beast }
               - set: { actor.pos: beast.pos, actor.mounted: true, actor.steering: "control == 'controlled'", actor.hold: "'ground'" }
               - if: actor.steering
                 then:
-                  - set: { beast.initiative: actor.initiative, beast.movement: beast.pace, beast.action: 1, beast.disengaged: false }
+                  - set: { beast.initiative: actor.initiative }
+                  - if: "beast.ledIn != game.round"
+                    then:
+                      - call: takeReins
+                        with: { rider: actor, mount: beast }
       - call: refresh
         with: { who: actor }
 
@@ -4034,13 +4411,13 @@ intents:
     gate:
       - >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields, cel.bind(side, tables.squaresBySize[kn.rank == 0 ? 'tiny' : (kn.rank == 1 ? 'small' : (kn.rank == 2 ? 'medium' : (kn.rank == 3 ? 'large' : (kn.rank == 4 ? 'huge' : 'gargantuan'))))],
-          me.able && me.riding != '' && me.movement >= ceilDiv(kn.speed, 2) && to.z == me.pos.z && fits(to, side, false)
+          !me.defeated && me.riding != '' && !me.halted && me.movement >= floorDiv(me.pace, 2) && !nearsFear(to, side) && to.z == me.pos.z && fits(to, side, false)
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
       - call: busy
         with: { who: actor }
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
       - if: "walled(to, actor.squares)"
         then:
           # Force it could not see is in the way, and it stays on.
@@ -4052,12 +4429,10 @@ intents:
             as: { no: stopped }
           - if: "!no"
             then:
-              - each: beast
-                in: actor.rides
-                do:
-                  - unlink: { rel: rides, from: actor, to: beast }
+              - call: comeOff
+                with: { rider: actor }
               - let: { from: actor.pos }
-              - set: { actor.pos: to, actor.mounted: false, actor.steering: false }
+              - set: { actor.pos: to }
               - emit: creature.entered
                 with: { creature: actor, from: from }
               - call: settle
@@ -4111,7 +4486,8 @@ intents:
           - call: unarmedStrike
             with: { attacker: actor, target: victim }
             as: { hit: landed }
-          - if: "hit && actor.grabsOnHit && !victim.defeated"
+          # Punch and Grab is the Attack action's: not a strike that something else gave.
+          - if: "hit && actor.grabsOnHit && actor.attackFrom == '' && !victim.defeated"
             then:
               - emit: punch.landed
                 with: { attacker: actor, target: victim }
@@ -4166,19 +4542,8 @@ intents:
       - each: victim
         in: "targets(target)"
         do:
-          - set: { game.saveBy: actor.id }
-          - call: resist
-            with: { target: victim, dc: actor.unarmedDc }
-            as: { saved: saved }
-          - if: "!saved"
-            then:
-              - if: "outcome == 'push'"
-                then:
-                  - call: thrust
-                    with: { by: actor, target: victim, feet: 5 }
-                else:
-                  - call: impose
-                    with: { target: victim, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - call: shoveAway
+            with: { by: actor, target: victim, outcome: outcome }
       - if: "actor.attackFrom != ''"
         then:
           - set: { actor.attackFrom: "''" }
@@ -4222,9 +4587,12 @@ intents:
                     advantage: false, disadvantage: false }
                 as: { free: success }
               - set: { game.saveAgainst: "'none'" }
-              - if: free
-                then:
-                  - destroy: held
+              - each: still
+                in: "free ? [held] : []"
+                do:
+                  - call: freeFrom
+                    with: { target: actor, grip: still }
+      - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -4241,7 +4609,9 @@ intents:
           - each: held
             in: "victim.effects.filter(e, e.condition == 'grappled' && e.source == actor)"
             do:
-              - destroy: held
+              - call: freeFrom
+                with: { target: victim, grip: held }
+      - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -4623,6 +4993,63 @@ intents:
           - call: strike
             with: { attacker: actor, weapon: weapon, target: victim, bare: false }
 
+  readyUnarmed:
+    doc: A readied Unarmed Strike that damages the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: &left "reports.leaving.map(r, r.fields.who)" }
+    gate:
+      - &readyFist >-
+        reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+          && !(target in reports.me[0].fields.charmers)
+          && reports.contact.exists(c, c.key == target
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: unarmedStrike
+            with: { attacker: actor, target: victim }
+            as: { hit: landed }
+
+  readyGrapple:
+    doc: A readied Unarmed Strike that grabs, with a free hand, the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: *left }
+    gate:
+      - *readyFist
+      - >-
+        reports.me[0].fields.hands + (reports.me[0].fields.shield ? 1 : 0) < 2 && !(target in reports.me[0].fields.holding)
+          && reports.contact.exists(c, c.key == target && c.fields.rank <= reports.known[0].fields.rank + 1)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: seize
+            with: { by: actor, target: victim }
+
+  readyShove:
+    doc: A readied Unarmed Strike that shoves the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: *left }
+      outcome: { type: string, in: "['push', 'prone']" }
+    gate:
+      - *readyFist
+      - >-
+        reports.contact.exists(c, c.key == target && c.fields.rank <= reports.known[0].fields.rank + 1
+          && (outcome == 'push' || !c.fields.prone))
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: shoveAway
+            with: { by: actor, target: victim, outcome: outcome }
+
   readyStrike:
     doc: A readied attack of the creature's stat block.
     actor: creature
@@ -4740,11 +5167,11 @@ intents:
         with: { who: actor }
 
   standUp:
-    doc: End the Prone condition, for half of Speed.
+    doc: End the Prone condition, for half of the Speed it has now. An Incapacitated creature may too.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.prone && !reports.me[0].fields.halted
-        && reports.me[0].fields.movement >= ceilDiv(reports.known[0].fields.speed, 2)
+      !reports.me[0].fields.defeated && !reports.me[0].fields.crowded && reports.me[0].fields.prone && reports.me[0].fields.rises
+        && reports.me[0].fields.movement >= floorDiv(reports.me[0].fields.pace, 2)
     effects:
       - each: down
         in: "actor.effects.filter(e, e.condition == 'prone')"
@@ -4752,7 +5179,7 @@ intents:
           - destroy: down
       - call: busy
         with: { who: actor }
-      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - set: { actor.movement: "actor.movement - floorDiv(actor.pace, 2)" }
       - call: refresh
         with: { who: actor }
 
@@ -5032,6 +5459,10 @@ flow:
             - call: introduce
               with: { who: combatant }
         - emit: initiative.set
+        - each: beast
+          in: "all.creature.filter(c, c.ledIn >= 0)"
+          do:
+            - set: { beast.ledIn: -1, beast.ledBy: "''" }
         # What a scenario places with nothing under it falls before anything is decided.
         - call: settle
         - while: true
@@ -5046,16 +5477,17 @@ flow:
                   all.creature.map(c, -(c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex']))
                     + all.creature.filter(c, c.secondTurn >= 0).map(c, c.secondTurn * 10000 - (c.initiative * 10000 + c.tieRank * 100 + c.ownAbility['dex'])))
               do:
-                # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
-                - if: "!actor.defeated && !actor.led"
+                # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too. One
+                # that got rid of its rider since has had its turn this round.
+                - if: "!actor.defeated && !actor.led && actor.ledIn != game.round"
                   then:
                     - call: startTurn
                       with: { creature: actor }
                     - each: beast
                       in: "actor.steering ? actor.rides : []"
                       do:
-                        - call: startTurn
-                          with: { creature: beast }
+                        - call: takeReins
+                          with: { rider: actor, mount: beast }
                     # An incapacitated creature has a turn, and can still move if nothing holds it.
                     - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
                       then:
@@ -5069,8 +5501,9 @@ flow:
                     - emit: turn.end
                       with: { actor: actor }
                     - each: beast
-                      in: "actor.steering ? actor.rides : []"
+                      in: "all.creature.filter(c, c.ledBy == actor.id)"
                       do:
+                        - set: { beast.ledBy: "''" }
                         - emit: turn.end
                           with: { actor: beast }
             # A round is 6 seconds.

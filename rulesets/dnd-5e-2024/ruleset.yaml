@@ -5,9 +5,11 @@
 # derived here too, from the same inputs ttrpg-library stores
 # (rulesets/dnd-5e-2024/derive.ts, there).
 #
-# This work includes material from the System Reference Document 5.2
-# ("SRD 5.2") by Wizards of the Coast LLC, available at
-# https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under CC-BY-4.0.
+# This work includes material from the System Reference Document 5.2.1 (“SRD
+# 5.2.1”) by Wizards of the Coast LLC, available at
+# https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative
+# Commons Attribution 4.0 International License, available at
+# https://creativecommons.org/licenses/by/4.0/legalcode.
 format: 4
 ruleset: { id: dnd-5e-2024, version: 0.22.0, title: D&D 5e (SRD 5.2) }
 # Module order: each after what it requires, ties going to the earlier here. Each of those filled side by side has a
@@ -88,6 +90,9 @@ modules:
 
   - wizard
 
+  # After every class.
+  - forms
+
   - monsters
 
   - wonders
@@ -115,4 +120,4 @@ open:
 # listed above adds its intents in its own file, not here.
 menus:
   turn: [attack, useAttack, attackSpot, offHandAttack, punch, grapple, shove, helpAttack, cast, castAt, castAtPoint, castWall, castStep, beginCast, keepCasting, readySpell, dismiss, shake, throwOff, moveSpell, useAgain, switchOption, order, commandReaction, castSummon, castShape, reassertSummon, command, move, jump, ride, rideDash, rideDisengage, mount, dismount, dash, specialDash, disengage, dodge, rideDodge, ready, hide, seek, nimbleEscape, nimbleHide, standUp, dropProne, breakGrapple, release, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, use, endEffect, tossStone, seizeStones, throwItem, spread, bind, escape, burst, pickBond, utilize, light, hood, aimLantern, putOut, commandWeapon, tuneBlade, coat, anchor, unanchor, raiseLadder, throwGrapple, endTurn]
-  readied: [readyAttack, readyStrike, readyDodge, readyMove, releaseSpell, holdReaction]
+  readied: [readyAttack, readyUnarmed, readyGrapple, readyShove, readyStrike, readyDodge, readyMove, releaseSpell, holdReaction]

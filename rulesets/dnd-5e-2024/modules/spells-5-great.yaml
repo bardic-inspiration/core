@@ -67,26 +67,39 @@ functions:
 procedures:
   # ---- Symbol ----
   strikeSymbol:
-    doc: A triggered glyph affects a creature.
-    params: { work: ongoing, target: creature }
+    doc: A triggered glyph affects those in its sphere, with one roll of its damage.
+    params: { work: ongoing, targets: "list<string>" }
     do:
       - let: { spell: work.spell, caster: work.caster, level: work.level }
-      - set: { work.hit: "work.hit + [target.id]" }
+      - let: { from: work.origin, damageType: work.damageType, reached: "targets.filter(t, false)" }
+      - set: { work.hit: "work.hit + targets" }
+      - each: near
+        in: "all.creature.filter(c, c.id in targets)"
+        do:
+          - call: meet
+            with: { work: work, target: near, origin: from }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - let: { reached: "reached + [near.id]" }
       - call: rollDamage
         with: { caster: caster, spell: spell, level: level, times: 1 }
         as: { total: total, more: more }
-      - call: strikeSave
-        with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
-        as: { saved: saved }
-      - emit: spell.aimed
-        with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
+      - each: target
+        in: "all.creature.filter(c, c.id in reached && !c.defeated)"
+        do:
+          - call: strikeSave
+            with: { caster: caster, spell: spell, target: target, from: from, side: 1, total: total, more: more, damageType: damageType }
+            as: { saved: saved }
+          - emit: spell.aimed
+            with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
 
   flee:
     doc: Moves a creature a step at a time away from a point, up to `feet` from it.
     params: { who: creature, from: cell, feet: int }
     do:
       - let: { going: true }
-      - while: "going && who.able && who.movement >= 5 && distance(who.pos, from) < feet"
+      - while: "going && who.able && !who.halted && who.movement >= 5 && distance(who.pos, from) < feet"
         do:
           - let: { mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')" }
           - let:
@@ -111,23 +124,24 @@ procedures:
     params: { work: ongoing }
     do:
       - set: { work.stormTurn: "work.stormTurn + 1" }
-      - let: { spell: work.spell, caster: work.caster, turn: work.stormTurn }
-      - let: { below: "all.creature.filter(c, !c.defeated && under(work, c.pos))" }
+      - let: { spell: work.spell, slotLevel: work.level, caster: work.caster, turn: work.stormTurn }
+      - let: { below: "all.creature.filter(c, !c.defeated && c.plane == areaPlane(work) && under(work, c.pos) && !keptOff(work, c.pos, c.takes) && !parted(work.caster, c))" }
       - if: "turn == 2"
         then:
           - let: { things: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p))).map(t, t.id)" }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
+            as: { acid: total }
           - each: who
             in: below
             do:
-              - roll: { as: acid, n: 4, d: 6 }
-              - call: harm
+              - call: harmStill
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
           - each: thing
             in: "all.thing.filter(t, t.id in things)"
             do:
-              - roll: { as: melt, n: 4, d: 6 }
               - call: harmThing
-                with: { thing: thing, amount: melt, damageType: "'acid'" }
+                with: { thing: thing, amount: acid, damageType: "'acid'" }
       - if: "turn == 3"
         then:
           - let: { struck: "[work.id].filter(x, false)", bolts: 0 }
@@ -141,26 +155,30 @@ procedures:
                   - let: { bolts: 6 }
                 else:
                   - let: { struck: "struck + [next]", bolts: "bolts + 1" }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 10, die: 6, damageType: "'lightning'", heals: false }
+            as: { bolt: total }
           - each: still
             in: "[work]"
             do:
               - each: hurt
-                in: "all.creature.filter(c, c.id in struck && !c.defeated && under(still, c.pos))"
+                in: "all.creature.filter(c, c.id in struck && !c.defeated && c.plane == areaPlane(still) && under(still, c.pos) && !keptOff(still, c.pos, c.takes) && !parted(caster, c))"
                 do:
                   - set: { game.saveMagic: true, game.saveBy: caster.id }
                   - call: savingThrow
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
-                  - roll: { as: bolt, n: 10, d: 6 }
-                  - call: harm
+                  - call: harmStill
                     with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
         then:
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
+            as: { hail: total }
           - each: who
             in: below
             do:
-              - roll: { as: hail, n: 2, d: 6 }
-              - call: harm
+              - call: harmStill
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
       - if: "all.ongoing.exists(w, w.id == work.id) && turn == 5"
         then:
@@ -168,11 +186,13 @@ procedures:
             with: { work: work }
       - if: "turn >= 5 && turn <= 10"
         then:
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 1, die: 6, damageType: "'cold'", heals: false }
+            as: { chill: total }
           - each: who
             in: below
             do:
-              - roll: { as: chill, d: 6 }
-              - call: harm
+              - call: harmStill
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
 
   freeze:
@@ -191,9 +211,14 @@ procedures:
     doc: The wall of water moves 50 feet out, striking once each creature in it or in its way, then drops.
     params: { work: ongoing }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
       - let: { from: work.front }
-      - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height)).map(c, c.id)" }
+      - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height) && !keptOff(work, c.pos, c.takes) && !c.sealedIn).map(c, c.id)" }
+      # Whom nothing of it reaches, where the wave leaves them.
+      - let:
+          kept: >-
+            all.creature.filter(c, c.sealedIn || keptOff(work, c.id in carried ? c.pos.offset(way[0] * 10, way[1] * 10, 0) : c.pos, c.takes)).map(c, c.id)
       - set: { work.front: "from + 10" }
       - let: { at: "from + 10" }
       - each: who
@@ -210,8 +235,11 @@ procedures:
                   - set: { who.pos: to }
                   - emit: creature.entered
                     with: { creature: who, from: before }
+      - call: rollSpell
+        with: { caster: caster, spell: wielded, level: slotLevel, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
+        as: { crush: total }
       - each: who
-        in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
+        in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && !(c.id in kept) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
           - set: { game.saveMagic: true, game.saveBy: caster.id }
           - call: savingThrow
@@ -219,7 +247,6 @@ procedures:
             as: { saved: saved }
           - if: "!saved"
             then:
-              - roll: { as: crush, n: 5, d: 10 }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
       # Its own wave may have struck its caster hard enough to end it.
@@ -260,14 +287,8 @@ reactions:
           kind: glow
           as: light
           fields: { pos: work.aim, reach: 60 }
-      - each: caught
-        in: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
-        do:
-          - each: still
-            in: "[work]"
-            do:
-              - call: strikeSymbol
-                with: { work: still, target: caught }
+      - call: strikeSymbol
+        with: { work: work, targets: "all.creature.filter(c, !c.defeated && takesIn(work, c)).map(c, c.id)" }
   - on: spell.ended
     when: "spell.symbol"
     do:
@@ -286,10 +307,10 @@ reactions:
             do:
               - set: { dread.fleeFrom: "[work.aim]" }
   - on: turn.start
-    when: "actor.effects.exists(e, e.fleeFrom.size() > 0)"
+    when: "actor.inForce.exists(e, e.fleeFrom.size() > 0)"
     do:
       - each: dread
-        in: "actor.effects.filter(e, e.fleeFrom.size() > 0)"
+        in: "actor.inForce.filter(e, e.fleeFrom.size() > 0)"
         do:
           - call: flee
             with: { who: actor, from: "dread.fleeFrom[0]", feet: "dread.gives[0].fleesFeet" }
@@ -506,7 +527,7 @@ intents:
       Take a Magic action to begin changing from cloud to its own form, or back. It takes a minute, during which it is
       Stunned.
     actor: creature
-    gate: "reports.vaporous.size() > 0 && !reports.vaporous[0].fields.changing && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.vaporous.size() > 0 && !reports.vaporous[0].fields.changing && reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: body
@@ -520,45 +541,6 @@ intents:
           - link: { rel: affects, from: daze, to: actor }
           - emit: condition.gained
             with: { target: actor, condition: "'stunned'" }
-      - call: refresh
-        with: { who: actor }
-
-  polymorphInto:
-    doc: >-
-      Ruled by the GM. Cast True Polymorph on a creature the GM names by its id, which takes the form of the stat block
-      the GM names, of any kind the match has. One of another side saves against it.
-    actor: creature
-    params:
-      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))" }
-      via: { type: string, in: "castWays(spell)" }
-      slot:
-        type: int
-        in: "castLevels(spell, via)"
-      pool:
-        type: slotPool
-        in: "castPools(spell, via, slot)"
-      target: { type: string, in: "['']" }
-      variant: { type: string, in: "['']" }
-    effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - each: victim
-        in: >-
-          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(spotOf(actor), spotTakes(actor), c.pos, c.takes) <= castReach(actor, spell)
-            && clearLine(spotOf(actor), spotTakes(actor), c.pos, c.takes))
-        do:
-          - call: payCasting
-            with: { caster: actor, spell: spell, via: via, time: time }
-          - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-            as: { works: works }
-          - if: works
-            then:
-              - call: reshape
-                with: { caster: actor, spell: spell, variant: variant, target: victim }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
 
@@ -585,7 +567,7 @@ intents:
       - each: it
         in: >-
           all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0
-            && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
+            && all.statBlock.exists(b, b.id == variant && !b.noForm && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
               && tables.crEighths[b.cr] <= tables.crEighths['9']))
         do:
           - let: { at: "it.lies[0]" }
@@ -639,6 +621,7 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
             do:
+              - let: { wielded: work.spell, slotLevel: work.level }
               - set:
                   work.origin: actor.pos
                   work.aim: actor.pos
@@ -646,14 +629,16 @@ intents:
                   work.front: cells
                   work.surge: 300
                   work.washes: 6
+              - call: rollSpell
+                with: { caster: actor, spell: wielded, level: slotLevel, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
+                as: { crash: total }
               - each: who
-                in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
+                in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge) && !keptOff(work, c.pos, c.takes) && !c.sealedIn)"
                 do:
                   - set: { game.saveMagic: true, game.saveBy: actor.id }
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { saved: saved }
-                  - roll: { as: crash, n: 6, d: 10 }
                   - call: harm
                     with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
               - call: soak

@@ -19,6 +19,7 @@ import type { Option, SeatChoice } from './match.ts';
 import { snapToStep } from './range.ts';
 import { Session, type World } from './session.ts';
 import { emptyState, heldOf, idsOf, recalled, type Entity, type Experience, type Held, type State, type Value } from './state.ts';
+import { catalogueKinds } from './told.ts';
 
 export type Report = { readonly key: string; readonly fields: Readonly<Record<string, Value>> };
 export type Evidence = Readonly<Record<string, readonly Report[]>>;
@@ -43,7 +44,7 @@ export type PublicEntity = { readonly id: string; readonly fields: Readonly<Reco
 export interface SeatRequest {
   readonly reports: Evidence;
   readonly recall: Evidence;
-  /** One list for each public kind, in the order `all.<kind>` gives. */
+  /** One list for each public kind, in the order `all.<kind>` gives: of a catalogue's, the entries this agent has been told of or is offered. */
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>;
   /** The deciding agent's id, when its kind is public; so it names an entry of `entities`. */
   readonly actor?: string;
@@ -95,14 +96,16 @@ const NOTHING: Held = Object.freeze({});
 /** What every agent is given of each entity of a public kind, by the registry and the entity as it stands. */
 const shownEntities = new WeakMap<Registry, WeakMap<Entity, PublicEntity>>();
 
-/** The live entities of each public kind, in creation order, with their public fields alone. */
-export function publicEntities(registry: Registry, state: State): Record<string, readonly PublicEntity[]> {
+/** The live entities of each public kind, in creation order, with their public fields alone: of a catalogue's, those in `told`. */
+export function publicEntities(registry: Registry, state: State, told: ReadonlySet<string>): Record<string, readonly PublicEntity[]> {
   let known = shownEntities.get(registry);
   if (!known) shownEntities.set(registry, known = new WeakMap());
+  const catalogue = catalogueKinds(registry);
   const out: Record<string, readonly PublicEntity[]> = {};
   for (const kind of registry.kinds.values()) {
     if (!kind.public) continue;
-    out[kind.name] = idsOf(state, kind.name).map((id) => {
+    const ids = idsOf(state, kind.name);
+    out[kind.name] = (catalogue.has(kind.name) ? ids.filter((id) => told.has(id)) : ids).map((id) => {
       const entity = state.entities[id];
       let shown = known.get(entity);
       if (shown?.id !== id) {

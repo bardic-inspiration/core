@@ -48,6 +48,8 @@ Haste gives its action with `grantAction` at the start of each turn: one attack,
 - A Magic Circle or Hallow bars its kinds from going in willingly: a step, a jump and Jump's leap. A push or a pull takes
   them in.
 - A Magic Circle cast in reverse keeps them from leaving by any of these.
+- A Globe of Invulnerability keeps out what is cast at a creature inside or reaches it later. A spell already on a creature
+  that walks in stays on it.
 - Nothing moves into a Guardian of Faith's space: a step, a leap, a push, a pull or a teleport.
 
 ## What the GM rules

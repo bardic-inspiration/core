@@ -2,10 +2,10 @@
 // the same request until the creature itself has found the fact out (docs/testing.md "Paired runs").
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { captureDecision, firstDifference } from './experience.ts';
-import { behaviorsFor, choose, read as readState, rollSaves } from './helpers.ts';
+import { behaviorsFor, choose, loadScenario, read as readState, rollSaves } from './helpers.ts';
 import { d20s, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
@@ -261,7 +261,8 @@ describe('what else a wall of force stops', () => {
       { id: 'b', side: 'blue', at: [9, 2], knows: ['polymorph'], fields: { castsAs: 9, noMaterial: true } },
     ], { initiative: [20, 1], entities: [...SPELLS, { from: 'polymorph' }, { from: 'wolf-stats' }] as never, rolls: [1] });
     wall(match, 'force');
-    act(match, 'b', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'a' });
+    act(match, 'b', 'castShape', { spell: 'polymorph', target: 'a' });
+    act(match, 'b', 'pickShape', { form: 'wolf-stats' });
     expect([value(match, 'a', 'shaped'), value(match, 'b', 'feels'), state(match, "all.ongoing.exists(w, w.spell.id == 'polymorph')")]).toEqual([false, [cell(6)], false]);
   });
 
@@ -328,7 +329,7 @@ describe('the creature type another looks to be', () => {
     const medic = behaviorsFor(registry).byName.get('medic')!;
     const turning = (creatureType: string, at: [number, number]) => {
       const match = table([
-        { id: 'a', at: [1, 2], fields: { clericLevel: 5, classOrder: ['cleric'], hitDice: 20 } },
+        { id: 'a', at: [1, 2], fields: { ownClericLevel: 5, classOrder: ['cleric'], hitDice: 20 } },
         { id: 'b', at, fields: { creatureType, hitDice: 20 } },
       ]);
       match.advance();
@@ -590,7 +591,7 @@ describe("another creature's Hit Points", () => {
   const HEALS = ['cure-wounds', 'power-word-kill', 'mass-heal', 'hunters-mark'].map(real);
   const KIT = Object.keys(Object.fromEntries(shipped.entries)).find((id) => shipped.entries.get(id)!.fields.stabilizes && shipped.entries.get(id)!.kind === 'item')!;
   /** The features of three classes that count Hit Points, or the spells that do. */
-  const CLASSED = { clericLevel: 6, paladinLevel: 6, rangerLevel: 6, classOrder: ['cleric', 'paladin', 'ranger'], hpBase: 60 };
+  const CLASSED = { ownClericLevel: 6, ownPaladinLevel: 6, ownRangerLevel: 6, classOrder: ['cleric', 'paladin', 'ranger'], hpBase: 60 };
   const CASTER = { knows: HEALS.map((one) => one.id), fields: { castsAs: 20 } };
   /** Beside `b` stand a foe, `a`, and a friend, `c`, each with 22 at most. */
   const ward = (foe: number, friend: number, { fields = CLASSED, ...more }: Partial<Who> = {}) => table([
@@ -655,5 +656,57 @@ describe("another creature's Hit Points", () => {
     const match = ward(17, 3);
     match.adjudicate('referee', 'c', 'inflict', { condition: 'prone', by: '', lasts: 0 });
     expect([read(match, "all.creature.filter(c, c.id == 'a')[0].hp"), read(match, "all.creature.filter(c, c.id == 'c')[0].hp")]).toEqual([17, 3]);
+  });
+});
+
+describe('what an unseen enemy carries', () => {
+  const CATALOGUES = ['weapon', 'armor', 'spell', 'guise', 'legendaryAction'];
+  /** A Guard, with the first turn, against `foe`, both as the content has them. */
+  const guard = (foe: string): Match => {
+    const match = new Match(registry, loadScenario(registry, {
+      format: 4, scenario: { id: 'met' }, ruleset: { id: registry.id, version: registry.version }, seats: { b: {}, a: {} },
+      space: { width: 20, height: 5, levels: 4 },
+      entities: [
+        { id: 'b', from: 'guard', fields: { seat: 'b', side: 'blue', pos: [1, 2, 0] } },
+        { id: 'a', from: foe, fields: { seat: 'a', side: 'red', pos: [18, 2, 0] } },
+      ],
+      end: [{ when: 'false', outcome: { result: "'win'" } }],
+    } as never, { content: readContent(registry, 'dnd-5e-2024') }), 1, { rolls: [20, 1] });
+    match.advance();
+    return match;
+  };
+  const entries = (match: Match) => Object.fromEntries(CATALOGUES.map((kind) => [kind, match.request().entities[kind].map(({ id }) => id)]));
+
+  it('is not told to a Guard that meets a Mage, a Noble, a Werewolf or an Imp', () => {
+    const bare = guard('guard');
+    expect(entries(bare)).toEqual({ weapon: ['spear'], armor: [], spell: [], guise: [], legendaryAction: [] });
+    for (const [foe, kind, id] of [['mage', 'spell', 'fireball'], ['noble', 'weapon', 'rapier'], ['werewolf', 'guise', 'werewolf-wolf'], ['imp', 'guise', 'imp-rat']]) {
+      const match = guard(foe);
+      expect(match.state.entities[id]?.kind, foe).toBe(kind);
+      expect(match.advance()!.agent, foe).toBe('b');
+      expect(entries(match), foe).toEqual(entries(bare));
+      expect(Object.keys(match.agentView('b').entities), foe).not.toContain(id);
+    }
+  });
+
+  it('gives a driver the same request whatever that is, until it is used', () => {
+    const armed = (a: Partial<Who>) => table([
+      { id: 'b', side: 'blue', at: [9, 2], wields: ['club'], fields: { mastered: ['club', 'bow'] } }, { id: 'a', side: 'red', at: [1, 2], ...a, fields: { castsAs: 5 } },
+    ], { initiative: [20, 1] });
+    const bare = armed({});
+    for (const a of [{ knows: ['bolt'] }, { knows: ['blast', 'hold'] }, { wields: ['bow'] }]) {
+      expect(firstDifference([driver(armed(a))], [driver(bare)]), JSON.stringify(a)).toBeNull();
+    }
+    // What it casts is told under an id that core gives, which doesn't count what the enemy carries.
+    const held = (a: Partial<Who>, more: Table = {}) => {
+      const match = table([
+        { id: 'b', side: 'blue', at: [9, 2], knows: ['hold'], fields: { castsAs: 9 } }, { id: 'a', side: 'red', at: [1, 2], ...a },
+      ], { initiative: [20, 1], ...more });
+      act(match, 'b', 'cast', { spell: 'hold', target: 'a' });
+      return driver(match);
+    };
+    const pack = { entities: [{ id: 'pack', kind: 'item', fields: { name: 'pack' } }] };
+    expect(firstDifference([held({ knows: ['blast'] }, pack)], [held({})])).toBeNull();
+    expect((held({}).request.reports as Record<string, { key: string }[]>).sustained).toMatchObject([{ key: 'ongoing#1' }]);
   });
 });

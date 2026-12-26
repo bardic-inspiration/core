@@ -276,6 +276,20 @@ describe('reactions', () => {
     expect(asked(stepped.match)).toBe('goblin1');
   });
 
+  it('strikes at a creature that Stands once it is up, so with no bonus against it', () => {
+    // The fighter trips the goblin, then a total of 14 against AC 16: a hit only if the goblin were still off-guard.
+    const base = { perception: 5, fortitude: 7, reflex: 6, will: 3, athletics: 17, intimidation: 3, melee: 9, ranged: 6, spell: 0 };
+    const { match, of, cond } = begin(melee({}, { freeHand: true, base }), [20, 1, 5, 5]);
+    choose(match, 'heroes', 'trip', { target: 'goblin1' });
+    expect(cond('goblin1', 'prone')).toBe(1);
+    end(match, 'heroes');
+    choose(match, 'goblins', 'stand');
+    expect(asked(match)).toBe('fighter');
+    expect(cond('goblin1', 'prone')).toBe(0);
+    choose(match, 'heroes', 'reactiveStrike');
+    expect(of('goblin1').hp).toBe(200);
+  });
+
   it('disrupts a spell with a critical Reactive Strike, and still spends its slot', () => {
     const doc = setup({ cleric: { pos: [6, 5] }, goblin1: { pos: [5, 5], reactiveStrike: true } });
     const { match, of } = begin(doc, [20, 1, 20, 1]);
@@ -362,5 +376,34 @@ describe('what a creature is told (INV-6)', () => {
       return captureDecision(match, behavior);
     };
     expect(contacts(true)).toEqual(contacts(false));
+  });
+
+  it("keeps another creature's numbers out of an engine's view of it, and shows its own", () => {
+    const { match } = begin(melee(), [20, 1]);
+    choose(match, 'heroes', 'raiseShield');
+    match.advance();
+    const seen = (viewer: string, of: string) => Object.keys((match.agentView(viewer).entities[of] as any).fields).sort();
+    expect(seen('goblin1', 'fighter')).toEqual(['defeated', 'hero', 'name', 'pos', 'seat', 'side']);
+    expect(seen('fighter', 'fighter')).toEqual(expect.arrayContaining(['hp', 'ac', 'base', 'reaction', 'reactiveStrike', 'shieldHardness', 'font']));
+    const shields = Object.values(match.agentView('goblin1').entities).filter((e: any) => e.kind === 'effect') as any[];
+    expect(shields.map((e) => [e.fields.condition, 'acBonus' in e.fields])).toEqual([['shieldRaised', false]]);
+  });
+});
+
+describe('the cleric of `vanguard`', () => {
+  const vanguard = behaviorsFor(registry).byName.get('vanguard')!;
+  /** What it does first, with the fighter beside it at these Hit Points of 20 and a goblin far off. */
+  const does = (hp: number) => {
+    const { match } = begin(setup({ cleric: { pos: [2, 5] }, fighter: { pos: [1, 5], hp }, goblin1: { pos: [14, 5] } }), [1, 20, 2]);
+    expect(asked(match)).toBe('cleric');
+    expect(intents(match)).toContain('heal');
+    const { options: open } = match.request();
+    const scores = match.scores(vanguard, 'heroes', open);
+    return open[scores.indexOf(Math.max(...scores))];
+  };
+
+  it('leaves a scratch, and heals a friend that is down to half', () => {
+    for (const hp of [19, 15, 11]) expect(does(hp).intent, `${hp} of 20`).not.toBe('heal');
+    for (const hp of [10, 3]) expect(does(hp), `${hp} of 20`).toMatchObject({ intent: 'heal', params: { target: 'fighter', actions: 2 } });
   });
 });

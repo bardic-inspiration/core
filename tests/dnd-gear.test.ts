@@ -277,7 +277,7 @@ describe('spread hazards', () => {
     const match = laid('caltrops', [2]);
     spread(match, 'caltrops');
     step(match, 3);
-    expect([lost(match), fields(match, 'b').movement, value(match, 'b', 'pace')]).toEqual([1, 0, 0]);
+    expect([lost(match), value(match, 'b', 'pace'), offers(match).includes('move')]).toEqual([1, 0, false]);
     act(match, 'b', 'endTurn', {});
     act(match, 'a', 'endTurn', {});
     expect(value(match, 'b', 'pace')).toBe(30);

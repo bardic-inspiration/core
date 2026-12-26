@@ -31,21 +31,22 @@ globals:
 kinds:
   creature:
     fields:
-      paladinLevel: { type: int, default: 0 }
+      ownPaladinLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       paladinStyle: { type: paladinStyle, default: undecided }
       paladinQuick: { type: bool, default: false, doc: "Its level 1 and 2 choices were made by the preset." }
       auraChoice: { type: string, default: "", carry: true, doc: "The Paladin whose Aura of Protection it has chosen, where it is in several." }
     derived:
-      classLevels: { sources: { paladin: "c == 'paladin' ? self.paladinLevel : 0" } }
+      paladinLevel: { type: int, value: "self.featureless ? 0 : self.ownPaladinLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { paladin: "c == 'paladin' ? self.ownPaladinLevel : 0" } }
       classHitDie: { sources: { paladin: "c == 'paladin' ? 10 : 0" } }
       classPrimary: { sources: { paladin: "c == 'paladin' && self.ability['str'] >= 13 && self.ability['cha'] >= 13" } }
-      halfCasterLevel: { sources: { paladin: self.paladinLevel } }
-      prepareLevel: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? min(5, ceilDiv(self.paladinLevel, 4)) : 0" } }
-      prepareMax: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? tables.paladinPrepared[string(self.paladinLevel)] : 0" } }
+      halfCasterLevel: { sources: { paladin: self.ownPaladinLevel } }
+      prepareLevel: { sources: { paladin: "s == 'paladin' && self.ownPaladinLevel > 0 ? min(5, ceilDiv(self.ownPaladinLevel, 4)) : 0" } }
+      prepareMax: { sources: { paladin: "s == 'paladin' && self.ownPaladinLevel > 0 ? tables.paladinPrepared[string(self.ownPaladinLevel)] : 0" } }
       cantripMax: { sources: { paladin: "s == 'paladin' && self.paladinStyle == 'blessedWarrior' ? 2 : 0" } }
       longSwaps: { sources: { paladin: "s == 'paladin' ? 1 : 0" } }
       ownAttacksPerAction: { sources: { paladin: "self.paladinLevel >= 5 ? 2 : 0" } }
-      masteryMax: { sources: { paladin: "c == 'paladin' && self.paladinLevel > 0 ? 2 : 0" } }
+      masteryMax: { sources: { paladin: "c == 'paladin' && self.ownPaladinLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { paladin: "c == 'paladin' ? 99 : 0" } }
       featureUses:
         sources:
@@ -101,11 +102,12 @@ functions:
   auraOn:
     doc: >-
       Whether a Paladin has its aura now. It reads the effects rather than `incapacitated`, which the aura's own
-      immunities feed.
+      immunities feed, and passes over what hangs on a condition the aura itself keeps off its Paladin.
     params: { p: creature }
     type: bool
     value: >-
       p.paladinLevel >= 6 && !p.defeated && !p.dead && !p.effects.exists(e, e.suppressedFor == 0
+        && !(e.hangsOn == 'charmed' && p.paladinLevel >= 7) && !(e.hangsOn == 'frightened' && p.paladinLevel >= 10)
         && (e.condition in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']
           || e.also in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']))
   inAura:
@@ -236,25 +238,6 @@ procedures:
       - call: grantItems
         with: { creature: creature, items: "['holy-symbol-amulet', 'backpack', 'blanket', 'holy-water', 'lamp', 'robe', 'tinderbox']" }
 
-  liftCondition:
-    doc: Ends a condition a creature has, from whatever gives it.
-    params: { target: creature, condition: condition }
-    do:
-      - each: held
-        in: "target.effects.filter(e, e.condition == condition)"
-        do:
-          - if: "held.also != 'none' && held.also != condition"
-            then:
-              - set: { held.condition: held.also, held.also: "'none'" }
-            else:
-              - destroy: held
-      - each: held
-        in: "target.effects.filter(e, e.also == condition)"
-        do:
-          - set: { held.also: "'none'" }
-      - emit: condition.ended
-        with: { target: target, condition: condition }
-
   imbue:
     doc: Sacred Weapon on the weapon named, for 10 minutes.
     params: { who: creature, weapon: string }
@@ -279,7 +262,7 @@ reactions:
     doc: A level of Paladin. The level is set first, then what that level brings.
     when: "cls == 'paladin'"
     do:
-      - set: { creature.paladinLevel: level }
+      - set: { creature.ownPaladinLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves
@@ -644,7 +627,7 @@ intents:
       or are Frightened for 1 minute or until damaged, and can do one thing on their turns.
     actor: creature
     gate: >-
-      reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
+      reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
         && reports.featureLeft.exists(r, r.key == 'paladinChannel' && r.fields.left > 0)
         && reports.blessed.exists(b, b.fields.abjures)
     effects:

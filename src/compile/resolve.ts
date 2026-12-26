@@ -38,9 +38,6 @@ interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string
 /** Names an effect may not bind: the globals every expression sees. */
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
 
-/** The most environments kept for one root. */
-const MAX_ENVIRONMENTS = 64;
-
 type Vars = Map<string, ValueType>;
 /** An evidence expression's variables, one of which may be named by its CEL type alone. */
 type EvidenceVars = ReadonlyMap<string, ValueType | string>;
@@ -163,9 +160,16 @@ export function compile(input: LayerInput): Registry {
 export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): Registry {
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
 
+  const authors = new Map<string, string>();
+  /** The module that wrote what is at `path`, which each name in an expression there asks for. */
+  const authorOf = (path: string): string => {
+    let author = authors.get(path);
+    if (author === undefined) authors.set(path, author = ownership ? authorAt(ownership, path) : '');
+    return author;
+  };
   /** Refuses a module's naming, at `path`, of what its `requires` does not cover. `key` is what `Ownership` calls it. */
   const reach = (path: string, key: string, what: string, report: (code: CompileErrorCode, path: string, message: string) => unknown = issue) => {
-    const why = ownership && outOfReach(ownership, authorAt(ownership, path), key, what);
+    const why = ownership && outOfReach(ownership, authorOf(path), key, what);
     if (why) report('closed', path, why);
   };
   const refuseShared = (path: string, kind: string) => {
@@ -751,25 +755,39 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   }
 
   /**
-   * The environments expressions were last checked in. Each is a copy of its whole root, names and types, and a big
-   * ruleset has thousands of different scopes, so only the latest are kept. Expressions with one scope are written
-   * together, so few are made twice.
+   * The environments expressions are checked in, with the variables each has. One is a copy of its whole root, names
+   * and types, and a big ruleset has thousands of different scopes. So expressions share one for as long as no name
+   * in them would mean another thing there: a variable is added where it is first needed, and one of another type, or
+   * a name that is no variable of this scope, goes to another environment.
    */
-  const environments = new WeakMap<Environment, Map<string, Environment>>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment): Environment => {
-    const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
-      .sort(([a], [b]) => a.localeCompare(b));
-    const key = entries.map(([name, cel]) => `${name}:${cel}`).join(';');
-    let known = environments.get(root);
-    if (!known) environments.set(root, known = new Map());
-    let scoped = known.get(key);
-    if (!scoped) {
-      scoped = root.clone();
-      for (const [name, cel] of entries) scoped.registerVariable(name, cel);
-      if (known.size === MAX_ENVIRONMENTS) known.delete(known.keys().next().value!);
-      known.set(key, scoped);
+  const environments = new WeakMap<Environment, { probe: Environment; probed: Set<string>; known: { env: Environment; types: Map<string, string> }[] }>();
+  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment, code: string): Environment => {
+    const wanted = new Map<string, string | undefined>();
+    for (const name of code.match(/[A-Za-z_]\w*/g) ?? []) {
+      if (wanted.has(name)) continue;
+      const varType = vars.get(name);
+      wanted.set(name, varType === undefined || typeof varType === 'string' ? varType : celType(varType));
     }
-    return scoped;
+    let shared = environments.get(root);
+    if (!shared) environments.set(root, shared = { probe: root.clone(), probed: new Set(), known: [] });
+    const { probe, probed, known } = shared;
+    // A name that no variable may have is refused by the library, whether or not the expression names it.
+    for (const name of vars.keys()) {
+      if (probed.has(name)) continue;
+      probe.registerVariable(name, 'dyn');
+      probed.add(name);
+    }
+    let scoped = known.find(({ types }) => {
+      for (const [name, cel] of wanted) if (types.has(name) && types.get(name) !== cel) return false;
+      return true;
+    });
+    if (!scoped) known.push(scoped = { env: root.clone(), types: new Map() });
+    for (const [name, cel] of wanted) {
+      if (cel === undefined || scoped.types.has(name)) continue;
+      scoped.env.registerVariable(name, cel);
+      scoped.types.set(name, cel);
+    }
+    return scoped.env;
   };
 
   const FAILED: Compiled = { source: '', path: '', type: 'dyn', run: () => { throw new RuleError('expression', 'expression did not compile'); } };
@@ -874,7 +892,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const NOUNS: Record<string, string> = { Game: 'global', All: 'kind', Tables: 'table', Reports: 'report', Recalls: 'report', CellData: 'layer' };
   /** Refuses every declaration a module's expression names that its `requires` does not cover (`INV-2`). */
   const checkReach = (node: Node, path: string, report: (code: CompileErrorCode, path: string, message: string) => unknown): void => {
-    const refuseHere = (why: string) => report('closed', path, `module "${authorAt(ownership!, path)}" ${why}`);
+    const refuseHere = (why: string) => report('closed', path, `module "${authorOf(path)}" ${why}`);
     if (!binds(node)) {
       // A value held where its type is lost could be asked for any name, so it may not be held there at all.
       if (/\bdyn\b/.test(typeOf(node) ?? '') && childrenOf(node).some((child) => NAMING_TYPE.test(typeOf(child) ?? ''))) {
@@ -994,7 +1012,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const reentrant = (first: Node, scopes: MacroScope[], code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
     const evaluate = evaluatorOf(root);
     const again = (): { ast: Node; scopes: MacroScope[] } => {
-      const parsed = envFor(new Map(vars), root).parse(code);
+      const parsed = envFor(new Map(vars), root, code).parse(code);
       parsed.check();
       const ast = parsed.ast as unknown as Node;
       inOrder(ast, scope);
@@ -1040,7 +1058,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       return fail('invalid', 'targets(param) names a contact parameter of the intent, and only its effects read it: not a gate, a domain or a bound');
     }
     try {
-      const scoped = envFor(vars, root);
+      const scoped = envFor(vars, root, code);
       const parsed = scoped.parse(code);
       const { ast } = parsed;
       const checked = parsed.check();
@@ -1057,7 +1075,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       // Only the full scope has the path functions; elsewhere the names are free.
       if (root === full) checkPaths(ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       // A derived value looked into for another's sake is checked where it is declared, not here.
-      if (ownership && prefix === 'ruleset.' && !noting && authorAt(ownership, path)) {
+      if (ownership && prefix === 'ruleset.' && !noting && authorOf(path)) {
         checkReach(ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
       }
       const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
@@ -1079,6 +1097,36 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       return fail(celCode(error, message), message);
     }
   };
+  /** Refuses, once an expression is checked, each literal it can give that is no value of `type`: an enum's, a fixed seat, or a key of a map. */
+  const held = (type: ValueType, source: Expr, path: string) => (ast: Node): void => {
+    const said = new Set<string>();
+    const look = (node: Node | undefined, want: ValueType): void => {
+      if (!node) return;
+      const args = node.args as Node[];
+      if (node.op === '?:') return [args[1], args[2]].forEach((branch) => look(branch, want));
+      if (node.op === 'rcall') {
+        const [method, receiver, [, ...rest]] = node.args as [string, Node, Node[]];
+        if (method === 'bind' && receiver.op === 'id' && receiver.args === 'cel') look(rest[1], want);
+        else if (method === 'map' && want.k === 'list') look(rest.at(-1), want.of);
+      } else if (want.k === 'list') {
+        if (node.op === 'list') for (const item of args) look(item, want.of);
+        else if (node.op === '+') for (const side of args) look(side, want);
+      } else if (want.k === 'map' && node.op === 'map') {
+        for (const [key, value] of node.args as [Node, Node][]) {
+          look(key, want.key);
+          look(value, want.val);
+        }
+      } else if (node.op === 'value' && typeof node.args === 'string') {
+        const problem = want.k === 'enum' || want.k === 'seat' ? keyProblem({ k: 'map', key: want, val: want }, node.args) : undefined;
+        if (problem !== undefined && !said.has(problem)) issue('type', path, `${problem} (in \`${String(source)}\`)`);
+        if (problem !== undefined) said.add(problem);
+      }
+    };
+    look(ast, type);
+  };
+  /** Compiles what gives a value of `type` to whatever `path` writes. */
+  const valueOf = (source: Expr, vars: ReadonlyMap<string, ValueType | string>, path: string, type: ValueType): Compiled =>
+    expr(source, vars, path, [celType(type)], issue, 'ruleset.', full, held(type, source, path));
   // ── Evidence scope ───────────────────────────────────────────────────────
   // A rule that shapes an offer or a score reads the deciding agent's evidence and the public map, and nothing
   // else of the world: no private global, kind or field, effect local, seat, memory or other observer. A name that
@@ -1088,7 +1136,13 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
     const source = registry.space[rule];
     if (source === undefined) return [];
-    const { ast } = staticEnv.parse(String(source));
+    let ast: Parameters<typeof readsWholeCell>[0];
+    try {
+      ({ ast } = staticEnv.parse(String(source)));
+    } catch {
+      // What does not parse is refused where the rule is compiled.
+      return [];
+    }
     // A rule that uses the whole cell, not a named layer of it, may read any layer.
     const reads = new Set<string>(readsWholeCell(ast) ? registry.cellLayers.keys() : []);
     collectCellReads(ast, reads);
@@ -1349,7 +1403,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     for (const { name, value, bodies } of functions.values()) {
       const at = `functions.${name}.value`;
       const ast = bodies.rules.ast ?? bodies.evidence.ast;
-      if (ast && authorAt(ownership, at)) checkReach(ast, at, (code, path, message) => issue(code, path, `${message} (in \`${value}\`)`));
+      if (ast && authorOf(at)) checkReach(ast, at, (code, path, message) => issue(code, path, `${message} (in \`${value}\`)`));
     }
   }
 
@@ -1399,6 +1453,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (path.step !== undefined) spec.step = expr(path.step, new Map([['from', cell], ...params]), `${at}.step`, ['list<Cell>']);
     const stepVars: Vars = new Map([['from', cell], ['to', cell], ...(spec.state ? [['route', spec.state.type] as const] : []), ...params]);
     spec.cost = expr(path.cost, stepVars, `${at}.cost`, ['int']);
+    if (path.least !== undefined) spec.least = path.least;
     if (path.passable !== undefined) spec.passable = expr(path.passable, stepVars, `${at}.passable`, ['bool']);
     if (path.nextState !== undefined && spec.state) spec.nextState = expr(path.nextState, stepVars, `${at}.nextState`, [celType(spec.state.type)]);
   }
@@ -1489,6 +1544,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const initReads = new Map<string, Map<string, Set<string>>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
@@ -1503,7 +1559,12 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
         const fieldType = spec.fields.get(field)!.type;
-        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
+        const reads = new Set<string>();
+        initReads.set(name, (initReads.get(name) ?? new Map<string, Set<string>>()).set(field, reads));
+        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)], issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, reads);
+          held(fieldType, raw.init!, `kinds.${name}.fields.${field}.init`)(ast);
+        });
       }
     }
     const kindReads = new Map<string, Set<string>>();
@@ -1521,7 +1582,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       kindReads.set(derived, reads);
       const at = `kinds.${name}.derived.${derived}`;
       const compiled = derivedExprs(derivedDoc).map(([part, source]) =>
-        expr(source, vars, `${at}.${part}`, [celType(want)], issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads)));
+        expr(source, vars, `${at}.${part}`, [celType(want)], issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, reads);
+          held(want, source, `${at}.${part}`)(ast);
+        }));
       derivedSpec.value = derivedDoc.combine === undefined ? compiled[0] : compose(derivedDoc.combine, compiled, `ruleset.${at}`, celType(want));
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
@@ -1615,7 +1679,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         compiledByName.set(param.name, { name: param.name, type: param.type, ...contactOf(param.contact) });
         discreteVars.set(param.name, param.type);
       } else if (param.source !== undefined && param.range === undefined) {
-        const domain = ex(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
+        const at = `intents.${name}.params.${param.name}.in`;
+        const domain = evidenceExpr(param.source, discreteVars, at, [`list<${celType(param.type)}>`], issue, 'ruleset.', evidence, held({ k: 'list', of: param.type }, param.source, at));
         compiledByName.set(param.name, { name: param.name, type: param.type, in: domain, ...contactOf(param.contact) });
         discreteVars.set(param.name, param.type);
       }
@@ -1667,7 +1732,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const out: (Binding & { type: ValueType })[] = [];
     for (const [name, wantedType] of wanted) {
       if (given?.[name] === undefined) issue('invalid', path, `${what} needs "${name}"`);
-      else out.push({ name, type: wantedType, value: expr(given[name], visible(scope), `${path}.with.${name}`, [celType(wantedType)]) });
+      else out.push({ name, type: wantedType, value: valueOf(given[name], visible(scope), `${path}.with.${name}`, wantedType) });
     }
     for (const name of Object.keys(given ?? {})) {
       if (!wanted.has(name)) issue('unknown', `${path}.with.${name}`, `${what} takes no "${name}"`);
@@ -1703,8 +1768,11 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const here = () => visible(scope);
       if ('let' in fx) {
         const vars = Object.entries(fx.let as Record<string, Expr>).map(([name, source]) => {
-          const value = expr(source, here(), `${path}.let.${name}`);
-          return { name, value, type: bind(name, value.type, `${path}.let.${name}`) };
+          let given: Node | undefined;
+          const value = expr(source, here(), `${path}.let.${name}`, undefined, issue, 'ruleset.', full, (ast) => { given = ast; });
+          const type = bind(name, value.type, `${path}.let.${name}`);
+          if (given) held(type, source, `${path}.let.${name}`)(given);
+          return { name, value, type };
         });
         out.push({ op: 'let', vars });
       } else if ('roll' in fx) {
@@ -1720,7 +1788,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           reachName(`${path}.set.${name}`, 'layer', name);
           if (!layer) issue('unknown', `${path}.set.${name}`, 'the ruleset declares no such cell layer');
           else if (!layer.mutable) issue('invalid', `${path}.set.${name}`, `the layer "${name}" is not mutable, so play cannot write it`);
-          else return [{ layer: name, type: layer.type, value: expr(source, here(), `${path}.set.${name}`, [celType(layer.type)]) }];
+          else return [{ layer: name, type: layer.type, value: valueOf(source, here(), `${path}.set.${name}`, layer.type) }];
           return [];
         });
         out.push({ op: 'ground', at, writes });
@@ -1759,7 +1827,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
               return [];
             }
             const index = expr(indexed[3], here(), `${at}.key`, ['string']);
-            return [{ target: { owner, field, index, type: spec.type.val }, value: expr(source, here(), at, [celType(spec.type.val)]) }];
+            return [{ target: { owner, field, index, type: spec.type.val }, value: valueOf(source, here(), at, spec.type.val) }];
           }
           if (key !== undefined) {
             if (spec.type.k !== 'map') {
@@ -1772,10 +1840,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
             // Only the scenario says which seats there are, so the key is checked when the write runs, as a computed one is.
             if (spec.type.key.k === 'seat' && !doc.seats) {
               const index = expr(JSON.stringify(key), here(), `${at}.key`, ['string']);
-              return [{ target: { owner, field, index, type: target }, value: expr(source, here(), at, [celType(target)]) }];
+              return [{ target: { owner, field, index, type: target }, value: valueOf(source, here(), at, target) }];
             }
           }
-          return [{ target: { owner, field, key, type: target }, value: expr(source, here(), at, [celType(target)]) }];
+          return [{ target: { owner, field, key, type: target }, value: valueOf(source, here(), at, target) }];
         });
         out.push({ op: 'set', writes });
       } else if ('create' in fx) {
@@ -1792,7 +1860,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         for (const [name, source] of Object.entries(given)) {
           const spec = kind.fields.get(name);
           if (!spec) issue('unknown', `${path}.create.fields.${name}`, `${kind.name} has no field "${name}"`);
-          else fields.push({ name, value: expr(source, here(), `${path}.create.fields.${name}`, [celType(spec.type)]) });
+          else fields.push({ name, value: valueOf(source, here(), `${path}.create.fields.${name}`, spec.type) });
         }
         for (const spec of kind.fields.values()) {
           if (!(spec.name in given) && spec.default === undefined && !spec.init) {
@@ -1886,7 +1954,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           const wanted = withTypes.get(name)!;
           return [{
             name, type: wanted,
-            value: evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]),
+            value: evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)], issue, 'ruleset.', evidence, held(wanted, source, `${path}.prompt.with.${name}`)),
           }];
         });
         // What the offered intents return: a name each declares keeps one type.
@@ -1909,7 +1977,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           }
           if (!returnedType) return [];
           // The default is worked out in the caller's scope, before the prompt.
-          return [{ name: returned, type: returnedType, value: expr(source, here(), `${path}.prompt.default.${returned}`, [celType(returnedType)]) }];
+          return [{ name: returned, type: returnedType, value: valueOf(source, here(), `${path}.prompt.default.${returned}`, returnedType) }];
         });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
         const as = Object.entries(asDoc).flatMap(([local, returned]) => {
@@ -1995,7 +2063,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           for (const [field, source] of Object.entries(given)) {
             const wanted = report.fields.get(field);
             if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
-            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+            else fields.push({ name: field, value: valueOf(source, here(), `${here_}.with.${field}`, wanted) });
           }
           for (const field of report.fields.keys()) {
             if (!(field in given)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
@@ -2026,7 +2094,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
           for (const [field, source] of Object.entries(spec.with)) {
             const wanted = report.fields.get(field);
             if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
-            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+            else fields.push({ name: field, value: valueOf(source, here(), `${here_}.with.${field}`, wanted) });
           }
           for (const field of report.fields.keys()) {
             if (!(field in spec.with)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
@@ -2105,7 +2173,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   }
   for (const [name, tableType] of Object.entries(tableTypes)) address(`tables.${name}`, 'table', tableType);
 
-  checkStatic(registry, derivedReads, issue);
+  checkStatic(registry, derivedReads, initReads, issue);
 
   return registry;
 }
