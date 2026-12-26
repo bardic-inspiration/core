@@ -649,6 +649,8 @@ behaviors:
                   : spell.form == 'attack' ? 200 - slot * 10 + floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10 * weak)
                   : 200 - slot * 10 + floorDiv(each, weak)
                     + (spell.applies != 'paralyzed' ? 0 : t.paralyzed || reports.magicState[0].fields.concentrating ? -500 : 250)))))))
+      # Nothing here weighs a point that catches no one.
+      castAtPoint: &noPoint "-1"
       castAt: &burstValue >-
         cel.bind(kn, reports.known[0].fields, cel.bind(me, reports.me[0].fields,
           cel.bind(extra, max(0, slot - spell.level),
@@ -772,6 +774,7 @@ behaviors:
     scores:
       cast: *spellValue
       castAt: *burstValue
+      castAtPoint: *noPoint
       # Steps in when the enemy is out of reach, and out when it is too close.
       castStep: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,

@@ -456,7 +456,7 @@ reactions:
     doc: Burning oil also burns whoever ends a turn in it.
     do:
       - each: spot
-        in: "all.patch.filter(p, p.burning && !actor.riding && onPatch(actor.pos, actor.takes, p.cells))"
+        in: "all.patch.filter(p, p.burning && !actor.defeated && !actor.riding && onPatch(actor.pos, actor.takes, p.cells))"
         do:
           - call: spring
             with: { creature: actor, patch: spot }

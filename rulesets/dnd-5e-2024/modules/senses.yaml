@@ -16,6 +16,8 @@ kinds:
       sensor: { type: bool, default: false, public: true, doc: Its area's point is a sensor its caster sees from. }
       toPlane: { type: plane, default: material, public: true, doc: The plane it sends what it affects to. }
       commands: { type: bool, default: false, public: true, doc: While it lasts its caster gives the one it affects telepathic orders. }
+    derived:
+      placeable: { sources: { seeming: "self.illusory || self.sensor" } }
 
   creature:
     fields:

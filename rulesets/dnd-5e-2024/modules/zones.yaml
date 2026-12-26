@@ -38,6 +38,8 @@ kinds:
       whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
       disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
       douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
+    derived:
+      placeable: { sources: { lingers: "self.triggers.size() > 0 || self.shroud != 'none' || self.illumines || self.darkens || self.gloom || self.sunlight || self.drag > 0 || self.springs || self.douses" } }
 
   ongoing:
     fields:
