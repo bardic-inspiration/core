@@ -151,6 +151,7 @@ kinds:
       shackles: { type: bool, default: false, doc: The bound have Disadvantage on attack rolls. }
       fixed: { type: bool, default: false, doc: "It is attached to something fixed, which Restrains." }
       bindsUpTo: { type: size, default: gargantuan }
+      bindsFrom: { type: size, default: tiny, doc: The smallest it binds. }
       burns: { type: bool, default: false, doc: It is lit and burns for a time. }
       burnSeconds: { type: int, default: 0, carry: true }
       usesOil: { type: bool, default: false }
@@ -1096,7 +1097,7 @@ procedures:
           kind: effect
           as: tie
           fields:
-            condition: "(legs || item.fixed) ? 'restrained' : 'none'"
+            condition: "((legs && !item.shackles) || item.fixed) ? 'restrained' : 'none'"
             source: by
             bond: true
             item: item.id
@@ -1113,7 +1114,7 @@ procedures:
         do:
           - unlink: { rel: holds, from: owner, to: item }
           - withdraw: { to: owner, report: gear, key: item.id }
-      - if: "legs || item.fixed"
+      - if: "(legs && !item.shackles) || item.fixed"
         then:
           - emit: condition.gained
             with: { target: target, condition: "'restrained'" }
@@ -1603,6 +1604,7 @@ intents:
                   actor.action > 0 && atFeet(actor, victim, 5)
                     && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
+                    && tables.sizeRank[victim.curSize] >= tables.sizeRank[thing.bindsFrom]
                 then:
                   - set: { actor.action: "actor.action - 1" }
                   - call: abilityTest

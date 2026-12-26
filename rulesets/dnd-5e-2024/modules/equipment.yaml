@@ -240,7 +240,7 @@ kinds:
       haulLimit:
         type: int
         doc: "The most it can drag, lift or push: twice its capacity, and a hoist such as a Block and Tackle multiplies it."
-        value: "max(self.carryCapacity * 2, self.carryCapacity * ([0] + self.holds.map(i, i.hoists)).max())"
+        value: "self.carryCapacity * 2 * max(1, ([0] + self.holds.map(i, i.hoists)).max())"
       overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
       classed:
         type: "map<className,bool>"

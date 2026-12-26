@@ -441,7 +441,7 @@ describe('gear that helps a check', () => {
   });
 
   it('hoists four times with a Block and Tackle', () => {
-    expect(value(kit(['block-and-tackle']), 'a', 'haulLimit')).toBe(960);
+    expect(value(kit(['block-and-tackle']), 'a', 'haulLimit')).toBe(1920);
     expect(value(kit([]), 'a', 'haulLimit')).toBe(480);
   });
 });
@@ -626,5 +626,20 @@ describe('what ends', () => {
     const match = kit([], { has: 'poisoned' }, {}, { entities: [tonic, earlier], links: [{ rel: 'affects', from: 'old', to: 'a' }, ...holds('a', 'tonic')], rolls: [5] });
     act(match, 'a', 'use', { item: 'tonic', target: 'a' });
     expect(conditions(match, 'a')).toEqual(['poisoned']);
+  });
+});
+
+describe('what the SRD says of a few pieces of gear', () => {
+  it('does not Restrain with Manacles around the legs, which fixes nothing', () => {
+    const match = kit(['manacles'], {}, { has: 'incapacitated' }, { rolls: [20] });
+    rule(match, 'a', 'bind', { item: 'manacles', target: 'b', legs: true });
+    expect([value(match, 'b', 'effects.exists(e, e.bond)'), conditions(match, 'b').includes('restrained')]).toEqual([true, false]);
+  });
+
+  it('holds 6 pounds in a Pouch and no more', () => {
+    const rock = { id: 'rock', kind: 'item', fields: { name: 'rock', weight: 7 } };
+    const match = kit(['pouch'], {}, {}, { entities: [rock], links: holds('a', 'rock') });
+    rule(match, 'a', 'stash', { item: 'rock', container: 'pouch' });
+    expect(value(match, 'a', 'holds.map(i, i.id)')).toContain('rock');
   });
 });
