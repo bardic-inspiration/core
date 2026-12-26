@@ -684,6 +684,8 @@ relations:
   # What a lasting spell keeps up, and the spell whose lasting effect an effect is.
   upholds: { from: ongoing, to: effect, inverse: upheldBy, carry: true }
   gives: { from: effect, to: spell, inverse: givenBy, carry: true }
+  # Another effect of the same spell, with an entry of its own that is on no class's list. Whoever has the spell casts it so.
+  forms: { from: spell, to: spell, inverse: formOf }
   # What a creature has prepared, what it has learned to prepare, and what it always has prepared. Play changes the first
   # alone, so an import proves the other two.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
@@ -1895,6 +1897,15 @@ procedures:
             in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
             do:
               - set: { work.choices: "spell.options", work.spell: picked }
+
+  castAs:
+    doc: The spell a caster has just cast has the effect of one of its `forms`, which the casting keeps up.
+    params: { caster: creature, spell: spell, form: spell }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.spell: form }
 
   reach:
     doc: Gives a target's own magic its chance against a spell. `struck` is who it affects, the caster where it is turned back.

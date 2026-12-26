@@ -554,7 +554,7 @@ intents:
       it, of Challenge Rating 9 or lower, on the caster's side.
     actor: creature
     params:
-      spell: { type: spell, in: "!hasSpell('true-polymorph-object') ? [] : all.spell.filter(s, s.id == 'true-polymorph-object' && mayCast(s))" }
+      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
@@ -583,8 +583,13 @@ intents:
             then:
               - let: { at: "it.lies[0]" }
               - destroy: it
-              - call: summon
-                with: { caster: actor, spell: spell, variant: variant, to: at }
+              - each: form
+                in: "spell.forms.filter(f, f.frees)"
+                do:
+                  - call: castAs
+                    with: { caster: actor, spell: spell, form: form }
+                  - call: summon
+                    with: { caster: actor, spell: form, variant: variant, to: at }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

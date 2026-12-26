@@ -148,7 +148,8 @@ intents:
     gate:
       - "reports.featureLeft.exists(r, r.key == 'adeptSurge' && r.fields.left > 0) && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendFeature
         with: { creature: actor, feature: "'adeptSurge'" }
       - call: refresh

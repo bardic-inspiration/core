@@ -4,7 +4,7 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
-import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
+import { loadRuleset, readContent, loadScenarioFile, readYaml } from '../src/load.ts';
 import { loadScenario, refusal } from './helpers.ts';
 
 const registry = loadRuleset('dnd-5e-2024');
@@ -38,6 +38,13 @@ describe('5e content', () => {
     const of = (kind: string) => Object.entries(match.state.entities).filter(([, e]) => e.kind === kind).map(([id]) => id);
     expect(of('statBlock').filter((id) => id.startsWith('wolf'))).toEqual(['wolf-stats']);
     for (const wolf of ['wolf-a', 'wolf-b', 'wolf-c']) expect(match.state.entities[wolf].fields.statBlock).toEqual(['wolf-stats']);
+  });
+
+  it('gives every spell its school, and lists the second forms of one for no class', () => {
+    const spells = [...readContent(registry, 'dnd-5e-2024').entries].filter(([, entry]) => entry.kind === 'spell').map(([id, { fields }]) => ({ id, ...fields }) as Record<string, any>);
+    expect(spells.filter((spell) => (spell.school ?? 'none') === 'none').map((spell) => spell.id)).toEqual([]);
+    const listed = spells.filter((spell) => (spell.classes ?? []).length > 0);
+    expect(listed.filter((spell, i) => listed.findIndex((other) => other.name === spell.name) !== i).map((spell) => spell.id)).toEqual([]);
   });
 
   it('refuses a creature with a stat block that gives a number of its own', () => {

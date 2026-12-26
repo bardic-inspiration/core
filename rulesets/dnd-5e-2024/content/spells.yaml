@@ -31,7 +31,7 @@ entries:
     fields: { classes: [druid, sorcerer, wizard], name: Ice Knife, level: 1, school: conjuration, form: attack, range: 60, verbal: false, material: true, dice: 1, die: 10, damageType: piercing }
   ice-knife-burst:
     kind: spell
-    fields: { name: Ice Knife burst, level: 1, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
+    fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
   # Level 2.
   scorching-ray:
     kind: spell
