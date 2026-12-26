@@ -71,21 +71,24 @@ export const isDeterministic = (name: string, ruleset: string, scenarioName: str
     expect(() => replay(registry, scenario, tampered)).toThrow(new RegExp(`parts from the log at entry ${at}`));
   });
 
-  it('can be saved at any decision and resumed to the same end', () => {
+  /** Where a match is saved: the decisions taken by then, of those it has. A case each, so that each is timed by itself. */
+  const stops: [string, (decisions: number) => number][] = [
+    ['the start', () => 0], ['the first decision', () => 1],
+    ['the middle', (decisions) => Math.floor(decisions / 2)], ['the last decision', (decisions) => decisions - 1],
+  ];
+  it.each(stops)('can be saved at %s and resumed to the same end', (_, stopAt) => {
     const reference = play(4);
     const decisions = reference.log.filter((event) => event.t === 'intent').length;
-    for (const stopAt of [0, 1, Math.floor(decisions / 2), decisions - 1]) {
-      const first = new Match(registry, scenario, 4);
-      const seats = aiSeats(scenario, behaviors);
-      for (let taken = 0; taken < stopAt; taken++) first.step(seats);
-      first.advance();
-      // The snapshot is plain data, and holds every seat's random stream: fresh drivers pick up where the old ones stopped.
-      const saved = JSON.parse(JSON.stringify(first.snapshot()));
-      const resumed = Match.restore(registry, scenario, saved);
-      resumed.run(aiSeats(scenario, behaviors));
-      expect(resumed.log).toEqual(reference.log);
-      expect(resumed.state).toEqual(reference.state);
-    }
+    const first = new Match(registry, scenario, 4);
+    const seats = aiSeats(scenario, behaviors);
+    for (let taken = 0; taken < stopAt(decisions); taken++) first.step(seats);
+    first.advance();
+    // The snapshot is plain data, and holds every seat's random stream: fresh drivers pick up where the old ones stopped.
+    const saved = JSON.parse(JSON.stringify(first.snapshot()));
+    const resumed = Match.restore(registry, scenario, saved);
+    resumed.run(aiSeats(scenario, behaviors));
+    expect(resumed.log).toEqual(reference.log);
+    expect(resumed.state).toEqual(reference.state);
   });
 
   it('forks at any decision, and plays out the same match when the same choice is made', () => {
