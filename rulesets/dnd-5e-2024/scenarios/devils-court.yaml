@@ -10,7 +10,7 @@ seats:
   lirio: { behavior: controller }
   morrow: { behavior: artillery }
   court: { behavior: hunter }
-  lurkers: { behavior: skirmisher }
+  lurkers: { behavior: hunter }
   referee: { referee: true }
 
 map: gatehouse

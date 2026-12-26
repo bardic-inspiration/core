@@ -1134,6 +1134,8 @@ procedures:
       - if: slotted
         then:
           - set: { caster.slotSpent: true }
+      - call: tellDeed
+        with: { by: caster, did: "'cast'" }
       - emit: spell.cast
         with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
         as: { stopped: countered, botched: spoiled }

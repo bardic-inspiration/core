@@ -1,0 +1,18 @@
+# Scores for the Rogue's intents, laid over the default set. A Sneak Attack takes Advantage, or a friend beside the target.
+format: 4
+behaviorSet: { id: rogue }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # Aims when nobody beside its target gives it the opening, and it has a shot from where it stands.
+      steadyAim: >-
+        cel.bind(me, reports.me[0].fields, me.action > 0 && aimed(me.pos, span()) && beset(me.pos) == 0
+          && !seen().exists(f, flanked(f) > 0 && gap(me.pos, f) <= span()) ? 1005 : -1)
+      # Trips who is beside a friend, slips off when an enemy is beside it, and else keeps its dice.
+      cunningStrike: >-
+        effect == 'none' ? 1 : effect == 'withdraw' ? (beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.bonus == 0 ? 5 : 0)
+          : effect == 'trip' ? (beset(reports.me[0].fields.pos) > 0 ? 3 : 0) : 0
+      uncannyDodge: 10
+      strokeOfLuck: 10

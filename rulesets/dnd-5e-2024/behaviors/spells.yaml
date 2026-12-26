@@ -1,0 +1,124 @@
+# Scores for the intents that single spells add, laid over the default set. A choice that only a person can judge scores below
+# ending the turn, and of the answers to a question that all serve alike, one is drawn.
+format: 4
+behaviorSet: { id: spells }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # ── Answers a spell asks for ──
+      # An ally, one that is Bloodied first, then the first answer a spell lists.
+      choosePart: >-
+        cel.bind(them, reports.contact.filter(c, c.key == choice),
+          choice == '' ? 1
+            : them.size() == 0 ? (choice == reports.choosing[0].fields.options[0] ? 10 : 5)
+            : them[0].fields.side != reports.known[0].fields.side ? -1
+            : them[0].fields.down ? 80 : them[0].fields.bloodied ? 60 : 10)
+      pickOption: >-
+        choice in ['command-grovel', 'bestow-curse-dodge', 'hex-str'] ? 3 : choice in ['command-halt', 'command-flee', 'bestow-curse-attacks'] ? 2 : 1
+      pickType: 1
+      pickWard: "choice in ['bludgeoning', 'piercing', 'slashing'] ? 2 : 1"
+      orbType: 1
+      pickElement: 1
+      pickAbility: 1
+      pickBeast: 1
+      calmWay: "way == 'indifference' ? 2 : 1"
+      pickThing: "thing == '' ? 0 : 1"
+      nameKind: 1
+      maskAs: 1
+      runWall: 1
+      takeAlong: 10
+      excludePlants: "friend(at) ? 10 : -1"
+      finishGrowth: 0
+      storeSpellFor: 1
+      comeBack: 1
+      stayDead: 0
+      # Comes back as far from its enemies as it can.
+      blinkTo: "near(to)"
+      dropGear: 0
+      reshapeGear: 1
+      heave: "friend(who) ? -5 : 10"
+      riseFree: 1
+      stayDown: 0
+      castRebuke: "price(slot) <= 24 ? 60 + floorDiv(pains(spell, slot), 4) : 20"
+      holdPrepared: 1
+      prepareSpell: -1
+      unprepareSpell: -1
+
+      # ── What a spell in force lets it do ──
+      castRevive: 870
+      wishHealth: "mates().filter(m, bloodied(m)).size() >= 3 ? 500 : -1"
+      castSwarm: >-
+        cel.bind(about, recall.contact.filter(c, c.key == target).map(c, c.fields.pos), about.size() == 0 ? -1 : crowd(about[0], 40) > 0 ? 300 + 60 * crowd(about[0], 40) : -1)
+      callBolt: "friend(target) ? -5 : 140"
+      hurlFlame: "friend(target) ? -5 : 85"
+      swordStrike: "friend(target) ? -5 : 120"
+      weaponMove: "friend(target) ? -5 : 85 + (bloodied(target) ? 10 : 0)"
+      sunbeamAgain: "friend(target) ? -5 : 170"
+      feySpiritStep: "friend(target) ? -5 : 85"
+      handAct: "deed == 'fist' && !friend(target) ? 110 : -1"
+      beingsDisengage: -1
+      fellGlare: "friend(target) ? -5 : 60"
+      healingTouch: "friend(target) && bloodied(target) ? 100 : -5"
+      feyStep: -1
+      # Takes Jump's jump to close with an enemy out of reach, and then lands as near it as it can.
+      leap: "seen().size() > 0 && near(reports.me[0].fields.pos) > reports.known[0].fields.reach ? 1030 : -1"
+      # A jump with a price of its own is Jump's. Any other isn't worth its cost.
+      jump: >-
+        !reports.gait.exists(g, g.key == 'self' && g.fields.fare >= 0) || foes().size() == 0 ? -1
+          : 1002 + near(reports.me[0].fields.pos) - near(to)
+      eatBerry: "hurt() ? 85 : -1"
+      spew: 100
+      collectSelf: 130
+      seekExit: 300
+      swimFree: 90
+      # A soul in a jar tries an enemy, and leaves a body that is about to die.
+      jarPossess: "friend(target) ? -1 : 250"
+      jarReturn: "reports.me[0].fields.hp * 4 <= reports.known[0].fields.hpMax ? 400 : -1"
+      jarLeave: -1
+      leaveDoor: 20
+
+      # ── What only a person can judge ──
+      turnWind: -1
+      leaveStone: -1
+      haulAlong: -1
+      shiftHeight: -1
+      moveHand: -1
+      crushSapphire: -1
+      enterDoor: -1
+      moveEye: -1
+      switchSense: -1
+      moveDouble: -1
+      shapeEarth: -1
+      rollSphere: -1
+      waterDip: -1
+      revertCloud: -1
+      compelDirection: -1
+      raiseTsunami: -1
+      locate: -1
+      studyIllusion: -1
+      endProjection: -1
+      blockSender: -1
+      chest: -1
+      climbRope: -1
+      leaveRope: -1
+      raiseHut: -1
+      hutLight: -1
+      stepThrough: -1
+      wishSpell: -1
+      wishPlace: -1
+      wishResist: -1
+      wishImmunity: -1
+      tendPlants: -1
+      shapeStone: -1
+      reshapeBeasts: -1
+      shedBeast: -1
+      castMoveEarth: -1
+      castPasswall: -1
+      shiftPlanes: -1
+      wordOfRecall: -1
+  # One that keeps its distance doesn't leap in.
+  skirmisher: { intents: { leap: -1, jump: -1 } }
+  medic: { intents: { leap: -1, jump: -1 } }
+  artillery: { intents: { leap: -1, jump: -1 } }

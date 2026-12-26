@@ -4,19 +4,21 @@ behaviorSet: { id: barbarian }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 behaviors:
-  hunter:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  skirmisher:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  packHunter:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  sniper:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  defender:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  medic:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  artillery:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
-  controller:
-    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  company:
+    intents:
+      # Rages before it charges, once there is somebody to charge.
+      rage: "seen().size() > 0 && near(reports.me[0].fields.pos) <= 60 ? 1900 : -1"
+      # One that has struck nobody this turn would lose its Rage.
+      keepRaging: "seen().size() > 0 && reports.me[0].fields.action == 0 ? 30 : -1"
+      intimidatingPresence: "seen().filter(f, gap(reports.me[0].fields.pos, f) <= 30).size() >= 2 ? 130 : -1"
+      # Advantage is worth the blows it invites, until there is little left to take them.
+      recklessly: "hurt() ? -1 : 50"
+      brutally: 20
+      brutalStrike: 10
+      primally: 5
+      rekindle: 50
+      retaliate: 100
+      retaliateUnarmed: 20
+  reckless:
+    intents:
+      recklessly: 50

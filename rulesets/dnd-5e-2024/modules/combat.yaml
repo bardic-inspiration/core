@@ -15,6 +15,8 @@ uses:
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
+  # What a creature has seen others spend their actions on, for a behavior to learn from.
+  - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: "16" } }
   - pattern: duration
     with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
   # Speed is a stat-block number plus whatever lasting effects add or take away.
@@ -729,6 +731,8 @@ enums:
   # and `other` one that the rules give no name.
   actionKind:
     [attack, dash, disengage, dodge, help, hide, influence, magic, magicItem, ready, search, study, utilize, other]
+  # What an action looks like to those who see it taken, each the name of an intent.
+  deed: [attack, cast, dash, disengage, dodge]
   areaShape: [none, sphere, emanation, cylinder, cube, block, cone, line, square]
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
@@ -830,7 +834,7 @@ globals:
   opportunity: { type: bool, default: false, doc: The attack about to be made is an Opportunity Attack. }
   glooms: { type: int, default: 0, doc: How many areas of magical darkness are on the map. }
   illusions: { type: int, default: 0, doc: How many illusions are on the map. }
-  round: { type: int, default: 0 }
+  round: { type: int, default: 0, public: true, doc: "Rounds begun: the clock a deed is dated by." }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
   savedFirst: { type: bool, default: false, doc: The Death Saving Throw of this turn came before what else happens as it starts. }
@@ -889,6 +893,7 @@ kinds:
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       amorphous: { type: bool, default: false, doc: "Moves through a space as narrow as 1 inch, so squeezing costs it nothing." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
+      actedCount: { type: int, default: 0, carry: true, doc: How many deeds of others it has been told of. }
       castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       duskSensors: { type: list<cell>, default: [], doc: "Those of them that make out nothing in Darkness past 30 feet." }
@@ -2134,6 +2139,16 @@ procedures:
                 then:
                   - set: { who.action: 0, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]" }
 
+  tellDeed:
+    doc: Tells each creature that knows where another is what it does with its action.
+    params: { by: creature, did: deed }
+    do:
+      - each: watcher
+        in: "by.seenBy.filter(w, w.id != by.id && w.able)"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.round }
+
   takeAction:
     doc: >-
       Pays for an action of a kind. An additional action that allows the kind goes before one that may be anything. Where two
@@ -2203,6 +2218,18 @@ procedures:
         then:
           - call: ration
             with: { who: who, doing: "by == 'bonus' ? 'bonus' : 'action'" }
+      - if: "paid && kind == 'dash'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'dash'" }
+      - if: "paid && kind == 'disengage'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'disengage'" }
+      - if: "paid && kind == 'dodge'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'dodge'" }
 
   follow:
     doc: >-
@@ -2301,6 +2328,10 @@ procedures:
                   - set: { who.routine: both, who.fired: "[]" }
                 else:
                   - set: { who.attacksLeft: "who.attacksLeft + (plain ? n - 1 : 0)", who.fired: "[]" }
+              - if: told
+                then:
+                  - call: tellDeed
+                    with: { by: who, did: "'attack'" }
               - if: "told && who.actsTold"
                 then:
                   - emit: action.taken

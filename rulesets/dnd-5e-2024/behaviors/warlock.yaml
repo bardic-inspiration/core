@@ -1,0 +1,28 @@
+# Scores for the Warlock's intents, laid over the default set.
+format: 4
+behaviorSet: { id: warlock }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # With nobody in sight, a minute's rite is worth it.
+      magicalCunning: 50
+      darkLuck: 10
+      repel: 5
+      smite: 10
+      smiteProne: 11
+      drink: "spend == 'none' ? (hurt() ? 5 : 10) : hurt() ? 11 : 4"
+      hurl: 10
+      shelter: 10
+      aerialFamiliar: -1
+      aquaticFamiliar: -1
+      conjurePact: "reports.me[0].fields.held.size() == 0 && seen().size() > 0 ? 1100 + weapon.dice * weapon.die : -1"
+      pactDamageType: -1
+      pactStrike: "friend(target) ? -5 : 60"
+      commandFamiliar: "friend(target) ? -5 : 60"
+      gazeConnect: -1
+      gazeOrigin: -1
+      writeName: -1
+      allowName: 1
+      eraseName: -1
