@@ -587,13 +587,13 @@ entries:
       - { rel: wields, to: rapier }
   imp-rat:
     kind: guise
-    fields: { name: rat, speed: 20, fly: 0 }
+    fields: { name: rat, looks: [beast], speed: 20, fly: 0 }
   imp-raven:
     kind: guise
-    fields: { name: raven, speed: 20, fly: 60 }
+    fields: { name: raven, looks: [beast], speed: 20, fly: 60 }
   imp-spider:
     kind: guise
-    fields: { name: spider, speed: 20, climb: 20, fly: 0 }
+    fields: { name: spider, looks: [beast], speed: 20, climb: 20, fly: 0 }
   imp-sting:
     kind: attack
     fields: { name: Sting, ability: dex, die: 6, damageType: piercing, moreDice: 2, moreDie: 6, moreType: poison }
@@ -614,7 +614,7 @@ entries:
     fields: { name: hybrid, size: [large] }
   werewolf-wolf:
     kind: guise
-    fields: { name: wolf, size: [medium], speed: 40 }
+    fields: { name: wolf, looks: [beast], size: [medium], speed: 40 }
   werewolf-scratch:
     kind: attack
     fields: { name: Scratch, dice: 2, die: 6, damageType: slashing }

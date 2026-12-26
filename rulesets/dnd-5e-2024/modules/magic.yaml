@@ -1627,11 +1627,11 @@ procedures:
   nameSome:
     doc: >-
       Has a creature pick up to `most` of the creatures in `among` for a spell, to `spare` or to `hinder` as `why` says. It
-      is asked only about others, and those it knows of, so the question gives no one away.
+      is asked only about others, and those it knows the place of now, so the question gives no one away.
     params: { who: creature, spell: spell, why: string, among: "list<string>", most: int }
     returns: { chosen: "list<string>" }
     do:
-      - let: { chosen: "among.filter(i, false)", open: "among.filter(i, i != who.id && recallOf(who).contact.exists(c, c.key == i))", more: true }
+      - let: { chosen: "among.filter(i, false)", open: "among.filter(i, i != who.id && who.sees.exists(c, c.id == i))", more: true }
       - while: "more && chosen.size() < most && chosen.size() < open.size()"
         do:
           - observe: { to: who, report: naming, key: "'naming'", with: { spell: spell.id, why: why, among: open, chosen: chosen } }
@@ -2044,12 +2044,12 @@ procedures:
                 then:
                   - call: tellStopped
                     with: { caster: caster, spell: spell, level: level, target: caught, shows: shown }
-          # It is asked only about those it knows of, so the question gives no one away.
+          # It is asked only about those it knows the place of now, so the question gives no one away.
           # A spell that takes only so many takes none its caster doesn't know of.
-          - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "spell.atMost > 0 && !caster.sees.exists(c, c.id == caught.id)"
             then:
               - let: { take: false }
-          - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "spell.chooses && caster.sees.exists(c, c.id == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
               - prompt:

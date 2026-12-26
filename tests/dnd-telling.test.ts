@@ -379,3 +379,127 @@ describe('what a creature has seen another use', () => {
     expect(cast(true)).toEqual([0, 0, '']);
   });
 });
+
+describe('a monster in another form', () => {
+  const guised = (guise: string[], more: Record<string, unknown> = {}) => table([
+    { id: 'b', side: 'blue', at: [5, 2] },
+    { id: 'a', side: 'red', at: [8, 2], fields: { statBlock: ['imp-stats'], guise, ...more } },
+  ], { initiative: [20, 1], blocks: [{ from: 'imp-stats' }] as never });
+  const type = (match: Match) => reports(match, 'contact').find((r) => r.key === 'a').fields.creatureType;
+
+  it('looks to be what the form is', () => {
+    expect(type(guised(['imp-rat']))).toBe('beast');
+    expect(type(guised([]))).toBe('fiend');
+    expect(read(guised(['imp-rat']), "all.creature.filter(c, c.id == 'a')[0].ownCreatureType")).toBe('fiend');
+  });
+
+  it('is known for it by those who see it turn', () => {
+    const match = guised([]);
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterShift', { into: 'imp-rat' });
+    expect(holds(match, 'b', 'used')).toEqual([{ key: 'a/imp-rat', fields: { who: 'a', what: 'form', id: 'imp-rat' } }]);
+  });
+});
+
+describe('what a hidden creature is not given away by', () => {
+  /** `a` acts, with `b` hidden from it: at one place, or at another. `c` is there to be seen. */
+  const hidden = (at: [number, number], a: Partial<Who> = {}, more: Table = {}) => {
+    const match = table([
+      { id: 'a', side: 'red', at: [2, 2], wields: ['club'], knows: SPELLS.map((s) => s.id), ...a, fields: { castsAs: 9, ...a.fields } },
+      { id: 'c', side: 'blue', at: [8, 2] },
+      { id: 'b', side: 'blue', at: [8, 3] },
+    ], { initiative: [20, 1, 1], entities: SPELLS, ...more });
+    if (a.fields?.inspiration) act(match, 'a', 'keepDice');
+    match.author('referee', [
+      { create: { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', source: 'b', hiding: true, dc: 30 } } },
+      { link: { rel: 'affects', from: 'cloak', to: 'b' } },
+      { set: { id: 'b', field: 'pos', value: cell(...at) } },
+    ] as never);
+    rule(match, 'a', 'dropProne');
+    rule(match, 'a', 'standUp');
+    match.advance();
+    return match;
+  };
+
+  it('is a question of whom an area is to spare', () => {
+    /** Everything `a` is asked, the saves between the questions rolled. */
+    const questions = (match: Match) => {
+      const views = sweep(match, cell(8));
+      for (settle(match); intents(match)[0] === 'include'; settle(match)) { views.push(captureDecision(match)); choose(match, 'a', 'include', { take: true }); }
+      return views;
+    };
+    const [near, far] = [hidden([8, 3]), hidden([15, 4])];
+    const [inside, outside] = [questions(near), questions(far)];
+    // It saved in the one run, and was not there in the other.
+    expect([holds(near, 'b', 'withstood').length, holds(far, 'b', 'withstood').length]).toEqual([1, 0]);
+    expect(inside).toHaveLength(1);
+    expect(firstDifference(inside, outside)).toBeNull();
+  });
+
+  it('is whom a feature may spare: Careful Spell asks of those it knows the place of', () => {
+    const careful = (at: [number, number]) => {
+      const match = hidden(at, { fields: { castsAs: 9, sorcererLevel: 5, metaPick: ['careful'] }, knows: ['blast'] });
+      match.adjudicate('referee', 'a', 'castAt', { spell: 'blast', via: '', slot: 3, pool: 'slot', mark: 'a', at: cell(8) });
+      match.advance();
+      return captureDecision(match);
+    };
+    const [inside, outside] = [careful([8, 3]), careful([15, 4])];
+    expect((inside.request.reports as any).naming[0].fields.among).toEqual(['c']);
+    expect(firstDifference([inside], [outside])).toBeNull();
+  });
+
+  it('is what one under Gaseous Form may not strike', () => {
+    const misty = (at: [number, number]) => hidden(at, {}, { entities: [...SPELLS, { from: 'gaseous-form' }, { id: 'mist', kind: 'effect', fields: { source: 'a' } }] as never, links: [{ rel: 'affects', from: 'mist', to: 'a' }, { rel: 'gives', from: 'mist', to: 'gaseous-form' }] });
+    const [near, far] = [misty([8, 3]), misty([15, 4])];
+    expect([...only(near, 'me').charmers].sort()).toEqual(['a', 'c']);
+    expect(asked(near).options.some((o) => o.intent === 'attack')).toBe(false);
+    expect(firstDifference([captureDecision(near)], [captureDecision(far)])).toBeNull();
+  });
+
+  it('is the dice of a search in Dim Light, which one with Heroic Inspiration is told', () => {
+    const LEGEND = { '.': {}, m: { light: 'dim' } };
+    const space = { legend: LEGEND, rows: [Array.from({ length: 5 }, () => `..${'m'.repeat(14)}`)], levels: 3 };
+    const seek = (dim: boolean) => {
+      const match = hidden(dim ? [8, 3] : [1, 0], { fields: { inspiration: true } }, { space, rolls: [15, 4] });
+      // Out of the seeker's sight, so that it has someone to look for in both.
+      act(match, 'a', 'seek');
+      return match;
+    };
+    const [dim, bright] = [seek(true), seek(false)];
+    expect(only(dim, 'dice')).toMatchObject({ first: 15, second: 0, passed: false, failed: false });
+    expect(firstDifference([captureDecision(dim)], [captureDecision(bright)])).toBeNull();
+    expect(d20s(dim)).toBe(d20s(bright));
+  });
+});
+
+describe('the Hide action', () => {
+  const LEGEND = { '.': {}, d: { light: 'dark' } };
+  const dark = { legend: LEGEND, rows: [['d.....', 'd.....', 'd.....']], levels: 3 };
+  /** `a` stands in the dark, `b` in the light with a sense of its own or none. */
+  const shade = (senses: Record<string, unknown>, a: Partial<Who> = {}, space: Record<string, unknown> = dark, rolls = [18]) =>
+    table([{ id: 'a', side: 'red', at: [0, 1], ...a }, { id: 'b', side: 'blue', at: [4, 1], fields: senses }], { space, rolls, ...(a.has ? { initiative: [20, 20, 1] } : {}) });
+  const SENSES = [{ blindsight: 60 }, { truesight: 60 }, { darkvision: 60 }];
+
+  it('is offered by what shows, so that no sense of an enemy is told by it', () => {
+    const plain = shade({});
+    expect(asked(plain).options.map((o) => o.intent)).toContain('hide');
+    for (const senses of SENSES) expect(firstDifference([captureDecision(shade(senses))], [captureDecision(plain)])).toBeNull();
+    const open = { width: 6, height: 3, levels: 3 };
+    const unseen = (senses: Record<string, unknown>) => captureDecision(shade(senses, { has: 'invisible' }, open));
+    for (const senses of SENSES) expect(firstDifference([unseen(senses)], [unseen({})])).toBeNull();
+  });
+
+  it('comes to nothing before an enemy whose senses find it, with the same roll', () => {
+    const hides = (match: Match) => { act(match, 'a', 'hide'); return [value(match, 'a', 'hidden'), d20s(match), value(match, 'a', 'action')]; };
+    expect(hides(shade({}))).toEqual([true, 3, 0]);
+    for (const senses of SENSES) expect(hides(shade(senses))).toEqual([false, 3, 0]);
+    const open = { width: 6, height: 3, levels: 3 };
+    expect(hides(shade({}, { has: 'invisible' }, open))[0]).toBe(true);
+    expect(hides(shade({ truesight: 60 }, { has: 'invisible' }, open))[0]).toBe(false);
+    expect(hides(shade({ blindsight: 60 }, { has: 'invisible' }, open))[0]).toBe(false);
+  });
+
+  it('is not offered in plain view', () => {
+    expect(asked(shade({}, {}, { width: 6, height: 3, levels: 3 })).options.map((o) => o.intent)).not.toContain('hide');
+  });
+});

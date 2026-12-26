@@ -548,6 +548,17 @@ functions:
     value: >-
       !watcher.unconscious && lookAt(watcher, target, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes))
         && coverFrom(watcher.pos, watcher.takes, target.pos, target.takes, [], []) < 2
+  sensesOpenly:
+    doc: >-
+      Whether what is within less than Three-Quarters Cover of a creature is plain to a sense of its that needs no light:
+      its Blindsight.
+    params: { watcher: creature, target: creature }
+    type: bool
+    value: >-
+      watcher.curBlindsight > 0 && !watcher.unconscious && watcher.plane == target.plane
+        && watcher.curBlindsight >= feetBetween(watcher.pos, watcher.takes, target.pos, target.takes)
+        && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
+        && coverFrom(watcher.pos, watcher.takes, target.pos, target.takes, [], []) < 2
   concealed:
     doc: >-
       Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more. Blindsight
@@ -555,10 +566,27 @@ functions:
     params: { who: creature, from: creature }
     type: bool
     value: >-
-      !(from.id in who.exposedTo) && (!openTo(from, who) || (who.invisible && !who.hidden && !from.seesInvisible)
+      !(from.id in who.exposedTo) && (!openTo(from, who) && !sensesOpenly(from, who)
+        || (who.invisible && !who.hidden && !from.seesInvisible && !sensesOpenly(from, who)
+          && from.curTruesight < feetBetween(from.pos, from.takes, who.pos, who.takes))
         || (who.lurks && all.creature.exists(c, c.id != who.id && c.id != from.id && !c.defeated
           && tables.sizeRank[c.curSize] > tables.sizeRank[who.curSize]
           && coverFrom(from.pos, from.takes, who.pos, who.takes, [c.pos], [c.takes]) > 0)))
+  seemsConcealed:
+    doc: >-
+      Whether a creature looks to be out of an enemy's sight as `concealed` has it, by what anyone can tell of the two:
+      where they stand, the light and the fog, and that the enemy is awake and not Blinded. How well the enemy sees isn't
+      among it, so the Hide action may be tried in vain.
+    params: { who: creature, from: creature }
+    type: bool
+    value: >-
+      from.unconscious || from.blinded || (who.invisible && !who.hidden)
+        || !clearLine(from.pos, from.takes, who.pos, who.takes)
+        || !spaceAt(who.pos, who.takes).exists(c, onMap(c) && lightOn(c) > 0 && !fogged(from.pos, c))
+        || coverFrom(from.pos, from.takes, who.pos, who.takes, [], []) >= 2
+        || (who.lurks && all.creature.exists(c, c.id != who.id && c.id != from.id && !c.defeated
+          && tables.sizeRank[c.curSize] > tables.sizeRank[who.curSize]
+          && coverFrom(from.pos, from.takes, who.pos, who.takes, [c.pos], [c.takes]) > 0))
   dimTo:
     doc: "Whether a creature looks for another into Light Obscurement, which hampers Perception."
     params: { watcher: creature, target: creature }
@@ -899,6 +927,7 @@ kinds:
 
   guise:
     fields:
+      looks: { type: list<creatureType>, default: [], public: true, doc: "The creature type it looks to be in this form, or nothing for its own." }
       # A speed of -1 is the creature's own.
       speed: { type: int, default: -1, public: true }
       climb: { type: int, default: -1, public: true, doc: "Climb Speed, or 0 for none in this form." }
@@ -909,6 +938,7 @@ kinds:
     checks:
       - that: "[self.speed, self.climb, self.swim, self.fly, self.burrow].all(s, s == -1 || (s >= 0 && s % 5 == 0))"
         message: speed must be a multiple of 5 feet
+      - { that: "self.looks.size() <= 1", message: a form looks to be of one creature type at most }
 
   creature:
     fields:
@@ -2936,8 +2966,8 @@ procedures:
             grabs: who.grabs
             offHanded: who.offHanded
             mounted: who.mounted
-            # Those it won't be offered to attack: who charmed it, or everyone where it can't attack at all.
-            charmers: "who.effects.size() > 0 && who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
+            # Those it won't be offered to attack: who charmed it, or everyone it knows of where it can't attack at all.
+            charmers: "who.effects.size() > 0 && who.pacifist ? all.creature.filter(c, !c.defeated && knowsOf(who, c)).map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: "who.acting ? who.action : 0"
             bonus: "who.acting ? who.bonus : 0"
@@ -2952,7 +2982,7 @@ procedures:
             disengaged: who.disengaged
             dodging: who.dodging
             hidden: who.hidden
-            mayHide: "(who.action > 0 || 'hide' in may || (who.bonus > 0 && who.curNimbleEscape)) && !who.hidden && all.creature.all(e, e.side == who.side || !e.able || concealed(who, e) || !sees(who, e))"
+            mayHide: "(who.action > 0 || 'hide' in may || (who.bonus > 0 && who.curNimbleEscape)) && !who.hidden && all.creature.all(e, e.side == who.side || !e.able || seemsConcealed(who, e) || !sees(who, e))"
             lost: >-
               !who.sees.exists(s, s.side != who.side)
                 || recallOf(who).contact.exists(r, r.fields.side != who.side && !who.sees.exists(s, s.id == r.key))
@@ -3003,7 +3033,7 @@ procedures:
                     seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
                       && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
                   trained: "seen && c.trained"
-                  looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : string(c.ownCreatureType)"
+                  looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : c.guise.size() > 0 && c.guise[0].looks.size() > 0 ? string(c.guise[0].looks[0]) : string(c.ownCreatureType)"
               # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
@@ -3260,19 +3290,18 @@ procedures:
 
   tryHide:
     doc: >-
-      A DC 15 Dexterity (Stealth) check by a creature that no enemy has a plain view of. On a success it is hidden, and
-      Invisible while it is, and the check's total is the DC to find it.
+      A DC 15 Dexterity (Stealth) check. On a success, a creature that no enemy has a plain view of is hidden, and
+      Invisible while it is, and the check's total is the DC to find it. The check is made whether or not one has, so that
+      the roll gives no enemy away.
     params: { who: creature }
     do:
-      - if: "all.creature.all(e, e.side == who.side || !e.able || concealed(who, e))"
+      - call: abilityTest
+        with: { creature: who, ability: "'dex'", skills: "['stealth']", dc: 15, advantage: false, disadvantage: false }
+        as: { success: success, rolled: total }
+      - if: "success && all.creature.all(e, e.side == who.side || !e.able || concealed(who, e))"
         then:
-          - call: abilityTest
-            with: { creature: who, ability: "'dex'", skills: "['stealth']", dc: 15, advantage: false, disadvantage: false }
-            as: { success: success, rolled: total }
-          - if: success
-            then:
-              - create: { kind: effect, as: cloak, fields: { condition: "'invisible'", source: who, hiding: true, dc: rolled } }
-              - link: { rel: affects, from: cloak, to: who }
+          - create: { kind: effect, as: cloak, fields: { condition: "'invisible'", source: who, hiding: true, dc: rolled } }
+          - link: { rel: affects, from: cloak, to: who }
 
   letGo:
     doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
@@ -4471,7 +4500,8 @@ intents:
   seek:
     doc: >-
       The Search action for those who hide: one Wisdom (Perception) check, which finds each enemy not behind Total Cover
-      whose DC it meets. It has Disadvantage where all of them are lightly obscured.
+      whose DC it meets. It has Disadvantage against one that is lightly obscured. The die for that is rolled whether or not
+      there is any such, and the seeker isn't told of it, so the roll doesn't say that somebody is there.
     actor: creature
     gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'search' in reports.me[0].fields.may) && reports.me[0].fields.lost"
     effects:
@@ -4481,19 +4511,31 @@ intents:
           hiders: >-
             all.creature.filter(c, c.side != actor.side && c.hidden && !c.defeated
               && clearLine(actor.pos, actor.takes, c.pos, c.takes))
-      - call: abilityTest
+      - call: weighTest
         with:
-          creature: actor
+          roller: actor
+          test: "'check'"
           ability: "'wis'"
           skills: "['perception']"
-          dc: 0
+          bonus: "actor.mod['wis'] + actor.skillProficiency['perception']"
           advantage: false
-          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c) || c.elusive)"
-        as: { rolled: total }
+          disadvantage: false
+          dc: 0
+        as: { added: added, more: favored, less: hindered, fails: fails }
+      - let: { natural: 0, rolled: 0 }
+      - if: "!fails"
+        then:
+          - call: rollTest
+            with: { roller: actor, test: "'check'", ability: "'wis'", skills: "['perception']", bonus: added, mode: "(more ? 1 : 0) - (less ? 1 : 0)", dc: 0 }
+            as: { natural: natural, rolled: total }
+      - roll: { as: dimmed, d: 20 }
+      # Disadvantage takes the lower of two dice. It cancels an Advantage, which leaves one die, and adds nothing to a
+      # Disadvantage there is already.
+      - let: { poorly: "less ? rolled : rolled - natural + (more ? dimmed : min(natural, dimmed))" }
       - each: hider
-        in: hiders
+        in: "hiders.filter(c, !fails)"
         do:
-          - if: "hider.effects.exists(h, h.hiding && rolled >= h.dc)"
+          - if: "hider.effects.exists(h, h.hiding && (dimTo(actor, hider) || hider.elusive ? poorly : rolled) >= h.dc)"
             then:
               - call: reveal
                 with: { who: hider }
