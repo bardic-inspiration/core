@@ -325,6 +325,8 @@ kinds:
       shineBright: { sources: { monsters: "self.monster.size() > 0 && !self.snuffed ? self.monster[0].sheds : 0" } }
       skillExtra: { sources: { monsters: "self.monster.size() > 0 && string(s) in self.monster[0].skillMore ? self.monster[0].skillMore[string(s)] : 0" } }
       seesEthereal: { sources: { monsters: "'ethereal' in self.traits" } }
+      seenAcross: { sources: { monsters: "'ethereal' in self.traits" } }
+      barsBonus: { sources: { monsterAfflicted: "self.effects.exists(e, e.noBonus)" } }
       drainStays: { sources: { monsterCursed: "self.effects.exists(e, e.withersIn >= 0)" } }
       shineReach: { sources: { monsters: "self.monster.size() > 0 && !self.snuffed && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
       swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits", monsterEdge: "self.attachedTo != '' || (self.monster.size() > 0 && self.monster[0].strikes.exists(a, a.edgeIf.size() > 0 || a.holds.size() > 0))", monsterCorroded: "self.corroded.size() > 0" } }

@@ -1793,3 +1793,46 @@ describe('what is told of the conditions of those a creature sees (INV-6)', () =
     expect([told('a', 'b'), told('b', 'a')]).toEqual([true, true]);
   });
 });
+
+describe('what only one block has', () => {
+  it('covers a Medium creature a Darkmantle hits with Advantage, which is Blinded while it is attached', () => {
+    const match = battle([{ id: 'a', from: 'darkmantle', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }], { rolls: [15, 15, 1], initiative: [20, 1] });
+    rule(match, 'b', 'inflict', { condition: 'prone', by: '', lasts: 0 });
+    act(match, 'a', 'useAttack', { attack: 'darkmantle-crush', target: 'b' });
+    expect([has(match, 'b').includes('blinded'), fields(match, 'b').breathLeft]).toEqual([true, 0]);
+  });
+
+  it('drops a Frightened creature of 20 Hit Points or fewer by Death Glare, and takes 3d8 from one with more', () => {
+    const glare = (hpOf: number) => {
+      const match = battle([{ id: 'a', from: 'sea-hag', at: [3, 4] }, { id: 'b', from: 'troll', at: [6, 4], fields: { hp: hpOf } }], {
+        rolls: [1, 4, 4, 4], initiative: [20, 1, 1], entities: [{ id: 'had', kind: 'effect', fields: { condition: 'frightened', source: 'a' } }], links: [{ rel: 'affects', from: 'had', to: 'b' }],
+      });
+      act(match, 'a', 'monsterTarget', { deed: 'hag-death-glare', target: 'b' });
+      return hp(match, 'b');
+    };
+    expect([glare(20), glare(30)]).toEqual([0, 18]);
+  });
+
+  it('lets a Ghost see into the Ethereal Plane, and be seen from the other side once it casts Etherealness', () => {
+    const match = beside('ghost', 'guard', [], 6);
+    const sighted = () => ['a', 'b'].map((who) => (match.experience(who).reports.contact as any[]).find((one) => one.key !== who)?.fields.seen ?? false);
+    expect(value(match, 'a', 'seesEthereal')).toBe(true);
+    const option = (rollSaves(match), match.request().options.find((o) => o.params.spell === 'etherealness'))!;
+    act(match, 'a', option.intent, option.params as Record<string, unknown>);
+    turn(match, 'a', 'b');
+    expect([fields(match, 'a').plane, sighted()]).toEqual(['ethereal', [true, true]]);
+    // Neither can affect the other from where it is.
+    expect((rollSaves(match), match.request().options.some((o) => o.intent === 'useAttack'))).toBe(false);
+  });
+});
+
+describe('an Ice Spear', () => {
+  it('lets the creature it hits move or act on its turn, not both', () => {
+    const match = pair('ice-devil', 'troll', [15, 1, 1, 1, 1, 1]);
+    act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
+    act(match, 'a', 'endTurn');
+    expect([offered(match, 'move') > 0, offered(match, 'useAttack') > 0]).toEqual([true, true]);
+    act(match, 'b', 'useAttack', { attack: 'troll-rend', target: 'a' });
+    expect(offered(match, 'move')).toBe(0);
+  });
+});

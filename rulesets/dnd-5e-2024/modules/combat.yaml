@@ -522,13 +522,13 @@ functions:
   onPlane:
     doc: >-
       Whether what is at a creature's distance is on a plane it can see: its own, the material one from the Ethereal as
-      far as 60 feet, or with Truesight the Ethereal.
+      far as 60 feet, or the Ethereal with Truesight, or where what is there shows across.
     params: { watcher: creature, target: creature, feet: int }
     type: bool
     value: >-
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
-        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal || target.seenAcross))
   inGloom:
     doc: Whether magical darkness, which Darkvision alone doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
@@ -1103,6 +1103,7 @@ kinds:
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
       seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
+      seenAcross: { type: bool, combine: any, doc: It is seen from the Material Plane while it is on the Ethereal., sources: { none: "false" } }
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
