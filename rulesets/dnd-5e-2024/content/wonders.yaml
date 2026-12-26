@@ -64,7 +64,7 @@ entries:
       - { rel: doubles, to: staff-of-withering-as-weapon }
   staff-of-withering-as-weapon:
     kind: weapon
-    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 0, magical: true, metal: false }
+    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 0, magical: true, rarity: rare, metal: false }
   sword-of-wounding:
     kind: weapon
     fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: rare, extraDice: 2, extraType: necrotic, wonders: [wounding] }

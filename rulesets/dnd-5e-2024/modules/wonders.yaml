@@ -50,7 +50,7 @@ kinds:
       oathWaits: { type: bool, default: false, carry: true, doc: "Its sworn enemy has died, so it may name another only after the next dawn." }
       headless: { type: bool, default: false, doc: "It has no head, needs none, or is too big to lose one, as the GM says, so no blade beheads it." }
     derived:
-      heads:
+      headsLeft:
         type: int
         value: >-
           self.headless ? 0 : max(0, (self.shaped ? self.wears[0].form.heads : self.statBlock.size() > 0 ? self.statBlock[0].heads : 1) - self.headsLost)
@@ -223,7 +223,7 @@ reactions:
           - set: { game.piercing: "damageType == 'slashing'" }
           - if: "game.natural == 20"
             then:
-              - let: { spared: "target.immuneTo['slashing'] || target.heads == 0" }
+              - let: { spared: "target.immuneTo['slashing'] || target.headsLeft == 0" }
               - if: "!spared"
                 then:
                   - emit: head.parting
@@ -244,7 +244,7 @@ reactions:
       - if: off
         then:
           - set: { target.headsLost: "target.headsLost + 1" }
-          - if: "target.heads == 0"
+          - if: "target.headsLeft == 0"
             then:
               - call: die
                 with: { creature: target }
