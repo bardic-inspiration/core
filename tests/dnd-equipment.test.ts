@@ -701,6 +701,11 @@ describe('what an item gives', () => {
     expect(value(bears(['cloak-of-elvenkind']), 'a', "checkAdvantage['stealth']")).toBe(true);
   });
 
+  it('gives Resistance to its damage types', () => {
+    const ward = { id: 'ward', kind: 'item', fields: { name: 'ward', resists: ['cold'] } };
+    expect(hurt(bears(['ward'], { entities: [ward] }), 9, 'cold')).toBe(4);
+  });
+
   it('gives Immunity to its damage types, once attuned', () => {
     expect(hurt(bears(['periapt-of-proof-against-poison']), 9, 'poison')).toBe(0);
     expect(hurt(bears(['periapt-of-proof-against-poison'], { attuned: [] }), 9, 'poison')).toBe(9);

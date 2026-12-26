@@ -2,7 +2,7 @@
 // ruleset's `space`, and the 5e ruleset's square grid played on one.
 
 import { describe, expect, it } from 'vitest';
-import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, RandomSeat, replay, type SpaceMap } from '../src/index.ts';
+import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, RandomSeat, replay, type Seat, type SpaceMap } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps, readYaml } from '../src/load.ts';
 import { compileWith, loadScenario, play, refusal, tiny, tinyScenario } from './helpers.ts';
 
