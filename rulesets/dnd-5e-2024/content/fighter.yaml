@@ -1,5 +1,6 @@
-# Empty: #237 fills it.
+# What a Fighter's starting equipment holds that no other content has.
 format: 4
 content: { id: fighter, version: 0.1.0, title: Fighter }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  dungeoneers-pack: { kind: item, fields: { name: "Dungeoneer's Pack", weight: 55, price: 1200 } }

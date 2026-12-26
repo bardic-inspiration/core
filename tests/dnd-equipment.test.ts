@@ -8,6 +8,10 @@ import { choose, loadScenario, read as readState, refusal, rollSaves } from './h
 import { d20s, fields, inflict, offers, registry, rule, signals, table, time, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const from = (...ids: string[]) => ids.map((id) => ({ from: id }));
+/** Items the SRD doesn't have, for what no item of its in the shared content does. */
+const LESSONS = { id: 'lessons', kind: 'item', fields: { name: 'Lessons', grantsSkills: ['sleightOfHand'] } };
+const BANNER = { id: 'war-banner', kind: 'item', fields: { name: 'Sigil', attunement: true, grantsArmor: ['heavy'], grantsWeapons: ['martial'] } };
+const BRACER = { id: 'bracer', kind: 'item', fields: { name: 'Bracer', reducesTypes: ['bludgeoning', 'piercing', 'slashing'], reducesDie: 4 } };
 /** The catalogue a creature here may wield or wear, beside the club and the bow of `table`. */
 const CATALOGUE = [
   'dagger', 'mace', 'quarterstaff', 'spear', 'javelin', 'shortsword', 'scimitar', 'longsword', 'warhammer', 'greataxe', 'glaive',
@@ -654,7 +658,7 @@ describe('what an item gives', () => {
   const bears = (ids: string[], options: { attuned?: string[]; fields?: Record<string, unknown>; b?: Partial<Who> } & Table = {}) => {
     const { attuned = ids, fields: extra = {}, b = {}, ...rest } = options;
     return duel({ wields: ['club'], fields: { attuned, ...extra } }, b, {
-      ...rest, entities: ids.map((id) => ({ id, from: id })), links: [...ids.map((to) => ({ rel: 'holds', from: 'a', to })), ...(rest.links ?? [])],
+      ...rest, entities: [...ids.filter((id) => !rest.entities?.some((e) => e.id === id)).map((id) => ({ id, from: id })), ...(rest.entities ?? [])], links: [...ids.map((to) => ({ rel: 'holds', from: 'a', to })), ...(rest.links ?? [])],
     });
   };
   const hurt = (match: Match, amount: number, damageType: string) => {
@@ -697,9 +701,20 @@ describe('what an item gives', () => {
     expect(value(bears(['cloak-of-elvenkind']), 'a', "checkAdvantage['stealth']")).toBe(true);
   });
 
-  it('gives Resistance, or Immunity, to its damage types', () => {
-    expect(hurt(bears(['ring-of-warmth']), 9, 'cold')).toBe(4);
+  it('gives Resistance to its damage types', () => {
+    const ward = { id: 'ward', kind: 'item', fields: { name: 'ward', resists: ['cold'] } };
+    expect(hurt(bears(['ward'], { entities: [ward] }), 9, 'cold')).toBe(4);
+  });
+
+  it('gives Immunity to its damage types, once attuned', () => {
     expect(hurt(bears(['periapt-of-proof-against-poison']), 9, 'poison')).toBe(0);
+    expect(hurt(bears(['periapt-of-proof-against-poison'], { attuned: [] }), 9, 'poison')).toBe(9);
+  });
+
+  it('takes 2d8 from the Cold damage of one attuned to a Ring of Warmth', () => {
+    expect(hurt(bears(['ring-of-warmth'], { rolls: [3, 4] }), 20, 'cold')).toBe(13);
+    expect(hurt(bears(['ring-of-warmth'], { rolls: [3, 4] }), 6, 'cold')).toBe(0);
+    expect(hurt(bears(['ring-of-warmth'], { attuned: [] }), 9, 'cold')).toBe(9);
   });
 
   it('gives Immunity to its conditions', () => {
@@ -720,22 +735,52 @@ describe('what an item gives', () => {
     expect([str(16), str(19), str(20)]).toEqual([18, 20, 20]);
   });
 
+  it('adds 5 to Sleight of Hand checks, and gives no proficiency', () => {
+    const match = bears(['gloves-of-thievery'], { rolls: [10] });
+    rule(match, 'a', 'callFor', { dc: 14, other: '', near: true });
+    act(match, 'a', 'skillCheck', { skill: 'sleightOfHand', ability: 'dex' });
+    // 10 on the die, +2 Dexterity, +5.
+    expect(signals(match, 'check.rolled').at(-1)!.total).toBe(17);
+    expect(value(match, 'a', "skillBonus['sleightOfHand']")).toBe(2);
+  });
+
   it('gives a proficiency its bearer lacks', () => {
-    expect(value(bears(['gloves-of-thievery']), 'a', "skillBonus['sleightOfHand']")).toBe(2 + 2);
-    const trained = bears(['war-banner'], { fields: { weaponTraining: [] } });
+    expect(value(bears(['lessons'], { entities: [LESSONS] }), 'a', "skillBonus['sleightOfHand']")).toBe(2 + 2);
+    const trained = bears(['war-banner'], { entities: [BANNER], fields: { weaponTraining: [] } });
     expect([value(trained, 'a', "armorTrained['heavy']"), value(trained, 'a', "weaponTrained['martial']")]).toEqual([true, true]);
   });
 
-  it('gives attacks against its bearer Disadvantage', () => {
-    const match = bears(['cloak-of-displacement'], { b: { at: [8, 2], wields: ['bow'] }, rolls: [15, 1] });
-    act(match, 'a', 'endTurn', {});
+  /** How many d20s `b`'s bow rolls against `a`, who wears the cloak. */
+  const shotAt = (match: Match) => {
     const before = d20s(match);
     act(match, 'b', 'attack', { weapon: 'bow', target: 'a' });
-    expect(d20s(match) - before).toBe(2);
+    return d20s(match) - before;
+  };
+  const cloaked = (rolls: number[], fieldsOfA: Record<string, unknown> = {}) => {
+    const match = bears(['cloak-of-displacement'], { b: { at: [8, 2], wields: ['bow'] }, rolls, fields: fieldsOfA });
+    act(match, 'a', 'endTurn', {});
+    return match;
+  };
+
+  it('gives attacks against its bearer Disadvantage', () => {
+    expect(shotAt(cloaked([15, 1]))).toBe(2);
+  });
+
+  it('stops displacing once its bearer takes damage, until the start of its next turn', () => {
+    const match = cloaked([15, 1, 15]);
+    rule(match, 'a', 'hurt', { amount: 1, damageType: 'fire' });
+    expect(shotAt(match)).toBe(1);
+    act(match, 'b', 'endTurn', {});
+    act(match, 'a', 'endTurn', {});
+    expect(shotAt(match)).toBe(2);
+  });
+
+  it('is suppressed while its bearer’s Speed is 0', () => {
+    expect(shotAt(cloaked([15], { speed: 0 }))).toBe(1);
   });
 
   it('takes a roll away from the damage of its types', () => {
-    expect(hurt(bears(['adamant-bracer'], { rolls: [3] }), 9, 'slashing')).toBe(6);
+    expect(hurt(bears(['bracer'], { entities: [BRACER], rolls: [3] }), 9, 'slashing')).toBe(6);
   });
 });
 
@@ -751,10 +796,57 @@ describe('magic weapons and armor', () => {
     expect(lost(swing('longsword-plus-1', [9, 1], { fields: { statedAc: 15, hitDice: 20 } }))).toBe(5);
   });
 
-  it('deals extra dice of another damage type on a hit', () => {
-    const match = swing('flame-tongue', [10, 4, 2, 3]);
+  /** `a` holding one magic weapon that waits on a command, attuned to it unless said otherwise. */
+  const armed = (weapon: string, rolls: number[] = [], attuned = [weapon], b: Partial<Who> = {}) =>
+    duel({ wields: [weapon], fields: { attuned } }, b, { rolls, entities: from(weapon) });
+  const command = (match: Match, weapon: string) => act(match, 'a', 'commandWeapon', { weapon });
+  const reach = (match: Match) => [value(match, 'a', 'shineBright'), value(match, 'a', 'shineReach')];
+
+  it('deals a Flame Tongue’s fire only while it is ablaze, which lights 40 feet and 40 more', () => {
+    const cold = armed('flame-tongue', [10, 4]);
+    attack(cold, 'flame-tongue');
+    expect([lost(cold), reach(cold)]).toEqual([4 + 3, [0, 0]]);
+    const match = armed('flame-tongue', [10, 4, 2, 3]);
+    command(match, 'flame-tongue');
+    expect([fields(match, 'a').bonus, reach(match)]).toEqual([0, [40, 80]]);
+    attack(match, 'flame-tongue');
     expect(lost(match)).toBe(4 + 3 + 5);
     expect(signals(match, 'wound.incoming').map((s) => s.damageType)).toEqual(['slashing', 'fire']);
+  });
+
+  it('puts a Flame Tongue out on the same command, or when it is stowed', () => {
+    const match = armed('flame-tongue');
+    command(match, 'flame-tongue');
+    act(match, 'a', 'stow', { weapon: 'flame-tongue' });
+    expect([reach(match), fields(match, 'a').ablaze]).toEqual([[0, 0], []]);
+  });
+
+  it('offers the command only to one attuned', () => {
+    expect(offers(armed('flame-tongue', [], []))).not.toContain('commandWeapon');
+    expect(offers(armed('flame-tongue'))).toContain('commandWeapon');
+  });
+
+  it('gives a Sun Blade no blade until it is commanded, and the hilt attacks nothing', () => {
+    const match = armed('sun-blade');
+    expect(attacks(match)).toEqual([]);
+    command(match, 'sun-blade');
+    expect([attacks(match), reach(match)]).toEqual([['sun-blade'], [15, 30]]);
+  });
+
+  it('deals 1d8 more Radiant damage to an Undead with a Sun Blade', () => {
+    for (const [creatureType, damage] of [['undead', 4 + 3 + 2 + 5], ['humanoid', 4 + 3 + 2]] as const) {
+      const match = armed('sun-blade', [10, 4, 5], ['sun-blade'], { fields: { creatureType, hitDice: 20 } });
+      command(match, 'sun-blade');
+      attack(match, 'sun-blade');
+      expect([creatureType, lost(match)]).toEqual([creatureType, damage]);
+    }
+  });
+
+  it('widens and narrows a Sun Blade’s sunlight by 5 feet, from 10 to 30', () => {
+    const match = armed('sun-blade');
+    command(match, 'sun-blade');
+    act(match, 'a', 'tuneBlade', { feet: 5 });
+    expect([fields(match, 'a').action, reach(match)]).toEqual([0, [20, 40]]);
   });
 
   it('deals extra damage only against the creature types it names', () => {
@@ -763,7 +855,10 @@ describe('magic weapons and armor', () => {
   });
 
   it('deals the damage type the weapon says', () => {
-    expect(signals(swing('sun-blade', [10, 4]), 'wound.incoming')[0].damageType).toBe('radiant');
+    const match = armed('sun-blade', [10, 4]);
+    command(match, 'sun-blade');
+    attack(match, 'sun-blade');
+    expect(signals(match, 'wound.incoming')[0].damageType).toBe('radiant');
   });
 
   it('adds magic armor’s bonus only while it is worn', () => {

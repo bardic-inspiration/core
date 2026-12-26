@@ -162,9 +162,9 @@ describe('a creature that cannot see', () => {
 
 describe('hiding', () => {
   /** `a` behind a wall from `b`, three squares on. */
-  const walled = (rolls: number[] = [], a: Partial<Who> = {}, b: Partial<Who> = {}) =>
+  const walled = (rolls: number[] = [], a: Partial<Who> = {}, b: Partial<Who> = {}, options: Table = {}) =>
     table([{ id: 'a', at: [0, 0, 0], wields: ['club'], ...a }, { id: 'b', at: [4, 0, 0], wields: ['club'], ...b }], {
-      space: { legend: LEGEND, rows: [['..#...', '......']], levels: 3 }, rolls,
+      space: { legend: LEGEND, rows: [['..#...', '......']], levels: 3 }, rolls, ...options,
     });
 
   it('needs Heavy Obscurement or cover, and no enemy that sees', () => {
@@ -189,6 +189,19 @@ describe('hiding', () => {
       act(match, 'a', 'endTurn');
       expect(match.request().reports.contact.some((r) => r.key === 'a')).toBe(false);
       act(match, 'b', 'seek');
+      expect(conditions(match, 'a').includes('invisible')).toBe(!found);
+    }
+  });
+
+  it('is perceived with Disadvantage in a Cloak of Elvenkind', () => {
+    const cloak = { id: 'cloak', from: 'cloak-of-elvenkind' };
+    const worn = { entities: [cloak], links: [{ rel: 'holds', from: 'a', to: 'cloak' }] };
+    for (const [attuned, found] of [[[], true], [['cloak'], false]] as const) {
+      // a's total is 15, and b's Passive Perception 15, which the cloak takes 5 from.
+      const match = walled([13], { fields: { attuned: [...attuned] } }, { fields: { ability: { str: 10, dex: 10, con: 10, int: 10, wis: 20, cha: 10 } } }, worn);
+      act(match, 'a', 'hide');
+      act(match, 'a', 'endTurn');
+      for (const x of [3, 2, 1]) act(match, 'b', 'move', { mode: 'walk', to: { x, y: 1, z: 0 } });
       expect(conditions(match, 'a').includes('invisible')).toBe(!found);
     }
   });
